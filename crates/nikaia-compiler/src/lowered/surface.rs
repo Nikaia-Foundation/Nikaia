@@ -322,7 +322,7 @@ pub(crate) fn function_of(f: &Fun<'_, '_, '_, '_, '_, '_>, imports: &collections
 }
 
 pub(crate) fn directly_under(path: &str, under: &str) -> Option<String> {
-    if !path.starts_with(AsRef::<str>::as_ref(under)) { return None; }
+    if !path.starts_with(::core::convert::AsRef::<str>::as_ref(under)) { return None; }
     let c: Vec<scalar> = nikaia_std::list::scalars(path.chars());
     let u: Vec<scalar> = nikaia_std::list::scalars(under.chars());
     let rest = between(&c, u.len() as i64, c.len() as i64);

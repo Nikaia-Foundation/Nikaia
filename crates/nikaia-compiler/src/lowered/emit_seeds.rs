@@ -135,7 +135,7 @@ pub struct EmitSeedsDeclared {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn emit_seeds_read(analysed: &mut impl FnMut(&EmitSeedsTables) -> Vec<(String, bool, i64, i64)>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], described: &[String]) -> EmitSeedsTables {
+pub fn emit_seeds_read(analysed: &mut impl ::core::ops::FnMut(&EmitSeedsTables) -> Vec<(String, bool, i64, i64)>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], described: &[String]) -> EmitSeedsTables {
     let mut tables = emit_seeds_tables();
     tables.barriers.extend(described.iter().cloned());
     tables.reached = emit_seeds_reached(units);

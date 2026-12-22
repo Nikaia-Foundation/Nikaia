@@ -58,14 +58,14 @@ pub(crate) fn at_or_below(dir: &str, listed: &str) -> bool {
     if dir.starts_with('/') != listed.starts_with('/') { return false; }
     let mine = match path_components(dir) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let theirs = match path_components(listed) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    theirs.is_empty() || mine == theirs || ::core::convert::identity(match (AsRef::<str>::as_ref(&(mine)), AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("/")).is_some() })
+    theirs.is_empty() || mine == theirs || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(mine)), ::core::convert::AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("/")).is_some() })
 }
 
 pub(crate) fn path_components(path: &str) -> Option<String> {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for part in path.split('/') {
-        if part.is_empty() || AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&(".")) { continue; }
-        if AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&("..")) { return None; }
+        if part.is_empty() || ::core::convert::AsRef::<str>::as_ref(&(part)) == ::core::convert::AsRef::<str>::as_ref(&(".")) { continue; }
+        if ::core::convert::AsRef::<str>::as_ref(&(part)) == ::core::convert::AsRef::<str>::as_ref(&("..")) { return None; }
         parts.push_in(nikaia_std::block::Text::from(part.to_string()), nikaia_std::block::place::Block);
     }
     Some(nikaia_std::block::Text::from(parts.join("/")))
@@ -89,7 +89,7 @@ pub fn root_dir(names: &winnow_grammar::InternerContext, arg: &Expr) -> Option<S
 
 pub fn root_position(contract: &FnContract) -> i64 {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return -1 };
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, param) = __nikaia_item; 
         if param.0 == "root" { return at as i64; }
     } } } }
@@ -126,11 +126,11 @@ pub fn trust_sources(ledger: &mut Ledger, trust: &[String]) {
             None => { },
         }
     }
-    let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut below = below;
+    let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ledger.functions.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut below = below;
     for name in names.iter() {
         let key = trust_key_of(name);
         if key.is_empty() { continue; }
-        let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match trust.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |entry| { AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&(key)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match trust.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |entry| { ::core::convert::AsRef::<str>::as_ref(&(entry)) == ::core::convert::AsRef::<str>::as_ref(&(key)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         let listed = key == "files" && !below.is_empty();
         if !named && !listed { continue; }
         let mut contract = match match ledger.functions.get(nikaia_std::index::as_text(&name)) {
@@ -163,8 +163,8 @@ pub(crate) fn host_names() -> Vec<&'static str> { vec!["AUTH_TYPE", "CONTENT_LEN
 
 pub(crate) fn reaches_a_host_name(by: &str, written: &str) -> bool {
     if written.starts_with("HTTP_") { return true; }
-    for name in host_names() { if by == "prefix" && name.starts_with(AsRef::<str>::as_ref(written)) || AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&(written)) { return true; } }
-    by == "prefix" && "HTTP_".starts_with(AsRef::<str>::as_ref(written))
+    for name in host_names() { if by == "prefix" && name.starts_with(::core::convert::AsRef::<str>::as_ref(written)) || ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&(written)) { return true; } }
+    by == "prefix" && "HTTP_".starts_with(::core::convert::AsRef::<str>::as_ref(written))
 }
 
 pub fn read_by_operator(contract: &FnContract, first: Option<&str>) -> bool {
@@ -195,7 +195,7 @@ pub struct SourceCall {
     pub at: i64,
 }
 
-pub fn source_calls(program: &Program, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Vec<SourceCall> {
+pub fn source_calls(program: &Program, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<SourceCall> {
     let mut out: Vec<SourceCall> = vec![];
     for item in program.items.iter() {
         match &item.node {
@@ -223,7 +223,7 @@ pub fn source_calls(program: &Program, names: &winnow_grammar::InternerContext, 
     out
 }
 
-pub(crate) fn sc_block(function: &str, block: &Block, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<SourceCall>) {
+pub(crate) fn sc_block(function: &str, block: &Block, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<SourceCall>) {
     for stmt in block.stmts.iter() {
         let at = stmt.span.start as i64;
         for expr in check_visit_stmt(&stmt.node) { sc_expr(function, expr, at, names, library, callees, &mut &mut *holes_of, out); }
@@ -232,7 +232,7 @@ pub(crate) fn sc_block(function: &str, block: &Block, names: &winnow_grammar::In
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn sc_expr(function: &str, expr: &Expr, at: i64, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<SourceCall>) {
+pub(crate) fn sc_expr(function: &str, expr: &Expr, at: i64, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<SourceCall>) {
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -352,7 +352,7 @@ pub fn render(untrusted: bool, reasons: &[Reason], places: &[Place], path: &str)
 
 pub fn render_allowed(allow: &[String]) -> String {
     let mut out: String = String::from("raw sinks allowed data from outside unproved ([allow] and --allow):\n");
-    let sinks: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match allow.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&word| { !word.ends_with(":unsafe-pointers") }) { continue; } 
+    let sinks: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match allow.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&word| { !word.ends_with(":unsafe-pointers") }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |word| { nikaia_std::block::Text::from(word.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if sinks.is_empty() { out.push_str("    none - every raw sink asks for a proof\n"); }
     for word in sinks.iter() { out.push_str(&format!("    {}\n", word)); }

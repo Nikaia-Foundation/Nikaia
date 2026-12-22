@@ -329,16 +329,16 @@ fn emit_call_pausing_entry(facts: ref CheckFacts, args: ref Vec[Expr]) -> (i64, 
 /// entries, ADR-collections-v4 D1).
 fn emit_call_eager_entry(entry: String) -> String {
 	if entry == "map_list" {
-		return "async fn __nikaia_map_list<T, U>(items: nikaia_std::block::List<T>, mut f: impl AsyncFnMut(T) -> U) -> nikaia_std::block::List<U> { let mut out = nikaia_std::block::List::with_capacity(items.len()); for item in items { out.push(f(item).await); } out }"
+		return "async fn __nikaia_map_list<T, U>(items: nikaia_std::block::List<T>, mut f: impl ::core::ops::AsyncFnMut(T) -> U) -> nikaia_std::block::List<U> { let mut out = nikaia_std::block::List::with_capacity(items.len()); for item in items { out.push(f(item).await); } out }"
 	}
 	if entry == "sort_by_key" {
-		return "async fn __nikaia_sort_by_key<T, K: Ord>(items: &mut nikaia_std::block::List<T>, mut key: impl AsyncFnMut(&T) -> K) { let mut keyed = ::std::vec::Vec::with_capacity(items.len()); for item in items.drain(..) { let k = key(&item).await; keyed.push((k, item)); } keyed.sort_by(|a, b| a.0.cmp(&b.0)); items.extend(keyed.into_iter().map(|(_, item)| item)); }"
+		return "async fn __nikaia_sort_by_key<T, K: ::core::cmp::Ord>(items: &mut nikaia_std::block::List<T>, mut key: impl ::core::ops::AsyncFnMut(&T) -> K) { let mut keyed = ::std::vec::Vec::with_capacity(items.len()); for item in items.drain(..) { let k = key(&item).await; keyed.push((k, item)); } keyed.sort_by(|a, b| a.0.cmp(&b.0)); items.extend(keyed.into_iter().map(|(_, item)| item)); }"
 	}
 	if entry == "or_insert_with" {
-		return "async fn __nikaia_or_insert_with<'a, E: nikaia_std::map::Slot<'a>>(entry: E, make: impl AsyncFnOnce() -> E::Value) -> &'a mut E::Value { match entry.there() { Ok(value) => value, Err(vacant) => vacant.put(make().await) } }"
+		return "async fn __nikaia_or_insert_with<'a, E: nikaia_std::map::Slot<'a>>(entry: E, make: impl ::core::ops::AsyncFnOnce() -> E::Value) -> &'a mut E::Value { match entry.there() { Ok(value) => value, Err(vacant) => vacant.put(make().await) } }"
 	}
 	if entry == "and_modify" {
-		return "async fn __nikaia_and_modify<'a, E: nikaia_std::map::Slot<'a>>(mut entry: E, change: impl AsyncFnOnce(&mut E::Value)) -> E { if let Some(value) = entry.there_mut() { change(value).await; } entry }"
+		return "async fn __nikaia_and_modify<'a, E: nikaia_std::map::Slot<'a>>(mut entry: E, change: impl ::core::ops::AsyncFnOnce(&mut E::Value)) -> E { if let Some(value) = entry.there_mut() { change(value).await; } entry }"
 	}
 	return ""
 }
@@ -359,21 +359,21 @@ fn emit_call_eager_entry(entry: String) -> String {
 fn emit_call_fan_entry(entry: String) -> String {
 	if entry == "fan_map" {
 		let consumers = emit_paused_consumers("U")
-		let state = "struct __NikaiaFan<W, F, U> { walk: Option<(W, nikaia_std::par::Tasks)>, f: F, done: ::std::collections::VecDeque<U> } "
-		let next = "async fn next(&mut self) -> Option<U> { if let Some((walk, tasks)) = self.walk.take() { self.done = nikaia_std::par::fanned(walk, tasks, &self.f).await; } self.done.pop_front() } "
-		let make = "fn __nikaia_fan_map<W: nikaia_std::par::Fanned, U, F: AsyncFn(W::Item) -> U>(mut walk: W, f: F) -> __NikaiaFan<W::IntoIter, F, U> { let tasks = walk.tasks(); __NikaiaFan { walk: Some((walk.into_iter(), tasks)), f, done: ::std::collections::VecDeque::new() } }"
-		return f"{state}#[allow(dead_code)] impl<W: Iterator, F: AsyncFn(W::Item) -> U, U> __NikaiaFan<W, F, U> {{ {next}{consumers}}} {make}"
+		let state = "struct __NikaiaFan<W, F, U> { walk: ::core::option::Option<(W, nikaia_std::par::Tasks)>, f: F, done: ::std::collections::VecDeque<U> } "
+		let next = "async fn next(&mut self) -> ::core::option::Option<U> { if let Some((walk, tasks)) = self.walk.take() { self.done = nikaia_std::par::fanned(walk, tasks, &self.f).await; } self.done.pop_front() } "
+		let make = "fn __nikaia_fan_map<W: nikaia_std::par::Fanned, U, F: ::core::ops::AsyncFn(W::Item) -> U>(mut walk: W, f: F) -> __NikaiaFan<W::IntoIter, F, U> { let tasks = walk.tasks(); __NikaiaFan { walk: Some((walk.into_iter(), tasks)), f, done: ::std::collections::VecDeque::new() } }"
+		return f"{state}#[allow(dead_code)] impl<W: ::core::iter::Iterator, F: ::core::ops::AsyncFn(W::Item) -> U, U> __NikaiaFan<W, F, U> {{ {next}{consumers}}} {make}"
 	}
 	if entry == "fan_filter" {
 		let consumers = emit_paused_consumers("K::Kept")
-		let keep = "trait __NikaiaKeep<T> { type Kept; fn kept(self, item: T) -> Option<Self::Kept>; } impl<T> __NikaiaKeep<T> for bool { type Kept = T; fn kept(self, item: T) -> Option<T> { if self { Some(item) } else { None } } } impl<T, E> __NikaiaKeep<T> for Result<bool, E> { type Kept = Result<T, E>; fn kept(self, item: T) -> Option<Result<T, E>> { match self { Ok(true) => Some(Ok(item)), Ok(false) => None, Err(error) => Some(Err(error)) } } } "
-		let state = "struct __NikaiaFanFilter<W: Iterator, F, K: __NikaiaKeep<W::Item>> { walk: Option<(W, nikaia_std::par::Tasks)>, f: F, done: ::std::collections::VecDeque<Option<K::Kept>> } "
-		let next = "async fn next(&mut self) -> Option<K::Kept> { if let Some((walk, tasks)) = self.walk.take() { let f = &self.f; self.done = nikaia_std::par::fanned(walk, tasks, &async |item: W::Item| -> Option<K::Kept> { let keep = f(&item).await; keep.kept(item) }).await; } loop { if let Some(item) = self.done.pop_front()? { return Some(item); } } } "
-		let make = "fn __nikaia_fan_filter<W: nikaia_std::par::Fanned, K: __NikaiaKeep<W::Item>, F: AsyncFn(&W::Item) -> K>(mut walk: W, f: F) -> __NikaiaFanFilter<W::IntoIter, F, K> { let tasks = walk.tasks(); __NikaiaFanFilter { walk: Some((walk.into_iter(), tasks)), f, done: ::std::collections::VecDeque::new() } }"
-		return f"{keep}{state}#[allow(dead_code)] impl<W: Iterator, F: AsyncFn(&W::Item) -> K, K: __NikaiaKeep<W::Item>> __NikaiaFanFilter<W, F, K> {{ {next}{consumers}}} {make}"
+		let keep = "trait __NikaiaKeep<T> { type Kept; fn kept(self, item: T) -> ::core::option::Option<Self::Kept>; } impl<T> __NikaiaKeep<T> for bool { type Kept = T; fn kept(self, item: T) -> ::core::option::Option<T> { if self { Some(item) } else { None } } } impl<T, E> __NikaiaKeep<T> for ::core::result::Result<bool, E> { type Kept = ::core::result::Result<T, E>; fn kept(self, item: T) -> ::core::option::Option<::core::result::Result<T, E>> { match self { Ok(true) => Some(Ok(item)), Ok(false) => None, Err(error) => Some(Err(error)) } } } "
+		let state = "struct __NikaiaFanFilter<W: ::core::iter::Iterator, F, K: __NikaiaKeep<W::Item>> { walk: ::core::option::Option<(W, nikaia_std::par::Tasks)>, f: F, done: ::std::collections::VecDeque<::core::option::Option<K::Kept>> } "
+		let next = "async fn next(&mut self) -> ::core::option::Option<K::Kept> { if let Some((walk, tasks)) = self.walk.take() { let f = &self.f; self.done = nikaia_std::par::fanned(walk, tasks, &async |item: W::Item| -> ::core::option::Option<K::Kept> { let keep = f(&item).await; keep.kept(item) }).await; } loop { if let Some(item) = self.done.pop_front()? { return Some(item); } } } "
+		let make = "fn __nikaia_fan_filter<W: nikaia_std::par::Fanned, K: __NikaiaKeep<W::Item>, F: ::core::ops::AsyncFn(&W::Item) -> K>(mut walk: W, f: F) -> __NikaiaFanFilter<W::IntoIter, F, K> { let tasks = walk.tasks(); __NikaiaFanFilter { walk: Some((walk.into_iter(), tasks)), f, done: ::std::collections::VecDeque::new() } }"
+		return f"{keep}{state}#[allow(dead_code)] impl<W: ::core::iter::Iterator, F: ::core::ops::AsyncFn(&W::Item) -> K, K: __NikaiaKeep<W::Item>> __NikaiaFanFilter<W, F, K> {{ {next}{consumers}}} {make}"
 	}
 	if entry == "fan_for_each" {
-		return "async fn __nikaia_fan_for_each<W: nikaia_std::par::Fanned, F: AsyncFn(W::Item)>(mut walk: W, f: F) { let tasks = walk.tasks(); nikaia_std::par::fanned(walk.into_iter(), tasks, &f).await; }"
+		return "async fn __nikaia_fan_for_each<W: nikaia_std::par::Fanned, F: ::core::ops::AsyncFn(W::Item)>(mut walk: W, f: F) { let tasks = walk.tasks(); nikaia_std::par::fanned(walk.into_iter(), tasks, &f).await; }"
 	}
 	return ""
 }
@@ -936,9 +936,9 @@ fn emit_plain_enum(count: i64, name: String, traits: bool) -> String {
 	}
 	let named = params.join(", ")
 	let declared = if traits {
-		"#[allow(dead_code)] trait __NikaiaNext { type Item; type Error; async fn __nikaia_next(&mut self) -> Option<Result<Self::Item, Self::Error>>; } #[allow(dead_code)] trait __NikaiaLend { async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>>; } "
+		"#[allow(dead_code)] trait __NikaiaNext { type Item; type Error; async fn __nikaia_next(&mut self) -> ::core::option::Option<::core::result::Result<Self::Item, Self::Error>>; } #[allow(dead_code)] trait __NikaiaLend { async fn __nikaia_lend(&mut self) -> ::core::option::Option<::core::option::Option<::core::result::Result<&str, nikaia_std::io::IoError>>>; } "
 	} else { "" }
-	return f"{declared}enum {name}<{named}> {{ {variants.join(", ")} }} impl<{bounds.join(", ")}> ::core::iter::Iterator for {name}<{named}> {{ type Item = T0::Item; #[inline] fn next(&mut self) -> ::core::option::Option<T0::Item> {{ match self {{ {nexts.join(", ")} }} }} #[inline] fn size_hint(&self) -> (usize, ::core::option::Option<usize>) {{ match self {{ {hints.join(", ")} }} }} #[inline] fn fold<B, F: FnMut(B, T0::Item) -> B>(self, init: B, f: F) -> B {{ match self {{ {folds.join(", ")} }} }} }} "
+	return f"{declared}enum {name}<{named}> {{ {variants.join(", ")} }} impl<{bounds.join(", ")}> ::core::iter::Iterator for {name}<{named}> {{ type Item = T0::Item; #[inline] fn next(&mut self) -> ::core::option::Option<T0::Item> {{ match self {{ {nexts.join(", ")} }} }} #[inline] fn size_hint(&self) -> (usize, ::core::option::Option<usize>) {{ match self {{ {hints.join(", ")} }} }} #[inline] fn fold<B, F: ::core::ops::FnMut(B, T0::Item) -> B>(self, init: B, f: F) -> B {{ match self {{ {folds.join(", ")} }} }} }} "
 }
 
 /// **The enum of `count` kept chains' states** (ADR-chain-loop-v2 D7,
@@ -977,15 +977,15 @@ fn emit_stream_enum_named(count: i64, name: String, traits: bool, paused: bool) 
 	}
 	let named = params.join(", ")
 	let declared = if traits {
-		"trait __NikaiaNext { type Item; type Error; async fn __nikaia_next(&mut self) -> Option<Result<Self::Item, Self::Error>>; } trait __NikaiaLend { async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>>; } "
+		"trait __NikaiaNext { type Item; type Error; async fn __nikaia_next(&mut self) -> ::core::option::Option<::core::result::Result<Self::Item, Self::Error>>; } trait __NikaiaLend { async fn __nikaia_lend(&mut self) -> ::core::option::Option<::core::option::Option<::core::result::Result<&str, nikaia_std::io::IoError>>>; } "
 	} else { "" }
 	let mut consumers = emit_stream_consumers("T0::Item", "T0::Error")
-	let mut next = f"async fn next(&mut self) -> Option<Result<T0::Item, T0::Error>> {{ match self {{ {stepped.join(", ")} }} }} "
+	let mut next = f"async fn next(&mut self) -> ::core::option::Option<::core::result::Result<T0::Item, T0::Error>> {{ match self {{ {stepped.join(", ")} }} }} "
 	if paused {
 		consumers = emit_paused_consumers("T0::Item")
-		next = f"async fn next(&mut self) -> Option<T0::Item> {{ match match self {{ {stepped.join(", ")} }} {{ None => None, Some(Ok(__nikaia_item)) => Some(__nikaia_item), Some(Err(__nikaia_error)) => match __nikaia_error {{}} }} }} "
+		next = f"async fn next(&mut self) -> ::core::option::Option<T0::Item> {{ match match self {{ {stepped.join(", ")} }} {{ None => None, Some(Ok(__nikaia_item)) => Some(__nikaia_item), Some(Err(__nikaia_error)) => match __nikaia_error {{}} }} }} "
 	}
-	return f"{declared}enum {name}<{named}> {{ {variants.join(", ")} }} #[allow(dead_code)] impl<{nexts.join(", ")}> {name}<{named}> {{ {next}{consumers}}} #[allow(dead_code)] impl<{lends.join(", ")}> {name}<{named}> {{ async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ match self {{ {lent.join(", ")} }} }} }} "
+	return f"{declared}enum {name}<{named}> {{ {variants.join(", ")} }} #[allow(dead_code)] impl<{nexts.join(", ")}> {name}<{named}> {{ {next}{consumers}}} #[allow(dead_code)] impl<{lends.join(", ")}> {name}<{named}> {{ async fn lend(&mut self) -> ::core::option::Option<::core::option::Option<::core::result::Result<&str, nikaia_std::io::IoError>>> {{ match self {{ {lent.join(", ")} }} }} }} "
 }
 
 /// **A kept chain's own consumers** (ADR-chain-loop-v2 D7, #2927): `collect`,
@@ -994,13 +994,13 @@ fn emit_stream_enum_named(count: i64, name: String, traits: bool, paused: bool) 
 /// the walk and is handed back. The rest of the walks (`fold`, `any`, `all`)
 /// are the loops `emit_kept_walk` writes where they are called.
 fn emit_stream_consumers(item: String, error: String) -> String {
-	let collect = f"async fn collect(mut self) -> Result<nikaia_std::block::List<{item}>, {error}> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item?); }} Ok(__nikaia_out) }} "
-	let count = f"async fn count(mut self) -> Result<i64, {error}> {{ let mut __nikaia_count = 0_i64; while let Some(__nikaia_item) = self.next().await {{ __nikaia_item?; __nikaia_count += 1; }} Ok(__nikaia_count) }} "
-	let nth = f"async fn nth(mut self, at: i64) -> Result<Option<{item}>, {error}> {{ if at < 0 {{ return Ok(None); }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if __nikaia_seen == at {{ return Ok(Some(__nikaia_item)); }} __nikaia_seen += 1; }} Ok(None) }} "
-	let join = f"async fn join(mut self, separator: &str) -> Result<nikaia_std::block::Text, {error}> where {item}: ::core::fmt::Display {{ let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if !__nikaia_first {{ __nikaia_out.push_str(separator); }} __nikaia_first = false; {{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{{}}\", __nikaia_item); }} }} Ok(__nikaia_out) }} "
+	let collect = f"async fn collect(mut self) -> ::core::result::Result<nikaia_std::block::List<{item}>, {error}> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item?); }} Ok(__nikaia_out) }} "
+	let count = f"async fn count(mut self) -> ::core::result::Result<i64, {error}> {{ let mut __nikaia_count = 0_i64; while let Some(__nikaia_item) = self.next().await {{ __nikaia_item?; __nikaia_count += 1; }} Ok(__nikaia_count) }} "
+	let nth = f"async fn nth(mut self, at: i64) -> ::core::result::Result<::core::option::Option<{item}>, {error}> {{ if at < 0 {{ return Ok(None); }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if __nikaia_seen == at {{ return Ok(Some(__nikaia_item)); }} __nikaia_seen += 1; }} Ok(None) }} "
+	let join = f"async fn join(mut self, separator: &str) -> ::core::result::Result<nikaia_std::block::Text, {error}> where {item}: ::core::fmt::Display {{ let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if !__nikaia_first {{ __nikaia_out.push_str(separator); }} __nikaia_first = false; {{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{{}}\", __nikaia_item); }} }} Ok(__nikaia_out) }} "
 	// **Every item, value or failure** (#2984): what `par::kept_failures`
 	// takes apart where a pausing `par_iter` chain keeps every failure.
-	let results = f"async fn results(mut self) -> nikaia_std::block::List<Result<{item}, {error}>> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item); }} __nikaia_out }} "
+	let results = f"async fn results(mut self) -> nikaia_std::block::List<::core::result::Result<{item}, {error}>> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item); }} __nikaia_out }} "
 	return f"{collect}{count}{nth}{join}{results}"
 }
 
@@ -1011,7 +1011,7 @@ fn emit_stream_consumers(item: String, error: String) -> String {
 fn emit_paused_consumers(item: String) -> String {
 	let collect = f"async fn collect(mut self) -> nikaia_std::block::List<{item}> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item); }} __nikaia_out }} "
 	let count = "async fn count(mut self) -> i64 { let mut __nikaia_count = 0_i64; while self.next().await.is_some() { __nikaia_count += 1; } __nikaia_count } "
-	let nth = f"async fn nth(mut self, at: i64) -> Option<{item}> {{ if at < 0 {{ return None; }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ if __nikaia_seen == at {{ return Some(__nikaia_item); }} __nikaia_seen += 1; }} None }} "
+	let nth = f"async fn nth(mut self, at: i64) -> ::core::option::Option<{item}> {{ if at < 0 {{ return None; }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ if __nikaia_seen == at {{ return Some(__nikaia_item); }} __nikaia_seen += 1; }} None }} "
 	let join = f"async fn join(mut self, separator: &str) -> nikaia_std::block::Text where {item}: ::core::fmt::Display {{ let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; while let Some(__nikaia_item) = self.next().await {{ if !__nikaia_first {{ __nikaia_out.push_str(separator); }} __nikaia_first = false; {{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{{}}\", __nikaia_item); }} }} __nikaia_out }} "
 	// **The items added up**, in order as they come, as the general walk's
 	// `sum` does (`xs.par_iter().map(slow).sum()`, #3510).
@@ -1022,7 +1022,7 @@ fn emit_paused_consumers(item: String) -> String {
 	// (ADR-async-v7 D29, `xs.par_iter().map(fn(u) { http::get(u) }).fold(…)`):
 	// one accumulator, the items in order as they come, `merge` never
 	// called; the options are checked and do nothing else.
-	let fold = f"#[track_caller] fn fold_merged<A, M: Fn() -> A, G: FnMut(A, {item}) -> A, J: Fn(A, A) -> A>(mut self, init: M, mut step: G, merge: J, order: nikaia_std::par::Order, limit: i64) -> impl ::core::future::Future<Output = A> {{ nikaia_std::par::FoldOptions::new(order, Some(limit), None); drop(merge); async move {{ let mut acc = init(); while let Some(item) = self.next().await {{ acc = step(acc, item); }} acc }} }} "
+	let fold = f"#[track_caller] fn fold_merged<A, M: ::core::ops::Fn() -> A, G: ::core::ops::FnMut(A, {item}) -> A, J: ::core::ops::Fn(A, A) -> A>(mut self, init: M, mut step: G, merge: J, order: nikaia_std::par::Order, limit: i64) -> impl ::core::future::Future<Output = A> {{ nikaia_std::par::FoldOptions::new(order, Some(limit), None); drop(merge); async move {{ let mut acc = init(); while let Some(item) = self.next().await {{ acc = step(acc, item); }} acc }} }} "
 	return f"{collect}{count}{nth}{join}{sum}{results}{fold}"
 }
 
@@ -3517,11 +3517,11 @@ impl EmitState {
 					out.push(block_text_open(true))
 				}
 				self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)
-				out.push(f".{name}(AsRef::<str>::as_ref(")
+				out.push(f".{name}(::core::convert::AsRef::<str>::as_ref(")
 				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 				out.push(")")
 				if args.len() == 2 {
-					out.push(", AsRef::<str>::as_ref(&(")
+					out.push(", ::core::convert::AsRef::<str>::as_ref(&(")
 					self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
 					out.push("))")
 				}
@@ -4946,10 +4946,10 @@ impl EmitState {
 		}
 		out.append(lets)
 		if plain && steps.len() == 0 {
-			out.push("fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
+			out.push("fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } ")
 		}
 		if plain && name == "fold" {
-			out.push("fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl FnOnce(A, T) -> R) -> R { f(acc, item) } ")
+			out.push("fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl ::core::ops::FnOnce(A, T) -> R) -> R { f(acc, item) } ")
 		}
 		let method_callee: String? = self.facts.method_callees[on_node]?.clone()
 		let taken = if plain {
@@ -5011,7 +5011,7 @@ impl EmitState {
 		} else if name == "all" {
 			result = "true"
 		} else if name == "sum" {
-			out.push(f"let mut __nikaia_sum: {summed} = Default::default(); ")
+			out.push(f"let mut __nikaia_sum: {summed} = ::core::default::Default::default(); ")
 			result = "__nikaia_sum"
 		} else if name == "find" || name == "max" || name == "min" {
 			out.push("let mut __nikaia_found = None; ")
@@ -5323,9 +5323,9 @@ impl EmitState {
 		// The loop is a block handed through `identity`: an expression
 		// wherever the chain stands, at the head of a statement too, with no
 		// parentheses `rustc` calls unneeded elsewhere.
-		out.push("::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
+		out.push("::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } ")
 		if name == "fold" {
-			out.push("fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl FnOnce(A, T) -> R) -> R { f(acc, item) } ")
+			out.push("fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl ::core::ops::FnOnce(A, T) -> R) -> R { f(acc, item) } ")
 		}
 		if name == "collect" && self.facts.text_slot_collects.contains(on_node) {
 			out.push(emit_slot_text_trait())
@@ -5352,7 +5352,7 @@ impl EmitState {
 			out.push("let mut __nikaia_count = 0_i64; ")
 			result = "__nikaia_count"
 		} else if name == "sum" {
-			out.push(f"let mut __nikaia_sum: {summed} = Default::default(); ")
+			out.push(f"let mut __nikaia_sum: {summed} = ::core::default::Default::default(); ")
 			result = "__nikaia_sum"
 		} else if name == "fold" {
 			out.push("let mut __nikaia_acc = ")
@@ -5581,7 +5581,7 @@ impl EmitState {
 			}
 		let mut heads = EmitOut::empty()
 		let mut checks = EmitOut::empty()
-		out.push("{ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
+		out.push("{ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } ")
 		let stride = self.emit_list_loop_open(
 			world,
 			walk,
@@ -6024,7 +6024,7 @@ impl EmitState {
 		if steps.len() < 2 || !self.emit_list_steps_plain(world, steps) {
 			return false
 		}
-		out.push("::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
+		out.push("::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } ")
 		self.emit_core_receiver(world, walk, out, host, root, depth, flow, scope, false)
 		out.push(".map(|__nikaia_item| { ")
 		let mut lets = EmitOut::empty()
@@ -6139,7 +6139,7 @@ impl EmitState {
 		}
 		// The lambda is handed its item after the item, so `rustc` knows its
 		// type before it reads the lambda's body.
-		out.push("(async { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl FnOnce(A, T) -> R) -> R { f(acc, item) } let mut __nikaia_sequence = ")
+		out.push("(async { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl ::core::ops::FnOnce(A, T) -> R) -> R { f(acc, item) } let mut __nikaia_sequence = ")
 		let mut held_pool = 2
 		let mut held_counting: String = ""
 		match held {
@@ -6205,7 +6205,7 @@ impl EmitState {
 		} else if name == "any" {
 			result = "false"
 		} else if name == "sum" {
-			out.push(f"let mut __nikaia_sum: {summed} = Default::default(); ")
+			out.push(f"let mut __nikaia_sum: {summed} = ::core::default::Default::default(); ")
 			result = "__nikaia_sum"
 		} else if name == "find" || name == "max" || name == "min" {
 			out.push("let mut __nikaia_found = None; ")
@@ -7197,7 +7197,7 @@ impl EmitState {
 			]
 			params = ["__nikaia_sequence: G0"]
 			generics = ["G0", "T0", "E0"]
-			bounds = ["G0: AsyncFnMut() -> Option<Result<T0, E0>>"]
+			bounds = ["G0: ::core::ops::AsyncFnMut() -> ::core::option::Option<::core::result::Result<T0, E0>>"]
 			phantoms = ["__nikaia_in"]
 			still = false
 			item = "T0"
@@ -7210,7 +7210,7 @@ impl EmitState {
 		if over == 1 {
 			fields = ["__nikaia_sequence: G0"]
 			params = ["__nikaia_sequence: G0"]
-			bounds = ["G0: Iterator"]
+			bounds = ["G0: ::core::iter::Iterator"]
 			generics = ["G0"]
 			phantoms = []
 			item = "G0::Item"
@@ -7220,7 +7220,7 @@ impl EmitState {
 				"__nikaia_in: ::core::marker::PhantomData<fn() -> T0>",
 			]
 			generics = ["G0", "T0"]
-			bounds = ["G0: AsyncFnMut() -> Option<T0>"]
+			bounds = ["G0: ::core::ops::AsyncFnMut() -> ::core::option::Option<T0>"]
 		}
 		if over != 0 {
 			error = "::core::convert::Infallible"
@@ -7234,13 +7234,13 @@ impl EmitState {
 		// `next` on, so that future is boxed.
 		let pulls_kept = self.kani != null && !streamed && over != 1
 		if pulls_kept {
-			let output = if over == 2 { "Option<T0>" } else { "Option<Result<T0, E0>>" }
+			let output = if over == 2 { "::core::option::Option<T0>" } else { "::core::option::Option<::core::result::Result<T0, E0>>" }
 			fields.push("__nikaia_pull: P0")
 			params.push("__nikaia_pull: P0")
 			names.push("__nikaia_pull")
 			generics.push("P0")
 			bounds = [
-				f"P0: for<'p> FnMut(&'p mut G0) -> ::core::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = {output}> + 'p>>",
+				f"P0: for<'p> ::core::ops::FnMut(&'p mut G0) -> ::core::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = {output}> + 'p>>",
 			]
 		}
 		// **A step whose lambda pauses and fails hands its failure on**
@@ -7282,7 +7282,7 @@ impl EmitState {
 			let pausing = named == "then"
 				|| named == "then_filter"
 				|| emit_call_pausing_entry(self.facts, args).0 != 0
-			let calling = if pausing { "AsyncFnMut" } else { "FnMut" }
+			let calling = if pausing { "::core::ops::AsyncFnMut" } else { "::core::ops::FnMut" }
 			let paused = if pausing { ".await" } else { "" }
 			if named == "take" || named == "skip" || named == "step_by" {
 				fields.push(f"__nikaia_count_{k}: usize")
@@ -7334,7 +7334,7 @@ impl EmitState {
 					"__nikaia_view.clone()"
 				}
 				if !still {
-					bounds.push(f"{item}: Clone")
+					bounds.push(f"{item}: ::core::clone::Clone")
 				}
 				body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => Ok({copied}), Err(__nikaia_error) => Err(__nikaia_error) }}; "
 				still = false
@@ -7347,7 +7347,7 @@ impl EmitState {
 				params.push(f"__nikaia_other_{k}: J{k}")
 				names.push(f"__nikaia_other_{k}")
 				generics.push(f"J{k}")
-				bounds.push(f"J{k}: Iterator")
+				bounds.push(f"J{k}: ::core::iter::Iterator")
 				made.push(", ::core::iter::IntoIterator::into_iter(")
 				self.emit_core_argument(
 					world,
@@ -7425,7 +7425,7 @@ impl EmitState {
 					error = f"EF{k}"
 					failing = true
 					generics.push(f"U{k}")
-					bounds.push(f"F{k}: {calling}({seen}) -> Result<U{k}, EF{k}>")
+					bounds.push(f"F{k}: {calling}({seen}) -> ::core::result::Result<U{k}, EF{k}>")
 					fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
 					phantoms.push(f"__nikaia_out_{k}")
 					body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => (self.__nikaia_step_{k})(__nikaia_view){paused}, Err(__nikaia_error) => {lifted} }}; "
@@ -7488,22 +7488,22 @@ impl EmitState {
 			// hands out the item (a step that pauses over a plain sequence,
 			// #2994): the enum unwraps them.
 			let stepped = f"loop {{ {heads}let __nikaia_item = {pulled}; {body}return Some({handed}); }} None"
-			out.push(f"impl{shape} __NikaiaNext for __NikaiaChain{shape}{clauses} {{ type Item = {item}; type Error = {error}; async fn __nikaia_next(&mut self) -> Option<Result<{item}, {error}>> {{ {stepped} }} }} ")
+			out.push(f"impl{shape} __NikaiaNext for __NikaiaChain{shape}{clauses} {{ type Item = {item}; type Error = {error}; async fn __nikaia_next(&mut self) -> ::core::option::Option<::core::result::Result<{item}, {error}>> {{ {stepped} }} }} ")
 			if still {
-				out.push(f"impl{shape} __NikaiaLend for __NikaiaChain{shape}{clauses} {{ async fn __nikaia_lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} }} ")
+				out.push(f"impl{shape} __NikaiaLend for __NikaiaChain{shape}{clauses} {{ async fn __nikaia_lend(&mut self) -> ::core::option::Option<::core::option::Option<::core::result::Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} }} ")
 			}
 		} else {
 			let handing = if over != 0 && !failing { item.clone() } else {
-				f"Result<{item}, {error}>"
+				f"::core::result::Result<{item}, {error}>"
 			}
-			out.push(f"#[allow(dead_code)] impl{shape} __NikaiaChain{shape}{clauses} {{ async fn next(&mut self) -> Option<{handing}> {{ {next} }} ")
+			out.push(f"#[allow(dead_code)] impl{shape} __NikaiaChain{shape}{clauses} {{ async fn next(&mut self) -> ::core::option::Option<{handing}> {{ {next} }} ")
 			// **A chain that hands the lines on as they are lends them**
 			// (#2899): a walk the checker found lending (`emit_kept_walk`)
 			// reads each turn's line in the pool, with no copy. A turn is
 			// one line, so the line handed out is never borrowed across a
 			// turn of the loop.
 			if still {
-				out.push(f"async fn lend(&mut self) -> Option<Option<Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} ")
+				out.push(f"async fn lend(&mut self) -> ::core::option::Option<::core::option::Option<::core::result::Result<&str, nikaia_std::io::IoError>>> {{ {lend} }} ")
 			}
 			out.push(if over != 0 && !failing { emit_paused_consumers(item) } else {
 				emit_stream_consumers(item, error)
@@ -7569,7 +7569,7 @@ impl EmitState {
 		// before it reads the lambda's body, as a list's loop does.
 		let applied = !line
 		if applied && steps.len() > 0 {
-			lets.push("fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
+			lets.push("fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } ")
 		}
 		let mut k = 0
 		for step in steps {

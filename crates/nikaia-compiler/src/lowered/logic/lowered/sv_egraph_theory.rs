@@ -22,7 +22,7 @@ pub(crate) fn sv_uf<T: SvTh>(inner: T, query: &SvQuery, names: &[String]) -> SvU
         uf.arith.push(false);
         c = unsafe { nikaia_std::proven::add::<u32>(c, 1) };
     }
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (a, atom) = __nikaia_item; 
         if sv_euf_sides(&query.atoms, a).is_none() {
             for col in atom.row.cols.iter() {
@@ -40,7 +40,7 @@ pub(crate) fn sv_uf<T: SvTh>(inner: T, query: &SvQuery, names: &[String]) -> SvU
             if !*(&is_app[nikaia_std::index::at(arg as i64)]) { uf.leaf(arg); }
         }
     }
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (a, _) = __nikaia_item; 
         let (x, y) = match sv_euf_sides(&query.atoms, a) { Some(__nikaia_value) => __nikaia_value, None => continue };
         for col in [x, y] { if !*(&is_app[nikaia_std::index::at(col as i64)]) { uf.leaf(col); } }
@@ -56,7 +56,7 @@ pub(crate) fn sv_uf<T: SvTh>(inner: T, query: &SvQuery, names: &[String]) -> SvU
         uf.col_of.push(app.col);
     }
     uf.eg.close();
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (a, _) = __nikaia_item; 
         let (x, y) = match sv_euf_sides(&query.atoms, a) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let nx = *(&uf.node[nikaia_std::index::at(x as i64)]);
@@ -125,7 +125,7 @@ impl<T: SvTh> SvUf<T> {
     pub(crate) fn merged(&self) -> Option<collections::BTreeMap<String, i64>> {
         let mut values = self.inner.model();
         let by_node = match self.class_values(&values, true) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match by_node.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match by_node.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, v) = __nikaia_item; 
             values.insert(nikaia_std::block::Text::from((*(&self.names[nikaia_std::index::at(*(&self.col_of[nikaia_std::index::at(i)]) as i64)])).to_string()), v);
         } } } }
@@ -135,7 +135,7 @@ impl<T: SvTh> SvUf<T> {
     pub(crate) fn relaxed(&self) -> collections::BTreeMap<String, i64> {
         let mut values = self.inner.model();
         let by_node = match self.class_values(&values, false) { Some(__nikaia_value) => __nikaia_value, None => return values };
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match by_node.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match by_node.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, v) = __nikaia_item; 
             let col = *(&self.col_of[nikaia_std::index::at(i)]) as i64;
             if !*(&self.arith[nikaia_std::index::at(col)]) { values.insert(nikaia_std::block::Text::from((*(&self.names[nikaia_std::index::at(col)])).to_string()), v); }
@@ -265,7 +265,7 @@ pub(crate) fn sv_euf_split(apps: &[SvUfTerm], model: &LgModel) -> Vec<SvPair> {
     let mut out: Vec<SvPair> = vec![];
     let mut first: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut broken: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match apps.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match apps.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, app) = __nikaia_item; 
         let mut key = nikaia_std::block::Text::from(app.func.to_string());
         for arg in app.args.iter() { key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, format!(",{}", nikaia_std::index::or(model.values.get(nikaia_std::index::as_text(&arg)), || 0)))); }

@@ -537,7 +537,7 @@ pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, t
 pub(crate) fn a_projection(name: &str, known: &collections::BTreeSet<String>) -> bool {
     if name.contains("::") { return false; }
     let (prefix, _) = match name.split_once('.') { Some(__nikaia_value) => __nikaia_value, None => return false };
-    AsRef::<str>::as_ref(&(prefix)) == AsRef::<str>::as_ref(&("Self")) || known.contains(nikaia_std::index::as_text(&prefix))
+    ::core::convert::AsRef::<str>::as_ref(&(prefix)) == ::core::convert::AsRef::<str>::as_ref(&("Self")) || known.contains(nikaia_std::index::as_text(&prefix))
 }
 
 pub(crate) fn nothing_declares(name: &str, known: &collections::BTreeSet<String>, span: &Span) -> Finding {
@@ -552,13 +552,13 @@ pub(crate) fn nothing_in_its_module(name: &str, known: &collections::BTreeSet<St
     #[allow(unused_mut)] let mut offered: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let prefix = format!("{}::", module); #[allow(unused_mut, clippy::redundant_locals)] let mut offered = offered;
     for key in known.iter() {
-        if key.starts_with(AsRef::<str>::as_ref(&prefix)) && (key.as_bytes().len() as i64) > prefix.as_bytes().len() as i64 {
-            let rest = nikaia_std::index::or(key.strip_prefix(AsRef::<str>::as_ref(&prefix)), || "");
+        if key.starts_with(::core::convert::AsRef::<str>::as_ref(&prefix)) && (key.as_bytes().len() as i64) > prefix.as_bytes().len() as i64 {
+            let rest = nikaia_std::index::or(key.strip_prefix(::core::convert::AsRef::<str>::as_ref(&prefix)), || "");
             let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
             if !rest.contains("::") && !c.is_empty() && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } >= 'A' && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } <= 'Z' { offered.push_in(format!("`{}`", rest), nikaia_std::block::place::Block); }
         }
     }
-    let name_only = nikaia_std::index::or(name.strip_prefix(AsRef::<str>::as_ref(&prefix)), || "");
+    let name_only = nikaia_std::index::or(name.strip_prefix(::core::convert::AsRef::<str>::as_ref(&prefix)), || "");
     let note = if offered.is_empty() { format!("`std::{}` declares no type.", module) } else { format!("The types of `std::{}` are {}.", module, nikaia_std::block::Text::from(offered.join(", "))) };
     out.push(refusal("NK1135", span.clone(), format!("There's no type called `{}`.", name), vec![format!("`std::{}` does not declare `{}`.", module, name_only), note], String::from("Check the spelling, or use one of the module's types.")));
 }
@@ -570,8 +570,8 @@ pub(crate) fn nobody_knows(name: &str, own: &Ledger, library: &Ledger) -> bool {
     for at in 0..c.len() as i64 { if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' { last = at; } }
     let wanted = if last < 0 { format!("::{}", name) } else { format!("{}::", slice(&c, 0, last)) };
     for ledger in [own, library] {
-        for (key, _) in ledger.types.iter() { if last < 0 && key.ends_with(AsRef::<str>::as_ref(&wanted)) || last >= 0 && key.starts_with(AsRef::<str>::as_ref(&wanted)) { return false; } }
-        for (key, _) in ledger.functions.iter() { if last >= 0 && key.starts_with(AsRef::<str>::as_ref(&wanted)) { return false; } }
+        for (key, _) in ledger.types.iter() { if last < 0 && key.ends_with(::core::convert::AsRef::<str>::as_ref(&wanted)) || last >= 0 && key.starts_with(::core::convert::AsRef::<str>::as_ref(&wanted)) { return false; } }
+        for (key, _) in ledger.functions.iter() { if last >= 0 && key.starts_with(::core::convert::AsRef::<str>::as_ref(&wanted)) { return false; } }
     }
     true
 }
@@ -579,7 +579,7 @@ pub(crate) fn nobody_knows(name: &str, own: &Ledger, library: &Ledger) -> bool {
 pub(crate) fn std_module_of(name: &str, known: &collections::BTreeSet<String>) -> String {
     let ending = format!("::{}", name);
     for key in known.iter() {
-        if key.ends_with(AsRef::<str>::as_ref(&ending)) {
+        if key.ends_with(::core::convert::AsRef::<str>::as_ref(&ending)) {
             let c: Vec<scalar> = nikaia_std::list::scalars(key.chars());
             let at = find_text(&c, 0, "::");
             let module = slice(&c, 0, at);

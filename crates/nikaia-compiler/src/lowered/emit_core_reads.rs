@@ -809,8 +809,8 @@ impl EmitState {
                 let mut all: Vec<String> = vec![String::from("task::AllFailed")];
                 if deadline != "" { all.push(String::from("task::TimedOut")); }
                 let outer = self.channel_of(world, &all, true, "'_", "'static", false);
-                out.push(&format!("{}Err(__nikaia_all) => Err(<{} as From<nikaia_std::task::AllFailed>>::from({})),\n", inner, outer, failed));
-            } else { out.push(&format!("{}Err(__nikaia_all) => {{ let __nikaia_never: Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({}); match __nikaia_never? {{}} }}\n", inner, failed)); }
+                out.push(&format!("{}Err(__nikaia_all) => Err(<{} as ::core::convert::From<nikaia_std::task::AllFailed>>::from({})),\n", inner, outer, failed));
+            } else { out.push(&format!("{}Err(__nikaia_all) => {{ let __nikaia_never: ::core::result::Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({}); match __nikaia_never? {{}} }}\n", inner, failed)); }
         }
         out.push(&format!("{}}}", pad));
         if deadline != "" { if flow.handled_here { out.push(&format!(" }}){}", emit_async_pause(&walk))); } else { out.push(&format!(") }}){}{}?", emit_async_pause(&walk), emit_async_settle(&walk))); } }

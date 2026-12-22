@@ -193,7 +193,7 @@ pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, 
                 Item::Trait { name, .. } => { let name = *name; unit.text(name) },
                 _ => String::new(),
             };
-            if declared == "Result" || declared == "Option" { out.insert(declared); }
+            if nikaia_std::list::contains(&vec!["Result", "Option", "HashMap", "HashSet"], &declared) { out.insert(declared); }
         }
     }
     out

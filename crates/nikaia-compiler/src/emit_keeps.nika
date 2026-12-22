@@ -305,7 +305,7 @@ impl EmitState {
 					let held = self.held_type_counted(walk, stream.counting)
 					return match value {
 						Expr::Coalesce { .. } => held,
-						else => f"Option<{held}>",
+						else => f"{self.rust_option()}<{held}>",
 					}
 				}
 			}

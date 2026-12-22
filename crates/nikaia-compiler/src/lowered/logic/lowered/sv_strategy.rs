@@ -203,7 +203,7 @@ pub(crate) fn sv_strategy_table_row(table: &str, class: &str) -> String {
         let row = line.trim();
         if row.starts_with('#') { continue; }
         let (key, pipeline) = match row.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if AsRef::<str>::as_ref(&(key)) == AsRef::<str>::as_ref(&(class)) { return format!("{}", pipeline.trim()); }
+        if ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&(class)) { return format!("{}", pipeline.trim()); }
     }
     String::from("")
 }
@@ -261,7 +261,7 @@ pub(crate) fn sv_stage_apply(stage: &SvStage, p: &mut SvParams) -> bool {
     if stage.name == "cube" { p.cube = true; } else if stage.name == "hermite" || stage.name == "gomory" || stage.name == "turns" { p.cut_family = nikaia_std::block::Text::from(stage.name.to_string()); } else if stage.name == "encode" { p.encode = true; } else if stage.name == "lattice" { p.lattice = true; }
     for setting in stage.settings.iter() {
         let (name, value) = match setting.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&("stages")) || AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&("pipeline")) { return false; }
+        if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("stages")) || ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("pipeline")) { return false; }
         if !sv_params_set(p, name, value) { return false; }
     }
     true

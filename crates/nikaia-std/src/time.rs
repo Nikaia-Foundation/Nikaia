@@ -70,18 +70,18 @@ impl HostInstant {
 impl HostInstant {
     pub fn eq(&self, other: &HostInstant) -> bool { self.at == other.at }
 }
-impl PartialEq for HostInstant {
+impl ::core::cmp::PartialEq for HostInstant {
     fn eq(&self, other: &Self) -> bool { HostInstant::eq(self, other) }
 }
-impl Eq for HostInstant {}
+impl ::core::cmp::Eq for HostInstant {}
 
 impl HostInstant {
     pub fn compare(&self, other: &HostInstant) -> Ordering { std::cmp::Ord::cmp(&self.at, &other.at) }
 }
-impl PartialOrd for HostInstant {
+impl ::core::cmp::PartialOrd for HostInstant {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> { Some(std::cmp::Ord::cmp(self, other)) }
 }
-impl Ord for HostInstant {
+impl ::core::cmp::Ord for HostInstant {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering { HostInstant::compare(self, other) }
 }
 

@@ -441,7 +441,7 @@ impl EmitState {
                 };
                 let copied = self.facts.copied_results.contains(&node_key(callee));
                 let never = self.facts.never_values.contains(&node_key(node));
-                if copied { out.push("Clone::clone("); }
+                if copied { out.push("::core::clone::Clone::clone("); }
                 self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)?;
                 if copied { out.push(")"); }
                 if never { out.push(".absurd()"); }

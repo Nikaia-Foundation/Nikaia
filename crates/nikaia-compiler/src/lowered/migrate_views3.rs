@@ -636,7 +636,7 @@ pub fn migrate_views3_code(code: &str, keep_at: &[i64], by_value: &[bool], lent:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn migrate_views3_nika(source: &str, keeps_of: &mut impl FnMut(&str) -> Vec<i64>) -> String {
+pub fn migrate_views3_nika(source: &str, keeps_of: &mut impl ::core::ops::FnMut(&str) -> Vec<i64>) -> String {
     let by_value = migrate_views3_selves(&nikaia_std::block::Text::from(source.to_string()));
     let lent = migrate_views3_lent(&nikaia_std::block::Text::from(source.to_string()));
     let dropped = migrate_views3_code(source, &vec![], &vec![], &vec![]);
@@ -646,7 +646,7 @@ pub fn migrate_views3_nika(source: &str, keeps_of: &mut impl FnMut(&str) -> Vec<
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn migrate_views3_markdown(source: &str, keeps_of: &mut impl FnMut(&str) -> Vec<i64>) -> String {
+pub fn migrate_views3_markdown(source: &str, keeps_of: &mut impl ::core::ops::FnMut(&str) -> Vec<i64>) -> String {
     let mut out: String = String::from("");
     let mut block: String = String::from("");
     let mut inside = false;
@@ -676,7 +676,7 @@ pub fn migrate_views3_markdown(source: &str, keeps_of: &mut impl FnMut(&str) -> 
     out
 }
 
-pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding]) -> Vec<i64> {
+pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding]) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
     let plain = hb_plain_enums(view.items, view.words);
     for item in view.items.iter() {
@@ -697,7 +697,7 @@ pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, o
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn migrate_keeps_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding], plain: &collections::BTreeSet<String>, out: &mut Vec<i64>) {
+pub(crate) fn migrate_keeps_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding], plain: &collections::BTreeSet<String>, out: &mut Vec<i64>) {
     match &item.node {
         Item::Fn { args, is_extern, receiver, .. } => {
             let is_extern = *is_extern;

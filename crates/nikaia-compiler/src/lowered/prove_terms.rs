@@ -5,21 +5,21 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub(crate) fn value_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
+pub(crate) fn value_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
     match expr {
         Expr::LitBool(b, _) => { let b = *b; Some(built(logic::SolverTerm::Int(if b { 1 } else { 0 }), out)) },
         _ => lin_term(expr, words, &mut *var, &mut *pinned, out),
     }
 }
 
-pub(crate) fn lin_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
+pub(crate) fn lin_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
     let mut calls: Vec<i64> = vec![];
     lin_term_in(expr, words, &mut *var, &mut *pinned, out, false, &mut calls)
 }
 
-pub(crate) fn goal_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>, calls: &mut Vec<i64>) -> Option<i64> { lin_term_in(expr, words, &mut *var, &mut *pinned, out, true, calls) }
+pub(crate) fn goal_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>, calls: &mut Vec<i64>) -> Option<i64> { lin_term_in(expr, words, &mut *var, &mut *pinned, out, true, calls) }
 
-pub(crate) fn lin_term_in(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut dyn FnMut(&str) -> bool, pinned: &mut dyn FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>, fresh: bool, calls: &mut Vec<i64>) -> Option<i64> {
+pub(crate) fn lin_term_in(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut dyn ::core::ops::FnMut(&str) -> bool, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>, fresh: bool, calls: &mut Vec<i64>) -> Option<i64> {
     match expr {
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
@@ -216,7 +216,7 @@ pub(crate) fn text_literal_length(expr: &Expr) -> Option<i64> {
     Some(unsafe { nikaia_std::proven::sub::<i64>(text.as_bytes().len() as i64, escapes) })
 }
 
-pub(crate) fn length_path(list: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool) -> Option<String> {
+pub(crate) fn length_path(list: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool) -> Option<String> {
     let path = match path_of(list, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let length = format!("{}.len()", path);
     if var(&length) { return Some(length); }
@@ -303,13 +303,13 @@ pub(crate) fn path_through_clone(arg: &Expr, words: &winnow_grammar::InternerCon
 }
 
 pub(crate) fn path_text(segments: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext) -> String {
-    let parts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |segment| { nikaia_std::block::Text::from(words.resolve(*segment).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let parts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |segment| { nikaia_std::block::Text::from(words.resolve(*segment).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     nikaia_std::block::Text::from(parts.join("::"))
 }
 
 pub(crate) fn property_paths(args: &[Expr], from: i64, words: &winnow_grammar::InternerContext) -> Option<String> {
     let mut paths: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
         if i >= from { paths.push_in(match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::place::Block); }
     } } } }
@@ -341,9 +341,9 @@ pub(crate) fn property_args(name: &str) -> Vec<String> {
 
 pub(crate) fn property_reads(name: &str, path: &str) -> bool {
     let all = property_args(name);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
-        if i > 0 && (AsRef::<str>::as_ref(&(arg)) == AsRef::<str>::as_ref(&(path)) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(arg)), AsRef::<str>::as_ref(&(path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() })) { return true; }
+        if i > 0 && (::core::convert::AsRef::<str>::as_ref(&(arg)) == ::core::convert::AsRef::<str>::as_ref(&(path)) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(arg)), ::core::convert::AsRef::<str>::as_ref(&(path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() })) { return true; }
     } } } }
     false
 }
@@ -371,7 +371,7 @@ pub(crate) fn property_shown(name: &str) -> String {
     format!("{}({}, {})", callee, on, inner)
 }
 
-pub fn claim_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut dyn FnMut(&str) -> bool, pinned: &mut dyn FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
+pub fn claim_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut dyn ::core::ops::FnMut(&str) -> bool, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
     match expr {
         Expr::LitBool(b, _) => { let b = *b; Some(built(logic::SolverTerm::Bool(b), out)) },
         Expr::Variable(name, _) => {
@@ -432,7 +432,7 @@ pub fn claim_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mu
     }
 }
 
-pub(crate) fn null_compared(is_null: bool, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
+pub(crate) fn null_compared(is_null: bool, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
     let mut path: Option<String> = None;
     if a_null_literal(rhs) { path = path_of(lhs, words); } else if a_null_literal(lhs) { path = path_of(rhs, words); }
     let flag = null_of(&match path { Some(__nikaia_value) => __nikaia_value, None => return None });
@@ -446,13 +446,13 @@ pub(crate) fn null_compared(is_null: bool, lhs: &Expr, rhs: &Expr, words: &winno
 
 pub(crate) fn a_null_literal(expr: &Expr) -> bool { matches!(expr, Expr::LitNull(_)) }
 
-pub(crate) fn claim_parts(expr: &Expr, holds: bool, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Vec<i64> {
+pub(crate) fn claim_parts(expr: &Expr, holds: bool, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Vec<i64> {
     let mut parts: Vec<i64> = vec![];
     claim_parts_into(expr, holds, words, &mut *var, &mut *pinned, out, &mut parts);
     parts
 }
 
-pub(crate) fn claim_parts_into(expr: &Expr, holds: bool, words: &winnow_grammar::InternerContext, var: &mut dyn FnMut(&str) -> bool, pinned: &mut dyn FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>, parts: &mut Vec<i64>) {
+pub(crate) fn claim_parts_into(expr: &Expr, holds: bool, words: &winnow_grammar::InternerContext, var: &mut dyn ::core::ops::FnMut(&str) -> bool, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>, parts: &mut Vec<i64>) {
     match expr {
         Expr::Unary { op, expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
@@ -475,7 +475,7 @@ pub(crate) fn claim_parts_into(expr: &Expr, holds: bool, words: &winnow_grammar:
     if holds { parts.push(part); } else { parts.push(built(logic::SolverTerm::Not(part), out)); }
 }
 
-pub(crate) fn compared(op: &BinaryOp, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
+pub(crate) fn compared(op: &BinaryOp, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
     let a = match lin_term(lhs, words, &mut *var, &mut *pinned, out) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let b = match lin_term(rhs, words, &mut *var, &mut *pinned, out) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(match op {
@@ -540,7 +540,7 @@ pub(crate) fn literal_value(value: u64, negative: bool) -> Option<i64> {
 
 pub(crate) fn nothing_pinned(name: &str) -> Option<i64> { None }
 
-pub(crate) fn folded_whole(expr: &Expr, words: &winnow_grammar::InternerContext, pinned: &mut dyn FnMut(&str) -> Option<i64>) -> Option<i64> {
+pub(crate) fn folded_whole(expr: &Expr, words: &winnow_grammar::InternerContext, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>) -> Option<i64> {
     match expr {
         Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; literal_value(value, negative) },
         Expr::Variable(name, _) => { let name = *name; pinned(words.resolve(name)) },
