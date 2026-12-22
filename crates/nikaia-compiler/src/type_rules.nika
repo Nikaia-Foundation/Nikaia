@@ -1351,8 +1351,9 @@ pub fn tr_expand(
 	// Each type's methods in this file, and of them those that change `self`.
 	let own = tr_methods_of(words, items)
 	let elements = tr_list_fields_of(words, items)
+	let held = tr_held_fields_of(words, items)
 	for mut item in items {
-		tr_rewrite_item(words, intern, renew, ruled, changed, own, elements, spans, item)
+		tr_rewrite_item(words, intern, renew, ruled, changed, own, elements, held, spans, item)
 	}
 	return null
 }
@@ -1365,6 +1366,7 @@ fn tr_rewrite_item(
 	changed: ref collections::BTreeSet[String],
 	own: ref collections::BTreeMap[String, TrMethods],
 	elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	held: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
 	spans: ref collections::BTreeMap[u32, Span],
 	mut item: Spanned[Item],
 ) sync {
@@ -1382,6 +1384,7 @@ fn tr_rewrite_item(
 					changed,
 					own,
 					elements,
+					held,
 					spans,
 					method.node,
 					owner,
@@ -1397,6 +1400,7 @@ fn tr_rewrite_item(
 			changed,
 			own,
 			elements,
+			held,
 			spans,
 			item.node,
 			null,
@@ -1415,6 +1419,7 @@ fn tr_rewrite_fn(
 	changed: ref collections::BTreeSet[String],
 	own: ref collections::BTreeMap[String, TrMethods],
 	elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	held: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
 	spans: ref collections::BTreeMap[u32, Span],
 	mut item: Item,
 	owner: String?,
@@ -1429,6 +1434,7 @@ fn tr_rewrite_fn(
 			changed,
 			own,
 			elements,
+			held,
 			spans,
 			receiver,
 			args,
@@ -1446,6 +1452,7 @@ fn tr_rewrite_fn(
 			changed,
 			own,
 			elements,
+			held,
 			spans,
 			null,
 			[],
@@ -1463,6 +1470,7 @@ fn tr_rewrite_fn(
 			changed,
 			own,
 			elements,
+			held,
 			spans,
 			null,
 			[],
@@ -1484,6 +1492,7 @@ fn tr_rewrite_body(
 	changed: ref collections::BTreeSet[String],
 	own: ref collections::BTreeMap[String, TrMethods],
 	elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	held: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
 	spans: ref collections::BTreeMap[u32, Span],
 	receiver: ref Receiver?,
 	args: ref Vec[FnArg],
@@ -1604,18 +1613,30 @@ fn tr_rewrite_body(
 		tr_typed_name(words, read, words.resolve(arg.name), arg.ty)
 	}
 	tr_given_elements(words, intern, renew, ruled, changed, elements, own, read, body)
-	let self_type = if has_self { type_name.clone() } else { "" }
-	tr_prepend(tr_given_at_entry(words, intern, renew, ruled, changed, args, self_type, span), body)
+	let given = tr_given_at_entry(
+		words,
+		intern,
+		renew,
+		ruled,
+		changed,
+		held,
+		args,
+		if receiver != null { type_name.clone() } else { "" },
+		span,
+		body,
+	)
+	tr_prepend(given, body)
 }
 
 /// **What the files of a package say of its ruled types together** (D3,
 /// #4617): which types something in one of them may leave broken, each type's
-/// methods, and each struct's lists. A rule another file declares is read with
+/// methods, and each struct's lists and plain fields. A rule another file declares is read with
 /// these as a file reads its own.
 pub struct TrPackage {
 	pub changed: collections::BTreeSet[String],
 	methods: collections::BTreeMap[String, TrMethods],
 	elements: collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	held: collections::BTreeMap[String, collections::BTreeMap[String, String]],
 }
 
 pub fn tr_package() -> TrPackage {
@@ -1623,6 +1644,7 @@ pub fn tr_package() -> TrPackage {
 		changed: collections::BTreeSet(),
 		methods: collections::BTreeMap(),
 		elements: collections::BTreeMap(),
+		held: collections::BTreeMap(),
 	}
 }
 
@@ -1654,6 +1676,7 @@ pub fn tr_package_adds(
 		package.methods.insert(owner.clone(), TrMethods { all: all, changing: changing })
 	}
 	package.elements.extend(tr_list_fields_of(words, items))
+	package.held.extend(tr_held_fields_of(words, items))
 }
 
 /// **A rule another file of the package declares is a fact where a value of
@@ -1770,24 +1793,36 @@ fn tr_give_in_body(
 		read,
 		body,
 	)
-	tr_prepend(
-		tr_given_at_entry(words, intern, renew, ruled, package.changed, args, self_type, span),
+	let given = tr_given_at_entry(
+		words,
+		intern,
+		renew,
+		ruled,
+		package.changed,
+		package.held,
+		args,
+		self_type,
+		span,
 		body,
 	)
+	tr_prepend(given, body)
 }
 
 /// **Where a value of the type is read, its rule holds** (D3): the rules of
 /// `ruled` given at a function's entry, for `self` of `self_type` (empty for
-/// none) and for each parameter of a type.
+/// none), for each parameter of a type, and for each path of fields the body
+/// reads from one of them to a value of a type (`s.row`, #4618).
 fn tr_given_at_entry(
 	words: ref winnow_grammar::InternerContext,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 	renew: fn(ref Expr) -> Expr sync,
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	changed: ref collections::BTreeSet[String],
+	held: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
 	args: ref Vec[FnArg],
 	self_type: String,
 	span: ref Span,
+	body: ref Block,
 ) -> Vec[Spanned[Stmt]] {
 	let mut given: Vec[Spanned[Stmt]] = []
 	let entry = Span { start: span.start, end: span.start }
@@ -1818,7 +1853,69 @@ fn tr_given_at_entry(
 		let base = Expr::Variable(arg.name, node_id::NodeId::fresh())
 		given.extend(tr_asserts(words, intern, renew, of_arg, named, base, entry, true))
 	}
+	let mut read = TrElements {
+		lists: collections::BTreeMap(),
+		holders: collections::BTreeMap(),
+		values: collections::BTreeMap(),
+	}
+	if self_type != "" {
+		read.holders.insert("self", self_type.clone())
+	}
+	for arg in args {
+		tr_typed_name(words, read, words.resolve(arg.name), arg.ty)
+	}
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	for expr in tr_in_block(body, false) {
+		match expr {
+			Expr::Field { .. } => {},
+			else => continue,
+		}
+		let at = tr_held_at(words, held, read.holders, expr) ?? continue
+		let of_field = ruled.get(at.type_name) ?? continue
+		if changed.contains(at.type_name) || !seen.insert(at.path) {
+			continue
+		}
+		given.extend(tr_asserts(
+			words,
+			intern,
+			renew,
+			of_field,
+			at.type_name,
+			expr,
+			entry,
+			true,
+		))
+	}
 	return given
+}
+
+/// A path of fields from a parameter or `self`, and its value's type.
+struct TrHeld {
+	path: String,
+	type_name: String,
+}
+
+/// The path `e` spells from a name of `holders` through plain fields.
+fn tr_held_at(
+	words: ref winnow_grammar::InternerContext,
+	held: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	holders: ref collections::BTreeMap[String, String],
+	e: ref Expr,
+) -> TrHeld? {
+	return match e {
+		Expr::Variable(name, _) => {
+			let text = words.resolve(name)
+			let type_name = holders.get(text) ?? return null
+			return TrHeld { path: text.clone(), type_name: type_name.clone() }
+		},
+		Expr::Field { base, name, .. } => {
+			let over = tr_held_at(words, held, holders, base) ?? return null
+			let field = words.resolve(name)
+			let type_name = held.get(over.type_name)?.get(field) ?? return null
+			return TrHeld { path: f"{over.path}.{field}", type_name: type_name.clone() }
+		},
+		else => null,
+	}
 }
 
 /// The id of a `return` or a `throw`.
@@ -1858,6 +1955,30 @@ fn tr_list_fields_of(
 					lists.insert(words.resolve(f.name).clone(), element)
 				}
 				out.insert(words.resolve(name).clone(), lists)
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// For each struct of the file, its fields of a plain named type, and which.
+fn tr_held_fields_of(
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+) -> collections::BTreeMap[String, collections::BTreeMap[String, String]] {
+	let mut out: collections::BTreeMap[String, collections::BTreeMap[String, String]] = collections::BTreeMap()
+	for item in items {
+		match item.node {
+			Item::Struct { name, fields, .. } => {
+				let mut plain: collections::BTreeMap[String, String] = collections::BTreeMap()
+				for f in fields {
+					if f.ty.is_tuple || f.ty.is_nullable || !f.ty.generics.is_empty() {
+						continue
+					}
+					plain.insert(words.resolve(f.name).clone(), words.resolve(f.ty.name).clone())
+				}
+				out.insert(words.resolve(name).clone(), plain)
 			},
 			else => {},
 		}

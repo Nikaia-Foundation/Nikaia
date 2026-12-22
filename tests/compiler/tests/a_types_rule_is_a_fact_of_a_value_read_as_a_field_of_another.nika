@@ -1,0 +1,81 @@
+// ADR-369 D3 (#4618): the rule a type states is a fact of a value read as a
+// field of another, for a parameter, for `self` and two fields down: the
+// reads of `ks` are proved. Where the body changes `cols` before the read
+// (`unmatched`), it keeps its check.
+struct Row {
+	cols: Vec[i64],
+	ks: Vec[i64],
+	assert(cols.len() == ks.len()),
+}
+
+struct Held {
+	row: Row,
+}
+
+struct Outer {
+	held: Held,
+}
+
+impl Row {
+	fn put(mut self, c: i64, k: i64) {
+		self.cols.push(c)
+		self.ks.push(k)
+	}
+}
+
+impl Held {
+	pub fn sum(self) -> i64 {
+		let mut t = 0
+		for i in 0..<self.row.cols.len() {
+			t = t.wrapping_add(self.row.ks[i])
+		}
+		return t
+	}
+}
+
+pub fn of_parameter(s: ref Held) -> i64 {
+	let mut t = 0
+	let mut i = 0
+	while i < s.row.cols.len() {
+		t = t.wrapping_add(s.row.ks[i])
+		i += 1
+	}
+	return t
+}
+
+pub fn two_down(o: ref Outer) -> i64 {
+	let mut t = 0
+	for i in 0..<o.held.row.cols.len() {
+		t = t.wrapping_add(o.held.row.ks[i])
+	}
+	return t
+}
+
+struct Pair {
+	xs: Vec[i64],
+	ys: Vec[i64],
+	assert(xs.len() == ys.len()),
+}
+
+struct Kept {
+	pair: Pair,
+}
+
+pub fn unmatched(mut k: Kept) -> i64 {
+	k.pair.xs.push(1)
+	let mut t = 0
+	for i in 0..<k.pair.xs.len() - 1 {
+		t = t.wrapping_add(k.pair.ys[i])
+	}
+	return t
+}
+
+fn main() throws {
+	let mut row = Row { cols: [1], ks: [2] }
+	row.put(3, 4)
+	let held = Held { row: row }
+	println(f"{of_parameter(held)} {held.sum()}")
+	println(f"{two_down(Outer { held: held })}")
+	let mut kept = Kept { pair: Pair { xs: [1], ys: [5] } }
+	println(f"{unmatched(kept)}")
+}
