@@ -62,8 +62,15 @@ macro_rules! word {
 
 word! {
     i16: reg, u16: reg, i32: reg, u32: reg, i64: reg, u64: reg,
-    isize: reg, usize: reg, f32: reg, f64: reg,
+    isize: reg, usize: reg,
 }
+// A float lives in a vector register; `reg` would move it out first.
+#[cfg(target_arch = "x86_64")]
+word! { f32: xmm_reg, f64: xmm_reg }
+#[cfg(target_arch = "aarch64")]
+word! { f32: vreg, f64: vreg }
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+word! { f32: reg, f64: reg }
 // A byte has a register class of its own on x86-64.
 #[cfg(target_arch = "x86_64")]
 word! { i8: reg_byte, u8: reg_byte }

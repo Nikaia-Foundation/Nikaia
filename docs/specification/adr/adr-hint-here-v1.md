@@ -60,8 +60,8 @@ It is declared in `crates/nikaia-std/std.contracts` as
 `[fn."hint::here"] pub = true, sync = true, touches = [], signature =
 "(value: ?)"`, and implemented in Rust as one `#[inline(always)]` empty
 `asm!` that takes the value as a register input of its type's class (`reg`
-for an integer, a float or a `bool`; the vector register class for a
-`simd::Fixed`) with `options(nomem, nostack, preserves_flags)`
+for an integer or a `bool`; the vector register class for a float, which
+lives there, and for a `simd::Fixed`) with `options(nomem, nostack, preserves_flags)`
 (ADR-platform-layer-v1 D1, D2, D6).
 
 ### D3: One register, or refused.
