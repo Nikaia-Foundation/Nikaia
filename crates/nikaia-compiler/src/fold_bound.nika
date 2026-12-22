@@ -913,6 +913,10 @@ struct FbGrowth {
 fn fb_growth_of(range: ref Range) -> FbGrowth? {
 	let lo = range.lo ?? return null
 	let hi = range.hi ?? return null
+	if lo < -1152921504606846976 || lo > 1152921504606846976
+		|| hi < -1152921504606846976 || hi > 1152921504606846976 {
+		return null
+	}
 	let mut amount: u64 = 0
 	if lo < 0 {
 		amount = ((-(lo + 1)) as u64) + 1
@@ -1210,7 +1214,8 @@ impl FbWalk {
 				}
 				let lo = range.lo ?? return null
 				let hi = range.hi ?? return null
-				if lo == -9223372036854775807 - 1 {
+				if lo < -1152921504606846976 || lo > 1152921504606846976
+					|| hi < -1152921504606846976 || hi > 1152921504606846976 {
 					return null
 				}
 				return Range { lo: -hi, hi: -lo }
