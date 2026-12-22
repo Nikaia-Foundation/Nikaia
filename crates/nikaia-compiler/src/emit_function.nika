@@ -1826,11 +1826,10 @@ impl EmitState {
 								}
 								q += 1
 							}
-							let mut offset = 0
 							for each in found.own {
 								if each.second != "'r" {
-									declared.insert(at + offset, each.second.clone())
-									offset += 1
+									declared.insert(at, each.second.clone())
+									at += 1
 								}
 							}
 						},

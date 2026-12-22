@@ -5156,8 +5156,7 @@ fn bounding_unnamed_old(
 			given.insert(v.clone(), known ?? 0)
 			continue
 		}
-		let length = length_of(f"unnamed#{walk.codes}")
-		walk.codes += 1
+		let length = bounding_unnamed_length(walk)
 		let u = walk.arena.var(length)
 		walk.typed.insert(length.clone(), "i64")
 		let zero = walk.arena.int(0)
@@ -8211,8 +8210,7 @@ fn bounding_length_unnamed(
 	if !context.lengths.contains(node_key(receiver)) {
 		return null
 	}
-	let length = length_of(f"unnamed#{walk.codes}")
-	walk.codes += 1
+	let length = bounding_unnamed_length(walk)
 	let n = walk.arena.var(length)
 	walk.typed.insert(length.clone(), "i64")
 	let zero = walk.arena.int(0)
@@ -8335,6 +8333,13 @@ fn bounding_reads_element(walk: ref BoundsWalk, term: i64) -> bool {
 		}
 	}
 	return false
+}
+
+/// The name of a length no source name reads, new at each call.
+fn bounding_unnamed_length(mut walk: BoundsWalk) -> String {
+	let length = length_of(f"unnamed#{walk.codes}")
+	walk.codes += 1
+	return length
 }
 
 /// A fresh number of its own for the statement being walked, `what#N`;

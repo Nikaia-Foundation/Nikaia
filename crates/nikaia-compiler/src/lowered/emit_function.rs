@@ -810,11 +810,10 @@ impl EmitState {
                                 if (each == "'r" || each.starts_with("'r:")) && at == 0 { at = unsafe { nikaia_std::proven::add::<i64>(q, 1) }; }
                                 q = unsafe { nikaia_std::proven::add::<i64>(q, 1) };
                             }
-                            let mut offset: i64 = 0;
                             for each in found.own.iter() {
                                 if each.second != "'r" {
-                                    declared.insert(nikaia_std::count::of(at + offset), nikaia_std::block::Text::from(each.second.to_string()));
-                                    offset = unsafe { nikaia_std::proven::add::<i64>(offset, 1) };
+                                    declared.insert(nikaia_std::count::of(at), nikaia_std::block::Text::from(each.second.to_string()));
+                                    at += 1;
                                 }
                             }
                         },

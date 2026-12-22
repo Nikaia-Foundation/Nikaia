@@ -2851,8 +2851,7 @@ pub(crate) fn bounding_unnamed_old<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
             given.insert(nikaia_std::block::Text::from(v.to_string()), nikaia_std::index::or(known, || 0));
             continue;
         }
-        let length = length_of(&format!("unnamed#{}", walk.codes));
-        walk.codes += 1;
+        let length = bounding_unnamed_length(walk);
         let u = walk.arena.var(&length);
         walk.typed.insert(nikaia_std::block::Text::from(length.to_string()), String::from("i64"));
         let zero = walk.arena.int(0);
@@ -4676,8 +4675,7 @@ pub(crate) fn bounding_length_unnamed<__S0: nikaia_std::hash::Seed>(walk: &mut B
     let fixed = context.array_lengths.get(&node_key(receiver));
     if fixed.is_some() { return Some(walk.arena.int(nikaia_std::index::or(fixed, || 0))); }
     if !context.lengths.contains(&node_key(receiver)) { return None; }
-    let length = length_of(&format!("unnamed#{}", walk.codes));
-    walk.codes += 1;
+    let length = bounding_unnamed_length(walk);
     let n = walk.arena.var(&length);
     walk.typed.insert(nikaia_std::block::Text::from(length.to_string()), String::from("i64"));
     let zero = walk.arena.int(0);
@@ -4764,6 +4762,12 @@ pub(crate) fn bounding_reads_element<__S0: nikaia_std::hash::Seed>(walk: &Bounds
         if walk.arena.variable_name(n).contains('[') { return true; }
     }
     false
+}
+
+pub(crate) fn bounding_unnamed_length<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>) -> String {
+    let length = length_of(&format!("unnamed#{}", walk.codes));
+    walk.codes += 1;
+    length
 }
 
 pub(crate) fn bounding_defined<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, what: &str) -> (String, i64) {
