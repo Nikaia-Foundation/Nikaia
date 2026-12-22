@@ -1,0 +1,62 @@
+Gate: red short-checks
+cargo test --test it
+...................................................................................... 1392/2796
+.................iiiii.............test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+.................................................... 1479/2796
+....................................................................................... 1566/2796
+....................................................................................... 1653/2796
+.....i................................................................................. 1740/2796
+....................................................................................... 1827/2796
+....................................................................................... 1914/2796
+....................................................................................... 2001/2796
+....................................................................................... 2088/2796
+....................................................................................... 2175/2796
+....................................................................................... 2262/2796
+....................................................................................... 2349/2796
+....................................................................................... 2436/2796
+....................................................................................... 2523/2796
+....................................................................................... 2610/2796
+....................................................................................... 2697/2796
+....................................................................................... 2784/2796
+.......... 2794/2796
+tools_below::a_projects_toolchain_file_is_not_read --- FAILED
+test tools_below::the_users_cargo_home_is_read has been running for over 60 seconds
+.
+failures:
+
+---- tools_below::a_projects_toolchain_file_is_not_read stdout ----
+
+thread 'tools_below::a_projects_toolchain_file_is_not_read' (18690) panicked at crates/nikaia/tests/it/tools_below.rs:121:5:
+info: syncing channel updates for 'stable-x86_64-unknown-linux-gnu'
+info: latest update on 2026-11-27, rust version 1.100.1 (20ddd0171 2026-11-25)
+info: downloading component 'clippy'
+info: downloading component 'rust-std' for 'wasm32-unknown-unknown'
+info: downloading component 'rustfmt'
+info: downloading component 'cargo'
+info: downloading component 'rust-std'
+info: downloading component 'rustc'
+info: removing previous version of component 'cargo'
+warn: during uninstall component cargo was not found
+info: removing previous version of component 'clippy'
+info: removing previous version of component 'rust-std'
+warn: during uninstall component rust-std was not found
+info: removing previous version of component 'rustc'
+warn: during uninstall component rustc was not found
+info: removing previous version of component 'rustfmt'
+warn: during uninstall component rustfmt was not found
+info: installing component 'clippy'
+info: installing component 'rust-std' for 'wasm32-unknown-unknown'
+info: rolling back changes
+error: could not rename component file from '/root/.rustup/tmp/rgh5ka5fz0xu1jpj_dir/bk' to '/root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/share'
+error: could not rename component file from '/root/.rustup/tmp/regah_c5xyb286sd_dir/bk' to '/root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/share/doc'
+error: failed to install component: 'rust-std-wasm32-unknown-unknown', detected conflict: 'lib/rustlib/wasm32-unknown-unknown/lib/libaddr2line-e4217e59e0e4bd74.rlib'
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tools_below::a_projects_toolchain_file_is_not_read
+
+test result: FAILED. 2783 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 531.11s
+
+error: test failed, to rerun pass `-p nikaia --test it`
