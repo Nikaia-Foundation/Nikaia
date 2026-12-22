@@ -1415,11 +1415,9 @@ impl CheckState {
 		want: ref Ty,
 	) -> bool sync {
 		let value = given ?? return false
-		let name = match value {
-			Expr::Variable(ident, _) => world.words.resolve(ident).clone(),
-			else => return false,
-		}
-		if self.binding(name) != null {
+		// A method by its path lends as a function by its name does (#4653).
+		let name = check_core_fold_form_key(world, value)
+		if name == "" || self.binding(name) != null {
 			return false
 		}
 		let contract = world.own.functions.get(name) ?? return false

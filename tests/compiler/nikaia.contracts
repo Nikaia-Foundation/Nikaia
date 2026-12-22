@@ -25,6 +25,21 @@ touches = []
 views = ["a: borrowed"]
 signature = "(ref self, a: String) -> Vec[String]"
 
+[fn."MethodBeside::plus"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, id: i64) -> i64"
+
+[fn."MethodBeside::said"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["tag: borrowed"]
+signature = "(ref self, tag: String) -> String"
+
 [fn."MutLentColumns::diff"]
 pub = true
 sync = "inferred"
@@ -375,6 +390,25 @@ panics = false
 touches = []
 signature = "()"
 
+[fn."method_beside_calls"]
+pub = true
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "() -> String"
+
+[fn."method_beside_run"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "(f: fn(ref MethodBeside, ref String) -> String) -> String"
+
+[fn."method_beside_said"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["tag: borrowed"]
+signature = "(one: MethodBeside, tag: String) -> String"
+
 [fn."mirrored"]
 pub = true
 sync = "inferred"
@@ -721,6 +755,14 @@ fields = ["pub tag: String"]
 compares = true
 equates = true
 hashes = true
+
+[type."MethodBeside"]
+pub = true
+fields = ["pub n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."MutLentColumns"]
 pub = true

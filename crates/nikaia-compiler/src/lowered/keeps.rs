@@ -1987,13 +1987,15 @@ pub(crate) fn keeps_connect(graph: &collections::BTreeMap<String, Uses>, name: &
 }
 
 pub(crate) fn keeps_by_value(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
-    let named = keeps_named_as_values(units, &ledger);
+    let folded = keeps_named_in_grammars(units, &ledger);
+    let mut named = keeps_named_as_values(units, &ledger);
+    named.extend(folded.iter().cloned());
     let mut found: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (key, contract) in ledger.functions.iter() {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !signature.takes_a_receiver() { continue; }
         let mut by_value: Vec<String> = vec![];
-        for (name, ty) in signature.params.iter() { if name != "self" && (named.contains(nikaia_std::index::as_text(&key)) || keeps_a_held_view(ty, &ledger, library)) { by_value.push(nikaia_std::block::Text::from(name.to_string())); } }
+        for (name, ty) in signature.params.iter() { if name != "self" && (folded.contains(nikaia_std::index::as_text(&key)) || keeps_a_held_view(ty, &ledger, library)) { by_value.push(nikaia_std::block::Text::from(name.to_string())); } }
         if named.contains(nikaia_std::index::as_text(&key)) { by_value.reserve(signature.config.iter().size_hint().0); for option in signature.config.iter() { by_value.push(nikaia_std::block::Text::from(option.name.to_string())); } }
         found.insert(nikaia_std::block::Text::from(key.to_string()), by_value);
     }
@@ -2160,6 +2162,18 @@ pub(crate) fn keeps_named_as_values(units: &[ParsedView<'_, '_, '_, '_, '_, '_, 
                         }
                     }
                 },
+                _ => { },
+            }
+        }
+    }
+    named
+}
+
+pub(crate) fn keeps_named_in_grammars(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], ledger: &Ledger) -> collections::BTreeSet<String> {
+    let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for view in units.iter() {
+        for item in view.items.iter() {
+            match &item.node {
                 Item::Grammar(def) => {
                     let mut exprs: Vec<&Expr> = vec![];
                     for rule in def.rules.iter() {

@@ -624,6 +624,14 @@ impl CheckState {
 			// `fn(mut S)`, which a `fn(S)` is not.
 			if signature.mutable.contains(param.0) {
 				params.push(Ty::Pointed { item: param.1.clone(), slice: false, mutable: true })
+			} else if param.0 == "self" && contract.mutates {
+				// **A `mut self` is one too** (#4653): the ledger says it
+				// beside the parameters, whose `self` is a view.
+				params.push(Ty::Pointed {
+					item: unviewed_type(param.1),
+					slice: false,
+					mutable: true,
+				})
 			} else {
 				params.push(param.1.clone())
 			}

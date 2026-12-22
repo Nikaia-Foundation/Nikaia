@@ -764,11 +764,8 @@ impl CheckState {
     #[inline(always)]
     pub(crate) fn lends_where_a_function_type_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>, found: &Ty, want: &Ty) -> bool {
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let name = match value {
-            Expr::Variable(ident, _) => { let ident = *ident; nikaia_std::block::Text::from(world.words.resolve(ident).to_string()) },
-            _ => return false,
-        };
-        if self.binding(&name).is_some() { return false; }
+        let name = check_core_fold_form_key(world, value);
+        if name == "" || self.binding(&name).is_some() { return false; }
         let contract = match world.own.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let (params, result, is_sync, can_throw, spelled) = match found {
             Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; (params.copy_owned(), match result {

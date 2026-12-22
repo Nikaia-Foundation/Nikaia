@@ -4161,10 +4161,13 @@ fn keeps_connect(
 // **The parameters an own method takes by value though it keeps none of
 // them** (ADR-views-v5 D1, #1213), for `lends_in_own`: one whose type holds a
 // view, which a borrow below would need a lifetime for, and every parameter
-// of a method named as a function value anywhere in the package, whose type
-// the `fn(..)` parameter it is handed to fixes (`par`'s merge, `in_place`).
+// of a method a grammar's fold names, whose type the runtime it is handed to
+// fixes (`par_fold`'s merge, `in_place`). One a body names lends as a function
+// does, and a closure adapts it (`emit_arg_lent_params`, #4653).
 fn keeps_by_value(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref Ledger) {
-	let named = keeps_named_as_values(units, ledger)
+	let folded = keeps_named_in_grammars(units, ledger)
+	let mut named = keeps_named_as_values(units, ledger)
+	named.extend(folded.clone())
 	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for (key, contract) in ledger.functions {
 		let signature = contract.signature ?? continue
@@ -4173,7 +4176,7 @@ fn keeps_by_value(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref L
 		}
 		let mut by_value: Vec[String] = []
 		for (name, ty) in signature.params {
-			if name != "self" && (named.contains(key) || keeps_a_held_view(ty, ledger, library)) {
+			if name != "self" && (folded.contains(key) || keeps_a_held_view(ty, ledger, library)) {
 				by_value.push(name.clone())
 			}
 		}
@@ -4444,10 +4447,24 @@ fn keeps_named_as_values(
 						}
 					}
 				},
-				// **A grammar's `fold` and `par_fold` name methods too**: the
-				// merge of `par_fold(LINE, Total, step, Total::merge)` is a
-				// function value handed to the runtime, so `merge` stays by
-				// value, as a method named in a function body does.
+				else => {},
+			}
+		}
+	}
+	return named
+}
+
+// **The own methods a grammar's `fold` and `par_fold` name**: the merge of
+// `par_fold(LINE, Total, step, Total::merge)` is a function value handed to
+// the runtime, so `merge` takes its parameters by value.
+fn keeps_named_in_grammars(
+	units: ref Vec[ParsedView],
+	ledger: ref Ledger,
+) -> collections::BTreeSet[String] {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	for view in units {
+		for item in view.items {
+			match item.node {
 				Item::Grammar(def) => {
 					let mut exprs: Vec[ref Expr] = []
 					for rule in def.rules {
