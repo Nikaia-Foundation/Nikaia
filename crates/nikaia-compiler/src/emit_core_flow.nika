@@ -2369,6 +2369,15 @@ impl EmitState {
 				out.push(f"return Err(nikaia_std::error::reopened::<{ty}>({local}))")
 				return
 			}
+			// **Into a sum the box is opened member by member** (ADR-351 D2,
+			// #3836), as a call's own failure is: no sum takes a box.
+			if self.sum_of(scope.function) != null {
+				let opening = self.box_opening(world, scope)
+				if opening != "" {
+					out.push(f"return Err(({opening})({local}))")
+					return
+				}
+			}
 			out.push(f"return Err({local}.into())")
 			return
 		}
