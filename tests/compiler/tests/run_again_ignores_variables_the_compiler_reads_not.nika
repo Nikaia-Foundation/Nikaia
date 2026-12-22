@@ -36,5 +36,5 @@ fn main() throws {
     run(nikaia.clone(), tmp, "NIKAIA_DRIVE_OTHER=3")
     run(nikaia.clone(), tmp, "NIKAIA_TEST_DIR=/nowhere/a")
     run(nikaia.clone(), tmp, "NIKAIA_TEST_DIR=/nowhere/b")
-    run(nikaia.clone(), tmp, "NIKAIA_OPTIMIZATION=skip-free-at-exit:on")
+    run(nikaia, tmp, "NIKAIA_OPTIMIZATION=skip-free-at-exit:on")
 }

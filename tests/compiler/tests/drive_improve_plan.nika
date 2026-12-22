@@ -58,30 +58,30 @@ fn main() throws {
     let repo = root()
     let nikaia = toolchain()
     let lane = test_lane(repo.clone(), "drive_improve_plan")
-    let existing = report(repo.clone(), lane.clone(), "existing.md", "#1800\tAfter #1790: pre-push red on the self-hosted badge that is not mine\n\t- Friction: lower-std re-proves std after another agent's bounds file change\n#1801\tAfter #1795: something else entirely here\n")
-    let each = report(repo.clone(), lane.clone(), "each.md", "Result: done\nFiles: scripts/drive.nika docs/issues.md tests/compiler/tests/x.nika\nDeviation: item 2 built as a flag, not a file\nIssue: broke I3: the title named no function; I4b not followed: no expected output; rules-gap: no rule says which binary a probe ran on; rules-gap (built): I9 lacked the GitHub note; wrong I5: the probe passed, closed as noise in Body; rules-gap: issues.md I9 says nothing of a Rust test file\nNeeds: none\nFriction: pre-push turns red on the self-hosted badge that was not mine, every run\nComment: the plan lacks a step, nothing to build\n")
-    drive(repo.clone(), nikaia.clone(), ["--improve-plan", "issue-1700", "1700", each.clone(), existing.clone()])
+    let existing = report(repo, lane, "existing.md", "#1800\tAfter #1790: pre-push red on the self-hosted badge that is not mine\n\t- Friction: lower-std re-proves std after another agent's bounds file change\n#1801\tAfter #1795: something else entirely here\n")
+    let each = report(repo, lane, "each.md", "Result: done\nFiles: scripts/drive.nika docs/issues.md tests/compiler/tests/x.nika\nDeviation: item 2 built as a flag, not a file\nIssue: broke I3: the title named no function; I4b not followed: no expected output; rules-gap: no rule says which binary a probe ran on; rules-gap (built): I9 lacked the GitHub note; wrong I5: the probe passed, closed as noise in Body; rules-gap: issues.md I9 says nothing of a Rust test file\nNeeds: none\nFriction: pre-push turns red on the self-hosted badge that was not mine, every run\nComment: the plan lacks a step, nothing to build\n")
+    drive(repo, nikaia, ["--improve-plan", "issue-1700", "1700", each.clone(), existing.clone()])
     // Without an issue, a `broke` answer has nowhere to go but the lane.
-    drive(repo.clone(), nikaia.clone(), ["--improve-plan", "v50-a", "", each.clone(), existing.clone()])
-    let seen = report(repo.clone(), lane.clone(), "seen.md", "Result: done\nIssue: rules-gap: the open form of a point\nFriction: each lower-std re-proves std after a bounds file change by another agent\nNeeds: supervisor decision on the ledger order\n")
-    drive(repo.clone(), nikaia.clone(), ["--improve-plan", "issue-1701", "1701", seen.clone(), existing.clone()])
+    drive(repo, nikaia, ["--improve-plan", "v50-a", "", each, existing.clone()])
+    let seen = report(repo, lane, "seen.md", "Result: done\nIssue: rules-gap: the open form of a point\nFriction: each lower-std re-proves std after a bounds file change by another agent\nNeeds: supervisor decision on the ledger order\n")
+    drive(repo, nikaia, ["--improve-plan", "issue-1701", "1701", seen, existing.clone()])
     let settled_text = "Result: done\nIssue: rules-gap: the issue named no driver test, closed, only information for #1750, nothing to build\nDeviation: closed, the Rust added falls under the spec-first exception\nNeeds: none\nFriction: none\n"
-    let settled = report(repo.clone(), lane.clone(), "settled.md", settled_text.clone())
-    drive(repo.clone(), nikaia.clone(), ["--improve-plan", "issue-1760", "1760", settled.clone(), existing.clone()])
-    drive_in(repo.clone(), nikaia.clone(), ["--improve-issue", "issue-1760", "1760"], settled_text)
+    let settled = report(repo, lane, "settled.md", settled_text)
+    drive(repo, nikaia, ["--improve-plan", "issue-1760", "1760", settled, existing.clone()])
+    drive_in(repo, nikaia, ["--improve-issue", "issue-1760", "1760"], settled_text)
     // A `;` inside one answer's prose does not cut it in two (#1827): the
     // built answer stays dropped whole, the next kind starts a new one.
-    let cut = report(repo.clone(), lane.clone(), "cut.md", "Result: done\nIssue: rules-gap (built): I4 named no form a script reads; the example run named its dependency only in prose; rules-gap: no rule names the cut\nNeeds: none\nFriction: none\n")
-    drive(repo.clone(), nikaia.clone(), ["--improve-plan", "issue-1819", "1819", cut.clone(), existing.clone()])
+    let cut = report(repo, lane, "cut.md", "Result: done\nIssue: rules-gap (built): I4 named no form a script reads; the example run named its dependency only in prose; rules-gap: no rule names the cut\nNeeds: none\nFriction: none\n")
+    drive(repo, nikaia, ["--improve-plan", "issue-1819", "1819", cut, existing.clone()])
     // A `#N` list with one bracketed reason is a wait, filed nowhere (#1978);
     // a `#N` inside prose is still a point.
-    let wait = report(repo.clone(), lane.clone(), "wait.md", "Result: partial\nNeeds: #1909 (step 2, the per-unit store, needs its name-based key)\nFriction: none\n")
-    drive(repo.clone(), nikaia.clone(), ["--improve-plan", "issue-1954", "1954", wait.clone(), existing.clone()])
+    let wait = report(repo, lane, "wait.md", "Result: partial\nNeeds: #1909 (step 2, the per-unit store, needs its name-based key)\nFriction: none\n")
+    drive(repo, nikaia, ["--improve-plan", "issue-1954", "1954", wait, existing.clone()])
     // A `knowledge:` answer becomes a facts line (facts-collect.nika), never
     // an issue, even when it speaks of a suspicion (#2002).
-    let known = report(repo.clone(), lane.clone(), "known.md", "Result: done\nIssue: knowledge: Packages | cargo judges path crates by mtime, so a suspected stale build is touched; rules-gap: no rule names the mtime\nNeeds: none\nFriction: none\n")
-    drive(repo.clone(), nikaia.clone(), ["--improve-plan", "issue-1971", "1971", known.clone(), existing.clone()])
-    let prose = report(repo.clone(), lane.clone(), "prose.md", "Result: partial\nNeeds: the store needs #1909's key\nFriction: none\n")
-    drive(repo.clone(), nikaia, ["--improve-plan", "issue-1955", "1955", prose.clone(), existing.clone()])
+    let known = report(repo, lane, "known.md", "Result: done\nIssue: knowledge: Packages | cargo judges path crates by mtime, so a suspected stale build is touched; rules-gap: no rule names the mtime\nNeeds: none\nFriction: none\n")
+    drive(repo, nikaia, ["--improve-plan", "issue-1971", "1971", known, existing.clone()])
+    let prose = report(repo, lane, "prose.md", "Result: partial\nNeeds: the store needs #1909's key\nFriction: none\n")
+    drive(repo, nikaia, ["--improve-plan", "issue-1955", "1955", prose, existing])
     fs::remove(lane, fs::Root::Dir(repo); recursive: true)
 }

@@ -31,7 +31,7 @@ fn run_commit(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws 
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let d = "crates/nikaia-compiler/src"
     let block = "\n/// **The digest of this lowered set** (#1610): every file `lower-std` wrote\n/// beside this index, and the index above this line. Compiled into the same\n/// crate as the code it names, it is the compiler's identity for its caches.\npub const LOWERED_DIGEST: &str = \""
     git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
@@ -48,16 +48,16 @@ fn main() throws {
     fs::write(f"{d}/lowered/a.rs", tmp, "fn a() { mine() }\n")
     // The lowered file without its index: refused.
     fs::write("X.md.report.md", tmp, f"Result: done\nFiles: {d}/lowered/a.rs\nCommit: mine\nChangelog: none\nPushed: none\n")
-    println(run_commit(nikaia.clone(), repo.clone(), tmp))
+    println(run_commit(nikaia, repo, tmp))
     // The whole index, with the other agent's include: refused.
     fs::write("X.md.report.md", tmp, f"Result: done\nFiles: {d}/lowered/a.rs {d}/lowered.rs\nCommit: mine\nChangelog: none\nPushed: none\n")
-    println(run_commit(nikaia.clone(), repo.clone(), tmp))
+    println(run_commit(nikaia, repo, tmp))
     git(tmp.path().to_text(), ["restore", "--staged", f"{d}/lowered.rs"])
     // Only the digest hunk staged: committed with the digest of the set as committed.
     fs::write("p.diff", tmp, f"--- a/{d}/lowered.rs\n+++ b/{d}/lowered.rs\n@@ -5 +5 @@\n-pub const LOWERED_DIGEST: &str = \"0\";\n+pub const LOWERED_DIGEST: &str = \"1\";\n")
     git(tmp.path().to_text(), ["apply", "--cached", "p.diff"])
     fs::write("X.md.report.md", tmp, f"Result: done\nFiles: {d}/lowered/a.rs\nPartial: {d}/lowered.rs\nCommit: mine\nChangelog: none\nPushed: none\n")
-    let out = run_commit(nikaia.clone(), repo.clone(), tmp)
+    let out = run_commit(nikaia, repo, tmp)
     // The digest `lower-std` writes on the committed tree, by sha256sum.
     let script = f"cd {d} && {{ git show HEAD:./lowered.rs | head -n -5 | sha256sum | cut -c1-64; for p in lowered/a.rs; do echo $p; git show HEAD:./$p | sha256sum | cut -c1-64; done; }} | sha256sum | cut -c1-64"
     let want = process::run("sh", ["-c", script]; dir: tmp.path().to_text()).stdout.trim().clone()

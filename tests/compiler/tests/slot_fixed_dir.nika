@@ -17,13 +17,13 @@ fn root() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    let nikaia = process::run("realpath", [toolchain()]).stdout.trim().clone()
+    let nikaia = toolchain()
     let helper = f"{root()}/scripts/slot.nika"
     let base = tmp.join("base")
     // Twice: the file the first run leaves is gone in the second.
     for n in [1, 2] {
         let ran = process::run(
-            nikaia.clone(),
+            nikaia,
             ["run", helper.clone(), "--", base.path().to_text(), "sh", "-c", "basename \"$1\"; ls \"$1\"; touch \"$1/left\"; exit 3", "sh", "{slot}"],
         )
         println(f"run {n}: {ran.stdout.trim()}, exit {ran.code}")

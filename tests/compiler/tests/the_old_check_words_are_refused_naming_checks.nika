@@ -32,6 +32,6 @@ fn main() throws {
     let level = process::run(nikaia, ["check", "--checks", "proven-bounds-checks:off", "src/main.nika"]; dir: dir.clone(), env: [("RUST_BACKTRACE", "0")])
     println(f"exit {level.code}")
     println(level.stderr.trim().replace(dir, "TMP"))
-    let kept = process::run(nikaia, ["check", "--checks", "proven-bounds-checks:keep,proven-overflow-checks:keep", "src/main.nika"]; dir: dir.clone(), env: [("RUST_BACKTRACE", "0")])
+    let kept = process::run(nikaia, ["check", "--checks", "proven-bounds-checks:keep,proven-overflow-checks:keep", "src/main.nika"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
     println(f"exit {kept.code}")
 }

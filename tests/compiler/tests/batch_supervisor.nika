@@ -25,7 +25,7 @@ fn toolchain(repo: String) -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     // The scripts run in their lane's directory, which lies below the
     // working directory; they find the toolchain and scripts under the
     // checkout's names.
@@ -44,12 +44,12 @@ fn main() throws {
     ]
     for c in cases {
         fs::write("a.report.md", tmp, c[1].clone())
-        println(f"{c[0]}: {first(nikaia.clone(), repo.clone(), tmp)}")
+        println(f"{c[0]}: {first(nikaia, repo, tmp)}")
         fs::write("a.report.md", tmp, c[1].clone() + ok)
-        println(f"{c[0]} accepted: {first(nikaia.clone(), repo.clone(), tmp)}")
+        println(f"{c[0]} accepted: {first(nikaia, repo, tmp)}")
     }
     fs::write("a.report.md", tmp, "Result: done\nPushed: abc\nDeviation: x\nSupervisor: 2026-11-10: noted, not decided\n")
-    println(f"not accepted: {first(nikaia.clone(), repo.clone(), tmp)}")
+    println(f"not accepted: {first(nikaia, repo, tmp)}")
     fs::write("a.report.md", tmp, "Result: done\nPushed: abc\nDeviation: none\nOwner: which way?\n" + ok)
-    println(f"owner: {first(nikaia.clone(), repo.clone(), tmp)}")
+    println(f"owner: {first(nikaia, repo, tmp)}")
 }

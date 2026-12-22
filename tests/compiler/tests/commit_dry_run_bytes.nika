@@ -34,5 +34,5 @@ fn main() throws {
     println(out.stderr.trim())
     let done = process::run(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{dir}/X.md.report.md"]; dir: dir.clone())
     println(done.stderr.trim())
-    println(process::run("git", ["log", "-1", "--format=%s"]; dir: dir.clone()).stdout.trim())
+    println(process::run("git", ["log", "-1", "--format=%s"]; dir: dir).stdout.trim())
 }

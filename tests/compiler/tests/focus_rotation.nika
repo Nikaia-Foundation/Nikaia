@@ -47,20 +47,20 @@ fn main() throws {
     let repo = root()
     let lane = test_lane(repo.clone(), "focus_rotation")
     let tmp = fs::Root::Dir(f"{repo}/{lane}")
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let focus = f"{lane}/focus.txt"
     fs::write("focus.txt", tmp, "block 3\narea prover docs/briefs/prover 1213\narea selfhosting docs/briefs\narea bugs docs/briefs/bugs\ncurrent prover 2\n")
-    println(f"next: {current(drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), ["--focus-next", focus.clone()]))}")
+    println(f"next: {current(drive(nikaia, repo, tmp, lane, ["--focus-next", focus.clone()]))}")
     // An area line's optional fourth word is the lane issue, by name or by DIR.
-    println(drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), ["--focus-issue", focus.clone(), "prover", "/abs/docs/briefs/prover", "selfhosting", "nothing"]))
-    println(f"skip selfhosting: {current(drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), ["--focus-next", focus.clone(), "selfhosting"]))}")
+    println(drive(nikaia, repo, tmp, lane, ["--focus-issue", focus.clone(), "prover", "/abs/docs/briefs/prover", "selfhosting", "nothing"]))
+    println(f"skip selfhosting: {current(drive(nikaia, repo, tmp, lane, ["--focus-next", focus.clone(), "selfhosting"]))}")
     fs::write("focus.txt", tmp, "block 2\narea prover docs/briefs/prover\narea selfhosting docs/briefs\narea bugs docs/briefs/bugs\ncurrent bugs 1\n")
-    let wrapped = drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), ["--focus-next", focus.clone()])
-    println(f"wrap: {current(wrapped.clone())} (block line kept: {wrapped.starts_with("block 2\n")})")
-    println(f"only the current one left: {current(drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), ["--focus-next", focus.clone(), "prover", "selfhosting"]))}")
-    println(f"all empty: {drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), ["--focus-next", focus.clone(), "prover", "selfhosting", "bugs"])}")
+    let wrapped = drive(nikaia, repo, tmp, lane, ["--focus-next", focus.clone()])
+    println(f"wrap: {current(wrapped)} (block line kept: {wrapped.starts_with("block 2\n")})")
+    println(f"only the current one left: {current(drive(nikaia, repo, tmp, lane, ["--focus-next", focus.clone(), "prover", "selfhosting"]))}")
+    println(f"all empty: {drive(nikaia, repo, tmp, lane, ["--focus-next", focus.clone(), "prover", "selfhosting", "bugs"])}")
     fs::write("focus.txt", tmp, "block 3\narea prover docs/briefs/prover\narea bugs docs/briefs/bugs\n")
-    println(f"no current line: {current(drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), ["--focus-next", focus.clone()]))}")
+    println(f"no current line: {current(drive(nikaia, repo, tmp, lane, ["--focus-next", focus]))}")
 
     // The log line of a block of three briefs; a fourth brief is left unrun.
     let d = tmp.join("area")
@@ -78,9 +78,9 @@ fn main() throws {
     let briefs = [f"{lane}/area/a.md", f"{lane}/area/b.md", f"{lane}/area/c.md"]
     let mut args: Vec[String] = ["--focus-log", f"{lane}/area", "prover"]
     for b in briefs { args.push(b.clone()) }
-    println(f"log: {drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), args.clone())}")
+    println(f"log: {drive(nikaia, repo, tmp, lane, args)}")
     args[2] = "bugs"
-    println(f"log, bugs: {drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), args)}")
+    println(f"log, bugs: {drive(nikaia, repo, tmp, lane, args)}")
 
     // The first unrun brief with a `Blocks:` line runs before a block.
     let bugs = tmp.join("bugs")
@@ -90,8 +90,8 @@ fn main() throws {
     fs::write("b2.md", bugs, "# b2, no blocking line\n")
     fs::write("b3.md", bugs, "# b3\n  Blocks: y2.md\n")
     fs::write("batch.txt", bugs, "b1.md\nb2.md\nb3.md\n")
-    println(f"blocks: {drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), ["--blocks", f"{lane}/bugs"])}")
+    println(f"blocks: {drive(nikaia, repo, tmp, lane.clone(), ["--blocks", f"{lane}/bugs"])}")
     fs::write("b3.md.report.md", bugs, "Result: done\n")
-    println(f"blocks, all run: {drive(nikaia.clone(), repo.clone(), tmp, lane.clone(), ["--blocks", f"{lane}/bugs"])}")
+    println(f"blocks, all run: {drive(nikaia, repo, tmp, lane.clone(), ["--blocks", f"{lane}/bugs"])}")
     fs::remove(lane, fs::Root::Dir(repo); recursive: true)
 }

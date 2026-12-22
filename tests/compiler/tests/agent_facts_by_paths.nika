@@ -35,7 +35,7 @@ fn prompt(nikaia: String, repo: String, tmp: ref fs::Root, brief: String) -> Str
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     process::run("mkdir", [f"{tmp.path().to_text()}/docs"])
     fs::write("docs/builder-facts.md", tmp, "# Builder facts\n\n## Core\n\n* a core fact\n\n## Traps\n\n### Lowering and lower-std\n\nPaths: `lowered/`, `lower-std`, `sysroot`\n\n* a lowering trap\n\n### Grammar\n\nPaths: `grammar`, `parser`\n\n* a grammar trap\n\n### Prover\n\nPaths: `sv_`, prover, `--bounds`\n\n* a prover trap\n\n### Scripts\n\nPaths: `scripts/`\n\n* a scripts trap\n\n### Probes\n\n* a probe trap, no paths\n")
     // An issue's files name a lowered file: the Lowering section, beside Core.
@@ -48,6 +48,6 @@ fn main() throws {
     fs::write("none.md", tmp, "Brief about the website.\n")
     for brief in ["lowered.md", "named.md", "many.md", "none.md"] {
         println(f"== {brief}")
-        println(prompt(nikaia.clone(), repo.clone(), tmp, brief))
+        println(prompt(nikaia, repo, tmp, brief))
     }
 }

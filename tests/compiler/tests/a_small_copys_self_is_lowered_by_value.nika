@@ -168,11 +168,11 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain(root())
 	fs::write("receivers.nika", tmp, source())
-	let ran = process::run(nikaia.clone(), ["run", "receivers.nika"]; dir: tmp.path().to_text())
+	let ran = process::run(nikaia, ["run", "receivers.nika"]; dir: tmp.path().to_text())
 	print(ran.stdout)
 	println(f"exit {ran.code}")
 	let lowered = process::run(
-		nikaia.clone(),
+		nikaia,
 		["lower", "receivers.nika", "-o", "receivers.rs"]; dir: tmp.path().to_text(),
 	)
 	println(f"lower exit {lowered.code}")

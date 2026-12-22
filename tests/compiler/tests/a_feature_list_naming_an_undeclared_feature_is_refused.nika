@@ -24,6 +24,6 @@ fn built(nikaia: String, build: String, table: String, source: String) throws {
 
 fn main() throws {
     let nikaia = toolchain()
-    built(nikaia.clone(), "artifact = \"rust-library\"\n", "default = [\"tre\"]\ntree = [\"demo::make\"]\n", "demo.nika")
+    built(nikaia, "artifact = \"rust-library\"\n", "default = [\"tre\"]\ntree = [\"demo::make\"]\n", "demo.nika")
     built(nikaia, "artifact = \"rust-library\"\n", "\"tree view\" = [\"demo::make\"]\n", "demo.nika")
 }

@@ -21,7 +21,7 @@ fn toolchain() -> String throws {
 }
 
 // How many questions were dumped into `dir`.
-fn dumped(tmp: ref fs::Root, dir: ref String) -> String throws {
+fn dumped(tmp: ref fs::Root, dir: String) -> String throws {
 	return process::run(
 		"sh",
 		["-c", f"ls {dir} 2>/dev/null | wc -l"]; dir: tmp.path().to_text(),

@@ -21,7 +21,7 @@ fn git(tmp: ref fs::Root, args: Vec[String]) -> String throws {
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     let part = "docs/specification/30-nikaia-tooling.md"
     process::run("mkdir", ["-p", f"{tmp.path().to_text()}/docs/specification"])

@@ -26,14 +26,14 @@ fn checked(nikaia: String, tmp: ref fs::Root, case: String) throws {
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     process::run("cp", ["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()])
     let demo = tmp.join("demo")
     let entries = fs::read_to_string("contracts/crate.contracts", demo)
     let thrice: String = "\n[fn.\"words::thrice\"]\npub = true\nsync = true\ntouches = []\nlocks = false\nthreads = false\nsignature = \"(x: i64) -> i64\"\n"
     fs::write("contracts/crate.contracts", demo, f"{entries}{thrice}")
-    checked(nikaia.clone(), tmp, "uncalled")
+    checked(nikaia, tmp, "uncalled")
     fs::write("contracts/crate.contracts", demo, f"{entries.replace("pub = false", "pub = true")}{thrice}")
     checked(nikaia, tmp, "called and uncalled")
 }

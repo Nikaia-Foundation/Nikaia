@@ -24,7 +24,7 @@ fn main() throws {
 	fs::write(
 		"child.nika",
 		tmp,
-		"use std::thread\nuse std::time\n\nfn handle(id: i64, main: thread::Id) -> i64 {\n\ttime::sleep(20.millis())\n\ttime::sleep(20.millis())\n\tif thread::id() != main { return id + 1000 }\n\treturn id\n}\n\nfn main() throws {\n\tlet main = thread::id()\n\tlet t1 = async(handle) fn { handle(1, main) }\n\tlet t2 = async(handle) fn { handle(2, main) }\n\tlet t3 = async(handle) fn { handle(3, main) }\n\tlet t4 = async(handle) fn { handle(4, main) }\n\tprintln(f\"{t1.join() + t2.join() + t3.join() + t4.join()}\")\n}\n",
+		f"use std::thread\nuse std::time\n\nfn handle(id: i64, main: thread::Id) -> i64 {{\n\ttime::sleep(20.millis())\n\ttime::sleep(20.millis())\n\tif thread::id() != main {{ return id + 1000 }}\n\treturn id\n}}\n\nfn main() throws {{\n\tlet main = thread::id()\n\tlet t1 = async(handle) fn {{ handle(1, main) }}\n\tlet t2 = async(handle) fn {{ handle(2, main) }}\n\tlet t3 = async(handle) fn {{ handle(3, main) }}\n\tlet t4 = async(handle) fn {{ handle(4, main) }}\n\tprintln(f\"{{t1.join() + t2.join() + t3.join() + t4.join()}}\")\n}}\n",
 	)
 	let out = process::run(
 		toolchain(),

@@ -40,7 +40,7 @@ fn main() throws {
 		files.push(line.clone())
 	}
 	let outs = files.par_iter(limit: 8).map fn(file) {
-		process::run(nikaia.clone(), ["check", "--tethers", file.clone()]; dir: repo.clone())
+		process::run(nikaia, ["check", "--tethers", file.clone()]; dir: repo.clone())
 	}.collect()
 	let mut tethered: Vec[String] = []
 	let mut refused: Vec[String] = []

@@ -36,7 +36,7 @@ fn main() throws {
     for c in cases {
         fs::write("X.md.report.md", tmp, f"{head}{c}Attribution:\n")
         let out = process::run(
-            nikaia.clone(),
+            nikaia,
             [
                 "run",
                 f"{repo}/scripts/commit.nika",

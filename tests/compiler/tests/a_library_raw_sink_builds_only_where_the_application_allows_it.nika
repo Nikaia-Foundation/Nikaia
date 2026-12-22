@@ -49,7 +49,7 @@ fn main() throws {
     process::run("mkdir", ["-p", f"{tmp}/src"])
     fs::write("nikaia.toml", root, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nraw-sinks = \"error\"\n\n[allow]\nuntrusted-program = true\n")
     fs::write("src/main.nika", root, "use std::io\nuse std::process\n\npub fn launch() throws {\n    let name = io::read_line() ?? \"\"\n    process::run(name, [])\n}\n")
-    let own = process::run(nikaia, ["check", "src/main.nika"]; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    let own = process::run(nikaia, ["check", "src/main.nika"]; dir: tmp, env: [("RUST_BACKTRACE", "0")])
     println(f"-- the library alone\nexit {own.code}")
     said(nikaia, "the application allows nothing", "", "", none)
     said(nikaia, "[allow.packages.lib]", "", "\n[allow.packages.lib]\nuntrusted-program = true\n", none)

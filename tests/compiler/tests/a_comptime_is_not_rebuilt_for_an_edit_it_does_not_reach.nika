@@ -53,7 +53,7 @@ fn main() throws {
 	process::run("chmod", ["+x", f"{tmp.path().to_text()}/bin/rustc"])
 	fs::write("main.nika", tmp, program(1))
 	let path = f"{tmp.path().to_text()}/bin:{old_path}"
-	checked(nikaia.clone(), tmp, path.clone())
+	checked(nikaia.clone(), tmp, path)
 	fs::write("main.nika", tmp, program(2))
 	println(f"after an edit the value does not reach, asked rustc: {checked(nikaia, tmp, path)}")
 }

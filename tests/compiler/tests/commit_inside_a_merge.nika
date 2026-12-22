@@ -29,7 +29,7 @@ fn run_commit(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws 
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
     fs::write("a.txt", tmp, "a\n")
@@ -50,7 +50,7 @@ fn main() throws {
     fs::write("a.txt", tmp, "mine\n")
     fs::write("X.md.report.md", tmp, "Result: done\nFiles: a.txt\nCommit: mine\nChangelog: none\nPushed: none\n")
     println("== merging")
-    println(run_commit(nikaia.clone(), repo.clone(), tmp))
+    println(run_commit(nikaia, repo, tmp))
     println(f"HEAD moved: {git(tmp.path().to_text(), ["rev-parse", "HEAD"]) != before}")
     // The driver commits its merge; then the builder's commit goes in.
     git(tmp.path().to_text(), ["commit", "-q", "-m", "merge"])

@@ -53,46 +53,46 @@ fn main() throws {
 	let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
 	sh(tmp.path().to_text(), "git init -q -b develop work")
 	sh(
-		dir.clone(),
+		dir,
 		f"mkdir -p scripts target/fast docs packages/p/src crates/nikaia/src tests/compiler/src tests/compiler/tests; cp {repo}/scripts/pre-push.nika {repo}/scripts/slot.nika scripts/; ln -s {nikaia} target/fast/nikaia; echo a > docs/a.md; echo 'pub fn p() -> i64 {{ 1 }}' > packages/p/src/lib.nika; echo '// x' > crates/nikaia/src/x.rs",
 	)
 	let t = f"{dir}/tests/compiler"
 	sh(
-		t.clone(),
+		t,
 		"printf '[package]\\nname = \"compiler_tests\"\\nversion = \"0.1.0\"\\n' > nikaia.toml; echo 'pub fn one() -> i64 { 1 }' > src/lib.nika",
 	)
 	sh(
-		t.clone(),
+		t,
 		"printf 'fn main() throws {\\n\\tprintln(\"out\")\\n\\teprintln(\"note: said\")\\n}\\n' > tests/says.nika; echo out > tests/says.stdout; echo 'note: said' > tests/says.stderr",
 	)
 	sh(
-		t.clone(),
+		t,
 		"printf 'fn main() throws {\\n\\tprintln(\"quiet\")\\n}\\n' > tests/quiet.nika; echo quiet > tests/quiet.stdout; : > tests/quiet.stderr",
 	)
 	sh(
-		t.clone(),
+		t,
 		"printf 'fn main() throws {\\n\\tprintln(\"plain\")\\n}\\n' > tests/plain.nika; echo plain > tests/plain.stdout",
 	)
-	sh(dir.clone(), f"{id}; git add scripts docs packages crates tests; git commit -q -m base")
-	sh(dir.clone(), "echo b >> docs/a.md; git add docs/a.md")
+	sh(dir, f"{id}; git add scripts docs packages crates tests; git commit -q -m base")
+	sh(dir, "echo b >> docs/a.md; git add docs/a.md")
 	println("a docs file staged:")
 	println(steps(nikaia, work, ""))
 	sh(
-		dir.clone(),
+		dir,
 		"git reset -q; echo 'pub fn q() -> i64 { 2 }' >> packages/p/src/lib.nika; git add packages",
 	)
 	println("a package staged:")
 	println(steps(nikaia, work, ""))
-	sh(dir.clone(), "git reset -q; echo '// y' >> crates/nikaia/src/x.rs; git add crates")
+	sh(dir, "git reset -q; echo '// y' >> crates/nikaia/src/x.rs; git add crates")
 	println("a compiler source staged:")
 	println(steps(nikaia, work, ""))
 	sh(
-		dir.clone(),
+		dir,
 		"echo 'note: no longer printed' >> tests/compiler/tests/says.stderr; git add tests",
 	)
 	println("a compiler source staged, an expectation holding output the build no longer prints:")
 	println(steps(nikaia, work, ""))
-	sh(dir.clone(), "git commit -q -m change")
+	sh(dir, "git commit -q -m change")
 	println("nothing staged, --since the commit before:")
 	println(steps(nikaia, work, "HEAD~1"))
 }

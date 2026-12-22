@@ -63,55 +63,55 @@ fn main() throws {
 	let tree = dir.join("tree")
 	fs::write(
 		"check-adr-refs.nika",
-		dir.clone(),
+		dir,
 		fs::read_to_string("scripts/check-adr-refs.nika", fs::Root::Dir(repo)),
 	)
 	let base = f"{dir.path().display()}"
 	put(
-		tree.clone(),
+		tree,
 		"docs/specification/adr/README.md",
 		"| Record | What |\n| :--- | :--- |\n| [alpha~v1](adr~alpha~v1.md) | the first |\n",
 	)
 	put(
-		tree.clone(),
+		tree,
 		"docs/specification/adr/adr~alpha~v1.md",
 		"# ADR~alpha~v1: Alpha\n\n## D1 — one\n\n## 2. A section\n",
 	)
 	put(
-		tree.clone(),
+		tree,
 		"docs/history/adr/README.md",
 		"| [old~v1](adr~old~v1.md) | replaced by ADR~alpha~v1 |\n",
 	)
-	put(tree.clone(), "docs/history/adr/adr~old~v1.md", "# ADR~old~v1: Old\n\n### D1 — gone\n")
+	put(tree, "docs/history/adr/adr~old~v1.md", "# ADR~old~v1: Old\n\n### D1 — gone\n")
 	put(
-		tree.clone(),
+		tree,
 		"docs/notes.md",
 		"Cites ADR~alpha~v1 D1 and [ADR~alpha~v1](specification/adr/adr~alpha~v1.md) §2.\n",
 	)
 	println("--- clean")
-	run(base.clone(), nikaia.clone())
+	run(base, nikaia)
 
 	put(
-		tree.clone(),
+		tree,
 		"docs/specification/adr/README.md",
 		"| Record | What |\n| :--- | :--- |\n| [alpha~v1](adr~alpha~v1.md) | the first |\n| [alpha~v2](adr~alpha~v2.md) | the second |\n| [beta~v1](adr~beta~v1.md) | misnamed |\n| [beta~v1](adr~beta~v1.md) | twice |\n",
 	)
 	put(
-		tree.clone(),
+		tree,
 		"docs/specification/adr/adr~alpha~v1.md",
 		"# ADR~alpha~v1: Alpha\n\n## D1 — one\n\n## 2. A section\n\nAs handoff.md §3 says.\n",
 	)
-	put(tree.clone(), "docs/specification/adr/adr~alpha~v2.md", "# ADR~alpha~v2: Alpha again\n")
-	put(tree.clone(), "docs/specification/adr/adr~beta~v1.md", "# ADR~betta~v1: Beta\n")
-	put(tree.clone(), "docs/specification/adr/adr~gamma~v1.md", "# ADR~gamma~v1: Unlisted\n")
+	put(tree, "docs/specification/adr/adr~alpha~v2.md", "# ADR~alpha~v2: Alpha again\n")
+	put(tree, "docs/specification/adr/adr~beta~v1.md", "# ADR~betta~v1: Beta\n")
+	put(tree, "docs/specification/adr/adr~gamma~v1.md", "# ADR~gamma~v1: Unlisted\n")
 	put(
-		tree.clone(),
+		tree,
 		"crates/a/src/lib.rs",
 		"// ADR~alpha~v1 D7, ADR~alpha~v1 §9 and ADR~old~v1 D1\n// ADR~alpha~v9 is no record; ADR~alpha~v1x is no name.\n",
 	)
-	put(tree.clone(), "packages/p/src/main.nika", "// ADR~alpha~v1 D8 in a package\n")
+	put(tree, "packages/p/src/main.nika", "// ADR~alpha~v1 D8 in a package\n")
 	put(
-		tree.clone(),
+		tree,
 		"docs/briefs/a.md.report.md",
 		"Friction: a name such as ADR~topic~1 stands for any record\n",
 	)

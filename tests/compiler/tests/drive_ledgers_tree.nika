@@ -46,13 +46,13 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, committed
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
     let src = "crates/nikaia-compiler/src/bounds_a.nika"
     sh(tmp.path().to_text(), f"git init -q -b develop {work}")
-    sh(work.clone(), f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-1 > examples/a/nikaia.proofs; echo stub > scripts/ledgers.nika; printf 'target/\\nbin/\\n' > .git/info/exclude; git add -A; git commit -q -m base")
+    sh(work, f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-1 > examples/a/nikaia.proofs; echo stub > scripts/ledgers.nika; printf 'target/\\nbin/\\n' > .git/info/exclude; git add -A; git commit -q -m base")
     fs::write(f"{name.replace(" ", "-")}/bin/cargo", tmp, stub_cargo())
-    sh(work.clone(), "chmod +x bin/cargo")
+    sh(work, "chmod +x bin/cargo")
     if committed {
-        sh(work.clone(), f"echo walk-2 > {src}; git commit -q -am 'the walk changes'")
+        sh(work, f"echo walk-2 > {src}; git commit -q -am 'the walk changes'")
     } else {
-        sh(work.clone(), f"echo walk-2 > {src}")
+        sh(work, f"echo walk-2 > {src}")
     }
     let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
     let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "cargo build -q --profile fast -p nikaia"]; dir: work.clone(), env: [("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo())])
@@ -66,6 +66,6 @@ fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    case(nikaia.clone(), repo.clone(), tmp, "uncommitted compiler source", false)
+    case(nikaia, repo, tmp, "uncommitted compiler source", false)
     case(nikaia, repo, tmp, "committed compiler source", true)
 }

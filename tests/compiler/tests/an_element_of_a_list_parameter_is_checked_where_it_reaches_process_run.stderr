@@ -1,0 +1,20 @@
+warning[NK1308]: `args` reaches `process::run` through the elements of it that start an argument, which the program may read as an option, through `bound`, and it comes from outside the program.
+   --> tests/an_element_of_a_list_parameter_is_checked_where_it_reaches_process_run.nika:30:3
+    |
+ 30 | 		bound(args) catch {
+    |   ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `args` comes from `io::read_line`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `args` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `args` reaches `process::run` through the elements of it that start an argument, which the program may read as an option, through `outer`, and it comes from outside the program.
+   --> tests/an_element_of_a_list_parameter_is_checked_where_it_reaches_process_run.nika:33:3
+    |
+ 33 | 		outer(args) catch {
+    |   ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `args` comes from `io::read_line`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `args` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.

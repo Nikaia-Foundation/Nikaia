@@ -58,9 +58,14 @@ fn test_lane(repo: String, name: String) -> String throws {
 	return lane
 }
 
+// A process id a shell printed, sent to `kill` only where it is no option.
+fn end(pid: String) throws {
+	if process::is_operand(pid) { process::run("kill", [pid]) }
+}
+
 fn main() throws {
 	let repo = root()
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	let tmp = fs::scratch()
 	// Each run below gets a HOME of its own; the user cache stays the test's
 	// own, so drive.nika is built once, not once per HOME (#4213).
@@ -116,7 +121,7 @@ fn main() throws {
 		["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"]; dir: tmp.path().to_text(),
 		env: env.clone(),
 	)
-	process::run("kill", [pid])
+	end(pid)
 	println(busy.stdout.trim())
 	let kept = fs::exists("target/debug", tmp)
 	println(f"target/debug with a cargo running: {kept}")
@@ -165,9 +170,9 @@ fn main() throws {
 			"--drop-incremental",
 			"target/ledger-target/fast",
 		]; dir: tmp.path().to_text(),
-		env: env.clone(),
+		env: env,
 	)
-	process::run("kill", [builder])
+	end(builder)
 	println(held.stdout.trim())
 	println(f"incremental with a cargo building there: {fs::exists("target/ledger-target/fast/incremental", tmp)}")
 	// Before an agent (a dry run of a NEXT line): under 6 GB free the cleanup
@@ -205,7 +210,7 @@ fn main() throws {
 				|| line.starts_with("ESCALATE")
 				|| line.starts_with("DRY-RUN")
 				|| line.contains("cache prune") {
-				println(unsha(line.clone()).replace(f"{repo}/{lane}", "T").replace(
+				println(unsha(line).replace(f"{repo}/{lane}", "T").replace(
 					lane.clone(),
 					"T",
 				).replace(
@@ -290,7 +295,7 @@ fn main() throws {
 		("PATH", f"{g}/gh:{path}"),
 	]
 	let lane = process::run(
-		nikaia.clone(),
+		nikaia,
 		[
 			"run",
 			f"{repo}/scripts/drive.nika",
@@ -300,7 +305,7 @@ fn main() throws {
 		]; dir: g.clone(),
 		env: genv,
 	)
-	process::run("kill", [user])
+	end(user)
 	println(lane.stdout.trim().split("\n").collect()[0])
 	for i in 0..<shas.len() {
 		println(f"bins of HEAD~{i}: {fs::exists(f"target/bins/{shas[i]}", git)}")

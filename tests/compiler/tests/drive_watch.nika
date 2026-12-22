@@ -87,27 +87,27 @@ fn main() throws {
 	let quick = [("NIKAIA_DRIVE_WATCH_SECONDS", "3"), ("NIKAIA_DRIVE_WATCH_CHECK", "1")]
 	// A dry run: started detached, the watch ends with its DRY-RUN line. The
 	// lane has no directory yet, as on a fresh container: the watch makes it.
-	watch(nikaia.clone(), script.clone(), dir.clone(), at, "dry run", "dry", quick.clone())
+	watch(nikaia, script.clone(), dir, at, "dry run", "dry", quick.clone())
 	println("-- lane/driver.out")
 	println(fs::read_to_string("lane/driver.out", at).trim())
 	// A driver that runs: watched until the watch's time is up; a second
 	// watch starts none and watches the same one.
-	watch(nikaia.clone(), script.clone(), dir.clone(), at, "runs", "run", quick.clone())
-	watch(nikaia.clone(), script.clone(), dir.clone(), at, "a second watch", "run", quick.clone())
+	watch(nikaia, script.clone(), dir, at, "runs", "run", quick.clone())
+	watch(nikaia, script.clone(), dir, at, "a second watch", "run", quick.clone())
 	// The driver's whole session (dash's own `kill` takes `-PID` for an option).
 	let pid = fs::read_to_string("lane/driver.pid", at).trim().clone()
 	process::run("kill", ["-KILL", "--", f"-{pid}"])
 	// A driver gone without a line is started again once; gone again within
 	// 10 minutes, the watch ends with DRIVER GONE and the log's tail.
 	watch(
-		nikaia.clone(),
+		nikaia,
 		script.clone(),
-		dir.clone(),
+		dir,
 		at,
 		"gone twice",
 		"die",
 		[("NIKAIA_DRIVE_WATCH_SECONDS", "60"), ("NIKAIA_DRIVE_WATCH_CHECK", "1")],
 	)
 	// A STOP right after the start is no time limit: it ends the watch.
-	watch(nikaia.clone(), script.clone(), dir.clone(), at, "stop at once", "stop", quick)
+	watch(nikaia, script, dir, at, "stop at once", "stop", quick)
 }

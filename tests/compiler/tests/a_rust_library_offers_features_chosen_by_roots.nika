@@ -42,13 +42,13 @@ fn shown(text: String, from: String) throws {
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     let from = f"{repo}/tests/compiler/rust_library_features"
     process::run("cp", ["-r", f"{from}/demo", f"{from}/util", f"{from}/user", tmp.path().to_text()])
-    let cache = cache_entry(repo.clone(), nikaia.clone(), "rust-library-user")
+    let cache = cache_entry(repo, nikaia.clone(), "rust-library-user")
     let mut env: Vec[(String, String)] = []
-    env.push(("CARGO_TARGET_DIR", cache.clone()))
+    env.push(("CARGO_TARGET_DIR", cache))
     env.push(("CARGO_NET_OFFLINE", "true"))
     let built = process::run(nikaia, ["build"]; dir: f"{tmp.path().to_text()}/demo", env: env.clone())
     println(built.stdout.trim().replace(tmp.path().to_text(), "TMP"))
@@ -78,7 +78,7 @@ fn main() throws {
     let toml = fs::read_to_string("demo/nikaia.toml", tmp)
     let whole = toml.split("[features]").next() ?? ""
     fs::write("demo/nikaia.toml", tmp, f"{whole}[features]\nwhole = [\"demo\"]\ntree = [\"demo::make\"]\n")
-    let again = process::run(nikaia, ["build"]; dir: f"{tmp.path().to_text()}/demo", env: env.clone())
+    let again = process::run(nikaia, ["build"]; dir: f"{tmp.path().to_text()}/demo", env: env)
     if again.code != 0 { println(again.stderr.trim().replace(tmp.path().to_text(), "TMP")) }
     println("with `whole = [\"demo\"]`:")
     shown(fs::read_to_string("Cargo.toml", made), "[features]")

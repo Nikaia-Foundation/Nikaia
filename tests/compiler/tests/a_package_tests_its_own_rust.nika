@@ -31,7 +31,7 @@ fn ran(nikaia: String, tmp: ref fs::Root, case: String, args: Vec[String]) throw
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     process::run("cp", ["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()])
     let demo = tmp.join("demo")
@@ -40,14 +40,14 @@ fn main() throws {
     fs::write("src/demo.nika", demo, f"{source}{tested}")
     // A package's entry is `src/main.nika` (Part III 13.3), a library's too.
     fs::write("src/main.nika", demo, "// The entry of the package.\n")
-    ran(nikaia.clone(), tmp, "test block", ["test"])
+    ran(nikaia, tmp, "test block", ["test"])
     fs::write("src/demo.nika", demo, f"use std::fs as words\n{source}")
-    ran(nikaia.clone(), tmp, "same name", ["check", "src/demo.nika"])
+    ran(nikaia, tmp, "same name", ["check", "src/demo.nika"])
     let rust = fs::read_to_string("rust/words.rs", demo)
     let hidden: String = "\n/// Not visible at the crate root.\nfn hidden(x: i64) -> i64 {\n    x\n}\n"
     fs::write("rust/words.rs", demo, f"{rust}{hidden}")
     fs::write("src/demo.nika", demo, f"{source}\npub fn same(x: i64) -> i64 {{\n    return words::hidden(x)\n}}\n")
-    ran(nikaia.clone(), tmp, "narrow", ["check", "src/demo.nika"])
+    ran(nikaia, tmp, "narrow", ["check", "src/demo.nika"])
     fs::write("rust/words.rs", demo, rust)
     fs::write("src/demo.nika", demo, f"{source}\npub fn six(x: i64) -> i64 {{\n    return words::thrice(words::twice(x))\n}}\n")
     ran(nikaia, tmp, "describe crate", ["describe", "crate"])

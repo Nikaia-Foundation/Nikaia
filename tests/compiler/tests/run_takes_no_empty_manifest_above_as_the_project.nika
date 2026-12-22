@@ -30,9 +30,9 @@ fn main() throws {
     fs::create_dir("scripts", tmp)
     fs::write("scripts/hello.nika", tmp, "fn main() throws {\n    println(\"hello\")\n}\n")
     println("-- an empty manifest above")
-    ran(nikaia.clone(), tmp, "")
+    ran(nikaia, tmp, "")
     println("-- a manifest of a comment above")
-    ran(nikaia.clone(), tmp, "# nothing yet\n")
+    ran(nikaia, tmp, "# nothing yet\n")
     println("-- a manifest naming a package above")
-    ran(nikaia.clone(), tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
+    ran(nikaia, tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
 }

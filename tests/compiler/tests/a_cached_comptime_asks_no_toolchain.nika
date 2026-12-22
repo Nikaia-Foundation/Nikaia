@@ -37,8 +37,8 @@ fn main() throws {
 	process::run("chmod", ["+x", f"{tmp.path().to_text()}/bin/rustc"])
 	fs::write("main.nika", tmp, "fn square(n: i64) -> i64 sync {\n\treturn n * n\n}\n\ncomptime SIDE: i64 = square(12)\n\nfn main() throws {\n\tprintln(SIDE)\n}\n")
 	let path = f"{tmp.path().to_text()}/bin:{old_path}"
-	checked(nikaia.clone(), tmp, path.clone())
-	println(f"second check asked rustc: {checked(nikaia.clone(), tmp, path.clone())}")
+	checked(nikaia.clone(), tmp, path)
+	println(f"second check asked rustc: {checked(nikaia.clone(), tmp, path)}")
 	process::run("touch", ["-d", "@1", f"{tmp.path().to_text()}/bin/rustc"])
 	println(f"after the toolchain changed, asked again: {checked(nikaia, tmp, path) > 0}")
 }

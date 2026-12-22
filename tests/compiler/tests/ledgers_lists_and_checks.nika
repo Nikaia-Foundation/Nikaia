@@ -50,7 +50,7 @@ fn main() throws {
     sh(work.path().to_text(), f"{manifest} language > tests/language/nikaia.toml; printf 'fn main() {{\\n}}\\n' > tests/language/src/main.nika; printf 'version = 1\\ntoolchain = \"x\"\\n' > tests/language/nikaia.lock")
     sh(work.path().to_text(), "git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git add -A; git commit -q -m base")
     println("--list:")
-    ledgers(nikaia.clone(), repo.clone(), work, "--list")
+    ledgers(nikaia, repo, work, "--list")
     println("--check:")
     ledgers(nikaia, repo, work, "--check")
 }

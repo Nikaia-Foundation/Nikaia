@@ -23,7 +23,7 @@ fn main() throws {
     let fixed = process::run(nikaia, ["fix", file.clone()])
     print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("src/main.nika", tmp))
-    let checked = process::run(nikaia, ["check", file.clone()])
+    let checked = process::run(nikaia, ["check", file])
     print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
     let tested = process::run(nikaia, ["test", "--project", "."]; dir: tmp.path().to_text())
     let passed = tested.stdout.contains("1 passed; 0 failed")

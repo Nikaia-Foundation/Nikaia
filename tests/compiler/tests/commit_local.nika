@@ -24,7 +24,7 @@ fn git(dir: String, args: Vec[String]) -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
     fs::write("a.txt", tmp, "x\n")
     fs::write("X.md", tmp, "# Brief\n\nAttribution:\nCo-Authored-By: Test <t@example.com>\n")

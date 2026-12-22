@@ -22,7 +22,7 @@ fn main() throws {
 	process::run(nikaia, ["fmt", file.clone()])
 	let once = fs::read_to_string("forms.nika", tmp)
 	print(once)
-	process::run(nikaia, ["fmt", file.clone()])
+	process::run(nikaia, ["fmt", file])
 	let twice = fs::read_to_string("forms.nika", tmp)
 	println(f"idempotent: {once == twice}")
 }

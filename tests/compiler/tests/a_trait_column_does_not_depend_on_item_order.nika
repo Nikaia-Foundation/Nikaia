@@ -34,7 +34,7 @@ fn main() throws {
     for at in 0..<items.len() {
         reversed.push(items[items.len() - 1 - at].clone())
     }
-    let forward = ledger_of(nikaia.clone(), tmp.join("forward"), items)
+    let forward = ledger_of(nikaia, tmp.join("forward"), items)
     let backward = ledger_of(nikaia, tmp.join("backward"), reversed)
     if forward == backward && forward.contains("[fn.\"H::take\"]") {
         println("same")
