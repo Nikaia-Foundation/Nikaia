@@ -893,7 +893,10 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     let held: Option<Ty> = if an_end { check_core_method_held_by_a_flat_end(&value) } else { None };
     if held.is_some() {
         let element: Ty = nikaia_std::index::or(held, || Ty::Unknown);
-        if a_copy_by_value(&element) || state.a_word_by_its_kind(world, &element) || state.a_tuple_of_copies(world, &element) || element.is_a_view() && is_text_type(&element) { let added = state.facts.copied_reads.insert(id_of(expr) as i64); }
+        if a_copy_by_value(&element) || state.a_word_by_its_kind(world, &element) || state.a_tuple_of_copies(world, &element) || element.is_a_view() && is_text_type(&element) { let added = state.facts.copied_reads.insert(id_of(expr) as i64); } else {
+            let ended = state.flow.list_ends.insert(id_of(expr) as i64);
+            let lent = state.facts.map_gets.insert(id_of(expr) as i64);
+        }
     } else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
         match value {
             Ty::Nullable(ref inner) => {
