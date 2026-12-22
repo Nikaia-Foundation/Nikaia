@@ -1,0 +1,20 @@
+Result: done
+Files: crates/nikaia-compiler/src/emit_core_calls.nika crates/nikaia-compiler/src/emit_expr.nika crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/emit_expr.rs crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-std/src/par.rs tests/compiler/tests/par_walks_in_a_list.nika tests/compiler/tests/par_walks_in_a_list.stdout
+Commit: emit: par walks joined by a list, an if or a match are nested rayon Eithers
+Body: emit_par_variants (emit_core_calls.nika) answers a list, if or match whose arms are par_iter chains (map/filter/take/skip/step_by) with nikaia_std::par::left/right, nested rayon::iter::Either (rayon walks are not dyn-compatible and cannot be boxed); emit_expr closes each nested wrapper; the sequential __NikaiaOneOf path (ADR-chain-loop-v2 D7) is unchanged. Rust added for #557/#125: crates/nikaia-std/src/par.rs trait OneOf + fns left/right (49 lines, a platform wrapper over rayon's Either).
+Fixes: #2606
+Tests: new tests/compiler/tests/par_walks_in_a_list (issue's list prints 3 twice, a 3-walk filter list, an if, a match), --both-settings ok, failed on the unfixed binary (NK1343 expected closure, found a different closure); filters par_iter 29, chain 49, joined 21 passed both settings; lower-std fixpoint clean; cargo fmt, clippy nikaia-std clean; pre-push green except expectations red 2 of 976 (let_moved_read_again, a_moving_field_taken_out_of_a_parameter_still_keeps_it), both fail on $NIKAIA_OLD bc0325dfc too, so they were red on develop before this change
+Gate: green
+Deviation: lowered.rs is committed whole: its only hunk is LOWERED_DIGEST, which also covers the other agent's uncommitted lowered/logic/lowered.rs and sv_simplex.rs, so the next lower-std may rewrite it
+Found: an untyped list of lambdas draws rustc's closure mismatch: `fn main() throws { let fs = [fn(x: i64) { x * 2 }, fn(x: i64) { x + 1 }]; for f in fs { println(f"{f(3)}") } }` gives NK1343 "expected closure, found a different closure" (lowered `vec![nikaia_std::func::Kept(std::sync::Arc::new(move |x| { x * 2 })), ...]`, no dyn cast); typed `let fs: Vec[fn(i64) -> i64] = [...]` prints 6 and 4; it should print 6 and 4 untyped too (#2606 decision: a list whose elements are lambdas of differing Rust types runs); suspected emit_core_flow.nika, the `from_a_let` `as std::sync::Arc<dyn Fn(_) -> _ + Send + Sync>` cast not given to the lambda elements of a list literal
+Found: sum of a held walk over open numbers draws rustc "type annotations needed": `fn main() throws { let xs = [1, 2, 3]; let p = xs.iter().map(fn(x) { x * 3 }); println(f"{p.sum()}") }` gives NK1343 type annotations needed (the same with par_iter); `let xs: Vec[i64]` or `let s: i64 = p.sum()` prints 18; it should print 18 (an open literal defaults to i64, Part I numbers); suspected check_numbers4.nika open_items_of/open_items_named not following a local bound to a walk, so no facts.summed type (check: a trace of open_sums for `p`)
+Needs: none
+Changelog: Parallel walks with different lambdas in one list, if or match now run: `[xs.par_iter().map(fn(x) { x * 2 }), xs.par_iter().map(fn(x) { x + 1 })]` compiled to Rust that rustc refused (expected closure, found a different closure); each arm is now a nested rayon Either (#2606).
+Issue: wrong I7: the closure types cannot be boxed for par walks (rayon ParallelIterator is not dyn-compatible); the fix nests rayon::iter::Either instead
+Friction: probe.nika --file refuses a snippet path outside the working directory, so probes ran with nikaia run in the scratchpad; Disk freed: none, target/nikaia-project-tests 2.1G, / 35G free of 252G, no new entry over 100 MB
+Reviewed: d7bc472c83def51f2c3e5910871c0134e6674e76abfcb64ee7911e9f0f3fce5f
+Pushed: local 97d0535b6abdcb32568d21c60485e8b175adec62
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhgskzGuiCAfdnXkWw9
+Supervisor: 2026-12-20: auto-accepted (Result/Deviation as written)
