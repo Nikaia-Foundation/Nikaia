@@ -19,8 +19,9 @@
 # The x86 counts are instructions since 2026-12-21: the gate had summed
 # callgrind's `summary:` and `totals:` line of each file, twice the count,
 # and every row it blessed was halved. check.gate, recorded by plain
-# callgrind, was re-recorded 24 % under its line; check.chain's x86 row
-# follows the raise of its ARM row (owner, 2026-12-19, 7d647f766).
+# callgrind, was re-recorded 24 % under its line. check.chain's x86 row
+# had followed the raise of its ARM row (2026-12-19, 7d647f766) to 559860923;
+# #4580 won that back, and the row is lowered to its count.
 #
 # The compiler, the measured one.
 build CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia --manifest-path {repo}/Cargo.toml
@@ -65,7 +66,7 @@ count perf-aarch64 check.gate 1043066514
 # sum grew by a part per line, and the check cost more per line the longer
 # the chain. Recorded at fad3d8f95: x86 by `--bless`, arm64 from CI run
 # 49666958592.
-row check.chain compile 574288486 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
+row check.chain compile 505379362 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
 count perf-aarch64 check.chain 522670500
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
