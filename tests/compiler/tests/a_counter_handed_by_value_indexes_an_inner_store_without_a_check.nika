@@ -25,14 +25,13 @@ fn main() throws {
         tmp,
         "fn bump(mut k: i64) {\n\tk -= 5\n}\n\nfn copy_in(mut ws: Vec[Vec[i64]], fl: i64, xs: ref Vec[i64]) -> i64 {\n\tlet mut i = 0\n\tlet mut j = 0\n\tlet mut m = 0\n\twhile i < xs.len() {\n\t\tlet w = xs[i]\n\t\ti += 1\n\t\tif w > 0 {\n\t\t\tws[fl][j] = w\n\t\t\tws[fl][m] = w\n\t\t\tj += 1\n\t\t}\n\t}\n\tws[fl].truncate(j)\n\tbump(m)\n\treturn j\n}\n\nfn main() throws {\n\tlet mut ws = [[0, 0, 0], [4]]\n\tprintln(copy_in(ws, 0, [5, -1, 6]))\n\tprintln(ws[0].len())\n}\n",
     )
-    let lowered = process::run(
+    let lowered = process::command(
         "sh",
-        ["-c", "NIKAIA_FRESH_WALKS=1 \"$0\" lower --no-cache p.nika", toolchain()]; dir: tmp.path().to_text(),
-    )
+        ["-c", "NIKAIA_FRESH_WALKS=1 \"$0\" lower --no-cache p.nika", toolchain()]).dir(tmp.path().to_text()).run()
     println(f"lower exit {lowered.code}")
     let rust = fs::read_to_string("p.rs", tmp)
     println(f"by value: {rust.contains("[(j) as usize]")}, checked: {rust.contains("index::at(j)")}")
     println(f"by mut: {rust.contains("[(m) as usize]")}, checked: {rust.contains("index::at(m)")}")
-    let ran = process::run("sh", ["-c", "\"$0\" run p.nika", toolchain()]; dir: tmp.path().to_text())
+    let ran = process::command("sh", ["-c", "\"$0\" run p.nika", toolchain()]).dir(tmp.path().to_text()).run()
     print(ran.stdout)
 }

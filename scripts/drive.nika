@@ -1122,8 +1122,8 @@ fn drive_push(dir: String, sha: String) -> String throws {
 	drive_close_pushed(before, pushed)
 	let note = drive_release(dir, pushed)
 	// The release pushed onto develop: red/next follows develop's new head.
-	process::run("git", ["fetch", "-q", "origin", "+refs/heads/develop:refs/remotes/origin/develop"])
-	drive_red_next(drive_operand(process::run("git", ["rev-parse", "origin/develop"]).stdout.trim().clone()))
+	process::command("git", ["fetch", "-q", "origin", "+refs/heads/develop:refs/remotes/origin/develop"]).run()
+	drive_red_next(drive_operand(process::command("git", ["rev-parse", "origin/develop"]).run().stdout.trim().clone()))
 	drive_wake(dir, f"PUSHED {drive_short(pushed)}, {note}")
 	if note.contains("PUSH REJECTED") { drive_escalate("the release's push was rejected") }
 	drive_proved_start(dir, pushed)
@@ -2197,24 +2197,24 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 		// directory that uses it, so their log is no measure against
 		// `benches/work.baseline`.
 		drive_log("LOCAL ledgers --check (the work gate's log)")
-		process::run("rm", ["-f", drive_work_log()])
+		process::command("rm", ["-f", drive_work_log()]).run()
 		let log = drive_abs(drive_work_log())
-		let check = process::run(
+		let check = process::command(
 			"sh",
 			["-c", f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}' 2>&1"],
-		)
+		).run()
 		if !check.ok { return "nikaia run scripts/ledgers.nika -- --check\n" + drive_tail(check.stdout + check.stderr, 60) }
 	}
 	if drive_work_touched(paths) && fs::exists(drive_work_log(), drive_here()) {
 		drive_log("LOCAL workgate")
-		let work = process::run("sh", ["-c", f"'{exe}' run scripts/workgate.nika -- --log {drive_work_log()} 2>&1"])
+		let work = process::command("sh", ["-c", f"'{exe}' run scripts/workgate.nika -- --log {drive_work_log()} 2>&1"]).run()
 		// Exit 2 is a log with no line (every build came from a cache): no
 		// work to judge, not red.
 		if !work.ok && work.code != 2 { return "nikaia run scripts/workgate.nika\n" + drive_tail(work.stdout + work.stderr, 60) }
 	}
 	if drive_crates_touched(paths) {
 		drive_log("LOCAL unproved checks")
-		let unproved = process::run("sh", ["-c", f"'{exe}' run scripts/unproved.nika -- --check 2>&1"])
+		let unproved = process::command("sh", ["-c", f"'{exe}' run scripts/unproved.nika -- --check 2>&1"]).run()
 		if !unproved.ok { return "nikaia run scripts/unproved.nika -- --check\n" + drive_tail(unproved.stdout + unproved.stderr, 60) }
 	}
 	if drive_prover_touched(paths) {
@@ -2238,7 +2238,7 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 		if !pages.ok { return "nikaia test --project tests/page-examples\n" + drive_tail(pages.stdout + pages.stderr, 60) }
 	}
 	drive_log("LOCAL perfgate --digests")
-	let digests = process::run("sh", ["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"])
+	let digests = process::command("sh", ["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"]).run()
 	if !digests.ok { return "nikaia run scripts/perfgate.nika -- --digests\n" + drive_tail(digests.stdout + digests.stderr, 60) }
 	if drive_perf_touched(paths) {
 		drive_log("LOCAL perfgate brc.nikaia,check.gate,check.chain")
@@ -2562,7 +2562,7 @@ fn drive_pin_tests(dir: String, sha: String) -> String throws {
 	let exe = drive_abs(bin)
 	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
 	if failed != "" { return failed }
-	let ran = process::run(exe, ["test", "--filter", "solver_", "--filter", "prover_"]; dir: "tests/compiler", env: [("NIKAIA_CACHE_LIMIT", "2G")])
+	let ran = process::command(exe, ["test", "--filter", "solver_", "--filter", "prover_"]).dir("tests/compiler").env("NIKAIA_CACHE_LIMIT", "2G").run()
 	let out = ran.stdout + ran.stderr
 	if !ran.ok {
 		if out.trim() == "" { return f"nikaia test --filter solver_ --filter prover_ in tests/compiler exited with code {ran.code}" }
@@ -2703,14 +2703,14 @@ fn drive_handover(dir: String) -> bool throws {
 	if why == "" {
 		let target = drive_abs(drive_tree_target())
 		let tests = drive_watched()
-		let watched = process::run(
+		let watched = process::command(
 			"sh",
 			["-c", f"cd '{wt}' && CARGO_TARGET_DIR='{target}' cargo test -q --color never --profile fast -p nikaia --test it -- --exact " + tests.join(" ") + " 2>&1"],
-		)
+		).run()
 		if !watched.ok { why = "cargo test --test it (the watched tests)\n" + drive_tail(watched.stdout + watched.stderr, 30) }
 	}
 	if why == "" {
-		let std = process::run("sh", ["-c", f"cd '{wt}' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --std 2>&1"])
+		let std = process::command("sh", ["-c", f"cd '{wt}' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --std 2>&1"]).run()
 		if !std.ok { why = "nikaia test --std\n" + drive_tail(std.stdout + std.stderr, 30) }
 	}
 	if why == "" {
@@ -4140,7 +4140,7 @@ fn drive_ledgers_refresh(name: String) -> Vec[String] throws {
 // built.
 fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 	// The verdict and the work of the last refresh only (drive_watch_tests).
-	process::run("rm", ["-f", drive_ledgers_failed(), drive_work_log()])
+	process::command("rm", ["-f", drive_ledgers_failed(), drive_work_log()]).run()
 	if !fs::exists("scripts/ledgers.nika", drive_here()) { return [] }
 	// Resolved here: in the worktree `HEAD` names the worktree's own commit.
 	let tree = drive_operand(process::command("git", ["rev-parse", f"{name}^{{tree}}"]).run().stdout.trim().clone())
@@ -5331,10 +5331,9 @@ fn drive_agent(exe: String, dry: bool, dir: String, brief: String, role: String)
 	)
 	if dry { return }
 	let cost_from = drive_line_count(drive_read(f"{dir}/cost.txt"))
-	let out = process::command(
-		exe,
-		["run", "scripts/agent.nika", "--", brief.clone(), "--dir", dir.clone()]; env: [("PATH", drive_agent_path(dir))],
-	)
+	let out = process::command(exe, ["run", "scripts/agent.nika", "--", brief.clone(), "--dir", dir.clone()])
+		.env("PATH", drive_agent_path(dir))
+		.run()
 	let mut done: String = ""
 	let mut first: String = ""
 	for l in out.stdout.trim().split("\n") {
@@ -7167,7 +7166,7 @@ fn drive_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[(String, String)
 	let mut args: Vec[String] = ["log", "--format=commit-on-lane %H%n%B", "--grep=^Fixes ", "--grep=^Reopens "]
 	let queue = f"origin/queue/{drive_queue_lane(dir)}"
 	let mut tips = 0
-	if process::run("git", ["rev-parse", "--verify", "-q", queue + "^{commit}"]).ok {
+	if process::command("git", ["rev-parse", "--verify", "-q", queue + "^{commit}"]).run().ok {
 		args.push(queue)
 		tips = tips + 1
 	}
@@ -7177,7 +7176,7 @@ fn drive_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[(String, String)
 	}
 	if tips == 0 { return out }
 	args.push("^origin/develop")
-	let got = process::run("git", args)
+	let got = process::command("git", args).run()
 	if !got.ok { return out }
 	let mut sha = String()
 	let mut decided: Vec[String] = []
