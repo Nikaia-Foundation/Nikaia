@@ -10911,17 +10911,6 @@ pub(crate) fn bounding_returns_ranged(returns: &collections::BTreeMap<String, Bo
     out
 }
 
-pub(crate) fn bounding_returns_count(returns: &collections::BTreeMap<String, BoundsReturns>) -> i64 {
-    let mut out: i64 = 0;
-    for (_name, found) in returns.iter() {
-        out += unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(found.below.len() as i64, found.at_least.len() as i64), found.at_most.len() as i64), found.within.len() as i64) } + found.under.len() as i64 + found.scaled.len() as i64 + found.alike.len() as i64 + found.filled.len() as i64 + found.fixed.len() as i64;
-        for (_m, positions) in found.lengths.iter() { out += positions.len() as i64; }
-        for (_m, positions) in found.reaches.iter() { out += positions.len() as i64; }
-        if found.range.is_some() { out += 1; }
-    }
-    out
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_returned<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &BoundsFacts, returned: Option<&Expr>, throwing: bool, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     if throwing { return; }

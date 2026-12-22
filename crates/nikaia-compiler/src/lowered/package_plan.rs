@@ -54,7 +54,7 @@ pub fn bounds_package_handed(offered: &[Vec<DerivedFunction>], founds: &[Option<
     let mut said: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for one in founds.iter() {
         let found = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
-        for (name, _) in found.returns.iter() { said.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(said.get(nikaia_std::index::as_text(&name)), || 0) + 1); }
+        for (name, _) in found.returns.iter() { said.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(said.get(nikaia_std::index::as_text(&name)), || 0).saturating_add(1)); }
     }
     let mut returns: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
     for other in 0..founds.len() as i64 {

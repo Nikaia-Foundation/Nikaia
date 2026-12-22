@@ -18511,8 +18511,7 @@ fn bounding_returns_kept(
 	out
 }
 
-/// **Whether `a` and `b` hold the same bounds**, function by function: what
-/// `bounding_returns_count` counts, compared rather than counted.
+/// **Whether `a` and `b` hold the same bounds**, function by function.
 fn bounding_returns_same(
 	a: ref collections::BTreeMap[String, BoundsReturns],
 	b: ref collections::BTreeMap[String, BoundsReturns],
@@ -19175,32 +19174,6 @@ fn bounding_returns_ranged(returns: ref collections::BTreeMap[String, BoundsRetu
 	let mut out = 0
 	for (_name, found) in returns {
 		if !found.each && found.range != null {
-			out += 1
-		}
-	}
-	return out
-}
-
-/// How many bounds `returns` holds, over every function.
-fn bounding_returns_count(returns: ref collections::BTreeMap[String, BoundsReturns]) -> i64 {
-	let mut out = 0
-	for (_name, found) in returns {
-		out += found.below.len()
-			+ found.at_least.len()
-			+ found.at_most.len()
-			+ found.within.len()
-			+ found.under.len()
-			+ found.scaled.len()
-			+ found.alike.len()
-			+ found.filled.len()
-			+ found.fixed.len()
-		for (_m, positions) in found.lengths {
-			out += positions.len()
-		}
-		for (_m, positions) in found.reaches {
-			out += positions.len()
-		}
-		if found.range != null {
 			out += 1
 		}
 	}

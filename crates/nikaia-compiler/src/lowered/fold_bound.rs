@@ -590,11 +590,17 @@ pub struct FbGiven {
 
 pub(crate) fn fb_no_given() -> collections::BTreeMap<String, FbGiven> { collections::BTreeMap::new() }
 
+pub(crate) fn fb_below_zero(lo: i64) -> u64 {
+    if lo >= 0 { return 0u64; }
+    let up = unsafe { nikaia_std::proven::add::<i64>(lo, 1) };
+    if up < -9223372036854775807i64 { return 0u64; }
+    (-up as u64).saturating_add(1u64)
+}
+
 pub(crate) fn fb_magnitude(range: &Range) -> Option<u64> {
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let mut low: u64 = 0u64;
-    if lo < 0 { low = -(unsafe { nikaia_std::proven::add::<i64>(lo, 1) }) as u64 + 1u64; }
+    let low = fb_below_zero(lo);
     let mut high: u64 = 0u64;
     if hi > 0 { high = hi as u64; }
     Some(low.max(high))
@@ -604,7 +610,7 @@ pub(crate) fn fb_holds(range: &Range, ty: &str) -> bool {
     let room = match fb_range(ty) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return false };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if lo < 0 && -(unsafe { nikaia_std::proven::add::<i64>(lo, 1) }) as u64 + 1u64 > room.below { return false; }
+    if fb_below_zero(lo) > room.below { return false; }
     if hi > 0 && (hi as u64) > room.above { return false; }
     true
 }
@@ -1549,9 +1555,13 @@ pub struct FbProved {
 pub(crate) fn fb_nothing_proved() -> FbProved { FbProved { sites: vec![], below: collections::BTreeMap::new() } }
 
 pub(crate) fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> Option<u64> {
-    if k == 0u64 || start > room { return None; }
+    if k == 0u64 { return None; }
+    if start > room { return None; }
     let most = (room - start) / k;
-    (most + 1u64).checked_mul(width.max(1u64))
+    match most.checked_add(1u64).as_ref() {
+        Some(__nikaia_it) => __nikaia_it.checked_mul(width.max(1u64)),
+        None => None,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
