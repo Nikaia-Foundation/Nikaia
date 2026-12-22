@@ -3495,13 +3495,23 @@ fn bounding_nearest(
 	}
 	let ways = starts.len()
 	starts.push(names.len())
-	let mut readers: Vec[Vec[i64]] = []
-	for _ in 0..<count_names {
-		readers.push([])
-	}
-	for k in 0..<ways {
-		for j in starts[k]..<starts[k + 1] {
-			readers[names[j]].push(k)
+	// The ways that read the name `v`, in order, are a chain through the
+	// places of `names`: it starts at `first[v]`, goes on at `next`, and the
+	// place's way is `reads`; a place is written one higher, 0 ends it. The
+	// arena has some thousand names and a question a few hundred places, so
+	// nothing here is done for each name (three million questions of
+	// `packages/logic`'s walk).
+	let mut first = [0; count_names]
+	let mut next = [0; names.len()]
+	let mut reads = [0; names.len()]
+	let mut way = ways
+	while way > 0 {
+		way -= 1
+		for j in starts[way]..<starts[way + 1] {
+			let v = names[j]
+			reads[j] = way
+			next[j] = first[v]
+			first[v] = j + 1
 		}
 	}
 	let mut reached = [false; count_names]
@@ -3548,8 +3558,11 @@ fn bounding_nearest(
 			continue
 		}
 		reached[v] = true
-		let through = readers[v].len()
-		for k in readers[v] {
+		let through = bounding_chain_length(next, first[v])
+		let mut place = first[v]
+		while place > 0 {
+			let k = reads[place - 1]
+			place = next[place - 1]
 			let step = if k < held && (lone[2 * k] == v || lone[2 * k + 1] == v) { 0 } else {
 				through
 			}
@@ -3576,8 +3589,11 @@ fn bounding_nearest(
 				continue
 			}
 			reached[v] = true
-			let through = near[best] + readers[v].len()
-			for k in readers[v] {
+			let through = near[best] + bounding_chain_length(next, first[v])
+			let mut place = first[v]
+			while place > 0 {
+				let k = reads[place - 1]
+				place = next[place - 1]
 				if taken[k] {
 					continue
 				}
@@ -3598,6 +3614,18 @@ fn bounding_nearest(
 		out.push(taken[k])
 	}
 	return out
+}
+
+/// How many places the chain through `next` from `place` has
+/// (`bounding_nearest`).
+fn bounding_chain_length(next: ref Vec[i64], place: i64) -> i64 {
+	let mut length = 0
+	let mut at = place
+	while at > 0 {
+		length += 1
+		at = next[at - 1]
+	}
+	return length
 }
 
 /// The number of the variable `t` is, where it is a name alone; else -1.
