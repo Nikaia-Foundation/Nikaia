@@ -584,12 +584,6 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
             proofs_remember(t, key, asked.as_ref().unwrap(), Option::as_ref(&recorded));
             return asked.unwrap();
         }
-        if locked {
-            match held {
-                ProofsEntry::Unknown(_) => { return ProofsAsked::Unknown; },
-                _ => { },
-            }
-        }
     }
     {
         let cheap = proofs_cheap(t, normal, key);
@@ -599,6 +593,15 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
             return nikaia_std::index::or(cheap, || ProofsAsked::Unknown);
         }
     };
+    if recorded.is_some() && locked {
+        match nikaia_std::index::or(match recorded.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || ProofsEntry::Unknown(String::from(""))) {
+            ProofsEntry::Unknown(_) => { return ProofsAsked::Unknown; },
+            _ => { },
+        }
+    }
     if recorded.is_none() {
         if (t.unrecorded.len() as i64) >= PROOFS_UNRECORDED { t.unrecorded.clear(); }
         t.unrecorded.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string()));
@@ -1142,7 +1145,7 @@ pub fn proofs_book_for_worker(book: &ProofsBook) -> ProofsBook {
 
 pub fn proofs_book_found(part: &mut ProofsBook) {
     let mut entries: collections::BTreeMap<String, ProofsEntry> = collections::BTreeMap::new();
-    for (key, entry) in part.entries.iter() { if !part.beneath.entries.contains_key(nikaia_std::index::as_text(&key)) { entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone()); } }
+    for (key, entry) in part.entries.iter() { if !proofs_shelf_holds(&part, key, entry) { entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone()); } }
     part.entries = entries;
     let mut invariants: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for (place, parts) in part.invariants.iter() {
@@ -1153,13 +1156,29 @@ pub fn proofs_book_found(part: &mut ProofsBook) {
 }
 
 pub fn proofs_book_merge(into: &mut ProofsBook, part: &ProofsBook) {
-    for (key, entry) in part.entries.iter() { if !proofs_book_holds(&into, key) { into.entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone()); } }
+    for (key, entry) in part.entries.iter() { if !proofs_book_holds(&into, key) || proofs_book_stale(&into, part, key) { into.entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone()); } }
+    for key in part.dropped.iter() {
+        if proofs_book_stale(&into, part, key) {
+            into.entries.remove(nikaia_std::index::as_text(&key));
+            if into.beneath.entries.contains_key(nikaia_std::index::as_text(&key)) { into.dropped.insert(nikaia_std::block::Text::from(key.to_string())); }
+        }
+    }
     for key in part.asked.iter() { into.asked.insert(nikaia_std::block::Text::from(key.to_string())); }
     into.searched += part.searched;
     for place in part.searched_at.iter() { into.searched_at.insert(place.clone()); }
     for (place, parts) in part.invariants.iter() { into.invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from(parts.to_string())); }
     for place in part.used.iter() { into.used.insert(nikaia_std::block::Text::from(place.to_string())); }
     for trace in part.traced.iter() { into.traced.insert(nikaia_std::block::Text::from(trace.to_string())); }
+}
+
+pub(crate) fn proofs_shelf_holds(book: &ProofsBook, key: &str, entry: &ProofsEntry) -> bool {
+    let under = match book.beneath.entries.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    under == entry
+}
+
+pub(crate) fn proofs_book_stale(into: &ProofsBook, part: &ProofsBook, key: &str) -> bool {
+    let under = match part.beneath.entries.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    proofs_book_holds_entry(into, key, &under)
 }
 
 pub fn proofs_place_of(at: i64, source: &str) -> String {

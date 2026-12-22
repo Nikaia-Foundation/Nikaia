@@ -946,21 +946,16 @@ fn proofs_ask_normal(
 			proofs_remember(t, key, asked, recorded)
 			return asked
 		}
-		// Under `--locked` an unknown an older solver recorded is used as it
-		// is (D22): it is searched again only where the book may change (D21).
-		if locked {
-			match held {
-				ProofsEntry::Unknown(_) => return ProofsAsked::Unknown
-				else => {}
-			}
-		}
 	}
 	{
 		// The cheap tier first (ADR-prover-graph-v1 D6 as amended, #4428),
-		// in the walk with the book alone and in the searching one alike:
-		// what it decides is decided again on every walk, so it is no miss,
-		// is not searched, writes no entry and is not in the walk's trace;
-		// only what it leaves is looked up in the trace or searched.
+		// in the walk with the book alone and in the searching one alike,
+		// `--locked` or not: what it decides is decided again on every
+		// walk, so it is no miss, is not searched, writes no entry and is
+		// not in the walk's trace; only what it leaves is looked up in the
+		// trace or searched. Asked after an unknown entry under `--locked`,
+		// the walk would keep a question the unlocked walk drops, and its
+		// trace would be one no book holds.
 		let cheap = proofs_cheap(t, normal, key)
 		if cheap != null {
 			if walk {
@@ -968,6 +963,14 @@ fn proofs_ask_normal(
 			}
 			logic::sv_count("book.cheap")
 			return cheap ?? ProofsAsked::Unknown
+		}
+	}
+	if recorded != null && locked {
+		// Under `--locked` an unknown an older solver recorded is used as it
+		// is (D22): it is searched again only where the book may change (D21).
+		match recorded?.clone() ?? ProofsEntry::Unknown("") {
+			ProofsEntry::Unknown(_) => return ProofsAsked::Unknown
+			else => {}
 		}
 	}
 	if recorded == null {
@@ -1017,7 +1020,7 @@ fn proofs_searched(
 		book.entries.remove(key)
 		if book.beneath.entries.contains_key(key) {
 			book.dropped.insert(key.clone())
-	}
+		}
 	}
 	return found.asked
 }
@@ -1782,16 +1785,17 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 }
 
 /// **A worker's book cut to what it found beyond the shelf beneath it**
-/// (#2931, #4173): an entry the shelf holds is the build's book's too, and
-/// [`proofs_book_merge`] adds none of them, so a part kept until every item
-/// is done holds only what is new. An invariant the worker wrote anew at a
+/// (#2931, #4173): an entry the shelf holds is the build's book's too, so a
+/// part kept until every item is done holds only what is new, and an entry
+/// that replaced the shelf's (one that no longer checks, searched again)
+/// is new as well. An invariant the worker wrote anew at a
 /// place the shelf holds is new (the rules a type's searches kept, ADR-369
 /// D4 as amended on 2026-12-16), and replaces the one read. Only the
 /// part's own entries and invariants are walked, not the shelf.
 pub fn proofs_book_found(mut part: ProofsBook) {
 	let mut entries: collections::BTreeMap[String, ProofsEntry] = collections::BTreeMap()
 	for (key, entry) in part.entries.iter() {
-		if !part.beneath.entries.contains_key(key) {
+		if !proofs_shelf_holds(part, key, entry) {
 			entries.insert(key.clone(), entry.clone())
 		}
 	}
@@ -1810,10 +1814,23 @@ pub fn proofs_book_found(mut part: ProofsBook) {
 /// entries it found, the keys it asked, what it searched and where, the
 /// invariants it used. A parallel pass asks on threads of their own, and
 /// every question it asks belongs in the build's book all the same (D4).
+/// An entry the worker replaced or removed because the one on its shelf no
+/// longer checks (a proof log of an older solver) replaces or removes it
+/// in the build's book too, where that still holds the shelf's entry; else
+/// the book would keep the entry that fails, and every build would search
+/// the question again and fail it under `--locked`.
 pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 	for (key, entry) in part.entries.iter() {
-		if !proofs_book_holds(into, key) {
+		if !proofs_book_holds(into, key) || proofs_book_stale(into, part, key) {
 			into.entries.insert(key.clone(), entry.clone())
+		}
+	}
+	for key in part.dropped.iter() {
+		if proofs_book_stale(into, part, key) {
+			into.entries.remove(key)
+			if into.beneath.entries.contains_key(key) {
+				into.dropped.insert(key.clone())
+			}
 		}
 	}
 	for key in part.asked.iter() {
@@ -1832,6 +1849,19 @@ pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 	for trace in part.traced.iter() {
 		into.traced.insert(trace.clone())
 	}
+}
+
+/// Whether the shelf beneath `book` holds `entry` for `key`.
+fn proofs_shelf_holds(book: ref ProofsBook, key: ref String, entry: ref ProofsEntry) -> bool {
+	let under = book.beneath.entries.get(key) ?? return false
+	return under == entry
+}
+
+/// Whether `into` still holds for `key` the entry on the shelf beneath
+/// `part`, the one `part` replaced or removed.
+fn proofs_book_stale(into: ref ProofsBook, part: ref ProofsBook, key: ref String) -> bool {
+	let under = part.beneath.entries.get(key) ?? return false
+	return proofs_book_holds_entry(into, key, under)
 }
 
 /// `line:column` of byte `at` of `source`, both from 1.
