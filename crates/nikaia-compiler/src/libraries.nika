@@ -6,7 +6,9 @@
 // Both are required and must agree (`NK1226`). The library is found through
 // the machine's `pkg-config` and nothing else (`NK1224`), and only `-l`, `-L`,
 // `-pthread`, and on macOS `-framework` and `-F`, reach the linker from what it
-// says (`NK1225`). There is no build script: nothing of a package runs.
+// says (`NK1225`). A program links them statically where every archive is
+// there, else dynamically with a warning (`NK1266`, ADR-static-link-v1 D2).
+// There is no build script: nothing of a package runs.
 //
 // Finding the `extern` blocks is the host's (`ProjectDriveHost::extern_libraries`):
 // it reads the parsed tree, and the parser is Rust until #557. Starting
@@ -15,6 +17,7 @@
 use std::collections
 use std::fs
 use std::io
+use std::path
 use std::process
 
 /// **A statement about the package's libraries**, in the words the compiler
@@ -63,6 +66,14 @@ pub fn libraries_link_flags(
 ) -> Vec[String] throws {
 	let mut out: Vec[String] = []
 	for (name, found_by) in entries {
+		if !process::is_operand(found_by) {
+			throw libraries_not_found(
+				package,
+				name,
+				found_by,
+				"The name of a library starts with neither `-` nor `/`.",
+			)
+		}
 		let said = process::command("pkg-config", ["--libs", found_by.clone()]).run() catch {
 			let note = match error {
 				io::IoError::NotFound(_) => throw LibrariesRefusal::Refused(f"error[NK1224]: package `{package}` needs the system library `{name}`, and this machine has no `pkg-config` to find `{found_by}` with.\n  = help: Install `pkg-config`: a library is found only through it (Part III 13.4)."),
@@ -80,6 +91,136 @@ pub fn libraries_link_flags(
 		}
 	}
 	return out
+}
+
+/// **How a program's libraries link statically** (ADR-static-link-v1 D2):
+/// the flags `pkg-config --static --libs` names, each archive found (its
+/// path, length and time, by which a build sees that one was replaced), and a
+/// warning for each library that cannot be linked so. One warning makes the
+/// whole program dynamic: a process holds one C runtime.
+pub struct LibrariesStatic {
+	pub flags: Vec[String],
+	pub archives: Vec[String],
+	pub warnings: Vec[String],
+}
+
+/// **The archive of every library, looked for** (ADR-static-link-v1 D2):
+/// `pkg-config --static --libs` for each of `entries`, filtered as the shared
+/// flags are, and for each `-l` its archive in the `-L` directories it named
+/// and in `dirs`, the linker's own. A library whose static list `pkg-config`
+/// cannot give, or gives with a flag outside D4's list, is linked dynamically
+/// too: it links that way, so nothing is refused here.
+pub fn libraries_static_flags(
+	package: String,
+	entries: ref collections::BTreeMap[String, String],
+	dirs: ref Vec[String],
+) -> LibrariesStatic {
+	let mut flags: Vec[String] = []
+	let mut archives: Vec[String] = []
+	let mut warnings: Vec[String] = []
+	for (name, found_by) in entries {
+		let told = libraries_static_taken(found_by)
+		let taken = told?.clone() ?? []
+		let searched: Vec[String] = taken.iter().filter(fn(f) { f.starts_with("-L") }).map(fn(f) {
+			f.strip_prefix("-L")?.clone() ?? ""
+		}).chain(dirs.iter().map(fn(d) { d.clone() })).collect()
+		let mut why: String? = null
+		if told == null {
+			why = f"`pkg-config --static --libs {found_by}` gives no flags the build can link it with"
+		}
+		for flag in taken {
+			let linked = flag.strip_prefix("-l") ?? continue
+			let file = linked.strip_prefix(":")?.clone() ?? f"lib{linked}.a"
+			match libraries_archive(file, searched) {
+				null => {
+					if why == null {
+						why = f"`{file}` was not found"
+					}
+				},
+				found => {
+					if !archives.contains(found) {
+						archives.push(found.clone())
+					}
+				},
+			}
+		}
+		match why {
+			null => {},
+			reason => warnings.push(f"warning[NK1266]: package `{package}` links `{name}` dynamically: {reason}, so the program uses the system's shared C library.\n  = help: Install the library's static archive (often its `-dev` or `-static` package) to link it statically, or write `link = \"dynamic\"` in the `[build]` table of the manifest to choose the shared link and silence this.\n"),
+		}
+		for flag in taken {
+			if !flags.contains(flag) {
+				flags.push(flag.clone())
+			}
+		}
+	}
+	return LibrariesStatic { flags: flags, archives: archives, warnings: warnings }
+}
+
+/// The flags of `pkg-config --static --libs {found_by}` where it gives them
+/// and D4's list takes every one; else null.
+fn libraries_static_taken(found_by: String) -> Vec[String]? {
+	if !process::is_operand(found_by) {
+		return null
+	}
+	let said = process::command("pkg-config", ["--static", "--libs", found_by.clone()]).run() catch {
+		return null
+	}
+	if !said.ok {
+		return null
+	}
+	return match filtered(said.stdout, false) {
+		Flags::Taken { flags } => flags.clone(),
+		Flags::Refused { word: _ } => null,
+	}
+}
+
+/// The archive `file` in the first of `dirs` that holds it, as its path,
+/// length and time; null where none does, or where `file` is no archive (a
+/// `.pc` file may name a shared library exactly, `-l:libx.so`). The
+/// directories are `pkg-config`'s words and links in them are followed, since
+/// the linker reads there too; only the file's length and time are taken.
+fn libraries_archive(file: String, dirs: Vec[String]) -> String? {
+	if !file.ends_with(".a") || !path::is_component(file) {
+		return null
+	}
+	for dir in dirs {
+		let at: fs::Path = f"{dir}/{file}"
+		let meta = fs::metadata(at, fs::Root::Anywhere) catch { continue }
+		if meta.is_file() {
+			return f"{at.display()} {meta.len()} {meta.modified().in_nanos()}"
+		}
+	}
+	return null
+}
+
+/// **The linker's own directories** for a `*-linux-gnu` `triple`
+/// (ADR-static-link-v1 D2): the usual ones, and where the program is built
+/// for this machine (`native`) the ones its `cc` names, which hold the
+/// archives of the compiler itself (`libstdc++.a`) and those of a system that
+/// keeps its libraries elsewhere (`/usr/lib64`).
+pub fn libraries_archive_dirs(triple: String, native: bool) -> Vec[String] {
+	let machine = triple.split("-").next() ?? ""
+	let mut dirs: Vec[String] = [
+		f"/usr/lib/{machine}-linux-gnu",
+		f"/lib/{machine}-linux-gnu",
+		"/usr/local/lib",
+		"/usr/lib",
+	]
+	if !native {
+		return dirs
+	}
+	let said = process::command("cc", ["-print-search-dirs"]).run() catch { return dirs }
+	for line in said.stdout.lines() {
+		let listed = line.strip_prefix("libraries: =") ?? continue
+		for dir in listed.split(":") {
+			let bare = dir.strip_suffix("/") ?? dir
+			if !bare.is_empty() && !dirs.contains(bare) {
+				dirs.push(bare.clone())
+			}
+		}
+	}
+	return dirs
 }
 
 /// `NK1224` for a run of `pkg-config` that failed: `note` is what it said.
@@ -171,6 +312,22 @@ pub fn as_rustc_args(flags: ref Vec[String]) -> Vec[String] {
 		} else {
 			out.push(f"-Clink-arg={flag}")
 		}
+	}
+	return out
+}
+
+/// **The flags of a static link, as `rustc` takes them** (ADR-static-link-v1
+/// D2). `-Bstatic` first: `rustc` ends its own libraries with `-Bdynamic`,
+/// after which `-lz` is `libz.so` even in a static program, which then stops
+/// at its start. And one group closed by the C runtime: an archive calls it,
+/// and the archives after it, and GNU `ld` reads each only once outside one.
+pub fn as_static_rustc_args(flags: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = ["-Clink-arg=-Wl,-Bstatic,--start-group"]
+	for arg in as_rustc_args(flags) {
+		out.push(arg)
+	}
+	for arg in ["-lgcc", "-lgcc_eh", "-lc", "-Wl,--end-group"] {
+		out.push(f"-Clink-arg={arg}")
 	}
 	return out
 }

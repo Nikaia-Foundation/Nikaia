@@ -363,7 +363,7 @@ fn gate_test_all(dry: bool) -> String throws {
     if compiler != "" { red.push(f"tests/compiler: {compiler}") }
     // The soundness claims of logic's `st:` checker, built at warn outside
     // the compiler (ADR-270 D30, #4310); CI runs them beside `test --std`.
-    let sound = process::run(exe, ["test", "--project", "packages/logic-sound"]; env: [("NIKAIA_CACHE_DIR", cache), ("NIKAIA_CACHE_LIMIT", "4G")], env_remove: ["CARGO_TARGET_DIR", "RUST_BACKTRACE"])
+    let sound = process::command(exe, ["test", "--project", "packages/logic-sound"]).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_CACHE_LIMIT", "4G").env_remove("CARGO_TARGET_DIR").env_remove("RUST_BACKTRACE").run()
     if sound.code != 0 { red.push("packages/logic-sound") }
     if red.len() == 0 { return "green" }
     return "red " + gate_cap(red.join(" "))

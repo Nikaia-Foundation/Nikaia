@@ -18,6 +18,21 @@ quotes a figure.
   partition, accepted by the owner 2026-12-02), and CI's ARM build counts it
   with `perf stat` after building; `--bless` writes new counts after a change that moves them on
   purpose.
+* **A compile row measures the checker, never the growth of its input** (owner,
+  2026-12-22, #4588). A program that gains a function must not fail the gate:
+  * *A frozen input.* A compile row checks a file that changes only on purpose:
+    a copy under `benches/compile/`, taken at one commit that the comment in
+    `benches/perf.baseline` names. It is renewed only in a commit of its own,
+    with `--bless`, never as a side effect of work on `scripts/`; so is a copy
+    that no longer checks with today's compiler. A program still in work
+    (`scripts/drive.nika`, `benches/game/game.nika`) is never a row's input.
+  * *A figure per token.* The tolerance holds against instructions per token of
+    all source the check read (the row's `reads` line: the program, `std`'s
+    ledger, its packages), printed beside the count; a source that shrank
+    alone (`rate over 2%`) is no red either. Where the count alone
+    passes the tolerance the line says `count over 2%` and stays green: look
+    whether the source grew or hides a slower checker, since a token of the
+    ledger costs far less than a token of the program.
 * **A Nikaia program runs under callgrind with `io-method = "blocking"`**
   (`NIKAIA_RUNTIME_CONFIG` naming a file that holds that line, Part III
   13.3b). valgrind 3.22 runs the executor's `io_uring_enter` wait as a call
