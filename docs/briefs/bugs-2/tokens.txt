@@ -1,0 +1,7 @@
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4587.md 1569440 27 1438801 110799 19802
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4313.md 816620 10 800694 12864 3046
+/home/user/Nikaia/docs/briefs/bugs-2/qa/qa-task.md 342786 4 337680 3823 1275
+/home/user/Nikaia/docs/briefs/bugs-2/qa/qa-task.md 509774 5 503950 3758 2056
+/home/user/Nikaia/docs/briefs/bugs-2/qa/qa-task.md 1772263 28 1682887 73712 15612
+/home/user/Nikaia/docs/briefs/bugs-2/qa/qa-task.md 298119 3 296192 1462 459
+/home/user/Nikaia/docs/briefs/bugs-2/issue-3836.md 2657982 34 2516705 117595 23628
