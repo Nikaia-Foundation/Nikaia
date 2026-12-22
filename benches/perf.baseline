@@ -59,7 +59,7 @@ on callgrind-x86_64 nikaia vcf benches/vcf/nikaia-vcf/src/main.nika trust=stdin,
 # minutes under callgrind.
 row check.drive compile 33148034752 2 ef2199c124b4e885 {nikaia} check --bounds scripts/drive.nika
 count perf-aarch64 check.drive 34438182280
-row check.gate compile 1062689445 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
+row check.gate compile 1062689445 2 36453590c1d6668b {nikaia} check --bounds scripts/gate.nika
 count perf-aarch64 check.gate 1043066514
 # A chain of 256 additions to one variable (#3768): the walk's fact over the
 # sum grew by a part per line, and the check cost more per line the longer
