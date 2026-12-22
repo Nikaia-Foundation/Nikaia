@@ -117,7 +117,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerC
                 counted(body, &counters);
                 context.owner = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).to_string());
                 let walked = bp_walk_adopted(&walked_params(args, config), body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep);
-                let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { nikaia_std::block::Text::from(function.to_string()) } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
+                let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { function } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(&mut work, &owned, &walked);
                 if !walked.used.is_empty() { used.insert(k, walked.used.copy_owned()); }
                 rules_held_keep(&mut context, &walked.held, &walked.held_reads);
@@ -413,15 +413,20 @@ pub(crate) fn bp_returned(context: &mut BoundsContext, returned: &collections::B
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bp_context(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, kani: bool, trace: &[i64], opened: bool, read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> BoundsContext {
     let around = bounds_around(program, beside, foreign, taken, ledgers, &facts.std_receivers, &facts.simd_loads, opened, words);
-    let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple34515| {
-        let (_, kind) = __nikaia_tuple34515;
+    let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple34547| {
+        let (_, kind) = __nikaia_tuple34547;
         match kind {
             FactNarrowing::Integer => true,
             FactNarrowing::FromFloat => false,
+            FactNarrowing::IntoLanes(_) => true,
         }
-    }).map(|__nikaia_tuple34641| {
-        let (at, _) = __nikaia_tuple34641; let at = nikaia_std::num::value(at);
-        at
+    }).map(|__nikaia_tuple34715| {
+        let (at, kind) = __nikaia_tuple34715; let at = nikaia_std::num::value(at);
+        let lanes = match kind {
+            FactNarrowing::IntoLanes(lane) => nikaia_std::block::Text::from(lane.to_string()),
+            _ => String::from(""),
+        };
+        (at, lanes)
     }).collect(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), array_lengths: facts.array_lengths.copy_owned(), through_loops, kani, trace: trace.copy_owned(), decided: bp_decided(program, words, &facts.comptime_values), computed: bp_computed(program, words, &facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] };
     bp_summed(&mut context, &facts.summaries);
     context
@@ -526,7 +531,7 @@ pub(crate) fn bp_rules_again(context: &mut BoundsContext, program: &Program, wor
                 counted(body, &counters);
                 context.owner = nikaia_std::block::Text::from((*(&owners[nikaia_std::index::at(k)])).to_string());
                 let walked = bp_walk_adopted(&walked_params(args, config), body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep);
-                let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { nikaia_std::block::Text::from(function.to_string()) } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
+                let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { function } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(work, &owned, &walked);
                 if !walked.used.is_empty() { used.insert(k, walked.used.copy_owned()); }
                 rules_held_keep(context, &walked.held, &walked.held_reads);
