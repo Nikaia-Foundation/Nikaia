@@ -52,7 +52,7 @@ pub struct LgWhy {
 
 /// A `LgWhy` before anything was read.
 pub fn lg_why() -> LgWhy sync {
-    return LgWhy { unknown: LgUnknown::NoContradiction, quotients: [], reads: [] }
+	return LgWhy { unknown: LgUnknown::NoContradiction, quotients: [], reads: [] }
 }
 
 /// How much work a solver may do on one query, counted in its own units
@@ -154,7 +154,7 @@ fn lg_constant(c: i64) -> LgLin {
 	return LgLin { terms: collections::BTreeMap(), constant: c }
 }
 
-fn lg_variable(name: ref String) -> LgLin {
+fn lg_variable(name: String) -> LgLin {
 	let mut terms: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	terms.insert(name.clone(), 1)
 	return LgLin { terms: terms, constant: 0 }
@@ -162,48 +162,48 @@ fn lg_variable(name: ref String) -> LgLin {
 
 /// `a + b`, made in `a`'s terms, which it takes (#2382).
 pub fn lg_add(a: LgLin, b: ref LgLin) -> LgLin? sync {
-    let constant = a.constant.checked_add(b.constant) ?? return null
-    let mut terms = a.terms
-    for (name, k) in b.terms {
-        let before = terms.get(name) ?? 0
-        let sum = before.checked_add(k) ?? return null
-        if sum == 0 {
-            terms.remove(name)
-        } else {
-            terms.insert(name.clone(), sum)
-        }
-    }
-    return LgLin { terms: terms, constant: constant }
+	let constant = a.constant.checked_add(b.constant) ?? return null
+	let mut terms = a.terms
+	for (name, k) in b.terms {
+		let before = terms.get(name) ?? 0
+		let sum = before.checked_add(k) ?? return null
+		if sum == 0 {
+			terms.remove(name)
+		} else {
+			terms.insert(name.clone(), sum)
+		}
+	}
+	return LgLin { terms: terms, constant: constant }
 }
 
 pub fn lg_scale(a: ref LgLin, k: i64) -> LgLin? sync {
-    if k == 0 {
-        return lg_constant(0)
-    }
-    let mut terms: collections::BTreeMap[String, i64] = collections::BTreeMap()
-    for (name, c) in a.terms {
-        terms.insert(name.clone(), c.checked_mul(k) ?? return null)
-    }
-    let constant = a.constant.checked_mul(k) ?? return null
-    return LgLin { terms: terms, constant: constant }
+	if k == 0 {
+		return lg_constant(0)
+	}
+	let mut terms: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (name, c) in a.terms {
+		terms.insert(name.clone(), c.checked_mul(k) ?? return null)
+	}
+	let constant = a.constant.checked_mul(k) ?? return null
+	return LgLin { terms: terms, constant: constant }
 }
 
 /// `a - b`, subtracted term by term, so a part of `b` at `i64::MIN` is no
 /// overflow where the difference fits (#3102); made in `a`'s terms, which it
 /// takes, as `lg_add` does (#4297).
 fn lg_sub(a: LgLin, b: ref LgLin) -> LgLin? {
-    let constant = a.constant.checked_sub(b.constant) ?? return null
-    let mut terms = a.terms
-    for (name, k) in b.terms {
-        let before = terms.get(name) ?? 0
-        let difference = before.checked_sub(k) ?? return null
-        if difference == 0 {
-            terms.remove(name)
-        } else {
-            terms.insert(name.clone(), difference)
-        }
-    }
-    return LgLin { terms: terms, constant: constant }
+	let constant = a.constant.checked_sub(b.constant) ?? return null
+	let mut terms = a.terms
+	for (name, k) in b.terms {
+		let before = terms.get(name) ?? 0
+		let difference = before.checked_sub(k) ?? return null
+		if difference == 0 {
+			terms.remove(name)
+		} else {
+			terms.insert(name.clone(), difference)
+		}
+	}
+	return LgLin { terms: terms, constant: constant }
 }
 
 fn lg_add_constant(a: LgLin, c: i64) -> LgLin {
@@ -220,23 +220,23 @@ fn lg_gcd(a: i64, b: i64) -> i64 {
 /// Divide through by the coefficients' common factor and round the bound
 /// towards the integers: `2x + 3 <= 0` is `x + 2 <= 0` over the integers.
 pub fn lg_tightened(a: ref LgLin) -> LgLin sync {
-    let mut g = 0
-    for (_, k) in a.terms {
-        g = lg_gcd(g, k.abs())
-    }
-    if g <= 1 {
-        return LgLin { terms: a.terms.clone(), constant: a.constant }
-    }
-    let mut terms: collections::BTreeMap[String, i64] = collections::BTreeMap()
-    for (name, k) in a.terms {
-        terms.insert(name.clone(), k / g)
-    }
-    // ceil(constant / g)
-    let mut constant = a.constant.div_euclid(g)
-    if a.constant.rem_euclid(g) != 0 {
-        constant += 1
-    }
-    return LgLin { terms: terms, constant: constant }
+	let mut g = 0
+	for (_, k) in a.terms {
+		g = lg_gcd(g, k.abs())
+	}
+	if g <= 1 {
+		return LgLin { terms: a.terms.clone(), constant: a.constant }
+	}
+	let mut terms: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (name, k) in a.terms {
+		terms.insert(name.clone(), k / g)
+	}
+	// ceil(constant / g)
+	let mut constant = a.constant.div_euclid(g)
+	if a.constant.rem_euclid(g) != 0 {
+		constant += 1
+	}
+	return LgLin { terms: terms, constant: constant }
 }
 
 /// How two maps of terms are ordered, as `BTreeMap` orders them: pair by pair,
@@ -362,36 +362,46 @@ fn lg_overflowed(made: LgLin?, mut why: LgWhy) -> LgLin? {
 
 /// What a comparison says, as a formula over `<= 0` (negated where it does not
 /// hold): `a < b` is `a - b + 1 <= 0` over the integers.
-fn lg_compare(arena: ref TermArena, a: i64, b: i64, op: i64, holds: bool, mut why: LgWhy) -> LgFormula? {
-    // 0 `<`, 1 `<=`, 2 `>`, 3 `>=`, 4 `=`, 5 `!=`
-    let mut kind = op
-    if !holds {
-        kind = lg_negated(op)
-    }
-    let x = lg_linear(arena, a, why) ?? return null
-    let y = lg_linear(arena, b, why) ?? return null
-    // Only the differences the comparison needs are made: `b - a` can
-    // overflow where `a - b` fits, as `i64::MIN <= a` does (#3102).
-    if kind == 0 || kind == 1 {
-        let a_minus_b = lg_overflowed(lg_sub(x, y), why) ?? return null
-        if kind == 0 {
-            return LgFormula::Le(lg_add_constant(a_minus_b, 1))
-        }
-        return LgFormula::Le(a_minus_b)
-    }
-    if kind == 2 || kind == 3 {
-        let b_minus_a = lg_overflowed(lg_sub(y, x), why) ?? return null
-        if kind == 2 {
-            return LgFormula::Le(lg_add_constant(b_minus_a, 1))
-        }
-        return LgFormula::Le(b_minus_a)
-    }
-    let a_minus_b = lg_overflowed(lg_sub(x.clone(), y), why) ?? return null
-    let b_minus_a = lg_overflowed(lg_sub(y, x), why) ?? return null
-    if kind == 4 {
-        return LgFormula::And([LgFormula::Le(a_minus_b), LgFormula::Le(b_minus_a)])
-    }
-    return LgFormula::Or([LgFormula::Le(lg_add_constant(a_minus_b, 1)), LgFormula::Le(lg_add_constant(b_minus_a, 1))])
+fn lg_compare(
+	arena: ref TermArena,
+	a: i64,
+	b: i64,
+	op: i64,
+	holds: bool,
+	mut why: LgWhy,
+) -> LgFormula? {
+	// 0 `<`, 1 `<=`, 2 `>`, 3 `>=`, 4 `=`, 5 `!=`
+	let mut kind = op
+	if !holds {
+		kind = lg_negated(op)
+	}
+	let x = lg_linear(arena, a, why) ?? return null
+	let y = lg_linear(arena, b, why) ?? return null
+	// Only the differences the comparison needs are made: `b - a` can
+	// overflow where `a - b` fits, as `i64::MIN <= a` does (#3102).
+	if kind == 0 || kind == 1 {
+		let a_minus_b = lg_overflowed(lg_sub(x, y), why) ?? return null
+		if kind == 0 {
+			return LgFormula::Le(lg_add_constant(a_minus_b, 1))
+		}
+		return LgFormula::Le(a_minus_b)
+	}
+	if kind == 2 || kind == 3 {
+		let b_minus_a = lg_overflowed(lg_sub(y, x), why) ?? return null
+		if kind == 2 {
+			return LgFormula::Le(lg_add_constant(b_minus_a, 1))
+		}
+		return LgFormula::Le(b_minus_a)
+	}
+	let a_minus_b = lg_overflowed(lg_sub(x.clone(), y), why) ?? return null
+	let b_minus_a = lg_overflowed(lg_sub(y, x), why) ?? return null
+	if kind == 4 {
+		return LgFormula::And([LgFormula::Le(a_minus_b), LgFormula::Le(b_minus_a)])
+	}
+	return LgFormula::Or([
+		LgFormula::Le(lg_add_constant(a_minus_b, 1)),
+		LgFormula::Le(lg_add_constant(b_minus_a, 1)),
+	])
 }
 
 fn lg_negated(op: i64) -> i64 {
@@ -554,69 +564,74 @@ impl LgIndexed {
 		return out
 	}
 
-    /// What `formula` adds to a branch. `false` is the atom `1 <= 0`; a
-    /// disjunction with an alternative that adds nothing holds already, and one
-    /// with a single alternative is that alternative.
-    /// It takes `formula`: each atom moves into `atoms`, not a copy of
-    /// its terms (#4297).
-    fn items(ref mut self, formula: LgFormula) -> Vec[LgItem] {
-        return match formula {
-            LgFormula::True => [],
-            LgFormula::False => self.atom(lg_constant(1)),
-            LgFormula::Le(lin) => self.atom(lin),
-            LgFormula::And(parts) => {
-                let mut out: Vec[LgItem] = []
-                for part in parts.drain() {
-                    out.extend(self.items(part))
-                }
-                out
-            },
-            LgFormula::Or(parts) => self.items_of_or(parts),
-        }
-    }
+	/// What `formula` adds to a branch. `false` is the atom `1 <= 0`; a
+	/// disjunction with an alternative that adds nothing holds already, and one
+	/// with a single alternative is that alternative.
+	/// It takes `formula`: each atom moves into `atoms`, not a copy of
+	/// its terms (#4297).
+	fn items(ref mut self, formula: LgFormula) -> Vec[LgItem] {
+		return match formula {
+			LgFormula::True => [],
+			LgFormula::False => self.atom(lg_constant(1)),
+			LgFormula::Le(lin) => self.atom(lin),
+			LgFormula::And(parts) => {
+				let mut out: Vec[LgItem] = []
+				for part in parts.drain() {
+					out.extend(self.items(part))
+				}
+				out
+			},
+			LgFormula::Or(parts) => self.items_of_or(parts),
+		}
+	}
 
-    fn items_of_or(ref mut self, mut parts: Vec[LgFormula]) -> Vec[LgItem] {
-        let at = self.ors.len()
-        let empty: Vec[Vec[LgItem]] = []
-        self.ors.push(empty)
-        let mut alternatives: Vec[Vec[LgItem]] = []
-        for part in parts.drain() {
-            alternatives.push(self.items(part))
-        }
-        if alternatives.len() == 0 {
-            return self.atom(lg_constant(1))
-        }
-        if alternatives.len() == 1 {
-            return alternatives[0].clone()
-        }
-        for alternative in alternatives {
-            if alternative.len() == 0 {
-                return []
-            }
-        }
-        let mut items: Vec[LgItem] = [LgItem { atom: false, n: at }]
-        for hull in self.hull(alternatives) {
-            items.extend(self.atom(hull))
-        }
-        self.ors[at] = alternatives
-        return items
-    }
+	fn items_of_or(ref mut self, mut parts: Vec[LgFormula]) -> Vec[LgItem] {
+		let at = self.ors.len()
+		let empty: Vec[Vec[LgItem]] = []
+		self.ors.push(empty)
+		let mut alternatives: Vec[Vec[LgItem]] = []
+		for part in parts.drain() {
+			alternatives.push(self.items(part))
+		}
+		if alternatives.len() == 0 {
+			return self.atom(lg_constant(1))
+		}
+		if alternatives.len() == 1 {
+			return alternatives[0].clone()
+		}
+		for alternative in alternatives {
+			if alternative.len() == 0 {
+				return []
+			}
+		}
+		let mut items: Vec[LgItem] = [LgItem { atom: false, n: at }]
+		for hull in self.hull(alternatives) {
+			items.extend(self.atom(hull))
+		}
+		self.ors[at] = alternatives
+		return items
+	}
 }
 
 /// The query's facts and its goal's negation, every atom and every disjunction
 /// numbered in the order they are written. The solver and the checker both start
 /// here, so a certificate names the same atoms and disjunctions the solver saw.
-pub fn lg_indexed(arena: ref TermArena, facts: ref Vec[i64], goal: i64, mut why: LgWhy) -> LgIndexed? sync {
-    let mut all: Vec[LgFormula] = []
-    for fact in facts {
-        all.push(lg_formula(arena, fact, true, why) ?? return null)
-    }
-    all.push(lg_formula(arena, goal, false, why) ?? return null)
-    all.extend(lg_definitions(arena, why) ?? return null)
-    let mut indexed = LgIndexed { atoms: [], ors: [], top: [] }
-    let whole = LgFormula::And(all)
-    indexed.top = indexed.items(whole)
-    return indexed
+pub fn lg_indexed(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	mut why: LgWhy,
+) -> LgIndexed? sync {
+	let mut all: Vec[LgFormula] = []
+	for fact in facts {
+		all.push(lg_formula(arena, fact, true, why) ?? return null)
+	}
+	all.push(lg_formula(arena, goal, false, why) ?? return null)
+	all.extend(lg_definitions(arena, why) ?? return null)
+	let mut indexed = LgIndexed { atoms: [], ors: [], top: [] }
+	let whole = LgFormula::And(all)
+	indexed.top = indexed.items(whole)
+	return indexed
 }
 
 /// **What the query's fresh names mean**, which the solver and the checker
@@ -666,13 +681,13 @@ fn lg_congruence(arena: ref TermArena, a: i64, b: i64, mut why: LgWhy) -> Vec[Lg
 	let x = lg_linear(arena, ia, why) ?? return null
 	let y = lg_linear(arena, ib, why) ?? return null
 	let x_minus_y = lg_overflowed(lg_sub(x, y), why) ?? return null
-	let y_minus_x = lg_overflowed(lg_scale(x_minus_y.clone(), -1), why) ?? return null
+	let y_minus_x = lg_overflowed(lg_scale(x_minus_y, -1), why) ?? return null
 	let below = lg_overflowed(lg_add_constant_checked(x_minus_y, 1), why) ?? return null
 	let above = lg_overflowed(lg_add_constant_checked(y_minus_x, 1), why) ?? return null
 	let ra = lg_variable(f"read#{a}")
 	let rb = lg_variable(f"read#{b}")
 	let ra_minus_rb = lg_overflowed(lg_sub(ra, rb), why) ?? return null
-	let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb.clone(), -1), why) ?? return null
+	let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb, -1), why) ?? return null
 	let equal = LgFormula::And([LgFormula::Le(ra_minus_rb), LgFormula::Le(rb_minus_ra)])
 	return [LgFormula::Or([LgFormula::Le(below), LgFormula::Le(above), equal])]
 }
@@ -709,17 +724,23 @@ fn lg_quotient(arena: ref TermArena, id: i64, mut why: LgWhy) -> LgFormula? {
 }
 
 fn lg_quotient_of(arena: ref TermArena, id: i64, a: i64, k: i64, mut why: LgWhy) -> LgFormula? {
-    let e = lg_linear(arena, a, why) ?? return null
-    let kq = lg_overflowed(lg_scale(lg_variable(lg_quotient_name(id)), k), why) ?? return null
-    let e_minus_kq = lg_overflowed(lg_sub(e.clone(), kq), why) ?? return null
-    let kq_minus_e = lg_overflowed(lg_sub(kq, e), why) ?? return null
-    let negative = lg_add_constant(e.clone(), 1)
-    let not_negative = lg_overflowed(lg_scale(e, -1), why) ?? return null
-    let below = lg_overflowed(lg_add_constant_checked(e_minus_kq, 1 - k), why) ?? return null
-    let above = lg_overflowed(lg_add_constant_checked(kq_minus_e, 1 - k), why) ?? return null
-    let upwards = LgFormula::Or([LgFormula::Le(negative), LgFormula::And([LgFormula::Le(kq_minus_e.clone()), LgFormula::Le(below)])])
-    let downwards = LgFormula::Or([LgFormula::Le(not_negative), LgFormula::And([LgFormula::Le(e_minus_kq.clone()), LgFormula::Le(above)])])
-    return LgFormula::And([upwards, downwards])
+	let e = lg_linear(arena, a, why) ?? return null
+	let kq = lg_overflowed(lg_scale(lg_variable(lg_quotient_name(id)), k), why) ?? return null
+	let e_minus_kq = lg_overflowed(lg_sub(e.clone(), kq), why) ?? return null
+	let kq_minus_e = lg_overflowed(lg_sub(kq, e), why) ?? return null
+	let negative = lg_add_constant(e.clone(), 1)
+	let not_negative = lg_overflowed(lg_scale(e, -1), why) ?? return null
+	let below = lg_overflowed(lg_add_constant_checked(e_minus_kq, 1 - k), why) ?? return null
+	let above = lg_overflowed(lg_add_constant_checked(kq_minus_e, 1 - k), why) ?? return null
+	let upwards = LgFormula::Or([
+		LgFormula::Le(negative),
+		LgFormula::And([LgFormula::Le(kq_minus_e.clone()), LgFormula::Le(below)]),
+	])
+	let downwards = LgFormula::Or([
+		LgFormula::Le(not_negative),
+		LgFormula::And([LgFormula::Le(e_minus_kq.clone()), LgFormula::Le(above)]),
+	])
+	return LgFormula::And([upwards, downwards])
 }
 
 /// `a + c`, where the constant fits.

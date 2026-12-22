@@ -458,7 +458,7 @@ fn defects_keep(given: String?, mut into: Vec[String]) {
     into.push(one)
 }
 
-fn defects_holds(xs: ref Vec[String], name: ref String) -> bool {
+fn defects_holds(xs: ref Vec[String], name: String) -> bool {
     return xs.contains(name)
 }
 
@@ -483,13 +483,13 @@ test "a jump a fallback and a list of text" {
 // (#125): `let first = seen[name] ?? return …` is the `Some` of a `get` below, a
 // `&String` or a `&i64`, and comparing it with a value of its own reached
 // `rustc` as `&String == String`. It is read as a `for` binding is now.
-fn defects_same(seen: ref collections::BTreeMap[String, String], name: ref String) -> bool {
+fn defects_same(seen: ref collections::BTreeMap[String, String], name: String) -> bool {
     let kind: String = "fn"
     let first = seen[name] ?? return false
     return first == kind
 }
 
-fn defects_counted(counts: ref collections::BTreeMap[String, i64], name: ref String, n: i64) -> bool {
+fn defects_counted(counts: ref collections::BTreeMap[String, i64], name: String, n: i64) -> bool {
     let count = counts[name] ?? return false
     return count == n
 }
@@ -519,7 +519,7 @@ fn defects_keep_long(names: ref Vec[String], mut short: Vec[String]) -> i64 {
             kept.push(name)
             continue
         }
-        short.push(name.clone())
+        short.push(name)
     }
     return kept.len()
 }
@@ -617,7 +617,7 @@ test "a position a tuple part a lent name and a join" {
 // #125): nothing was, so a function that split a name once was taken to pause,
 // and its count is an `i64` the lowering converts, as `chunks`' is (ADR-chain-loop-v2
 // D8).
-fn defects_head(name: ref String, n: i64) -> String sync {
+fn defects_head(name: String, n: i64) -> String sync {
     let parts: Vec[ref String] = name.splitn(n, "::").collect()
     return parts[parts.len() - 1].clone()
 }

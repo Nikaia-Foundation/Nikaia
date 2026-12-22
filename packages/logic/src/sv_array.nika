@@ -601,7 +601,8 @@ test "integer arrays: indices and elements of the arithmetic" {
 	])
 	// Fourier-Motzkin finds no integer values where a select must take a
 	// value apart from its neighbours, and stays unknown as it does with
-	// functions (`sv_egraph_theory.nika`): never wrong.
+	// functions (`sv_egraph_theory.nika`): never wrong. The `ite` case it
+	// proves: each branch reads back the value it stored.
 	let expected = [
 		"int new: proved 30",
 		"int new-fm: unknown (no contradiction) 2",
@@ -613,7 +614,7 @@ test "integer arrays: indices and elements of the arithmetic" {
 		"int sat new-fm: refuted 8",
 		"int sat new-simplex: refuted 9",
 		"int ite new: proved 19",
-		"int ite new-fm: unknown (no contradiction) 7",
+		"int ite new-fm: proved 13",
 		"int ite new-simplex: proved 19",
 	]
 	assert(out == expected.join("\n") + "\n")

@@ -703,7 +703,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["counts: borrowed", "name: borrowed"]
-signature = "(counts: ref collections::BTreeMap[String, i64], name: ref String, n: i64) -> bool"
+signature = "(counts: ref collections::BTreeMap[String, i64], name: String, n: i64) -> bool"
 
 [fn."defects_describe"]
 sync = "inferred"
@@ -794,14 +794,14 @@ sync = true
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(name: ref String, n: i64) -> String"
+signature = "(name: String, n: i64) -> String"
 
 [fn."defects_holds"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["xs: borrowed", "name: borrowed"]
-signature = "(xs: ref Vec[String], name: ref String) -> bool"
+signature = "(xs: ref Vec[String], name: String) -> bool"
 
 [fn."defects_joined"]
 sync = true
@@ -942,7 +942,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["seen: borrowed", "name: borrowed"]
-signature = "(seen: ref collections::BTreeMap[String, String], name: ref String) -> bool"
+signature = "(seen: ref collections::BTreeMap[String, String], name: String) -> bool"
 
 [fn."defects_same_ends"]
 sync = "inferred"
