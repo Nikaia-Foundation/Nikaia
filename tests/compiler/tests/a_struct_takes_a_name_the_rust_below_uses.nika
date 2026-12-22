@@ -134,7 +134,7 @@ fn main() throws {
 	let level = Shared(Level { name: "low", at: 1 })
 	println(level.name)
 	println(Level { name: "a", at: 2 } == Level { name: "b", at: 2 })
-	for k in 0..2 {
+	for k in 0..<3 {
 		let got = second(k) catch {
 			println(error.full())
 			0 - 1
