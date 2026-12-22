@@ -118,12 +118,16 @@ fn sv_has_unit(r: ref SvRow) -> bool {
 	return false
 }
 
-/// The column of `r` with a coefficient `±1` that most other bounds of
-/// `held` hold (`uses`, by `sv_column_uses`), the lowest on a tie; `null`
-/// where none has one.
+/// The column of `r` with a coefficient `±1` that the fewest other bounds
+/// of `held` hold (`uses`, by `sv_column_uses`), the lowest on a tie;
+/// `null` where none has one. Substituting it rewrites the fewest rows (the
+/// Markowitz pivot): the column most rows held was rewritten in all of them
+/// by every equality that named it, so SMPT's state equations, `a_k = a_2`
+/// for each of n places, made n² combinations, each a step of the log, and
+/// the memory grew with them (#4235).
 fn sv_unit_column(r: ref SvRow, uses: ref Vec[i64]) -> u32? {
 	let mut best: u32? = null
-	let mut best_uses = -1
+	let mut best_uses = 0
 	let mut i = 0
 	while i < r.cols.len() {
 		let k = r.ks[i]
@@ -131,7 +135,7 @@ fn sv_unit_column(r: ref SvRow, uses: ref Vec[i64]) -> u32? {
 			let c = r.cols[i]
 			let at = c as i64
 			let n = if at < uses.len() { uses[at] } else { 0 }
-			if n > best_uses {
+			if best == null || n < best_uses {
 				best = c
 				best_uses = n
 			}
@@ -155,41 +159,54 @@ fn sv_substitute(
 	s: i64,
 	mut book: SvBook,
 ) -> bool {
-	// The rows first, so an overflow writes nothing.
+	let mut rows: Vec[i64] = []
 	let mut i = 0
 	while i < held.len() {
-		let b = sv_row_coef(held[i].row, x)
-		if i != lo && i != hi && b != 0 {
-			// #1293: `(b > 0) == (s > 0)` loses its parentheses.
-			let same = b > 0
-			let side = if same == (s > 0) { hi } else { lo }
-			let m = b.checked_abs() ?? return false
-			sv_row_sum(1, held[i].row, m, held[side].row) ?? return false
+		if i != lo && i != hi && sv_row_coef(held[i].row, x) != 0 {
+			rows.push(i)
 		}
 		i += 1
 	}
-	// The new rows with their places, written into `held` only once all are
-	// made.
-	let mut at: Vec[i64] = []
-	let mut made: Vec[SvHeld] = []
-	i = 0
-	while i < held.len() {
+	return sv_substitute_rows(held, rows, lo, hi, x, s, book)
+}
+
+/// `sv_substitute` given `rows`, the rows of `held` other than `lo` and `hi`
+/// that hold `x`, ascending: `sv_eliminate` finds them in its occurrence
+/// table, so a substitution reads only the rows it rewrites (#4285).
+fn sv_substitute_rows(
+	mut held: Vec[SvHeld],
+	rows: ref Vec[i64],
+	lo: i64,
+	hi: i64,
+	x: u32,
+	s: i64,
+	mut book: SvBook,
+) -> bool {
+	// The rows first, so an overflow writes nothing.
+	for i in rows {
 		let b = sv_row_coef(held[i].row, x)
-		if i != lo && i != hi && b != 0 {
-			// #1293: `(b > 0) == (s > 0)` loses its parentheses.
-			let same = b > 0
-			let side = if same == (s > 0) { hi } else { lo }
-			let m = b.checked_abs() ?? return false
-			let id = book.combine([held[i].src.clone(), held[side].src.clone()], [1, m]) ?? return false
-			let row = (book.bounds.get(id) ?? return false).row.clone()
-			at.push(i)
-			made.push(SvHeld { row: row, src: SvSrc::Fact(id) })
-		}
-		i += 1
+		// #1293: `(b > 0) == (s > 0)` loses its parentheses.
+		let same = b > 0
+		let side = if same == (s > 0) { hi } else { lo }
+		let m = b.checked_abs() ?? return false
+		sv_row_sum(1, held[i].row, m, held[side].row) ?? return false
+	}
+	// The new rows, written into `held` only once all are made.
+	let mut made: Vec[SvHeld] = Vec(capacity: rows.len())
+	for i in rows {
+		let b = sv_row_coef(held[i].row, x)
+		// #1293: `(b > 0) == (s > 0)` loses its parentheses.
+		let same = b > 0
+		let side = if same == (s > 0) { hi } else { lo }
+		let m = b.checked_abs() ?? return false
+		let id = book.combine([held[i].src.clone(), held[side].src.clone()], [1, m])
+			?? return false
+		let row = (book.bounds.get(id) ?? return false).row.clone()
+		made.push(SvHeld { row: row, src: SvSrc::Fact(id) })
 	}
 	let mut k = 0
-	while k < at.len() {
-		held[at[k]] = made[k].clone()
+	while k < rows.len() {
+		held[rows[k]] = made[k].clone()
 		k += 1
 	}
 	// The two sides left dead where they are, not removed: a removal moved
@@ -438,16 +455,395 @@ fn sv_reduce_step(
 	return false
 }
 
+/// A key of `sv_eliminate`'s queue of equalities: the cost of the equality
+/// whose first row is `i`, then `i`, so the queue's first key is the choice
+/// a scan of every pair in their order makes. A row index stays below 2^28,
+/// a cost below 2^33.
+fn sv_occ_key(cost: i64, i: i64) -> i64 {
+	return cost * 268435456 + i
+}
+
+/// **The occurrence table** of `sv_eliminate`'s rows, built once and kept
+/// across its rounds (#4285): a round updates the entries of the rows it
+/// changes - those an equality's substitution rewrote, found through the
+/// rows of its column, and those it tidied - and rates again only the rows
+/// whose equality those changes can touch. Rebuilt and rescanned over every
+/// row each round, it was 90 % of SMPT's Petri-net queries, whose thousands
+/// of state equations each took a round over tens of thousands of rows. A
+/// row is never moved while the table lives: a dead row keeps its place.
+struct SvOcc {
+	/// The buckets of the two signature tables, a power of two at least
+	/// twice the rows.
+	size: i64,
+	/// The live rows by the bucket of their own signature (`sv_row_keys`'s
+	/// first), in no order: a row `i` looks for its opposites among those
+	/// of the bucket of its opposite signature.
+	by_own: Vec[Vec[i64]],
+	/// The live rows by the bucket of their opposite signature: the rows
+	/// whose opposites a row of that own bucket can be.
+	by_opp: Vec[Vec[i64]],
+	/// Each row's own signature, -1 for a dead row (in no bucket).
+	own: Vec[i64],
+	/// Each row's opposite signature, -1 for a dead row.
+	opposite: Vec[i64],
+	/// For each column, how many live rows hold it (`sv_column_uses`).
+	uses: Vec[i64],
+	/// For each column, the rows that held it when they entered: one may
+	/// hold it no more, or be named twice, so a reader checks and sorts.
+	rows_of: Vec[Vec[i64]],
+	/// Each row's equality, the cost the scan chose it by, -1 where the
+	/// row starts none.
+	cost: Vec[i64],
+	/// Each row's opposite row in its equality, the first after it.
+	partner: Vec[i64],
+	/// The equalities by `sv_occ_key`.
+	queue: collections::BTreeSet[i64],
+	/// The rows to rate again, once each.
+	pending: Vec[i64],
+	pended: Vec[bool],
+	/// The rows to tidy, once each.
+	dirty: Vec[i64],
+	dirtied: Vec[bool],
+	/// Whether a rating met opposite rows whose constants sum above 0 or
+	/// leave `i64`: the scan of every pair, in its order, then answers.
+	clash: bool,
+}
+
+/// The table of `held`, every row to tidy and to rate.
+fn sv_occ_new(held: ref Vec[SvHeld]) -> SvOcc {
+	let mut occ = SvOcc {
+		size: 1,
+		by_own: [],
+		by_opp: [],
+		own: Vec(capacity: held.len()),
+		opposite: Vec(capacity: held.len()),
+		uses: [],
+		rows_of: [],
+		cost: Vec(capacity: held.len()),
+		partner: Vec(capacity: held.len()),
+		queue: collections::BTreeSet(),
+		pending: Vec(capacity: held.len()),
+		pended: Vec(capacity: held.len()),
+		dirty: Vec(capacity: held.len()),
+		dirtied: Vec(capacity: held.len()),
+		clash: false,
+	}
+	sv_occ_grow(occ, held.len())
+	let mut i = 0
+	while i < held.len() {
+		sv_occ_enter(occ, held, i)
+		i += 1
+	}
+	return occ
+}
+
+/// Room in `occ` for `n` rows, the new ones dead; the signature tables
+/// spread over more buckets once the rows pass half of them.
+fn sv_occ_grow(mut occ: SvOcc, n: i64) {
+	while occ.own.len() < n {
+		occ.own.push(-1)
+		occ.opposite.push(-1)
+		occ.cost.push(-1)
+		occ.partner.push(-1)
+		occ.pended.push(false)
+		occ.dirtied.push(false)
+	}
+	if occ.by_own.len() > 0 && occ.size >= 2 * n {
+		return
+	}
+	while occ.size < 2 * n {
+		occ.size *= 2
+	}
+	occ.by_own.clear()
+	occ.by_opp.clear()
+	occ.by_own.resize(occ.size, [])
+	occ.by_opp.resize(occ.size, [])
+	let mut i = 0
+	while i < occ.own.len() {
+		if occ.own[i] >= 0 {
+			occ.by_own[occ.own[i] % occ.size].push(i)
+			occ.by_opp[occ.opposite[i] % occ.size].push(i)
+		}
+		i += 1
+	}
+}
+
+/// Row `i` to be rated again.
+fn sv_occ_pend(mut occ: SvOcc, i: i64) {
+	if !occ.pended[i] {
+		occ.pended[i] = true
+		occ.pending.push(i)
+	}
+}
+
+/// The rows before `i` that look for their opposites in own bucket `b`,
+/// to be rated again: `i` entered or left it.
+fn sv_occ_pend_bucket(mut occ: SvOcc, b: i64, i: i64) {
+	let mut k = 0
+	while k < occ.by_opp[b].len() {
+		let a = occ.by_opp[b][k]
+		if a < i {
+			sv_occ_pend(occ, a)
+		}
+		k += 1
+	}
+}
+
+/// Row `i` of `held` entered into `occ`, as it is now: its columns counted,
+/// its signatures in their buckets, the row to tidy, and it and the rows
+/// that can take it as an opposite to rate. A dead row is only rated.
+fn sv_occ_enter(mut occ: SvOcc, held: ref Vec[SvHeld], i: i64) {
+	sv_occ_pend(occ, i)
+	let row = held[i].row
+	if sv_is_dead(row) {
+		return
+	}
+	for c in row.cols {
+		let at = c as i64
+		while occ.uses.len() <= at {
+			occ.uses.push(0)
+			occ.rows_of.push([])
+		}
+		occ.uses[at] += 1
+		occ.rows_of[at].push(i)
+		// Kept short: the rows that no longer hold the column dropped.
+		if occ.rows_of[at].len() > 2 * occ.uses[at] + 16 {
+			let mut kept: Vec[i64] = Vec(capacity: 2 * occ.uses[at])
+			for j in occ.rows_of[at] {
+				if sv_row_coef(held[j].row, c) != 0 {
+					kept.push(j)
+				}
+			}
+			kept.sort()
+			kept.dedup()
+			occ.rows_of[at] = kept
+		}
+	}
+	let (s, n) = sv_row_keys(row)
+	occ.own[i] = s
+	occ.opposite[i] = n
+	occ.by_own[s % occ.size].push(i)
+	occ.by_opp[n % occ.size].push(i)
+	sv_occ_pend_bucket(occ, s % occ.size, i)
+	if !occ.dirtied[i] {
+		occ.dirtied[i] = true
+		occ.dirty.push(i)
+	}
+}
+
+/// Row `i` of `held`, as it was entered, taken out of `occ` before it
+/// changes: its columns no longer counted, its signatures out of their
+/// buckets, and it and the rows that could take it as an opposite to rate.
+fn sv_occ_leave(mut occ: SvOcc, held: ref Vec[SvHeld], i: i64) {
+	sv_occ_pend(occ, i)
+	if occ.own[i] < 0 {
+		return
+	}
+	for c in held[i].row.cols {
+		occ.uses[c as i64] -= 1
+	}
+	let b = occ.own[i] % occ.size
+	let mut k = 0
+	while k < occ.by_own[b].len() {
+		if occ.by_own[b][k] == i {
+			occ.by_own[b].swap_remove(k)
+			break
+		}
+		k += 1
+	}
+	let p = occ.opposite[i] % occ.size
+	k = 0
+	while k < occ.by_opp[p].len() {
+		if occ.by_opp[p][k] == i {
+			occ.by_opp[p].swap_remove(k)
+			break
+		}
+		k += 1
+	}
+	sv_occ_pend_bucket(occ, b, i)
+	occ.own[i] = -1
+	occ.opposite[i] = -1
+}
+
+/// Row `i`'s equality found again, as the scan of every pair finds it: the
+/// first opposite row after it whose constant cancels its own, unless the
+/// row was skipped; its cost a unit coefficient first, then the fewest
+/// columns. Opposite rows whose constants sum above 0, or leave `i64`, set
+/// `clash`.
+fn sv_occ_rate(mut occ: SvOcc, held: ref Vec[SvHeld], skipped: ref Vec[SvRow], i: i64) {
+	if occ.cost[i] >= 0 {
+		occ.queue.remove(sv_occ_key(occ.cost[i], i))
+		occ.cost[i] = -1
+		occ.partner[i] = -1
+	}
+	if occ.own[i] < 0 {
+		return
+	}
+	let r = held[i].row
+	let b = occ.opposite[i] % occ.size
+	let mut best = -1
+	let mut clash = false
+	let mut k = 0
+	while k < occ.by_own[b].len() {
+		let j = occ.by_own[b][k]
+		k += 1
+		if j <= i || !sv_opposite(r, held[j].row) {
+			continue
+		}
+		match r.constant.checked_add(held[j].row.constant) {
+			null => clash = true,
+			total => {
+				let sum = total
+				if sum > 0 {
+					clash = true
+				} else if sum == 0 && (best < 0 || j < best) {
+					best = j
+				}
+			},
+		}
+	}
+	if clash {
+		occ.clash = true
+	}
+	if best < 0 {
+		return
+	}
+	for s in skipped {
+		if sv_row_same(s, r) {
+			return
+		}
+	}
+	// A unit coefficient first, then the fewest columns: an equality just
+	// extended has fewer columns than its `S`, and chosen again it would be
+	// extended for ever (#1283).
+	let cost = r.cols.len() + if sv_has_unit(r) { 0 } else { 4294967296 }
+	occ.cost[i] = cost
+	occ.partner[i] = best
+	occ.queue.insert(sv_occ_key(cost, i))
+}
+
+/// The pending rows rated again.
+fn sv_occ_flush(mut occ: SvOcc, held: ref Vec[SvHeld], skipped: ref Vec[SvRow]) {
+	let mut k = 0
+	while k < occ.pending.len() {
+		let i = occ.pending[k]
+		occ.pended[i] = false
+		sv_occ_rate(occ, held, skipped, i)
+		k += 1
+	}
+	occ.pending.clear()
+}
+
+/// The rows from `at` on, just added to `held`, entered.
+fn sv_occ_added(mut occ: SvOcc, held: ref Vec[SvHeld], at: i64) {
+	sv_occ_grow(occ, held.len())
+	let mut i = at
+	while i < held.len() {
+		sv_occ_enter(occ, held, i)
+		i += 1
+	}
+}
+
+/// The equality `eq` skipped: the rows the same as it, in its own bucket,
+/// rated again without it.
+fn sv_occ_skip(mut occ: SvOcc, mut skipped: Vec[SvRow], eq: SvRow) {
+	let (s, _) = sv_row_keys(eq)
+	let b = s % occ.size
+	let mut k = 0
+	while k < occ.by_own[b].len() {
+		let j = occ.by_own[b][k]
+		sv_occ_pend(occ, j)
+		k += 1
+	}
+	skipped.push(eq)
+}
+
+/// `sv_substitute` of `x` by `lo` and `hi`, its rows found in `occ` and the
+/// rows it changes entered again.
+fn sv_occ_substitute(
+	mut occ: SvOcc,
+	mut held: Vec[SvHeld],
+	lo: i64,
+	hi: i64,
+	x: u32,
+	s: i64,
+	mut book: SvBook,
+) -> bool {
+	let mut rows: Vec[i64] = []
+	let at = x as i64
+	if at < occ.rows_of.len() {
+		for j in occ.rows_of[at] {
+			if j != lo && j != hi && sv_row_coef(held[j].row, x) != 0 {
+				rows.push(j)
+			}
+		}
+	}
+	rows.sort()
+	rows.dedup()
+	for j in rows {
+		sv_occ_leave(occ, held, j)
+	}
+	sv_occ_leave(occ, held, lo)
+	sv_occ_leave(occ, held, hi)
+	let done = sv_substitute_rows(held, rows, lo, hi, x, s, book)
+	if done && at < occ.rows_of.len() {
+		// No row holds `x` now.
+		occ.rows_of[at].clear()
+	}
+	for j in rows {
+		sv_occ_enter(occ, held, j)
+	}
+	sv_occ_enter(occ, held, lo)
+	sv_occ_enter(occ, held, hi)
+	return done
+}
+
+/// The first opposite rows of `held`, in the order of a scan of every pair,
+/// whose constants sum above 0 (a conflict) or leave `i64`; `null` where
+/// none do.
+fn sv_occ_clash(held: ref Vec[SvHeld], occ: ref SvOcc, mut book: SvBook) -> SvChecked? {
+	let mut i = 0
+	while i < held.len() {
+		if occ.own[i] < 0 {
+			i += 1
+			continue
+		}
+		let mut js: Vec[i64] = []
+		for j in occ.by_own[occ.opposite[i] % occ.size] {
+			if j > i {
+				js.push(j)
+			}
+		}
+		js.sort()
+		for j in js {
+			if sv_opposite(held[i].row, held[j].row) {
+				let sum = held[i].row.constant.checked_add(held[j].row.constant)
+					?? return SvChecked::Unknown(LgUnknown::Overflow)
+				if sum > 0 {
+					let clause = book.farkas([held[i].src.clone(), held[j].src.clone()], [1, 1])
+						?? return SvChecked::Unknown(LgUnknown::Overflow)
+					return SvChecked::Conflict(clause)
+				}
+			}
+		}
+		i += 1
+	}
+	return null
+}
+
 /// **The elimination**: `held` tidied, its constant bounds checked, its
 /// equalities solved and substituted one by one (a unit coefficient first,
-/// then the fewest columns), each solved column kept in `solved` for the
-/// model. A conflict on the way is the answer; else `Consistent`, and what
-/// is left in `held` goes to Fourier-Motzkin.
+/// then the fewest columns, the first row on a tie), each solved column
+/// kept in `solved` for the model. A conflict on the way is the answer; else
+/// `Consistent`, and what is left in `held` goes to Fourier-Motzkin. The
+/// rows and their equalities are kept in an occurrence table (`SvOcc`), so a
+/// round costs the rows it changes, not all of them.
 fn sv_eliminate(
 	mut held: Vec[SvHeld],
 	mut solved: Vec[SvSolved],
 	mut book: SvBook,
 ) -> SvChecked {
+	book.eliminations += 1
 	// Every bound here is `row <= 0` over the integers, divided and rounded:
 	// a query with a real column is outside it (ADR-270 D27).
 	if book.reals.len() > 0 {
@@ -455,141 +851,80 @@ fn sv_eliminate(
 	}
 	let mut skipped: Vec[SvRow] = []
 	let mut extended = false
+	let mut occ = sv_occ_new(held)
+	// A safety cap only: a round solves an equality, skips one, or makes
+	// the columns a reduction or an extension needs, and the step budget
+	// below bounds them all. The cap of 4096 rounds it replaces stopped
+	// SMPT's queries with thousands of state equations unsolved (#4285).
+	let cap = 64 * held.len() + 4096
 	let mut rounds = 0
-	while rounds < 4096 {
+	while rounds < cap {
 		rounds += 1
 		// The step budget (#2107): no case of the search counts a round.
 		if book.log.over() {
 			return SvChecked::Unknown(LgUnknown::TooManySteps)
 		}
-		// Tidied in place. A row with columns whose coefficients' gcd is 1 is
-		// tidy already, as most are after the first round: `sv_tidy` would
-		// copy it to give it back as it was (#2012).
-		let mut t_at = 0
-		let mut dead = 0
-		while t_at < held.len() {
+		// The rows changed since they were last looked at tidied, in their
+		// order. A row with columns whose coefficients' gcd is 1 is tidy
+		// already, as most are: `sv_tidy` would copy it to give it back as
+		// it was (#2012).
+		let mut order = occ.dirty.clone()
+		occ.dirty.clear()
+		for t_at in order {
+			occ.dirtied[t_at] = false
+		}
+		order.sort()
+		for t_at in order {
 			if held[t_at].row.cols.len() > 0 && (sv_row_content(held[t_at].row) ?? 2) == 1 {
-				t_at += 1
 				continue
 			}
 			if sv_is_dead(held[t_at].row) {
-				dead += 1
-				t_at += 1
 				continue
 			}
-			let t = sv_tidy(held[t_at].clone(), book) ?? return SvChecked::Unknown(LgUnknown::Overflow)
-			if t.row.cols.len() > 0 {
-				held[t_at] = t
-				t_at += 1
-				continue
-			}
-			if t.row.constant > 0 {
+			let t = sv_tidy(held[t_at].clone(), book)
+				?? return SvChecked::Unknown(LgUnknown::Overflow)
+			if t.row.cols.len() == 0 && t.row.constant > 0 {
 				let clause = book.farkas([t.src], [1])
 					?? return SvChecked::Unknown(LgUnknown::Overflow)
 				return SvChecked::Conflict(clause)
 			}
-			held[t_at] = SvHeld { row: sv_dead_row(), src: t.src }
-			dead += 1
-			t_at += 1
-		}
-		// Compacted once a quarter is dead, so the scans below stay short.
-		if dead * 4 > held.len() {
-			sv_compact(held)
-		}
-		// The rows by the signature of their columns and coefficients, in a
-		// table of chains: `head[b]` the first row of bucket `b`, `next` each
-		// row's next one in its bucket, ascending, -1 after the last. A row
-		// `i` visits only the bucket of its opposite signature, so the pairs
-		// `i < j` below are those of a scan of every pair, in its order,
-		// that can be opposite (#1957); a map of the column signatures
-		// visited every pair of rows with the same columns, and was most of
-		// a round's cost on SMPT's Petri-net queries (#2012).
-		let mut size = 1
-		while size < 2 * held.len() {
-			size *= 2
-		}
-		let mut head: Vec[i64] = []
-		while head.len() < size {
-			head.push(-1)
-		}
-		let mut next: Vec[i64] = []
-		let mut own: Vec[i64] = []
-		let mut opposite: Vec[i64] = []
-		for h in held {
-			let (s, n) = sv_row_keys(h.row)
-			next.push(-1)
-			own.push(s % size)
-			opposite.push(n % size)
-		}
-		let mut at = held.len()
-		while at > 0 {
-			at -= 1
-			if sv_is_dead(held[at].row) {
-				continue
+			sv_occ_leave(occ, held, t_at)
+			if t.row.cols.len() > 0 {
+				held[t_at] = t
+			} else {
+				held[t_at] = SvHeld { row: sv_dead_row(), src: t.src }
 			}
-			let b = own[at]
-			next[at] = head[b]
-			head[b] = at
+			sv_occ_enter(occ, held, t_at)
 		}
-		// The equality to solve: `lo` and `hi`, opposite rows whose
-		// constants cancel; opposite rows whose constants sum above zero
-		// refute at once.
-		let mut lo = -1
-		let mut hi = -1
-		let mut best = 0
-		let mut i = 0
-		while i < held.len() {
-			if sv_is_dead(held[i].row) {
-				i += 1
-				continue
+		sv_occ_flush(occ, held, skipped)
+		// Opposite rows that refute: the first a scan of every pair meets,
+		// as it was before the table (#1957).
+		if occ.clash {
+			match sv_occ_clash(held, occ, book) {
+				null => {},
+				answer => return answer,
 			}
-			let mut j = head[opposite[i]]
-			while j >= 0 && j <= i {
-				j = next[j]
-			}
-			while j >= 0 {
-				if sv_opposite(held[i].row, held[j].row) {
-					let sum = held[i].row.constant.checked_add(held[j].row.constant)
-						?? return SvChecked::Unknown(LgUnknown::Overflow)
-					if sum > 0 {
-						let clause = book.farkas([held[i].src.clone(), held[j].src.clone()], [1, 1])
-							?? return SvChecked::Unknown(LgUnknown::Overflow)
-						return SvChecked::Conflict(clause)
-					}
-					let mut known = false
-					for s in skipped {
-						known = known || sv_row_same(s, held[i].row)
-					}
-					if sum == 0 && !known {
-						let unit = sv_has_unit(held[i].row)
-						// A unit coefficient first, then the fewest columns: an
-						// equality just extended has fewer columns than its `S`,
-						// and chosen again it would be extended for ever (#1283).
-						let cost = held[i].row.cols.len() + if unit { 0 } else { 4294967296 }
-						if lo < 0 || cost < best {
-							lo = i
-							hi = j
-							best = cost
-						}
-					}
-				}
-				j = next[j]
-			}
-			i += 1
+			occ.clash = false
 		}
-		if lo < 0 {
+		let first = occ.queue.first()
+		if first == null {
 			// No equality left: the columns an extension made reduced.
 			if extended && sv_reduce_step(held, solved, book) {
+				occ = sv_occ_new(held)
 				continue
 			}
 			break
 		}
-		let column = sv_unit_column(held[lo].row, sv_column_uses(held, held[lo].row))
+		let lo = (first ?? break) % 268435456
+		let hi = occ.partner[lo]
+		let column = sv_unit_column(held[lo].row, occ.uses)
 		if column == null {
 			let at = held.len()
 			let eq = held[lo].row.clone()
-			match sv_extended(held, lo, hi, book) {
-				null => skipped.push(eq),
+			let extension = sv_extended(held, lo, hi, book)
+			sv_occ_added(occ, held, at)
+			match extension {
+				null => sv_occ_skip(occ, skipped, eq),
 				xk => {
 					// `x_k` by `S` at once: another unit column of `S`
 					// substituted would grow `R` instead.
@@ -597,8 +932,8 @@ fn sv_eliminate(
 					let x = xk ?? break
 					let s_row = held[at].row.clone()
 					let unit = sv_row_coef(s_row, x)
-					if !sv_substitute(held, at, at + 1, x, unit, book) {
-						skipped.push(eq)
+					if !sv_occ_substitute(occ, held, at, at + 1, x, unit, book) {
+						sv_occ_skip(occ, skipped, eq)
 						continue
 					}
 					solved.push(SvSolved { column: x, row: s_row })
@@ -609,8 +944,8 @@ fn sv_eliminate(
 		let x = column ?? break
 		let s = sv_row_coef(held[lo].row, x)
 		let row = held[lo].row.clone()
-		if !sv_substitute(held, lo, hi, x, s, book) {
-			skipped.push(row)
+		if !sv_occ_substitute(occ, held, lo, hi, x, s, book) {
+			sv_occ_skip(occ, skipped, row)
 			continue
 		}
 		solved.push(SvSolved { column: x, row: row })
@@ -717,6 +1052,44 @@ test "sums of n values in {-1, 1} are refuted for odd n and proved with a linear
 		"sum-10.smt2: simplex proved, log of 238 steps checked; fm proved, log of 256 steps checked; both proved, log of 238 steps checked",
 		"sum-11.smt2: simplex refuted; fm refuted; both refuted",
 		"sum-12.smt2: simplex proved, log of 284 steps checked; fm proved, log of 306 steps checked; both proved, log of 284 steps checked",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+// SMPT's Referendum net of `n` voters (#4235): each voter's places summed
+// in a chain `a_{2k} = yes_k + no_k + voting_k`, every chain's end equal to
+// the first's, `a2 + ready = 1`, and a query `ready >= 1` with some voter
+// still voting: unsat, as `ready = 1` leaves no token to vote with.
+fn sv_elim_test_referendum(n: i64) -> String {
+	let mut text: String = "(set-logic QF_LIA)\n(declare-const ready Int)\n(assert (>= ready 0))\n"
+	let mut voting: String = ""
+	for i in 1..<n + 1 {
+		for p in ["voting", "voted_no", "voted_yes"] {
+			text = text + f"(declare-const {p}_{i} Int)\n(assert (>= {p}_{i} 0))\n"
+		}
+		text = text + f"(declare-const a{2 * i - 1} Int)\n(declare-const a{2 * i} Int)\n"
+		text = text + f"(assert (= a{2 * i - 1} (+ voted_no_{i} voting_{i})))\n"
+		text = text + f"(assert (= a{2 * i} (+ voted_yes_{i} a{2 * i - 1})))\n"
+		if i > 1 {
+			text = text + f"(assert (= a{2 * i} a2))\n"
+		}
+		voting = voting + f" (>= voting_{i} 1)"
+	}
+	text = text + f"(declare-const last Int)\n(assert (= last (+ a2 ready)))\n(assert (= last 1))\n"
+	return text + f"(assert (>= ready 1))\n(assert (or{voting}))\n(check-sat)\n"
+}
+
+test "a Referendum net's state equations are eliminated with a log linear in its voters" {
+	let mut out: String = ""
+	for n in [2, 4, 8, 16] {
+		out = out + sv_elim_test_both(f"referendum-{n}.smt2", sv_elim_test_referendum(n))
+	}
+	// 50 steps a voter, fewer than the most-used pivot (`a2`) made.
+	let expected = [
+		"referendum-2.smt2: simplex proved, log of 66 steps checked; fm proved, log of 66 steps checked; both proved, log of 66 steps checked",
+		"referendum-4.smt2: simplex proved, log of 116 steps checked; fm proved, log of 116 steps checked; both proved, log of 116 steps checked",
+		"referendum-8.smt2: simplex proved, log of 216 steps checked; fm proved, log of 216 steps checked; both proved, log of 216 steps checked",
+		"referendum-16.smt2: simplex proved, log of 416 steps checked; fm proved, log of 416 steps checked; both proved, log of 416 steps checked",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -1016,4 +1389,35 @@ test "dead rows are skipped where they stand and compacted away in order" {
 		})
 	}
 	assert(lits.join(",") == "0,2,3,4")
+}
+
+// A chain of 5000 equalities `x_i = x_(i+1)` with `x_0 >= 1` and
+// `x_5000 <= 0`: each equality is a round of the elimination, which stopped
+// after 4096 rounds and left the rest to Fourier-Motzkin; with the
+// occurrence table kept across the rounds (#4285) every one is solved, at
+// the cost of the two rows that hold its column, and the two bounds left on
+// `x_5000` refute.
+test "a chain of 5000 equalities is eliminated to its conflict past the old cap of 4096 rounds" {
+	let n = 5000
+	let mut names: Vec[String] = []
+	let mut atoms: Vec[SvAtom] = []
+	for i in 0..<n + 1 {
+		names.push(f"x{i}")
+	}
+	for i in 0..<n {
+		let a = i.checked_u32() ?? 0
+		atoms.push(SvAtom {
+			row: SvRow { cols: [a, a + 1], ks: [1, -1], constant: 0 },
+			rel: SvRel::Le,
+		})
+		atoms.push(SvAtom {
+			row: SvRow { cols: [a, a + 1], ks: [-1, 1], constant: 0 },
+			rel: SvRel::Le,
+		})
+	}
+	let last = n.checked_u32() ?? 0
+	atoms.push(SvAtom { row: SvRow { cols: [0], ks: [-1], constant: 1 }, rel: SvRel::Le })
+	atoms.push(SvAtom { row: SvRow { cols: [last], ks: [1], constant: 0 }, rel: SvRel::Le })
+	let out = sv_omega_test_run("chain-5000", names, atoms, "")
+	assert(out == "  chain-5000: conflict; 0 extend, 5000 combine, 0 round, 1 farkas, 1 learn; checked\n")
 }

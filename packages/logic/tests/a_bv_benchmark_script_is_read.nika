@@ -1,0 +1,15 @@
+// Two QF_BV scripts of the SMT-LIB set `compare` measures (#4254), copied
+// unchanged with their licence line (CC BY 4.0, SMT-LIB release 2025, through
+// vik's sample; `tests/solver/SOURCES.md`): Trevor Hansen's nested `bvnor`
+// check is unsat and its proof is checked, the SAGE query is sat and its
+// model is checked by words (ADR-solver-bv-v1 D6).
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	for name in ["bv_check2_bvnor", "bv_sage_app7_bench_8505"] {
+		let source = fs::read_to_string(f"smtlib/{name}.smt2", root)
+		println(f"{name}: {logic::sv_line_stats(source, "new", false)}")
+	}
+}

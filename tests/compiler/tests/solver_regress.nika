@@ -46,6 +46,10 @@
 // `compare` scored it unknown at 10 s until fe3e835a5 (#2090) ran ours there
 // under the time limit alone, and dfbb7772a (the simplex refreshes only the
 // rows a changed variable stands in) brought it to about 8 s.
+// RwMutex-PT-r0100w0010-RF-00 was refuted in 2208 cases while a theory
+// check could spend past its case share; since each check stops at its
+// share (#4089) it needs 3234, so a third run gives it 4096, the smallest
+// power of four that solves it.
 use std::env
 use std::fs
 use std::process
@@ -71,7 +75,8 @@ fn main() throws {
 	let repo = root()
 	let nikaia = toolchain()
 	let ring = "tests/solver/regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2"
-	for extra in [["tests/solver/regress"], ["--cases", "65536", ring]] {
+	let rw = "tests/solver/regress/20220307-SMPT-RwMutex-PT-r0100w0010-RF-00.smt2"
+	for extra in [["tests/solver/regress"], ["--cases", "65536", ring], ["--cases", "4096", rw]] {
 		let mut all: Vec[String] = ["run", "scripts/solver.nika", "--", "run", "--budget", "300000"]
 		for a in extra { all.push(a.clone()) }
 		let out = process::run(nikaia, all.clone(); dir: repo.clone())

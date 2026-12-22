@@ -728,7 +728,7 @@ impl EmitState {
             if made_in_the_call(arg) {
                 let lent = self.facts.mut_args.contains(&node_key(arg)) || self.changes_at(&name, at);
                 let mut pointer: i64 = 0;
-                if at < params.len() as i64 {
+                if ((at) as usize) < params.len() {
                     let ty = unsafe { nikaia_std::proven::read(&params, (at) as usize) };
                     pointer = emit_arg_pointer_code((self.pointer_for(world, &name, ty)).as_ref());
                 }

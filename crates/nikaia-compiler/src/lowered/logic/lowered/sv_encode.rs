@@ -75,12 +75,13 @@ pub struct SvBoundedFeatures {
     pub(crate) rows: i64,
     pub(crate) pseudo_boolean: i64,
     pub(crate) mixed: i64,
+    pub(crate) unit: i64,
     pub(crate) widest: i64,
 }
 
 pub(crate) fn sv_bounded_features(cnf: &SvCnf) -> SvBoundedFeatures {
     let domains = sv_domains(cnf);
-    let mut f = SvBoundedFeatures { two_valued: 0, zero_one: 0, rows: 0, pseudo_boolean: 0, mixed: 0, widest: 0 };
+    let mut f = SvBoundedFeatures { two_valued: 0, zero_one: 0, rows: 0, pseudo_boolean: 0, mixed: 0, unit: 0, widest: 0 };
     for d in domains.iter() {
         let d = *d;
         let size = d.size();
@@ -99,10 +100,12 @@ pub(crate) fn sv_bounded_features(cnf: &SvCnf) -> SvBoundedFeatures {
         if row.cols.len() < 2 { continue; }
         f.rows = unsafe { nikaia_std::proven::add::<i64>(f.rows, 1) };
         let mut small = true;
+        let mut unit = row.constant == 0 || row.constant == -1;
         for x in row.cols.iter() {
             let x = *x;
             let size = (*(&domains[nikaia_std::index::at(x as i64)])).size();
             if size != 1 && size != 2 { small = false; }
+            if size != 2 || unsafe { nikaia_std::proven::read(&domains, (x as i64) as usize) }.low != 0 { unit = false; }
         }
         if small {
             f.pseudo_boolean = unsafe { nikaia_std::proven::add::<i64>(f.pseudo_boolean, 1) };
@@ -113,6 +116,11 @@ pub(crate) fn sv_bounded_features(cnf: &SvCnf) -> SvBoundedFeatures {
                 if k > 0 { up = true; } else if k < 0 { down = true; }
             }
             if up && down { f.mixed = unsafe { nikaia_std::proven::add::<i64>(f.mixed, 1) }; }
+            for k in row.ks.iter() {
+                let k = *k;
+                if k != 1 && k != -1 { unit = false; }
+            }
+            if unit { f.unit = unsafe { nikaia_std::proven::add::<i64>(f.unit, 1) }; }
         }
     }
     f
@@ -126,12 +134,13 @@ pub struct SvEncoded {
     pub(crate) covers: i64,
     pub(crate) pb_lits: Vec<u32>,
     pub(crate) pb_signs: Vec<i64>,
+    pub(crate) pb_covered: i64,
     pub(crate) pb_all: bool,
     pub(crate) order: Vec<Vec<u32>>,
     pub(crate) domains: Vec<SvDomain>,
 }
 
-pub(crate) fn sv_encoded_none() -> SvEncoded { SvEncoded { clauses: vec![], literals: 0, axioms: 0, covers: 0, pb_lits: vec![], pb_signs: vec![], pb_all: false, order: vec![], domains: vec![] } }
+pub(crate) fn sv_encoded_none() -> SvEncoded { SvEncoded { clauses: vec![], literals: 0, axioms: 0, covers: 0, pb_lits: vec![], pb_signs: vec![], pb_covered: 0, pb_all: false, order: vec![], domains: vec![] } }
 
 pub(crate) fn sv_encoded_shown(e: &SvEncoded) -> String {
     if e.literals == 0 && e.covers == 0 { return String::from(""); }
@@ -139,7 +148,7 @@ pub(crate) fn sv_encoded_shown(e: &SvEncoded) -> String {
     format!("enc:o{}a{}c{}{}", e.literals, e.axioms, e.covers, pb)
 }
 
-pub(crate) fn sv_encode(book: &mut SvBook, cnf: &SvCnf, width: i64, per_row: i64, total: i64, pb: bool) -> Option<SvEncoded> {
+pub(crate) fn sv_encode(book: &mut SvBook, cnf: &SvCnf, width: i64, per_row: i64, total: i64, pb: bool, clausal: bool) -> Option<SvEncoded> {
     let domains = sv_domains(cnf);
     let mut out = sv_encoded_none();
     let mut wanted: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -214,6 +223,25 @@ pub(crate) fn sv_encode(book: &mut SvBook, cnf: &SvCnf, width: i64, per_row: i64
             SvRel::Lt => vec![],
         };
         if pb && (l as i64) < unit.len() as i64 && *unsafe { nikaia_std::proven::read(&unit, (l as i64) as usize) } && sv_encode_two_valued(&b.row, &order) {
+            if clausal {
+                let mut made: Vec<SvClause> = vec![];
+                let mut whole = true;
+                for s in signs.iter() {
+                    let s = *s;
+                    let got = sv_encode_row(book, &b.row, l, s, &domains, &order, b.row.cols.len() as i64);
+                    if got.is_none() {
+                        whole = false;
+                        break;
+                    }
+                    for clause in nikaia_std::index::or(got, || vec![].into()) { made.push(clause); }
+                }
+                if whole {
+                    out.covers += made.len() as i64;
+                    out.pb_covered = unsafe { nikaia_std::proven::add::<i64>(out.pb_covered, 1) };
+                    out.clauses.extend(made);
+                    continue;
+                }
+            }
             for s in signs.iter() {
                 let s = *s;
                 out.pb_lits.push(l);
@@ -232,7 +260,7 @@ pub(crate) fn sv_encode(book: &mut SvBook, cnf: &SvCnf, width: i64, per_row: i64
             for clause in made.iter() { out.clauses.push(clause.clone()); }
         }
     }
-    out.pb_all = pb_all && !out.pb_lits.is_empty();
+    out.pb_all = pb_all && (!out.pb_lits.is_empty() || out.pb_covered > 0);
     out.order = order;
     out.domains = domains;
     Some(out)
@@ -251,24 +279,24 @@ pub(crate) fn sv_encode_row(book: &mut SvBook, row: &SvRow, l: u32, s: i64, doma
     let mut shifted = match row.constant.checked_mul(s) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut weights: Vec<i64> = vec![];
     let mut i: i64 = 0;
-    while i < row.cols.len() as i64 {
+    while ((i) as usize) < row.cols.len() {
         let x = *unsafe { nikaia_std::proven::read(&row.cols, (i) as usize) } as i64;
         if (*(&order[nikaia_std::index::at(x)])).len() != 1 { return None; }
-        let a = match (*(&row.ks[nikaia_std::index::at(i)])).checked_mul(s) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let a = match (*(&row.ks[(i) as usize])).checked_mul(s) { Some(__nikaia_value) => __nikaia_value, None => return None };
         shifted = match shifted.checked_add(match a.checked_mul((&domains[nikaia_std::index::at(x)]).low) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         weights.push(if a < 0 { match a.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None } } else { a });
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     let mut least = shifted;
     i = 0;
-    while i < row.cols.len() as i64 {
-        let a = *(&row.ks[nikaia_std::index::at(i)]) * s;
+    while ((i) as usize) < row.cols.len() {
+        let a = *(&row.ks[(i) as usize]) * s;
         if a < 0 { least = match least.checked_add(a) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     let mut places: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     i = 0;
-    while i < weights.len() as i64 {
+    while ((i) as usize) < weights.len() {
         places.push_in(i, nikaia_std::block::place::Block);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
@@ -304,20 +332,20 @@ pub(crate) fn sv_encode_row(book: &mut SvBook, row: &SvRow, l: u32, s: i64, doma
         let mut sources: Vec<SvSrc> = vec![SvSrc::Lit(l)];
         let mut multipliers: Vec<i64> = vec![s];
         i = 0;
-        while i < row.cols.len() as i64 {
+        while ((i) as usize) < row.cols.len() {
             let x = *unsafe { nikaia_std::proven::read(&row.cols, (i) as usize) } as i64;
-            let a = *(&row.ks[nikaia_std::index::at(i)]) * s;
+            let a = *(&row.ks[(i) as usize]) * s;
             let d = *(&domains[nikaia_std::index::at(x)]);
             let o = *(&(&order[nikaia_std::index::at(x)])[0]);
-            if *(&inside[nikaia_std::index::at(i)]) {
+            if *(&inside[(i) as usize]) {
                 sources.push(SvSrc::Lit(sv_lit(o, a > 0)));
-                multipliers.push(*(&weights[nikaia_std::index::at(i)]));
+                multipliers.push(*(&weights[(i) as usize]));
             } else if a > 0 {
                 sources.push(SvSrc::Lit(d.low_lit));
                 multipliers.push(match a.checked_mul(d.low_k) { Some(__nikaia_value) => __nikaia_value, None => return None });
             } else if a < 0 {
                 sources.push(SvSrc::Lit(d.high_lit));
-                multipliers.push(match (*(&weights[nikaia_std::index::at(i)])).checked_mul(d.high_k) { Some(__nikaia_value) => __nikaia_value, None => return None });
+                multipliers.push(match (*(&weights[(i) as usize])).checked_mul(d.high_k) { Some(__nikaia_value) => __nikaia_value, None => return None });
             }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }

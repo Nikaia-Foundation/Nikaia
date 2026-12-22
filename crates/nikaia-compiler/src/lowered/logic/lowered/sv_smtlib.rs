@@ -64,7 +64,7 @@ pub struct SvUfTerm {
     pub args: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub(crate) struct SvSmtReader {
     pub(crate) arena: TermArena,
     pub(crate) ints: collections::BTreeSet<String>,
@@ -532,7 +532,7 @@ impl SvSmtReader {
             SvGot::Failed(_) => { return got; },
         };
         let mut at: i64 = 2;
-        while unsafe { nikaia_std::proven::add::<i64>(at, 1) } < items.len() as i64 {
+        while ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < items.len() {
             if lg_atom_at(items, at) == ":named" && lg_is_atom(items, unsafe { nikaia_std::proven::add::<i64>(at, 1) }) { self.defined.insert(lg_unquoted(&lg_atom_at(items, unsafe { nikaia_std::proven::add::<i64>(at, 1) })), value.clone()); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
         }
@@ -571,40 +571,40 @@ impl SvSmtReader {
         }
     }
     pub(crate) fn reads(&self, id: i64, seen: &mut collections::BTreeSet<i64>, names: &mut collections::BTreeSet<String>) {
-        if seen.contains(&id) { return; }
-        seen.insert(id);
-        match self.arena.at(id) {
-            SolverTerm::Var(ref name) => { names.insert(nikaia_std::block::Text::from(name.to_string())); },
-            SolverTerm::Neg(a) => { self.reads(a, seen, names); },
-            SolverTerm::Not(a) => { self.reads(a, seen, names); },
-            SolverTerm::Quot(a, _) => { self.reads(a, seen, names); },
-            SolverTerm::Add(a, b) => { self.reads_both(a, b, seen, names); },
-            SolverTerm::Sub(a, b) => { self.reads_both(a, b, seen, names); },
-            SolverTerm::Mul(a, b) => { self.reads_both(a, b, seen, names); },
-            SolverTerm::Le(a, b) => { self.reads_both(a, b, seen, names); },
-            SolverTerm::Lt(a, b) => { self.reads_both(a, b, seen, names); },
-            SolverTerm::Ge(a, b) => { self.reads_both(a, b, seen, names); },
-            SolverTerm::Gt(a, b) => { self.reads_both(a, b, seen, names); },
-            SolverTerm::Eq(a, b) => { self.reads_both(a, b, seen, names); },
-            SolverTerm::Ne(a, b) => { self.reads_both(a, b, seen, names); },
-            SolverTerm::And(ref parts) => {
-                for part in parts.iter() {
-                    let part = *part;
-                    self.reads(part, seen, names);
-                }
-            },
-            SolverTerm::Or(ref parts) => {
-                for part in parts.iter() {
-                    let part = *part;
-                    self.reads(part, seen, names);
-                }
-            },
-            _ => { },
+        let mut stack: Vec<i64> = vec![id];
+        while !stack.is_empty() {
+            let at = nikaia_std::index::or(stack.pop(), || 0);
+            if seen.contains(&at) { continue; }
+            seen.insert(at);
+            match self.arena.at(at) {
+                SolverTerm::Var(ref name) => { names.insert(nikaia_std::block::Text::from(name.to_string())); },
+                SolverTerm::Neg(a) => { stack.push(a); },
+                SolverTerm::Not(a) => { stack.push(a); },
+                SolverTerm::Quot(a, _) => { stack.push(a); },
+                SolverTerm::Add(a, b) => { sv_pushed_both(&mut stack, a, b); },
+                SolverTerm::Sub(a, b) => { sv_pushed_both(&mut stack, a, b); },
+                SolverTerm::Mul(a, b) => { sv_pushed_both(&mut stack, a, b); },
+                SolverTerm::Le(a, b) => { sv_pushed_both(&mut stack, a, b); },
+                SolverTerm::Lt(a, b) => { sv_pushed_both(&mut stack, a, b); },
+                SolverTerm::Ge(a, b) => { sv_pushed_both(&mut stack, a, b); },
+                SolverTerm::Gt(a, b) => { sv_pushed_both(&mut stack, a, b); },
+                SolverTerm::Eq(a, b) => { sv_pushed_both(&mut stack, a, b); },
+                SolverTerm::Ne(a, b) => { sv_pushed_both(&mut stack, a, b); },
+                SolverTerm::And(ref parts) => {
+                    stack.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+                        let part = *part;
+                        stack.push(part);
+                    }
+                },
+                SolverTerm::Or(ref parts) => {
+                    stack.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+                        let part = *part;
+                        stack.push(part);
+                    }
+                },
+                _ => { },
+            }
         }
-    }
-    pub(crate) fn reads_both(&self, a: i64, b: i64, seen: &mut collections::BTreeSet<i64>, names: &mut collections::BTreeSet<String>) {
-        self.reads(a, seen, names);
-        self.reads(b, seen, names);
     }
     pub(crate) fn definitions(&mut self, facts: &[i64]) -> Option<SvReadWhy> {
         let mut seen: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -731,7 +731,8 @@ impl SvSmtReader {
         name
     }
     pub(crate) fn application(&mut self, sexp: &LgSexp, items: &[LgSexp]) -> SvGot {
-        if items.is_empty() || !lg_is_atom(items, 0) { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
+        if items.is_empty() { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
+        if !lg_is_atom(items, 0) { return self.indexed_application(sexp, items); }
         let op = lg_atom_at(items, 0);
         if op == "let" { return self.let_term(sexp, items); }
         if op == "!" { return self.annotated(sexp, items); }
@@ -743,6 +744,20 @@ impl SvSmtReader {
             Some(ref why) => { return SvGot::Failed(why.clone()); },
         }
         self.operation(sexp, &op, &args)
+    }
+    #[inline(never)]
+    pub(crate) fn indexed_application(&mut self, sexp: &LgSexp, items: &[LgSexp]) -> SvGot {
+        let head = match (*(&items[0])).clone() {
+            LgSexp::List(inside) => inside,
+            LgSexp::Atom(_) => { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); },
+        };
+        if head.len() < 3 || !lg_is_atom(&head, 0) || !lg_is_atom(&head, 1) || lg_atom_at(&head, 0) != "_" { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
+        let mut args: Vec<SvVal> = vec![];
+        match self.values(items, 1, &mut args) {
+            None => { },
+            Some(ref why) => { return SvGot::Failed(why.clone()); },
+        }
+        self.bv_indexed_operation(sexp, &head, &args)
     }
     #[inline(never)]
     pub(crate) fn operation(&mut self, sexp: &LgSexp, op: &str, args: &[SvVal]) -> SvGot {
@@ -1009,7 +1024,7 @@ pub struct SvSorts {
     pub(crate) arrays: collections::BTreeMap<String, SvArraySort>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub enum SvSmtRead {
     Script(LgScript, SvSorts),
     Failed(SvReadWhy),
@@ -1224,6 +1239,11 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let expected = vec!["real zero: yes, 1: true; reals x", "decimal scale: yes, 1: x < 2; reals x", "division: yes, 1: 3 * x < 1; reals x", "real ite: yes, 2: -x + |sv!|ite:1 > 0 ; x > 0 && -x + |sv!|ite:1 == 0 || !(x > 0) && 2 * |sv!|ite:1 == 1; reals x |sv!|ite:1", "division by a variable: yes, 2: |sv!|nl:2 < 2 ; |sv!|arg:1 == 1; reals x |sv!|nl:2", "division by zero: yes, 2: |sv!|nl:2 < 2 ; |sv!|arg:1 == 0; reals x |sv!|nl:2", "real product: yes, 1: |sv!|nl:1 == 1; reals x y |sv!|nl:1", "overflowing scale: no, overflow: the atom (< ...)", "decimal out of i64: no, overflow: the decimal 0.00000000000000000001"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
+}
+
+pub(crate) fn sv_pushed_both(stack: &mut Vec<i64>, a: i64, b: i64) {
+    stack.push(b);
+    stack.push(a);
 }
 
 

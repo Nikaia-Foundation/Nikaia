@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "13.0"
+pub comptime WALK_VERSION: ref String = "14.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -367,7 +367,7 @@ fn bp_proven_run(
 				// arena it grows, within the function it walks.
 				let function = bp_name(name, words)
 				let at = item.span.start as i64
-				let counters = nonnegative_locals(body)
+				let counters = nonnegative_locals(body, context.handed)
 				counted(body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
@@ -455,7 +455,7 @@ fn bp_proven_run(
 				let held = context.around.derived.entry.get(key) ?? continue
 				let floored = derived_floored_params(args, body, held, words)
 				if !floored.is_empty() {
-					let mut counters = nonnegative_locals(body)
+					let mut counters = nonnegative_locals(body, context.handed)
 					counters.extend(floored)
 					counted(body, counters)
 				}
@@ -475,7 +475,9 @@ fn bp_proven_run(
 				for at in basic_indices(body, words) {
 					out.indices.insert(at)
 				}
-				let counters = nonnegative_locals(body)
+				// The checker walks no `test` block, so which of its
+				// arguments go to a `mut` parameter is not known (#4481).
+				let counters = nonnegative_locals(body, null)
 				counted(body, counters)
 				let walked = bp_walk_adopted(
 					none,
@@ -542,7 +544,7 @@ fn bp_proven_run(
 						let walked = bp_walk_adopted(
 							none,
 							action,
-							bp_names(nonnegative_locals(action), words),
+							bp_names(nonnegative_locals(action, null), words),
 							inner,
 							program,
 							words,
@@ -1017,6 +1019,7 @@ fn bp_context(
 		divisions: facts.divisions.clone(),
 		arithmetic: facts.arithmetic.clone(),
 		nonnegative: nonnegative.clone(),
+		handed: handed_mut(facts),
 		given: collections::BTreeMap(),
 		negations: facts.negations.clone(),
 		conversions: facts.narrowing_casts
@@ -1202,7 +1205,7 @@ fn bp_rules_again(
 			Item::Fn { name, args, config, body, .. } => {
 				let function = bp_name(name, words)
 				let at = item.span.start as i64
-				let counters = nonnegative_locals(body)
+				let counters = nonnegative_locals(body, context.handed)
 				counted(body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(

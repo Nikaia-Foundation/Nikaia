@@ -140,7 +140,9 @@ impl EmitState {
 	}
 
 	/// What stands inside brackets: a range there is a slice, and stays the
-	/// language below's own (ADR-collections-v4 D29).
+	/// language below's own (ADR-collections-v4 D29). The position is a value
+	/// even where the indexed thing is a place: `t.occ[form[at]].push(p)` reads
+	/// `form[at]`, never lends it `mut` (#4356).
 	pub fn emit_core_index_expr[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -152,6 +154,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		self.emit_core_bare_range(world, walk, out, host, node, depth, flow, scope)
+		let read = flow with { in_a_place: false }
+		self.emit_core_bare_range(world, walk, out, host, node, depth, read, scope)
 	}
 }

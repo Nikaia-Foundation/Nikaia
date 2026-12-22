@@ -660,7 +660,7 @@ pub(crate) fn features_reach(rust: &str, features: &[ManifestFeature], package: 
         if unsafe { nikaia_std::proven::read(&items, (at) as usize) }.kind == "impl" && !unsafe { nikaia_std::proven::read(&items, (at) as usize) }.owners.is_empty() { continue; }
         if features_reader_path(&unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name).is_some() { continue; }
         let mut claimed = false;
-        for one in reached.iter() { if *(&one[nikaia_std::index::at(at)]) { claimed = true; } }
+        for one in reached.iter() { if *(&one[(at) as usize]) { claimed = true; } }
         if !claimed { seeds.push(at); }
     }
     let core = features_closure(&items, &named, &seeds, false);

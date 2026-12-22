@@ -20,6 +20,13 @@ pub(crate) fn sv_bv_width(digits: &str) -> Option<i64> {
     Some(w)
 }
 
+pub(crate) fn sv_bv_index(digits: &str) -> Option<i64> {
+    if !sv_is_numeral(digits) { return None; }
+    Some(nikaia_std::index::or(text::parse_i64(digits), || -1))
+}
+
+pub(crate) fn sv_bv_divide_cost(w: i64) -> i64 { 2 * w + 4 * w + 2 * w + 2 * w + 3 * w }
+
 impl SvSmtReader {
     pub(crate) fn bv_spend(&mut self, n: i64) -> Option<SvReadWhy> {
         let limit = sv_bv_gate_limit();
@@ -108,7 +115,6 @@ impl SvSmtReader {
         if tb == 0 { return self.bv_not(a); }
         self.iff(a, b)
     }
-    #[inline(always)]
     pub(crate) fn bv_and(&mut self, parts: &[i64]) -> i64 {
         let mut kept: Vec<i64> = vec![];
         kept.reserve(parts.iter().size_hint().0); for p in parts.iter() {
@@ -122,11 +128,241 @@ impl SvSmtReader {
         if kept.len() == 1 { return *unsafe { nikaia_std::proven::read(&kept, (0) as usize) }; }
         self.arena.and(kept)
     }
-    #[inline(always)]
+    pub(crate) fn bv_or(&mut self, parts: &[i64]) -> i64 {
+        let mut kept: Vec<i64> = vec![];
+        kept.reserve(parts.iter().size_hint().0); for p in parts.iter() {
+            let p = *p;
+            let t = self.truth(p);
+            if t == 1 { return self.truth_node(true); }
+            if t == 0 { continue; }
+            kept.push(p);
+        }
+        if kept.is_empty() { return self.truth_node(false); }
+        if kept.len() == 1 { return *unsafe { nikaia_std::proven::read(&kept, (0) as usize) }; }
+        self.arena.or(kept)
+    }
+    pub(crate) fn bv_gate(&mut self, op: &str, a: i64, b: i64) -> i64 {
+        if op == "bvand" || op == "bvnand" {
+            let both = self.bv_and(&vec![a, b]);
+            return if op == "bvand" { both } else { self.bv_not(both) };
+        }
+        if op == "bvor" || op == "bvnor" {
+            let any = self.bv_or(&vec![a, b]);
+            return if op == "bvor" { any } else { self.bv_not(any) };
+        }
+        let same = self.bv_iff(a, b);
+        if op == "bvxnor" { same } else { self.bv_not(same) }
+    }
     pub(crate) fn bv_equal(&mut self, a: &[i64], b: &[i64]) -> i64 {
         let mut links: Vec<i64> = vec![];
         for i in 0..a.len() as i64 { links.push(self.bv_iff(*unsafe { nikaia_std::proven::read(&a, (i) as usize) }, *(&b[(i) as usize]))); }
         self.bv_and(&links)
+    }
+    pub(crate) fn bv_xor(&mut self, a: i64, b: i64) -> i64 {
+        let same = self.bv_iff(a, b);
+        self.bv_not(same)
+    }
+    pub(crate) fn bv_zero(&mut self, w: i64) -> Vec<i64> {
+        let mut bits: Vec<i64> = vec![];
+        for _ in 0..w { bits.push(self.truth_node(false)); }
+        bits
+    }
+    pub(crate) fn bv_complement(&mut self, a: &[i64]) -> Vec<i64> {
+        let mut bits: Vec<i64> = vec![];
+        bits.reserve(a.iter().size_hint().0); for b in a.iter() {
+            let b = *b;
+            bits.push(self.bv_not(b));
+        }
+        bits
+    }
+    pub(crate) fn bv_adder(&mut self, a: &[i64], b: &[i64], carry: bool) -> Vec<i64> {
+        let mut c = self.truth_node(carry);
+        let mut bits: Vec<i64> = vec![];
+        for i in 0..a.len() as i64 {
+            let half = self.bv_xor(*unsafe { nikaia_std::proven::read(&a, (i) as usize) }, *(&b[(i) as usize]));
+            bits.push(self.bv_xor(half, c));
+            if ((unsafe { nikaia_std::proven::add::<i64>(i, 1) }) as usize) < a.len() {
+                let both = self.bv_and(&vec![*unsafe { nikaia_std::proven::read(&a, (i) as usize) }, *unsafe { nikaia_std::proven::read(&b, (i) as usize) }]);
+                let passed = self.bv_and(&vec![half, c]);
+                c = self.bv_or(&vec![both, passed]);
+            }
+        }
+        bits
+    }
+    pub(crate) fn bv_less(&mut self, a: &[i64], b: &[i64]) -> i64 {
+        let mut less = self.truth_node(false);
+        for i in 0..a.len() as i64 {
+            let low = self.bv_not(*unsafe { nikaia_std::proven::read(&a, (i) as usize) });
+            let here = self.bv_and(&vec![low, *(&b[(i) as usize])]);
+            let same = self.bv_iff(*unsafe { nikaia_std::proven::read(&a, (i) as usize) }, *unsafe { nikaia_std::proven::read(&b, (i) as usize) });
+            let below = self.bv_and(&vec![same, less]);
+            less = self.bv_or(&vec![here, below]);
+        }
+        less
+    }
+    pub(crate) fn bv_negate(&mut self, a: &[i64]) -> Vec<i64> {
+        let zero = self.bv_zero(a.len() as i64);
+        let flipped = self.bv_complement(a);
+        self.bv_adder(&flipped, &zero, true)
+    }
+    pub(crate) fn bv_choose(&mut self, c: i64, a: &[i64], b: &[i64]) -> Vec<i64> {
+        let mut bits: Vec<i64> = vec![];
+        for i in 0..a.len() as i64 { bits.push(self.choice(c, *unsafe { nikaia_std::proven::read(&a, (i) as usize) }, *(&b[(i) as usize]))); }
+        bits
+    }
+    pub(crate) fn bv_multiplier(&mut self, a: &[i64], b: &[i64]) -> Vec<i64> {
+        let w = a.len() as i64;
+        let mut product = self.bv_zero(w);
+        for i in 0..w {
+            if self.truth(*(&b[(i) as usize])) == 0 { continue; }
+            let mut row = self.bv_zero(i);
+            for j in 0..unsafe { nikaia_std::proven::sub::<i64>(w, i) } { row.push(self.bv_and(&vec![*unsafe { nikaia_std::proven::read(&a, (j) as usize) }, *unsafe { nikaia_std::proven::read(&b, (i) as usize) }])); }
+            product = self.bv_adder(&product, &row, false);
+        }
+        product
+    }
+    #[inline(always)]
+    pub(crate) fn bv_live(&self, bits: &[i64]) -> i64 {
+        let mut live: i64 = 0;
+        for b in bits.iter() {
+            let b = *b;
+            if self.truth(b) != 0 { live = unsafe { nikaia_std::proven::add::<i64>(live, 1) }; }
+        }
+        live
+    }
+    #[inline(always)]
+    pub(crate) fn bv_multiplier_cost(&self, w: i64, b: &[i64]) -> i64 {
+        let mut cost: i64 = 0;
+        for i in 0..b.len() as i64 {
+            let t = self.truth(*unsafe { nikaia_std::proven::read(&b, (i) as usize) });
+            if t == 1 { cost += 2 * w; } else if t < 0 { cost += 2 * w + (w - i); }
+        }
+        cost
+    }
+    pub(crate) fn bv_divide_gates(&self, b: &[i64], signed: bool) -> i64 {
+        let w = b.len() as i64;
+        if signed && self.truth(*(&b[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })])) != 0 {
+            let mut unknown: i64 = 0;
+            for i in 0..w { unknown += unsafe { nikaia_std::proven::mul::<i64>(2, nikaia_std::proven::mul::<i64>(2, w)) } + (unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::mul::<i64>(2, w), i) }); }
+            return sv_bv_divide_cost(w) + unknown + 25 * w;
+        }
+        let extra = if signed { 25 * w } else { 0 };
+        sv_bv_divide_cost(w) + self.bv_multiplier_cost(unsafe { nikaia_std::proven::mul::<i64>(2, w) }, b) + extra
+    }
+    pub(crate) fn bv_fresh(&mut self, base: &str, w: i64) -> Vec<i64> {
+        let one = self.arena.int(1);
+        let mut bits: Vec<i64> = vec![];
+        for i in 0..w {
+            let v = self.arena.var(&format!("{}#{}", base, i));
+            bits.push(self.arena.ge(v, one));
+        }
+        bits
+    }
+    pub(crate) fn bv_kept_bits(&self, key: &str, w: i64) -> Option<Vec<i64>> {
+        let mut bits: Vec<i64> = vec![];
+        for i in 0..w { bits.push(match self.made.get(nikaia_std::index::as_text(&(format!("{}#{}", key, i)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None }); }
+        Some(bits)
+    }
+    pub(crate) fn bv_divide(&mut self, a: &[i64], b: &[i64]) -> (Vec<i64>, Vec<i64>) {
+        let w = a.len() as i64;
+        let mut key = String::from("bv/");
+        for x in a.iter() {
+            let x = *x;
+            key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, format!(" {}", x)));
+        }
+        key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, " /"));
+        for x in b.iter() {
+            let x = *x;
+            key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, format!(" {}", x)));
+        }
+        let known: i64 = nikaia_std::index::or(self.made.get(nikaia_std::index::as_text(&key)), || -1);
+        if known >= 0 {
+            let q = self.bv_kept_bits(&format!("bv/{}q", known), w);
+            let r = self.bv_kept_bits(&format!("bv/{}r", known), w);
+            if q.is_some() && r.is_some() { return (nikaia_std::index::or(q, || vec![].into()), nikaia_std::index::or(r, || vec![].into())); }
+        }
+        self.fresh += 1;
+        let k = self.fresh;
+        let q = self.bv_fresh(&format!("|sv!|p:|div:{}q", k), w);
+        let r = self.bv_fresh(&format!("|sv!|p:|div:{}r", k), w);
+        self.made.insert(key, k);
+        for i in 0..w {
+            self.made.insert(format!("bv/{}q#{}", k, i), *(&q[(i) as usize]));
+            self.made.insert(format!("bv/{}r#{}", k, i), *(&r[(i) as usize]));
+        }
+        let high = self.bv_zero(w);
+        let mut wide_q = q.copy_owned();
+        let mut wide_b = b.copy_owned();
+        let mut wide_r = r.copy_owned();
+        let mut wide_a = a.copy_owned();
+        for x in high.iter() {
+            let x = *x;
+            wide_q.push(x);
+            wide_b.push(x);
+            wide_r.push(x);
+            wide_a.push(x);
+        }
+        let product = self.bv_multiplier(&wide_q, &wide_b);
+        let sum = self.bv_adder(&product, &wide_r, false);
+        let exact = self.bv_equal(&sum, &wide_a);
+        let nonzero = self.bv_or(b);
+        let zero = self.bv_not(nonzero);
+        let below = self.bv_less(&r, b);
+        let mut ones: Vec<i64> = vec![];
+        for _ in 0..w { ones.push(self.truth_node(true)); }
+        let all_ones = self.bv_equal(&q, &ones);
+        let bounded = self.bv_or(&vec![zero, below]);
+        let saturated = self.bv_or(&vec![nonzero, all_ones]);
+        let fact = self.bv_and(&vec![exact, bounded, saturated]);
+        self.side.push(fact);
+        (q, r)
+    }
+    pub(crate) fn bv_signed_division(&mut self, op: &str, a: &[i64], b: &[i64]) -> Vec<i64> {
+        let w = a.len() as i64;
+        let sa = *(&a[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })]);
+        let sb = *(&b[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })]);
+        let neg_a = self.bv_negate(a);
+        let neg_b = self.bv_negate(b);
+        let abs_a = self.bv_choose(sa, &neg_a, a);
+        let abs_b = self.bv_choose(sb, &neg_b, b);
+        let (q, u) = self.bv_divide(&abs_a, &abs_b);
+        if op == "bvsdiv" {
+            let differ = self.bv_xor(sa, sb);
+            let neg_q = self.bv_negate(&q);
+            return self.bv_choose(differ, &neg_q, &q);
+        }
+        let neg_u = self.bv_negate(&u);
+        if op == "bvsrem" { return self.bv_choose(sa, &neg_u, &u); }
+        let plus_b = self.bv_adder(&u, b, false);
+        let minus_plus_b = self.bv_adder(&neg_u, b, false);
+        let when_a_negative = self.bv_choose(sb, &neg_u, &minus_plus_b);
+        let when_a_not = self.bv_choose(sb, &plus_b, &u);
+        let signed = self.bv_choose(sa, &when_a_negative, &when_a_not);
+        let nonzero = self.bv_or(&u);
+        self.bv_choose(nonzero, &signed, &u)
+    }
+    pub(crate) fn bv_shifter(&mut self, a: &[i64], b: &[i64], right: bool, fill: i64) -> Vec<i64> {
+        let w = a.len() as i64;
+        let mut bits = a.copy_owned();
+        let mut k: i64 = 0;
+        let mut step: i64 = 1;
+        while step < w {
+            let mut moved: Vec<i64> = vec![];
+            for i in 0..w {
+                let from = if right { unsafe { nikaia_std::proven::add::<i64>(i, step) } } else { unsafe { nikaia_std::proven::sub::<i64>(i, step) } };
+                let shifted = if from >= 0 && from < w { *(&bits[nikaia_std::index::at(from)]) } else { fill };
+                moved.push(self.choice(*(&b[(k) as usize]), shifted, *(&bits[(i) as usize])));
+            }
+            bits = moved;
+            k += 1;
+            step = unsafe { nikaia_std::proven::mul::<i64>(step, 2) };
+        }
+        let mut high: Vec<i64> = vec![];
+        for j in k..w { high.push(*(&b[nikaia_std::index::at(j)])); }
+        let over = self.bv_or(&high);
+        let mut out: Vec<i64> = vec![];
+        for i in 0..w { out.push(self.choice(over, fill, *(&bits[(i) as usize]))); }
+        out
     }
     pub(crate) fn bv_ite(&mut self, sexp: &LgSexp, c: i64, a: &[i64], b: &[i64]) -> SvGot {
         if (a.len() as i64) != b.len() as i64 { return SvGot::Failed(SvReadWhy::Malformed(format!("bit-vectors of widths {} and {}: {}", a.len() as i64, b.len() as i64, lg_show(sexp)))); }
@@ -139,14 +375,15 @@ impl SvSmtReader {
         SvGot::Val(SvVal::Bv(bits))
     }
     pub(crate) fn bv_operation(&mut self, sexp: &LgSexp, op: &str, args: &[SvVal]) -> SvGot {
-        let mut words: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut words: Vec<Vec<i64>> = vec![];
         for a in args.iter() {
             match a {
-                SvVal::Bv(bits) => { words.push_in(bits.copy_owned(), nikaia_std::block::place::Block); },
+                SvVal::Bv(bits) => { words.push(bits.copy_owned()); },
                 _ => { return SvGot::Failed(SvReadWhy::Unsupported(format!("a bit-vector beside another sort: {}", lg_show(sexp)))); },
             }
         }
         let n = words.len() as i64;
+        if op == "concat" && n >= 2 { return self.bv_concat(sexp, &words); }
         let w = (*(&words[0])).len() as i64;
         for word in words.iter() { if (word.len() as i64) != w { return SvGot::Failed(SvReadWhy::Malformed(format!("bit-vectors of widths {} and {}: {}", w, word.len() as i64, lg_show(sexp)))); } }
         if (op == "=" || op == "distinct") && n >= 2 {
@@ -167,7 +404,185 @@ impl SvSmtReader {
             }
             return SvGot::Val(SvVal::Formula(self.bv_and(&links)));
         }
+        if op == "bvnot" && n == 1 {
+            match self.bv_spend(w) {
+                None => { },
+                Some(ref why) => { return SvGot::Failed(why.clone()); },
+            }
+            let mut bits: Vec<i64> = vec![];
+            for i in 0..w { bits.push(self.bv_not(*unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&words, (0) as usize), (i) as usize) })); }
+            return SvGot::Val(SvVal::Bv(bits));
+        }
+        let chained = (op == "bvand" || op == "bvor" || op == "bvxor") && n >= 2;
+        let paired = (op == "bvnand" || op == "bvnor" || op == "bvxnor") && n == 2;
+        if chained || paired {
+            match self.bv_spend(w * (unsafe { nikaia_std::proven::sub::<i64>(n, 1) })) {
+                None => { },
+                Some(ref why) => { return SvGot::Failed(why.clone()); },
+            }
+            let mut bits = (*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).copy_owned();
+            for at in 1..n { for i in 0..w { { let __nikaia_stored = self.bv_gate(op, *(&bits[(i) as usize]), *(&unsafe { nikaia_std::proven::read(&words, (at) as usize) }[(i) as usize])); (bits)[(i) as usize] = __nikaia_stored; } } }
+            return SvGot::Val(SvVal::Bv(bits));
+        }
+        if op == "bvcomp" && n == 2 {
+            match self.bv_spend(w) {
+                None => { },
+                Some(ref why) => { return SvGot::Failed(why.clone()); },
+            }
+            return SvGot::Val(SvVal::Bv(vec![self.bv_equal(unsafe { nikaia_std::proven::read(&words, (0) as usize) }, unsafe { nikaia_std::proven::read(&words, (1) as usize) })]));
+        }
+        let summed = op == "bvadd" && n >= 2;
+        if summed || op == "bvneg" && n == 1 || op == "bvsub" && n == 2 {
+            let adders = if n == 1 { 1 } else { unsafe { nikaia_std::proven::sub::<i64>(n, 1) } };
+            match self.bv_spend(unsafe { nikaia_std::proven::mul::<i64>(2, w) } * adders) {
+                None => { },
+                Some(ref why) => { return SvGot::Failed(why.clone()); },
+            }
+            if op == "bvneg" {
+                let zero = self.bv_zero(w);
+                let flipped = self.bv_complement(unsafe { nikaia_std::proven::read(&words, (0) as usize) });
+                return SvGot::Val(SvVal::Bv(self.bv_adder(&flipped, &zero, true)));
+            }
+            if op == "bvsub" {
+                let flipped = self.bv_complement(unsafe { nikaia_std::proven::read(&words, (1) as usize) });
+                return SvGot::Val(SvVal::Bv(self.bv_adder(unsafe { nikaia_std::proven::read(&words, (0) as usize) }, &flipped, true)));
+            }
+            let mut bits = (*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).copy_owned();
+            for at in 1..n { bits = self.bv_adder(&bits, unsafe { nikaia_std::proven::read(&words, (at) as usize) }, false); }
+            return SvGot::Val(SvVal::Bv(bits));
+        }
+        let divided = op == "bvudiv" || op == "bvurem";
+        let signed_divided = op == "bvsdiv" || op == "bvsrem" || op == "bvsmod";
+        if op == "bvmul" && n >= 2 || (divided || signed_divided) && n == 2 {
+            if w > sv_bv_gate_limit() / w { return SvGot::Failed(nikaia_std::index::or(self.bv_spend(-1), || SvReadWhy::Overflow(lg_show(sexp)))); }
+            if op == "bvmul" {
+                let mut bits = (*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).copy_owned();
+                for at in 1..n {
+                    let swap = self.bv_live(unsafe { nikaia_std::proven::read(&words, (at) as usize) }) > self.bv_live(&bits);
+                    let left = if swap { (*unsafe { nikaia_std::proven::read(&words, (at) as usize) }).copy_owned() } else { bits.copy_owned() };
+                    let right = if swap { bits.copy_owned() } else { (*unsafe { nikaia_std::proven::read(&words, (at) as usize) }).copy_owned() };
+                    match self.bv_spend(self.bv_multiplier_cost(w, &right)) {
+                        None => { },
+                        Some(ref why) => { return SvGot::Failed(why.clone()); },
+                    }
+                    bits = self.bv_multiplier(&left, &right);
+                }
+                return SvGot::Val(SvVal::Bv(bits));
+            }
+            match self.bv_spend(self.bv_divide_gates(unsafe { nikaia_std::proven::read(&words, (1) as usize) }, signed_divided)) {
+                None => { },
+                Some(ref why) => { return SvGot::Failed(why.clone()); },
+            }
+            if divided {
+                let (q, r) = self.bv_divide(unsafe { nikaia_std::proven::read(&words, (0) as usize) }, unsafe { nikaia_std::proven::read(&words, (1) as usize) });
+                return SvGot::Val(SvVal::Bv(if op == "bvudiv" { q } else { r }));
+            }
+            return SvGot::Val(SvVal::Bv(self.bv_signed_division(op, unsafe { nikaia_std::proven::read(&words, (0) as usize) }, unsafe { nikaia_std::proven::read(&words, (1) as usize) })));
+        }
+        let shifted = op == "bvshl" || op == "bvlshr" || op == "bvashr";
+        if shifted && n == 2 {
+            let mut stages: i64 = 0;
+            let mut step: i64 = 1;
+            while step < w {
+                stages += 1;
+                step = unsafe { nikaia_std::proven::mul::<i64>(step, 2) };
+            }
+            match self.bv_spend((stages + 2) * w) {
+                None => { },
+                Some(ref why) => { return SvGot::Failed(why.clone()); },
+            }
+            let fill = if op == "bvashr" { *(&unsafe { nikaia_std::proven::read(&words, (0) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })]) } else { self.truth_node(false) };
+            return SvGot::Val(SvVal::Bv(self.bv_shifter(unsafe { nikaia_std::proven::read(&words, (0) as usize) }, unsafe { nikaia_std::proven::read(&words, (1) as usize) }, op != "bvshl", fill)));
+        }
+        let unsigned = op == "bvult" || op == "bvule" || op == "bvugt" || op == "bvuge";
+        let signed = op == "bvslt" || op == "bvsle" || op == "bvsgt" || op == "bvsge";
+        if (unsigned || signed) && n == 2 {
+            match self.bv_spend(unsafe { nikaia_std::proven::mul::<i64>(2, w) }) {
+                None => { },
+                Some(ref why) => { return SvGot::Failed(why.clone()); },
+            }
+            let swapped = op.ends_with("gt") || op.ends_with("le");
+            let negated = op.ends_with("le") || op.ends_with("ge");
+            let mut left = if swapped { (*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).copy_owned() } else { (*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).copy_owned() };
+            let mut right = if swapped { (*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).copy_owned() } else { (*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).copy_owned() };
+            if signed {
+                let sign = *(&left[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })]);
+                { let __nikaia_stored = *(&right[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })]); (left)[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })] = __nikaia_stored; }
+                { let __nikaia_stored = sign; (right)[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })] = __nikaia_stored; }
+            }
+            let less = self.bv_less(&left, &right);
+            return SvGot::Val(SvVal::Formula(if negated { self.bv_not(less) } else { less }));
+        }
+        let known = op == "bvnot" || op == "bvadd" || op == "bvneg" || op == "bvsub" || op == "bvmul" || divided || signed_divided || shifted || unsigned || signed || op == "bvand" || op == "bvor" || op == "bvxor" || op == "bvnand" || op == "bvnor" || op == "bvxnor" || op == "bvcomp";
+        if known { return SvGot::Failed(SvReadWhy::Malformed(format!("{} of {} operands: {}", op, n, lg_show(sexp)))); }
         SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
+    }
+    pub(crate) fn bv_concat(&mut self, sexp: &LgSexp, words: &[Vec<i64>]) -> SvGot {
+        let mut total: i64 = 0;
+        for word in words.iter() { total += word.len() as i64; }
+        match self.bv_spend(total) {
+            None => { },
+            Some(ref why) => { return SvGot::Failed(why.clone()); },
+        }
+        let mut bits: Vec<i64> = vec![];
+        let mut at = unsafe { nikaia_std::proven::sub::<i64>(words.len() as i64, 1) };
+        while at >= 0 {
+            bits.reserve((*unsafe { nikaia_std::proven::read(&words, (at) as usize) }).iter().size_hint().0); for b in (*unsafe { nikaia_std::proven::read(&words, (at) as usize) }).iter() {
+                let b = *b;
+                bits.push(b);
+            }
+            at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
+        }
+        SvGot::Val(SvVal::Bv(bits))
+    }
+    pub(crate) fn bv_indexed_operation(&mut self, sexp: &LgSexp, head: &[LgSexp], args: &[SvVal]) -> SvGot {
+        let shown = lg_show(sexp);
+        let name = lg_atom_at(head, 1);
+        let pair = name == "extract";
+        let single = name == "zero_extend" || name == "sign_extend" || name == "repeat" || name == "rotate_left" || name == "rotate_right";
+        if !pair && !single { return SvGot::Failed(SvReadWhy::Unsupported(shown)); }
+        let mut idx: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for at in 2..head.len() as i64 {
+            if !lg_is_atom(head, at) { return SvGot::Failed(SvReadWhy::Malformed(shown)); }
+            let k = match sv_bv_index(&lg_atom_at(head, at)) { Some(__nikaia_value) => __nikaia_value, None => return SvGot::Failed(SvReadWhy::Malformed(shown)) };
+            if k < 0 || k > sv_bv_gate_limit() { return SvGot::Failed(nikaia_std::index::or(self.bv_spend(-1), || SvReadWhy::Overflow(shown))); }
+            idx.push_in(k, nikaia_std::block::place::Block);
+        }
+        if (idx.len() as i64) != if pair { 2 } else { 1 } || args.len() != 1 { return SvGot::Failed(SvReadWhy::Malformed(shown)); }
+        let a = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            SvVal::Bv(bits) => bits.copy_owned(),
+            _ => { return SvGot::Failed(SvReadWhy::Malformed(format!("a bit-vector operation on another sort: {}", shown))); },
+        };
+        let w = a.len() as i64;
+        let k = *(&idx[0]);
+        let width = if pair {
+            if *(&idx[1]) > k || k >= w { return SvGot::Failed(SvReadWhy::Malformed(shown)); }
+            unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(k, *nikaia_std::proven::read(&idx, (1) as usize)), 1) }
+        } else if name == "repeat" {
+            if k < 1 { return SvGot::Failed(SvReadWhy::Malformed(shown)); }
+            w * k
+        } else if name == "zero_extend" || name == "sign_extend" { unsafe { nikaia_std::proven::add::<i64>(w, k) } } else { w };
+        match self.bv_spend(width) {
+            None => { },
+            Some(ref why) => { return SvGot::Failed(why.clone()); },
+        }
+        let mut bits: Vec<i64> = vec![];
+        if pair { for i in *(&idx[1])..unsafe { nikaia_std::proven::add::<i64>(k, 1) } { bits.push(*(&a[nikaia_std::index::at(i)])); } } else if name == "repeat" {
+            for _ in 0..k {
+                bits.reserve(a.iter().size_hint().0); for b in a.iter() {
+                    let b = *b;
+                    bits.push(b);
+                }
+            }
+        } else if name == "zero_extend" || name == "sign_extend" {
+            bits = a.copy_owned();
+            let fill = if name == "zero_extend" { self.truth_node(false) } else { *(&a[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })]) };
+            for _ in 0..k { bits.push(fill); }
+        } else {
+            let left = if name == "rotate_left" { k % w } else { (unsafe { nikaia_std::proven::sub::<i64>(w, k % w) }) % w };
+            for i in 0..w { bits.push(*(&a[nikaia_std::index::at((i - left + w) % w)])); }
+        }
+        SvGot::Val(SvVal::Bv(bits))
     }
 }
 

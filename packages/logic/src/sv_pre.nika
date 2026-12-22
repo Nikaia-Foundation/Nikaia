@@ -9,9 +9,14 @@
 //    refutes the query at once: its Farkas lemma and the empty clause
 //    learned from it and the unit clauses.
 // 2. **Bound tightening**: the unit rows and what the elimination left bound
-//    some columns alone; a single-column atom those bounds decide gets the
-//    lemma that decides it (`¬(x <= 4) ∨ x <= 7`), which the SAT core
-//    propagates at level zero.
+//    some columns alone, and each row bounds a column by the others' bounds
+//    (bound propagation, swept to a fixpoint or `sv_pre_sweeps` sweeps: `a =
+//    b + r` with `a <= 0` and `r >= 0` gives `b <= 0`, a `Combine` of the
+//    row and the other columns' bounds, `Round`ed); a single-column atom
+//    those bounds decide gets the lemma that decides it (`¬(x <= 4) ∨ x <=
+//    7`), which the SAT core propagates at level zero. Two bounds of a
+//    column that cross refute the query (#4235: SMPT's Referendum nets bound
+//    every place by `ready >= 1` through the state equation's chains).
 // 3. **Fixed columns**: a column whose bounds meet, `x = v`, is removed from
 //    every atom over further columns - per literal, a `Combine` of its bound
 //    and the side of `x = v` that cancels `x`, divided by the gcd of what is
@@ -36,6 +41,66 @@ pub struct SvPre {
 
 fn sv_pre_none() -> SvPre {
 	return SvPre { unsat: false, lemmas: [], fixed: 0 }
+}
+
+/// What the elimination of step 1 left of the unit clauses: their
+/// literals, ascending and once each, the rows left and the columns
+/// solved. The Fourier-Motzkin theory's `check` takes them in place of an
+/// elimination of its own where its trail is those literals and it holds
+/// no fact (#4286): a literal step 3 rewrote is asserted as a bound the
+/// unit rows imply over the integers, so the trail's rows and the unit
+/// rows have the same integer points, and what is left here cites only
+/// the units and the entries this book keeps.
+pub struct SvPreElim {
+	lits: Vec[u32],
+	held: Vec[SvHeld],
+	solved: Vec[SvSolved],
+}
+
+/// The preprocessing of one query kept across its searches (#4286): the
+/// stages of `sv_strategy_run`, the lineality pass's turns and the cut
+/// families' each search the same query from a fresh book, and each ran
+/// the elimination again on the same rows (a third of SMPT's five slowest
+/// files). `kept` is the book after `sv_pre` and its result, under the
+/// parameters the book before it depends on; `eliminations` counts the
+/// runs of `sv_eliminate` of every search that took this memo.
+pub struct SvPreMemo {
+	kept: SvPreKept?,
+	eliminations: i64,
+}
+
+/// A book after `sv_pre` and what `sv_pre` gave, made with the fast paths
+/// on or off (`fast`) under the step limit `steps`: the book before
+/// `sv_pre` is the query's, its input clauses and what `sv_fast` added,
+/// so these two and the query fix it.
+struct SvPreKept {
+	fast: bool,
+	steps: i64,
+	book: SvBook,
+	pre: SvPre,
+}
+
+fn sv_pre_memo() -> SvPreMemo {
+	return SvPreMemo { kept: null, eliminations: 0 }
+}
+
+/// What the preprocessing's elimination left, where `trail` is its unit
+/// literals (in any order); `null` otherwise.
+fn sv_pre_elim_for(book: ref SvBook, trail: ref Vec[u32]) -> SvPreElim? {
+	let elim = book.elim ?? return null
+	if trail.len() != elim.lits.len() {
+		return null
+	}
+	let mut sorted = trail.clone()
+	sorted.sort()
+	let mut i = 0
+	while i < sorted.len() {
+		if sorted[i] != elim.lits[i] {
+			return null
+		}
+		i += 1
+	}
+	return elim.clone()
 }
 
 /// Whether atom `a` of `cnf` is a theory atom.
@@ -65,7 +130,7 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 	let mut held: Vec[SvHeld] = []
 	let mut c = 0
 	while c < cnf.query.clauses.len() {
-		let clause = cnf.query.clauses[c].clone()
+		let clause = cnf.query.clauses[c]
 		if clause.len() == 1 && sv_pre_theory_atom(cnf, (clause[0] / 2) as i64) {
 			match book.lit_bound(clause[0]) {
 				null => {},
@@ -86,29 +151,22 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 	match sv_eliminate(held, solved, book) {
 		SvChecked::Consistent => {},
 		SvChecked::Conflict(lemma) => {
-			let mut hints: Vec[u32] = []
-			// One hint per literal: a second unit clause of the same
-			// literal is already true once the first is unit (#1957's ERK
-			// files), and the checker refuses a hint that is.
-			let mut hinted: Vec[u32] = []
-			let mut i = 0
-			while i < unit_lits.len() {
-				let l = unit_lits[i]
-				// `l ^ 1` written as a branch: #1286.
-				let negation = if l % 2 == 0 { l + 1 } else { l - 1 }
-				if lemma.lits.contains(negation) && !hinted.contains(l) {
-					hinted.push(l)
-					hints.push(unit_ids[i])
-				}
-				i += 1
-			}
-			hints.push(lemma.id)
-			book.learn([], hints)
+			sv_pre_refuted(book, lemma, unit_lits, unit_ids)
 			out.unsat = true
 			return out
 		},
 		else => return out,
 	}
+	// Kept for the theory's checks (#4286).
+	let mut lits: collections::BTreeSet[u32] = collections::BTreeSet()
+	for l in unit_lits {
+		lits.insert(l)
+	}
+	let mut ascending: Vec[u32] = []
+	for l in lits {
+		ascending.push(l)
+	}
+	book.elim = SvPreElim { lits: ascending, held: held.clone(), solved: solved }
 	// The columns' bounds at level zero, given and left by the elimination.
 	let mut lower: collections::BTreeMap[u32, SvPreSide] = collections::BTreeMap()
 	let mut upper: collections::BTreeMap[u32, SvPreSide] = collections::BTreeMap()
@@ -140,6 +198,19 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 				lower.insert(col, SvPreSide { value: v, src: h.src.clone() })
 			}
 		}
+	}
+	// Step 3 drops only the columns the unit rows fix: a column the
+	// propagation fixes is fixed by rows step 3 rewrites, and dropped from
+	// them it would be free in the search, its model no model of the query.
+	let fixed_lower = lower.clone()
+	let fixed_upper = upper.clone()
+	match sv_pre_propagated(book, sides, lower, upper) {
+		null => {},
+		lemma => {
+			sv_pre_refuted(book, lemma, unit_lits, unit_ids)
+			out.unsat = true
+			return out
+		},
 	}
 	let atoms = book.atoms.len()
 	let mut a = 0
@@ -177,8 +248,8 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 			while width > 1 && i < b.row.cols.len() {
 				let col = b.row.cols[i]
 				let k = b.row.ks[i]
-				let lo = lower.get(col)
-				let hi = upper.get(col)
+				let lo = fixed_lower.get(col)
+				let hi = fixed_upper.get(col)
 				if lo != null && hi != null {
 					let low = lo ?? return out
 					let high = hi ?? return out
@@ -201,4 +272,187 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 		a += 1
 	}
 	return out
+}
+
+/// The empty clause learned from `lemma`, a conflict of the unit clauses'
+/// literals `unit_lits` (input entries `unit_ids`): its hints those units
+/// whose negation it holds, then the lemma.
+fn sv_pre_refuted(
+	mut book: SvBook,
+	lemma: ref SvClause,
+	unit_lits: ref Vec[u32],
+	unit_ids: ref Vec[u32],
+) {
+	let mut hints: Vec[u32] = []
+	// One hint per literal: a second unit clause of the same literal is
+	// already true once the first is unit (#1957's ERK files), and the
+	// checker refuses a hint that is.
+	let mut hinted: Vec[u32] = []
+	let mut i = 0
+	while i < unit_lits.len() {
+		let l = unit_lits[i]
+		// `l ^ 1` written as a branch: #1286.
+		let negation = if l % 2 == 0 { l + 1 } else { l - 1 }
+		if lemma.lits.contains(negation) && !hinted.contains(l) {
+			hinted.push(l)
+			hints.push(unit_ids[i])
+		}
+		i += 1
+	}
+	hints.push(lemma.id)
+	book.learn([], hints)
+}
+
+/// The most sweeps of the bound propagation: a fixpoint comes in as many
+/// sweeps as the longest chain of rows, and two rows that tighten each
+/// other by one each sweep (`x <= y - 1`, `y <= x`) end here.
+fn sv_pre_sweeps() -> i64 {
+	return 16
+}
+
+/// The widest row the bound propagation reads: a bound from a row of `n`
+/// columns combines `n` entries, and every column of it may get one.
+fn sv_pre_width() -> i64 {
+	return 32
+}
+
+/// The most bounds the propagation derives, each two steps of the log.
+fn sv_pre_derived() -> i64 {
+	return 65536
+}
+
+/// **Bound propagation** over `rows` (each `row <= 0`), the columns' bounds
+/// `lower` and `upper` tightened in place: a row whose columns but `x` all
+/// have the bound that keeps their term least bounds `x` by those, as a
+/// `Combine` of the row and those bounds, then a `Round`. The lemma where a
+/// column's bounds cross; `null` otherwise, also where a step leaves `i64`
+/// (the bounds made so far hold all the same).
+fn sv_pre_propagated(
+	mut book: SvBook,
+	rows: ref Vec[SvHeld],
+	mut lower: collections::BTreeMap[u32, SvPreSide],
+	mut upper: collections::BTreeMap[u32, SvPreSide],
+) -> SvClause? {
+	let mut derived = 0
+	let mut sweep = 0
+	while sweep < sv_pre_sweeps() {
+		sweep += 1
+		let mut changed = false
+		for h in rows {
+			let n = h.row.cols.len()
+			if n < 2 || n > sv_pre_width() {
+				continue
+			}
+			// The row's least value over the bounds, and the one term
+			// without the bound that keeps it least.
+			let mut least = h.row.constant
+			let mut missing = 0
+			let mut open = -1
+			let mut i = 0
+			while i < n {
+				let k = h.row.ks[i]
+				let side = if k > 0 { lower.get(h.row.cols[i]) } else { upper.get(h.row.cols[i]) }
+				match side {
+					null => {
+						missing += 1
+						open = i
+					},
+					s => {
+						least = least.checked_add(k.checked_mul(s.value) ?? return null)
+							?? return null
+					},
+				}
+				i += 1
+			}
+			if missing > 1 {
+				continue
+			}
+			i = 0
+			while i < n {
+				if missing == 1 && i != open {
+					i += 1
+					continue
+				}
+				let col = h.row.cols[i]
+				let k = h.row.ks[i]
+				// The least value of the row without column `i`'s term.
+				let mut rest = least
+				if missing == 0 {
+					let own = if k > 0 { lower.get(col) } else { upper.get(col) }
+					let s = own ?? return null
+					rest = rest.checked_sub(k.checked_mul(s.value) ?? return null) ?? return null
+				}
+				// `k·x + rest <= 0`: an upper bound for `k > 0`, a lower one
+				// for `k < 0`; made only where it is tighter.
+				let m = k.checked_abs() ?? return null
+				let neg = rest.checked_neg() ?? return null
+				let tighter = if k > 0 {
+					let v = neg.div_euclid(m)
+					match upper.get(col) {
+						null => true,
+						had => v < had.value,
+					}
+				} else {
+					let v = (neg.div_euclid(m)).checked_neg() ?? return null
+					match lower.get(col) {
+						null => true,
+						had => v > had.value,
+					}
+				}
+				if !tighter {
+					i += 1
+					continue
+				}
+				if derived >= sv_pre_derived() || book.log.over() {
+					return null
+				}
+				let mut sources: Vec[SvSrc] = [h.src.clone()]
+				let mut multipliers: Vec[i64] = [1]
+				let mut j = 0
+				while j < n {
+					if j != i {
+						let kj = h.row.ks[j]
+						let side = if kj > 0 { lower.get(h.row.cols[j]) } else {
+							upper.get(h.row.cols[j])
+						}
+						let s = side ?? return null
+						sources.push(s.src.clone())
+						multipliers.push(kj.checked_abs() ?? return null)
+					}
+					j += 1
+				}
+				let combined = book.combine(sources, multipliers) ?? return null
+				let rounded = book.round(combined) ?? return null
+				derived += 1
+				let b = (book.bounds.get(rounded) ?? return null).row.clone()
+				if b.cols.len() != 1 || b.cols[0] != col {
+					i += 1
+					continue
+				}
+				let src = SvSrc::Fact(rounded)
+				if b.ks[0] == 1 {
+					let v = b.constant.checked_neg() ?? return null
+					upper.insert(col, SvPreSide { value: v, src: src })
+					changed = true
+				} else if b.ks[0] == -1 {
+					lower.insert(col, SvPreSide { value: b.constant, src: src })
+					changed = true
+				}
+				match (lower.get(col), upper.get(col)) {
+					(null, _) => {},
+					(_, null) => {},
+					(low, high) => {
+						if low.value > high.value {
+							return book.farkas([high.src, low.src], [1, 1])
+						}
+					},
+				}
+				i += 1
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+	return null
 }

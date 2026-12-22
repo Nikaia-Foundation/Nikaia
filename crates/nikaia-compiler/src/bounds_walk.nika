@@ -31,6 +31,10 @@ pub struct BoundsContext {
 	/// Signed values put where an unsigned type is stated, by node: each is
 	/// taken without a conversion where it is proved `>= 0` (ADR-285 D32).
 	pub nonnegative: collections::BTreeSet[i64],
+	/// The arguments handed to a `mut` parameter, by node (`handed_mut`,
+	/// #4481): a local handed elsewhere stays a counter that is never
+	/// negative; `null` where they are not known, and every argument counts.
+	pub handed: collections::BTreeSet[i64]?,
 	/// The `char`s converted to a whole number, by node: each such
 	/// conversion is a code in `0..=0x10FFFF` (ADR-prover-stated-facts-v1 D2).
 	pub char_codes: collections::BTreeSet[i64],
@@ -1984,7 +1988,7 @@ fn bounds_action_range(
 	let mut walk = bounding_new(
 		none,
 		body,
-		bp_names(nonnegative_locals(body), words),
+		bp_names(nonnegative_locals(body, null), words),
 		context,
 		program,
 		words,
@@ -5067,13 +5071,71 @@ fn bounding_at_least_zero(mut walk: BoundsWalk, mut facts: BoundsFacts, name: St
 /// (ADR-prover-walk-v1 D3) holds any more.
 fn bounding_forget(mut walk: BoundsWalk, mut facts: BoundsFacts, name: String) {
 	let mut kept: Vec[i64] = []
+	let mut renamed: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for fact in facts.facts {
 		if !bounding_touches(walk, fact, name) {
 			kept.push(fact)
+			continue
+		}
+		let old = bounding_unnamed_old(walk, fact, renamed) ?? continue
+		if !bounding_touches(walk, old, name) {
+			kept.push(old)
 		}
 	}
 	facts.facts = kept
 	bounding_rename_axioms(walk, name, false)
+}
+
+/// Whether `v` is the length of an element as a name (`xs[f].len()`,
+/// ADR-prover-walk-v1 D5), not a loop's value where it was reached nor an
+/// old value under a name of its own.
+fn bounding_element_length(v: String) -> bool {
+	return v.ends_with("].len()") && v.contains("[") && !v.contains("@") && !v.contains("#")
+}
+
+/// **What held of an inner list's length holds of its old value** (#4465):
+/// `fact` with each element length it reads (`xs[f].len()`) read of a
+/// number of its own, with the bounds every length has, as a reading with
+/// no name gets (`bounding_length_unnamed`); the same number for the same
+/// length across one change (`renamed`). A change that forgets the length
+/// keeps `i < old`, so `i + 1` stays proved, as it was while the length had
+/// no name. Null where `fact` reads no element length.
+fn bounding_unnamed_old(
+	mut walk: BoundsWalk,
+	fact: i64,
+	mut renamed: collections::BTreeMap[String, i64],
+) -> i64? {
+	let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	walk.arena.variables(fact, read)
+	for v in read {
+		if !bounding_element_length(v) {
+			continue
+		}
+		let known = renamed.get(v)
+		if known != null {
+			given.insert(v.clone(), known ?? 0)
+			continue
+		}
+		let length = length_of(f"unnamed#{walk.codes}")
+		walk.codes += 1
+		let u = walk.arena.var(length)
+		walk.typed.insert(length.clone(), "i64")
+		let zero = walk.arena.int(0)
+		let mut held: Vec[i64] = [walk.arena.ge(u, zero)]
+		if walk.axioms.contains_key(v) {
+			let most = walk.arena.int(length_below())
+			held.push(walk.arena.le(u, most))
+		}
+		let id = walk.arena.variable_id(length) ?? continue
+		walk.unnamed.insert(id, held)
+		renamed.insert(v.clone(), u)
+		given.insert(v.clone(), u)
+	}
+	if given.is_empty() {
+		return null
+	}
+	return walk.arena.substitute(fact, given)
 }
 
 /// **An axiom that ties a number of its own to `name` holds no more of
@@ -5193,7 +5255,8 @@ fn bounding_in_elements(path: String, name: String) -> bool {
 
 /// What is known of the paths of fields from `name` (ADR-prover-walk-v1 D3) holds no
 /// more, its own length aside: a method changed the value they are part of.
-fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: String) {
+fn bounding_forget_parts(mut walk: BoundsWalk, mut facts: BoundsFacts, name: String) {
+
 	let length = length_of(name)
 	// Its room aside too (ADR-prover-checks-v2 D13): what is known of it is
 	// at least what it is, and a change that may shrink it forgets it
@@ -5204,8 +5267,30 @@ fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: Str
 	let earlier = f"{length}#"
 	let under = f"{name}."
 	let mut kept: Vec[i64] = []
+	let mut renamed: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for fact in facts.facts {
-		let mut touched = false
+		if !bounding_parts_touched(walk, fact, name, length, room, earlier, under) {
+			kept.push(fact)
+			continue
+		}
+		let old = bounding_unnamed_old(walk, fact, renamed) ?? continue
+		if !bounding_parts_touched(walk, old, name, length, room, earlier, under) {
+			kept.push(old)
+		}
+	}
+	facts.facts = kept
+}
+
+/// Whether `fact` reads a part of `name` that `bounding_forget_parts` forgets.
+fn bounding_parts_touched(
+	walk: ref BoundsWalk,
+	fact: i64,
+	name: String,
+	length: String,
+	room: String,
+	earlier: String,
+	under: String,
+) -> bool {
 		for n in walk.arena.variable_ids(fact) {
 			let v = walk.arena.variable_name(n)
 			// A loop's value where it was reached (`at.len()@98`) is no part.
@@ -5214,14 +5299,10 @@ fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: Str
 				&& v != room
 				&& !v.starts_with(earlier)
 				&& !v.contains("@") {
-				touched = true
+			return true
 			}
 		}
-		if !touched {
-			kept.push(fact)
-		}
-	}
-	facts.facts = kept
+	return false
 }
 
 /// **A push is a write at the old length** (ADR-prover-array-terms-v1 D9):
@@ -5363,12 +5444,14 @@ fn bounding_element_written(
 			let list = path_of(base, words)
 			if list == null {
 				// An element of an element of a list (`t.col[c][i]`): every
-				// element of that list (ADR-prover-found-facts-v1 D7).
+				// element of that list (ADR-prover-found-facts-v1 D7), its
+				// index `[]`: a write into an inner list keeps the inner
+				// lengths (`bounding_element_hit`, #4465).
 				match base {
 					Expr::Index { base: outer, .. } => {
 						let of = path_of(outer, words)
 						if of != null {
-							return ((of ?? "").clone(), "", "")
+							return ((of ?? "").clone(), "[]", "")
 						}
 					},
 					else => {},
@@ -5399,7 +5482,7 @@ fn bounding_root_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) 
 /// name, every element of the list goes; where the list is not a path of
 /// fields, every element under its root.
 fn bounding_forget_aliases(
-	walk: ref BoundsWalk,
+	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
 	target: ref Expr,
 	words: ref winnow_grammar::InternerContext,
@@ -5427,6 +5510,11 @@ fn bounding_forget_written(
 ) {
 	let (list, at, rest) = bounding_element_written(target, words) ?? return
 	let place = f"{list}|{at}|{rest}"
+	// A write into an inner list: its index is the inner list's, no index
+	// of `list` (#4465).
+	if at == "[]" {
+		return bounding_forget_element(walk, facts, place, true)
+	}
 	let index = bounding_written_index(target)
 		?? return bounding_forget_element(walk, facts, place, true)
 	let written = bounding_lin(walk, index, facts, context, program, words)
@@ -5445,6 +5533,7 @@ fn bounding_forget_written(
 	// What each index was proved to be, by its node: 1 differs, 0 not shown.
 	let mut apart: collections::BTreeMap[i64, i64] = collections::BTreeMap()
 	let mut kept: Vec[i64] = []
+	let mut renamed: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for fact in facts.facts {
 		let mut touched = false
 		// By the variables' numbers, in the order of their names: a name
@@ -5471,6 +5560,12 @@ fn bounding_forget_written(
 		}
 		if !touched {
 			kept.push(fact)
+			continue
+		}
+		// What held of an inner length holds of its old value (#4465).
+		let old = bounding_unnamed_old(walk, fact, renamed) ?? continue
+		if !bounding_element_touched(walk, old, place, true) {
+			kept.push(old)
 		}
 	}
 	facts.facts = kept
@@ -5610,24 +5705,91 @@ fn bounding_element_changed(
 /// What is known of the paths `place` (`list|at|.fields`) may change goes;
 /// with `keep_own`, the written path itself stays, for the write to move it.
 fn bounding_forget_element(
-	walk: ref BoundsWalk,
+	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
 	place: String,
 	keep_own: bool,
 ) {
 	let mut kept: Vec[i64] = []
+	let mut renamed: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for fact in facts.facts {
-		let mut touched = false
-		for n in walk.arena.variable_ids(fact) {
-			if bounding_element_hit(walk.arena.variable_name(n), place, keep_own) {
-				touched = true
-			}
-		}
-		if !touched {
+		if !bounding_element_touched(walk, fact, place, keep_own) {
 			kept.push(fact)
+			continue
+		}
+		let old = bounding_unnamed_old(walk, fact, renamed) ?? continue
+		if !bounding_element_touched(walk, old, place, keep_own) {
+			kept.push(old)
 		}
 	}
 	facts.facts = kept
+	bounding_inner_floors(walk, facts, place, renamed)
+}
+
+/// **A length an inner list only grows by is at least what it was**
+/// (#4498, as ADR-prover-found-facts-v1 D16 keeps a length a callee only
+/// grows): past a change to `place` marked `list|+|` (`xs[k].push(v)`, the
+/// index not known to differ), each inner length `xs[f].len()` a fact read,
+/// now read of its old value `old` (`renamed`, `bounding_unnamed_old`), is
+/// at least `old`, so `i < old` gives `i < xs[f].len()` again. A length no
+/// fact read has nothing to keep.
+fn bounding_inner_floors(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	place: String,
+	renamed: ref collections::BTreeMap[String, i64],
+) {
+	let list = place.strip_suffix("|+|") ?? return
+	if list.contains("|") {
+		return
+	}
+	for (v, old) in renamed {
+		let inner = v.strip_prefix(f"{list}[")?.strip_suffix("].len()") ?? ""
+		if inner.is_empty() || inner.contains("[") || inner.contains("]") {
+			continue
+		}
+		let now = walk.arena.var(v)
+		let floor = walk.arena.ge(now, old)
+		bounding_push(walk, facts, floor)
+	}
+}
+
+/// **The place a method that only adds to an inner list changes**
+/// (#4498): `list|+|` for `xs[k].push(v)`, `xs` a path of fields and the
+/// method `std`'s (`only_adds`), so every inner length is kept as a lower
+/// bound (`bounding_inner_floors`). Null for any other receiver or method.
+fn bounding_grown_inner(
+	receiver: ref Expr,
+	method: String,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	if !only_adds(method) || context.around.changing_receivers.contains(method) {
+		return null
+	}
+	return match receiver {
+		Expr::Index { base, .. } => {
+			let list = path_of(base, words) ?? return null
+			f"{list}|+|"
+		},
+		else => null,
+	}
+}
+
+/// Whether `fact` reads a path a write to `place` may change
+/// (`bounding_element_hit`).
+fn bounding_element_touched(
+	walk: ref BoundsWalk,
+	fact: i64,
+	place: String,
+	keep_own: bool,
+) -> bool {
+	for n in walk.arena.variable_ids(fact) {
+		if bounding_element_hit(walk.arena.variable_name(n), place, keep_own) {
+			return true
+		}
+	}
+	return false
 }
 
 /// Whether a write to `place` (`list|at|.fields`) may change the path `v`:
@@ -5647,6 +5809,22 @@ fn bounding_element_hit(v: String, place: String, keep_own: bool) -> bool {
 	// index: `xs[]` names the list's version, which a write at a term changes.
 	if keep_own && !at.is_empty() && v == f"{list}[{at}]{rest}" {
 		return false
+	}
+	// **A write into an inner list** (`xs[c][i] = v`, `xs[c][i].f = v`, a
+	// method on `xs[c][i]`) changes what any inner list holds, never how
+	// long one is: `xs[k].len()` stays (ADR-prover-walk-v1 D5, #4465).
+	if at == "[]" {
+		let inner = v.strip_prefix(f"{list}[")?.strip_suffix("].len()") ?? ""
+		if !inner.is_empty() && !inner.contains("[") && !inner.contains("]") {
+			return false
+		}
+		return bounding_element_hit(v, f"{list}||{rest}", keep_own)
+	}
+	// **An inner list that only grows** (`xs[k].push(v)`, #4498): any
+	// element may be it, and each is hit as by a write at an unknown index;
+	// `bounding_forget_element` keeps each inner length as a lower bound.
+	if at == "+" {
+		return bounding_element_hit(v, f"{list}||{rest}", false)
 	}
 	// Every element read by its index, and only those (ADR-prover-walk-v1 D5).
 	if at == "*" {
@@ -5669,20 +5847,31 @@ fn bounding_element_hit(v: String, place: String, keep_own: bool) -> bool {
 }
 
 /// What was known of an element indexed by `name` goes when `name` moves.
-fn bounding_forget_elements_at(walk: ref BoundsWalk, mut facts: BoundsFacts, name: String) {
+fn bounding_forget_elements_at(mut walk: BoundsWalk, mut facts: BoundsFacts, name: String) {
+
 	let mut kept: Vec[i64] = []
+	let mut renamed: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for fact in facts.facts {
-		let mut touched = false
-		for n in walk.arena.variable_ids(fact) {
-			if walk.arena.variable_name(n).contains(f"[{name}]") {
-				touched = true
-			}
-		}
-		if !touched {
+		if !bounding_indexed_by(walk, fact, name) {
 			kept.push(fact)
+			continue
+		}
+		let old = bounding_unnamed_old(walk, fact, renamed) ?? continue
+		if !bounding_indexed_by(walk, old, name) {
+			kept.push(old)
 		}
 	}
 	facts.facts = kept
+}
+
+/// Whether `fact` reads an element indexed by `name`.
+fn bounding_indexed_by(walk: ref BoundsWalk, fact: i64, name: String) -> bool {
+	for n in walk.arena.variable_ids(fact) {
+		if walk.arena.variable_name(n).contains(f"[{name}]") {
+			return true
+		}
+	}
+	return false
 }
 
 /// Every fact `name` reads, rewritten for `name` now being `old + by`: what
@@ -6290,7 +6479,10 @@ fn bounding_lin(
 			// #1811) is no length of the walk: it falls through to what the
 			// ledger ensures of it below, as a `let` of it already did.
 			if args.is_empty() && words.resolve(method) == "len" {
-				let named = path_of(receiver, words)
+				// **An element is a name of the walk** (ADR-prover-walk-v1 D5),
+				// so its length is one as a path's is (D3): `self.ws[f].len()`
+				// read twice is one number while `f` and the list keep (#4465).
+				let named = path_of(receiver, words) ?? element_name(receiver, words)
 				if named == null {
 					return bounding_length_unnamed(walk, receiver, context)
 				}
@@ -9246,7 +9438,9 @@ fn bounding_index(
 		}
 		return
 	}
-	let list = path_of(base, words) ?? return
+	// An inner list indexed by a name or a literal (`self.ws[f][i]`) is a
+	// list by name too (ADR-prover-walk-v1 D5, #4465).
+	let list = path_of(base, words) ?? element_name(base, words) ?? return
 	if bounding_inside(walk, list, node_key(base), index, facts, context, program, words, ask) {
 		walk.proven.indices.insert(node_key(base))
 		if bounding_tracing(walk) {
@@ -16778,7 +16972,12 @@ fn bounding_method_call(
 	}
 	// **A method on an element may change it** and, the index not being
 	// known to differ, any element's same fields (#781).
-	if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+	// One that only adds to an inner list keeps every inner length as a
+	// lower bound (#4498).
+	let grown = bounding_grown_inner(receiver, method, context, words)
+	if grown != null {
+		bounding_forget_element(walk, facts, grown ?? "", false)
+	} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
 		bounding_forget_aliases(walk, facts, receiver, words)
 	}
 	if receiver_path != null {
@@ -17819,7 +18018,10 @@ fn changed_by_method(
 		bounding_extend(out, got)
 		return
 	}
-	if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+	let grown = bounding_grown_inner(receiver, method, context, words)
+	if grown != null {
+		out.elements.insert(grown ?? "")
+	} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
 		bounding_element_changed(receiver, words, out)
 	}
 	let receiver_path = path_of(receiver, words)
@@ -18719,7 +18921,7 @@ fn bounding_returns_round(
 				let mut walk = bounding_new(
 					args,
 					body,
-					bp_names(nonnegative_locals(body), words),
+					bp_names(nonnegative_locals(body, context.handed), words),
 					context,
 					program,
 					words,
@@ -18953,7 +19155,7 @@ fn bounding_returns_round(
 						let mut measuring = bounding_new(
 							args,
 							body,
-							bp_names(nonnegative_locals(body), words),
+							bp_names(nonnegative_locals(body, context.handed), words),
 							context,
 							program,
 							words,
@@ -19021,7 +19223,7 @@ fn bounding_returns_round(
 							let mut plain = bounding_new(
 								args,
 								body,
-								bp_names(nonnegative_locals(body), words),
+								bp_names(nonnegative_locals(body, context.handed), words),
 								context,
 								program,
 								words,
@@ -19618,6 +19820,20 @@ fn bounding_kept_names(
 	return kept
 }
 
+/// The field that names the class of alike lengths `field` is in
+/// (`bounding_measured`, #4482): `parent` followed up from it, each entry a
+/// field to a lesser one, to the field no entry names.
+fn bounding_alike_root(
+	parent: ref collections::BTreeMap[String, String],
+	field: String,
+) -> String {
+	let mut at = field.clone()
+	while parent.contains_key(at) {
+		at = parent.get(at)?.clone() ?? at.clone()
+	}
+	return at
+}
+
 /// **What a call's found lengths say of the value it builds** (ADR-prover-found-facts-v1
 /// D4, #1756): `name.len()`, or `name.f.len()` of a struct's field, equal
 /// to or at least the argument's value or a list argument's length, and two
@@ -19719,13 +19935,30 @@ fn bounding_measured(
 		let c = walk.arena.int(n)
 		out.push(walk.arena.equal(len, c))
 	}
+	// **Each class of alike lengths once, from its least field** (#4482):
+	// stated for every pair, 40 list fields of one length gave 780 facts,
+	// past the cap of `most_held()`, and evicted what the walk knew before
+	// (a builder's literal, and with it a found rule, ADR-369 D4); nor was
+	// the pair a goal named among the facts nearest it. Equality is
+	// transitive: `a == root` of each field says what every pair did.
+	let mut parent: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for pair in found.alike {
 		let parts: Vec[ref String] = pair.split("|").collect()
 		if parts.len() != 2 {
 			continue
 		}
-		let a = bounding_length_named(walk, f"{name}.{parts[0]}", false)
-		let b = bounding_length_named(walk, f"{name}.{parts[1]}", false)
+		let a = bounding_alike_root(parent, parts[0])
+		let b = bounding_alike_root(parent, parts[1])
+		if a < b {
+			parent.insert(b, a)
+		} else if b < a {
+			parent.insert(a, b)
+		}
+	}
+	for (field, _) in parent.clone() {
+		let root = bounding_alike_root(parent, field)
+		let a = bounding_length_named(walk, f"{name}.{root}", false)
+		let b = bounding_length_named(walk, f"{name}.{field}", false)
 		stated.push(walk.arena.equal(a, b))
 	}
 	for fact in stated {

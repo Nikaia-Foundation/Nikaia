@@ -48,12 +48,12 @@ pub fn bounds_graph(programs: &[&Program], words: &[&winnow_grammar::InternerCon
     if (words.len() as i64) != programs.len() as i64 { return graph_empty(); }
     let mut declared = GraphDeclared { lists: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), item_types: collections::BTreeMap::new(), owners: collections::BTreeMap::new(), params: collections::BTreeMap::new(), returns: collections::BTreeMap::new(), results: collections::BTreeSet::new(), twice: collections::BTreeSet::new() };
     for file in 0..programs.len() as i64 {
-        if file >= words.len() as i64 { break; }
+        if ((file) as usize) >= words.len() { break; }
         for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() { graph_declare(&item.node, "", *unsafe { nikaia_std::proven::read(&words, (file) as usize) }, &mut declared); }
     }
     let mut scan = GraphScan { graph: graph_empty(), program: 0, at: 0, self_type: String::from(""), result: String::from(""), typed: collections::BTreeMap::new(), done: collections::BTreeSet::new() };
     for file in 0..programs.len() as i64 {
-        if file >= words.len() as i64 { break; }
+        if ((file) as usize) >= words.len() { break; }
         for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() {
             match &item.node {
                 Item::Fn { .. } => { graph_function(item, "", file, *unsafe { nikaia_std::proven::read(&words, (file) as usize) }, &declared, library, &mut scan); },

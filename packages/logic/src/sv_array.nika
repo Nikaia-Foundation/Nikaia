@@ -592,7 +592,7 @@ test "integer arrays: indices and elements of the arithmetic" {
 		"int sat new-fm: refuted 8",
 		"int sat new-simplex: refuted 9",
 		"int ite new: proved 19",
-		"int ite new-fm: unknown (no contradiction) 7",
+		"int ite new-fm: proved 13",
 		"int ite new-simplex: proved 19",
 	]
 	assert(out == expected.join("\n") + "\n")

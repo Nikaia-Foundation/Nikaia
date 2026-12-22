@@ -631,6 +631,66 @@ branch-and-bound nested a call per split), which `compare` scored
 (the build-time case budget) checked every answer it gave: 192
 certificates, 325 models, no wrong answer.
 
+**QF_LIA against z3 and cvc5 again, 2026-12-20** (#3901; 0.0.1796,
+`packages/logic` at 18ca8b448, the rod built by the solver lane's pinned
+compiler of 011d800b; `CVC5=... compare --timeout 10 --record F --files
+target/smtlib/qflia`; z3 5.5.0 and cvc5 1.2.1 as `--version` printed them,
+both other builds than the run of 2026-11-20; other agents' builds beside
+it): 581 files (the 578 and the three of `vik`), no wrong answer, no
+disagreement, no file `unknown (overflow)`. PAR-2 per file, an unsolved file
+20 s:
+
+| family | files | ours | z3 | cvc5 | ours is | why |
+| :--- | ---: | ---: | ---: | ---: | :--- | :--- |
+| QF_LIA 20220307-SMPT | 371 | 367 (0.3 s) | 367 (0.2 s) | 369 (0.2 s) | level with z3 in files, behind in time | 4 timeouts: `RwMutex-PT-r0010w0500` RC and RF, which z3 and cvc5 solve in 1 to 9 s, and the two `SharedMemory-PT-000050`, which nobody solves |
+| QF_LIA 20231117-c_inference | 31 | 30 (2.5 s) | 30 (1.9 s) | 12 (14.3 s) | level with z3, ahead of cvc5 | 1 timeout nobody solves |
+| QF_LIA cut_lemmas | 1 | 1 (2.8 s) | 1 (0.5 s) | 0 | level with z3, ahead of cvc5 | |
+| QF_LIA nec-smt | 3 | 1 (15.7 s) | 1 (14.7 s) | 0 | level with z3, ahead of cvc5 | 2 `unknown` (memory, 2.5 GiB) nobody solves |
+| QF_LIA rings_preprocessed | 2 | 2 (0.7 s) | 2 (0.0 s) | 2 (2.9 s) | level | |
+| QF_LIA seeds | 164 | 164 (0.0 s) | 163 (0.2 s) | 157 (1.1 s) | ahead | |
+| QF_LIA, the other 9 families | 9 | 9 | 9 | 9 | level | |
+| **QF_LIA** | 581 | 574 (0.4 s) | 573 (0.4 s) | 549 (1.3 s) | ahead of both in files | 5 timeouts, 2 unknown |
+
+The wall time summed over a family, a timeout counted at the limit: SMPT
+ours 108 s, z3 63 s, cvc5 55 s; seeds ours 11 s, z3 29 s, cvc5 120 s. So
+seeds is no longer behind: its five slowest files of ours are `cut_lemma`
+files (0.6 to 1.8 s, z3 0.04 to 0.9 s). Where SMPT is behind, the time sits
+in a few large files: `BART-PT-040-RC-00` 8.4 s against z3's 0.6 s,
+`BART-PT-030-RF-00` 4.9 against 0.4, `Referendum-PT-1000-RC-00` 2.9 against
+0.4.
+
+**Where the instructions went, 2026-12-20** (#3901 item 2; the five slowest
+solved files of ours in each family, the rod of the run above under
+`valgrind --tool=callgrind`, `new:cases=1099511627776` as `compare` runs it,
+`callgrind_annotate --inclusive=yes`):
+
+* **SMPT** (`BART-PT-040-RC-00` 98.0 G, `RwMutex-PT-r0010w1000-RF-00` 85.5 G,
+  `BART-PT-030-RF-00` 67.5 G, `Referendum-PT-1000-RC-00` 37.0 G,
+  `RwMutex-PT-r0010w1000-RC-00` 29.3 G; 317 G in all): the equality
+  elimination `sv_eliminate` is 78 % (from 52 % on Referendum to 94 % on
+  `RwMutex-...-RC-00`, which the pre-pass answers alone), `sv_substitute`
+  inside it 14 %, and the copies of its growing `i64` lists
+  (`task_block::list::grown`, then `memcpy`) 14 %. It solves one equality a
+  round and rebuilds the bucket table of every row each round: a trace
+  counted 4096 rounds, its cap, over 16445 rows on `BART-PT-030-RF-00` and
+  over 37142 on `RwMutex-...-RF-00`, and 3003 over 11007 on Referendum. It
+  also runs more than once on the same rows: on `BART-PT-030-RF-00` twice in
+  `sv_pre` (two `sv_smt_search_cnf` calls of the strategy, the same rows,
+  each about 20.2 G) and once more in the Fourier-Motzkin theory's `check`
+  (16441 rows, 20.2 G), so about a third of the family's instructions is an
+  elimination done again. The simplex is 6 %, `lg_contradictory_at` 6 %,
+  the proof check 3 % (12 % on `RwMutex-...-RF-00`), reading the file at
+  most 6 % (Referendum; under 2 % on the others).
+* **seeds** (`unsat-cut_lemma_02_005` 11.1 G, `unsat-cut_lemma_01_002`
+  8.8 G, `unsat-cut_lemma_02_008` 6.6 G, `sat-problem__006` 3.9 G,
+  `unsat-cut_lemma_02_013` 3.3 G; 33.7 G in all): the simplex's `feasible`
+  91 %, its `pivot` 58 % (52 to 56 % of each `cut_lemma` file its own code,
+  the rational arithmetic `sv_rat_mul`, `sv_rat_add` 13 % more), reached
+  through the branch-and-bound and cut search of one theory check: `run
+  --stats` counts one theory conflict and no decision on the `cut_lemma`
+  files, and 187592 to 295536 cases. On `sat-problem__006` the BigInt
+  resume (`big_enter`, `sv_big_combine`) is 42 %.
+
 **Memory.** The median peak is ours 18 MiB, z3 34 MiB, cvc5 18 MiB (QF_LIA),
 ours 16, z3 31, cvc5 16 MiB (QF_LRA); the runner itself already holds 15 MiB,
 the floor below which no child reads (§ *Against another solver* in
@@ -661,8 +721,8 @@ Bromberger 92 M, SMPT 767 M, QF_LIA seeds 116 M, QF_LRA seeds 59 M, all
 file furthest behind is still SMPT `Diffusion2D-PT-D10N150-RF-00`, 123 M
 against z3's 55 M (2.3 times; six times then).
 
-**Where SMPT's instructions went** (2026-11-18, 0.0.1430, not measured
-again: the 16 sample files, then 767 M, callgrind at opt-level 3): 56 % was
+**Where SMPT's instructions went** (2026-11-18, 0.0.1430, measured again
+on 2026-12-20 on other files, above: the 16 sample files, then 767 M, callgrind at opt-level 3): 56 % was
 allocation (libc's `malloc`, `free` and their internals, and the
 `task_block::Place` allocator), charged to the first solver function up the
 call graph: `sv_eliminate` 236 M (31 % of the total), `sv_substituted` 56 M
@@ -732,6 +792,71 @@ EUF, and the run is answered only after the last round: `unsat-storeinv_t3_np_nf
 is proved alone in 22 s with 19 625 cases, z3 takes 0.02 s. Ours is right on
 every file it answers; a search that keeps its state between rounds is the
 open step. The peak is ours 153 MiB (a swap file), z3 35 MiB.
+
+**QF_BV, 2026-12-21** (0.0.1797 plus the bit-vector lane at `queue/bv`
+7b23372b, #3898's "the solver decides bit-vectors (QF_BV) by bit-blasting",
+`compare --timeout 60 --files target/smtlib/qfbv/mul` (and `plain`), against
+z3 5.5.0 only, no cvc5 on this machine; "The solver's QF_BV answers are
+compared with z3 and cvc5 on SMT-LIB", #4254). The sets are those `fetch`
+builds (`tests/solver/SOURCES.md`): 285 files, the 74 that hold a `bvmul`
+apart in `mul/` (all from vik's sample of SMT-LIB's QF_BV library), the 211
+others in `plain/` (25 p4dfa and 20 grsbits of the 2023 submission, 166 of
+vik's sample; four of vik's are copies of p4dfa and grsbits files). The
+limit is 60 s per file, since a bit-blasted file is rarely answered in 10.
+No wrong answer and no disagreement on any of the
+285 files.
+
+| family | files | ours | overflow | z3 | cvc5 | ours is | why |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
+| QF_BV mul (vik) | 74 | 45 (47.9 s) | 5 | 60 (24.4 s) | | behind | multipliers, gate bound, memory |
+| QF_BV p4dfa | 25 | 2 (110.6 s) | 0 | 8 (84.3 s) | | behind | search |
+| QF_BV grsbits | 20 | 0 (120.0 s) | 0 | 3 (107.6 s) | | behind | search |
+| QF_BV plain (vik) | 166 | 144 (16.7 s) | 0 | 154 (9.4 s) | | behind | memory, nesting |
+| **QF_BV plain** | 211 | 146 (37.6 s) | 0 | 165 (27.6 s) | | behind | |
+| **QF_BV** | 285 | 191 (40.3 s) | 5 | 225 (26.8 s) | | behind | |
+
+Ours answers one file z3 does not (Sydr `jasper__predicate_93`, `unsat` in
+3.9 s; z3 at the limit). The 35 files z3 answers and ours does not, by cause:
+
+* **Multipliers** (mul, 9): wienand-cav2008 `commute08`, `commute16`,
+  `distrib08` (z3 `unsat` in 13 ms by rewriting; ours blasts the products and
+  searches to the limit), Sage2 `bench_3488`, `4088`, `12044`, `16332`,
+  VS3 `A6`, Sydr `jasper__predicate_82`. These wait for "Multipliers are
+  proved as polynomials, not bit-blasted: an algebraic engine with polynomial
+  proof steps" (#4449).
+* **The gate bound** (mul, 5 `unknown (overflow)` after 6-196 ms): three
+  files multiply by a constant, which the reader charges as a full
+  multiplier and so stops at `bv_spend`'s 1 000 000 gates ("The bit-vector
+  reader charges a constant multiplier as a full one and stops at the gate
+  bound", #4484); `brummayerbiere4/unconstrained07` and `10` are `sat` because
+  their terms are unconstrained, which z3 eliminates before it blasts (12 ms);
+  that elimination is not decided yet.
+* **Memory in the reader** (7): tcas45 times out at 4.68 GB and tcas60 is
+  stopped at 4.13 GB, both 8 KB, z3 `unsat` in 13 ms; in plain, pspace
+  `ndist.b` ×4 (z3 `sat` in 2-3 s) and log-slicing `bvadd_12887` (z3 `unsat`
+  in 15 s). They belong to 14 files of under 2 KB with bit-vectors 12 000 to
+  27 984 bits wide (also pspace `ndist.a` ×7, `shift1add.24955` and
+  `bvadd_12000`, which z3 does not answer either), all stopped at
+  12.9-13.9 GB within 7-11 s, where z3 stays under 643 MiB. The arena keeps
+  every node's variable list, which grows as nodes × variables: at width
+  1 000, 2 000 and 4 000 `ndist.b` peaks at 188 MB, 684 MB and 2.65 GB
+  ("Reading a bit-vector circuit keeps every node's variable list: 4 GB for
+  an 8 KB file", #4485).
+* **Nesting** (plain, 1): rubik `6moves_mti_5-Atd_00004_bmc` is
+  `unknown (unreadable)` after 628 ms; one assertion nests 3 035 `let`s, over
+  the reader's limit of 1 200; z3 `unsat` in 94 ms ("The reader refuses let
+  chains nested deeper than 1 200", #4490).
+* **Search** (plain, 13): p4dfa 6 and one vik copy (z3 `sat` in 1-32 s),
+  grsbits `grs-32-16`, `64-16`, `96-16` (z3 `unsat` in 17-56 s) and two vik
+  copies, `mcm__42` (z3 `unsat` in 25 s). The circuits
+  are read and the search runs to the limit; it is the CDCL core's speed on
+  large circuits, not a gap of the bit-vector layer. Of the files both
+  answer, ours is slowest on spear `cvs_vc81761` (40 s against z3's 0.6 s)
+  and `uum8` (37 s against 4.9 s).
+
+The peak is ours 4 571 MiB in mul (tcas45) and 13 596 MiB in plain (the wide
+files above), with medians of 206 MiB and 18 MiB; z3's is 221 MiB and
+639 MiB, medians 54 MiB and 53 MiB.
 
 ## 10. What this does not measure
 

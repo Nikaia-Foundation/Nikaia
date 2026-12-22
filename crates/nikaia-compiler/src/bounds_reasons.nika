@@ -28,8 +28,15 @@ fn blocked_index(
 	source: ref String,
 	gate: ref String,
 ) -> String {
+	// An inner list the walk names (`xs[f]`, ADR-prover-walk-v1 D5) has a
+	// length of the walk, so its check is kept for the reasons any list's is
+	// (#4465).
 	let shape = match base {
-		Expr::Index { .. } => list_of_lists(),
+		Expr::Index { .. } => if element_name(base, words) == null {
+			list_of_lists()
+		} else {
+			site_shape(base, index)
+		},
 		else => site_shape(base, index),
 	}
 	if shape != unbounded() {

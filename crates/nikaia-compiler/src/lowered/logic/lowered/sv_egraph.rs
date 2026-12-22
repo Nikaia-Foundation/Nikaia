@@ -115,8 +115,8 @@ impl SvEgraph {
             self.implied.push(atom);
             return;
         }
-        (*unsafe { nikaia_std::proven::slot(&mut self.eqs, ((*nikaia_std::proven::slot(&mut self.rep, (x) as usize))) as usize) }).push(e);
-        (*unsafe { nikaia_std::proven::slot(&mut self.eqs, ((*nikaia_std::proven::slot(&mut self.rep, (y) as usize))) as usize) }).push(e);
+        (*unsafe { nikaia_std::proven::slot(&mut self.eqs, (*nikaia_std::proven::read(&self.rep, (x) as usize)) as usize) }).push(e);
+        (*unsafe { nikaia_std::proven::slot(&mut self.eqs, (*nikaia_std::proven::read(&self.rep, (y) as usize)) as usize) }).push(e);
     }
     pub fn mark(&self) -> i64 { self.tr_kind.len() as i64 }
     pub fn assert_eq(&mut self, x: i64, y: i64, lit: i64) -> bool {
@@ -214,19 +214,19 @@ impl SvEgraph {
         }
         let nn = (*unsafe { nikaia_std::proven::read(&self.neqs, (ra) as usize) }).len() as i64;
         for i in 0..nn {
-            let d = *(&unsafe { nikaia_std::proven::read(&self.neqs, (ra) as usize) }[(i) as usize]);
+            let d = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.neqs, (ra) as usize), (i) as usize) };
             (*unsafe { nikaia_std::proven::slot(&mut self.neqs, (rb) as usize) }).push(d);
         }
         let ne = (*unsafe { nikaia_std::proven::read(&self.eqs, (ra) as usize) }).len() as i64;
         for i in 0..ne {
-            let e = *(&unsafe { nikaia_std::proven::read(&self.eqs, (ra) as usize) }[(i) as usize]);
+            let e = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.eqs, (ra) as usize), (i) as usize) };
             let x = *unsafe { nikaia_std::proven::read(&self.eq_x, (e) as usize) };
             let y = *unsafe { nikaia_std::proven::read(&self.eq_y, (e) as usize) };
             if *(&self.rep[nikaia_std::index::at(x)]) == *(&self.rep[nikaia_std::index::at(y)]) { self.implied.push(*unsafe { nikaia_std::proven::read(&self.eq_atom, (e) as usize) }); } else { (*unsafe { nikaia_std::proven::slot(&mut self.eqs, (rb) as usize) }).push(e); }
         }
         let nu = (*unsafe { nikaia_std::proven::read(&self.uses, (ra) as usize) }).len() as i64;
         for i in 0..nu {
-            let p = *(&unsafe { nikaia_std::proven::read(&self.uses, (ra) as usize) }[(i) as usize]);
+            let p = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.uses, (ra) as usize), (i) as usize) };
             let key = self.signature(p);
             let q = nikaia_std::index::or(self.sig.get(nikaia_std::index::as_text(&key)), || -1);
             if q >= 0 && q != p && self.signature(q) == key {

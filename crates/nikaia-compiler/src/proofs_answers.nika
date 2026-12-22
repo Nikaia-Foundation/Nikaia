@@ -1017,7 +1017,7 @@ fn proofs_searched(
 		book.entries.remove(key)
 		if book.beneath.entries.contains_key(key) {
 			book.dropped.insert(key.clone())
-		}
+	}
 	}
 	return found.asked
 }
@@ -1255,7 +1255,10 @@ pub comptime PROOFS_DUMP: ref String = "NIKAIA_DUMP_QUERIES"
 /// one: its normal form as SMT-LIB 2 (`lg_smtlib_write`), in a file named by
 /// the book's key, so a question asked twice is one file. Its `:status` is
 /// the answer the compiler took (`unsat` proved, `sat` refuted); an unknown
-/// states none. A file that cannot be written is said and skipped.
+/// states none. A comment names the question's key in the book as the book
+/// writes it, Base85N (#4258): the file's name is the same digest in hex,
+/// which a program cannot turn into the book's key, as Base85N is the
+/// compiler's alone. A file that cannot be written is said and skipped.
 /// A failed write to standard error is not written again (ADR-392 D2).
 fn proofs_dump(normal: ref logic::LgNormal, asked: ref ProofsAsked) sync {
 	let dir = env::var(PROOFS_DUMP) ?? return
@@ -1266,10 +1269,15 @@ fn proofs_dump(normal: ref logic::LgNormal, asked: ref ProofsAsked) sync {
 	}
 	let script = logic::lg_smtlib_write(normal.arena, normal.facts, normal.goal)
 	let mut text = script.clone()
-	let logic = "(set-logic QF_LIA)\n"
+	let mut logic = "(set-logic QF_LIA)\n"
+	if script.starts_with("(set-logic QF_ALIA)\n") {
+		logic = "(set-logic QF_ALIA)\n"
+	}
 	let rest = script.strip_prefix(logic)
-	if status != "" && rest != null {
-		text = f"{logic}(set-info :status {status})\n{rest}"
+	let named = f"; nikaia.proofs key {proofs_key(normal.text())}\n"
+	if rest != null {
+		let stated = if status != "" { f"(set-info :status {status})\n" } else { "" }
+		text = f"{logic}{stated}{named}{rest ?? ""}"
 	}
 	let key = hash::sha256_hex(normal.text().bytes().collect())
 	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return }

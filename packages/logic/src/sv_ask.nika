@@ -24,6 +24,7 @@
 //
 //     i<id>  l<lits>/<hints>  d<id>  f<lits>/<srcs>/<ks>/<k>  c<srcs>/<ks>
 //     r<entry>/<d>  s<row>/<row>  x<row>/<m>/<entry>  F<lits>/<srcs>/<ks>/<k>
+//     u<lits>/<witness>
 //
 // `F` is a Farkas lemma whose multipliers do not fit `i64` (#2749), each in
 // `BigInt::to_text`'s decimal text.
@@ -300,7 +301,15 @@ fn sv_step_text(step: ref SvStep) -> String {
 			let parity = if odd { 1 } else { 0 }
 			f"G{sv_u32s_text(vars)}/{parity}/{sv_u32s_text(ids)}"
 		},
+		SvStep::Substitute(lits, witness) => f"u{sv_u32s_text(lits)}/{sv_u32s_text(witness)}",
 		SvStep::EufClause(lits) => f"E{sv_u32s_text(lits)}",
+		SvStep::Define(atom, flat, hints) => f"D{atom}/{sv_u32s_text(flat)}/{sv_u32s_text(hints)}",
+		SvStep::PolyClause(id) => f"p{id}",
+		SvStep::PolySum(ids, ks) => f"a{sv_u32s_text(ids)}/{sv_bigs_text(ks)}",
+		SvStep::PolyMul(id, q) => f"m{id}/{sv_poly_text(q)}",
+		SvStep::PolyMod(id, m) => f"q{id}/{m.to_text()}",
+		SvStep::PolyExtend(v, q) => f"e{v}/{sv_poly_text(q)}",
+		SvStep::PolyLemma(lits, id) => f"L{sv_u32s_text(lits)}/{id}",
 	}
 }
 
@@ -357,7 +366,7 @@ pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
 }
 
 fn sv_step_of(word: ref String) -> SvStep? {
-	for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "E"] {
+	for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "u", "E", "D", "p", "a", "m", "q", "e", "L"] {
 		let rest = word.strip_prefix(letter) ?? continue
 		let fields: Vec[ref String] = rest.split("/").collect()
 		return sv_step_from(letter, fields)
@@ -431,6 +440,52 @@ fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
 		return SvStep::XorClause(
 			sv_u32s_of(fields[0]) ?? return null,
 			sv_u32s_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "u" && fields.len() == 2 {
+		return SvStep::Substitute(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "p" && fields.len() == 1 {
+		return SvStep::PolyClause(sv_u32_of(fields[0]) ?? return null)
+	}
+	if kind == "a" && fields.len() == 2 {
+		return SvStep::PolySum(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_bigs_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "m" && fields.len() == 2 {
+		return SvStep::PolyMul(
+			sv_u32_of(fields[0]) ?? return null,
+			sv_poly_from(fields[1]) ?? return null,
+		)
+	}
+	if kind == "q" && fields.len() == 2 {
+		return SvStep::PolyMod(
+			sv_u32_of(fields[0]) ?? return null,
+			bigint::BigInt::parse(fields[1]) ?? return null,
+		)
+	}
+	if kind == "e" && fields.len() == 2 {
+		return SvStep::PolyExtend(
+			sv_u32_of(fields[0]) ?? return null,
+			sv_poly_from(fields[1]) ?? return null,
+		)
+	}
+	if kind == "L" && fields.len() == 2 {
+		return SvStep::PolyLemma(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_u32_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "D" && fields.len() == 3 {
+		return SvStep::Define(
+			sv_u32_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+			sv_u32s_of(fields[2]) ?? return null,
 		)
 	}
 	if kind == "G" && fields.len() == 3 {

@@ -12,6 +12,7 @@ pub enum SvEntry {
     Clause(Vec<u32>),
     Bound(SvBound),
     Xor(Vec<u32>, bool),
+    Poly(SvPoly, bigint::BigInt),
     Gone,
 }
 
@@ -108,8 +109,167 @@ impl SvReplay {
             },
             SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
             SvStep::XorGather(vars, odd, ids) => { let odd = *odd; self.xor_gather(vars, odd, ids) },
+            SvStep::Substitute(lits, witness) => {
+                let why = sv_substitute_why(&self.atoms, &self.entries, lits, witness);
+                if why != "" { return why; }
+                self.add_clause(lits.copy_owned())
+            },
             SvStep::EufClause(lits) => self.euf_clause(query, lits),
+            SvStep::Define(atom, flat, hints) => { let atom = *atom; self.define(atom, flat, hints) },
+            SvStep::PolyClause(id) => {
+                let id = *id;
+                let at = id as i64;
+                if at >= self.entries.len() as i64 { return format!("entry {} does not exist", id); }
+                let c = match unsafe { nikaia_std::proven::read(&self.entries, (at) as usize) } {
+                    SvEntry::Clause(c) => c.copy_owned(),
+                    _ => return format!("entry {} is no clause", id),
+                };
+                self.entries.push(SvEntry::Poly(sv_poly_clause(&c), bigint::BigInt::of(0)));
+                String::from("")
+            },
+            SvStep::PolySum(ids, ks) => self.poly_sum(ids, ks),
+            SvStep::PolyMul(id, q) => {
+                let id = *id;
+                let (p, m) = match self.poly_of(id) { Some(__nikaia_value) => __nikaia_value, None => return format!("entry {} is no polynomial", id) };
+                if sv_poly_atoms(q) > self.atoms.len() as i64 { return String::from("the factor names an atom that does not exist"); }
+                self.add_poly(sv_poly_mul(&p, q), m)
+            },
+            SvStep::PolyMod(id, m) => {
+                let id = *id;
+                let (p, had) = match self.poly_of(id) { Some(__nikaia_value) => __nikaia_value, None => return format!("entry {} is no polynomial", id) };
+                if m.sign() <= 0 { return format!("modulus {} is not positive", m.to_text()); }
+                let rest = match had.rem(m) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no modulus") };
+                if rest.sign() != 0 { return format!("modulus {} does not divide {}", m.to_text(), had.to_text()); }
+                self.add_poly(p, m.clone())
+            },
+            SvStep::PolyExtend(v, q) => { let v = *v; self.poly_extend(v, q) },
+            SvStep::PolyLemma(lits, id) => { let id = *id; self.poly_lemma(lits, id) },
         }
+    }
+    pub(crate) fn poly_of(&self, id: u32) -> Option<(SvPoly, bigint::BigInt)> {
+        if (id as i64) >= self.entries.len() as i64 { return None; }
+        match unsafe { nikaia_std::proven::read(&self.entries, (id as i64) as usize) } {
+            SvEntry::Poly(p, m) => Some((p.clone(), m.clone())),
+            _ => None,
+        }
+    }
+    pub(crate) fn add_poly(&mut self, p: SvPoly, m: bigint::BigInt) -> String {
+        let kept = if m.sign() == 0 { p } else { sv_poly_mod(&p, &m) };
+        self.entries.push(SvEntry::Poly(kept, m));
+        String::from("")
+    }
+    #[inline(always)]
+    pub(crate) fn poly_sum(&mut self, ids: &[u32], ks: &[bigint::BigInt]) -> String {
+        if (ids.len() as i64) != ks.len() as i64 || ids.is_empty() { return format!("{} multipliers for {} entries", ks.len() as i64, ids.len() as i64); }
+        let mut monos: Vec<Vec<u32>> = vec![];
+        let mut coefs: Vec<bigint::BigInt> = vec![];
+        let mut m = bigint::BigInt::of(0);
+        let mut i: i64 = 0;
+        while ((i) as usize) < ids.len() {
+            let (p, pm) = match self.poly_of(*unsafe { nikaia_std::proven::read(&ids, (i) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return format!("entry {} is no polynomial", *unsafe { nikaia_std::proven::read(&ids, (i) as usize) }) };
+            if (*unsafe { nikaia_std::proven::read(&ks, (i) as usize) }).sign() != 0 {
+                let mut j: i64 = 0;
+                while ((j) as usize) < p.monos.len() {
+                    monos.push((*unsafe { nikaia_std::proven::read(&p.monos, (j) as usize) }).copy_owned());
+                    coefs.push((*(&p.coefs[(j) as usize])).mul(unsafe { nikaia_std::proven::read(&ks, (i) as usize) }));
+                    j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+                }
+                m = m.gcd(&pm);
+            }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        self.add_poly(sv_poly_of(&monos, &coefs), m)
+    }
+    pub(crate) fn poly_extend(&mut self, v: u32, q: &SvPoly) -> String {
+        let n = self.atoms.len() as i64;
+        if (v as i64) != n { return format!("atom {} is not fresh: the next atom is {}", v, n); }
+        if sv_poly_atoms(q) > n { return String::from("the definition names an atom that does not exist"); }
+        if !sv_poly_same(&sv_poly_mul(q, q), q) { return String::from("the definition times itself is not itself, so it is not 0/1"); }
+        self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le });
+        let p = sv_poly_add(&sv_poly_atom(v), &bigint::BigInt::of(-1), q);
+        self.add_poly(p, bigint::BigInt::of(0))
+    }
+    #[inline(always)]
+    pub(crate) fn poly_lemma(&mut self, lits: &[u32], id: u32) -> String {
+        let why = self.lits_known(lits);
+        if why != "" { return why; }
+        let (p, m) = match self.poly_of(id) { Some(__nikaia_value) => __nikaia_value, None => return format!("entry {} is no polynomial", id) };
+        let mut value: Vec<i64> = vec![];
+        while (value.len() as i64) < self.atoms.len() as i64 { value.push(0); }
+        for l in lits.iter() {
+            let l = *l;
+            let a = (l / 2u32) as i64;
+            let v: i64 = if l % 2u32 == 0u32 { -1 } else { 1 };
+            if *(&value[nikaia_std::index::at(a)]) == unsafe { nikaia_std::proven::neg::<i64>(v) } { return self.add_clause(lits.copy_owned()); }
+            { let __nikaia_stored = v; unsafe { nikaia_std::proven::write(&mut value, (a) as usize, __nikaia_stored) }; }
+        }
+        let rest = sv_poly_put(&p, &value);
+        let mut g = m.clone();
+        let mut c = bigint::BigInt::of(0);
+        let mut i: i64 = 0;
+        while ((i) as usize) < rest.monos.len() {
+            if (*unsafe { nikaia_std::proven::read(&rest.monos, (i) as usize) }).is_empty() { c = (*unsafe { nikaia_std::proven::read(&rest.coefs, (i) as usize) }).clone(); } else { g = g.gcd(unsafe { nikaia_std::proven::read(&rest.coefs, (i) as usize) }); }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        let left = if g.sign() == 0 { c.clone() } else { nikaia_std::index::or(c.rem(&g), || c.clone().into()) };
+        if left.sign() == 0 {
+            let text = c.to_text();
+            return format!("the constant left, {}, is a multiple of {}: no contradiction", text, g.to_text());
+        }
+        self.add_clause(lits.copy_owned())
+    }
+    #[inline(always)]
+    pub(crate) fn define(&mut self, atom: u32, flat: &[u32], hints: &[u32]) -> String {
+        let n = self.atoms.len() as i64;
+        if (atom as i64) != n { return format!("atom {} is not fresh: the next atom is {}", atom, n); }
+        let mut clauses: Vec<Vec<u32>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut pos: Vec<Vec<u32>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut neg: Vec<Vec<u32>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut at: i64 = 0;
+        while at < flat.len() as i64 {
+            let end = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), *nikaia_std::proven::read(&flat, (at) as usize) as i64) };
+            if end > flat.len() as i64 { return String::from("the clauses are cut short"); }
+            let clause = nikaia_std::index::get(&flat, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) }..end)).copy_owned();
+            at = end;
+            let mut sign: u32 = 2u32;
+            let mut rest: Vec<u32> = vec![];
+            for l in clause.iter() {
+                let l = *l;
+                if l / 2u32 == atom && sign == 2u32 { sign = l % 2u32; } else if l / 2u32 == atom { return format!("clause {} names atom {} twice", clauses.len() as i64, atom); } else if ((l / 2u32) as i64) >= n { return format!("literal {} names no atom", l); } else { rest.push(l); }
+            }
+            if sign == 2u32 { return format!("clause {} does not name atom {}", clauses.len() as i64, atom); }
+            if sign == 0u32 { pos.push_in(rest, nikaia_std::block::place::Block); } else { neg.push_in(rest, nikaia_std::block::place::Block); }
+            clauses.push_in(clause, nikaia_std::block::place::Block);
+        }
+        if (hints.len() as i64) != pos.len() as i64 * neg.len() as i64 { return format!("{} hints for {} resolvents", hints.len() as i64, pos.len() as i64 * neg.len() as i64); }
+        let mut k: i64 = 0;
+        for p in pos.iter() {
+            for q in neg.iter() {
+                let why = self.resolvent_why(p, q, *(&hints[(k) as usize]));
+                if why != "" { return format!("resolvent {}: {}", k, why); }
+                k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+            }
+        }
+        self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le });
+        for clause in clauses.iter() { self.add_clause(clause.copy_owned()); }
+        String::from("")
+    }
+    #[inline(always)]
+    pub(crate) fn resolvent_why(&self, p: &[u32], q: &[u32], hint: u32) -> String {
+        for l in p.iter() {
+            let l = *l;
+            if q.contains(&(l ^ 1u32)) { return String::from(""); }
+        }
+        if (hint as i64) >= self.entries.len() as i64 { return format!("hint {} is no earlier entry", hint); }
+        let clause = match unsafe { nikaia_std::proven::read(&self.entries, (hint as i64) as usize) } {
+            SvEntry::Clause(c) => c,
+            _ => return format!("hint {} is no clause alive", hint),
+        };
+        for l in clause.iter() {
+            let l = *l;
+            if !p.contains(&l) && !q.contains(&l) { return format!("hint {} holds literal {}, which the resolvent does not", hint, l); }
+        }
+        String::from("")
     }
     #[inline(always)]
     pub(crate) fn xor_input(&mut self, query: &SvQuery, k: u32) -> String {
@@ -314,6 +474,7 @@ impl SvReplay {
         if why != "" { return why; }
         self.add_clause((*unsafe { nikaia_std::proven::read(&query.clauses, (at) as usize) }).copy_owned())
     }
+    #[inline(always)]
     pub(crate) fn learn(&mut self, lits: &[u32], hints: &[u32]) -> String {
         let why = self.lits_known(lits);
         if why != "" { return why; }
@@ -365,26 +526,55 @@ impl SvReplay {
     pub(crate) fn combination(&self, sources: &[SvSrc], multipliers: &[i64]) -> SvSum {
         if (sources.len() as i64) != multipliers.len() as i64 { return SvSum { bound: None, why: format!("{} multipliers for {} sources", multipliers.len() as i64, sources.len() as i64) }; }
         if sources.is_empty() { return SvSum { bound: None, why: String::from("nothing is combined") }; }
-        let mut row = sv_row_constant(0);
+        let mut row = sv_row_summing();
         let mut equality = true;
         let mut strict = false;
         let mut i: i64 = 0;
         while ((i) as usize) < sources.len() {
-            let got = self.source(unsafe { nikaia_std::proven::read(&sources, (i) as usize) });
-            let b = match got.bound { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: got.why } };
             let m = *unsafe { nikaia_std::proven::read(&multipliers, (i) as usize) };
-            let is_eq = matches!(b.rel, SvRel::Eq);
+            let mut rel = SvRel::Le;
+            let mut added = false;
+            match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
+                SvSrc::Fact(id) => {
+                    if (id as i64) < self.entries.len() as i64 {
+                        match unsafe { nikaia_std::proven::read(&self.entries, (id as i64) as usize) } {
+                            SvEntry::Bound(b) => {
+                                rel = b.rel;
+                                added = true;
+                                if m != 0 && (m > 0 || sv_rel_eq(&b.rel)) && !row.add(m, &b.row) { return SvSum { bound: None, why: String::from("overflow") }; }
+                            },
+                            _ => { },
+                        }
+                    }
+                },
+                SvSrc::Lit(l) => {
+                    let at = (l / 2u32) as i64;
+                    if at < self.atoms.len() as i64 && (l % 2u32 == 0u32 || !sv_rel_eq(&unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }.rel)) {
+                        let real = sv_row_real(&unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }.row, &self.reals);
+                        rel = match sv_lit_rel(unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }, l, real) { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: String::from("overflow") } };
+                        added = true;
+                        if m != 0 && (m > 0 || sv_rel_eq(&rel)) && !row.add_lit(m, unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }, l, real) { return SvSum { bound: None, why: String::from("overflow") }; }
+                    }
+                },
+            }
+            if !added {
+                let got = self.source(unsafe { nikaia_std::proven::read(&sources, (i) as usize) });
+                let b = match got.bound { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: got.why } };
+                rel = b.rel;
+                if m != 0 && (m > 0 || sv_rel_eq(&b.rel)) && !row.add(m, &b.row) { return SvSum { bound: None, why: String::from("overflow") }; }
+            }
+            let is_eq = sv_rel_eq(&rel);
             if !is_eq && m < 0 { return SvSum { bound: None, why: format!("multiplier {} of source {} is negative on an inequality", m, i) }; }
             if m != 0 {
                 equality = equality && is_eq;
-                let is_lt = matches!(b.rel, SvRel::Lt);
+                let is_lt = matches!(rel, SvRel::Lt);
                 strict = strict || is_lt && m > 0;
-                row = match sv_row_sum(1, &row, m, &b.row) { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: String::from("overflow") } };
             }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le };
-        SvSum { bound: Some(SvBound { row: sv_row_reduced(row), rel }), why: String::from("") }
+        let total = match row.total() { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: String::from("overflow") } };
+        SvSum { bound: Some(SvBound { row: sv_row_reduced(total), rel }), why: String::from("") }
     }
     pub(crate) fn farkas(&mut self, log: &SvSteps, lits: &[u32], sources: &[SvSrc], multipliers: &[i64], den: i64) -> String {
         if den <= 0 { return format!("denominator {} is not positive", den); }
@@ -400,12 +590,9 @@ impl SvReplay {
             SvRel::Eq => c != 0,
         };
         if !contradiction { return format!("the combination ends in {} {} 0, no contradiction", c, sv_rel_text(&b.rel)); }
-        let assumed = match self.walk.assumed(log, sources, multipliers) { Some(__nikaia_value) => __nikaia_value, None => return String::from("a source was made by no bound step") };
-        for l in assumed.iter() {
-            let l = *l;
-            let negation = l ^ 1u32;
-            if !lits.contains(&negation) { return format!("the clause leaves out the negation of literal {}", l); }
-        }
+        let out = self.walk.covers(log, sources, multipliers, lits);
+        if out == -2 { return String::from("a source was made by no bound step"); }
+        if out >= 0 { return format!("the clause leaves out the negation of literal {}", out); }
         self.add_clause(lits.copy_owned())
     }
     #[inline(always)]
@@ -450,14 +637,12 @@ impl SvReplay {
             let ends = sum.constant.to_text();
             return format!("the combination ends in {} {} 0, no contradiction", ends, sv_rel_text(&rel));
         }
-        let assumed = match self.walk.assumed(log, sources, &signs) { Some(__nikaia_value) => __nikaia_value, None => return String::from("a source was made by no bound step") };
-        for l in assumed.iter() {
-            let l = *l;
-            let negation = l ^ 1u32;
-            if !lits.contains(&negation) { return format!("the clause leaves out the negation of literal {}", l); }
-        }
+        let out = self.walk.covers(log, sources, &signs, lits);
+        if out == -2 { return String::from("a source was made by no bound step"); }
+        if out >= 0 { return format!("the clause leaves out the negation of literal {}", out); }
         self.add_clause(lits.copy_owned())
     }
+    #[inline(always)]
     pub(crate) fn round(&mut self, id: u32, d: i64) -> String {
         if d == 0 { return String::from("a rounding by zero"); }
         if d < 0 { return format!("a rounding by {}, not positive", d); }
@@ -557,6 +742,151 @@ impl SvReplay {
     }
 }
 
+#[inline(always)]
+pub(crate) fn sv_substitute_why(atoms: &[SvAtom], entries: &[SvEntry], lits: &[u32], witness: &[u32]) -> String {
+    let n = atoms.len() as i64;
+    for l in lits.iter() {
+        let l = *l;
+        if ((l / 2u32) as i64) >= n { return format!("literal {} names no atom", l); }
+    }
+    if witness.len() as i64 % 2 != 0 { return String::from("the witness has an odd length"); }
+    let mut image: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut l: u32 = 0u32;
+    while ((l / 2u32) as i64) < n {
+        image.push_in(l, nikaia_std::block::place::Block);
+        l += 1;
+    }
+    let mut mapped: Vec<bool> = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(n));
+    let mut i: i64 = 0;
+    while ((i) as usize) < witness.len() {
+        let key = *unsafe { nikaia_std::proven::read(&witness, (i) as usize) };
+        let to = *unsafe { nikaia_std::proven::read(&witness, (nikaia_std::proven::add::<i64>(i, 1)) as usize) };
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 2) };
+        let a = (key / 2u32) as i64;
+        if key % 2u32 != 0u32 || a >= n { return format!("witness key {} is no atom's positive literal", key); }
+        if *(&mapped[nikaia_std::index::at(a)]) { return format!("atom {} is mapped twice", a); }
+        if to != SV_TRUE && to != SV_FALSE && ((to / 2u32) as i64) >= n { return format!("witness image {} names no atom", to); }
+        for b in [a, if to < SV_FALSE { (to / 2u32) as i64 } else { a }] { if !(&atoms[nikaia_std::index::at(b)]).row.cols.is_empty() { return format!("atom {} is no Boolean atom", b); } }
+        { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut mapped, (a) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = to; unsafe { nikaia_std::proven::write(&mut image, (key as i64) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = if to == SV_TRUE { SV_FALSE } else if to == SV_FALSE { SV_TRUE } else { to ^ 1u32 }; unsafe { nikaia_std::proven::write(&mut image, ((nikaia_std::proven::add::<u32>(key, 1u32)) as i64) as usize, __nikaia_stored) }; }
+    }
+    let mut value: Vec<i64> = nikaia_std::block::List::zeroed(0, nikaia_std::count::of(n));
+    for l in lits.iter() {
+        let l = *l;
+        if sv_value(&value, l) > 0 { return String::from(""); }
+        sv_assign(&mut value, l ^ 1u32);
+    }
+    let mut alive: collections::BTreeSet<Vec<u32>> = collections::BTreeSet::new();
+    let mut at: i64 = 0;
+    while ((at) as usize) < entries.len() {
+        match unsafe { nikaia_std::proven::read(&entries, (at) as usize) } {
+            SvEntry::Clause(c) => {
+                let mut sorted = c.copy_owned();
+                sorted.sort();
+                sorted.dedup();
+                alive.insert(sorted);
+            },
+            SvEntry::Xor(vars, _) => {
+                for v in vars.iter() {
+                    let v = *v;
+                    if *(&mapped[nikaia_std::index::at(v as i64)]) { return format!("the witness touches xor entry {}", at); }
+                }
+            },
+            _ => { },
+        }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    at = 0;
+    while ((at) as usize) <= entries.len() {
+        let clause = if ((at) as usize) < entries.len() {
+            match unsafe { nikaia_std::proven::read(&entries, (at) as usize) } {
+                SvEntry::Clause(c) => c,
+                _ => {
+                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                    continue;
+                },
+            }
+        } else { lits };
+        let mut full: Vec<u32> = vec![];
+        let mut holds = false;
+        for l in clause.iter() {
+            let l = *l;
+            let m = *(&image[nikaia_std::index::at(l as i64)]);
+            if m == SV_TRUE || m != SV_FALSE && sv_value(&value, m) > 0 {
+                holds = true;
+                break;
+            }
+            if m != SV_FALSE { full.push(m); }
+        }
+        if !holds {
+            full.sort();
+            full.dedup();
+            let mut k: i64 = 1;
+            while ((k) as usize) < full.len() && !holds {
+                holds = *unsafe { nikaia_std::proven::read(&full, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) } == *unsafe { nikaia_std::proven::read(&full, (k) as usize) } ^ 1u32;
+                k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+            }
+        }
+        if !holds && !alive.contains(&full) && !sv_refutes(entries, &mut value, &full) {
+            let what = if ((at) as usize) < entries.len() { format!("entry {}", at) } else { String::from("the clause") };
+            return format!("the image of {} does not follow", what);
+        }
+        at += 1;
+    }
+    String::from("")
+}
+
+pub(crate) fn sv_refutes(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u32]) -> bool {
+    let mut touched: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for l in lits.iter() {
+        let l = *l;
+        if sv_value(&value, l) == 0 {
+            sv_assign(value, l ^ 1u32);
+            touched.push_in(l, nikaia_std::block::place::Block);
+        }
+    }
+    let mut conflict = false;
+    let mut changed = true;
+    while changed && !conflict {
+        changed = false;
+        touched.reserve_in(entries.iter().size_hint().0, nikaia_std::block::place::Block); for entry in entries.iter() {
+            let clause = match entry {
+                SvEntry::Clause(c) => c,
+                _ => continue,
+            };
+            let mut open: u32 = SV_FALSE;
+            let mut count = 0;
+            let mut holds = false;
+            for l in clause.iter() {
+                let l = *l;
+                let v = sv_value(&value, l);
+                if v > 0 {
+                    holds = true;
+                    break;
+                }
+                if v == 0 {
+                    open = l;
+                    count += 1;
+                }
+            }
+            if holds || count > 1 { continue; }
+            if count == 0 {
+                conflict = true;
+                break;
+            }
+            sv_assign(value, open);
+            touched.push_in(open, nikaia_std::block::place::Block);
+            changed = true;
+        }
+    }
+    for l in touched.iter() {
+        let l = *l;
+        { let __nikaia_stored = 0; (value)[nikaia_std::index::at((l / 2u32) as i64)] = __nikaia_stored; }
+    }
+    conflict
+}
+
 pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u32], hints: &[u32], touched: &mut Vec<u32>) -> String {
     touched.reserve(lits.iter().size_hint().0); for l in lits.iter() {
         let l = *l;
@@ -596,6 +926,8 @@ pub(crate) fn sv_value(value: &[i64], l: u32) -> i64 {
     if l % 2u32 == 0u32 { v } else { -v }
 }
 
+pub(crate) fn sv_rel_eq(rel: &SvRel) -> bool { matches!(rel, SvRel::Eq) }
+
 pub(crate) fn sv_rel_text(rel: &SvRel) -> String {
     match rel {
         SvRel::Le => String::from("<="),
@@ -604,224 +936,3 @@ pub(crate) fn sv_rel_text(rel: &SvRel) -> String {
     }
 }
 
-pub(crate) fn sv_check_test_row(ks: &[i64], c: i64) -> SvRow {
-    let mut terms: Vec<SvTerm> = vec![];
-    let mut i: u32 = 0u32;
-    terms.reserve(ks.iter().size_hint().0); for k in ks.iter() {
-        let k = *k;
-        terms.push(SvTerm { col: i, k });
-        i += 1;
-    }
-    nikaia_std::index::or(sv_row_of(terms, c), || sv_row_constant(0).into())
-}
-
-pub(crate) fn sv_check_test_le(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: sv_check_test_row(&ks, c), rel: SvRel::Le } }
-
-pub(crate) fn sv_check_test_eq(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: sv_check_test_row(&ks, c), rel: SvRel::Eq } }
-
-pub(crate) fn sv_check_test_lt(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: sv_check_test_row(&ks, c), rel: SvRel::Lt } }
-
-pub(crate) fn sv_check_test_pos(a: u32) -> u32 { sv_lit(a, false) }
-
-pub(crate) fn sv_check_test_neg(a: u32) -> u32 { sv_lit(a, true) }
-
-pub(crate) fn sv_check_test_units(atoms: Vec<SvAtom>, columns: u32) -> SvQuery {
-    let mut clauses: Vec<Vec<u32>> = vec![];
-    let mut a: u32 = 0u32;
-    clauses.reserve(atoms.iter().size_hint().0); for _ in atoms.iter() {
-        clauses.push(vec![sv_check_test_pos(a)]);
-        a += 1;
-    }
-    SvQuery { atoms, clauses, columns, reals: vec![], xors: vec![], apps: vec![] }
-}
-
-pub(crate) fn sv_check_test_report(name: &str, query: &SvQuery, log: &SvLog) -> String {
-    let v = sv_check(query, &log.steps);
-    if v.ok { return format!("{}: accepted ({} steps)\n", name, log.steps.len() as i64); }
-    format!("{}: rejected at step {}: {}\n", name, v.step, v.reason)
-}
-
-pub(crate) fn sv_check_test_clauses() -> SvQuery {
-    let clauses: Vec<Vec<u32>> = vec![vec![sv_check_test_pos(0u32), sv_check_test_pos(1u32)], vec![sv_check_test_pos(0u32), sv_check_test_neg(1u32)], vec![sv_check_test_neg(0u32), sv_check_test_pos(1u32)], vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)]];
-    SvQuery { atoms: vec![sv_check_test_le(&vec![1], 0), sv_check_test_le(&vec![0, 1], 0)], clauses, columns: 2, reals: vec![], xors: vec![], apps: vec![] }
-}
-
-pub(crate) fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
-    let query = sv_check_test_clauses();
-    let mut log = nikaia_std::index::or(sv_log(&query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
-    let c0 = log.input(0u32);
-    let c1 = log.input(1u32);
-    let c2 = log.input(2u32);
-    let c3 = log.input(3u32);
-    let p = log.learn(vec![sv_check_test_pos(0u32)], vec![c0, c1]);
-    log.delete(c0);
-    let hints: Vec<u32> = if drop_hint { vec![p, c2] } else { vec![p, c2, c3] };
-    log.learn(vec![], hints);
-    log
-}
-
-pub(crate) fn sv_check_test_bounds() -> SvQuery { sv_check_test_units(vec![sv_check_test_le(&vec![1], -2), sv_check_test_le(&vec![-1], 3)], 1u32) }
-
-pub(crate) fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec<u32>) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(&sv_check_test_bounds()), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
-    let a = log.input(0u32);
-    let b = log.input(1u32);
-    let f = log.farkas(lits, vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(1u32))], vec![m, m], den);
-    log.learn(vec![], vec![a, b, f]);
-    log
-}
-
-pub(crate) fn sv_check_test_strict() -> SvQuery { sv_check_test_units(vec![sv_check_test_lt(&vec![2], -3), sv_check_test_le(&vec![-2], 3)], 1u32) }
-
-pub(crate) fn sv_check_test_equal() -> SvQuery { sv_check_test_units(vec![sv_check_test_eq(&vec![-1, 1], 0), sv_check_test_le(&vec![-1, 1], 1)], 2u32) }
-
-pub(crate) fn sv_check_test_lemma_log(query: &SvQuery, m: Vec<i64>, den: i64) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
-    let a = log.input(0u32);
-    let b = log.input(1u32);
-    let f = log.farkas(vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)], vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(1u32))], m, den);
-    log.learn(vec![], vec![a, b, f]);
-    log
-}
-
-pub(crate) fn sv_check_test_parity() -> SvQuery { sv_check_test_units(vec![sv_check_test_eq(&vec![1, -2], 0), sv_check_test_eq(&vec![1], -5)], 2u32) }
-
-pub(crate) fn sv_check_test_parity_log(divisor: i64, m: i64, q: u32) -> SvLog { sv_check_test_parity_lits(divisor, m, q, vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)]) }
-
-pub(crate) fn sv_check_test_parity_lits(divisor: i64, m: i64, q: u32, lits: Vec<u32>) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(&sv_check_test_parity()), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
-    let a = log.input(0u32);
-    let b = log.input(1u32);
-    let ext = log.extend(sv_check_test_row(&vec![1], 0), m);
-    if q != 2u32 {
-        log.steps.pop();
-        log.steps.push(SvStep::Extend(sv_check_test_row(&vec![1], 0), m, q));
-    }
-    let upper = log.combine(vec![SvSrc::Fact(ext), SvSrc::Lit(sv_check_test_pos(1u32))], vec![1, 1]);
-    log.round(upper, 2);
-    log.combine(vec![SvSrc::Fact(ext + 1u32), SvSrc::Lit(sv_check_test_pos(1u32))], vec![1, -1]);
-    let odd = log.combine(vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(1u32))], vec![1, -1]);
-    let none = log.round(odd, divisor);
-    let f = log.farkas(lits, vec![SvSrc::Fact(none)], vec![1], 1);
-    log.learn(vec![], vec![a, b, f]);
-    log
-}
-
-pub(crate) fn sv_check_test_fits() -> SvQuery { sv_check_test_units(vec![sv_check_test_le(&vec![1], -2), sv_check_test_le(&vec![-1], 1)], 1u32) }
-
-pub(crate) fn sv_check_test_half() -> SvQuery { sv_check_test_units(vec![sv_check_test_le(&vec![2], -1), sv_check_test_le(&vec![-2], 1)], 1u32) }
-
-pub(crate) fn sv_check_test_split_log(ge_constant: i64) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(&sv_check_test_half()), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
-    let a = log.input(0u32);
-    let b = log.input(1u32);
-    let s = log.split(sv_check_test_row(&vec![1], 0), sv_check_test_row(&vec![-1], ge_constant));
-    let low = log.farkas(vec![sv_check_test_neg(1u32), sv_check_test_neg(2u32)], vec![SvSrc::Lit(sv_check_test_pos(1u32)), SvSrc::Lit(sv_check_test_pos(2u32))], vec![1, 2], 1);
-    let high = log.farkas(vec![sv_check_test_neg(0u32), sv_check_test_neg(3u32)], vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(3u32))], vec![1, 2], 1);
-    log.learn(vec![], vec![a, b, low, high, s]);
-    log
-}
-
-pub(crate) fn sv_check_test_single(query: &SvQuery, steps: &[SvStep]) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
-    log.steps = sv_steps_of(&steps);
-    log
-}
-
-pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let mut out: String = String::from("");
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "== accepted\n"));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("clauses (input, learn, delete)", &sv_check_test_clauses(), &sv_check_test_clause_log(false))));
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas", &sv_check_test_bounds(), &sv_check_test_farkas_log(1, 1, vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas, strict, over a denominator", &sv_check_test_strict(), &sv_check_test_lemma_log(&sv_check_test_strict(), vec![1, 1], 2)))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas, equality with a negative multiplier", &sv_check_test_equal(), &sv_check_test_lemma_log(&sv_check_test_equal(), vec![-1, 1], 1)))); __nikaia_value };
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("extension, combine, round and the GCD test", &sv_check_test_parity(), &sv_check_test_parity_log(2, 2, 2u32))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("split", &sv_check_test_half(), &sv_check_test_split_log(1))));
-    let expected = vec!["== accepted", "clauses (input, learn, delete): accepted (7 steps)", "farkas: accepted (4 steps)", "farkas, strict, over a denominator: accepted (4 steps)", "farkas, equality with a negative multiplier: accepted (4 steps)", "extension, combine, round and the GCD test: accepted (10 steps)", "split: accepted (6 steps)"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
-    Ok(())
-}
-
-pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let mut out: String = String::from("");
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "== rejected\n"));
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("negative multiplier on an inequality", &sv_check_test_bounds(), &sv_check_test_farkas_log(-1, 1, vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)])))); __nikaia_value };
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("missing hint", &sv_check_test_clauses(), &sv_check_test_clause_log(true))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("split leaving out an alternative", &sv_check_test_half(), &sv_check_test_split_log(2))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("split with overlapping sides", &sv_check_test_half(), &sv_check_test_split_log(0))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("rounding by zero", &sv_check_test_parity(), &sv_check_test_parity_log(0, 2, 2u32))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("rounding by an indivisible divisor", &sv_check_test_parity(), &sv_check_test_parity_log(3, 2, 2u32))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("extension by zero", &sv_check_test_parity(), &sv_check_test_parity_log(2, 0, 2u32))));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("extension on a column in use", &sv_check_test_parity(), &sv_check_test_parity_log(2, 2, 1u32))));
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas over a denominator of zero", &sv_check_test_bounds(), &sv_check_test_farkas_log(1, 0, vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas leaving a literal out of its clause", &sv_check_test_bounds(), &sv_check_test_farkas_log(1, 1, vec![sv_check_test_neg(0u32)])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas leaving out a literal its rounded entry assumed", &sv_check_test_parity(), &sv_check_test_parity_lits(2, 2, 2u32, vec![sv_check_test_neg(1u32)])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas without a contradiction", &sv_check_test_fits(), &sv_check_test_lemma_log(&sv_check_test_fits(), vec![1, 1], 1)))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas leaving a variable", &sv_check_test_equal(), &sv_check_test_lemma_log(&sv_check_test_equal(), vec![1, 1], 1)))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("farkas on a negated equality", &sv_check_test_equal(), &sv_check_test_single(&sv_check_test_equal(), &vec![SvStep::Farkas(vec![], vec![SvSrc::Lit(sv_check_test_neg(0u32))], vec![1], 1)])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("input the query does not hold", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(2)])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("learn without hints", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(0), SvStep::Learn(vec![], vec![])])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("hint that is a bound", &sv_check_test_parity(), &sv_check_test_single(&sv_check_test_parity(), &vec![SvStep::Combine(vec![SvSrc::Lit(sv_check_test_pos(0u32))], vec![1]), SvStep::Learn(vec![], vec![0])])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("deleting twice", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(0), SvStep::Delete(0), SvStep::Delete(0)])))); __nikaia_value };
-    let big: i64 = 4611686018427387904i64;
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("a combination leaving i64", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Combine(vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(0u32))], vec![big, big])])))); __nikaia_value };
-    out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("a log without the empty clause", &sv_check_test_bounds(), &sv_check_test_single(&sv_check_test_bounds(), &vec![SvStep::Input(0), SvStep::Input(1)])))); __nikaia_value };
-    let expected = vec!["== rejected", "negative multiplier on an inequality: rejected at step 2: farkas: multiplier -1 of source 0 is negative on an inequality", "missing hint: rejected at step 6: learn: the hints end without a conflict", "split leaving out an alternative: rejected at step 2: split: the split leaves out an alternative: its sides add up to 2, not 1", "split with overlapping sides: rejected at step 2: split: the split's sides overlap; it is not L <= k or L >= k + 1", "rounding by zero: rejected at step 7: round: a rounding by zero", "rounding by an indivisible divisor: rejected at step 7: round: the coefficient -2 of x1 is not divisible by 3", "extension by zero: rejected at step 2: extend: divisor 0 is not positive", "extension on a column in use: rejected at step 2: extend: x1 is not the next fresh column x2", "farkas over a denominator of zero: rejected at step 2: farkas: denominator 0 is not positive", "farkas leaving a literal out of its clause: rejected at step 2: farkas: the clause leaves out the negation of literal 2", "farkas leaving out a literal its rounded entry assumed: rejected at step 8: farkas: the clause leaves out the negation of literal 0", "farkas without a contradiction: rejected at step 2: farkas: the combination ends in -1 <= 0, no contradiction", "farkas leaving a variable: rejected at step 2: farkas: x0 is left in the combination", "farkas on a negated equality: rejected at step 0: farkas: literal 1 negates an equality, which is no bound", "input the query does not hold: rejected at step 0: input: the query has no clause 2", "learn without hints: rejected at step 1: learn: the hints end without a conflict", "hint that is a bound: rejected at step 1: learn: hint 0 is no clause", "deleting twice: rejected at step 2: delete: entry 0 is already deleted", "a combination leaving i64: rejected at step 0: combine: overflow", "a log without the empty clause: rejected at step 2: the log ends without the empty clause"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
-    Ok(())
-}
-
-pub(crate) fn sv_check_test_chain() -> SvQuery {
-    let p: i64 = 1073741824;
-    sv_check_test_units(vec![sv_check_test_le(&vec![-1], 1), sv_check_test_le(&vec![1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_check_test_le(&vec![0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_check_test_le(&vec![0, 0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_check_test_le(&vec![0, 0, 0, 1], 0)], 4u32)
-}
-
-pub(crate) fn sv_check_test_big_log(shift: i64, negated: bool) -> SvLog {
-    let query = sv_check_test_chain();
-    let mut log = nikaia_std::index::or(sv_log(&query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
-    let mut inputs: Vec<u32> = vec![];
-    let mut lits: Vec<u32> = vec![];
-    let mut srcs: Vec<SvSrc> = vec![];
-    let mut a: u32 = 0u32;
-    while a < 5u32 {
-        inputs.push(log.input(a));
-        lits.push(sv_check_test_neg(a));
-        srcs.push(SvSrc::Lit(sv_check_test_pos(a)));
-        a = unsafe { nikaia_std::proven::add::<u32>(a, 1) };
-    }
-    let p = bigint::BigInt::of(1073741824);
-    let p2 = p.mul(&p);
-    let mut p3 = p2.mul(&p).add_own(&bigint::BigInt::of(shift));
-    if negated { p3 = p3.neg_own(); }
-    let f = log.big_farkas(lits, srcs, vec![bigint::BigInt::of(1), bigint::BigInt::of(1), p, p2, p3], 1);
-    inputs.push(f);
-    log.learn(vec![], inputs);
-    log
-}
-
-pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let mut out: String = String::from("");
-    let chain = sv_check_test_chain();
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("multipliers up to 2^90", &chain, &sv_check_test_big_log(0, false))));
-    let too_large = sv_check_test_big_log(1, false);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("the last multiplier one too large", &chain, &too_large)));
-    let negative = sv_check_test_big_log(0, true);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("the last multiplier negative", &chain, &negative)));
-    let text = sv_log_text(&sv_check_test_big_log(0, false).steps.list());
-    let read = nikaia_std::index::or(sv_log_of(&text), || vec![].into());
-    let v = sv_check(&chain, &sv_steps_of(&read));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("read back from its text: {}\n", if v.ok { String::from("accepted") } else { v.reason })));
-    let expected = vec!["multipliers up to 2^90: accepted (7 steps)", "the last multiplier one too large: rejected at step 5: farkas: x3 is left in the combination", "the last multiplier negative: rejected at step 5: farkas: multiplier -1237940039285380274899124224 of source 4 is negative on an inequality", "read back from its text: accepted"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
-    Ok(())
-}
-
-
-/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
-pub(crate) fn sv_check_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
-    vec![
-        ("sv_check::a_valid_proof_of_each_step_kind_is_accepted", __nikaia_test_0),
-        ("sv_check::broken_proofs_are_rejected_with_their_reasons", __nikaia_test_1),
-        ("sv_check::a_farkas_lemma_past_i64_is_checked_in_bigint", __nikaia_test_2),
-    ]
-}

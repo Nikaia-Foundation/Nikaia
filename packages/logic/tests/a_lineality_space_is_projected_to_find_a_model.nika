@@ -1,0 +1,22 @@
+// The SMT-LIB file QF_LIA sat-unbd-sage14 (Bromberger's unbounded family)
+// is a polytope plus a line: its rows keep their values along an integral
+// `l`. Cut to one period of `l` (`bound`, `equality`) the polytope is still
+// long and thin, and the search runs past a million cases (and the walk,
+// with no pass, past thirty thousand). Projected along
+// `l` (`project`, #4234, `sv_lineality_project`: `x = U·y` with `U`
+// unimodular, the columns no row reads dropped) it is the small polytope
+// across the line, answered in a few hundred; its model is lifted back
+// through `U` and checked against the file. Under a budget of 2048 cases
+// only the projection answers.
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/sat_unbd_sage14.smt2", root)
+	for setting in ["project", "all", "both", "none"] {
+		let line = logic::sv_line_stats(source, f"new:cases=2048,lineality={setting}", false)
+		let answer = line.split(" ").next() ?? ""
+		println(f"{setting}: {answer} {line.contains("lineality")}")
+	}
+}

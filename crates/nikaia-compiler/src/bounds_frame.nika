@@ -177,6 +177,7 @@ fn frame_context(
 		sized: collections::BTreeSet(),
 		arithmetic: collections::BTreeMap(),
 		nonnegative: collections::BTreeSet(),
+		handed: null,
 		char_codes: collections::BTreeSet(),
 		ensured: collections::BTreeMap(),
 		required: collections::BTreeMap(),

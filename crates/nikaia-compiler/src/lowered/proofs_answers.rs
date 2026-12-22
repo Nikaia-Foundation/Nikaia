@@ -127,7 +127,7 @@ pub fn proofs_where(path: &std::path::Path, source: &str) -> ProofsWhere {
     ProofsWhere { file: Some(nikaia_std::fs::path::clone(&(path))), source: nikaia_std::block::Text::from(source.to_string()), breaks }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct ProofsThread {
     pub book: Option<ProofsBook>,
     pub known: collections::BTreeMap<String, ProofsKnown>,
@@ -151,7 +151,7 @@ pub struct ProofsMark {
     pub searched_at: collections::BTreeSet<(Option<String>, Option<i64>, Option<String>)>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct ProofsNormal {
     pub normal: logic::LgNormal,
     pub key: String,
@@ -792,9 +792,14 @@ pub(crate) fn proofs_dump(normal: &logic::LgNormal, asked: &ProofsAsked) { nikai
     };
     let script = logic::lg_smtlib_write(&normal.arena, &normal.facts, normal.goal);
     let mut text = nikaia_std::block::Text::from(script.to_string());
-    let logic = "(set-logic QF_LIA)\n";
+    let mut logic = "(set-logic QF_LIA)\n";
+    if script.starts_with("(set-logic QF_ALIA)\n") { logic = "(set-logic QF_ALIA)\n"; }
     let rest = script.strip_prefix(AsRef::<str>::as_ref(logic));
-    if status != "" && rest.is_some() { text = format!("{}(set-info :status {})\n{}", logic, status, rest.as_ref().unwrap()); }
+    let named = format!("; nikaia.proofs key {}\n", proofs_key(&normal.text()));
+    if rest.is_some() {
+        let stated = if status != "" { format!("(set-info :status {})\n", status) } else { String::from("") };
+        text = format!("{}{}{}{}", logic, stated, named, nikaia_std::index::or(rest, || ""));
+    }
     let key = hash::sha256_hex(normal.text().as_bytes());
     match fs::create_dir(std::path::Path::new(&(dir)), &fs::Root::Anywhere, true) {
         Ok(_) => {},
