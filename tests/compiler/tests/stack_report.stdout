@@ -1,0 +1,22 @@
+main.nika:6: A `flat`: not recursive
+main.nika:10: B `halves`: dividing: each way round at least halves `n`
+main.nika:15: C `last`: tail recursion: each call is the last thing done
+main.nika:20: D `down`: linear: each way round makes `n` smaller
+main.nika:25: D `total`: linear: each way round goes into a part of `tree`, a `Tree`
+main.nika:36: D `even`: linear: each way round makes `n` smaller, with `odd`
+main.nika:41: D `odd`: linear: each way round makes `n` smaller, with `even`
+main.nika:46: E `collatz`: no measure found
+main.nika:52: E `again`: no measure found: the cycle runs through the function value `Step.run`
+main.nika:58: A `once`: not recursive
+main.nika:63: D `dropped`: linear: each way round makes `n` smaller
+main.nika:69: A `main`: not recursive
+stack: A 3 B 1 C 1 D 5 E 2 of 12 functions
+stack: of E, 2 with no measure found (1 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
+Checked main.nika
+library.nika:1: E `each`: unknown call: the function value `each::act`: a caller outside the package hands it; without it A, not recursive
+library.nika:7: A `alone`: not recursive
+stack: A 1 B 0 C 0 D 0 E 1 of 2 functions
+stack: of E, 0 with no measure found (0 through a function value whose targets are known), 1 through an unknown call (1 of a function value)
+stack: without the unknown calls these are A 1 B 0 C 0 D 0 E 0
+Checked library.nika
+same lowering: true

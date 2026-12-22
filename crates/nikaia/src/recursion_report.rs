@@ -1,6 +1,6 @@
-//! `--terminates` (ADR-termination-v1, #1577).
+//! `--terminates` and `--stack` (ADR-termination-v1, #1577).
 //!
-//! **The graph and the rows are Nikaia** (`recursion.nika`), the
+//! **The graph, the classes and the rows are Nikaia** (`recursion.nika`), the
 //! measures too (`measures_walk.nika`). What stays here is handing in each
 //! file's check and the bounds walk's answers, which only Rust holds.
 
@@ -11,8 +11,9 @@ use nikaia_compiler::recursion;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-/// **The report over one package**, a text for each file: of `units`,
-/// their `sources` and `paths`, each checked against `own`.
+/// **The two reports over one package**, a text for each file: of `units`,
+/// their `sources` and `paths`, each checked against `own`. A report not
+/// asked for is empty.
 pub fn reports(
     units: &[&Parsed],
     sources: &[&str],
@@ -20,7 +21,8 @@ pub fn reports(
     checked: &[Checked],
     own: &Ledger,
     library: &Ledger,
-) -> Vec<String> {
+    [terminates, stack]: [bool; 2],
+) -> [Vec<String>; 2] {
     let methods = checked
         .iter()
         .flat_map(|c| c.methods.iter().map(|(k, v)| (k.clone(), v.clone())))
@@ -60,10 +62,19 @@ pub fn reports(
             &beside,
             &checked[at].facts,
             &[&published, library],
-            &recursion::recursion_asked(&graph, own, at as i64, true),
+            &recursion::recursion_asked(&graph, own, at as i64, terminates),
         );
         (found.measures, found.ended)
     });
     let (levels, ended): (Vec<_>, Vec<_>) = proven.into_iter().unzip();
-    recursion::recursion_terminates_report(&graph, &levels, &ended, own)
+    [
+        match terminates {
+            true => recursion::recursion_terminates_report(&graph, &levels, &ended, own),
+            false => Vec::new(),
+        },
+        match stack {
+            true => nikaia_compiler::recursion_stack::recursion_stack_report(&graph, &levels, own),
+            false => Vec::new(),
+        },
+    ]
 }
