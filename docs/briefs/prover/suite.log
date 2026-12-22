@@ -1,0 +1,62 @@
+Gate: red short-checks
+nikaia run scripts/ledgers.nika -- --check
+     |
+ 694 | 	let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb.clone(), -1), why) ?? return null
+     |                                           ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+packages/logic/rod: built in 155 s
+packages/logic/rod: ledger stale
+note: `logic`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> /tmp/nikaia-scratch-17188-0-206029448/packages/logic/src/logic_horn.nika:81:18
+    |
+ 81 | pub fn lg_primed(name: ref String) -> String sync {
+    |                  ^^^^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-17188-0-206029448/packages/logic/src/logic_horn.nika:254:59
+     |
+ 254 | fn lg_horn_and(arena: ref TermArena, parts: ref Vec[i64], first: ref String) -> String {
+     |                                                           ^^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-17188-0-206029448/packages/logic/src/logic_lia.nika:166:16
+     |
+ 166 | fn lg_variable(name: ref String) -> LgLin {
+     |                ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1350]: `x_minus_y` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> /tmp/nikaia-scratch-17188-0-206029448/packages/logic/src/logic_lia.nika:688:41
+     |
+ 688 | 	let y_minus_x = lg_overflowed(lg_scale(x_minus_y.clone(), -1), why) ?? return null
+     |                                         ^^^^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `ra_minus_rb` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> /tmp/nikaia-scratch-17188-0-206029448/packages/logic/src/logic_lia.nika:694:43
+     |
+ 694 | 	let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb.clone(), -1), why) ?? return null
+     |                                           ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+packages/parser-generator: built in 20 s
+packages/parser-generator: ledger current
+packages/yaml: built in 2 s
+packages/yaml: ledger current
+tests/build-time: built in 22 s
+tests/build-time: ledger current
+tests/compiler: built in 1 s
+tests/compiler: ledger current
+tests/language: built in 4 s
+tests/language: ledger current
+tests/page-examples: built in 1 s
+tests/page-examples: ledger current
