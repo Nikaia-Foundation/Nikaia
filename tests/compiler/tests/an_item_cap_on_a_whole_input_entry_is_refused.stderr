@@ -1,0 +1,9 @@
+error[NK1411]: `Marks::marks` is not a `@stream` entry, and `item_cap:` bounds the items of a stream.
+   --> tests/an_item_cap_on_a_whole_input_entry_is_refused.nika:10:2
+    |
+ 10 | 	println(Marks::marks("!!"; item_cap: 64) catch { -1 })
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A parse of the whole input holds the whole input; only a `@stream` entry reads it in pieces, and `item_cap:` bounds how much of one item it waits for (ADR-grammar-typed-read-v2 D15).
+    = help: Leave `item_cap:` out here, or call a `@stream` entry.
+1 type error

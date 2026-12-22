@@ -214,6 +214,21 @@ fn a_better_reading(
 			)
 		}
 	}
+	// An alternative of a rule that ends at `|` without its action (#4530):
+	// each alternative takes its own (ADR-grammar-syntax-v1 D9), and the
+	// reader most often meant the next one's action for both, which a group
+	// gives.
+	if has_found && found_word == "|" {
+		let grouped = alternatives_grouped(c, at)
+		if grouped != null {
+			return reading_at(
+				at,
+				"|",
+				"Each alternative of a rule ends with its own action.",
+				f"To give them one action, group them: `{grouped ?? ""}`.",
+			)
+		}
+	}
 	// `let LIMIT = 4` at the top level of a file: a top-level value is a
 	// `comptime` constant (Part II, 10.2 A), never changed, so `let mut` too.
 	if has_found && found_word == "let" {
@@ -416,6 +431,71 @@ fn a_better_reading(
 		}
 	}
 	return null
+}
+
+// Where `a` and `b` (a two-scalar token, `b` a space for one scalar) first
+// stand in `c[from..to]` outside a string, or -1.
+fn outside_strings(c: ref Array[scalar], from: i64, to: i64, a: scalar, b: scalar) -> i64 {
+	if from < 0 || to > c.len() {
+		return -1
+	}
+	let mut in_string = false
+	let mut i = from
+	while i < to {
+		let ch = c[i]
+		if in_string {
+			if ch == '\\' {
+				i += 1
+			} else if ch == '"' {
+				in_string = false
+			}
+		} else if ch == '"' {
+			in_string = true
+		} else if ch == a && (b == ' ' || (i + 1 < to && c[i + 1] == b)) {
+			return i
+		}
+		i += 1
+	}
+	return -1
+}
+
+// For a `|` at `at` that ends an alternative written on the line of its
+// rule, `rule NL = "\n" | eof -> { }`: the alternatives grouped under the
+// action the line gives them, `("\n" | eof) -> { }`; `{ ... }` where the
+// line gives none. Nothing where the line is not such a rule, or the
+// alternative before the `|` has its action.
+fn alternatives_grouped(c: ref Array[scalar], at: i64) -> String? {
+	if at < 0 || at >= c.len() {
+		return null
+	}
+	let mut start = at
+	while start > 0 && c[start - 1] != '\n' {
+		start -= 1
+	}
+	let mut end = at
+	while end < c.len() && c[end] != '\n' {
+		end += 1
+	}
+	let eq = outside_strings(c, start, at, '=', ' ')
+	if eq < 0 {
+		return null
+	}
+	let head = slice(c, start, eq).trim()
+	if !(head.starts_with("rule ") || head.contains(" rule ")) {
+		return null
+	}
+	if outside_strings(c, eq + 1, at, '-', '>') >= 0 {
+		return null
+	}
+	let first = slice(c, eq + 1, at).trim()
+	let arrow = outside_strings(c, at + 1, end, '-', '>')
+	if arrow < 0 {
+		let rest = slice(c, at + 1, end).trim()
+		return f"({first} | {rest}) -> {{ ... }}"
+	}
+	let rest = slice(c, at + 1, arrow).trim()
+	let action = slice(c, arrow + 2, end).trim()
+	return f"({first} | {rest}) -> {action}"
 }
 
 // The `comptime` form of a `let` that starts a top-level item - the line with

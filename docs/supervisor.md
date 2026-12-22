@@ -291,6 +291,23 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   and whenever another lane needs a fix from it, with `--handover DIR` run
   before (the pinned lane's compiler-wide checks, above), and tells the
   red session so. The red session integrates a handed-over ref as any other.
+* **The solver session integrates its own sub-lanes; two queues with two
+  priorities** (owner, 2026-12-21). The solver lane's sub-lanes (`sat-search`,
+  `bv`, the former `sat-core`) do not go to the red lane: the solver session
+  merges their refs `queue/<sub-lane>` into `queue/solver` and resolves their
+  conflicts there, so the sub-lanes see each other's work without waiting for
+  `develop`. The red lane gets two refs from the solver lane:
+  * **`queue/solver-fixes`, high priority**: the compiler and `std` fixes
+    (and the solver lane's workflow documents) that block the solver lane,
+    each a small commit on `develop`'s head. The red lane lands it like
+    `queue/priority`, first, in the next round.
+  * **`queue/solver`, low priority**: the solver's own work
+    (`packages/logic`, its tests, its research notes). The solver works
+    against its pin and does not wait for it, so the red lane lands it when
+    convenient, when no other ref waits for the round, at least once a day.
+  The red lane takes neither `queue/sat-core`, `queue/sat-search` nor
+  `queue/bv`; they are listed by `--queue-list` but belong to the solver
+  session.
 * **Builders commit, the driver checks and lands** (owner, 2026-10-31;
   straight to `develop` from 2026-12-01 to 2026-12-14, since then through
   the queue above). A

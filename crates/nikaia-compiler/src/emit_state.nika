@@ -338,6 +338,10 @@ pub struct EmitWalk {
 	/// The pattern being written is the one a label binds: what it yields
 	/// is read, so a run keeps the backend's own form (#3193).
 	pub grammar_labelled: bool,
+	/// The pattern is at or below one a label binds: what it yields may be
+	/// read. Over bytes an `until(t)` nobody reads stays bytes, unchecked
+	/// (ADR-grammar-input-v1 D2: checked where it becomes text).
+	pub grammar_read: bool,
 	/// The values the rule being written takes, by name, and each as its
 	/// parameter is written (`name: Type`).
 	pub grammar_value_names: Vec[String],
@@ -694,6 +698,7 @@ impl EmitWalk {
 			grammar_nested: false,
 			grammar_lexical: false,
 			grammar_labelled: false,
+			grammar_read: false,
 			grammar_value_names: [],
 			grammar_value_params: [],
 			grammar_labels: [],

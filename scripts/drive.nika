@@ -2140,7 +2140,11 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // compiler, std's runtime or a Cargo manifest or lock (drive_perf_touched)
 // count `brc.nikaia`, `check.gate` and `check.chain` with
 // scripts/perfgate.nika (the rows that went red on the ARM runner;
-// `check.drive` takes some 15 minutes under callgrind and is CI's alone).
+// `check.drive` takes some 15 minutes under callgrind and is CI's alone to
+// count). Every batch, whatever its paths, compares the output digests of
+// the perf gate's compile rows (`perfgate.nika -- --digests`, some 7
+// seconds): a changed warning of scripts/drive.nika changed `check.drive`'s
+// output, and only the ARM runner saw it (f878ad13).
 // Red: the output, else "".
 fn drive_watch_tests(paths: Vec[String]) -> String throws {
 	let mut skips: String = ""
@@ -2212,6 +2216,9 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 		let pages = process::run("sh", ["-c", f"PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1"])
 		if !pages.ok { return "nikaia test --project tests/page-examples\n" + drive_tail(pages.stdout + pages.stderr, 60) }
 	}
+	drive_log("LOCAL perfgate --digests")
+	let digests = process::run("sh", ["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"])
+	if !digests.ok { return "nikaia run scripts/perfgate.nika -- --digests\n" + drive_tail(digests.stdout + digests.stderr, 60) }
 	if drive_perf_touched(paths) {
 		drive_log("LOCAL perfgate brc.nikaia,check.gate,check.chain")
 		let perf = process::run(

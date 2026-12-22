@@ -4964,7 +4964,10 @@ fn check_core_stmt_for[H: CheckHost](
 			}),
 			else => false,
 		}
-		let declared_copy = (lent || parts_of_a_lent_item)
+		// So is an item a `@stream` entry over an `io::Stream` hands whose
+		// type copies: the engine's `each` lends `&Line`, and a `match` on it
+		// binds the numbers of its variants by value, as over a `String`.
+		let declared_copy = (lent || read || parts_of_a_lent_item)
 			&& !mut_view
 			&& name != "_"
 			&& !copied

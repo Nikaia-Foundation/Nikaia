@@ -42,7 +42,14 @@ impl EmitState {
 			Pattern::Bind { .. } => nested,
 			else => true,
 		}
+		// What a label binds is read, and so is all below it.
+		let read = walk.grammar_read
+		match pattern.node {
+			Pattern::Bind { .. } => { walk.grammar_read = true },
+			else => {},
+		}
 		self.emit_pattern_body(world, walk, out, host, pattern)
+		walk.grammar_read = read
 		walk.grammar_nested = nested
 		out.record(pattern.span, st)
 	}
@@ -167,7 +174,7 @@ impl EmitState {
 				walk.grammar_labelled = false
 			},
 			Pattern::Literal(text) => out.push(f"\"{text}\""),
-			Pattern::Ref { name, generics, args } => self.emit_pattern_ref(
+			Pattern::Ref { name, generics, args, config } => self.emit_pattern_ref(
 				world,
 				walk,
 				out,
@@ -175,6 +182,7 @@ impl EmitState {
 				name,
 				generics,
 				args,
+				config,
 			),
 			Pattern::Repeat { pat, rep } => {
 				if !labelled && self.emit_scanned_run(world, walk, out, host, pat, rep) {
@@ -502,6 +510,7 @@ impl EmitState {
 		name: winnow_grammar::Symbol,
 		generics: ref Vec[Type],
 		args: ref Vec[Spanned[Pattern]],
+		config: ref Vec[ConfigArg],
 	) sync throws {
 		let called = emit_text(world, name)
 		if called == "list" && generics.len() == 0 && args.len() == 2 {
@@ -571,8 +580,10 @@ impl EmitState {
 			// Over bytes `until(t)` is bytes to the backend and text to
 			// Nikaia: it is checked where it becomes text (ADR-grammar-input-v1 D2).
 			// Inside `bytes(...)` or `text(...)` what is captured is the
-			// outer one's, so nothing below is wrapped again.
-			let wrap = called == "until"
+			// outer one's, so nothing below is wrapped again. One no label
+			// reads never becomes text, so it is not checked: the check
+			// was 38% of a VCF line splitter's instructions (#4412).
+			let wrap = called == "until" && walk.grammar_read
 			let written = if called == "bytes" && !walk.grammar_bytes { "text" } else {
 				called.clone()
 			}
@@ -589,6 +600,7 @@ impl EmitState {
 			self.emit_built_in_args(world, walk, out, host, called, args)
 			walk.grammar_raw = raw
 			walk.grammar_bytes = bytes
+			self.emit_until_bound(world, walk, out, host, config)
 			out.push(if wrap { "))" } else { ")" })
 			return
 		}
@@ -618,7 +630,27 @@ impl EmitState {
 		} else if args.len() > 0 {
 			out.push("(")
 			self.emit_built_in_args(world, walk, out, host, called, args)
+			self.emit_until_bound(world, walk, out, host, config)
 			out.push(")")
+		}
+	}
+
+	/// **`until(t; max: n)` and `until(t; keep: n)` are the backend's
+	/// own** (ADR-grammar-until-bound-v1, winnow-grammar ADR 31): the bound
+	/// is a constant `i64` the checker knows to be in range, and the backend
+	/// counts bytes in a `usize`.
+	fn emit_until_bound[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		config: ref Vec[ConfigArg],
+	) sync throws {
+		for option in config {
+			out.push(f"; {emit_text(world, option.name)}: (")
+			self.emit_grammar_value(world, walk, out, host, option.value)
+			out.push(") as usize")
 		}
 	}
 
@@ -648,7 +680,7 @@ impl EmitState {
 fn emit_any_name(world: ref EmitWorld, pattern: ref Pattern) -> String? {
 	return match pattern {
 		Pattern::Bind { name, pat } => match pat.node {
-			Pattern::Ref { name: called, generics, args } => if emit_text(world, called) == "any"
+			Pattern::Ref { name: called, generics, args, .. } => if emit_text(world, called) == "any"
 				&& generics.len() == 0
 				&& args.len() == 0 { emit_text(world, name) } else { null },
 			else => null,
@@ -742,7 +774,7 @@ fn emit_scan_function(
 /// of that name.
 fn emit_is_a_span(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
 	return match pattern {
-		Pattern::Ref { name, generics, args } => emit_text(world, name) == "span"
+		Pattern::Ref { name, generics, args, .. } => emit_text(world, name) == "span"
 			&& generics.len() == 0
 			&& args.len() == 1
 			&& !walk.grammar_rules.contains("span"),
@@ -804,7 +836,7 @@ fn emit_ungrouped(pattern: ref Spanned[Pattern]) -> ref Spanned[Pattern] {
 /// name (#1013, #2409): the grammar declares no rule of that name.
 fn emit_is_a_binding_text(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Pattern) -> bool {
 	return match pattern {
-		Pattern::Ref { name, generics, args } => (emit_text(world, name) == "text" || emit_text(
+		Pattern::Ref { name, generics, args, .. } => (emit_text(world, name) == "text" || emit_text(
 			world,
 			name,
 		) == "bytes")

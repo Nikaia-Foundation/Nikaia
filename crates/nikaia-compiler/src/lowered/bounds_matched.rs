@@ -20,7 +20,7 @@ pub(crate) fn bm_range(lo: i64, hi: i64) -> Range { Range { lo: Some(lo), hi: So
 
 pub(crate) fn bm_class(words: &winnow_grammar::InternerContext, rules: &collections::BTreeSet<String>, pattern: &Pattern) -> Option<Range> {
     match pattern {
-        Pattern::Ref { name, generics, args } => {
+        Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
             let word = words.resolve(name);
             if !generics.is_empty() || !args.is_empty() || rules.contains(nikaia_std::index::as_text(&word)) { return None; }
@@ -74,7 +74,7 @@ pub(crate) fn bm_bound(words: &winnow_grammar::InternerContext, rules: &collecti
         _ => { },
     }
     match what {
-        Pattern::Ref { name, generics, args } => {
+        Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
             if generics.is_empty() && rules.contains(nikaia_std::index::as_text(&(words.resolve(name)))) {
                 found.rule_binds.insert(nikaia_std::block::Text::from(bound_name.to_string()), nikaia_std::block::Text::from(words.resolve(name).to_string()));

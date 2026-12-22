@@ -3038,7 +3038,7 @@ hashes = true
 tethered = ["Table"]
 
 [type."DefectsNamedShape"]
-variants = ["Named { name: String, sides: i64 }", "Round"]
+variants = ["Named { name: ref String, sides: i64 }", "Round"]
 compares = true
 equates = true
 hashes = true
@@ -3139,7 +3139,7 @@ equates = true
 hashes = true
 
 [type."ErrorTypesConfigError"]
-variants = ["NotFound(String)", "BadSyntax { line: i64, expected: String }"]
+variants = ["NotFound(String)", "BadSyntax { line: i64, expected: ref String }"]
 compares = true
 equates = true
 hashes = true
@@ -3555,7 +3555,7 @@ hashes = true
 copies = true
 
 [type."ReaderShapesLine"]
-variants = ["Pair { key: String, value: String }", "Skip"]
+variants = ["Pair { key: ref String, value: ref String }", "Skip"]
 compares = true
 equates = true
 hashes = true
