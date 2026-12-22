@@ -28,8 +28,10 @@ fn root() -> String throws {
 	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
 }
 
+// The script starts with a line of its own, so `sh` cannot read it as an
+// option where it starts with a path (ADR-raw-sinks-1 D18).
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", script])
+	return process::run("sh", ["-c", f"\n{script}"])
 }
 
 fn must(script: String, what: String) -> String throws {
@@ -53,7 +55,8 @@ fn toolchain(repo: String) -> String throws {
 
 // Both sides at opt-level 3, no LTO, release's 16 codegen units, the
 // baseline x86-64 CPU: the native variants switch on PCLMULQDQ per function
-// (`#[target_feature]`), as a library with a fallback would.
+// (`#[target_feature]`), as a library with a fallback would. The Rust side
+// links glibc statically, as a Nikaia program does (ADR-static-link-v1).
 fn build(nikaia: String, repo: String, out: String) throws {
 	let project = f"{out}/nika"
 	must(f"mkdir -p {project}/src", "mkdir")
@@ -65,7 +68,7 @@ fn build(nikaia: String, repo: String, out: String) throws {
 	)
 	must(f"cd {project} && {nikaia} build > /dev/null", "the build of wide.nika")
 	must(
-		f"cargo build -q --release -p wide-ops-bench --manifest-path {repo}/Cargo.toml --target-dir {out}/cargo",
+		f"RUSTFLAGS='-C target-feature=+crt-static' cargo build -q --release -p wide-ops-bench --manifest-path {repo}/Cargo.toml --target-dir {out}/cargo",
 		"the build of the Rust side",
 	)
 }

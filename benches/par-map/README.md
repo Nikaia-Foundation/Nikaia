@@ -25,7 +25,8 @@ NIKAIA=$PWD/target/fast/nikaia nikaia run benches/par-map/par_map.nika
 ```
 
 `par_map.nika` builds both sides at opt-level 3, 16 codegen units, **no LTO**,
-no debug info: the Rayon side with the workspace's `release` profile, the
+no debug info, glibc linked statically: the Rayon side with the workspace's
+`release` profile and `-C target-feature=+crt-static`, the
 Nikaia side through its `[build.x86_64-linux]`, one build (the script stops
 unless the emitted Rust walks through `nikaia_std::par::`). The Nikaia package keeps its overflow
 checks, as every Nikaia build does. Both run on Rayon's global pool, pinned by
@@ -36,38 +37,34 @@ branches, conditional and indirect.
 
 ## The table
 
-2026-11-23, commit `6f191420e` with the fix for #2768 (the allocating row
-unchanged by it), valgrind 3.22.0, cargo 1.97.0, 4 threads, built at
-`user-parallelism = "yes"`, the build switch ADR-threads-v3 has since removed,
-10^6 elements, both sides printing the same bytes (`1000000 1499999500000`
-and `1000000 5888890`):
+2026-12-22, commit `10d49ea8e3`, valgrind 3.22.0, rustc 1.100.1, 4 threads,
+10^6 elements, both sides linked statically with glibc and printing the same
+bytes (`1000000 1499999500000` and `1000000 5888890`):
 
 | lambda | Nikaia: instructions | mispredicted | Rayon: instructions | mispredicted |
 |---|--:|--:|--:|--:|
-| can throw | 49,759,273 | 12,271 | 45,521,954 | 10,369 |
-| allocates | 786,749,907 | 4,020,019 | 832,513,267 | 2,017,338 |
-| (0 elements: start and end, `ebbbc1dd9`) | 624,358 | 11,679 | 458,506 | 8,388 |
+| can throw | 178,653,782 | 7,994 | 44,658,311 | 11,449 |
+| allocates | 600,831,444 | 14,767 | 774,256,919 | 15,191 |
+| (0 elements: start and end) | 294,326 | 5,789 | 277,746 | 5,410 |
 
-**The chain whose lambda can throw costs less than Rayon's; the program
-1.09 times Rayon's, for the sum after it.** Nikaia collects each element's
-`Result` into a list on the pool (19.0 M), then
-`nikaia_std::par::kept_failures_listed` reads that list up to its first
-failure (6.0 M) and, where none failed, takes the values out in the list's
-own buffer, which becomes the result (10.0 M, std's in-place collect);
-Rayon's `collect::<Result<_, _>>` writes the values straight into the result
-(26.0 M on the pool, 10.1 M of `memcpy`, 5.0 M in `from_par_iter`). The rest
-is the sum after the chain: 14.0 M against 3.8 M, the overflow check every
-Nikaia build keeps, not the chain. Before the fix for #2768 (2026-11-22,
-`e18b66a6c`) the row counted 66,842,070: `kept_failures` pushed each value
-into a second list grown from empty and collected that into the result
-(33.0 M, half the program).
+**Of the Nikaia side, 127 M in each row is the output's order, not the
+chain**: after each call of the lambda the walk empties what its thread
+printed (`nikaia_std::io::out_point`, [ADR-output-buffering-v1](../../docs/specification/adr/adr-output-buffering-v1.md)
+D3.6), 127 instructions an element, where these lambdas print nothing.
 
-**The chain that allocates costs no more than Rayon's**: Nikaia counts 5.5 % fewer
-instructions. Both lower onto the same `rayon::slice::Iter`
-(`nikaia_std::par::iter`), and the lambda body is the same `format!`; what
-is left is the allocation the two `format!`s make. Nikaia mispredicts twice as
-many branches: the extra is in `malloc`/`_int_malloc` (about 1 M conditional)
-and indirect jumps (about 2 M), and was not traced further.
+**The chain whose lambda can throw counts 4.0 times Rayon's program, 1.16
+times without that.** Nikaia collects each element's `Result` into a list on
+the pool (23 M), then `nikaia_std::par::kept_failures_listed` reads that list
+up to its first failure (6.0 M) and, where none failed, takes the values out
+in the list's own buffer, which becomes the result (10.0 M, std's in-place
+collect); Rayon's `collect::<Result<_, _>>` writes the values straight into
+the result. The sum after the chain keeps its overflow check.
+
+**The chain that allocates costs less than Rayon's**: 22 % fewer
+instructions, that emptying included. Both lower onto the same
+`rayon::slice::Iter` (`nikaia_std::par::iter`), and both lambda bodies format
+the number; Nikaia's text is allocated by its own allocator (`task_block`),
+Rayon's by glibc's `malloc`.
 
 Rayon's twin with `x.to_string()` instead of `format!` counts 548,489,831
 instructions: the integer's own `to_string` skips `core::fmt::write` and
