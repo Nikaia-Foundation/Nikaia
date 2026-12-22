@@ -136,14 +136,39 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn an_element_given_away(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span) -> bool {
-        if to.starts_with("bound to") || to.starts_with("assigned") || to.starts_with("written into") { return false; }
-        if !self.task_bindings.is_empty() || !self.takes_away(world, &ty.unseen()) { return false; }
+        let refusal = match self.an_element_refused(world, value, ty, to, span) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if to.starts_with("put into a tuple") && a_name_or_a_field(value) {
+            self.flow.element_parts_in_tuples.push((node_key(value), refusal));
+            return false;
+        }
+        self.findings.push(refusal);
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn elements_given_to_a_coalesce(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, fallback: &Expr, fallback_ty: &Ty, span: &Span) -> Vec<CheckFinding> {
+        let mut said: Vec<CheckFinding> = vec![];
+        for (side, held) in [(value, ty), (fallback, fallback_ty)] {
+            if !a_name_or_a_field(side) { continue; }
+            match self.an_element_refused(world, side, held, "moved by `??`", span) {
+                None => { },
+                Some(refusal) => { said.push(refusal); },
+            }
+        }
+        said
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn an_element_refused(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span) -> Option<CheckFinding> {
+        if to.starts_with("bound to") || to.starts_with("assigned") || to.starts_with("written into") { return None; }
+        if !self.task_bindings.is_empty() || !self.takes_away(world, &ty.unseen()) { return None; }
         let mut list: String = String::from("");
         let mut at: String = String::from("");
         let mut element = value;
         let mut fields: String = String::from("");
-        let into_a_tuple = to.starts_with("put into a tuple");
-        let mut peeling = to.starts_with("stored in") || to.starts_with("passed to") || into_a_tuple;
+        let to_a_fallback = to == "moved by `??`";
+        let mut peeling = to.starts_with("stored in") || to.starts_with("passed to") || to.starts_with("put into a tuple") || to_a_fallback;
         while peeling {
             match element {
                 Expr::Field { base, name, .. } => {
@@ -157,29 +182,23 @@ impl CheckState {
         match element {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-                if !self.facts.list_indices.contains(&node_key(base)) { return false; }
-                list = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                if !self.facts.list_indices.contains(&node_key(base)) { return None; }
+                list = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 at = match index {
                     Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { format!("-{}", n) } else { format!("{}", n) } },
                     Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
                     _ => String::from("…"),
                 };
             },
-            _ => { return false; },
+            _ => { return None; },
         }
-        let root = match self.rooted_at(world, element) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if root == "self" || self.lent_here(&root) { return false; }
+        let root = match self.rooted_at(world, element) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if !to_a_fallback && (root == "self" || self.lent_here(&root)) { return None; }
         let element_read = format!("{}[{}]", list, at);
         let read = format!("{}{}", element_read, fields);
         let whose = if fields == "" { "an element" } else { "part of an element" };
         let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", element_read, list, list, list, list)];
-        let refusal = check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {} of `{}`, which keeps it.", read, whose, list), notes, Some(format!("Write `{}.clone()` for a copy.", read)));
-        if into_a_tuple && fields != "" {
-            self.flow.element_parts_in_tuples.push((node_key(value), refusal));
-            return false;
-        }
-        self.findings.push(refusal);
-        true
+        Some(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {} of `{}`, which keeps it.", read, whose, list), notes, Some(format!("Write `{}.clone()` for a copy.", read))))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -937,6 +956,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn a_pending_coalesce_is_taken(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &CheckPendingCoalesce) {
         let found = *nikaia_std::index::get(&self.flow.read_index, &((one.left, one.span.start as i64)));
         if found.is_some() {
@@ -944,6 +964,7 @@ impl CheckState {
             let read = (*(&self.reads_on_paths[nikaia_std::index::at(at)])).clone();
             self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.ty, read.seq, "given to `??`", &one.span);
         }
+        for refusal in one.elements.iter() { self.findings.push(refusal.clone()); }
         if one.fallback < 0 { return; }
         let given = *nikaia_std::index::get(&self.flow.read_index, &((one.fallback, one.span.start as i64)));
         if given.is_some() {
