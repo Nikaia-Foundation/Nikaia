@@ -120,7 +120,7 @@ fn main() throws {
 	let out = f"{repo}/target/overlap-bench"
 	must("command -v valgrind", "lowered.nika needs valgrind (callgrind):")
 	must(f"mkdir -p {out}", "mkdir")
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 
 	println(f"program: benches/overlap/{{pair,sequential}}.nika, {pairs} pairs, {size} bytes/file")
 	println("")
