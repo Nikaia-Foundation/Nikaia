@@ -1,0 +1,3 @@
+bounds in tests/a_fold_steps_accumulator_is_of_the_folds_struct.nika: 0 indexes, 0 proved; 2 operations, 2 proved
+     6  t.total += 1    proved
+    11  acc.total += 4  proved

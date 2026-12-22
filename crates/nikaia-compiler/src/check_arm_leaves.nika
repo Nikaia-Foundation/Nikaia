@@ -397,6 +397,99 @@ impl CheckState {
 		return self.choice_of_views_and_text(world, value, true, true) != null
 	}
 
+	/// **A `let` over arms that are views and values made there** (#4427,
+	/// ADR-277 D17): `let got = if f { p } else { Inner::B }` with `p` lent.
+	/// Each made value is lent where it stands (`&Inner::B`), and lives as
+	/// long as the name (Rust extends a temporary lent in an arm of a `let`'s
+	/// `if` or `match`), so every arm is the view and the name is one; nothing
+	/// is copied. Text keeps its own rule (`EitherText`,
+	/// ADR-text-representation-v2 D13). False where an arm is `null`, a
+	/// place, a name that is not a view, or no arm is a view or none is made.
+	fn views_and_made_arms_bound(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+	) -> bool sync {
+		if !is_a_choice(value) {
+			return false
+		}
+		let mut views = 0
+		let mut made: Vec[i64] = []
+		// **A name a `match` over a lent value binds is a view of it**
+		// (`inner` of `Outer::Has(inner)` over `o: &Outer` is `&Inner`).
+		let mut bound_views: collections::BTreeSet[i64] = collections::BTreeSet()
+		match value {
+			Expr::Match { value: subject, arms, .. } => {
+				if self.a_view_name(world, subject) {
+					for arm in arms {
+						let names = pattern_names(world, arm.pattern)
+						for leaf in self.value_leaves(world, arm.body) {
+							match check_peeled(leaf) {
+								Expr::Variable(name, _) => {
+									if names.contains(world.words.resolve(name)) {
+										bound_views.insert(node_key(leaf))
+									}
+								},
+								else => {},
+							}
+						}
+					}
+				}
+			},
+			else => {},
+		}
+		for leaf in self.value_leaves(world, value) {
+			let peeled = check_peeled(leaf)
+			if ends_in_null(peeled) {
+				return false
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			if is_text_type(ty) || a_copy_by_value(unviewed_type(ty)) {
+				return false
+			}
+			let a_name = match peeled {
+				Expr::Variable(_, _) => true,
+				else => false,
+			}
+			if a_name {
+				// A name is a view below where it is one or the `match`
+				// binds it over one, though its type here may be the value's.
+				if !ty.is_a_view()
+					&& !bound_views.contains(node_key(leaf))
+					&& !self.a_view_name(world, peeled) {
+					return false
+				}
+				views += 1
+			} else if check_arm_is_a_place(peeled) || ty.is_a_view() {
+				return false
+			} else {
+				made.push(node_key(leaf))
+			}
+		}
+		if views == 0 || made.len() == 0 {
+			return false
+		}
+		for node in self.choice_nodes(world, value) {
+			self.arm_disagreements.remove(node)
+		}
+		self.facts.lent_reads.extend(made)
+		return true
+	}
+
+	/// Whether a name is a view below: typed one, bound lent, or a
+	/// parameter the function only lends (`p: &Inner`), whose type here is
+	/// the value's.
+	fn a_view_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let name = match value {
+			Expr::Variable(name, _) => world.words.resolve(name).clone(),
+			else => return false,
+		}
+		let found = self.binding(name) ?? return false
+		return found.ty.is_a_view()
+			|| self.a_name_that_is_lent(world, value)
+			|| self.a_lent_parameter(world, value)
+	}
+
 	/// Whether a value is a `String` field or element read through a `ref`
 	/// parameter (`found` is what it came to), not a choice.
 	fn a_lent_text_place(

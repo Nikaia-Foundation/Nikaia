@@ -36,6 +36,7 @@ pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsB
     for at in 0..n { proving.push(worth.contains(&at) || derived_asks(offered, *unsafe { nikaia_std::proven::read(&besides, (at) as usize) }, at)); }
     let mut finding: Vec<i64> = vec![];
     if n > 1 { for at in 0..n { if *unsafe { nikaia_std::proven::read(&proving, (at) as usize) } || bounds_package_said(free, besides, at) { finding.push(at); } } }
+    finding.sort_by_key(|&at| { 0 - *(&sizes[nikaia_std::index::at(at)]) });
     let mut proved: Vec<i64> = vec![];
     for at in 0..n { if *unsafe { nikaia_std::proven::read(&proving, (at) as usize) } { proved.push(at); } }
     proved.sort_by_key(|&at| { 0 - *(&sizes[nikaia_std::index::at(at)]) });
@@ -83,14 +84,15 @@ pub fn bounds_package_settle(offered: &[Vec<DerivedFunction>], besides: &[&Bound
             now.insert(nikaia_std::block::Text::from(name.to_string()), kept);
         }
         if now == *was { continue; }
-        if *unsafe { nikaia_std::proven::read(&narrowed, (at) as usize) } >= BOUNDS_NARROWINGS {
+        let count = *unsafe { nikaia_std::proven::read(&narrowed, (at) as usize) };
+        if count >= BOUNDS_NARROWINGS {
             let mut none: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
             for (name, _) in now.iter() { none.insert(nikaia_std::block::Text::from(name.to_string()), vec![]); }
             if none == *was { continue; }
             now = none;
         }
         { let __nikaia_stored = Some(now); unsafe { nikaia_std::proven::write(&mut *taken, (at) as usize, __nikaia_stored) }; }
-        { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&narrowed, (at) as usize) } + 1; unsafe { nikaia_std::proven::write(&mut *narrowed, (at) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = nikaia_std::index::or(count.checked_add(1), || count); unsafe { nikaia_std::proven::write(&mut *narrowed, (at) as usize, __nikaia_stored) }; }
         woken.push(at);
     }
     woken
