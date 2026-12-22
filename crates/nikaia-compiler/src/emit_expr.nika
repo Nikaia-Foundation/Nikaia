@@ -1328,6 +1328,125 @@ impl EmitState {
 				flow,
 				scope,
 			),
+			// A `catch`, a `spawn` or an `async` (apart: this function's frame is held at
+			// every level of a nested expression).
+			Expr::TryCatch { .. } => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Spawn { .. } => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Async(_, _, _, _, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Try(_, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Return(_, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Break(_) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Continue(_) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Throw(_, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::AsyncGroup(block, id, within, limit, admission) => self.emit_async_group(
+				world,
+				walk,
+				out,
+				host,
+				block,
+				id.get(),
+				within,
+				limit,
+				admission,
+				depth,
+				flow,
+				scope,
+			),
+			else => {
+				throw EmitRefused {
+					message: "The compiler can't translate this expression yet: an `asm` block in expression position",
+					at: flow.statement,
+				}
+			},
+		}
+	}
+
+	/// The `catch` and task arms of `emit_expr_written`, apart from it so that its frame,
+	/// which every level of a nested expression holds, stays small.
+	fn emit_expr_written_tasks[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match node {
 			// `async(detached) fn { … } catch { f }`: the fallback (D22).
 			Expr::TryCatch { expr, handler, id } => match expr {
 				// `async(handle) fn { … } catch { f }`: the fallback runs in
@@ -1650,26 +1769,7 @@ impl EmitState {
 					}
 				}
 			},
-			Expr::AsyncGroup(block, id, within, limit, admission) => self.emit_async_group(
-				world,
-				walk,
-				out,
-				host,
-				block,
-				id.get(),
-				within,
-				limit,
-				admission,
-				depth,
-				flow,
-				scope,
-			),
-			else => {
-				throw EmitRefused {
-					message: "The compiler can't translate this expression yet: an `asm` block in expression position",
-					at: flow.statement,
-				}
-			},
+			else => {},
 		}
 	}
 

@@ -10750,6 +10750,18 @@ compares = true
 equates = true
 hashes = true
 
+[type."logic::SvEufClasses"]
+fields = ["up: collections::BTreeMap[i64, i64]", "ring: collections::BTreeMap[i64, i64]", "size: collections::BTreeMap[i64, i64]"]
+compares = true
+equates = true
+hashes = true
+
+[type."logic::SvEufIndex"]
+fields = ["root: Vec[i64]", "uses: Vec[Vec[i64]]", "keys: Vec[i64]", "top_col: i64", "top_arg: i64", "up: Vec[i64]", "ring: Vec[i64]", "size: Vec[i64]", "undo: Vec[i64]", "seen: Vec[i64]", "slots: Vec[i64]", "signed: Vec[i64]", "hashes: Vec[i64]", "held: Vec[u32]", "marks: Vec[i64]", "signs: Vec[i64]"]
+compares = true
+equates = true
+hashes = true
+
 [type."logic::SvEufRun"]
 fields = ["run: logic::SvEngineRun", "pairs: Vec[logic::SvPair]", "lemmas: Vec[logic::SvArrLemma]", "why: ref String"]
 compares = true

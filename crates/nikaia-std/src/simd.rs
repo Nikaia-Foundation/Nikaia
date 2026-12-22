@@ -57,6 +57,21 @@ pub trait Lane: Copy + Default + PartialEq + PartialOrd + std::fmt::Debug + 'sta
     fn to_be(self, out: &mut [u8]);
     /// The lane's least significant byte.
     fn low_byte(self) -> u8;
+    /// `Some(signed)` where the lane is one byte, `u8` or `i8`: a constant,
+    /// so a choice by it is made while the program is built (`one_register`).
+    const BYTE: Option<bool> = None;
+    /// Sixteen one-byte lanes as bytes, copied whole (#4551); called only
+    /// where `BYTE` is `Some`.
+    #[inline(always)]
+    fn bytes16(lanes: &[Self; 16]) -> [u8; 16] {
+        std::array::from_fn(|i| lanes[i].low_byte())
+    }
+    /// The bytes back as the sixteen one-byte lanes they were, as
+    /// `bytes16`.
+    #[inline(always)]
+    fn from_bytes16(bytes: [u8; 16]) -> [Self; 16] {
+        std::array::from_fn(|i| Self::from_le(&bytes[i..i + 1]))
+    }
 }
 
 /// **An integer lane**: the wrapping, saturating and shifting operations
@@ -82,8 +97,9 @@ pub trait FloatLane: Lane {
 }
 
 macro_rules! lane {
-    ($t:ty, $size:expr) => {
+    ($t:ty, $size:expr $(; $($byte:tt)*)?) => {
         impl Lane for $t {
+            $($($byte)*)?
             const ONES: Self = !0;
             const SIZE: usize = $size;
             type Lanes = Fixed<$t, { WIDTH / $size }>;
@@ -251,8 +267,28 @@ macro_rules! float_lane {
     };
 }
 
-lane!(u8, 1);
-lane!(i8, 1);
+lane!(u8, 1;
+    const BYTE: Option<bool> = Some(false);
+    #[inline(always)]
+    fn bytes16(lanes: &[u8; 16]) -> [u8; 16] {
+        byte_blocks::whole16(lanes)
+    }
+    #[inline(always)]
+    fn from_bytes16(bytes: [u8; 16]) -> [u8; 16] {
+        bytes
+    }
+);
+lane!(i8, 1;
+    const BYTE: Option<bool> = Some(true);
+    #[inline(always)]
+    fn bytes16(lanes: &[i8; 16]) -> [u8; 16] {
+        byte_blocks::unsigned16(lanes)
+    }
+    #[inline(always)]
+    fn from_bytes16(bytes: [u8; 16]) -> [i8; 16] {
+        byte_blocks::signed16(bytes)
+    }
+);
 lane!(u16, 2);
 lane!(i16, 2);
 lane!(u32, 4);
@@ -299,10 +335,21 @@ impl<T: Lane, const N: usize> Vector for Fixed<T, N> {
     const BYTES: usize = N * T::SIZE;
     #[inline(always)]
     fn splat(x: T) -> Self {
+        // Sixteen byte lanes made in one register: `[x; N]` is a `memset`,
+        // which a 16-byte load of it takes as a multiply and a broadcast of
+        // 8 bytes (`byte_blocks::splat16`).
+        if const { one_register::<T, N>().is_some() } {
+            return Fixed(lanes_of(byte_blocks::splat16(x.low_byte())));
+        }
         Fixed([x; N])
     }
     #[inline(always)]
     fn from_bytes(bytes: &[u8]) -> Self {
+        // Sixteen bytes read whole, as one register holds them (#4551).
+        if const { one_register::<T, N>().is_some() } {
+            let sixteen: &[u8; 16] = bytes.try_into().expect("16 bytes");
+            return Fixed(lanes_of(byte_blocks::whole16(sixteen)));
+        }
         Fixed(std::array::from_fn(|i| {
             T::from_le(&bytes[i * T::SIZE..(i + 1) * T::SIZE])
         }))
@@ -388,7 +435,7 @@ pub fn select<T: Lane, const N: usize>(
     a: Fixed<T, N>,
     b: Fixed<T, N>,
 ) -> Fixed<T, N> {
-    if one_register::<T, N>().is_some() {
+    if const { one_register::<T, N>().is_some() } {
         return Fixed(lanes_of(byte_blocks::select16(
             &bytes_of(&mask.0),
             &bytes_of(&a.0),
@@ -407,38 +454,40 @@ pub fn select<T: Lane, const N: usize>(
 /// compare or a select of them is one instruction on a register of 16 bytes
 /// (`byte_blocks::compare16`), which keeps a vector a loop carries whole;
 /// LLVM splits one whose lanes it reads from an array into parts and puts it
-/// back together at every turn (#4302). A choice of the build: `N` and `T`
-/// are known, so the branch not taken is gone.
-#[inline(always)]
-fn one_register<T: Lane, const N: usize>() -> Option<bool> {
-    let lane = std::any::TypeId::of::<T>();
+/// back together at every turn (#4302). A constant, asked in a `const`
+/// block: the branch not taken is not in the code LLVM sees at all. Where
+/// it was, a lane-by-lane path LLVM had not yet removed when it split the
+/// arrays made it hold each vector as 16 bytes apart (#4551).
+const fn one_register<T: Lane, const N: usize>() -> Option<bool> {
     // SSE2 on x86-64, NEON on aarch64; elsewhere LLVM's own code.
-    if N != 16
-        || !cfg!(any(
+    if N == 16
+        && cfg!(any(
             target_arch = "x86_64",
             all(target_arch = "aarch64", target_feature = "neon")
         ))
     {
-        None
-    } else if lane == std::any::TypeId::of::<u8>() {
-        Some(false)
-    } else if lane == std::any::TypeId::of::<i8>() {
-        Some(true)
+        T::BYTE
     } else {
         None
     }
 }
 
-/// The 16 one-byte lanes of a vector `one_register` admits, as bytes.
+/// The 16 one-byte lanes of a vector `one_register` admits, as bytes,
+/// copied whole: a copy lane by lane leaves LLVM holding the vector as 16
+/// bytes apart, which its SLP pass packs anew, a pair of them a loop carries
+/// into one 32-byte vector taken apart at every turn (#4551).
 #[inline(always)]
 fn bytes_of<T: Lane, const N: usize>(lanes: &[T; N]) -> [u8; 16] {
-    std::array::from_fn(|i| lanes[i].low_byte())
+    let sixteen: &[T; 16] = (&lanes[..]).try_into().expect("16 lanes");
+    T::bytes16(sixteen)
 }
 
-/// The bytes back as the 16 lanes they were.
+/// The bytes back as the 16 lanes they were, copied whole as `bytes_of`
+/// copies them.
 #[inline(always)]
 fn lanes_of<T: Lane, const N: usize>(bytes: [u8; 16]) -> [T; N] {
-    std::array::from_fn(|i| T::from_le(&bytes[i..i + 1]))
+    let sixteen = T::from_bytes16(bytes);
+    (&sixteen[..]).try_into().expect("16 lanes")
 }
 
 /// Each lane of `a` with the lane of `b` beside it by `op`, in one
@@ -450,14 +499,9 @@ fn by_register<T: Lane, const N: usize>(
     a: &[T; N],
     b: &[T; N],
     op: byte_blocks::Op,
-) -> Option<[T; N]> {
-    let signed = one_register::<T, N>()?;
-    Some(lanes_of(byte_blocks::lanes16(
-        &bytes_of(a),
-        &bytes_of(b),
-        op,
-        signed,
-    )))
+    signed: bool,
+) -> [T; N] {
+    lanes_of(byte_blocks::lanes16(&bytes_of(a), &bytes_of(b), op, signed))
 }
 
 macro_rules! lanewise {
@@ -466,8 +510,8 @@ macro_rules! lanewise {
             #[inline(always)]
             pub fn $name(self, other: Self) -> Self {
                 $(
-                    if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::$op) {
-                        return Fixed(lanes);
+                    if let Some(signed) = const { one_register::<T, N>() } {
+                        return Fixed(by_register(&self.0, &other.0, byte_blocks::Op::$op, signed));
                     }
                 )?
                 Fixed(std::array::from_fn(|i| self.0[i].$name(other.0[i])))
@@ -481,7 +525,7 @@ macro_rules! compare {
         $(
             #[inline(always)]
             pub fn $name(self, other: Self) -> Mask<T, N> {
-                if let Some(signed) = one_register::<T, N>() {
+                if let Some(signed) = const { one_register::<T, N>() } {
                     return Mask(lanes_of(byte_blocks::compare16(
                         &bytes_of(&self.0),
                         &bytes_of(&other.0),
@@ -508,7 +552,8 @@ impl<T: Lane, const N: usize> Fixed<T, N> {
     /// `one_register` admits the vector (#4463).
     #[inline(always)]
     pub fn min(self, other: Self) -> Self {
-        if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::Min) {
+        if let Some(signed) = const { one_register::<T, N>() } {
+            let lanes = by_register(&self.0, &other.0, byte_blocks::Op::Min, signed);
             return Fixed(lanes);
         }
         Fixed(std::array::from_fn(|i| self.0[i].least(other.0[i])))
@@ -517,7 +562,8 @@ impl<T: Lane, const N: usize> Fixed<T, N> {
     /// The larger of each pair of lanes, in one register as `min`.
     #[inline(always)]
     pub fn max(self, other: Self) -> Self {
-        if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::Max) {
+        if let Some(signed) = const { one_register::<T, N>() } {
+            let lanes = by_register(&self.0, &other.0, byte_blocks::Op::Max, signed);
             return Fixed(lanes);
         }
         Fixed(std::array::from_fn(|i| self.0[i].most(other.0[i])))
@@ -527,7 +573,17 @@ impl<T: Lane, const N: usize> Fixed<T, N> {
     #[inline(always)]
     #[track_caller]
     pub fn lane(self, i: i64) -> T {
-        *crate::index::get(&self.0[..], crate::index::at(i))
+        let at = crate::index::at(i);
+        // Read from a copy made whole in one register, so the vector stays
+        // whole: LLVM splits an array one lane is read from into that lane
+        // and the rest, and its SLP pass then packs a pair of such vectors a
+        // loop carries into one 32-byte vector, taken apart and put together
+        // at every turn (`byte_blocks::whole16`, #4551).
+        if const { one_register::<T, N>().is_some() } {
+            let bytes = byte_blocks::whole16(&bytes_of(&self.0));
+            return T::from_le(std::slice::from_ref(crate::index::get(&bytes[..], at)));
+        }
+        *crate::index::get(&self.0[..], at)
     }
 
     /// The smallest lane.
@@ -592,15 +648,13 @@ impl<const N: usize> Fixed<u8, N> {
     fn looked_up(self, idx: Fixed<u8, N>, zero: bool) -> Self {
         let table = |i: usize| self.0[i];
         let index = |i: usize| idx.0[i];
+        // Copied whole, not lane by lane (`bytes_of`, #4551), and chosen
+        // in a `const` block (`one_register`).
+        if const { N == 16 } {
+            let out = byte_blocks::lookup::<16>(&bytes_of(&self.0), &bytes_of(&idx.0), zero);
+            return Fixed(lanes_of(out));
+        }
         match N {
-            16 => {
-                let out = byte_blocks::lookup::<16>(
-                    &std::array::from_fn(table),
-                    &std::array::from_fn(index),
-                    zero,
-                );
-                return Fixed(std::array::from_fn(|i| out[i]));
-            }
             32 => {
                 let out = byte_blocks::lookup::<32>(
                     &std::array::from_fn(table),
@@ -749,7 +803,8 @@ macro_rules! bits {
             type Output = Self;
             #[inline(always)]
             fn bitand(self, other: Self) -> Self {
-                if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::And) {
+                if let Some(signed) = const { one_register::<T, N>() } {
+                    let lanes = by_register(&self.0, &other.0, byte_blocks::Op::And, signed);
                     return $ty(lanes);
                 }
                 $ty(std::array::from_fn(|i| self.0[i].and(other.0[i])))
@@ -759,7 +814,8 @@ macro_rules! bits {
             type Output = Self;
             #[inline(always)]
             fn bitor(self, other: Self) -> Self {
-                if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::Or) {
+                if let Some(signed) = const { one_register::<T, N>() } {
+                    let lanes = by_register(&self.0, &other.0, byte_blocks::Op::Or, signed);
                     return $ty(lanes);
                 }
                 $ty(std::array::from_fn(|i| self.0[i].or(other.0[i])))
@@ -769,7 +825,8 @@ macro_rules! bits {
             type Output = Self;
             #[inline(always)]
             fn bitxor(self, other: Self) -> Self {
-                if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::Xor) {
+                if let Some(signed) = const { one_register::<T, N>() } {
+                    let lanes = by_register(&self.0, &other.0, byte_blocks::Op::Xor, signed);
                     return $ty(lanes);
                 }
                 $ty(std::array::from_fn(|i| self.0[i].xor(other.0[i])))
@@ -779,7 +836,8 @@ macro_rules! bits {
             type Output = Self;
             #[inline(always)]
             fn not(self) -> Self {
-                if let Some(lanes) = by_register(&self.0, &[T::ONES; N], byte_blocks::Op::Xor) {
+                if let Some(signed) = const { one_register::<T, N>() } {
+                    let lanes = by_register(&self.0, &[T::ONES; N], byte_blocks::Op::Xor, signed);
                     return $ty(lanes);
                 }
                 $ty(std::array::from_fn(|i| self.0[i].not()))
@@ -801,10 +859,12 @@ impl<T: Lane, const N: usize> Mask<T, N> {
     /// than one bit a lane: aarch64, which has no `pmovmskb` (#4302).
     #[inline(always)]
     fn nibbles(&self) -> Option<u64> {
-        if cfg!(all(target_arch = "aarch64", target_feature = "neon")) && T::SIZE == 1 && N == 16 {
-            Some(byte_blocks::nibbles16(&std::array::from_fn(|i| {
-                self.0[i].low_byte()
-            })))
+        if const {
+            cfg!(all(target_arch = "aarch64", target_feature = "neon"))
+                && T::BYTE.is_some()
+                && N == 16
+        } {
+            Some(byte_blocks::nibbles16(&bytes_of(&self.0)))
         } else {
             None
         }
@@ -852,10 +912,12 @@ impl<T: Lane, const N: usize> Mask<T, N> {
     fn bits(&self) -> u64 {
         // A byte lane that holds is all ones: one `pmovmskb` a 16 or 32
         // lanes, where LLVM would gather the bits one by one.
-        if T::SIZE == 1 {
+        if const { T::SIZE == 1 && N == 16 } {
+            return byte_blocks::high_bits::<16>(&bytes_of(&self.0));
+        }
+        if const { T::SIZE == 1 } {
             let byte = |i: usize| self.0[i].low_byte();
             match N {
-                16 => return byte_blocks::high_bits::<16>(&std::array::from_fn(byte)),
                 32 => return byte_blocks::high_bits::<32>(&std::array::from_fn(byte)),
                 64 => return byte_blocks::high_bits::<64>(&std::array::from_fn(byte)),
                 _ => {}

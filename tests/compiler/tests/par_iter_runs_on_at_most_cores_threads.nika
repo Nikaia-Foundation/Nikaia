@@ -1,0 +1,37 @@
+// Known defect: performance: a Nikaia program's start-up reads the CPU quota twice and makes 200 system calls where C #6 makes 69 (#4552)
+// **A `par_iter` walk runs on at most `task::cores()` threads** (ADR-372
+// D1: `task::cores()` is the number of workers parallel work uses). The
+// child, run at `user-pool = 2` in the runtime config named by
+// `NIKAIA_RUNTIME_CONFIG` (ADR-303 D5), walks 64 elements that each spin a
+// while and records the thread each ran on (ADR-401 D1). The walk ran on
+// rayon's global pool, which sizes itself by the threads the process may run
+// on and read the CPU quota a second time at start-up for it: on a machine of
+// four, four threads ran a walk the program sized for two. On a machine of
+// two or fewer threads the line holds either way.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("two.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		f"use std::collections\nuse std::task\nuse std::thread\n\nstruct Seen {{\n\tid: thread::Id,\n\tsum: i64,\n}}\n\nfn spin(n: i64) -> Seen {{\n\tlet mut sum = 0\n\tfor i in 0..<300000 {{\n\t\tsum = (sum + i * n) % 1000003\n\t}}\n\treturn Seen {{ id: thread::id(), sum: sum }}\n}}\n\nfn main() throws {{\n\tlet items: Vec[i64] = (1..<65).collect()\n\tlet seen: Vec[Seen] = items.par_iter().map(fn(n) {{ spin(n) }}).collect()\n\tlet mut ids: collections::HashSet[thread::Id] = collections::HashSet()\n\tlet mut total = 0\n\tfor s in seen {{\n\t\tids.insert(s.id)\n\t\ttotal = (total + s.sum) % 1000003\n\t}}\n\tprintln(f\"cores {{task::cores()}}\")\n\tprintln(f\"threads at most cores: {{ids.len() <= task::cores()}}\")\n\tprintln(f\"total {{total}}\")\n}}\n",
+	)
+	let out = process::run(
+		toolchain(),
+		["run", "child.nika"]; dir: tmp.path().to_text(),
+		env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/two.toml")],
+	)
+	println(f"user-pool two, exit {out.code}:")
+	println(out.stdout.trim())
+	if out.code != 0 { eprintln(out.stderr) }
+}

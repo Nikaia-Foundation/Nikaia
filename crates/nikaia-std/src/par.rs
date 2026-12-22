@@ -117,7 +117,7 @@ pub fn pieced<I>(walk: I, piece: i64) -> I {
     walk
 }
 
-/// **The pools a fold with fewer or more workers than the global pool runs
+/// **The pools a fold with fewer or more workers than [`user_pool`] runs
 /// on**, one per size and worker stack (`stack_bytes:`, the pool's own where
 /// it is `None`) and kept: a pool's threads are made once.
 fn pool_of(workers: usize, stack: Option<usize>) -> Arc<rayon::ThreadPool> {
@@ -144,15 +144,53 @@ fn pool_of(workers: usize, stack: Option<usize>) -> Arc<rayon::ThreadPool> {
     pool
 }
 
+/// **The pool a walk, a fold or a task runs on, sized at the threads that
+/// run user code** (`task::cores()`, ADR-372 D1), made when one first needs
+/// it. Not rayon's global pool: that one sizes itself by
+/// `available_parallelism` once more, reading the CPU affinity and the cgroup
+/// quota a second time at start-up (#4552), and at a `user-pool` below the
+/// machine's threads it had more workers than the program may use; rayon's
+/// `build_global` would size it, but waits for every worker to start first.
+pub(crate) fn user_pool() -> &'static rayon::ThreadPool {
+    static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(usize::try_from(crate::task::cores()).unwrap_or(1).max(1))
+            .build()
+            .unwrap_or_else(|why| crate::abort::panic(format!("no threads for a walk: {why}")))
+    })
+}
+
+/// The threads of the pool a walk asked from here runs on: a worker's own,
+/// from any other thread [`user_pool`]'s.
+fn threads_here() -> usize {
+    if rayon::current_thread_index().is_some() {
+        rayon::current_num_threads()
+    } else {
+        user_pool().current_num_threads()
+    }
+}
+
+/// `body` on the pool it is asked from: on a worker's own (a walk inside a
+/// fold's lambda stays under that fold's `limit:`, ADR-async-v7 D15), from
+/// any other thread on [`user_pool`].
+fn on_pool_here<R: Send>(body: impl FnOnce() -> R + Send) -> R {
+    if rayon::current_thread_index().is_some() {
+        body()
+    } else {
+        user_pool().install(body)
+    }
+}
+
 /// `body` on a pool of `workers` threads: the one it runs on where that is its
 /// size. More workers than the machine runs at once is capped there, which
 /// changes no answer (ADR-372 D6).
 pub(crate) fn on_workers<R: Send>(workers: usize, body: impl FnOnce() -> R + Send) -> R {
-    let here = rayon::current_num_threads();
+    let here = threads_here();
     let most = here.max(usize::try_from(crate::task::cores()).unwrap_or(1));
     let workers = workers.min(most);
     if workers == here {
-        return body();
+        return on_pool_here(body);
     }
     pool_of(workers, None).install(body)
 }
@@ -160,7 +198,7 @@ pub(crate) fn on_workers<R: Send>(workers: usize, body: impl FnOnce() -> R + Sen
 /// `body` on a pool of `workers` threads (every core where `None`), each with
 /// a stack of `stack` bytes (ADR-host-primitives-v1 D2).
 fn on_stacked<R: Send>(workers: Option<usize>, stack: usize, body: impl FnOnce() -> R + Send) -> R {
-    let most = rayon::current_num_threads().max(usize::try_from(crate::task::cores()).unwrap_or(1));
+    let most = threads_here().max(usize::try_from(crate::task::cores()).unwrap_or(1));
     let workers = workers.unwrap_or(most).min(most);
     pool_of(workers, Some(stack)).install(body)
 }
@@ -268,7 +306,7 @@ impl Run {
         match (self.limit, self.stack) {
             (workers, Some(stack)) => on_stacked(workers, stack, body),
             (Some(workers), None) => on_workers(workers, body),
-            (None, None) => body(),
+            (None, None) => on_pool_here(body),
         }
     }
 
