@@ -1,0 +1,58 @@
+// An arm's tail that moves its local buffer out whole hands back the buffer,
+// not a view of it: `let p = made(s); ..; p` keeps nothing of `p` for the
+// arm's statement (the fix for the arm-tail keeps of #4262).
+fn made(side: String) -> String {
+	return side.clone()
+}
+
+fn root(path: ref String) -> String {
+	return path
+}
+
+fn put(side: String) -> String? {
+	if side == "" {
+		return null
+	}
+	return side.clone()
+}
+
+fn pick(sides: ref Vec[String], kept: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for side in sides {
+		let left = if side.starts_with("self.") {
+			side.clone()
+		} else {
+			let p = made(side)
+			if !kept.contains(root(p)) {
+				continue
+			}
+			p
+		}
+		out.push(left)
+	}
+	return out
+}
+
+fn pick_optional(sides: ref Vec[String], kept: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for side in sides {
+		let left = if side.starts_with("self.") {
+			side.clone()
+		} else {
+			let p = put(side) ?? continue
+			if !kept.contains(root(p)) {
+				continue
+			}
+			p
+		}
+		out.push(left)
+	}
+	return out
+}
+
+fn main() throws {
+	let sides: Vec[String] = ["self.a", "b", "c"]
+	let kept: Vec[String] = ["b"]
+	println(pick(sides, kept).len())
+	println(pick_optional(sides, kept).len())
+}

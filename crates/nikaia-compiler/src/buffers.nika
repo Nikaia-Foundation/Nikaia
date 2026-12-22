@@ -675,7 +675,14 @@ fn kept_walk_plans(
 					Stmt::Let { value, .. } => node_key(value) == node_key(node),
 					else => false,
 				}
-				kept_walk_at(node, if named { bound.clone() } else { "" }, streamed, in_main, ask, plan)
+				kept_walk_at(
+					node,
+					if named { bound.clone() } else { "" },
+					streamed,
+					in_main,
+					ask,
+					plan,
+				)
 			}
 		}
 	}
@@ -942,9 +949,9 @@ fn keeps_count(
 		|| plan.keeper_structs.len() > 0
 		|| plan.field_places.len() > 0
 		|| plan.tethered.len() > 0 {
-			plan.count_why = "a struct of views holds it, and a struct of views (`Holding`) is counted atomically"
-			return
-		}
+		plan.count_why = "a struct of views holds it, and a struct of views (`Holding`) is counted atomically"
+		return
+	}
 	for stream in plan.streams {
 		if stream.counted.len() > 0 || stream.channels.len() > 0 {
 			plan.count_why = f"`{stream.binding}` over `{stream.callee}()` is held in `std`'s pool, whose keeps `std` counts atomically"
@@ -1313,8 +1320,8 @@ fn names_in_order(
 		if assigned_from(looped.stmts[step].node, ask) != from
 			|| !counted.contains(target)
 			|| shifted.contains(target) {
-				return false
-			}
+			return false
+		}
 		shifted.push(target.clone())
 		from = target
 		step -= 1
@@ -1483,8 +1490,8 @@ fn received_in_order(
 	if name.contains(".")
 		|| !let_of_literal(task_body, name, ask)
 		|| assignments_to(task_body, name, ask) != 1 {
-			return false
-		}
+		return false
+	}
 	let mut at = 1
 	while at < looped.stmts.len() {
 		let stmt = looped.stmts[at].node
@@ -1744,8 +1751,8 @@ fn channel_capacity(
 		Expr::Call { func, args, .. } => {
 			if (written_callee(ask.names, func, unaliased) ?? "") != "channel::bounded"
 				|| args.len() != 1 {
-					return null
-				}
+				return null
+			}
 			match args[0] {
 				Expr::LitInt { value, negative, .. } => {
 					if negative {
@@ -1822,9 +1829,9 @@ fn receives_on(receiver: String, value: ref Expr, ask: ref BufferAsk) -> bool {
 		Expr::Coalesce { value, .. } => receives_on(receiver, value, ask),
 		Expr::MethodCall { receiver: on, method, .. } => ask.names.resolve(method) == "recv"
 			&& match on {
-				Expr::Variable(name, _) => ask.names.resolve(name) == receiver,
-				else => false,
-			},
+			Expr::Variable(name, _) => ask.names.resolve(name) == receiver,
+			else => false,
+		},
 		else => false,
 	}
 }
@@ -3015,10 +3022,15 @@ fn buffer_block(
 	if arm && block.stmts.len() > 0 {
 		let last = block.stmts[block.stmts.len() - 1]
 		match last.node {
+			// **A tail that moves its local buffer out whole hands back the
+			// buffer, not a view of it**: `let p = made(s); ..; p` keeps
+			// nothing of `p` for the arm's statement.
 			Stmt::Expr(value) => {
-				walk.statement = last.span.start as i64
-				let origins = origins_of(value, ask, holes_of, unaliased, walk)
-				walk.tails.insert(last.span.start as i64, origins)
+				if !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
+					walk.statement = last.span.start as i64
+					let origins = origins_of(value, ask, holes_of, unaliased, walk)
+					walk.tails.insert(last.span.start as i64, origins)
+				}
 			}
 			else => {}
 		}
@@ -4123,9 +4135,9 @@ fn text_operand(value: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bo
 		Expr::Binary { .. } => joins_text(value, ask, walk),
 		Expr::MethodCall { receiver, method, .. } => match ask.names.resolve(method) == "clone"
 			|| ask.names.resolve(method) == "to_owned" {
-				true => copies_text(receiver, ask, walk),
-				false => false,
-			},
+			true => copies_text(receiver, ask, walk),
+			false => false,
+		},
 		else => false,
 	}
 }
@@ -4365,9 +4377,9 @@ fn is_the_buffer(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bo
 		Expr::MethodCall { receiver, method, .. } => match ask.names.resolve(method) == "clone"
 			|| ask.names.resolve(method) == "to_owned"
 			|| ask.names.resolve(method) == "to_string" {
-				true => is_the_buffer(receiver, ask, walk),
-				false => false,
-			},
+			true => is_the_buffer(receiver, ask, walk),
+			false => false,
+		},
 		Expr::If { then_branch, else_branch, .. } => {
 			let other = else_branch ?? return false
 			ends_in_the_buffer(then_branch, ask, walk) && ends_in_the_buffer(other, ask, walk)
@@ -5552,12 +5564,12 @@ fn method_origins(
 	if hands_back_its_own(method)
 		|| (method == "clone" && clones_text(receiver, ask, walk))
 		|| (keeping == null && !on_std && owned_by_every_method(ask.own, ask.own_methods, method)) {
-			for arg in args {
-				origins_of(arg, ask, holes_of, unaliased, walk)
-			}
-			origins_of(receiver, ask, holes_of, unaliased, walk)
-			return out
+		for arg in args {
+			origins_of(arg, ask, holes_of, unaliased, walk)
 		}
+		origins_of(receiver, ask, holes_of, unaliased, walk)
+		return out
+	}
 	// **Only what the result is from is a source** (#1390): where every
 	// method by that name names its result's sources (`returns = "from self"`,
 	// `-> T from self`, Part III 13.5), a key handed to `m.get(key)` is not
@@ -5616,8 +5628,8 @@ fn made_method_arguments(
 		if !made
 			|| !lends_in_own(contract, k + 1, copying)
 			|| buffers_view_call(args[k], ask, unaliased) {
-				continue
-			}
+			continue
+		}
 		let id = (walk.statement, f"{method}#{k}")
 		if !walk.sources.contains_key(id) {
 			let source = Source::Argument {
@@ -6885,8 +6897,8 @@ fn untethered_returns(
 		&& fields.len() == 0
 		&& text_fields.len() == 0
 		&& owned_text_fields.len() == 0 {
-			return walk
-		}
+		return walk
+	}
 	let asked = UntetheredAsk {
 		function: function.clone(),
 		bare: bare,
@@ -6998,8 +7010,8 @@ fn untethered_fields(ty: ref Type, ask: ref BufferAsk, kind: i64) -> collections
 						if (kind == 0 && untethered_view(field.ty, ask))
 							|| (kind == 1 && untethered_text_view(field.ty, ask))
 							|| (kind == 2 && untethered_owned_text(field.ty, ask)) {
-								out.insert(ask.names.resolve(field.name).clone())
-							}
+							out.insert(ask.names.resolve(field.name).clone())
+						}
 					}
 				}
 			}
@@ -7150,8 +7162,8 @@ fn untethered_made_list(value: ref Expr, ty: ref Type?, ask: ref BufferAsk) -> b
 		|| written.is_nullable
 		|| written.is_tuple
 		|| !is_a_container_name(ask.names.resolve(written.name)) {
-			return false
-		}
+		return false
+	}
 	// A list whose elements the text pass made views points into what they
 	// view, not into itself (#1368).
 	if written.generics.iter().any(fn(g) { g.is_view }) {
@@ -7222,9 +7234,9 @@ fn untethered_called_list(value: ref Expr, ask: ref BufferAsk, sure: bool) -> bo
 				if receiver == null
 					&& name != null
 					&& ask.names.resolve(name ?? continue) == called {
-						let returned = ret_type ?? return false
-						return untethered_owned_list(returned, ask)
-					}
+					let returned = ret_type ?? return false
+					return untethered_owned_list(returned, ask)
+				}
 			}
 			else => {}
 		}
@@ -7245,11 +7257,11 @@ fn untethered_owned_list_ty(ty: ref Ty) -> bool {
 			&& args.len() == 1
 			&& is_a_container_name(name)
 			&& match args[0] {
-				Ty::Named { name: element, args: inner, view: lent } => !lent
-					&& inner.len() == 0
-					&& last_segment(element) == "String",
-				else => false,
-			},
+			Ty::Named { name: element, args: inner, view: lent } => !lent
+				&& inner.len() == 0
+				&& last_segment(element) == "String",
+			else => false,
+		},
 		else => false,
 	}
 }
@@ -7308,8 +7320,8 @@ fn untethered_owned_list(ty: ref Type, ask: ref BufferAsk) -> bool {
 		|| ty.is_tuple
 		|| ty.generics.len() != 1
 		|| !is_a_container_name(ask.names.resolve(ty.name)) {
-			return false
-		}
+		return false
+	}
 	return untethered_owned_text(ty.generics[0], ask)
 }
 
@@ -7407,8 +7419,8 @@ fn untethered_struct(
 	}
 	if (asked.fields.len() == 0 && asked.text_fields.len() == 0)
 		|| ask.names.resolve(name) != asked.struct_name {
-			return null
-		}
+		return null
+	}
 	for field in fields {
 		let named = ask.names.resolve(field.name).clone()
 		if asked.text_fields.contains(named) && field.value != null {
