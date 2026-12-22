@@ -2000,8 +2000,10 @@ fn under(source: &str, code: &str) -> (String, usize) {
 /// The arm, and not the `return match v {` it stands in (#107).
 #[test]
 fn a_refused_arm_is_pointed_at() {
-    let source = "enum Val {\n    Int(i64),\n    Text(String),\n}\n\nfn f(v: ref Val) -> String {\n    \
-                  return match v {\n        Val::Int(n) => f\"{n}\",\n        Val::Text(t) => t,\n    }\n}\n";
+    // A `String` payload is handed back beside text of its own (#4500), a
+    // list's is not.
+    let source = "enum Val {\n    Int(i64),\n    Row(Vec[i64]),\n}\n\nfn f(v: ref Val) -> Vec[i64] {\n    \
+                  return match v {\n        Val::Int(n) => [n],\n        Val::Row(t) => t,\n    }\n}\n";
     assert_eq!(under(source, "NK1104"), ("t".to_text(), 9));
 }
 
@@ -2097,14 +2099,15 @@ fn an_if_arm_of_the_wrong_type_is_refused_where_the_value_returns() {
     );
 }
 
-/// A view in an arm of a `match` that returns text of its own, helped as the
-/// statement form is.
+/// A view in an arm of a `match` that returns a list of its own, helped as
+/// the statement form is.
 #[test]
 fn a_match_arm_that_is_a_view_is_refused_where_the_value_returns() {
-    let found = findings(&format!(
-        "{A_CHOICE_OF_ARMS}fn f(v: ref Val) -> String {{\n    return match v {{\n        \
-         Val::Int(n) => f\"{{n}}\",\n        Val::Text(t) => t,\n    }}\n}}\n"
-    ));
+    let found = findings(
+        "enum Val {\n    Int(i64),\n    Row(Vec[i64]),\n}\n\
+         fn f(v: ref Val) -> Vec[i64] {\n    return match v {\n        \
+         Val::Int(n) => [n],\n        Val::Row(t) => t,\n    }\n}\n",
+    );
     let refused: Vec<&Finding> = found.iter().filter(|f| f.code == "NK1104").collect();
     assert_eq!(refused.len(), 1, "{found:#?}");
     assert!(
