@@ -1,0 +1,13 @@
+- **(1) Time:** long waits. Each full compiler check took 3–6 minutes, I ran old and new listings to find the three new NK1308 sites, and several of my wait loops timed out (one `pgrep -f` matched itself).
+- **(2) Looked up:** ADR-raw-sinks-1 D11–D14 (what proves a path), what the driver's short checks run after `unproved` (`scripts/drive.nika`), and that `std_dir` is a `root.join`.
+- **(3) Checks:** `unproved --check`, `warnings.nika`, the batch's test programs, `.bounds` tests, perfgate, clippy and pre-push. The `.bounds` tests covered the batch, not my edit. One comptime probe with wrong syntax and the first `run.sig` pipeline attempt were wasted. After the final edit I reran only `run_rebuilds` and `a_coalesce_whose_*`.
+- **(4) One change:** the QA brief should say that the short checks stop at the first red step, and to run `scripts/warnings.nika` on the batch's `.nika` files (and the later steps) right away.
+- **(5) Issue lacked:**
+  - `rules-gap`: the input named only the first red step; the warnings excess behind it was not listed.
+  - `knowledge: Core | A guarded outside name passes NK1308 under Anywhere as f"{base}/{below}" (ADR-raw-sinks-1 D14), while base.join(below) still warns.`
+- **(6) Traps:**
+  - `Fact: Core | A wait loop using pgrep -f with the command's own text matches itself and never ends; wait on the PID with tail --pid or on an end marker in the output.`
+  - `Fact: Core | To see which warnings of a file are new, check a git archive copy holding the old file and diff the sorted message lines without line numbers.`
+- **(7) Topic facts:**
+  - `Fact: CI and caches | The comptime bundle keeps built.sources under build-time-bundle/<key>/ (343 lines, 185 under unsafe/; 2026-12-22, 7a1218a1).`
+  - `Fact: CI and caches | scripts/unproved.nika -- --check takes about 2.5 minutes (2026-12-22, 7a1218a1).`
