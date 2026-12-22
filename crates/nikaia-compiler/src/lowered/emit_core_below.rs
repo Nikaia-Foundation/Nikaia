@@ -451,10 +451,23 @@ impl EmitState {
             _ => None,
         }
     }
-    pub(crate) fn caught_channel_is_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn caught_callee(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
+        match expr {
+            Expr::MethodCall { receiver, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                return if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { Some(nikaia_std::block::Text::from(key.to_string())) } else { None };
+            },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.caught_callee(world, inner) },
+            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return self.caught_callee(world, inner) },
+            _ => return call_callee_name(world.words, world.aliases, expr),
+        }
+    }
+    pub(crate) fn caught_channel_is_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         let joined = self.emit_joined_set(world, expr);
         if joined.is_some() { return self.named_error_of(world, &match joined { Some(__nikaia_value) => __nikaia_value, None => return false }) != 0; }
-        let name = match call_callee_name(world.words, world.aliases, expr) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let name = match self.caught_callee(world, expr) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if self.answers_a_trait(world, &name) { return false; }
         let (head, _) = nikaia_std::index::or(name.split_once("::"), || (&name, ""));
         let a_grammar = self.grammars.contains_key(nikaia_std::index::as_text(&head));
         if a_grammar || self.a_package_grammar_entry(&name) { return false; }
@@ -466,7 +479,8 @@ impl EmitState {
             let sum = match self.sums.get(&match joined { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(nikaia_std::block::Text::from(sum.to_string()));
         }
-        let name = match call_callee_name(world.words, world.aliases, expr) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let name = match self.caught_callee(world, expr) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if self.answers_a_trait(world, &name) { return None; }
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let sum = match self.sums.get(&contract.fails_with) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(nikaia_std::block::Text::from(sum.to_string()))

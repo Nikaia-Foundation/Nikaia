@@ -195,6 +195,17 @@ pub(crate) fn params_as_places(own: &Ledger, stored: &mut collections::BTreeMap<
     open
 }
 
+pub fn throws_answers_a_trait(own: &Ledger, library: &Ledger, key: &str) -> bool {
+    let (owner, method) = match key.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if own.traits.contains_key(nikaia_std::index::as_text(&owner)) { return true; }
+    for (declared, types) in own.implementations.iter() {
+        if !types.contains(nikaia_std::index::as_text(&owner)) { continue; }
+        let methods = match own.traits.get(nikaia_std::index::as_text(&declared)) { Some(__nikaia_value) => __nikaia_value, None => match library.traits.get(nikaia_std::index::as_text(&declared)) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+        if methods.contains(nikaia_std::index::as_text(&method)) { return true; }
+    }
+    false
+}
+
 pub fn throws_given(error: &str) -> bool { error.starts_with("from(") && error.ends_with(')') }
 
 #[inline(always)]

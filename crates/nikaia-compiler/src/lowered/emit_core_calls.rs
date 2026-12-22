@@ -1126,13 +1126,15 @@ impl EmitState {
         let written = call_written_name(world.words, func);
         if written.is_some() {
             let name = unaliased_in(world.aliases, nikaia_std::index::or(written.as_deref(), || ""));
-            let mut opened = self.dependency_sum_opened(&name);
-            if opened == "" { opened = self.dependency_sum_opened(&format!("{}::new", name)); }
+            let mut opened = self.dependency_sum_opened(world, &name);
+            if opened == "" { opened = self.dependency_sum_opened(world, &format!("{}::new", name)); }
             out.push(&opened);
         }
         let code_fails = self.facts.run_code_fails.contains(&node_key(func));
         if flow.can_throw && !flow.caught && (code_fails || call_can_fail(world.words, world.aliases, &self.own_contracts, world.library, &self.described, func)) {
-            if code_fails { out.push(&self.box_into_channel(world, scope)); }
+            let mut boxes = code_fails;
+            if !boxes && written.is_some() { boxes = self.fails_in_the_box(world, &unaliased_in(world.aliases, nikaia_std::index::or(written.as_deref(), || ""))); }
+            if boxes { out.push(&self.box_into_channel(world, scope)); }
             out.push(&emit_async_settle(&walk));
             out.push("?");
         }
@@ -2311,7 +2313,9 @@ impl EmitState {
         let fails = self.method_can_fail(on_node);
         if name == "collect" && args.is_empty() && declared && !own && !kept_collect && self.method_pauses(on_node) { out.push(&if fails { String::from(".map(|__nikaia_all| __nikaia_all.into_iter().collect())") } else { String::from(".into_iter().collect()") }); }
         if fails && name == "next" && args.is_empty() && callee == "Seq::next" && self.method_pauses(on_node) { out.push(".transpose()"); }
+        if fails { out.push(&self.dependency_sum_opened(world, callee)); }
         if flow.can_throw && !flow.caught && fails {
+            if self.fails_in_the_box(world, callee) { out.push(&self.box_into_channel(world, scope)); }
             out.push(&emit_async_settle(&walk));
             out.push("?");
         }
@@ -3999,8 +4003,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple297172| {
-        let (i, word) = __nikaia_tuple297172;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple295990| {
+        let (i, word) = __nikaia_tuple295990;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }
