@@ -3523,6 +3523,9 @@ fn emit_kani_harness(
 	let mut before: String = ""
 	let mut after: String = ""
 	for at in 0..<params.len() {
+		if at >= args.len() {
+			break
+		}
 		let spelled = params[at].split(": ").nth(1) ?? ""
 		match emit_kani_argument(spelled) {
 			made => {
