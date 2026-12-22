@@ -66,7 +66,7 @@ comptime DEEPEST: i64 = 16
 pub fn dump(
 	shapes: ref Shapes,
 	ty: ref Ty,
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -102,7 +102,7 @@ pub fn dump(
 fn dump_nullable(
 	shapes: ref Shapes,
 	inner: ref Ty,
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -127,7 +127,7 @@ fn dump_nullable(
 fn dump_tuple(
 	shapes: ref Shapes,
 	parts: ref Vec[Ty],
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -148,7 +148,7 @@ fn dump_tuple(
 
 comptime NO_FORM: ref String = "a `const` holds an integer, a `bool`, text, a list of those, a tuple of those and a `struct` whose fields are those"
 
-fn text_view(expr: ref String, depth: i64, mut out: String) -> Uncrossable? {
+fn text_view(expr: String, depth: i64, mut out: String) -> Uncrossable? {
 	let pad = "    ".repeat(depth)
 	out.push_str(f"{pad}__nikaia_text(&mut out, {expr});\n")
 	return null
@@ -157,9 +157,9 @@ fn text_view(expr: ref String, depth: i64, mut out: String) -> Uncrossable? {
 fn dump_named(
 	shapes: ref Shapes,
 	ty: ref Ty,
-	name: ref String,
+	name: String,
 	args: ref Vec[Ty],
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -217,7 +217,7 @@ fn dump_named(
 fn dump_run(
 	shapes: ref Shapes,
 	item: ref Ty,
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -240,8 +240,8 @@ fn dump_run(
 fn dump_variants(
 	shapes: ref Shapes,
 	ty: ref Ty,
-	name: ref String,
-	expr: ref String,
+	name: String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -289,8 +289,8 @@ fn dump_variants(
 fn dump_fields(
 	shapes: ref Shapes,
 	ty: ref Ty,
-	name: ref String,
-	expr: ref String,
+	name: String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -319,7 +319,7 @@ fn dump_fields(
 /// Whether a name is one of the whole numbers, which cross as themselves.
 /// **`f32` and `f64` are not here**, and that is not an absence: a float is a
 /// build-time value of its own, written with `{:?}`.
-fn is_whole(name: ref String) -> bool {
+fn is_whole(name: String) -> bool {
 	return name == "i8"
 		|| name == "i16"
 		|| name == "i32"
@@ -332,6 +332,6 @@ fn is_whole(name: ref String) -> bool {
 		|| name == "usize"
 }
 
-fn uncrossable(ty: ref Ty, because: ref String) -> Uncrossable? {
+fn uncrossable(ty: ref Ty, because: String) -> Uncrossable? {
 	return Uncrossable { ty: ty.text(), because: because.clone() }
 }

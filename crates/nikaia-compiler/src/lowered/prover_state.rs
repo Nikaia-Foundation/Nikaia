@@ -753,7 +753,7 @@ pub(crate) fn summed_read(arena: &logic::TermArena, scope: &ProverScope, claim: 
             let fact = *fact;
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut read);
-            if summed_ties(&read, &names) { names.extend(read.iter().cloned()); }
+            if summed_ties(&read, &names) { names.extend(read); }
         }
         for (bound, alts) in scope.summed.iter() {
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -781,7 +781,7 @@ pub(crate) fn leaned_notes(arena: &logic::TermArena, scope: &ProverScope, names:
             let fact = *fact;
             let mut fact_names: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut fact_names);
-            if summed_ties(&fact_names, &read) { read.extend(fact_names.iter().cloned()); }
+            if summed_ties(&fact_names, &read) { read.extend(fact_names); }
         }
         grown = (read.len() as i64) != before;
     }

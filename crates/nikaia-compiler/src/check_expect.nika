@@ -101,7 +101,7 @@ fn check_floats_beyond_f32(value: ref Expr, want: ref Ty) -> bool {
 }
 
 /// The code a position's mismatch is told with.
-fn expect_code(what: ref String) -> String sync {
+fn expect_code(what: String) -> String sync {
 	return match what {
 		"let" => "NK1103",
 		"catch" => "NK1103",
@@ -136,7 +136,7 @@ impl CheckState {
 		found: ref Ty,
 		want: ref Ty,
 		span: ref Span,
-		what: ref String,
+		what: String,
 		message: fn(ref String, ref String) -> String sync,
 	) sync {
 		// **Where the matched type is asked, the arm's type is** (ADR-type-kinds-v1
@@ -379,9 +379,9 @@ impl CheckState {
 		found: ref Ty,
 		want: ref Ty,
 		value: ref Expr?,
-		keeper: ref String,
+		keeper: String,
 		span: ref Span,
-		what: ref String,
+		what: String,
 		message: fn(ref String, ref String) -> String sync,
 	) sync {
 		// **A place that says its type is a use of the numbers put there**
@@ -456,7 +456,7 @@ impl CheckState {
 		found: ref Ty,
 		want: ref Ty,
 		value: ref Expr?,
-		keeper: ref String,
+		keeper: String,
 	) sync {
 		let mut named: String? = null
 		if value != null {

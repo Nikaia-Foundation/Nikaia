@@ -16,7 +16,7 @@ pub struct ParsedView {
 	/// The file's top-level items.
 	pub items: ref Vec[Spanned[Item]],
 	/// The package this file is a part of, where it is a dependency's.
-	pub package: ref String?,
+	pub package: String?,
 	/// Where each expression the parser made was written, by its id (#107).
 	pub spans: ref collections::BTreeMap[u32, Span],
 	/// **The arms the tier pass took as a view of the name they are**, by
@@ -38,7 +38,7 @@ impl ParsedView {
 	}
 
 	/// A qualified name with this file's aliases resolved.
-	pub fn unaliased(ref self, name: ref String) -> String {
+	pub fn unaliased(ref self, name: String) -> String {
 		return unaliased_in(self.aliases, name)
 	}
 }

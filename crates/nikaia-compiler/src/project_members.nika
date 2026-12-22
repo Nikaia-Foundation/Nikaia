@@ -520,7 +520,7 @@ fn project_members_located[H: ProjectMembersHost](
 /// ([ADR-286](../../docs/specification/adr/adr-286.md) D26): `nikaia.toml`,
 /// `.nika` sources in `src/` and `nikaia.contracts`. `nikaia_` is a
 /// convention crates.io does not enforce, so the crate is refused by name.
-fn project_members_a_nikaia_package(key: ref String, named: ref String, at: ref fs::Path) throws {
+fn project_members_a_nikaia_package(key: String, named: String, at: ref fs::Path) throws {
 	let mut missing: Vec[String] = []
 	if !project_tests_is_file(at.join("nikaia.toml")) {
 		missing.push("no `nikaia.toml`")
@@ -654,7 +654,7 @@ fn project_members_fetched_of[H: ProjectMembersHost](
 
 /// `text` into `path` where it is not there already, so Cargo sees no change
 /// when there is none.
-fn project_members_write(path: ref fs::Path, text: ref String) throws {
+fn project_members_write(path: ref fs::Path, text: String) throws {
 	let was = fs::read_to_string(path, fs::Root::Anywhere) catch { "\u{0}" }
 	if was == text {
 		return
@@ -976,7 +976,7 @@ fn project_members_rust_heads(text: ref String) -> Vec[String] sync {
 
 /// The file a hand root's `mod head;` is read from, beside the root in
 /// `dir`: `head.rs`, else `head/mod.rs`.
-pub fn project_members_rust_file(dir: ref fs::Path, head: ref String) -> fs::Path sync {
+pub fn project_members_rust_file(dir: ref fs::Path, head: String) -> fs::Path sync {
 	let flat = dir.join(f"{head}.rs")
 	if fs::exists(flat, fs::Root::Anywhere) catch { false } {
 		return flat
@@ -988,7 +988,7 @@ pub fn project_members_rust_file(dir: ref fs::Path, head: ref String) -> fs::Pat
 /// than `pub(crate)` (D24): private or `pub(super)`, into `narrow`.
 fn project_members_narrow(
 	items: ref Vec[RustItem],
-	at: ref String,
+	at: String,
 	mut narrow: collections::BTreeSet[String],
 ) {
 	for item in items {
@@ -1008,7 +1008,7 @@ fn project_members_narrow(
 
 /// The line, from 1, of `function`'s entry in the text of
 /// `contracts/crate.contracts` (`NK2508` names it); 0 where it is not found.
-fn project_members_entry_line(text: ref String, function: ref String) -> i64 {
+fn project_members_entry_line(text: String, function: String) -> i64 {
 	let quoted = f"[fn.\"{function}\"]"
 	let bare = f"[fn.{function}]"
 	let mut at: i64 = 0
@@ -1024,7 +1024,7 @@ fn project_members_entry_line(text: ref String, function: ref String) -> i64 {
 
 fn project_members_own_rust[H: ProjectMembersForeignHost](
 	root: ref fs::Path,
-	rust_root: ref String,
+	rust_root: String,
 	mut descriptions: Ledger,
 	host: ref H,
 ) -> ProjectMembersOwnRust {
@@ -1138,7 +1138,7 @@ fn project_members_sources_that_moved[H: ProjectMembersForeignHost](
 	if ledger.sources.is_empty() {
 		return []
 	}
-	let crate_root = host.crate_root(root, name.clone()) ?? return []
+	let crate_root = host.crate_root(root, name) ?? return []
 	let mut out: Vec[String] = []
 	for (file, recorded) in ledger.sources {
 		// **A file that cannot be read is not a file that moved.** A

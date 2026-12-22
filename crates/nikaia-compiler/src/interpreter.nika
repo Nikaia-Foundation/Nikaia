@@ -142,7 +142,7 @@ fn expression(
 // `println` says `<expression>` for anything else where `log` says nothing.
 fn printed(
 	args: ref Vec[Expr],
-	lead: ref String,
+	lead: String,
 	format_of: fn(ref Vec[FPart]) -> String sync,
 	mut out: Vec[String],
 ) {

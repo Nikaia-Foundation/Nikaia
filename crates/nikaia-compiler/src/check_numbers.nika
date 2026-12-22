@@ -11,7 +11,7 @@ comptime U64_HIGHEST: u64 = 18446744073709551615
 
 /// The lowest number of each integer type `NK1116` measures against, as its
 /// note writes it.
-fn the_low_end_of(ty: ref String) -> String {
+fn the_low_end_of(ty: String) -> String {
 	return match ty {
 		"i32" => "-2147483648",
 		"u8" => "0",
@@ -22,7 +22,7 @@ fn the_low_end_of(ty: ref String) -> String {
 }
 
 /// The highest, likewise.
-fn the_high_end_of(ty: ref String) -> String {
+fn the_high_end_of(ty: String) -> String {
 	return match ty {
 		"i32" => "2147483647",
 		"u8" => "255",
@@ -41,7 +41,7 @@ fn a_number_that_does_not_fit(
 	value: ref Integer,
 	beyond: bool,
 	bare: bool,
-	ty: ref String,
+	ty: String,
 	span: Span,
 	why: String?,
 ) -> Finding? {

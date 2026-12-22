@@ -60,7 +60,7 @@ mod assets_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/assets.rs");
 }
 #[allow(unused_imports)]
@@ -71,7 +71,7 @@ mod ast_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/ast.rs");
 }
 #[allow(unused_imports)]
@@ -82,7 +82,7 @@ mod boundaries_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/boundaries.rs");
 }
 #[allow(unused_imports)]
@@ -93,7 +93,7 @@ mod bounds_basic_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_basic.rs");
 }
 #[allow(unused_imports)]
@@ -104,7 +104,7 @@ mod bounds_body_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_body.rs");
 }
 #[allow(unused_imports)]
@@ -115,7 +115,7 @@ mod bounds_derived_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_derived.rs");
 }
 #[allow(unused_imports)]
@@ -126,7 +126,7 @@ mod bounds_frame_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_frame.rs");
 }
 #[allow(unused_imports)]
@@ -137,7 +137,7 @@ mod bounds_interval_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_interval.rs");
 }
 #[allow(unused_imports)]
@@ -148,7 +148,7 @@ mod bounds_matched_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_matched.rs");
 }
 #[allow(unused_imports)]
@@ -159,7 +159,7 @@ mod bounds_proven_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_proven.rs");
 }
 #[allow(unused_imports)]
@@ -170,7 +170,7 @@ mod bounds_reasons_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_reasons.rs");
 }
 #[allow(unused_imports)]
@@ -181,7 +181,7 @@ mod bounds_report_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_report.rs");
 }
 #[allow(unused_imports)]
@@ -192,7 +192,7 @@ mod bounds_rules_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_rules.rs");
 }
 #[allow(unused_imports)]
@@ -203,7 +203,7 @@ mod bounds_shape_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_shape.rs");
 }
 #[allow(unused_imports)]
@@ -214,7 +214,7 @@ mod bounds_walk_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/bounds_walk.rs");
 }
 #[allow(unused_imports)]
@@ -225,7 +225,7 @@ mod buffers_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/buffers.rs");
 }
 #[allow(unused_imports)]
@@ -236,7 +236,7 @@ mod build_eval_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/build_eval.rs");
 }
 #[allow(unused_imports)]
@@ -247,7 +247,7 @@ mod build_values_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/build_values.rs");
 }
 #[allow(unused_imports)]
@@ -258,7 +258,7 @@ mod calls_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/calls.rs");
 }
 #[allow(unused_imports)]
@@ -269,7 +269,7 @@ mod cargo_json_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cargo_json.rs");
 }
 #[allow(unused_imports)]
@@ -280,7 +280,7 @@ mod cexport_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cexport.rs");
 }
 #[allow(unused_imports)]
@@ -291,7 +291,7 @@ mod cexport_java_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cexport_java.rs");
 }
 #[allow(unused_imports)]
@@ -302,7 +302,7 @@ mod cexport_mirror_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cexport_mirror.rs");
 }
 #[allow(unused_imports)]
@@ -313,7 +313,7 @@ mod cexport_model_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cexport_model.rs");
 }
 #[allow(unused_imports)]
@@ -324,7 +324,7 @@ mod cexport_node_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cexport_node.rs");
 }
 #[allow(unused_imports)]
@@ -335,7 +335,7 @@ mod cexport_node_text_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cexport_node_text.rs");
 }
 #[allow(unused_imports)]
@@ -346,7 +346,7 @@ mod cexport_python_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cexport_python.rs");
 }
 #[allow(unused_imports)]
@@ -357,7 +357,7 @@ mod cexport_wasm_js_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cexport_wasm_js.rs");
 }
 #[allow(unused_imports)]
@@ -368,7 +368,7 @@ mod cexport_wasm_js_text_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cexport_wasm_js_text.rs");
 }
 #[allow(unused_imports)]
@@ -379,7 +379,7 @@ mod check_access_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_access.rs");
 }
 #[allow(unused_imports)]
@@ -390,7 +390,7 @@ mod check_arguments_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_arguments.rs");
 }
 #[allow(unused_imports)]
@@ -401,7 +401,7 @@ mod check_arith_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_arith.rs");
 }
 #[allow(unused_imports)]
@@ -412,7 +412,7 @@ mod check_arm_leaves_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_arm_leaves.rs");
 }
 #[allow(unused_imports)]
@@ -423,7 +423,7 @@ mod check_arms_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_arms.rs");
 }
 #[allow(unused_imports)]
@@ -434,7 +434,7 @@ mod check_attributes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_attributes.rs");
 }
 #[allow(unused_imports)]
@@ -445,7 +445,7 @@ mod check_binds_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_binds.rs");
 }
 #[allow(unused_imports)]
@@ -456,7 +456,7 @@ mod check_boundary_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_boundary.rs");
 }
 #[allow(unused_imports)]
@@ -467,7 +467,7 @@ mod check_boxes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_boxes.rs");
 }
 #[allow(unused_imports)]
@@ -478,7 +478,7 @@ mod check_buildtime_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_buildtime.rs");
 }
 #[allow(unused_imports)]
@@ -489,7 +489,7 @@ mod check_buildtime2_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_buildtime2.rs");
 }
 #[allow(unused_imports)]
@@ -500,7 +500,7 @@ mod check_calls_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_calls.rs");
 }
 #[allow(unused_imports)]
@@ -511,7 +511,7 @@ mod check_claims_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_claims.rs");
 }
 #[allow(unused_imports)]
@@ -522,7 +522,7 @@ mod check_collect_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_collect.rs");
 }
 #[allow(unused_imports)]
@@ -533,7 +533,7 @@ mod check_collect_reread_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_collect_reread.rs");
 }
 #[allow(unused_imports)]
@@ -544,7 +544,7 @@ mod check_compare_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_compare.rs");
 }
 #[allow(unused_imports)]
@@ -555,7 +555,7 @@ mod check_consts_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_consts.rs");
 }
 #[allow(unused_imports)]
@@ -566,7 +566,7 @@ mod check_copies_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_copies.rs");
 }
 #[allow(unused_imports)]
@@ -577,7 +577,7 @@ mod check_core_args_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_args.rs");
 }
 #[allow(unused_imports)]
@@ -588,7 +588,7 @@ mod check_core_call_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_call.rs");
 }
 #[allow(unused_imports)]
@@ -599,7 +599,7 @@ mod check_core_call_on_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_call_on.rs");
 }
 #[allow(unused_imports)]
@@ -610,7 +610,7 @@ mod check_core_comptime_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_comptime.rs");
 }
 #[allow(unused_imports)]
@@ -621,7 +621,7 @@ mod check_core_expr_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_expr.rs");
 }
 #[allow(unused_imports)]
@@ -632,7 +632,7 @@ mod check_core_flow_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_flow.rs");
 }
 #[allow(unused_imports)]
@@ -643,7 +643,7 @@ mod check_core_leaves_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_leaves.rs");
 }
 #[allow(unused_imports)]
@@ -654,7 +654,7 @@ mod check_core_method_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_method.rs");
 }
 #[allow(unused_imports)]
@@ -665,7 +665,7 @@ mod check_core_ops_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_ops.rs");
 }
 #[allow(unused_imports)]
@@ -676,7 +676,7 @@ mod check_core_pilot_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_pilot.rs");
 }
 #[allow(unused_imports)]
@@ -687,7 +687,7 @@ mod check_core_places_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_places.rs");
 }
 #[allow(unused_imports)]
@@ -698,7 +698,7 @@ mod check_core_stmt_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_stmt.rs");
 }
 #[allow(unused_imports)]
@@ -709,7 +709,7 @@ mod check_core_wide_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_core_wide.rs");
 }
 #[allow(unused_imports)]
@@ -720,7 +720,7 @@ mod check_crossings_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_crossings.rs");
 }
 #[allow(unused_imports)]
@@ -731,7 +731,7 @@ mod check_declared_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_declared.rs");
 }
 #[allow(unused_imports)]
@@ -742,7 +742,7 @@ mod check_decls_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_decls.rs");
 }
 #[allow(unused_imports)]
@@ -753,7 +753,7 @@ mod check_defaults_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_defaults.rs");
 }
 #[allow(unused_imports)]
@@ -764,7 +764,7 @@ mod check_doors_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_doors.rs");
 }
 #[allow(unused_imports)]
@@ -775,7 +775,7 @@ mod check_expect_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_expect.rs");
 }
 #[allow(unused_imports)]
@@ -786,7 +786,7 @@ mod check_exprs_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_exprs.rs");
 }
 #[allow(unused_imports)]
@@ -797,7 +797,7 @@ mod check_extern_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_extern.rs");
 }
 #[allow(unused_imports)]
@@ -808,7 +808,7 @@ mod check_facts_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_facts.rs");
 }
 #[allow(unused_imports)]
@@ -819,7 +819,7 @@ mod check_fallible_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_fallible.rs");
 }
 #[allow(unused_imports)]
@@ -830,7 +830,7 @@ mod check_fields_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_fields.rs");
 }
 #[allow(unused_imports)]
@@ -841,7 +841,7 @@ mod check_flow_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_flow.rs");
 }
 #[allow(unused_imports)]
@@ -852,7 +852,7 @@ mod check_function_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_function.rs");
 }
 #[allow(unused_imports)]
@@ -863,7 +863,7 @@ mod check_glue_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_glue.rs");
 }
 #[allow(unused_imports)]
@@ -874,7 +874,7 @@ mod check_grammar_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_grammar.rs");
 }
 #[allow(unused_imports)]
@@ -885,7 +885,7 @@ mod check_handed_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_handed.rs");
 }
 #[allow(unused_imports)]
@@ -896,7 +896,7 @@ mod check_host_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_host.rs");
 }
 #[allow(unused_imports)]
@@ -907,7 +907,7 @@ mod check_imports_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_imports.rs");
 }
 #[allow(unused_imports)]
@@ -918,7 +918,7 @@ mod check_items_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_items.rs");
 }
 #[allow(unused_imports)]
@@ -929,7 +929,7 @@ mod check_keep_marks_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_keep_marks.rs");
 }
 #[allow(unused_imports)]
@@ -940,7 +940,7 @@ mod check_kinds_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_kinds.rs");
 }
 #[allow(unused_imports)]
@@ -951,7 +951,7 @@ mod check_lambdas_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_lambdas.rs");
 }
 #[allow(unused_imports)]
@@ -962,7 +962,7 @@ mod check_literals_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_literals.rs");
 }
 #[allow(unused_imports)]
@@ -973,7 +973,7 @@ mod check_lookups_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_lookups.rs");
 }
 #[allow(unused_imports)]
@@ -984,7 +984,7 @@ mod check_main_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_main.rs");
 }
 #[allow(unused_imports)]
@@ -995,7 +995,7 @@ mod check_may_fail_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_may_fail.rs");
 }
 #[allow(unused_imports)]
@@ -1006,7 +1006,7 @@ mod check_members_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_members.rs");
 }
 #[allow(unused_imports)]
@@ -1017,7 +1017,7 @@ mod check_name_in_text_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_name_in_text.rs");
 }
 #[allow(unused_imports)]
@@ -1028,7 +1028,7 @@ mod check_names_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_names.rs");
 }
 #[allow(unused_imports)]
@@ -1039,7 +1039,7 @@ mod check_narrow_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_narrow.rs");
 }
 #[allow(unused_imports)]
@@ -1050,7 +1050,7 @@ mod check_notes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_notes.rs");
 }
 #[allow(unused_imports)]
@@ -1061,7 +1061,7 @@ mod check_numbers_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_numbers.rs");
 }
 #[allow(unused_imports)]
@@ -1072,7 +1072,7 @@ mod check_numbers2_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_numbers2.rs");
 }
 #[allow(unused_imports)]
@@ -1083,7 +1083,7 @@ mod check_numbers3_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_numbers3.rs");
 }
 #[allow(unused_imports)]
@@ -1094,7 +1094,7 @@ mod check_numbers4_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_numbers4.rs");
 }
 #[allow(unused_imports)]
@@ -1105,7 +1105,7 @@ mod check_numbers5_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_numbers5.rs");
 }
 #[allow(unused_imports)]
@@ -1116,7 +1116,7 @@ mod check_overflow_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_overflow.rs");
 }
 #[allow(unused_imports)]
@@ -1127,7 +1127,7 @@ mod check_parts_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_parts.rs");
 }
 #[allow(unused_imports)]
@@ -1138,7 +1138,7 @@ mod check_patterns_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_patterns.rs");
 }
 #[allow(unused_imports)]
@@ -1149,7 +1149,7 @@ mod check_pauses_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_pauses.rs");
 }
 #[allow(unused_imports)]
@@ -1160,7 +1160,7 @@ mod check_places_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_places.rs");
 }
 #[allow(unused_imports)]
@@ -1171,7 +1171,7 @@ mod check_program_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_program.rs");
 }
 #[allow(unused_imports)]
@@ -1182,7 +1182,7 @@ mod check_reads_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_reads.rs");
 }
 #[allow(unused_imports)]
@@ -1193,7 +1193,7 @@ mod check_references_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_references.rs");
 }
 #[allow(unused_imports)]
@@ -1204,7 +1204,7 @@ mod check_refusals_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_refusals.rs");
 }
 #[allow(unused_imports)]
@@ -1215,7 +1215,7 @@ mod check_reports_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_reports.rs");
 }
 #[allow(unused_imports)]
@@ -1226,7 +1226,7 @@ mod check_result_from_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_result_from.rs");
 }
 #[allow(unused_imports)]
@@ -1237,7 +1237,7 @@ mod check_room_ahead_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_room_ahead.rs");
 }
 #[allow(unused_imports)]
@@ -1248,7 +1248,7 @@ mod check_scope_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_scope.rs");
 }
 #[allow(unused_imports)]
@@ -1259,7 +1259,7 @@ mod check_send_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_send.rs");
 }
 #[allow(unused_imports)]
@@ -1270,7 +1270,7 @@ mod check_shapes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_shapes.rs");
 }
 #[allow(unused_imports)]
@@ -1281,7 +1281,7 @@ mod check_simd_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_simd.rs");
 }
 #[allow(unused_imports)]
@@ -1292,7 +1292,7 @@ mod check_state_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_state.rs");
 }
 #[allow(unused_imports)]
@@ -1303,7 +1303,7 @@ mod check_takes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_takes.rs");
 }
 #[allow(unused_imports)]
@@ -1314,7 +1314,7 @@ mod check_task_pauses_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_task_pauses.rs");
 }
 #[allow(unused_imports)]
@@ -1325,7 +1325,7 @@ mod check_texts_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_texts.rs");
 }
 #[allow(unused_imports)]
@@ -1336,7 +1336,7 @@ mod check_types_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_types.rs");
 }
 #[allow(unused_imports)]
@@ -1347,7 +1347,7 @@ mod check_values_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_values.rs");
 }
 #[allow(unused_imports)]
@@ -1358,7 +1358,7 @@ mod check_visit_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_visit.rs");
 }
 #[allow(unused_imports)]
@@ -1369,7 +1369,7 @@ mod check_walk_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_walk.rs");
 }
 #[allow(unused_imports)]
@@ -1380,7 +1380,7 @@ mod check_walked_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_walked.rs");
 }
 #[allow(unused_imports)]
@@ -1391,7 +1391,7 @@ mod check_walks_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_walks.rs");
 }
 #[allow(unused_imports)]
@@ -1402,7 +1402,7 @@ mod check_widen_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_widen.rs");
 }
 #[allow(unused_imports)]
@@ -1413,7 +1413,7 @@ mod check_with_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_with.rs");
 }
 #[allow(unused_imports)]
@@ -1424,7 +1424,7 @@ mod check_words_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/check_words.rs");
 }
 #[allow(unused_imports)]
@@ -1435,7 +1435,7 @@ mod claim_names_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/claim_names.rs");
 }
 #[allow(unused_imports)]
@@ -1446,7 +1446,7 @@ mod cli_commands_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cli_commands.rs");
 }
 #[allow(unused_imports)]
@@ -1457,7 +1457,7 @@ mod comptime_bundle_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/comptime_bundle.rs");
 }
 #[allow(unused_imports)]
@@ -1468,7 +1468,7 @@ mod comptime_driver_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/comptime_driver.rs");
 }
 #[allow(unused_imports)]
@@ -1479,7 +1479,7 @@ mod comptime_tree_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/comptime_tree.rs");
 }
 #[allow(unused_imports)]
@@ -1490,7 +1490,7 @@ mod constructs_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/constructs.rs");
 }
 #[allow(unused_imports)]
@@ -1501,7 +1501,7 @@ mod contract_changes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/contract_changes.rs");
 }
 #[allow(unused_imports)]
@@ -1512,7 +1512,7 @@ mod contracts_core_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/contracts_core.rs");
 }
 #[allow(unused_imports)]
@@ -1523,7 +1523,7 @@ mod copy_run_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/copy_run.rs");
 }
 #[allow(unused_imports)]
@@ -1534,7 +1534,7 @@ mod crossing_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/crossing.rs");
 }
 #[allow(unused_imports)]
@@ -1545,7 +1545,7 @@ mod declared_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/declared.rs");
 }
 #[allow(unused_imports)]
@@ -1556,7 +1556,7 @@ mod describe_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/describe.rs");
 }
 #[allow(unused_imports)]
@@ -1567,7 +1567,7 @@ mod diagnostics_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/diagnostics.rs");
 }
 #[allow(unused_imports)]
@@ -1578,7 +1578,7 @@ mod diffs_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/diffs.rs");
 }
 #[allow(unused_imports)]
@@ -1589,7 +1589,7 @@ mod dsl_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/dsl.rs");
 }
 #[allow(unused_imports)]
@@ -1600,7 +1600,7 @@ mod dump_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/dump.rs");
 }
 #[allow(unused_imports)]
@@ -1611,7 +1611,7 @@ mod emit_below_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_below.rs");
 }
 #[allow(unused_imports)]
@@ -1622,7 +1622,7 @@ mod emit_build_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_build.rs");
 }
 #[allow(unused_imports)]
@@ -1633,7 +1633,7 @@ mod emit_calls_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_calls.rs");
 }
 #[allow(unused_imports)]
@@ -1644,7 +1644,7 @@ mod emit_contracts_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_contracts.rs");
 }
 #[allow(unused_imports)]
@@ -1655,7 +1655,7 @@ mod emit_core_args_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_core_args.rs");
 }
 #[allow(unused_imports)]
@@ -1666,7 +1666,7 @@ mod emit_core_below_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_core_below.rs");
 }
 #[allow(unused_imports)]
@@ -1677,7 +1677,7 @@ mod emit_core_calls_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_core_calls.rs");
 }
 #[allow(unused_imports)]
@@ -1688,7 +1688,7 @@ mod emit_core_flow_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_core_flow.rs");
 }
 #[allow(unused_imports)]
@@ -1699,7 +1699,7 @@ mod emit_core_leaves_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_core_leaves.rs");
 }
 #[allow(unused_imports)]
@@ -1710,7 +1710,7 @@ mod emit_core_match_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_core_match.rs");
 }
 #[allow(unused_imports)]
@@ -1721,7 +1721,7 @@ mod emit_core_places_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_core_places.rs");
 }
 #[allow(unused_imports)]
@@ -1732,7 +1732,7 @@ mod emit_core_reads_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_core_reads.rs");
 }
 #[allow(unused_imports)]
@@ -1743,7 +1743,7 @@ mod emit_core_types_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_core_types.rs");
 }
 #[allow(unused_imports)]
@@ -1754,7 +1754,7 @@ mod emit_core_wide_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_core_wide.rs");
 }
 #[allow(unused_imports)]
@@ -1765,7 +1765,7 @@ mod emit_entry_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_entry.rs");
 }
 #[allow(unused_imports)]
@@ -1776,7 +1776,7 @@ mod emit_expr_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_expr.rs");
 }
 #[allow(unused_imports)]
@@ -1787,7 +1787,7 @@ mod emit_exprs_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_exprs.rs");
 }
 #[allow(unused_imports)]
@@ -1798,7 +1798,7 @@ mod emit_fold_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_fold.rs");
 }
 #[allow(unused_imports)]
@@ -1809,7 +1809,7 @@ mod emit_function_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_function.rs");
 }
 #[allow(unused_imports)]
@@ -1820,7 +1820,7 @@ mod emit_function_body_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_function_body.rs");
 }
 #[allow(unused_imports)]
@@ -1831,7 +1831,7 @@ mod emit_grammar_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_grammar.rs");
 }
 #[allow(unused_imports)]
@@ -1842,7 +1842,7 @@ mod emit_holes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_holes.rs");
 }
 #[allow(unused_imports)]
@@ -1853,7 +1853,7 @@ mod emit_host_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_host.rs");
 }
 #[allow(unused_imports)]
@@ -1864,7 +1864,7 @@ mod emit_item_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_item.rs");
 }
 #[allow(unused_imports)]
@@ -1875,7 +1875,7 @@ mod emit_items_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_items.rs");
 }
 #[allow(unused_imports)]
@@ -1886,7 +1886,7 @@ mod emit_keeps_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_keeps.rs");
 }
 #[allow(unused_imports)]
@@ -1897,7 +1897,7 @@ mod emit_kinds_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_kinds.rs");
 }
 #[allow(unused_imports)]
@@ -1908,7 +1908,7 @@ mod emit_locals_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_locals.rs");
 }
 #[allow(unused_imports)]
@@ -1919,7 +1919,7 @@ mod emit_misc_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_misc.rs");
 }
 #[allow(unused_imports)]
@@ -1930,7 +1930,7 @@ mod emit_needs_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_needs.rs");
 }
 #[allow(unused_imports)]
@@ -1941,7 +1941,7 @@ mod emit_ops_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_ops.rs");
 }
 #[allow(unused_imports)]
@@ -1952,7 +1952,7 @@ mod emit_order_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_order.rs");
 }
 #[allow(unused_imports)]
@@ -1963,7 +1963,7 @@ mod emit_out_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_out.rs");
 }
 #[allow(unused_imports)]
@@ -1974,7 +1974,7 @@ mod emit_pattern_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_pattern.rs");
 }
 #[allow(unused_imports)]
@@ -1985,7 +1985,7 @@ mod emit_program_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_program.rs");
 }
 #[allow(unused_imports)]
@@ -1996,7 +1996,7 @@ mod emit_reach_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_reach.rs");
 }
 #[allow(unused_imports)]
@@ -2007,7 +2007,7 @@ mod emit_seeds_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_seeds.rs");
 }
 #[allow(unused_imports)]
@@ -2018,7 +2018,7 @@ mod emit_state_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_state.rs");
 }
 #[allow(unused_imports)]
@@ -2029,7 +2029,7 @@ mod emit_stmt_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_stmt.rs");
 }
 #[allow(unused_imports)]
@@ -2040,7 +2040,7 @@ mod emit_sums_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_sums.rs");
 }
 #[allow(unused_imports)]
@@ -2051,7 +2051,7 @@ mod emit_tables_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_tables.rs");
 }
 #[allow(unused_imports)]
@@ -2062,7 +2062,7 @@ mod emit_text_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_text.rs");
 }
 #[allow(unused_imports)]
@@ -2073,7 +2073,7 @@ mod emit_types_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_types.rs");
 }
 #[allow(unused_imports)]
@@ -2084,7 +2084,7 @@ mod emit_walk_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/emit_walk.rs");
 }
 #[allow(unused_imports)]
@@ -2095,7 +2095,7 @@ mod escapes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/escapes.rs");
 }
 #[allow(unused_imports)]
@@ -2106,7 +2106,7 @@ mod findings_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/findings.rs");
 }
 #[allow(unused_imports)]
@@ -2117,7 +2117,7 @@ mod fix_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/fix.rs");
 }
 #[allow(unused_imports)]
@@ -2128,7 +2128,7 @@ mod fixed_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/fixed.rs");
 }
 #[allow(unused_imports)]
@@ -2139,7 +2139,7 @@ mod fmt_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/fmt.rs");
 }
 #[allow(unused_imports)]
@@ -2150,7 +2150,7 @@ mod fold_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/fold.rs");
 }
 #[allow(unused_imports)]
@@ -2161,7 +2161,7 @@ mod fold_bound_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/fold_bound.rs");
 }
 #[allow(unused_imports)]
@@ -2172,7 +2172,7 @@ mod foreign_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/foreign.rs");
 }
 #[allow(unused_imports)]
@@ -2183,7 +2183,7 @@ mod grammar_decode_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/grammar_decode.rs");
 }
 #[allow(unused_imports)]
@@ -2194,7 +2194,7 @@ mod grammar_run_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/grammar_run.rs");
 }
 #[allow(unused_imports)]
@@ -2205,7 +2205,7 @@ mod grammar_types_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/grammar_types.rs");
 }
 #[allow(unused_imports)]
@@ -2216,7 +2216,7 @@ mod integers_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/integers.rs");
 }
 #[allow(unused_imports)]
@@ -2227,7 +2227,7 @@ mod interpreter_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/interpreter.rs");
 }
 #[allow(unused_imports)]
@@ -2238,7 +2238,7 @@ mod keep_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/keep.rs");
 }
 #[allow(unused_imports)]
@@ -2249,7 +2249,7 @@ mod keeps_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/keeps.rs");
 }
 #[allow(unused_imports)]
@@ -2260,7 +2260,7 @@ mod leaves_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/leaves.rs");
 }
 #[allow(unused_imports)]
@@ -2271,7 +2271,7 @@ mod ledger_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/ledger.rs");
 }
 #[allow(unused_imports)]
@@ -2282,7 +2282,7 @@ mod ledger_defaults_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/ledger_defaults.rs");
 }
 #[allow(unused_imports)]
@@ -2293,7 +2293,7 @@ mod ledger_items_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/ledger_items.rs");
 }
 #[allow(unused_imports)]
@@ -2304,7 +2304,7 @@ mod ledger_ops_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/ledger_ops.rs");
 }
 #[allow(unused_imports)]
@@ -2315,7 +2315,7 @@ mod ledger_text_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/ledger_text.rs");
 }
 #[allow(unused_imports)]
@@ -2326,7 +2326,7 @@ mod lends_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/lends.rs");
 }
 #[allow(unused_imports)]
@@ -2337,7 +2337,7 @@ mod libraries_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/libraries.rs");
 }
 #[allow(unused_imports)]
@@ -2348,7 +2348,7 @@ mod locks_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/locks.rs");
 }
 #[allow(unused_imports)]
@@ -2359,7 +2359,7 @@ mod lsp_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/lsp.rs");
 }
 #[allow(unused_imports)]
@@ -2370,7 +2370,7 @@ mod manifest_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/manifest.rs");
 }
 #[allow(unused_imports)]
@@ -2381,7 +2381,7 @@ mod maps_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/maps.rs");
 }
 #[allow(unused_imports)]
@@ -2392,7 +2392,7 @@ mod migrate_print_throws_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/migrate_print_throws.rs");
 }
 #[allow(unused_imports)]
@@ -2403,7 +2403,7 @@ mod migrate_views3_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/migrate_views3.rs");
 }
 #[allow(unused_imports)]
@@ -2414,7 +2414,7 @@ mod modules_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/modules.rs");
 }
 #[allow(unused_imports)]
@@ -2425,7 +2425,7 @@ mod named_steps_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/named_steps.rs");
 }
 #[allow(unused_imports)]
@@ -2436,7 +2436,7 @@ mod names_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/names.rs");
 }
 #[allow(unused_imports)]
@@ -2447,7 +2447,7 @@ mod node_numbers_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/node_numbers.rs");
 }
 #[allow(unused_imports)]
@@ -2458,7 +2458,7 @@ mod one_variant_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/one_variant.rs");
 }
 #[allow(unused_imports)]
@@ -2469,7 +2469,7 @@ mod order_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/order.rs");
 }
 #[allow(unused_imports)]
@@ -2480,7 +2480,7 @@ mod package_graph_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/package_graph.rs");
 }
 #[allow(unused_imports)]
@@ -2491,7 +2491,7 @@ mod package_plan_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/package_plan.rs");
 }
 #[allow(unused_imports)]
@@ -2502,7 +2502,7 @@ mod panics_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/panics.rs");
 }
 #[allow(unused_imports)]
@@ -2513,7 +2513,7 @@ mod parse_errors_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/parse_errors.rs");
 }
 #[allow(unused_imports)]
@@ -2524,7 +2524,7 @@ mod parse_findings_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/parse_findings.rs");
 }
 #[allow(unused_imports)]
@@ -2535,7 +2535,7 @@ mod parse_notes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/parse_notes.rs");
 }
 #[allow(unused_imports)]
@@ -2546,7 +2546,7 @@ mod parse_numbers_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/parse_numbers.rs");
 }
 #[allow(unused_imports)]
@@ -2557,7 +2557,7 @@ mod parsed_tree_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/parsed_tree.rs");
 }
 #[allow(unused_imports)]
@@ -2568,7 +2568,7 @@ mod parsed_view_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/parsed_view.rs");
 }
 #[allow(unused_imports)]
@@ -2579,7 +2579,7 @@ mod parser_grammar_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/parser_grammar.rs");
 }
 #[allow(unused_imports)]
@@ -2590,7 +2590,7 @@ mod parser_leaves_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/parser_leaves.rs");
 }
 #[allow(unused_imports)]
@@ -2601,7 +2601,7 @@ mod paths_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/paths.rs");
 }
 #[allow(unused_imports)]
@@ -2612,7 +2612,7 @@ mod project_batch_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_batch.rs");
 }
 #[allow(unused_imports)]
@@ -2623,7 +2623,7 @@ mod project_check_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_check.rs");
 }
 #[allow(unused_imports)]
@@ -2634,7 +2634,7 @@ mod project_drive_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_drive.rs");
 }
 #[allow(unused_imports)]
@@ -2645,7 +2645,7 @@ mod project_features_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_features.rs");
 }
 #[allow(unused_imports)]
@@ -2656,7 +2656,7 @@ mod project_git_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_git.rs");
 }
 #[allow(unused_imports)]
@@ -2667,7 +2667,7 @@ mod project_lower_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_lower.rs");
 }
 #[allow(unused_imports)]
@@ -2678,7 +2678,7 @@ mod project_members_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_members.rs");
 }
 #[allow(unused_imports)]
@@ -2689,7 +2689,7 @@ mod project_pins_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_pins.rs");
 }
 #[allow(unused_imports)]
@@ -2700,7 +2700,7 @@ mod project_settings_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_settings.rs");
 }
 #[allow(unused_imports)]
@@ -2711,7 +2711,7 @@ mod project_tests_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_tests.rs");
 }
 #[allow(unused_imports)]
@@ -2722,7 +2722,7 @@ mod project_write_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/project_write.rs");
 }
 #[allow(unused_imports)]
@@ -2733,7 +2733,7 @@ mod proofs_answers_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/proofs_answers.rs");
 }
 #[allow(unused_imports)]
@@ -2744,7 +2744,7 @@ mod proofs_book_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/proofs_book.rs");
 }
 #[allow(unused_imports)]
@@ -2755,7 +2755,7 @@ mod prove_run_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prove_run.rs");
 }
 #[allow(unused_imports)]
@@ -2766,7 +2766,7 @@ mod prove_terms_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prove_terms.rs");
 }
 #[allow(unused_imports)]
@@ -2777,7 +2777,7 @@ mod prove_text_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prove_text.rs");
 }
 #[allow(unused_imports)]
@@ -2788,7 +2788,7 @@ mod prover_calls_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prover_calls.rs");
 }
 #[allow(unused_imports)]
@@ -2799,7 +2799,7 @@ mod prover_claims_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prover_claims.rs");
 }
 #[allow(unused_imports)]
@@ -2810,7 +2810,7 @@ mod prover_loops_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prover_loops.rs");
 }
 #[allow(unused_imports)]
@@ -2821,7 +2821,7 @@ mod prover_passes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prover_passes.rs");
 }
 #[allow(unused_imports)]
@@ -2832,7 +2832,7 @@ mod prover_results_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prover_results.rs");
 }
 #[allow(unused_imports)]
@@ -2843,7 +2843,7 @@ mod prover_scope_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prover_scope.rs");
 }
 #[allow(unused_imports)]
@@ -2854,7 +2854,7 @@ mod prover_solver_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prover_solver.rs");
 }
 #[allow(unused_imports)]
@@ -2865,7 +2865,7 @@ mod prover_state_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prover_state.rs");
 }
 #[allow(unused_imports)]
@@ -2876,7 +2876,7 @@ mod prover_walk_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/prover_walk.rs");
 }
 #[allow(unused_imports)]
@@ -2887,7 +2887,7 @@ mod render_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/render.rs");
 }
 #[allow(unused_imports)]
@@ -2898,7 +2898,7 @@ mod rust_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/rust.rs");
 }
 #[allow(unused_imports)]
@@ -2909,7 +2909,7 @@ mod rustc_words_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/rustc_words.rs");
 }
 #[allow(unused_imports)]
@@ -2920,7 +2920,7 @@ mod sharing_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/sharing.rs");
 }
 #[allow(unused_imports)]
@@ -2931,7 +2931,7 @@ mod signature_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/signature.rs");
 }
 #[allow(unused_imports)]
@@ -2942,7 +2942,7 @@ mod sources_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/sources.rs");
 }
 #[allow(unused_imports)]
@@ -2953,7 +2953,7 @@ mod specbook_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/specbook.rs");
 }
 #[allow(unused_imports)]
@@ -2964,7 +2964,7 @@ mod spelling_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/spelling.rs");
 }
 #[allow(unused_imports)]
@@ -2975,7 +2975,7 @@ mod surface_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/surface.rs");
 }
 #[allow(unused_imports)]
@@ -2986,7 +2986,7 @@ mod sync_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/sync.rs");
 }
 #[allow(unused_imports)]
@@ -2997,7 +2997,7 @@ mod sysroot_cache_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/sysroot_cache.rs");
 }
 #[allow(unused_imports)]
@@ -3008,7 +3008,7 @@ mod sysroot_package_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/sysroot_package.rs");
 }
 #[allow(unused_imports)]
@@ -3019,7 +3019,7 @@ mod tasks_view_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/tasks_view.rs");
 }
 #[allow(unused_imports)]
@@ -3030,7 +3030,7 @@ mod template_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/template.rs");
 }
 #[allow(unused_imports)]
@@ -3041,7 +3041,7 @@ mod tether_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/tether.rs");
 }
 #[allow(unused_imports)]
@@ -3052,7 +3052,7 @@ mod text_tiers_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/text_tiers.rs");
 }
 #[allow(unused_imports)]
@@ -3063,7 +3063,7 @@ mod text_tiers_write_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/text_tiers_write.rs");
 }
 #[allow(unused_imports)]
@@ -3074,7 +3074,7 @@ mod threads_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/threads.rs");
 }
 #[allow(unused_imports)]
@@ -3085,7 +3085,7 @@ mod throws_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/throws.rs");
 }
 #[allow(unused_imports)]
@@ -3096,7 +3096,7 @@ mod tiers_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/tiers.rs");
 }
 #[allow(unused_imports)]
@@ -3107,7 +3107,7 @@ mod toml_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/toml.rs");
 }
 #[allow(unused_imports)]
@@ -3118,7 +3118,7 @@ mod touch_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/touch.rs");
 }
 #[allow(unused_imports)]
@@ -3129,7 +3129,7 @@ mod traits_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/traits.rs");
 }
 #[allow(unused_imports)]
@@ -3140,7 +3140,7 @@ mod tree_build_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/tree_build.rs");
 }
 #[allow(unused_imports)]
@@ -3151,7 +3151,7 @@ mod trust_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/trust.rs");
 }
 #[allow(unused_imports)]
@@ -3162,7 +3162,7 @@ mod ty_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/ty.rs");
 }
 #[allow(unused_imports)]
@@ -3173,7 +3173,7 @@ mod type_rules_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/type_rules.rs");
 }
 #[allow(unused_imports)]
@@ -3184,7 +3184,7 @@ mod types_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/types.rs");
 }
 #[allow(unused_imports)]
@@ -3195,7 +3195,7 @@ mod view_changes_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/view_changes.rs");
 }
 #[allow(unused_imports)]
@@ -3206,7 +3206,7 @@ mod views_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/views.rs");
 }
 #[allow(unused_imports)]
@@ -3217,7 +3217,7 @@ mod wait_order_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/wait_order.rs");
 }
 #[allow(unused_imports)]
@@ -3228,7 +3228,7 @@ mod written_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/written.rs");
 }
 #[allow(unused_imports)]
@@ -4205,4 +4205,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f3b72dfd503684c7f3a5290882553c2f8b05b5e897c9c294c1a3fd67b22cf07e";
+pub const LOWERED_DIGEST: &str = "c37d8ae4b02c848b47027de10c439594be720a54a8d31c667fae2e69606ea5d6";

@@ -147,7 +147,7 @@ fn panics_of_graph(
 			if before == Panics::Yes {
 				continue
 			}
-			let mut after: Panics = before.clone()
+			let mut after: Panics = before
 			for callee in reach.calls {
 				let theirs: Panics = answers[callee]?.clone()
 					?? (own.functions[callee]?.panics?.clone() ?? Panics::Unknown)
@@ -222,7 +222,7 @@ fn panics_of_unit(
 			if before == Panics::Yes {
 				continue
 			}
-			let mut after: Panics = before.clone()
+			let mut after: Panics = before
 			for callee in reach.calls {
 				let theirs: Panics = answers[callee]?.clone()
 					?? stored[callee]?.clone()
@@ -372,7 +372,7 @@ fn reaches_callees_first(
 
 /// The parts a ledger entry lists; none where it has no entry, as a call of
 /// this package the graph does not hold reaches what its own walk found.
-fn reaches_listed(own: ref Ledger, key: ref String) -> collections::BTreeSet[String] {
+fn reaches_listed(own: ref Ledger, key: String) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	if through_a_trait(own, key) {
 		for part in runtime_parts() {
@@ -459,7 +459,7 @@ fn panics_units(graph: ref PanicsGraph) -> Vec[Vec[String]] {
 	return walk.units
 }
 
-fn panics_connect(graph: ref PanicsGraph, name: ref String, mut walk: PanicsComponents) {
+fn panics_connect(graph: ref PanicsGraph, name: String, mut walk: PanicsComponents) {
 	walk.index.insert(name.clone(), walk.next)
 	walk.low.insert(name.clone(), walk.next)
 	walk.next = walk.next + 1
@@ -618,7 +618,7 @@ fn panics_own(reach: ref PanicReach) -> Panics {
 }
 
 fn panics_function(
-	key: ref String,
+	key: String,
 	body: ref Block,
 	items: ref Vec[Spanned[Item]],
 	names: ref winnow_grammar::InternerContext,
@@ -695,7 +695,7 @@ fn reaches_every_part(mut reach: PanicReach) {
 /// A library callee's parts: its ledger's `reaches`, and the pool where it
 /// is a grammar entry run in pieces; every part where no ledger describes
 /// it, since a caller may not assume (fail closed, D9).
-fn reaches_of_library(library: ref Ledger, key: ref String, mut reach: PanicReach) {
+fn reaches_of_library(library: ref Ledger, key: String, mut reach: PanicReach) {
 	if !library.functions.contains_key(key) {
 		reaches_every_part(reach)
 		return
@@ -715,7 +715,7 @@ fn reaches_of_library(library: ref Ledger, key: ref String, mut reach: PanicReac
 
 /// **A method of a trait**, `time::Clock::sleep`: its entry is the
 /// declaration, which has no body, and the call may run any impl's.
-fn through_a_trait(ledger: ref Ledger, key: ref String) -> bool {
+fn through_a_trait(ledger: ref Ledger, key: String) -> bool {
 	let at = key.rfind("::") ?? return false
 	return ledger.traits.contains_key(key.before(at.start))
 }

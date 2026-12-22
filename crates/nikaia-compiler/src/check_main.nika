@@ -9,7 +9,7 @@
 
 /// Whether a word can be a value of the type named `name`: `int`, a
 /// fixed-width integer, `f64`, `bool` or `String` (ADR-cli-v1 D2).
-fn main_word_type(name: ref String) -> bool {
+fn main_word_type(name: String) -> bool {
 	return name == "int"
 		|| is_whole_number(name)
 		|| name == "f64"
@@ -62,7 +62,7 @@ fn main_never_written(ty: ref Type, words: ref winnow_grammar::InternerContext) 
 
 /// An option's name as the command line writes it: `max_depth` is
 /// `max-depth` (ADR-cli-v1 D1).
-fn main_option_word(name: ref String) -> String {
+fn main_option_word(name: String) -> String {
 	return name.replace("_", "-")
 }
 

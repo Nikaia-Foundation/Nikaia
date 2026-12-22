@@ -157,7 +157,7 @@ impl Crossing {
 }
 
 // The text, where there is any.
-fn a_copy_of(text: ref String?) -> String? {
+fn a_copy_of(text: String?) -> String? {
 	let there = text ?? return null
 	return there.clone()
 }
@@ -170,7 +170,7 @@ fn way_out_of(why: Refusal) -> String {
 	}
 }
 
-fn refusal_note(part: ref String, at: ref String?, why: Refusal) -> String {
+fn refusal_note(part: String, at: String?, why: Refusal) -> String {
 	let clause = held_clause(at)
 	return match why {
 		Refusal::Lock => f"`{part}`{clause} holds a lock, and a lock can't be passed to code the compiler knows nothing about.",
@@ -181,7 +181,7 @@ fn refusal_note(part: ref String, at: ref String?, why: Refusal) -> String {
 
 // The clause a note puts between the part and its verb, for a field that has
 // a name and for one that is the value itself.
-fn held_clause(at: ref String?) -> String {
+fn held_clause(at: String?) -> String {
 	let field = at ?? return ""
 	return f", which its field `{field}` holds,"
 }
@@ -236,7 +236,7 @@ fn crossing_walk(
 
 fn named_crossing(
 	ty: ref Ty,
-	name: ref String,
+	name: String,
 	args: ref Vec[Ty],
 	walking: ref Walking,
 	mut seen: collections::BTreeSet[String],
@@ -287,7 +287,7 @@ fn named_crossing(
 // otherwise its fields, each answer naming the field it came from.
 fn described_crossing(
 	ty: ref Ty,
-	name: ref String,
+	name: String,
 	args: ref Vec[Ty],
 	walking: ref Walking,
 	mut seen: collections::BTreeSet[String],
@@ -352,23 +352,23 @@ fn worst_of(worst: Crossing, answer: Crossing) -> Crossing {
 // Say which field an answer came from, where it is a refusal: the
 // **innermost** one, because a field already named is not renamed on the
 // way out.
-fn name_the_field(field: ref String, answer: Crossing) -> Crossing {
+fn name_the_field(field: String, answer: Crossing) -> Crossing {
 	return match answer {
 		Crossing::MayNot { part, at, why } => field_named_at(field, part, at, why),
 		else => answer,
 	}
 }
 
-fn field_named_at(field: ref String, part: ref String, at: ref String?, why: Refusal) -> Crossing {
+fn field_named_at(field: String, part: String, at: String?, why: Refusal) -> Crossing {
 	let already = at
-		?? return Crossing::MayNot { part: part.clone(), at: field.clone(), why: why.clone() }
-	return Crossing::MayNot { part: part.clone(), at: already.clone(), why: why.clone() }
+		?? return Crossing::MayNot { part: part.clone(), at: field.clone(), why: why }
+	return Crossing::MayNot { part: part.clone(), at: already.clone(), why: why }
 }
 
 // What the ledgers say about a type, by the name a program writes: the
 // program's own first, then `std`'s, by the whole key and then by a key that
 // ends in `::` and the name (ADR-grammar-lowering-v1 D2).
-fn ledger_type(name: ref String, own: ref Ledger, library: ref Ledger) -> TypeContract? {
+fn ledger_type(name: String, own: ref Ledger, library: ref Ledger) -> TypeContract? {
 	let suffix = f"::{name}"
 	let mine = in_one_ledger(name, suffix, own)
 	if mine != null {
@@ -377,7 +377,7 @@ fn ledger_type(name: ref String, own: ref Ledger, library: ref Ledger) -> TypeCo
 	return in_one_ledger(name, suffix, library)
 }
 
-fn in_one_ledger(name: ref String, suffix: ref String, ledger: ref Ledger) -> TypeContract? {
+fn in_one_ledger(name: String, suffix: String, ledger: ref Ledger) -> TypeContract? {
 	let whole: TypeContract? = ledger.types[name]?.clone()
 	if whole != null {
 		return whole
@@ -391,12 +391,12 @@ fn in_one_ledger(name: ref String, suffix: ref String, ledger: ref Ledger) -> Ty
 }
 
 // What stands after the last `::`.
-fn base_name(name: ref String) -> String {
+fn base_name(name: String) -> String {
 	let parts: Vec[ref String] = name.split("::").collect()
 	return parts[parts.len() - 1].clone()
 }
 
-fn one_of(names: ref Array[ref String], name: ref String) -> bool {
+fn one_of(names: ref Array[ref String], name: String) -> bool {
 	for one in names {
 		if one == name {
 			return true
@@ -445,7 +445,7 @@ test "the worst of several answers is the one a reader can act on" {
 
 // --- Tests moved from the compiler's `contracts::send` (ADR-294, #125) ---
 
-fn add_struct(mut ledger: Ledger, name: ref String, fields: ref Vec[(String, String)]) {
+fn add_struct(mut ledger: Ledger, name: String, fields: ref Vec[(String, String)]) {
 	let mut contract = TypeContract::empty()
 	for (field, written) in fields {
 		contract.fields.push(FieldContract {
@@ -459,18 +459,18 @@ fn add_struct(mut ledger: Ledger, name: ref String, fields: ref Vec[(String, Str
 	ledger.types.insert(name.clone(), contract)
 }
 
-fn crossing_of(written: ref String, own: ref Ledger, into: Going) -> Crossing {
+fn crossing_of(written: String, own: ref Ledger, into: Going) -> Crossing {
 	let library = Ledger::blank()
 	let ty = parse(written)
 	return crossing(ty, Walking { own: own, library: library, into: into })
 }
 
-fn ours(written: ref String) -> Crossing {
+fn ours(written: String) -> Crossing {
 	let own = Ledger::blank()
 	return crossing_of(written, own, Going::Ours)
 }
 
-fn foreign(written: ref String) -> Crossing {
+fn foreign(written: String) -> Crossing {
 	let own = Ledger::blank()
 	return crossing_of(written, own, Going::Foreign)
 }

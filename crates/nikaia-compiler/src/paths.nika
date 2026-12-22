@@ -34,7 +34,7 @@ pub struct Named {
 ///
 /// `"crate"` alone and `"crate::a"` are both that word; `"crated"` is not, and
 /// the `::` is what says so.
-pub fn after(path: ref String, word: ref String) -> String? {
+pub fn after(path: String, word: String) -> String? {
 	if path == word {
 		return ""
 	}
@@ -52,7 +52,7 @@ pub fn after(path: ref String, word: ref String) -> String? {
 /// `src/main.rs` and `src/bin/*.rs` are a binary's, which a program that calls
 /// into this crate cannot reach; `build.rs` is not under `src/` and never
 /// arrives here.
-fn module_of(relative: ref String) -> String? {
+fn module_of(relative: String) -> String? {
 	if !relative.starts_with("src/") || !relative.ends_with(".rs") {
 		return null
 	}
@@ -79,7 +79,7 @@ fn module_of(relative: ref String) -> String? {
 }
 
 /// `a::b` from `a` and `b`, and either alone where the other is empty.
-pub fn joined(at: ref String, name: ref String) -> String {
+pub fn joined(at: String, name: String) -> String {
 	if at.is_empty() {
 		return name.clone()
 	}
@@ -90,7 +90,7 @@ pub fn joined(at: ref String, name: ref String) -> String {
 }
 
 /// What one `pub use` offers, from the text between the keyword and the `;`.
-pub fn exported(at: ref String, text: ref String) -> Vec[Export] {
+pub fn exported(at: String, text: String) -> Vec[Export] {
 	let whole = text.trim()
 	let c: Vec[scalar] = whole.scalars.collect()
 	let mut out: Vec[Export] = []
@@ -123,7 +123,7 @@ pub fn exported(at: ref String, text: ref String) -> Vec[Export] {
 	let p: Vec[scalar] = path.scalars.collect()
 	let cut = find_last_text(p, "::")
 	let mut prefix: String = ""
-	let mut name = path.clone()
+	let mut name = path
 	if cut >= 0 {
 		prefix = slice(p, 0, cut)
 		let rest = slice(p, cut + 2, p.len())
@@ -135,7 +135,7 @@ pub fn exported(at: ref String, text: ref String) -> Vec[Export] {
 }
 
 /// One entry of a `use` list: `name`, or `name as other`.
-pub fn named(written: ref String) -> Named {
+pub fn named(written: String) -> Named {
 	let one = written.trim()
 	let c: Vec[scalar] = one.scalars.collect()
 	let space = find_text(c, 0, " as ")
@@ -187,7 +187,7 @@ fn bases(export: ref Export) -> Vec[String] {
 }
 
 /// Split on commas that are not inside brackets.
-fn split_top_level(text: ref String) -> Vec[String] {
+fn split_top_level(text: String) -> Vec[String] {
 	let mut out: Vec[String] = []
 	let mut depth = 0
 	let mut current: String = ""
@@ -211,7 +211,7 @@ fn split_top_level(text: ref String) -> Vec[String] {
 }
 
 // Where `word` last stands, or -1.
-fn find_last_text(c: ref Array[scalar], word: ref String) -> i64 {
+fn find_last_text(c: ref Array[scalar], word: String) -> i64 {
 	let w: Vec[scalar] = word.scalars.collect()
 	let mut found = -1
 	if w.is_empty() || c.len() < w.len() {

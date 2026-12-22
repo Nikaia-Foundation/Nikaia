@@ -242,7 +242,7 @@ pub(crate) fn migrate_receivers(tokens: &[MigrateToken]) -> Vec<(i64, bool)> {
     let mut pending = false;
     let mut k: i64 = 0;
     while ((k) as usize) < tokens.len() {
-        let t = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text.to_string());
+        let t = &unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text;
         if unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.kind == MigrateKind::Word && t == "fn" { pending = true; } else if pending && (t == "{" || t == ";" || t == "=") { pending = false; } else if pending && t == "(" {
             pending = false;
             let mut j: i64 = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
@@ -291,7 +291,7 @@ pub(crate) fn migrate_parameters(tokens: &[MigrateToken]) -> Vec<i64> {
             _ => { },
         }
         if k > 0 && !(!unnamed.is_empty() && *unsafe { nikaia_std::proven::read(&unnamed, (nikaia_std::proven::sub::<i64>(unnamed.len() as i64, 1)) as usize) }) {
-            let before = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) }.text.to_string());
+            let before = &unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) }.text;
             if *unsafe { nikaia_std::proven::read(&in_params, (k) as usize) } && unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.kind == MigrateKind::Word && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(k, 1) }) == ":" && (before == "(" || before == "," || before == "keep" || before == "mut") { out.push(k); }
         }
     }
@@ -315,7 +315,7 @@ pub(crate) fn migrate_type_end(tokens: &[MigrateToken], at: i64) -> i64 {
 // this was written - see `contracts::sync`.
 pub(crate) fn migrate_a_ref_code(tokens: &[MigrateToken], k: i64, in_brackets: bool) -> bool {
     if unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text != "fn" || migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(k, 1) }) != "(" || (&tokens[(unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize]).gap != "" || k == 0 { return false; }
-    let before = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) }.text.to_string());
+    let before = &unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) }.text;
     if before != ":" && before != "->" && before != "[" && !(before == "," && in_brackets) { return false; }
     let close = migrate_closing(tokens, unsafe { nikaia_std::proven::add::<i64>(k, 1) });
     migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(close, 1) }) == "->" && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(close, 2) }) == "ref" && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(close, 3) }) != "mut" && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(close, 3) }) != "("
@@ -393,7 +393,7 @@ pub(crate) fn migrate_from_of_a_declaration(tokens: &[MigrateToken], k: i64, suf
             MigrateKind::Close => { depth -= 1; },
             _ => { },
         }
-        let before = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::sub::<i64>(j, 1)) as usize) }.text.to_string());
+        let before = &unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::sub::<i64>(j, 1)) as usize) }.text;
         let first = j == unsafe { nikaia_std::proven::add::<i64>(open, 1) } || depth == 0 && before == ",";
         if first && unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text == "ref" && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(j, 1) }) == "self" { sources.push_in(String::from("self"), nikaia_std::block::place::Block); }
         if first && unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.kind == MigrateKind::Word && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(j, 1) }) == ":" && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(j, 2) }) == "ref" && migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(j, 3) }) != "mut" { sources.push_in(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text.to_string()), nikaia_std::block::place::Block); }
@@ -637,8 +637,8 @@ pub fn migrate_views3_code(code: &str, keep_at: &[i64], by_value: &[bool], lent:
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn migrate_views3_nika(source: &str, keeps_of: &mut impl FnMut(&str) -> Vec<i64>) -> String {
-    let by_value = migrate_views3_selves(&nikaia_std::block::Text::from(source.to_string()));
-    let lent = migrate_views3_lent(&nikaia_std::block::Text::from(source.to_string()));
+    let by_value = migrate_views3_selves(source);
+    let lent = migrate_views3_lent(source);
     let dropped = migrate_views3_code(source, &vec![], &vec![], &vec![]);
     let keep_at = keeps_of(&dropped);
     migrate_views3_code(&dropped, &keep_at, &by_value, &lent)
@@ -676,7 +676,7 @@ pub fn migrate_views3_markdown(source: &str, keeps_of: &mut impl FnMut(&str) -> 
     out
 }
 
-pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding]) -> Vec<i64> {
+pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding]) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
     let plain = hb_plain_enums(view.items, view.words);
     for item in view.items.iter() {
@@ -697,7 +697,7 @@ pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, o
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn migrate_keeps_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding], plain: &collections::BTreeSet<String>, out: &mut Vec<i64>) {
+pub(crate) fn migrate_keeps_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding], plain: &collections::BTreeSet<String>, out: &mut Vec<i64>) {
     match &item.node {
         Item::Fn { args, is_extern, receiver, .. } => {
             let is_extern = *is_extern;

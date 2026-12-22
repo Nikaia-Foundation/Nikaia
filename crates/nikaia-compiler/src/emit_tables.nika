@@ -429,7 +429,7 @@ pub fn emit_tables_package_borrowing(units: ref Vec[ParsedView]) -> collections:
 			for held in emit_tables_borrowing_structs_beside(unit.words, unit.items, found) {
 				more.push(unit.text(held))
 			}
-			found.extend(more.clone())
+			found.extend(more)
 		}
 		grew = found.len() != before
 	}

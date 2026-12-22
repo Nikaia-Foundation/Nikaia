@@ -95,7 +95,7 @@ fn features_plain(c: scalar) -> bool {
 
 /// **A feature name Cargo accepts**: a letter, digit or `_` first, then those
 /// and `-`, `+`, `.`.
-fn features_name_ok(name: ref String) -> bool {
+fn features_name_ok(name: String) -> bool {
 	let mut first = true
 	for c in name.scalars {
 		let plain = features_plain(c) || c == '_'
@@ -115,7 +115,7 @@ fn features_name_ok(name: ref String) -> bool {
 /// the package names a feature too, and must be declared.
 fn features_lists_checked(
 	features: ref Vec[ManifestFeature],
-	package: ref String,
+	package: String,
 ) -> FeaturesRefusal? {
 	let mut declared: Vec[String] = []
 	for feature in features {
@@ -204,7 +204,7 @@ fn features_hashes_follow(c: ref Vec[scalar], at: i64, hashes: i64) -> bool {
 }
 
 /// **One line of the lowered Rust lexed**, its state carried on in `lexer`.
-fn features_scan_line(line: ref String, mut lexer: FeatureLexer) -> FeatureLine {
+fn features_scan_line(line: String, mut lexer: FeatureLexer) -> FeatureLine {
 	let c: Vec[scalar] = line.scalars.collect()
 	let n = c.len()
 	let mut words: Vec[String] = []
@@ -311,7 +311,7 @@ fn features_scan_line(line: ref String, mut lexer: FeatureLexer) -> FeatureLine 
 
 /// The words before a modifier-free kind: `pub`, `pub(crate)`, `unsafe`,
 /// `async`, `extern`, `default`, and `const` before `fn`.
-fn features_modifier(word: ref String, next: ref String) -> bool {
+fn features_modifier(word: String, next: String) -> bool {
 	if word == "pub"
 		|| word == "crate"
 		|| word == "super"
@@ -492,7 +492,7 @@ fn features_condition(names: ref Vec[String]) -> String {
 /// `pub` items; `<package>::<name>` for that `pub` item.
 fn features_roots(
 	feature: ref ManifestFeature,
-	package: ref String,
+	package: String,
 	items: ref Vec[FeatureItem],
 	declared: ref Vec[String],
 ) -> FeatureRoots throws {
@@ -578,7 +578,7 @@ fn features_roots(
 }
 
 /// The key of each line of `[dependencies]` in a generated manifest.
-fn features_dependency_keys(manifest: ref String) -> Vec[String] {
+fn features_dependency_keys(manifest: String) -> Vec[String] {
 	let mut keys: Vec[String] = []
 	let mut inside = false
 	for line in manifest.lines() {
@@ -613,10 +613,10 @@ struct FeaturesReach {
 /// `[features]` table is written with `default`, the implications and the
 /// `dep:` entries.
 fn features_applied(
-	rust: ref String,
-	manifest: ref String,
+	rust: String,
+	manifest: String,
 	features: ref Vec[ManifestFeature],
-	package: ref String,
+	package: String,
 ) -> FeaturesMade throws {
 	let reach = features_reach(rust, features, package)
 	let mut lines = reach.lines.clone()
@@ -752,7 +752,7 @@ fn features_applied(
 fn features_readers_sent(
 	reach: ref FeaturesReach,
 	features: ref Vec[ManifestFeature],
-	package: ref String,
+	package: String,
 ) throws {
 	for k in 0..<reach.resolved.len() {
 		let feature = reach.resolved[k].name.clone()
@@ -807,7 +807,7 @@ fn features_readers_sent(
 fn features_unsendable(
 	items: ref Vec[FeatureItem],
 	lines: ref Vec[String],
-	ty: ref String,
+	ty: String,
 ) -> (String, String, bool)? {
 	let own: Vec[String] = [ty.clone()]
 	if crosses(own).may_not() { return (ty.clone(), "", false) }
@@ -848,9 +848,9 @@ fn features_unsendable(
 /// (`default`'s list where `chosen` is null). An `impl` has no name: it comes
 /// with the type it is of.
 pub fn features_kept(
-	rust: ref String,
+	rust: String,
 	features: ref Vec[ManifestFeature],
-	package: ref String,
+	package: String,
 	chosen: ref Vec[String]?,
 ) -> Vec[String] throws {
 	let reach = features_reach(rust, features, package)
@@ -884,7 +884,7 @@ pub fn features_kept(
 /// 2026-11-08): `<Grammar>::<rule>` for the function the lowering writes
 /// beside the grammar for its `@stream` entry (`emit_stream_reader_name` in
 /// `emit_grammar.nika`), null for any other item.
-fn features_reader_path(name: ref String) -> String? {
+fn features_reader_path(name: String) -> String? {
 	let prefix = "__nikaia_reader_"
 	if !name.starts_with(prefix) { return null }
 	let rest = name.replace(prefix, "")
@@ -908,7 +908,7 @@ fn features_reader_blanked(mut lines: Vec[String], item: ref FeatureItem) {
 /// **The readers of a crate no feature chooses from** (ADR-393 D4): a
 /// rust-library without `[features]`, or a package built whole beside the
 /// one that has them, holds only the forms over a whole input.
-fn features_readers_dropped(rust: ref String) -> String {
+fn features_readers_dropped(rust: String) -> String {
 	let mut lines: Vec[String] = []
 	for line in rust.split("\n") {
 		lines.push(line.clone())
@@ -925,9 +925,9 @@ fn features_readers_dropped(rust: ref String) -> String {
 /// each feature's roots resolved (`NK1344`), the closure of each, and the core,
 /// the closure of every item no feature reaches.
 fn features_reach(
-	rust: ref String,
+	rust: String,
 	features: ref Vec[ManifestFeature],
-	package: ref String,
+	package: String,
 ) -> FeaturesReach throws {
 	let mut lines: Vec[String] = []
 	for line in rust.split("\n") {
@@ -1003,7 +1003,7 @@ fn features_reach(
 
 /// **A generated manifest with the features in it**: each optional
 /// dependency written `optional = true`, and the table before `[workspace]`.
-fn features_manifest(manifest: ref String, made: ref FeaturesMade) -> String {
+fn features_manifest(manifest: String, made: ref FeaturesMade) -> String {
 	let mut out = ""
 	let mut inside = false
 	// A crate that already has a table (a grammar's `trace`) takes the
@@ -1045,7 +1045,7 @@ fn features_manifest(manifest: ref String, made: ref FeaturesMade) -> String {
 /// **The feature whose item rustc missed**: the first name in backticks of
 /// the first error, looked up among the items in a feature only; else
 /// `fallback`.
-fn features_blamed(said: ref String, made: ref FeaturesMade, fallback: ref String) -> String {
+fn features_blamed(said: String, made: ref FeaturesMade, fallback: String) -> String {
 	let line = features_first_error(said)
 	let mut at = 0
 	for piece in line.split("`") {
@@ -1081,7 +1081,7 @@ fn features_first_error(said: ref String) -> String {
 /// text `entry` on the feature's line, or of the feature's name where `entry`
 /// is empty; the section's header where neither is found, and `[build]`'s
 /// where there is no `[features]` (`--features` on a program).
-fn features_span(toml: ref String, feature: ref String, entry: ref String) -> Span {
+fn features_span(toml: String, feature: String, entry: String) -> Span {
 	let mut offset = 0
 	let mut inside = false
 	let mut header = -1

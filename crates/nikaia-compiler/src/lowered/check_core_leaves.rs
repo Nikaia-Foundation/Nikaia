@@ -132,10 +132,10 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                 state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {}, which is only borrowed.", written, place), notes, Some(help)));
                 return;
             }
-            let list = nikaia_std::block::Text::from(local.view_of.to_string());
-            let of = check_core_leaves_list_of_a_read(&list);
+            let list = &local.view_of;
+            let of = check_core_leaves_list_of_a_read(list);
             if of.is_some() {
-                check_core_leaves_an_element_read_given_away(state, &written, nikaia_std::index::or(of.as_deref(), || ""), &list, &format!("{}?", list), false, span);
+                check_core_leaves_an_element_read_given_away(state, &written, nikaia_std::index::or(of.as_deref(), || ""), list, &format!("{}?", list), false, span);
                 return;
             }
             let notes: Vec<String> = vec![format!("`{}` is the element of `{}` itself, and `{}` belongs to whoever lent it. Giving the element away would take a piece out of something this function doesn't own.", written, list, list)];

@@ -42,21 +42,21 @@ use std::text
 pub trait LspHost {
 	fn diagnose(
 		ref self,
-		entry: ref String,
+		entry: String,
 		open: ref collections::BTreeMap[String, String],
 		alone: bool,
 		tests: bool,
 	) -> Vec[(String, Shown)] sync
 	fn definition(
 		ref self,
-		entry: ref String,
+		entry: String,
 		open: ref collections::BTreeMap[String, String],
 		alone: bool,
 		offset: i64,
 	) -> (String, Span, String)? sync
 	fn narrated(
 		ref self,
-		entry: ref String,
+		entry: String,
 		open: ref collections::BTreeMap[String, String],
 		alone: bool,
 	) -> collections::BTreeSet[(i64, String)] sync
@@ -114,7 +114,7 @@ fn lsp_object(members: Vec[(ref String, json::Value)]) -> json::Value {
 }
 
 /// A string value.
-fn lsp_string(text: ref String) -> json::Value {
+fn lsp_string(text: String) -> json::Value {
 	return json::Value::Str(text.clone())
 }
 
@@ -133,7 +133,7 @@ fn lsp_respond(id: ref json::Value, result: json::Value) throws {
 }
 
 /// The request `id` refused with `code` and `message` (JSON-RPC 2.0, 5.1).
-fn lsp_refuse(id: ref json::Value, code: i64, message: ref String) throws {
+fn lsp_refuse(id: ref json::Value, code: i64, message: String) throws {
 	let error = lsp_object([("code", lsp_number(code)), ("message", lsp_string(message))])
 	lsp_write_message(lsp_object([
 		("jsonrpc", lsp_string("2.0")),
@@ -256,7 +256,7 @@ pub fn lsp_serve[H: LspHost](host: ref H) -> i64 throws {
 /// **The path a `file://` URI names**, each `%XX` decoded as the byte it
 /// writes; nothing for a URI of another scheme or one whose bytes are not
 /// UTF-8.
-fn lsp_uri_path(uri: ref String) -> String? {
+fn lsp_uri_path(uri: String) -> String? {
 	let rest = uri.strip_prefix("file://") ?? return null
 	let given: Vec[u8] = rest.bytes().collect()
 	let mut decoded: Vec[u8] = []
@@ -299,7 +299,7 @@ fn lsp_hex(b: u8) -> i64 {
 /// column in UTF-16 code units from 0, as LSP counts by default. A span is in
 /// bytes; a character outside ASCII is more than one byte and one code unit,
 /// and one above U+FFFF is two code units.
-fn lsp_position(source: ref String, at: i64) -> (i64, i64) {
+fn lsp_position(source: String, at: i64) -> (i64, i64) {
 	let mut line = 0
 	let mut column = 0
 	let mut byte = 0
@@ -379,7 +379,7 @@ fn lsp_inlay_hints[H: LspHost](
 
 /// The text of the file at `path`: the editor's where it has it open, else
 /// the disk's.
-fn lsp_text_of(path: ref String, open: ref collections::BTreeMap[String, String]) -> String {
+fn lsp_text_of(path: String, open: ref collections::BTreeMap[String, String]) -> String {
 	return match open.get(path) {
 		null => fs::read_to_string(path, fs::Root::Anywhere) catch { "" },
 		held => held.clone(),
@@ -389,7 +389,7 @@ fn lsp_text_of(path: ref String, open: ref collections::BTreeMap[String, String]
 /// **The byte of `source` at LSP's place** `line`, `character` (both from 0,
 /// the column in UTF-16 code units): `lsp_position` turned around. A column
 /// past the line's end is its end.
-fn lsp_offset(source: ref String, line: i64, character: i64) -> i64 {
+fn lsp_offset(source: String, line: i64, character: i64) -> i64 {
 	let mut at_line = 0
 	let mut column = 0
 	let mut byte = 0
@@ -419,7 +419,7 @@ fn lsp_offset(source: ref String, line: i64, character: i64) -> i64 {
 /// `path` itself for a document checked alone.
 fn lsp_publish[H: LspHost](
 	host: ref H,
-	path: ref String,
+	path: String,
 	open: ref collections::BTreeMap[String, String],
 	uris: ref collections::BTreeMap[String, String],
 	marked: ref collections::BTreeMap[String, String],
@@ -470,7 +470,7 @@ fn lsp_publish[H: LspHost](
 
 /// The first open document in the directory of `path`, a file of the same
 /// package; nothing where there is none.
-fn lsp_open_beside(path: ref String, open: ref collections::BTreeMap[String, String]) -> String? {
+fn lsp_open_beside(path: String, open: ref collections::BTreeMap[String, String]) -> String? {
 	let closed: fs::Path = path
 	let dir = closed.parent() ?? return null
 	for key in open.keys() {
@@ -484,7 +484,7 @@ fn lsp_open_beside(path: ref String, open: ref collections::BTreeMap[String, Str
 }
 
 /// One `textDocument/publishDiagnostics` notification.
-fn lsp_notify_diagnostics(uri: ref String, diagnostics: Vec[json::Value]) throws {
+fn lsp_notify_diagnostics(uri: String, diagnostics: Vec[json::Value]) throws {
 	let params = lsp_object([
 		("uri", lsp_string(uri)),
 		("diagnostics", json::Value::Array(diagnostics)),
@@ -498,7 +498,7 @@ fn lsp_notify_diagnostics(uri: ref String, diagnostics: Vec[json::Value]) throws
 
 /// The URI the editor named the file at `path` by, or the `file://` URI of
 /// the path for a file it does not have open.
-fn lsp_uri_of(path: ref String, uris: ref collections::BTreeMap[String, String]) -> String {
+fn lsp_uri_of(path: String, uris: ref collections::BTreeMap[String, String]) -> String {
 	return match uris.get(path) {
 		null => lsp_path_uri(path),
 		uri => uri.clone(),
@@ -507,7 +507,7 @@ fn lsp_uri_of(path: ref String, uris: ref collections::BTreeMap[String, String])
 
 /// **The `file://` URI of a path**: every byte but a letter, a digit, `-`,
 /// `.`, `_`, `~` and `/` written as `%XX` (RFC 3986 2.3).
-fn lsp_path_uri(path: ref String) -> String {
+fn lsp_path_uri(path: String) -> String {
 	let mut out: String = "file://"
 	let digits: Vec[scalar] = "0123456789ABCDEF".scalars.collect()
 	for b in path.bytes() {
@@ -524,8 +524,8 @@ fn lsp_path_uri(path: ref String) -> String {
 			out.push(b as scalar)
 		} else {
 			out.push('%')
-			out.push(digits[d / 16].clone())
-			out.push(digits[d % 16].clone())
+			out.push(digits[d / 16])
+			out.push(digits[d % 16])
 		}
 	}
 	return out
@@ -536,7 +536,7 @@ fn lsp_path_uri(path: ref String) -> String {
 /// help as lines of their own, the range of the place it marks (the one
 /// `nikaia check`'s `-->` names), and each place that explains it as
 /// `relatedInformation`.
-fn lsp_diagnostic(shown: ref Shown, source: ref String, uri: ref String) -> json::Value {
+fn lsp_diagnostic(shown: ref Shown, source: String, uri: String) -> json::Value {
 	let mut message = said(shown.message)
 	for note in shown.notes {
 		message.push_str(ref f"\nnote: {said(note)}")
@@ -578,7 +578,7 @@ fn lsp_diagnostic(shown: ref Shown, source: ref String, uri: ref String) -> json
 /// it: the line `span` starts on, `word` found from there (`word_in`), or
 /// for no word the span's first line without its trailing space; at least one
 /// character. Lines from 0, columns in UTF-16 code units from 0.
-fn lsp_range(source: ref String, span: ref Span, word: ref String) -> json::Value {
+fn lsp_range(source: String, span: ref Span, word: String) -> json::Value {
 	let lines: Vec[ref String] = source.split("\n").collect()
 	let at = span.start as i64
 	let end = span.end as i64
@@ -616,7 +616,7 @@ fn lsp_range(source: ref String, span: ref Span, word: ref String) -> json::Valu
 }
 
 /// How many UTF-16 code units the first `count` characters of `line` take.
-fn lsp_units(line: ref String, count: i64) -> i64 {
+fn lsp_units(line: String, count: i64) -> i64 {
 	let mut units = 0
 	let mut seen = 0
 	for c in line.scalars {

@@ -381,7 +381,7 @@ impl EmitState {
 			n += 1
 			match part {
 				FPart::Text(text) => {
-					let shown = text.replace("{{", "{").replace("}}", "}")
+					let shown = text.replace(f"{{{{", f"{{").replace(f"}}}}", f"}}")
 					out.push(f"std::ffi::OsStr::new(\"{shown}\")")
 				},
 				FPart::Hole { expr, at, .. } => {
@@ -540,7 +540,7 @@ impl EmitState {
 				if !emit_leaf_has_holes(parts) {
 					// No `format!` around it, so the doubled braces of the
 					// source are written once (#1099).
-					let text = format_of(parts).replace("{{", "{").replace("}}", "}")
+					let text = format_of(parts).replace(f"{{{{", f"{{").replace(f"}}}}", f"}}")
 					// On the block types (#490) the block's text is made
 					// from the literal itself, with no Rust `String` first.
 					if self.on_block_types() {
@@ -568,7 +568,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		callee: ref String,
+		callee: String,
 		args: i64,
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -618,7 +618,7 @@ impl EmitState {
 		if self.dsl_drivers.contains(name) {
 			return
 		}
-		let options = self.facts.method_options.get((on_node, name.clone())) ?? return
+		let options = self.facts.method_options.get((on_node, name)) ?? return
 		let mut n = 0
 		for (option, default) in options {
 			// **The comma belongs *between* arguments** (ADR-133 D1).
@@ -745,15 +745,15 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		rule: ref GrammarRule,
-		name: ref String,
-		lowered: ref String,
-		rule_name: ref String,
+		name: String,
+		lowered: String,
+		rule_name: String,
 		input: ref Expr,
 		values: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		table: ref Expr?,
 		body: ref EmitOut,
-		question: ref String,
+		question: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -890,7 +890,7 @@ impl EmitState {
 		input: ref Expr,
 		values: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
-		parallelism: ref String,
+		parallelism: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -1267,9 +1267,9 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		name: ref String,
+		name: String,
 		context: winnow_grammar::Symbol?,
-		content: ref String,
+		content: String,
 		site: i64,
 		depth: i64,
 		flow: EmitFlow,
@@ -1570,19 +1570,19 @@ fn emit_if_value_leaves(value: ref Expr, mut out: Vec[ref Expr]) {
 /// **The name the copy of grammar `name` over bytes is lowered under**
 /// (ADR-grammar-input-v1 D1): the backend's grammar is one input, so a grammar entered with
 /// both is two.
-fn emit_bytes_grammar(name: ref String) -> String {
+fn emit_bytes_grammar(name: String) -> String {
 	return f"{name}OverBytes"
 }
 
 /// The function beside a grammar that makes the options its `par_fold` entry
 /// `rule` of grammar `book` names (ADR-372 D6): a sibling of the grammar's module, which the
 /// backend writes and nothing can be added to.
-fn emit_fold_options(book: ref String, rule: ref String) -> String {
+fn emit_fold_options(book: String, rule: String) -> String {
 	return f"__nk_fold_{book}_{rule}"
 }
 
 /// Whether a method of this unit called `wanted` takes `ref mut self`.
-fn emit_leaf_a_changing_method(world: ref EmitWorld, wanted: ref String) -> bool {
+fn emit_leaf_a_changing_method(world: ref EmitWorld, wanted: String) -> bool {
 	for item in world.items {
 		match item.node {
 			Item::Impl { methods, .. } => {

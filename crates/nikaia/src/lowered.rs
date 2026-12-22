@@ -33,7 +33,7 @@ mod cache_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cache.rs");
 }
 #[allow(unused_imports)]
@@ -44,7 +44,7 @@ mod parsed_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/parsed.rs");
 }
 #[allow(unused_imports)]
@@ -64,4 +64,4 @@ pub use nikaia_compiler as compiler;
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "59305140e006729b6c36decbb427b8b0e91db4139c862eb410ef740f5d947d31";
+pub const LOWERED_DIGEST: &str = "205064fac441d2ee0d140bc1d38acd233a269766a7f23e6147be4afca40d0c87";

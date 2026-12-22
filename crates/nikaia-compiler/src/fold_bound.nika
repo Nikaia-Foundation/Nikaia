@@ -51,7 +51,7 @@ fn fb_utf8_len(code: i64) -> u64 {
 
 /// The bytes a literal written in the source matches: an escape is one byte,
 /// a `\u{…}` at least one, which only ever counts fewer than it matches.
-fn fb_literal_bytes(written: ref String) -> u64 {
+fn fb_literal_bytes(written: String) -> u64 {
 	let chars: Vec[scalar] = written.scalars.collect()
 	let mut bytes: u64 = 0
 	let mut i = 0
@@ -643,7 +643,7 @@ fn fb_kept_by(ix: ref FbIndex, callees: ref Vec[i64], i: i64) -> bool {
 	return true
 }
 
-fn fb_vec_of(m: ref collections::BTreeMap[String, Vec[i64]], key: ref String) -> Vec[i64] {
+fn fb_vec_of(m: ref collections::BTreeMap[String, Vec[i64]], key: String) -> Vec[i64] {
 	return m.get(key)?.clone() ?? []
 }
 
@@ -706,7 +706,7 @@ impl FbIndex {
 							Item::Fn { name, receiver, args, body, .. } => {
 								let at = method.span.start as i64
 								let called = fb_text_opt(words, name)
-								let key = fb_key(owner.name.clone(), called.clone())
+								let key = fb_key(owner.name, called)
 								let mut here = fb_vec_of(ix.methods, key)
 								here.push(at)
 								ix.methods.insert(key, here)
@@ -715,7 +715,7 @@ impl FbIndex {
 									let mut named = fb_vec_of(ix.by_name, called)
 									named.push(at)
 									ix.by_name.insert(called.clone(), named)
-									reached = called.clone()
+									reached = called
 								}
 								ix.reach(reached, at)
 								if trait_name != null {
@@ -750,7 +750,7 @@ impl FbIndex {
 		}
 		let fields = held ?? return out
 		for f in fields {
-			if f.ty.args.len() == 0 && fb_is_whole(f.ty.name.clone()) {
+			if f.ty.args.len() == 0 && fb_is_whole(f.ty.name) {
 				out.push(f)
 			}
 		}
@@ -773,7 +773,7 @@ impl FbIndex {
 		}
 		let t = ty ?? return []
 		if self.impls.contains(t.name) {
-			return fb_vec_of(self.methods, fb_key(t.name.clone(), method))
+			return fb_vec_of(self.methods, fb_key(t.name, method))
 		}
 		return []
 	}
@@ -783,7 +783,7 @@ impl FbIndex {
 			Expr::Variable(name, _) => {
 				let written = self.text(name)
 				if self.impls.contains(written) || self.structs.contains_key(written) {
-					return fb_vec_of(self.methods, fb_key(written.clone(), ""))
+					return fb_vec_of(self.methods, fb_key(written, ""))
 				}
 				let at = self.free.get(written)
 				if at == null {
@@ -1401,7 +1401,7 @@ impl FbMerge {
 			if rebinds {
 				self.broken = true
 			}
-			let field = self.sum_of_both(ix, stmt.node, other.clone())
+			let field = self.sum_of_both(ix, stmt.node, other)
 			if field != null {
 				let name = field ?? continue
 				if summed.contains(name) {
@@ -1538,11 +1538,11 @@ impl FbMerge {
 								}
 							} else if name == "or_insert" && !inserted && args.len() == 1 && fb_named(ix.words,
 								args[0],
-								value.clone()) {
+								value) {
 									inserted = true
 								} else if name == "entry" && args.len() == 1 && fb_named(ix.words,
 									args[0],
-									key.clone()) {
+									key) {
 										target = receiver
 									} else {
 										return false
@@ -1624,7 +1624,7 @@ impl FbMerge {
 						if map.args.len() < 2 {
 							return false
 						}
-						let inner = map.args[1].clone()
+						let inner = map.args[1]
 						let callees = ix.methods_of(inner, ix.text(method))
 						if callees.len() != 1 {
 							return false
@@ -1784,13 +1784,13 @@ impl FbUses {
 			},
 			Expr::StructLit { name, .. } => {
 				let written = ix.text(name)
-				for f in ix.whole_fields(written.clone()) {
+				for f in ix.whole_fields(written) {
 					self.touch(f.name.clone(), owner)
 				}
 				if written == "Self" {
 					for (_, fields) in ix.structs {
 						for f in fields {
-							if fb_is_whole(f.ty.name.clone()) {
+							if fb_is_whole(f.ty.name) {
 								self.touch(f.name.clone(), owner)
 							}
 						}
@@ -1939,7 +1939,7 @@ fn fb_merge_callees(ix: ref FbIndex, merging: ref Expr, acc: ref FbTy) -> Vec[i6
 							}
 							let handed = fb_unref(args[0])
 							if fb_is_param(handed, params[1]) {
-								return ix.methods_of(acc.clone(), ix.text(method))
+								return ix.methods_of(acc, ix.text(method))
 							}
 							return []
 						},
@@ -1984,7 +1984,7 @@ pub fn fb_fold_counters[H: FbHost](
 	match spec.init {
 		Expr::Variable(..) => {
 			let mut starts: Vec[i64] = []
-			for at in fb_vec_of(ix.methods, fb_key(acc.name.clone(), "")) {
+			for at in fb_vec_of(ix.methods, fb_key(acc.name, "")) {
 				let fun = ix.fns.get(at) ?? continue
 				if fun.args.len() == 0 {
 					starts.push(at)
@@ -2126,7 +2126,7 @@ pub fn fb_fold_counters[H: FbHost](
 		sites.extend(fb_vec_of(init.sites, field))
 		for site in sites {
 			let ty = arithmetic.get(site) ?? continue
-			let room = fb_range(ty.clone()) ?? continue
+			let room = fb_range(ty) ?? continue
 			let mut fits = bound <= room.above
 			if room.below == 0 {
 				fits = fits && !lowered

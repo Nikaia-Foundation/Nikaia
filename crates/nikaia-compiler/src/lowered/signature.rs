@@ -130,7 +130,7 @@ pub(crate) fn unreferenced(ty: &str) -> String {
     if trimmed.starts_with("mut ") {
         let t: Vec<scalar> = nikaia_std::list::scalars(trimmed.chars());
         let after = slice(&t, 4, t.len() as i64);
-        return nikaia_std::block::Text::from(after.to_string());
+        return after;
     }
     nikaia_std::block::Text::from(trimmed.to_string())
 }

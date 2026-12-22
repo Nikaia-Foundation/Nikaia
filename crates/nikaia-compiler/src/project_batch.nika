@@ -34,7 +34,7 @@ pub fn project_batch_var() -> String {
 /// So it is only wrapped. A `main` the emitter wrote `pub` starts a line; a
 /// program whose own `main` it does not wrap (ADR-cli-v1 D1) has none, and is
 /// built alone.
-fn project_batch_module(k: i64, rust: ref String) -> String? {
+fn project_batch_module(k: i64, rust: String) -> String? {
 	if !rust.starts_with("pub fn main(") && !rust.contains("\npub fn main(") {
 		return null
 	}
@@ -77,7 +77,7 @@ fn project_batch_ranges(names: ref Vec[String], modules: ref Vec[String]) -> Str
 /// whose module holds it by `ranges` ([`project_batch_ranges`]). A note that
 /// points into another module names that one too; it is then built alone,
 /// which never changes a verdict.
-fn project_batch_cited(said: ref String, ranges: ref String, file: ref String) -> Vec[String] {
+fn project_batch_cited(said: String, ranges: String, file: String) -> Vec[String] {
 	let mut lines: Vec[i64] = []
 	for piece in said.split(f"{file}.rs:").skip(1) {
 		let digits: String = piece.scalars.take_while(fn(c) { c.is_ascii_digit() }).collect()
@@ -167,7 +167,7 @@ fn project_batch_lowered[H: ProjectDriveWrapperHost](
 		// none, so a file of an earlier run never stands for this one: the
 		// wrapper says none, and the test harness puts them in front of
 		// what the program writes on standard error.
-		let entry = entries[k].clone()
+		let entry = entries[k]
 		fs::write(project_batch_warned(entry), fs::Root::Anywhere, warnings) catch {
 			throw ProjectDriveRefusal::Failed(f"writing the warnings of {entry.display()}: {error}")
 		}

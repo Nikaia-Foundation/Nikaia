@@ -26,7 +26,7 @@ pub enum CheckDeclared {
 
 impl CheckState {
 	/// Where binding `id` of `name` was written.
-	fn declared_binding(ref mut self, id: i64, span: ref Span, name: ref String) sync {
+	fn declared_binding(ref mut self, id: i64, span: ref Span, name: String) sync {
 		self.facts.bound_at.insert(id, (span.clone(), name.clone()))
 	}
 
@@ -38,7 +38,7 @@ impl CheckState {
 	/// **What a call's callee names**: a local holding code, a variant, a
 	/// function or a method (a constructor too), or a struct written like a
 	/// call.
-	fn declared_callee(ref mut self, world: ref CheckWorld, func: ref Expr, name: ref String) sync {
+	fn declared_callee(ref mut self, world: ref CheckWorld, func: ref Expr, name: String) sync {
 		let bound: i64? = match func {
 			Expr::Variable(_, _) => self.binding_id(name),
 			else => null,
@@ -88,7 +88,7 @@ impl CheckState {
 
 	/// **A path written as a value**: a variant, or a function or a method
 	/// handed over.
-	fn declared_path(ref mut self, world: ref CheckWorld, expr: ref Expr, name: ref String) sync {
+	fn declared_path(ref mut self, world: ref CheckWorld, expr: ref Expr, name: String) sync {
 		if self.declared_a_variant(expr, name) {
 			return
 		}
@@ -99,7 +99,7 @@ impl CheckState {
 	}
 
 	/// `Enum::Variant` as the variant it is, where it is one.
-	fn declared_a_variant(ref mut self, expr: ref Expr, name: ref String) -> bool sync {
+	fn declared_a_variant(ref mut self, expr: ref Expr, name: String) -> bool sync {
 		let at = name.rfind("::") ?? return false
 		let owner = name.before(at.start).clone()
 		let member = name.after(at.end).clone()
@@ -173,9 +173,9 @@ pub fn declared_site(
 }
 
 /// A place found, with the name declared there.
-fn site_named(place: (i64, Span)?, name: ref String) -> (i64, Span, String)? {
+fn site_named(place: (i64, Span)?, name: String) -> (i64, Span, String)? {
 	let found = place ?? return null
-	return (found.0, found.1.clone(), name.clone())
+	return (found.0, found.1, name.clone())
 }
 
 /// The package a unit is a file of, `""` for the program's own.
@@ -191,7 +191,7 @@ fn site_package_of(unit: ref ParsedView) -> String {
 /// any other name is `package`'s, whole.
 fn site_split(
 	units: ref Vec[ParsedView],
-	package: ref String,
+	package: String,
 	name: ref String,
 ) -> (String, Vec[String]) {
 	let parts: Vec[String] = name.split("::").collect()
@@ -209,9 +209,9 @@ fn site_split(
 /// field, 2 for the type itself, 3 for a variant.
 fn site_typed(
 	units: ref Vec[ParsedView],
-	package: ref String,
-	ty: ref String,
-	member: ref String,
+	package: String,
+	ty: String,
+	member: String,
 	what: i64,
 ) -> (i64, Span)? {
 	let (owner, parts) = site_split(units, package, ty)
@@ -224,8 +224,8 @@ fn site_typed(
 /// **A function declared at the top of a file of `package`.**
 fn site_function(
 	units: ref Vec[ParsedView],
-	package: ref String,
-	name: ref String,
+	package: String,
+	name: String,
 ) -> (i64, Span)? {
 	let mut at = -1
 	for unit in units {
@@ -253,9 +253,9 @@ fn site_function(
 /// type itself, 3 its variant.
 fn site_member(
 	units: ref Vec[ParsedView],
-	package: ref String,
-	ty: ref String,
-	member: ref String,
+	package: String,
+	ty: String,
+	member: String,
 	what: i64,
 ) -> (i64, Span)? {
 	let mut at = -1

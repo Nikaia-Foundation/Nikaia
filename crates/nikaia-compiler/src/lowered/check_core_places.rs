@@ -262,7 +262,7 @@ pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, worl
     }
     let mut seen: Ty = on.clone();
     match on {
-        Ty::Named { ref name, .. } => { if state.fields_of(world, name).is_none() { seen = nikaia_std::index::or(state.seen_through(world, &on), || on.clone().into()); } },
+        Ty::Named { ref name, .. } => { if state.fields_of(world, name).is_none() { seen = nikaia_std::index::or(state.seen_through(world, &on), || on.into()); } },
         _ => { },
     }
     let ty: String = match seen {
@@ -693,8 +693,8 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
     if fields.is_empty() { state.a_with_that_changes_nothing(&name, span); }
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     for init in fields.iter() { check_core_places_a_with_field(state, world, host, expr, &name, &declared, init, &mut seen, span); }
-    state.facts.with_types.insert(id_of(expr) as i64, nikaia_std::block::Text::from(name.to_string()));
-    state.facts.field_owners.insert(id_of(base) as i64, nikaia_std::block::Text::from(written.to_string()));
+    state.facts.with_types.insert(id_of(expr) as i64, name);
+    state.facts.field_owners.insert(id_of(base) as i64, written);
     found
 }
 
@@ -738,7 +738,7 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &given, &want, (init.value).as_ref(), span);
     if how.is_some() {
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };
-        state.facts.nullable_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string())), wrap);
+        state.facts.nullable_fields.insert((id_of(expr) as i64, field), wrap);
     }
     if init.value.is_some() && check_core_places_lent_field(&want, &given) {
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1225,7 +1225,7 @@ pub(crate) fn check_pos_of_text_parameter(words: &winnow_grammar::InternerContex
 pub(crate) fn check_pos_source_param(signature: &Signature, at: i64) -> i64 {
     let single = check_pos_text_param(&signature.params);
     if single >= 0 { return single; }
-    let named: &str = &(&signature.params[(at) as usize]).0;
+    let named = &(&signature.params[(at) as usize]).0;
     for (position, source) in signature.pos_from.iter() { if position == named { return check_pos_param_named(&signature.params, source); } }
     -1
 }

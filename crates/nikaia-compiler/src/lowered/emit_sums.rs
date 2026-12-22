@@ -183,7 +183,7 @@ impl EmitState {
         if self.borrows_named(world, member) { return sum_member_type(kind, member, params, self.is_std); }
         sum_member_type(kind, member, "", self.is_std)
     }
-    pub(crate) fn sum_member_value(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, member: &str, value: &str) -> String {
+    pub(crate) fn sum_member_value(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, member: &'static str, value: &str) -> String {
         if self.name_of_error(world, member) == 0 { return nikaia_std::block::Text::from(value.to_string()); }
         format!("nikaia_std::error::Thrown::from({})", value)
     }
@@ -440,7 +440,7 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_sums_written(sums: &collections::BTreeMap<Vec<String>, String>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], used_here: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+pub(crate) fn emit_sums_written(sums: &collections::BTreeMap<Vec<String>, String>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], used_here: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut declared: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     declared.reserve_in(units.iter().size_hint().0, nikaia_std::block::place::Block); for unit in units.iter() { declared.push_in(declared_errors(unit.words, unit.items), nikaia_std::block::place::Block); }

@@ -77,7 +77,7 @@ pub(crate) fn known_names(own: &Ledger, library: &Ledger, declared: &collections
     }
     for (key, _) in library.functions.iter() {
         let before = before_last_segment(key);
-        if before.contains("::") { known.insert(nikaia_std::block::Text::from(before.to_string())); }
+        if before.contains("::") { known.insert(before); }
         library_module(key, &mut known);
     }
     for (key, _) in own.types.iter() { with_its_last_segment(key, &mut known); }
@@ -124,7 +124,7 @@ pub(crate) fn bounds_in(names: &winnow_grammar::InternerContext, generics: &[Gen
     for parameter in generics.iter() {
         for bound in parameter.bounds.iter() {
             let bound = *bound;
-            let name = nikaia_std::block::Text::from(names.resolve(bound.copy_owned()).to_string());
+            let name = nikaia_std::block::Text::from(names.resolve(bound).to_string());
             if !name.contains("::") && !traits.contains(nikaia_std::index::as_text(&name)) { out.push(refusal("NK1135", span.clone(), format!("There's no trait called `{}`.", name), vec![String::from("A bound names a trait the caller's type has to implement, and no trait by this name is declared.")], format!("Declare `{}` with `trait`, or remove the bound. (Without a bound, the value can only be moved and passed on.)", name))); }
         }
     }

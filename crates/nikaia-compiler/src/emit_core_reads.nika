@@ -394,7 +394,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		at: ref Expr,
-		root: ref String,
+		root: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -541,7 +541,7 @@ impl EmitState {
 		}
 		let callee = call_callee_name(world.words, world.aliases, call) ?? return
 		let contract = self.own_contracts.functions.get(callee) ?? return
-		let borrows = contract.borrows?.clone() ?? return
+		let borrows = contract.borrows
 		let signature = contract.signature?.clone() ?? return
 		if signature.takes_a_receiver() {
 			return
@@ -796,7 +796,7 @@ impl EmitState {
 	/// value made for the statement rather than a place that outlives it.
 	fn emit_core_made_at_base(ref self, at: ref Expr) -> bool {
 		return match at {
-			Expr::MethodCall { receiver, .. } => self.emit_core_made_at_base(receiver ?? return false),
+			Expr::MethodCall { receiver, .. } => self.emit_core_made_at_base(receiver),
 			Expr::Field { base, .. } => self.emit_core_made_at_base(base),
 			Expr::Index { base, .. } => self.emit_core_made_at_base(base),
 			else => emit_read_a_call(at) || self.emit_core_a_concatenation(at),
@@ -985,7 +985,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		base: ref Expr,
 	) -> bool {
 		return match base {
@@ -1063,7 +1063,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		list: ref Expr,
 	) -> bool {
 		return match list {
@@ -1080,7 +1080,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		base: ref Expr,
 	) -> String {
 		if self.emit_held_list(world, walk, function, base) {

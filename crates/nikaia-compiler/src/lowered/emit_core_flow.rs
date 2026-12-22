@@ -255,7 +255,7 @@ impl EmitState {
         let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
         for each in mutable.iter() {
             let each = *each;
-            if !copied { changed.push(each.copy_owned()); }
+            if !copied { changed.push(each); }
         }
         let inside = EmitFlow { in_lambda: !pauses, statement: flow.statement, ..EmitFlow::plain() };
         let inside_scope = EmitScope { changed: changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
@@ -276,9 +276,9 @@ impl EmitState {
                 out.push(&format!("-> {}<_, {}> ", self.rust_result(), channel));
                 failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), ..inside_scope };
             }
-            out.push(if leaves { "{ " } else { "{ let __nikaia_done = " });
+            out.push(&if leaves { String::from("{ ") } else { String::from("{ let __nikaia_done = ") });
             self.emit_core_block(world, walk, out, host, body, depth, EmitFlow { can_throw: true, ..inside }, &failing_scope, &value_tail)?;
-            out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" });
+            out.push(&if leaves { String::from(" }") } else { String::from("; Ok(__nikaia_done) }") });
             if blocked { out.push(")"); }
             if !cloned.is_empty() { out.push(" }"); }
             return Ok(());
@@ -329,7 +329,7 @@ impl EmitState {
         let mut changed: Vec<winnow_grammar::Symbol> = vec![];
         for each in scope.changed.iter() {
             let each = *each;
-            if !params.contains(&each) { changed.push(each.copy_owned()); }
+            if !params.contains(&each) { changed.push(each); }
         }
         let inside = EmitFlow { in_lambda: !pauses, can_throw: fails, statement: flow.statement, ..EmitFlow::plain() };
         let inside_scope = self.emit_flow_inside_scope(changed);
@@ -352,9 +352,9 @@ impl EmitState {
         let leaves = emit_a_body_that_leaves(world, &self.facts, body);
         if pauses { walk.in_a_pausing_kept_lambda += 1; }
         if fails {
-            out.push(if leaves { "{ " } else { "{ let __nikaia_done = " });
+            out.push(&if leaves { String::from("{ ") } else { String::from("{ let __nikaia_done = ") });
             self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &if valueless { EmitTail::Statement } else { EmitTail::Value })?;
-            out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" });
+            out.push(&if leaves { String::from(" }") } else { String::from("; Ok(__nikaia_done) }") });
         } else { self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &if valueless { EmitTail::Statement } else { EmitTail::Return })?; }
         if pauses { walk.in_a_pausing_kept_lambda -= 1; }
         if pauses {
@@ -392,7 +392,7 @@ impl EmitState {
         let site = at.start as i64;
         if self.facts.kind_compares.contains(&node_key(node)) {
             let same = self.kind_named(world, &walk, lhs) == self.kind_named(world, &walk, rhs);
-            out.push(if same == (op == BinaryOp::Eq) { "true" } else { "false" });
+            out.push(&if same == (op == BinaryOp::Eq) { String::from("true") } else { String::from("false") });
             return Ok(());
         }
         let mut wide = flow;

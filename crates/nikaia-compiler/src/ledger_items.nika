@@ -14,7 +14,7 @@ use logic
 /// The types Part I 2.2 offers, by name. Two questions read it: whether `as`
 /// names a type this language has (ADR-285 D1), and whether an `impl`'s type
 /// argument is a parameter or a type.
-fn is_offered(name: ref String) -> bool {
+fn is_offered(name: String) -> bool {
 	return name == "i32"
 		|| name == "i64"
 		|| name == "u8"
@@ -270,7 +270,7 @@ fn declared_grammar(
 fn grammar_entry_interns(
 	words: ref winnow_grammar::InternerContext,
 	definition: ref GrammarDef,
-	entry: ref String,
+	entry: String,
 ) -> bool {
 	let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
 	for r in definition.rules {
@@ -532,7 +532,7 @@ fn expression_ensures(
 		?? return null
 	let text = logic::term_ledger_text(term, fn(at) { nodes[at].clone() })
 	let condition = f"result == {text}"
-	let mut readable = names.clone()
+	let mut readable = names
 	readable.insert("result")
 	if !reads_back(condition, readable) {
 		return null
@@ -823,7 +823,7 @@ pub fn grammar_error_qualified() -> String {
 }
 
 /// Whether `name` is the error a grammar's entry fails with, by either name.
-pub fn a_grammar_error(name: ref String) -> bool {
+pub fn a_grammar_error(name: String) -> bool {
 	return name == grammar_error_short() || name == grammar_error_qualified()
 }
 
@@ -844,7 +844,7 @@ pub fn ledger_declared_functions(
 /// The options of `function` whose default is an expression to evaluate.
 fn computed_defaults(
 	mut into: Vec[ComputedAt],
-	key: ref String,
+	key: String,
 	unit: i64,
 	item: i64,
 	method: i64?,
@@ -1091,7 +1091,7 @@ pub trait LedgerInferHost {
 	/// Whether the prover reads `condition` back over `readable`.
 	fn reads_back(
 		ref self,
-		condition: ref String,
+		condition: String,
 		readable: ref collections::BTreeSet[String],
 	) -> bool sync
 	fn infer_throws(ref self, mut ledger: Ledger) sync
@@ -1124,14 +1124,14 @@ pub trait LedgerInferHost {
 	/// units' contracts its calls read.
 	fn preconditions(ref self, ats: ref Vec[i64], ledger: ref Ledger) -> Vec[UnitPreconditions] sync
 	/// A default a run's sub-program already computed (#468).
-	fn known_default(ref self, unit: i64, key: ref String, at: i64) -> String? sync
+	fn known_default(ref self, unit: i64, key: String, at: i64) -> String? sync
 	/// `expr` of unit `unit`, computed as a `ty` and written as a literal:
 	/// folded where it is literals alone, else run in the build-time directory
 	/// (ADR-318 D1); `name` is what a compiled run calls it.
 	fn computed_literal(
 		ref self,
 		unit: i64,
-		name: ref String,
+		name: String,
 		expr: ref Expr,
 		ty: ref Ty,
 	) -> String? sync
@@ -1362,7 +1362,7 @@ fn ledger_requires[H: LedgerInferHost](mut ledger: Ledger, count: i64, host: ref
 /// `from` ahead of the `ensures`' own; whether that changed the entry.
 fn ledger_requires_set(
 	mut ledger: Ledger,
-	key: ref String,
+	key: String,
 	requires: Vec[String],
 	from: Vec[String],
 ) -> bool {

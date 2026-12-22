@@ -224,7 +224,7 @@ pub fn unit_throws(
 // library brings what its ledger says it fails with; one no ledger carries
 // after all is `?`, as an unresolved one is.
 fn with_methods(
-	key: ref String,
+	key: String,
 	thrown: ref Thrown,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -303,7 +303,7 @@ fn methods_into(
 /// calls, `thrown` what its lambdas' own `throw`s name (#1627); code this
 /// walk did not see makes it `?`.
 fn stored_throws(
-	field: ref String,
+	field: String,
 	resolved: ref collections::BTreeSet[String],
 	unresolved: bool,
 	free: ref collections::BTreeSet[String],
@@ -394,14 +394,14 @@ fn params_as_places(
 
 /// **A set member that stands for the code a parameter was given** (ADR-351
 /// D4): `from(p)`, or `from(F::p)` inside the inference.
-pub fn throws_given(error: ref String) -> bool {
+pub fn throws_given(error: String) -> bool {
 	return error.starts_with("from(") && error.ends_with(")")
 }
 
 /// **What a function publishes for its own parameters' code** (ADR-351 D4):
 /// `from(F::p)` is written `from(p)` in `F`'s set; one of another function's
 /// parameters is code this ledger cannot name, `?`.
-fn throws_published(name: ref String, errors: ref Vec[String]) -> Vec[String] {
+fn throws_published(name: String, errors: ref Vec[String]) -> Vec[String] {
 	let prefix = f"from({name}::"
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for error in errors {
@@ -423,7 +423,7 @@ fn throws_published(name: ref String, errors: ref Vec[String]) -> Vec[String] {
 
 // What a library's ledger says a callee fails with, and `?` for one it does
 // not carry.
-fn fails_with_of(library: ref Ledger, callee: ref String) -> Vec[String] {
+fn fails_with_of(library: ref Ledger, callee: String) -> Vec[String] {
 	let contract = library.functions[callee] ?? return ["?"]
 	return contract.fails_with.clone()
 }
@@ -563,7 +563,7 @@ fn theirs_stored(
 	sets: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	stored: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
-	callee: ref String,
+	callee: String,
 ) -> Vec[String] {
 	if sets.contains_key(callee) {
 		return theirs(sets, own, callee)
@@ -631,7 +631,7 @@ fn throws_connect(
 	direct: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	calls: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	fatal_calls: ref collections::BTreeMap[String, collections::BTreeMap[String, collections::BTreeSet[String]]],
-	name: ref String,
+	name: String,
 	mut walk: ThrowsComponents,
 ) {
 	walk.index.insert(name.clone(), walk.next)
@@ -776,7 +776,7 @@ fn throws_grow(
 fn theirs(
 	sets: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
-	callee: ref String,
+	callee: String,
 ) -> Vec[String] {
 	let mut errors: Vec[String] = []
 	// **A callee's own `from(F::p)` is what its callers hand it** (ADR-351
@@ -835,7 +835,7 @@ fn all_but_the_last(
 }
 
 /// `ConfigError::BadSyntax` is `ConfigError`; a struct with no `::` is itself.
-fn struct_type(written: ref String) -> String {
+fn struct_type(written: String) -> String {
 	let mut parts: Vec[String] = []
 	for part in written.split("::") {
 		parts.push(part.clone())

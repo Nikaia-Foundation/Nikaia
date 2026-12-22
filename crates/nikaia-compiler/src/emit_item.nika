@@ -43,7 +43,7 @@ fn emit_item_text_of(world: ref EmitWorld, name: winnow_grammar::Symbol?) -> Str
 }
 
 /// Whether the file declares a trait of this name.
-fn emit_item_declares_trait(world: ref EmitWorld, wanted: ref String) -> bool {
+fn emit_item_declares_trait(world: ref EmitWorld, wanted: String) -> bool {
 	for item in world.items {
 		match item.node {
 			Item::Trait { name, .. } => {
@@ -58,7 +58,7 @@ fn emit_item_declares_trait(world: ref EmitWorld, wanted: ref String) -> bool {
 }
 
 /// Whether the file declares a `pub` struct or enum of this name.
-fn emit_item_public_type(world: ref EmitWorld, wanted: ref String) -> bool {
+fn emit_item_public_type(world: ref EmitWorld, wanted: String) -> bool {
 	for item in world.items {
 		match item.node {
 			Item::Struct { name, is_public, .. } => {
@@ -80,8 +80,8 @@ fn emit_item_public_type(world: ref EmitWorld, wanted: ref String) -> bool {
 /// The method `wanted` of the trait `trait_name` the file declares.
 fn emit_item_trait_method(
 	world: ref EmitWorld,
-	trait_name: ref String,
-	wanted: ref String,
+	trait_name: String,
+	wanted: String,
 ) -> TraitMethod? {
 	for item in world.items {
 		match item.node {
@@ -146,7 +146,7 @@ impl EmitState {
 	}
 
 	/// The view fields of a struct, in order (ADR-views-v5 D8).
-	fn emit_item_slots(ref self, name: ref String) -> Vec[String] {
+	fn emit_item_slots(ref self, name: String) -> Vec[String] {
 		let found = self.view_slots.get(name) ?? return []
 		return found.clone()
 	}
@@ -322,7 +322,7 @@ impl EmitState {
 		host: ref H,
 		method: ref Spanned[Item],
 		lifetimes: EmitLifetimes,
-		target: ref String,
+		target: String,
 		declared_by: String?,
 		bridged: bool?,
 	) sync throws {
@@ -341,7 +341,7 @@ impl EmitState {
 					out,
 					host,
 					method,
-					lifetimes.clone(),
+					lifetimes,
 					target,
 					declared_by?.clone(),
 					bridged,
@@ -380,7 +380,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		method: ref Spanned[Item],
-		target: ref String,
+		target: String,
 	) -> Vec[(EmitPair, Vec[String])] {
 		let named: winnow_grammar::Symbol? = match method.node {
 			Item::Fn { name, .. } => name,
@@ -902,7 +902,7 @@ impl EmitState {
 					out,
 					host,
 					method,
-					lifetimes.clone(),
+					lifetimes,
 					target_name,
 					null,
 					public,
@@ -960,7 +960,7 @@ impl EmitState {
 					out,
 					host,
 					method,
-					lifetimes.clone(),
+					lifetimes,
 					target_name,
 					null,
 					null,
@@ -1000,7 +1000,7 @@ impl EmitState {
 					out,
 					host,
 					method,
-					lifetimes.clone(),
+					lifetimes,
 					target_name,
 					null,
 					public,
@@ -1065,7 +1065,7 @@ impl EmitState {
 					out,
 					host,
 					method,
-					lifetimes.clone(),
+					lifetimes,
 					target_name,
 					null,
 					public,
@@ -1137,7 +1137,7 @@ impl EmitState {
 						out,
 						host,
 						method,
-						lifetimes.clone(),
+						lifetimes,
 						target_name,
 						declared_by?.clone(),
 						public,
@@ -1189,7 +1189,7 @@ impl EmitState {
 						out,
 						host,
 						method,
-						lifetimes.clone(),
+						lifetimes,
 						target_name,
 						declared_by?.clone(),
 						null,
@@ -1221,7 +1221,7 @@ impl EmitState {
 				method,
 				target,
 				head_parts,
-				lifetimes.clone(),
+				lifetimes,
 				borrows,
 				hidden,
 			)
@@ -1233,7 +1233,7 @@ impl EmitState {
 	fn emit_item_method_walks(
 		ref self,
 		world: ref EmitWorld,
-		target_name: ref String,
+		target_name: String,
 		method: ref Item,
 	) -> String {
 		return match method {
@@ -1307,7 +1307,7 @@ impl EmitState {
 				out,
 				host,
 				method,
-				lifetimes.clone(),
+				lifetimes,
 				target_name,
 				null,
 				null,
@@ -1331,7 +1331,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		trait_name: ref String,
+		trait_name: String,
 		method: ref TraitMethod,
 		is_sync: bool,
 		foreign: bool,
@@ -1545,8 +1545,8 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		has_trait: bool,
-		trait_name: ref String,
-		target: ref String,
+		trait_name: String,
+		target: String,
 		method: ref Item,
 	) -> TraitMethod? {
 		if !has_trait {
@@ -1578,9 +1578,9 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		trait_name: ref String,
+		trait_name: String,
 		declared: ref TraitMethod,
-		target: ref String,
+		target: String,
 		method: ref Item,
 	) sync throws {
 		let mut own_throws = false
@@ -1638,7 +1638,7 @@ impl EmitState {
 fn emit_item_package_traits(
 	world: ref EmitWorld,
 	own: ref Ledger,
-	package: ref String,
+	package: String,
 ) -> Vec[String] {
 	let prefix = f"{package}::"
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1666,7 +1666,7 @@ fn emit_item_copied(
 	name: String,
 	lifetimes: i64,
 	fields: ref Vec[(String, String)],
-	vis: ref String,
+	vis: String,
 	borrowing: ref collections::BTreeSet[String],
 ) -> String {
 	let count = if lifetimes > 0 { lifetimes } else { 1 }
@@ -1794,7 +1794,7 @@ fn emit_item_copied_field(
 	return null
 }
 
-fn emit_item_copied_inner(ty: ref String, open: ref String) -> String? {
+fn emit_item_copied_inner(ty: String, open: String) -> String? {
 	let rest = ty.strip_prefix(open) ?? return null
 	return (rest.strip_suffix(">") ?? return null).clone()
 }
@@ -1862,7 +1862,7 @@ fn emit_item_copied_all(gathered: ref Vec[EmitCopied]) -> String {
 
 /// The associated types a trait this file declares names
 /// (ADR-associated-types-v1 D1), or null for a trait it does not declare.
-fn emit_item_trait_types(world: ref EmitWorld, trait_text: ref String) -> Vec[String]? {
+fn emit_item_trait_types(world: ref EmitWorld, trait_text: String) -> Vec[String]? {
 	for item in world.items {
 		match item.node {
 			Item::Trait { name, types, .. } => {

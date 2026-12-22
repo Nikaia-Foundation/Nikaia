@@ -54,7 +54,7 @@ impl CheckState {
 	/// visible however it is declared.
 	fn field_is_reachable(
 		ref mut self,
-		ty: ref String,
+		ty: String,
 		field: ref FieldContract,
 		span: ref Span,
 	) sync {
@@ -71,7 +71,7 @@ impl CheckState {
 		if !self.modules.contains(package) && !of_std {
 			return
 		}
-		let name = field.name.clone()
+		let name = field.name
 		if of_std {
 			self.facts.std_helpers_reached.insert(span.start as i64)
 		} else {
@@ -117,7 +117,7 @@ impl CheckState {
 	/// lets it through (`check_access_inside_std`).
 	pub fn reachable(
 		ref mut self,
-		name: ref String,
+		name: String,
 		of_std: bool,
 		contract: ref FnContract,
 		span: ref Span,
@@ -151,8 +151,8 @@ impl CheckState {
 	/// `NK1109`: an option a function does not have.
 	fn no_such_option(
 		ref mut self,
-		key: ref String,
-		name: ref String,
+		key: String,
+		name: String,
 		signature: ref Signature,
 		span: ref Span,
 	) sync {
@@ -166,8 +166,8 @@ impl CheckState {
 	/// `NK1109` for an option not among `names`, the options `key` has.
 	fn no_such_option_among(
 		ref mut self,
-		key: ref String,
-		name: ref String,
+		key: String,
+		name: String,
 		names: ref Vec[String],
 		span: ref Span,
 	) sync {
@@ -209,7 +209,7 @@ impl CheckState {
 	fn a_struct_nothing_declares(
 		ref mut self,
 		world: ref CheckWorld,
-		name: ref String,
+		name: String,
 		span: ref Span,
 	) sync {
 		let is_a_function = world.own.functions.contains_key(name)
@@ -245,7 +245,7 @@ impl CheckState {
 	fn a_literal_written_like_a_call(
 		ref mut self,
 		world: ref CheckWorld,
-		name: ref String,
+		name: String,
 		config: ref Vec[ConfigArg],
 		span: ref Span,
 	) sync {
@@ -342,7 +342,7 @@ impl CheckState {
 
 	/// The message [`a_match_that_misses_a_case`] raises, with what is missing
 	/// already spelled: the variants for an enum, `else` for everything else.
-	fn a_case_is_missing(ref mut self, missing: ref String, span: ref Span) sync {
+	fn a_case_is_missing(ref mut self, missing: String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1151",
 			span,

@@ -48,7 +48,7 @@ pub(crate) fn bindings_read_off_impls(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
     unmet
 }
 
-pub(crate) fn read_off_impls_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) -> bool {
+pub(crate) fn read_off_impls_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) -> bool {
     let wanted = type_last_segment(key);
     let owner: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_suffix(&*format!("::{}", wanted)), || "").to_string());
     for item in view.items.iter() {
@@ -83,7 +83,7 @@ pub(crate) fn read_off_impls_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
     false
 }
 
-pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) {
+pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) {
     let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
     for g in generics.iter() { parameters.insert(view.text(g.name)); }
     for g in generics.iter() {
@@ -201,7 +201,7 @@ pub(crate) fn impl_fixed_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     Some(out)
 }
 
-pub(crate) fn impl_fixed_types_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<(String, Ty)>> {
+pub(crate) fn impl_fixed_types_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<(String, Ty)>> {
     for item in view.items.iter() {
         match &item.node {
             Item::Impl { trait_name: written, target, types, generics, .. } => {
@@ -230,7 +230,7 @@ pub(crate) fn impl_fixed_types_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     None
 }
 
-pub(crate) fn impl_arguments_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {
+pub(crate) fn impl_arguments_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {
     for item in view.items.iter() {
         match &item.node {
             Item::Impl { trait_name: written, target, trait_args, generics, .. } => {
@@ -290,7 +290,7 @@ pub(crate) fn walks_by_value(contract: &FnContract) -> bool {
 
 pub(crate) fn shape_through(contract: &FnContract, receiver: &Ty, found: &[Ty], result: Ty) -> Ty {
     let (item, is_sync, pauses, fails, resumes, parallel, written) = match result {
-        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); (item.clone(), is_sync, pauses, fails.copy_owned(), resumes.copy_owned(), parallel, shape.clone()) },
+        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); (item.clone(), is_sync, pauses, fails.copy_owned(), resumes.copy_owned(), parallel, shape) },
         _ => return result,
     };
     let mut ends = true;

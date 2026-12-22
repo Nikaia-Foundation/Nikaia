@@ -202,7 +202,7 @@ impl ProverScope {
                 let fact = *fact;
                 let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
                 arena.variables(fact, &mut read);
-                if ties(&read, &names) { names.extend(read.iter().cloned()); }
+                if ties(&read, &names) { names.extend(read); }
             }
             grown = (names.len() as i64) != before;
         }
@@ -316,7 +316,7 @@ impl ProverScope {
                 let fact = *fact;
                 let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
                 arena.variables(fact, &mut read);
-                if ties(&read, &names) { names.extend(read.iter().cloned()); }
+                if ties(&read, &names) { names.extend(read); }
             }
             grown = (names.len() as i64) != before;
         }

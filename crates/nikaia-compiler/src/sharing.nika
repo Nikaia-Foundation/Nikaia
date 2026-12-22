@@ -159,7 +159,7 @@ pub struct HandedOn {
 
 impl Sharing {
 	/// The count one slot's class got, with the floor where nothing is known.
-	pub fn count_of(ref self, function: ref String, value: ref String) -> Count {
+	pub fn count_of(ref self, function: String, value: String) -> Count {
 		return self.counts[slot(function, value)] ?? Count::Atomic
 	}
 }
@@ -282,7 +282,7 @@ fn fallback_text(fallback: Fallback?) -> String {
 }
 
 // Why a word that crosses kept its lock, where it did.
-fn kept_line(kept: ref String?) -> String {
+fn kept_line(kept: String?) -> String {
 	let said = kept ?? return ""
 	return f"             {said}\n"
 }
@@ -292,7 +292,7 @@ fn why_line(decision: ref Decision) -> String {
 	return why_said(decision, decision.why)
 }
 
-fn why_said(decision: ref Decision, said: ref String?) -> String {
+fn why_said(decision: ref Decision, said: String?) -> String {
 	let why = said
 		?? return "             nothing crosses a thread with it, so the count is lowered\n"
 	if decision.undecided() {
@@ -305,12 +305,12 @@ fn why_said(decision: ref Decision, said: ref String?) -> String {
 }
 
 /// One handle, named by the function it is written in.
-pub fn slot(function: ref String, name: ref String) -> String {
+pub fn slot(function: String, name: String) -> String {
 	return f"{function}::{name}"
 }
 
 /// `Counter::record` back into its two halves.
-fn split_slot(key: ref String) -> (String, String) {
+fn split_slot(key: String) -> (String, String) {
 	let parts: Vec[ref String] = key.split("::").collect()
 	if parts.len() < 2 {
 		return ("", key.clone())
@@ -366,7 +366,7 @@ fn held_that_does_not_copy(ty: ref Ty) -> String? {
 	}
 }
 
-fn a_held_value(ty: ref Ty, name: ref String, args: ref Vec[Ty]) -> String? {
+fn a_held_value(ty: ref Ty, name: String, args: ref Vec[Ty]) -> String? {
 	if name != "SharedMut" || args.len() != 1 || holds_a_word(ty) || args[0].is_unknown() {
 		return null
 	}
@@ -397,7 +397,7 @@ fn held_type(expr: ref Expr, asked: ref Asked) -> String? {
 }
 
 /// The sentence a published position gets.
-fn published_reason(key: ref String, at: ref String) -> String {
+fn published_reason(key: String, at: String) -> String {
 	if at == RESULT_POSITION {
 		return f"`{key}` is public and hands a `Shared` back, so what the caller does with it is in a unit this build cannot see"
 	}
@@ -406,12 +406,12 @@ fn published_reason(key: ref String, at: ref String) -> String {
 
 /// The sentence a duplication at a call gets: the callee and the position it
 /// takes the handle in, which are enough to find the line.
-fn handed_on_to(key: ref String, param: ref String) -> String {
+fn handed_on_to(key: String, param: String) -> String {
 	return f"handed to `{key}` as `{param}`, which takes a handle of its own"
 }
 
 /// The sentence a call nothing describes gets.
-pub fn unseen(callee: ref String?) -> String {
+pub fn unseen(callee: String?) -> String {
 	let named = callee ?? "the callee"
 	return f"the compiler knows nothing about `{named}`, so it has to assume it might start a thread"
 }
@@ -428,7 +428,7 @@ fn by_value_shared(ty: ref Ty) -> bool {
 
 /// The three types a program makes a hull of by calling their name
 /// (ADR-281 D2).
-fn is_hull(name: ref String) -> bool {
+fn is_hull(name: String) -> bool {
 	return name == "Shared" || name == "SharedMut" || name == "Locked"
 }
 
@@ -456,7 +456,7 @@ fn any_holds_shared(types: ref Vec[Ty]) -> bool {
 
 /// The `<struct>.<field>` slots a type reaches that hold a `Shared`, through
 /// the ledger's `fields` (ADR-024).
-fn shared_fields(ty: ref String, asked: ref Asked) -> Vec[String] {
+fn shared_fields(ty: String, asked: ref Asked) -> Vec[String] {
 	let name = without_a_view(ty)
 	let contract = ledger_type(name, asked.own, asked.library) ?? return []
 	let mut out: Vec[String] = []
@@ -469,7 +469,7 @@ fn shared_fields(ty: ref String, asked: ref Asked) -> Vec[String] {
 }
 
 /// One field's declared type, through the same lookup.
-fn declared_field_type(ty: ref String, field: ref String, asked: ref Asked) -> Ty? {
+fn declared_field_type(ty: String, field: String, asked: ref Asked) -> Ty? {
 	let contract = ledger_type(without_a_view(ty), asked.own, asked.library) ?? return null
 	for declared in contract.fields {
 		if declared.name == field {
@@ -480,8 +480,8 @@ fn declared_field_type(ty: ref String, field: ref String, asked: ref Asked) -> T
 }
 
 // The name with the `&` a view writes in front of it taken off.
-fn without_a_view(ty: ref String) -> String {
-	let mut out: String = ""
+fn without_a_view(ty: String) -> String {
+	let mut out = String(capacity: ty.bytes.len())
 	let mut leading = true
 	for c in ty.scalars {
 		if leading && c == '&' {
@@ -598,7 +598,7 @@ impl Slots {
 
 	/// A handle handed to `callee`'s parameter at the call `node`: one class
 	/// at once, unless the callee may be written once per representation.
-	pub fn reaches(ref mut self, from: ref String, to: ref String, callee: ref String, node: i64) {
+	pub fn reaches(ref mut self, from: String, to: String, callee: String, node: i64) {
 		if node < 0 || !self.candidates.contains(callee) {
 			self.join(from, to)
 			return
@@ -822,7 +822,7 @@ impl Slots {
 	}
 
 	/// The slot's number in the union-find, made where it has none.
-	pub fn id(ref mut self, key: ref String) -> i64 {
+	pub fn id(ref mut self, key: String) -> i64 {
 		let found = self.index[key]
 		if found != null {
 			return found ?? 0
@@ -845,13 +845,13 @@ impl Slots {
 	}
 
 	/// The class a slot is in, by its key.
-	pub fn class_of(ref mut self, key: ref String) -> i64 {
+	pub fn class_of(ref mut self, key: String) -> i64 {
 		let id = self.id(key)
 		return self.root(id)
 	}
 
 	/// Two handles on one allocation, which therefore share one count.
-	pub fn join(ref mut self, left: ref String, right: ref String) {
+	pub fn join(ref mut self, left: String, right: String) {
 		let one = self.class_of(left)
 		let other = self.class_of(right)
 		if one != other {
@@ -862,8 +862,8 @@ impl Slots {
 	/// A handle the walk met.
 	pub fn note(
 		ref mut self,
-		function: ref String,
-		value: ref String,
+		function: String,
+		value: String,
 		ty: Ty,
 		internal: bool,
 		position: bool,
@@ -872,7 +872,7 @@ impl Slots {
 		self.id(key)
 		if !self.handles.contains_key(key) {
 			self.handles.insert(
-				key.clone(),
+				key,
 				Handle {
 					function: function.clone(),
 					value: value.clone(),
@@ -890,8 +890,8 @@ impl Slots {
 	/// in (`docs/history/rc-or-arc.md` §8).
 	pub fn force(
 		ref mut self,
-		function: ref String,
-		value: ref String,
+		function: String,
+		value: String,
 		why: String,
 		fallback: Fallback?,
 	) {
@@ -902,7 +902,7 @@ impl Slots {
 
 	/// A second handle on this slot's allocation is made here (ADR-312 D1),
 	/// where the handle is handed on by value.
-	pub fn duplicates(ref mut self, function: ref String, value: ref String, site: String) {
+	pub fn duplicates(ref mut self, function: String, value: String, site: String) {
 		let key = slot(function, value)
 		self.id(key)
 		self.duplicated.push((key, site))
@@ -910,7 +910,7 @@ impl Slots {
 
 	/// This slot's handle is handed on here at its last use (ADR-312 D2):
 	/// the same handle, so no second one is made.
-	pub fn moves(ref mut self, function: ref String, value: ref String, site: String) {
+	pub fn moves(ref mut self, function: String, value: String, site: String) {
 		let key = slot(function, value)
 		self.id(key)
 		self.moved.push((key, site))
@@ -947,7 +947,7 @@ impl Slots {
 }
 
 // Everything before the last `separator`, or the whole text where there is none.
-fn before_last(text: ref String, separator: ref String) -> String {
+fn before_last(text: String, separator: String) -> String {
 	let parts: Vec[ref String] = text.split(separator).collect()
 	if parts.len() < 2 {
 		return text.clone()
@@ -1138,7 +1138,7 @@ fn handle_keys(slots: ref Slots) -> Vec[String] {
 	return keys
 }
 
-fn handle_type(slots: ref Slots, key: ref String) -> Ty {
+fn handle_type(slots: ref Slots, key: String) -> Ty {
 	let handle = slots.handles[key] ?? return Ty::Unknown
 	return handle.ty.clone()
 }
@@ -1157,9 +1157,9 @@ fn sites_by_slot(pairs: ref Vec[(String, String)]) -> collections::BTreeMap[Stri
 
 fn put_in_class(
 	mut classes: collections::BTreeMap[String, collections::BTreeMap[i64, Class]],
-	function: ref String,
+	function: String,
 	root: i64,
-	member: ref String,
+	member: String,
 	count: Count,
 ) {
 	let mut class = classes
@@ -1330,7 +1330,7 @@ fn allocates_here(expr: ref Expr, asked: ref Asked) -> bool {
 	}
 }
 
-fn a_call_that_allocates(path: ref String?, asked: ref Asked) -> bool {
+fn a_call_that_allocates(path: String?, asked: ref Asked) -> bool {
 	let callee = path ?? return false
 	return is_hull(callee) || hands_back_a_plain_value(callee, asked)
 }
@@ -1338,7 +1338,7 @@ fn a_call_that_allocates(path: ref String?, asked: ref Asked) -> bool {
 /// Whether a ledger says this callee's result is a value and not a handle:
 /// the program's entry first, then `std`'s, by the name or by its last
 /// segment.
-fn hands_back_a_plain_value(callee: ref String, asked: ref Asked) -> bool {
+fn hands_back_a_plain_value(callee: String, asked: ref Asked) -> bool {
 	let suffix = f"::{callee}"
 	if has_an_entry(asked.own, callee, suffix) {
 		return plain_in(asked.own, callee, suffix)
@@ -1346,7 +1346,7 @@ fn hands_back_a_plain_value(callee: ref String, asked: ref Asked) -> bool {
 	return plain_in(asked.library, callee, suffix)
 }
 
-fn has_an_entry(ledger: ref Ledger, callee: ref String, suffix: ref String) -> bool {
+fn has_an_entry(ledger: ref Ledger, callee: String, suffix: String) -> bool {
 	if ledger.functions.contains_key(callee) {
 		return true
 	}
@@ -1358,7 +1358,7 @@ fn has_an_entry(ledger: ref Ledger, callee: ref String, suffix: ref String) -> b
 	return false
 }
 
-fn plain_in(ledger: ref Ledger, callee: ref String, suffix: ref String) -> bool {
+fn plain_in(ledger: ref Ledger, callee: String, suffix: String) -> bool {
 	let exact = ledger.functions[callee]
 	if exact != null {
 		return a_plain_result(exact)
@@ -1396,7 +1396,7 @@ fn where_it_came_from(expr: ref Expr, names: ref winnow_grammar::InternerContext
 	}
 }
 
-fn a_call_that_hands_it_back(path: ref String?) -> String {
+fn a_call_that_hands_it_back(path: String?) -> String {
 	let callee = path ?? return "a call hands it back"
 	return f"`{callee}` hands it back"
 }
@@ -1416,7 +1416,7 @@ fn named_handle(
 	}
 }
 
-fn a_handle_in_scope(name: ref String, scope: ref collections::BTreeMap[String, Ty]) -> String? {
+fn a_handle_in_scope(name: String, scope: ref collections::BTreeMap[String, Ty]) -> String? {
 	let ty = scope[name] ?? return null
 	if holds_shared(ty) {
 		return name.clone()
@@ -1450,7 +1450,7 @@ fn named_type(
 	}
 }
 
-fn scope_type_name(name: ref String, scope: ref collections::BTreeMap[String, Ty]) -> String? {
+fn scope_type_name(name: String, scope: ref collections::BTreeMap[String, Ty]) -> String? {
 	let ty = scope[name] ?? return null
 	return without_a_view(ty.text())
 }
@@ -1470,7 +1470,7 @@ fn walks_in_parallel(
 	}
 }
 
-fn a_parallel_method(method: ref String) -> bool {
+fn a_parallel_method(method: String) -> bool {
 	for one in PARALLEL {
 		if one == method {
 			return true
@@ -1642,7 +1642,7 @@ pub comptime KEEP: ref String = "<keep>"
 /// The reason beside an atomic answer is the walk's.
 pub fn keeps_count_of(
 	item: ref Item,
-	owner: ref String,
+	owner: String,
 	holders: collections::BTreeSet[String],
 	items: ref Vec[Spanned[Item]],
 	asked: ref Asked,
@@ -1717,7 +1717,7 @@ pub fn keeps_count_of(
 }
 
 fn public_fields(
-	owner: ref String,
+	owner: String,
 	fields: ref Vec[FieldDef],
 	asked: ref Asked,
 	ty_of: fn(ref Type) -> Ty sync,
@@ -1748,7 +1748,7 @@ fn public_fields(
 // run the other way round.
 fn sharing_function(
 	item: ref Item,
-	owner: ref String,
+	owner: String,
 	asked: ref Asked,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ty_of: fn(ref Type) -> Ty sync,
@@ -1775,7 +1775,7 @@ fn sharing_function(
 }
 
 fn position(
-	named: ref String,
+	named: String,
 	ty: ref Ty,
 	is_public: bool,
 	asked: ref Asked,
@@ -1919,7 +1919,7 @@ fn let_binding(
 
 fn binding_type(
 	written: ref Type?,
-	aliased: ref String?,
+	aliased: String?,
 	value: ref Expr,
 	asked: ref Asked,
 	ty_of: fn(ref Type) -> Ty sync,
@@ -1974,7 +1974,7 @@ fn hull_written(func: ref Expr, args: ref Vec[Expr], asked: ref Asked) -> Ty? {
 	return plain_type(named)
 }
 
-fn plain_type(name: ref String) -> Ty {
+fn plain_type(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: false }
 }
 
@@ -1994,8 +1994,8 @@ fn hands_back(value: ref Expr, asked: ref Asked, mut walk: SharingWalk) {
 // A handle whose allocation this analysis did not watch being made: the floor
 // holds and says so (ADR-037 D7: only a proof may take an atomic away).
 fn origin_unseen(
-	function: ref String,
-	named: ref String,
+	function: String,
+	named: String,
 	value: ref Expr,
 	asked: ref Asked,
 	mut walk: SharingWalk,
@@ -2012,8 +2012,8 @@ fn origin_unseen(
 // field, must be atomic - `send::crossing`'s transitivity asked the other way
 // round.
 fn a_crossing_reaches(
-	named: ref String,
-	why: ref String,
+	named: String,
+	why: String,
 	fallback: Fallback?,
 	asked: ref Asked,
 	mut walk: SharingWalk,
@@ -2063,7 +2063,7 @@ fn slot_of(expr: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> String? {
 
 fn field_slot(
 	base: ref Expr,
-	field: ref String,
+	field: String,
 	asked: ref Asked,
 	mut walk: SharingWalk,
 ) -> String? {
@@ -2375,7 +2375,7 @@ fn names_used_by(expr: ref Expr, asked: ref Asked) -> collections::BTreeSet[Stri
 	return out
 }
 
-fn a_handle_by_value(named: ref String, walk: ref SharingWalk) -> bool {
+fn a_handle_by_value(named: String, walk: ref SharingWalk) -> bool {
 	let ty = walk.scope[named] ?? return false
 	return by_value_shared(ty)
 }
@@ -2384,7 +2384,7 @@ fn a_handle_by_value(named: ref String, walk: ref SharingWalk) -> bool {
 // name (Part I 4.1). A handle joins the field's class; a `Shared`-holding
 // field filled from something this walk cannot follow holds the floor.
 fn struct_field(
-	owner: ref String,
+	owner: String,
 	literal: i64,
 	field: ref FieldInit,
 	asked: ref Asked,
@@ -2404,7 +2404,7 @@ fn struct_field(
 		// Duplicated where the name is read again (ADR-312 D1, D2, #1502).
 		let mut stored = false
 		if field.value == null {
-			stored = walk.moves.stored_fields.contains((literal, field_name.clone()))
+			stored = walk.moves.stored_fields.contains((literal, field_name))
 		} else {
 			stored = walk.moves.stored.contains(node_key(value))
 		}
@@ -2518,7 +2518,7 @@ fn sharing_method(
 /// The lambda parameter of `h.update fn(mut v) { … }` or `h.access fn(v) {
 /// … }` on a named `SharedMut[T]` or `Locked[T]`, and its type `T`.
 fn door_opened(
-	method: ref String,
+	method: String,
 	receiver: ref Expr,
 	args: ref Vec[Expr],
 	asked: ref Asked,
@@ -2697,7 +2697,7 @@ fn made_slot(value: i64) -> String {
 fn made_into(
 	value: ref Expr,
 	ty: ref Ty,
-	target: ref String,
+	target: String,
 	asked: ref Asked,
 	mut walk: SharingWalk,
 ) -> bool {
@@ -2735,7 +2735,7 @@ fn a_handle_handed_on(
 	called: ref SharingCall,
 	described: ref Described?,
 	at: i64,
-	handle: ref String,
+	handle: String,
 	moved: bool,
 	mut walk: SharingWalk,
 ) {
@@ -2746,7 +2746,7 @@ fn a_handle_handed_on(
 	}
 	let known = described ?? return
 	if at >= known.params.len() {
-		let callee = called.callee?.clone() ?? "the callee"
+		let callee = called.callee ?? "the callee"
 		walk.slots.force(
 			function,
 			handle,
@@ -2782,7 +2782,7 @@ struct Described {
 }
 
 fn parameters_of(
-	callee: ref String?,
+	callee: String?,
 	asked: ref Asked,
 	mut own_keys: collections::BTreeMap[String, String],
 	mut library_keys: collections::BTreeMap[String, String],
@@ -2807,7 +2807,7 @@ fn parameters_of(
 
 // The key a ledger has the callee under: by its name, or by the first key
 // that ends in `::callee`.
-fn described_key(callee: ref String, ledger: ref Ledger) -> String? {
+fn described_key(callee: String, ledger: ref Ledger) -> String? {
 	if ledger.functions.contains_key(callee) {
 		return callee.clone()
 	}
@@ -2820,7 +2820,7 @@ fn described_key(callee: ref String, ledger: ref Ledger) -> String? {
 	return null
 }
 
-fn described_by(key: ref String, ledger: ref Ledger) -> Described? {
+fn described_by(key: String, ledger: ref Ledger) -> Described? {
 	let contract = ledger.functions[key] ?? return null
 	let signature = contract.signature ?? return null
 	let mut params: Vec[(String, Ty)] = []

@@ -570,7 +570,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
     }
     pub(crate) fn join_all(&mut self, from: &[i64], targets: &[i64]) { if (from.len() as i64) == targets.len() as i64 { for i in 0..from.len() as i64 { self.union(*unsafe { nikaia_std::proven::read(&from, (i) as usize) }, *unsafe { nikaia_std::proven::read(&targets, (i) as usize) }); } } else { self.doubt(); } }
     pub(crate) fn flows(&mut self, e: &'a Expr, under: &str) {
-        let targets = self.targets_of(&nikaia_std::block::Text::from(under.to_string()));
+        let targets = self.targets_of(under);
         if targets.is_empty() {
             self.expr(e);
             return;
@@ -604,7 +604,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
                         };
-                        let ours = self.targets_of(&nikaia_std::block::Text::from(part.to_string()));
+                        let ours = self.targets_of(&part);
                         if ours.is_empty() { continue; }
                         if held.is_none() { self.doubt(); } else {
                             let h = nikaia_std::index::or(held, || vec![].into());
@@ -1105,7 +1105,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
         let t = match target { Some(__nikaia_value) => __nikaia_value, None => return None };
         target_name = mp_short((*(&held.words[(unit) as usize])).resolve(t.name));
     }
-    let mut g = MpGather { target: nikaia_std::block::Text::from(target_name.to_string()), nested: false, counters: vec![] };
+    let mut g = MpGather { target: target_name, nested: false, counters: vec![] };
     let mut positions: Vec<MpPosition> = vec![];
     let mut start: i64 = 0;
     let mut of_params: i64 = 0;

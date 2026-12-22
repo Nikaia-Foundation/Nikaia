@@ -44,7 +44,7 @@ pub enum LedgerLine {
 	/// A table header that opens and does not close.
 	Unterminated,
 	/// A line that is none of these.
-	Bad(ref String),
+	Bad(String),
 }
 
 /// Why a ledger is refused, in the words the compiler reports.

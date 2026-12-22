@@ -76,7 +76,7 @@ impl EmitOut {
 		return EmitOut { buf: "", entries: [], unsafe_depth: 0, checks: [] }
 	}
 
-	pub fn push(ref mut self, text: ref String) {
+	pub fn push(ref mut self, text: String) {
 		self.buf.push_str(text)
 	}
 
@@ -181,7 +181,7 @@ impl EmitOut {
 
 	/// **A check about to be written** (ADR-prover-checks-v2 D14): what is
 	/// written next is the operation Rust's panic places the check at.
-	fn check(ref mut self, what: ref String, proved: bool) {
+	fn check(ref mut self, what: String, proved: bool) {
 		self.checks.push(EmitCheck { at: self.buf.bytes.len(), what: what.clone(), proved: proved })
 	}
 
@@ -282,7 +282,7 @@ impl EmitOut {
 	}
 
 	/// Insert text just inside the first `{`, moving the map entries after it.
-	fn insert_after_first_brace(ref mut self, text: ref String) {
+	fn insert_after_first_brace(ref mut self, text: String) {
 		let brace = self.buf.find("{") ?? return
 		let at = self.buf.before(brace.end).bytes.len()
 		self.buf.insert_str(at, text)
@@ -291,12 +291,12 @@ impl EmitOut {
 
 	/// The same, just before the last `}`.
 	/// Insert `text` at byte `at`, moving the map entries behind it.
-	fn insert_at(ref mut self, at: i64, text: ref String) {
+	fn insert_at(ref mut self, at: i64, text: String) {
 		self.buf.insert_str(at, text)
 		self.shift_entries(at, text.bytes.len())
 	}
 
-	fn insert_before_last_brace(ref mut self, text: ref String) {
+	fn insert_before_last_brace(ref mut self, text: String) {
 		let brace = self.buf.rfind("}") ?? return
 		let at = self.buf.before(brace.start).bytes.len()
 		self.buf.insert_str(at, text)
@@ -307,7 +307,7 @@ impl EmitOut {
 	/// #2199): `inner`'s map entries move to where it lands, so a body
 	/// wrapped in text of its own (a task's closure) keeps its `.nika` lines.
 	/// A `text` without `marker` is written as it is.
-	fn push_around(ref mut self, text: ref String, marker: ref String, inner: ref EmitOut) {
+	fn push_around(ref mut self, text: String, marker: String, inner: ref EmitOut) {
 		if !text.contains(marker) {
 			self.buf.push_str(text)
 			return

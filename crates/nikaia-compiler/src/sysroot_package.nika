@@ -31,8 +31,8 @@ pub trait SysrootPackageHost {
 	fn render_finding(
 		ref self,
 		finding: ref CheckFinding,
-		path: ref String,
-		source: ref String,
+		path: String,
+		source: String,
 	) -> String sync
 }
 
@@ -41,8 +41,8 @@ pub trait SysrootPackageHost {
 /// findings cost ten cycles when only the first was reported, and each cycle
 /// can be a rebuild.
 pub fn sysroot_package_every_refusal[H: SysrootPackageHost](
-	path: ref String,
-	source: ref String,
+	path: String,
+	source: String,
 	refusals: ref Vec[ref CheckFinding],
 	host: ref H,
 ) -> String {
@@ -85,7 +85,7 @@ fn sysroot_package_bodies(item: ref Spanned[Item], mut cut: Vec[(i64, i64)]) syn
 }
 
 /// Whether `word` stands in `text` at byte `at`.
-fn sysroot_package_at(text: ref String, at: i64, word: ref String) -> bool {
+fn sysroot_package_at(text: String, at: i64, word: String) -> bool {
 	let n = word.bytes.len()
 	if at < 0 || at + n > text.bytes.len() {
 		return false
@@ -106,7 +106,7 @@ fn sysroot_package_word_byte(b: i64) -> bool {
 
 /// Whether the head of the item at `at`, up to its first `{`, has ` for `: a
 /// trait impl.
-fn sysroot_package_has_for(text: ref String, at: i64) -> bool {
+fn sysroot_package_has_for(text: String, at: i64) -> bool {
 	let n = text.bytes.len()
 	let mut end = at
 	while end < n && text.bytes[end] != 123 {
@@ -120,7 +120,7 @@ fn sysroot_package_has_for(text: ref String, at: i64) -> bool {
 /// to it. Every top-level `fn`, `const`, `static`, `struct`, `enum`, `type`
 /// and `trait` that stands at the start of a line outside any string, comment
 /// or brace becomes `pub(crate)`.
-fn sysroot_package_shared(text: ref String) -> String {
+fn sysroot_package_shared(text: String) -> String {
 	let keywords: Vec[String] = [
 		"fn ",
 		"const ",
@@ -250,7 +250,7 @@ fn sysroot_package_shared(text: ref String) -> String {
 
 /// Where a raw string (`r"…"`, `r#"…"#`, `br"…"`) that starts at `at` ends:
 /// the index of its last byte.
-fn sysroot_package_raw_string(text: ref String, at: i64) -> i64? {
+fn sysroot_package_raw_string(text: String, at: i64) -> i64? {
 	let n = text.bytes.len()
 	let mut i = at
 	if text.bytes[i] == 98 {
@@ -282,7 +282,7 @@ fn sysroot_package_raw_string(text: ref String, at: i64) -> i64? {
 /// **One file's names, as a path into the package**: `pub mod ty { pub use
 /// super::{Ty, …}; }`. What the file declares `pub`, its grammars, and what
 /// `lib.rs` writes for it by hand (`SYSROOT_PACKAGE_HAND_WRITTEN`).
-fn sysroot_package_facade(file: ref String, unit: ref ParsedView) -> String {
+fn sysroot_package_facade(file: String, unit: ref ParsedView) -> String {
 	let mut names: Vec[String] = []
 	for item in unit.items {
 		let name: String = match item.node {
@@ -324,7 +324,7 @@ pub fn sysroot_package_assemble(
 	let mut files: Vec[(String, String)] = []
 	let mut has_grammar = false
 	for at in 0..<names.len() {
-		let name = names[at].clone()
+		let name = names[at]
 		// **One preamble for the package**: a `use std::…` is the file's
 		// import of a `std` module, and one namespace imports it once.
 		let mut body: String = ""
@@ -353,7 +353,7 @@ pub fn sysroot_package_assemble(
 		}
 		let block_names = match false {
 			true => "",
-			false => "    #[allow(unused_imports)]\n    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};\n",
+			false => "    #[allow(unused_imports)]\n    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};\n",
 		}
 		let stem = name.trim_end_matches(".nika")
 		// **One module per file** (#667 step 4): the file's items see the
@@ -510,7 +510,7 @@ fn sysroot_package_tests(
 ) -> String {
 	let mut calls: String = ""
 	for at in 1..<package.len() {
-		let path = package[at].0.clone()
+		let path = package[at].0
 		let stem = path.strip_prefix(f"{SYSROOT_COMPILER_FILES}/") ?? continue
 		let stem = stem.strip_suffix(".rs") ?? continue
 		if package[at].1.contains(f"fn {stem}_nikaia_tests()") {
@@ -550,7 +550,7 @@ fn sysroot_package_tests(
 /// **The digest of a lowered set** (#1610): SHA-256 over the index and each
 /// file's path and its own digest, in the order written, so two sets differ
 /// in it exactly when a file of them does.
-fn sysroot_package_digest(index: ref String, files: ref Vec[(String, String)]) -> String {
+fn sysroot_package_digest(index: String, files: ref Vec[(String, String)]) -> String {
 	let mut all: String = ""
 	all.push_str(hash::sha256_hex(index.bytes().collect()))
 	all.push_str("\n")

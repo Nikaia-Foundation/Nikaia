@@ -242,12 +242,12 @@ impl CheckState {
         let mut best: i64 = -1;
         let mut at: i64 = 0;
         while at < self.reads_on_paths.len() as i64 {
-            let read = (*unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }).clone();
+            let read = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) };
             let mut before_the_end = true;
             if taken.until.is_some() { before_the_end = read.at < nikaia_std::index::or(taken.until, || 0); }
             if a_path_overlaps(&read.path, &taken.path) && read.binding == taken.binding && !choices_apart(&taken.choices, &read.choices) && before_the_end && (read.at >= taken.at || read.at == taken.from && read.seq > taken.seq) {
                 if best < 0 { best = at; } else {
-                    let held = (*unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }).clone();
+                    let held = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) };
                     if read.at < held.at || read.at == held.at && read.seq < held.seq { best = at; }
                 }
             }
@@ -455,7 +455,7 @@ impl CheckState {
     pub(crate) fn a_turn_follows(&self, ending: i64, taking: &CheckHeldTaking) -> bool {
         let mut at = taking.from;
         while at < self.ways_out.len() as i64 {
-            let way = (*(&self.ways_out[nikaia_std::index::at(at)])).clone();
+            let way = (&self.ways_out[nikaia_std::index::at(at)]);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             if choices_apart(&taking.choices, &way.choices) { continue; }
             if way.how == "continue" && way.in_loop == ending { return true; }
@@ -793,8 +793,8 @@ impl CheckState {
     #[inline(always)]
     pub(crate) fn a_part_is_missing(&self, outs: &[CheckPartOut], ways: &[CheckWayOut], report: &CheckMissing) -> CheckFinding {
         ();
-        let out = (*(&outs[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&report.parts, (0) as usize) })])).clone();
-        let taken = (*(&self.handed[nikaia_std::index::at(out.handed)])).clone();
+        let out = (&outs[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&report.parts, (0) as usize) })]);
+        let taken = (&self.handed[nikaia_std::index::at(out.handed)]);
         let subject = nikaia_std::block::Text::from(out.subject.to_string());
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         names.reserve_in(report.parts.iter().size_hint().0, nikaia_std::block::place::Block); for index in report.parts.iter() {
@@ -814,12 +814,12 @@ impl CheckState {
         let some = report.way >= 0;
         let mut how: String = String::from("");
         let mut word: String = String::from("");
-        let mut at_the_way = from.clone();
+        let mut at_the_way = from;
         if some {
-            let way = (*(&ways[nikaia_std::index::at(report.way)])).clone();
+            let way = (&ways[nikaia_std::index::at(report.way)]);
             how = nikaia_std::block::Text::from(way.how.to_string());
             word = nikaia_std::block::Text::from(way.word.to_string());
-            at_the_way = way.span.clone();
+            at_the_way = way.span;
         }
         let fails = some && how == "fails";
         let a_view = out.frame >= 0;
@@ -830,21 +830,21 @@ impl CheckState {
             left = "its block";
         }
         let mut message: String = format!("{} is left without {}: it was taken out and never given back.", named, part);
-        let mut span = from.clone();
-        let mut label = CheckLabel { span: from.clone(), word: nikaia_std::block::Text::from(out.part.to_string()), text: String::from("taken out here and not given back"), main: true };
+        let mut span = from;
+        let mut label = CheckLabel { span: from, word: nikaia_std::block::Text::from(out.part.to_string()), text: String::from("taken out here and not given back"), main: true };
         if fails {
             message = format!("`{}` can fail, and {} is out of {} at that point.", word, part, named);
             if a_view { message = format!("`{}` can fail, and {} is out of `{}`, {}, at that point.", word, part, subject, out.view); }
-            span = at_the_way.clone();
-            label = CheckLabel { span: at_the_way.clone(), word: nikaia_std::block::Text::from(word.to_string()), text: String::from("can fail while the part is out"), main: true };
+            span = at_the_way;
+            label = CheckLabel { span: at_the_way, word, text: String::from("can fail while the part is out"), main: true };
         } else if some {
             message = format!("This `{}` leaves {} without {}.", how, named, part);
             if a_view { message = format!("This `{}` leaves `{}`, {}, without {}.", how, subject, out.view, part); }
-            span = at_the_way.clone();
-            label = CheckLabel { span: at_the_way.clone(), word: nikaia_std::block::Text::from(how.to_string()), text: format!("leaves {} with the part still out", left), main: true };
+            span = at_the_way;
+            label = CheckLabel { span: at_the_way, word: how, text: format!("leaves {} with the part still out", left), main: true };
         }
         let mut labels: Vec<CheckLabel> = vec![label];
-        if some { labels.push(CheckLabel { span: from.clone(), word: nikaia_std::block::Text::from(out.part.to_string()), text: format!("taken out of `{}` here", subject), main: false }); }
+        if some { labels.push(CheckLabel { span: from, word: nikaia_std::block::Text::from(out.part.to_string()), text: format!("taken out of `{}` here", subject), main: false }); }
         let mut kept: String = format!("`{}` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `{}` was {}, and nothing has put it back.", subject, out.part, taken.to);
         let of_self = !a_view && subject == "self";
         if of_self { kept = format!("The method takes `mut self`, so `self` is the caller's and is whole whenever the caller can see it. `{}` was {}, and nothing has put it back.", out.part, taken.to); }
@@ -894,7 +894,7 @@ pub(crate) fn by_position(ahead: &[(i64, i64, i64)]) -> Vec<(i64, i64, i64)> {
         let item = *item;
         let mut spot = out.len() as i64;
         while spot > 0 && (unsafe { nikaia_std::proven::read(&out, (nikaia_std::proven::sub::<i64>(spot, 1)) as usize) }.0 > item.0 || unsafe { nikaia_std::proven::read(&out, (nikaia_std::proven::sub::<i64>(spot, 1)) as usize) }.0 == item.0 && unsafe { nikaia_std::proven::read(&out, (nikaia_std::proven::sub::<i64>(spot, 1)) as usize) }.1 > item.1) { spot = unsafe { nikaia_std::proven::sub::<i64>(spot, 1) }; }
-        out.insert(nikaia_std::count::of(spot), item.clone());
+        out.insert(nikaia_std::count::of(spot), item);
     }
     out
 }
@@ -953,14 +953,14 @@ impl CheckState {
     pub(crate) fn a_pending_coalesce_is_taken(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &CheckPendingCoalesce) {
         let found = *nikaia_std::index::get(&self.flow.read_index, &((one.left, one.span.start as i64)));
         if found.is_some() {
-            let at: i64 = match found { Some(__nikaia_value) => __nikaia_value, None => return }.clone();
+            let at: i64 = *found.unwrap();
             let read = (*(&self.reads_on_paths[nikaia_std::index::at(at)])).clone();
             self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.ty, read.seq, "given to `??`", &one.span);
         }
         if one.fallback < 0 { return; }
         let given = *nikaia_std::index::get(&self.flow.read_index, &((one.fallback, one.span.start as i64)));
         if given.is_some() {
-            let at: i64 = match given { Some(__nikaia_value) => __nikaia_value, None => return }.clone();
+            let at: i64 = *given.unwrap();
             let read = (*(&self.reads_on_paths[nikaia_std::index::at(at)])).clone();
             self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.fallback_ty, read.seq, "given to `??` as its fallback", &one.span);
         }

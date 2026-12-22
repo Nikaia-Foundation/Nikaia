@@ -36,7 +36,7 @@ fn note_keeps_the_type(op: ref BinaryOp) -> bool {
 }
 
 /// How many bits an integer type has.
-fn note_width_of(ty: ref String) -> u64 {
+fn note_width_of(ty: String) -> u64 {
 	return match ty {
 		"u8" => 8,
 		"i32" => 32,
@@ -87,7 +87,7 @@ impl CheckState {
 	/// what the pattern demands, and the finding for it.
 	fn a_sequence_lacks(
 		ref mut self,
-		written: ref String,
+		written: String,
 		pattern: ref Ty,
 		actual: ref Ty,
 		span: ref Span,
@@ -132,7 +132,7 @@ impl CheckState {
 	/// (ADR-308 D3). `gained` is what the committed ledger lacks for `key`.
 	fn newly_reaches_a_handler(
 		ref mut self,
-		key: ref String,
+		key: String,
 		gained: ref Vec[String],
 		span: ref Span,
 	) sync {
@@ -163,10 +163,10 @@ impl CheckState {
 	fn a_cleanup_that_moved(
 		ref mut self,
 		world: ref CheckWorld,
-		key: ref String,
-		param: ref String,
+		key: String,
+		param: String,
 		moved_now: bool,
-		moved_ty: ref String,
+		moved_ty: String,
 		want: ref Ty,
 		given: ref Expr?,
 		span: ref Span,
@@ -375,7 +375,7 @@ impl CheckState {
 	/// `0..<width`.
 	fn a_shift_too_far(
 		ref mut self,
-		ty: ref String,
+		ty: String,
 		count: ref CheckConstant,
 		span: ref Span,
 	) sync {

@@ -280,8 +280,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		// **The ensures the prover published** (#2725): the program's own
 		// ledger gets them only after it is lowered.
 		for (name, function) in published_contracts.functions.iter() {
-			let ensures = function.ensures?.clone() ?? []
-			if !ensures.is_empty() { kani_ensures.insert(name.clone(), ensures) }
+			let ensures = function.ensures
+			if !ensures.is_empty() { kani_ensures.insert(name.clone(), ensures.clone()) }
 		}
 	}
 	let mut state = EmitState {

@@ -61,7 +61,7 @@ pub fn emit_seeds_tables() -> EmitSeedsTables {
 
 impl EmitSeedsTables {
 	/// Whether a `pub` struct of this name declares parameters, and how many.
-	pub fn arity(ref self, name: ref String) -> i64 {
+	pub fn arity(ref self, name: String) -> i64 {
 		let l = emit_seeds_last(name)
 		return self.types.get(l) ?? 0
 	}
@@ -71,7 +71,7 @@ impl EmitSeedsTables {
 	}
 
 	/// Whether a `pub` function's positions are the keyed map (a barrier).
-	pub fn is_fixed(ref self, name: ref String) -> bool {
+	pub fn is_fixed(ref self, name: String) -> bool {
 		return self.fixed.contains(name)
 	}
 
@@ -488,7 +488,7 @@ fn emit_seeds_mentions(
 fn emit_seeds_private(
 	tables: ref EmitSeedsTables,
 	words: ref winnow_grammar::InternerContext,
-	name: ref String,
+	name: String,
 	args: ref Vec[FnArg],
 	ret_type: ref Type?,
 ) -> bool {
@@ -556,7 +556,7 @@ fn emit_seeds_reached(units: ref Vec[ParsedView]) -> collections::BTreeSet[Strin
 		}
 		let key = match name.strip_prefix("impl ") {
 			target => target.clone(),
-			null => name.clone(),
+			null => name,
 		}
 		opens.entry(key).or_insert([]).push(at as i64)
 	}
@@ -1131,7 +1131,7 @@ fn emit_seeds_finish(mut place: EmitSeedsPlace, base: i64) -> i64 {
 	return n
 }
 
-fn emit_seeds_enter(mut place: EmitSeedsPlace, target: ref String, params: ref Vec[String]) {
+fn emit_seeds_enter(mut place: EmitSeedsPlace, target: String, params: ref Vec[String]) {
 	place.within_target = target.clone()
 	place.within_params = params.clone()
 }
@@ -1421,7 +1421,7 @@ fn emit_seeds_begin[H: EmitHost](
 			// parameters of that field.
 			let mut into_field: (i64, i64)? = null
 			if !seeded && !is_public && has_owner && in_seeded_impl && !owner_declared {
-				let field = tables.method_fields[own_name]?.clone() ?? ""
+				let field = tables.method_fields[own_name] ?? ""
 				let at = tables.field_starts[f"{target}.{field}"]
 				let mut params_hold = false
 				for a in args {
@@ -1436,7 +1436,7 @@ fn emit_seeds_begin[H: EmitHost](
 							null => 0,
 						}
 						if !params_hold && ret_count == found.1 && ret_count > 0 {
-							into_field = found.clone()
+							into_field = found
 							seeded = true
 						}
 					},
@@ -1590,18 +1590,18 @@ fn emit_seeds_between(c: ref Vec[scalar], from: i64, to: i64) -> String {
 	return out
 }
 
-fn emit_seeds_last(name: ref String) -> String {
+fn emit_seeds_last(name: String) -> String {
 	let c: Vec[scalar] = name.scalars.collect()
 	return emit_seeds_between(c, emit_seeds_last_start(c), c.len())
 }
 
-fn emit_seeds_is_map(name: ref String) -> bool {
+fn emit_seeds_is_map(name: String) -> bool {
 	let l = emit_seeds_last(name)
 	return l == "HashMap" || l == "HashSet" || l == "TrustedMap" || l == "TrustedSet"
 }
 
 /// `TrustedMap` is `HashMap` with a hasher of its own.
-fn emit_seeds_renamed(path: ref String) -> String {
+fn emit_seeds_renamed(path: String) -> String {
 	let c: Vec[scalar] = path.scalars.collect()
 	let from = emit_seeds_last_start(c)
 	let head = emit_seeds_between(c, 0, from)
@@ -1614,15 +1614,15 @@ fn emit_seeds_renamed(path: ref String) -> String {
 	return f"{head}{name}"
 }
 
-fn emit_seeds_within_hit(place: ref EmitSeedsPlace, path: ref String) -> bool {
-	let target = place.within_target?.clone() ?? ""
+fn emit_seeds_within_hit(place: ref EmitSeedsPlace, path: String) -> bool {
+	let target = place.within_target ?? ""
 	return place.within_target != null && emit_seeds_last(path) == target
 }
 
 /// **A map type whose hasher Rust infers** (#3733): `HashSet<String, _>`
 /// for the written `TrustedSet<String>` or `HashSet<String>`; any other type
 /// as it is.
-pub fn emit_seeds_open(text: ref String) -> String {
+pub fn emit_seeds_open(text: String) -> String {
 	let c: Vec[scalar] = text.scalars.collect()
 	let mut open = 0
 	while open < c.len() && c[open] != '<' {
@@ -1663,7 +1663,7 @@ fn emit_seeds_closing(c: ref Vec[scalar], open: i64) -> i64 {
 	return c.len()
 }
 
-fn emit_seeds_put(mut run: EmitSeedsRun, text: ref String) {
+fn emit_seeds_put(mut run: EmitSeedsRun, text: String) {
 	for ch in text.scalars {
 		run.out.push(ch)
 	}
@@ -1673,7 +1673,7 @@ fn emit_seeds_put(mut run: EmitSeedsRun, text: ref String) {
 /// fills an ordinary mention with; `tables` how many parameters a type name
 /// declares.
 pub fn emit_seeds_write(
-	text: ref String,
+	text: String,
 	mut place: EmitSeedsPlace,
 	fast: bool,
 	tables: ref EmitSeedsTables,
@@ -1744,7 +1744,7 @@ fn emit_seeds_run(
 
 fn emit_seeds_mention(
 	mut run: EmitSeedsRun,
-	path: ref String,
+	path: String,
 	mut place: EmitSeedsPlace,
 	fast: bool,
 	tables: ref EmitSeedsTables,

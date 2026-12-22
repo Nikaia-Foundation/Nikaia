@@ -66,7 +66,7 @@ impl EmitState {
 	/// it fails with, where the program is lowered as a module
 	/// ([`as_a_module`]). The crate root calling `main` needs it `pub`, as
 	/// Rust refuses a value whose type it may not name.
-	fn named_by_main(ref self, world: ref EmitWorld, name: ref String) -> bool {
+	fn named_by_main(ref self, world: ref EmitWorld, name: String) -> bool {
 		if !self.as_a_module() || self.user_main(world) == null {
 			return false
 		}
@@ -88,7 +88,7 @@ impl EmitState {
 		concurrent: bool,
 		task_view: bool,
 		plain: bool,
-		channel: ref String,
+		channel: String,
 		types: ref Vec[String],
 		passing: ref Vec[String],
 	) -> String {
@@ -129,7 +129,7 @@ impl EmitState {
 		let never = self.main_is_never(world)
 		let closing: String = if !never {
 			""
-		} else if fails { ".map(|never| -> () { never.absurd() })" } else {
+		} else if fails { f".map(|never| -> () {{ never.absurd() }})" } else {
 			".absurd()"
 		}
 		let returns: String = if never && !fails { " -> ()" } else { "" }
@@ -209,7 +209,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		args: ref Vec[FnArg],
 		config: ref Vec[ConfigParam],
-		about: ref String,
+		about: String,
 		types: ref Vec[String],
 		passing: ref Vec[String],
 	) -> (String, String) {
@@ -285,7 +285,7 @@ impl EmitState {
 			if at < passing.len() {
 				passed.push(passing[at].replace("{}", local))
 			} else {
-				passed.push(local.clone())
+				passed.push(local)
 			}
 			params.push(f"nikaia_std::cli::Param {{ name: {rust_string(param)}, ty: {rust_string(ty)}, kind: nikaia_std::cli::Kind::{kind}, default: {rust_string(shown)}, pre: &[{main_claims_of(checks, param)}] }}")
 		}
@@ -541,12 +541,12 @@ fn words_vec(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
 
 /// A precondition's claim as `main`'s messages write it: `` `a > 0` ``, or
 /// `` `10 + a > 0`, from `assert(whole > 0)` in `positive` ``.
-fn main_claim(written: ref String) -> String {
+fn main_claim(written: String) -> String {
 	return (written.strip_prefix("precondition of `main`: ") ?? written).clone()
 }
 
 /// The claims among `checks` that read `param`, as the help lists them.
-fn main_claims_of(checks: ref Vec[PreconditionCheck], param: ref String) -> String {
+fn main_claims_of(checks: ref Vec[PreconditionCheck], param: String) -> String {
 	let mut claims: Vec[String] = []
 	let length = f"{param}."
 	for check in checks {

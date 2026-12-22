@@ -2300,7 +2300,7 @@ pub(crate) fn bounding_decided<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
 
 pub(crate) fn bounding_dropped(text: &str, count: i64) -> String {
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
-    let mut out: String = String::from("");
+    let mut out = String::with_capacity(nikaia_std::count::of(text.as_bytes().len() as i64));
     for k in count..c.len() as i64 { out.push(*(&c[nikaia_std::index::at(k)])); }
     out
 }

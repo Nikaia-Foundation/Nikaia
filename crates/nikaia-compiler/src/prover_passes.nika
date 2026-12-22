@@ -346,7 +346,7 @@ fn count_checked_calls(mut walk: ProverWalk) {
 			),
 			else => held.clone(),
 		}
-		counted.insert(key.clone(), now)
+		counted.insert(key, now)
 	}
 	walk.held = counted
 }
@@ -377,7 +377,7 @@ fn checked_through(
 	checked: ref collections::BTreeMap[String, i64],
 	carried: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	findings: ref Vec[Finding],
-	function: ref String,
+	function: String,
 ) -> i64 {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut todo: Vec[String] = [function.clone()]

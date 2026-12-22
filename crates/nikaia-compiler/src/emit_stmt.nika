@@ -65,7 +65,7 @@ fn emit_stmt_indexes_by(
 }
 
 /// Where `what` first occurs in `buf` from `from`, or a number past any end.
-fn emit_stmt_first(buf: ref String, what: ref String, from: i64) -> i64 {
+fn emit_stmt_first(buf: String, what: String, from: i64) -> i64 {
 	let tail = buf.bytes[from..].text() catch { return 9223372036854775807 }
 	let found = tail.find(what) ?? return 9223372036854775807
 	return from + tail.before(found.start).bytes.len()
@@ -1126,7 +1126,7 @@ impl EmitState {
 	}
 
 	/// The local a name is written as (#703).
-	fn emit_stmt_local(ref self, name: ref String) -> String {
+	fn emit_stmt_local(ref self, name: String) -> String {
 		return emit_local_name(self.facts.comptime_names, name)
 	}
 
@@ -1135,9 +1135,9 @@ impl EmitState {
 	fn emit_stmt_kept(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		at: i64,
-		bound: ref String,
+		bound: String,
 	) -> EmitStmtKept {
 		let key = self.keep_plan_key(walk, function) ?? return emit_stmt_kept_none()
 		let plan = self.keep_plans.get(key) ?? return emit_stmt_kept_none()
@@ -1186,9 +1186,9 @@ impl EmitState {
 	fn emit_stmt_held_place(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		at: i64,
-		bound: ref String,
+		bound: String,
 	) -> (i64, bool)? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
@@ -1202,8 +1202,8 @@ impl EmitState {
 	fn emit_stmt_held_type_of(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
-		name: ref String,
+		function: String,
+		name: String,
 	) -> String? {
 		if self.stream_counted(walk, function, name) {
 			return self.stream_held_type(walk, function, name)
@@ -1221,9 +1221,9 @@ impl EmitState {
 	fn emit_stmt_held_keeps(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		at: i64,
-		bound: ref String,
+		bound: String,
 	) -> String? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
@@ -1259,7 +1259,7 @@ impl EmitState {
 	fn emit_stmt_late_puts(
 		ref self,
 		mut walk: EmitWalk,
-		function: ref String,
+		function: String,
 		statement: i64,
 	) -> String {
 		let key = self.keep_plan_key(walk, function) ?? return ""
@@ -1337,13 +1337,13 @@ impl EmitState {
 
 	/// **The buffer whose place an assignment that puts it again binds
 	/// again** (ADR-tether-v1 D15, #2848): its `let`, where the plan names it.
-	fn emit_stmt_reput_place(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> i64? {
+	fn emit_stmt_reput_place(ref self, walk: ref EmitWalk, function: String, at: i64) -> i64? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
 		return plan.reput_places.get(at)?.clone()
 	}
 
-	fn emit_stmt_reput(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> String? {
+	fn emit_stmt_reput(ref self, walk: ref EmitWalk, function: String, at: i64) -> String? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
 		let keep = plan.reputs.get(at) ?? return null
@@ -2401,7 +2401,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		index: ref Expr,
-		name: ref String,
+		name: String,
 		proven: bool,
 		depth: i64,
 		flow: EmitFlow,
@@ -3112,7 +3112,7 @@ impl EmitState {
 				}
 				if outer_name != null {
 					walk.field_names.insert(first.clone(), (outer_name ?? "").clone())
-					walk.field_types.insert(first.clone(), (outer_type ?? "").clone())
+					walk.field_types.insert(first, (outer_type ?? "").clone())
 				}
 				return
 			}
@@ -3193,14 +3193,14 @@ impl EmitState {
 			let body = match arm.body {
 				Expr::Block(inner, inner_id) => {
 					let mut stmts = inner.stmts.clone()
-					stmts.push(Spanned(Stmt::Continue, at.clone()))
+					stmts.push(Spanned(Stmt::Continue, at))
 					Expr::Block(Block { stmts: stmts }, inner_id)
 				},
 				else => Expr::Block(
 					Block {
 						stmts: [
-							Spanned(Stmt::Expr(arm.body.clone()), at.clone()),
-							Spanned(Stmt::Continue, at.clone()),
+							Spanned(Stmt::Expr(arm.body.clone()), at),
+							Spanned(Stmt::Continue, at),
 						],
 					},
 					fresh_id(),
@@ -3815,7 +3815,7 @@ impl EmitState {
 		if copied == "" {
 			opening = unwrap
 		} else if unwrap == null {
-			opening = copied.clone()
+			opening = copied
 		} else {
 			opening = f"{unwrap ?? ""} {copied}"
 		}
@@ -3827,7 +3827,7 @@ impl EmitState {
 				let marked = !map_view || mut_names[index]
 				index += 1
 				if emit_text(world, one) != "_" && marked {
-					changed.push(one.clone())
+					changed.push(one)
 				}
 			}
 			inside = scope.clone() with { changed: changed }
@@ -4027,7 +4027,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		iter: ref Expr,
 		bindings: ref Vec[winnow_grammar::Symbol],
 		key: i64,
@@ -4119,7 +4119,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		body: ref Block,
-		name: ref String,
+		name: String,
 	) -> String {
 		for stmt in body.stmts {
 			match stmt.node {
@@ -4422,7 +4422,7 @@ fn emit_stmt_declare_rests(mut walk: EmitWalk, mut out: EmitOut, mark: i64, kept
 
 /// The type of a cell of rests: a loop's store of them (ADR-async-v7 D49)
 /// or one task's.
-fn emit_stmt_rest_kind(cell: ref String) -> String {
+fn emit_stmt_rest_kind(cell: String) -> String {
 	if cell.starts_with("__rests_") {
 		return "nikaia_std::task::Rests"
 	}
@@ -4450,7 +4450,7 @@ fn emit_stmt_declare_slots(mut walk: EmitWalk, mut out: EmitOut, mark: i64, slot
 /// each still running is waited for here, in the order they started; the
 /// cells leave the walk. Under a gate the group's tasks run meanwhile, and
 /// those still waiting for a place start as places free (ADR-async-v7 D37).
-fn emit_stmt_finish_rests(mut walk: EmitWalk, rests: i64, pad: ref String) -> String {
+fn emit_stmt_finish_rests(mut walk: EmitWalk, rests: i64, pad: String) -> String {
 	let mut finished = ""
 	let line = emit_async_line(walk.async_gates)
 	while walk.async_rests.len() > rests {
@@ -4515,7 +4515,7 @@ fn emit_stmt_same_place(world: ref EmitWorld, a: ref Expr, b: ref Expr) -> bool 
 
 /// **A failed step's `?`, or the loop's `catch`** (ADR-loop-failure-v2 D1,
 /// D8): `stepped_by` is the `match` arms the handler is written into.
-fn emit_stmt_stepped(value: ref String, stepped_by: ref String?) -> String {
+fn emit_stmt_stepped(value: String, stepped_by: String?) -> String {
 	return match stepped_by {
 		null => f"{value}?",
 		arms => f"match {value}{arms}",
@@ -4556,7 +4556,7 @@ fn emit_kani_handed(
 /// leaves the closure by no `return`, no `?`, no labelled `break` or
 /// `continue` and no pause, and ends where its block does. A doubt keeps
 /// the loop's form.
-fn emit_kani_closable(loop_text: ref String) -> bool {
+fn emit_kani_closable(loop_text: String) -> bool {
 	if loop_text.contains("return")
 		|| loop_text.contains("?")
 		|| loop_text.contains("await")

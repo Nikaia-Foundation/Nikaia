@@ -117,7 +117,7 @@ pub fn resolve(surface: &mut Surface) {
                     for name in names.iter() {
                         let offered_as = joined(&export.at, name);
                         if !surface.reachable.contains_key(nikaia_std::index::as_text(&(&offered_as))) {
-                            surface.reachable.insert(nikaia_std::block::Text::from(offered_as.to_string()), format!("{}::{}", base, name));
+                            surface.reachable.insert(offered_as, format!("{}::{}", base, name));
                             added = true;
                         }
                     }
@@ -237,7 +237,7 @@ pub(crate) fn walk(surface: &mut Surface, items: &[RustItem<'_>], at: &str, impo
     }
 }
 
-pub(crate) fn trait_of(g: &Group<'_, '_, '_, '_, '_, '_>, at: &str, imports: &collections::BTreeMap<String, String>) -> RustTrait {
+pub(crate) fn trait_of(g: &Group<'_, '_, '_, '_, '_>, at: &str, imports: &collections::BTreeMap<String, String>) -> RustTrait {
     #[allow(unused_mut)] let mut supers: Vec<String> = vec![];
     for written in split_bounds(g.supers) { supers.push(crate_path_of(&written, at, imports)); }
     let mut methods: Vec<RustMethod> = vec![];
@@ -340,7 +340,7 @@ pub(crate) fn before_colon(written: &str) -> String {
 }
 
 pub(crate) fn before_generics(written: &str) -> String {
-    let mut out: String = String::from("");
+    let mut out = String::with_capacity(nikaia_std::count::of(written.as_bytes().len() as i64));
     for c in written.chars() {
         if c == '<' { break; }
         out.push(c);

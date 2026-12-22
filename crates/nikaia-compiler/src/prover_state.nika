@@ -296,7 +296,7 @@ impl ProverState {
 
 	/// Whether `from` calls `to`, directly or through others, in what the
 	/// walks so far have seen.
-	pub fn reaches(ref self, from: ref String, to: ref String) -> bool {
+	pub fn reaches(ref self, from: String, to: String) -> bool {
 		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 		let mut next: Vec[String] = [from.clone()]
 		while !next.is_empty() {
@@ -328,7 +328,7 @@ impl ProverState {
 		value: ref Expr,
 		words: ref winnow_grammar::InternerContext,
 		scope: ref ProverScope,
-		function: ref String?,
+		function: String?,
 		counts: bool,
 		params: ref collections::BTreeSet[String],
 		ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -586,7 +586,7 @@ impl ProverState {
 
 	/// Whether a claim was carried back from the call `site` to the entry
 	/// of `function` in the first pass.
-	fn carried_here(ref self, function: ref String?, site: ref CarriedFrom) -> bool {
+	fn carried_here(ref self, function: String?, site: ref CarriedFrom) -> bool {
 		let owner = carrying_function(function) ?? return false
 		let found = self.preconditions[owner] ?? return false
 		for claim in found.claims {
@@ -938,7 +938,7 @@ impl ProverState {
 		ref mut self,
 		mut arena: logic::TermArena,
 		words: ref winnow_grammar::InternerContext,
-		callee: ref String,
+		callee: String,
 		params: ref Vec[String],
 		claims: ref Vec[PreClaim],
 		args: ref Vec[Expr],
@@ -1211,7 +1211,7 @@ impl ProverState {
 		ref mut self,
 		mut arena: logic::TermArena,
 		words: ref winnow_grammar::InternerContext,
-		callee: ref String,
+		callee: String,
 		params: ref Vec[String],
 		checks: ref Vec[UnwrittenCheck],
 		args: ref Vec[Expr],
@@ -1325,7 +1325,7 @@ impl ProverState {
 	fn outside_call(
 		ref self,
 		mut arena: logic::TermArena,
-		callee: ref String,
+		callee: String,
 		check: ref UnwrittenCheck,
 		goal: i64,
 		at_call: ref GoalAtCall,
@@ -1487,7 +1487,7 @@ impl ProverState {
 		ref mut self,
 		mut arena: logic::TermArena,
 		words: ref winnow_grammar::InternerContext,
-		callee: ref String,
+		callee: String,
 		params: ref Vec[String],
 		args: ref Vec[Expr],
 		span: Span,
@@ -1539,10 +1539,10 @@ impl ProverState {
 		mut arena: logic::TermArena,
 		goal: i64?,
 		pre: ref PreClaim,
-		callee: ref String,
+		callee: String,
 		site: CarriedFrom,
 		scope: ref ProverScope,
-		function: ref String?,
+		function: String?,
 		params: ref collections::BTreeSet[String],
 		ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 		model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
@@ -1578,7 +1578,7 @@ impl ProverState {
 /// field `self.at`; nothing where the claim reads `root` itself.
 fn unread_path(
 	expr: ref Expr,
-	root: ref String,
+	root: String,
 	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
 ) -> String? {
@@ -1643,7 +1643,7 @@ fn postconditions_for(
 	posts: ref Vec[PostClaim],
 	params: ref Vec[String],
 	args: ref Vec[Expr],
-	bound: ref String,
+	bound: String,
 	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
 	pinned: ref collections::BTreeMap[String, i64],
@@ -1724,7 +1724,7 @@ fn summed_read(arena: ref logic::TermArena, scope: ref ProverScope, claim: i64) 
 			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 			arena.variables(fact, read)
 			if summed_ties(read, names) {
-				names.extend(read.clone())
+				names.extend(read)
 			}
 		}
 		for (bound, alts) in scope.summed {
@@ -1766,7 +1766,7 @@ fn leaned_notes(
 			let mut fact_names: collections::BTreeSet[String] = collections::BTreeSet()
 			arena.variables(fact, fact_names)
 			if summed_ties(fact_names, read) {
-				read.extend(fact_names.clone())
+				read.extend(fact_names)
 			}
 		}
 		grown = read.len() != before
@@ -1952,7 +1952,7 @@ fn length_given(
 fn prover_pinned(
 	pinned: ref collections::BTreeMap[String, i64],
 	scope: ref ProverScope,
-	name: ref String,
+	name: String,
 ) -> i64? {
 	if !name.starts_with("result@")
 		&& !name.starts_with("divisor@")
@@ -1999,7 +1999,7 @@ fn given_paths(
 /// `null` where that argument is no path (a closure), so the claim is not
 /// shown. Any other `rest` is itself.
 fn property_given(
-	rest: ref String,
+	rest: String,
 	params: ref Vec[String],
 	args: ref Vec[Expr],
 	words: ref winnow_grammar::InternerContext,
@@ -2033,7 +2033,7 @@ fn given_path(
 	mut arena: logic::TermArena,
 	words: ref winnow_grammar::InternerContext,
 	arg: ref Expr,
-	rest: ref String,
+	rest: String,
 	scope: ref ProverScope,
 	pinned: ref collections::BTreeMap[String, i64],
 ) -> i64? {
@@ -2112,13 +2112,13 @@ fn every_given(
 /// A function's postconditions, as they stand now.
 fn standing_posts(
 	postconditions: ref collections::BTreeMap[String, Vec[PostClaim]],
-	function: ref String,
+	function: String,
 ) -> Vec[PostClaim]? {
 	let posts = postconditions[function] ?? return null
 	return posts.clone()
 }
 
-fn carrying_function(function: ref String?) -> String? {
+fn carrying_function(function: String?) -> String? {
 	let f = function ?? return null
 	return f.clone()
 }
@@ -2219,7 +2219,7 @@ fn values_given(
 
 /// **Where the value of an index that outside data reaches came from**
 /// (ADR-prover-refusals-v1 D6), as `NK1302`'s first note says it.
-fn outside_note(first: ref String, source: ref String?) -> String {
+fn outside_note(first: String, source: String?) -> String {
 	if source != null && (source ?? "") != first {
 		return f"`{first}` comes from `{source ?? ""}`: whoever sends it chooses the value, so nothing the compiler can see says what it holds."
 	}
@@ -2228,7 +2228,7 @@ fn outside_note(first: ref String, source: ref String?) -> String {
 
 /// **The way out of `NK1302`** (ADR-prover-refusals-v1 D7): a guard where the value
 /// arrives, after which the index is proved. Not an `assert` (NK1202).
-fn outside_help(first: ref String, holds: ref String) -> String {
+fn outside_help(first: String, holds: String) -> String {
 	return f"Check it where it arrives, with a guard the program handles: `throw BadInput({first}) if !({holds})`, or the early `return` that rejects it. After that line, the index is proved."
 }
 
@@ -2266,7 +2266,7 @@ fn returned_before(before_return: ref collections::BTreeMap[i64, String], at: i6
 }
 
 /// `text` without the full stops it ends in.
-fn without_full_stops(text: ref String) -> String {
+fn without_full_stops(text: String) -> String {
 	let c: Vec[scalar] = text.scalars.collect()
 	let mut end = c.len()
 	while end > 0 && c[end - 1] == '.' {
@@ -2333,7 +2333,7 @@ fn names_at_call(params: ref Vec[String], escape: fn(ref String) -> String sync)
 /// arguments to the parameters checks.
 fn checks_over_parameters(
 	arena: ref logic::TermArena,
-	callee: ref String,
+	callee: String,
 	claims: ref Vec[PreClaim],
 	escape: fn(ref String) -> String sync,
 ) -> Vec[PreconditionCheck] {

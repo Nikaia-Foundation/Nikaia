@@ -70,7 +70,7 @@ fn the_whole_filesystem(
 fn ends_with_variant(
 	names: ref winnow_grammar::InternerContext,
 	segments: ref Vec[winnow_grammar::Symbol],
-	variant: ref String,
+	variant: String,
 ) -> bool {
 	let n = segments.len()
 	return n >= 2
@@ -116,7 +116,7 @@ pub fn covered_by(contract: ref FnContract, root: String?) -> String? {
 /// `database` does not. An empty or `.` component says nothing; a `..` in
 /// `dir` leaves it unproved, and an absolute path is below an absolute one
 /// only.
-fn at_or_below(dir: ref String, listed: ref String) -> bool {
+fn at_or_below(dir: String, listed: String) -> bool {
 	if dir.starts_with("/") != listed.starts_with("/") {
 		return false
 	}
@@ -127,7 +127,7 @@ fn at_or_below(dir: ref String, listed: ref String) -> bool {
 
 /// A path's components joined by `/`, without empty and `.` ones; null where
 /// one is `..`.
-fn path_components(path: ref String) -> String? {
+fn path_components(path: String) -> String? {
 	let mut parts: Vec[String] = []
 	for part in path.split("/") {
 		if part.is_empty() || part == "." {
@@ -176,7 +176,7 @@ pub fn root_position(contract: ref FnContract) -> i64 {
 pub fn covered_call(
 	library: ref Ledger,
 	names: ref winnow_grammar::InternerContext,
-	source: ref String,
+	source: String,
 	args: ref Vec[Expr],
 ) -> String? {
 	let contract = library.functions[source] ?? return null
@@ -186,7 +186,7 @@ pub fn covered_call(
 }
 
 /// **The sources each `[trust]` key names** (ADR-trust-v1 D1, D2).
-pub fn trust_key_of(source: ref String) -> String {
+pub fn trust_key_of(source: String) -> String {
 	return match source {
 		"io::read" | "io::read_to_string" | "io::lines" | "io::byte_lines" | "io::bytes"
 			| "io::read_line" | "io::read_exact" => "stdin",
@@ -198,7 +198,7 @@ pub fn trust_key_of(source: ref String) -> String {
 
 /// **The help of `NK1109` on a `trusted:` option** (ADR-trust-v1 D4): the
 /// `[trust]` line that says the same for the whole program.
-pub fn trusted_help(source: ref String) -> String {
+pub fn trusted_help(source: String) -> String {
 	let key = trust_key_of(source)
 	if key.is_empty() {
 		return "No call takes `trusted:` (ADR-trust-v1 D4); a claim about what this source hands back is proved with a guard before it."
@@ -264,7 +264,7 @@ fn host_names() -> Vec[String] {
 /// D2): for `"name"`, the name starts with `HTTP_` or is a meta-variable;
 /// for `"prefix"`, a name the list holds can start with it (`""`, `"H"`,
 /// `"HTTP_X"`, `"REMOTE"`).
-fn reaches_a_host_name(by: ref String, written: ref String) -> bool {
+fn reaches_a_host_name(by: String, written: String) -> bool {
 	if written.starts_with("HTTP_") {
 		return true
 	}
@@ -301,7 +301,7 @@ pub fn first_literal(args: ref Vec[Expr]) -> String? {
 
 /// Whether a call by name of `source` reads the operator's text (ADR-397
 /// D1, D2), as `read_by_operator` decides it.
-fn operator_read(library: ref Ledger, source: ref String, args: ref Vec[Expr]) -> bool {
+fn operator_read(library: ref Ledger, source: String, args: ref Vec[Expr]) -> bool {
 	let contract = library.functions[source] ?? return false
 	return read_by_operator(contract, first_literal(args))
 }
@@ -357,7 +357,7 @@ pub fn source_calls(
 }
 
 fn sc_block(
-	function: ref String,
+	function: String,
 	block: ref Block,
 	names: ref winnow_grammar::InternerContext,
 	library: ref Ledger,
@@ -377,7 +377,7 @@ fn sc_block(
 }
 
 fn sc_expr(
-	function: ref String,
+	function: String,
 	expr: ref Expr,
 	at: i64,
 	names: ref winnow_grammar::InternerContext,
@@ -445,8 +445,8 @@ fn sc_expr(
 pub fn mark_trusted(
 	mut ledger: Ledger,
 	calls: ref Vec[SourceCall],
-	file: ref String,
-	text: ref String,
+	file: String,
+	text: String,
 	trust: ref Vec[String],
 ) {
 	let mut marks: Vec[(String, i64, String)] = []
@@ -507,13 +507,13 @@ pub fn takes_the_command_line(
 
 /// Whether `library` describes `name` as a source: an entry with a
 /// provenance (ADR-010 D2).
-fn a_source(library: ref Ledger, name: ref String) -> bool {
+fn a_source(library: ref Ledger, name: String) -> bool {
 	let contract = library.functions[name] ?? return false
 	return contract.provenance != null
 }
 
 /// The 1-based line the byte `at` of `text` stands on.
-fn line_of_byte(text: ref String, at: i64) -> i64 {
+fn line_of_byte(text: String, at: i64) -> i64 {
 	let mut line = 1
 	let mut i = 0
 	for b in text.bytes() {
@@ -541,7 +541,7 @@ pub fn render(
 	untrusted: bool,
 	reasons: ref Array[Reason],
 	places: ref Array[Place],
-	path: ref String,
+	path: String,
 ) -> String {
 	let mut out = f"input provenance: {provenance(untrusted)}\n"
 	if reasons.len() == 0 {
@@ -759,7 +759,7 @@ fn tm_never() -> KeyDeps {
 }
 
 /// Never trusted, because `source` handed it over.
-fn tm_from(source: ref String) -> KeyDeps {
+fn tm_from(source: String) -> KeyDeps {
 	return KeyDeps { known: false, ids: [], why: source.clone() }
 }
 
@@ -792,7 +792,7 @@ fn tm_join(a: ref KeyDeps, b: ref KeyDeps) -> KeyDeps {
 	return KeyDeps { known: true, ids: ids, why: "" }
 }
 
-fn mc_find(classes: ref MapClasses, node: ref String) -> String {
+fn mc_find(classes: ref MapClasses, node: String) -> String {
 	let mut at: String = node.clone()
 	let mut moving = true
 	while moving {
@@ -811,7 +811,7 @@ fn mc_find(classes: ref MapClasses, node: ref String) -> String {
 	return at
 }
 
-fn mc_union(mut classes: MapClasses, a: ref String, b: ref String) {
+fn mc_union(mut classes: MapClasses, a: String, b: String) {
 	let ra = mc_find(classes, a)
 	let rb = mc_find(classes, b)
 	if ra != rb {
@@ -819,13 +819,13 @@ fn mc_union(mut classes: MapClasses, a: ref String, b: ref String) {
 	}
 }
 
-fn mc_poison(mut classes: MapClasses, node: ref String) {
+fn mc_poison(mut classes: MapClasses, node: String) {
 	classes.poisoned.insert(node.clone())
 }
 
 /// The positions of a private function, all keyed: it is used as a value, or
 /// called with other than its number of arguments.
-fn mc_poison_function(mut classes: MapClasses, name: ref String, arity: i64) {
+fn mc_poison_function(mut classes: MapClasses, name: String, arity: i64) {
 	let ret = f"r:{name}"
 	mc_poison(classes, ret)
 	let mut at = 0
@@ -939,7 +939,7 @@ fn tm_field_named(
 ) -> winnow_grammar::Symbol? {
 	return match receiver {
 		Expr::Field { name, .. } => {
-			if tm_a_map_field(name, words, env) { name.clone() } else { null }
+			if tm_a_map_field(name, words, env) { name } else { null }
 		},
 		else => null,
 	}
@@ -1057,7 +1057,7 @@ fn tm_remember(
 }
 
 fn tm_walk_function(
-	fname: ref String,
+	fname: String,
 	alone: bool,
 	args: ref Vec[FnArg],
 	body: ref Block,
@@ -1097,11 +1097,11 @@ fn tm_walk_function(
 		}
 		let id = walk.given.len()
 		walk.given.push([tm_never()])
-		walk.nodes.push(node.clone())
+		walk.nodes.push(node)
 		let name = arg.name.clone()
-		walk.made.push(MapMade { at: -1, name: name.clone(), id: id })
+		walk.made.push(MapMade { at: -1, name: name, id: id })
 		tm_count_binding(name, walk)
-		first.insert(name.clone(), id)
+		first.insert(name, id)
 		at = at + 1
 	}
 	walk.scopes.push(first)
@@ -1219,7 +1219,7 @@ fn tm_trusted_bindings(given: ref Vec[Vec[KeyDeps]]) -> collections::BTreeSet[i6
 fn tm_bind(
 	name: winnow_grammar::Symbol,
 	given: ref KeyDeps,
-	node: ref String,
+	node: String,
 	mut walk: MapWalk,
 ) -> i64 {
 	let id = walk.given.len()
@@ -1231,19 +1231,19 @@ fn tm_bind(
 	}])
 	tm_count_binding(name, walk)
 	let last = walk.scopes.len() - 1
-	walk.scopes[last].insert(name.clone(), id)
+	walk.scopes[last].insert(name, id)
 	return id
 }
 
 fn tm_opaque(name: winnow_grammar::Symbol, mut walk: MapWalk) {
 	tm_count_binding(name, walk)
 	let last = walk.scopes.len() - 1
-	walk.scopes[last].insert(name.clone(), -1)
+	walk.scopes[last].insert(name, -1)
 }
 
 fn tm_count_binding(name: winnow_grammar::Symbol, mut walk: MapWalk) {
 	let before = walk.bound.get(name) ?? 0
-	walk.bound.insert(name.clone(), before + 1)
+	walk.bound.insert(name, before + 1)
 }
 
 /// The binding a name reads here: `-2` where nothing binds it, `-1` where
@@ -1288,13 +1288,13 @@ fn tm_walk_block(
 					let id = tm_bind(name, given, node, walk)
 					walk.made.push(MapMade {
 						at: stmt.span.start as i64,
-						name: name.clone(),
+						name: name,
 						id: id,
 					})
 				} else {
 					tm_walk_expr(value, words, library, env, classes, walk)
 					for one in names {
-						tm_opaque(one.clone(), walk)
+						tm_opaque(one, walk)
 					}
 				}
 			},
@@ -1323,7 +1323,7 @@ fn tm_walk_block(
 				match target {
 					Expr::Variable(name, _) => {
 						let given = tm_deps_of(value, words, library, env, walk)
-						let id = tm_resolve(name.clone(), walk)
+						let id = tm_resolve(name, walk)
 						if id >= 0 {
 							walk.given[id].push(given)
 						}
@@ -1334,7 +1334,7 @@ fn tm_walk_block(
 			Stmt::For { bindings, iter, body, .. } => {
 				match iter {
 					Expr::Variable(name, _) => {
-						let id = tm_resolve(name.clone(), walk)
+						let id = tm_resolve(name, walk)
 						if id >= 0 {
 							walk.kept.push(MapKept { id: id, deps: tm_nothing() })
 						}
@@ -1353,7 +1353,7 @@ fn tm_walk_block(
 				walk.scopes.push(collections::BTreeMap())
 				for one in bindings {
 					let node = f"b:{walk.given.len()}"
-					tm_bind(one.clone(), given, node, walk)
+					tm_bind(one, given, node, walk)
 				}
 				tm_walk_block(body, words, library, env, classes, walk)
 				walk.scopes.pop()
@@ -1392,8 +1392,8 @@ fn tm_private_callee(
 ) -> winnow_grammar::Symbol? {
 	return match func {
 		Expr::Variable(name, _) => {
-			if tm_resolve(name.clone(), walk) == -2 && env.privates.contains_key(name) {
-				name.clone()
+			if tm_resolve(name, walk) == -2 && env.privates.contains_key(name) {
+				name
 			} else {
 				null
 			}
@@ -1438,7 +1438,7 @@ fn tm_call_args(
 /// function's result, it is one class with that; from anything else the
 /// class is keyed, because where it comes from is not followed.
 fn tm_flow(
-	sink: ref String,
+	sink: String,
 	value: ref Expr,
 	words: ref winnow_grammar::InternerContext,
 	library: ref Ledger,
@@ -1448,7 +1448,7 @@ fn tm_flow(
 ) {
 	match value {
 		Expr::Variable(name, _) => {
-			let id = tm_resolve(name.clone(), walk)
+			let id = tm_resolve(name, walk)
 			if id >= 0 {
 				let node = walk.nodes[id].clone()
 				mc_union(classes, sink, node)
@@ -1479,7 +1479,7 @@ fn tm_flow(
 /// A value given to a map field (#1607): a map made here joins no class,
 /// as for a `let`; anything else flows as `tm_flow` says.
 fn tm_into(
-	sink: ref String,
+	sink: String,
 	value: ref Expr,
 	words: ref winnow_grammar::InternerContext,
 	library: ref Ledger,
@@ -1502,7 +1502,7 @@ fn map_named(
 ) -> i64 {
 	return match receiver {
 		Expr::Variable(name, _) => {
-			let id = tm_resolve(name.clone(), walk)
+			let id = tm_resolve(name, walk)
 			if id >= 0 { id } else { -1 }
 		},
 		else => -1,
@@ -1684,7 +1684,7 @@ fn tm_walk_expr(
 			}
 		},
 		Expr::Variable(name, _) => {
-			let id = tm_resolve(name.clone(), walk)
+			let id = tm_resolve(name, walk)
 			if id >= 0 {
 				walk.escapes.insert(id)
 			}
@@ -1767,7 +1767,7 @@ fn tm_walk_expr(
 		Expr::Closure { params, body, .. } => {
 			walk.scopes.push(collections::BTreeMap())
 			for p in params {
-				tm_opaque(p.clone(), walk)
+				tm_opaque(p, walk)
 			}
 			let ret = walk.ret.clone()
 			let returned = f"c:{walk.at}"
@@ -1821,7 +1821,7 @@ fn tm_deps_of(
 		Expr::LitBool(_, _) => tm_nothing(),
 		Expr::LitNull(_) => tm_nothing(),
 		Expr::Variable(name, _) => {
-			let id = tm_resolve(name.clone(), walk)
+			let id = tm_resolve(name, walk)
 			if id >= 0 { tm_reading(id) } else { tm_never() }
 		},
 		Expr::LitInterpolated { parts, .. } => {
@@ -2064,7 +2064,7 @@ fn es_walk_function(
 		let name = arg.name.clone()
 		walk.given.push([tm_from(f"the parameter `{words.resolve(name)}`")])
 		walk.nodes.push("p")
-		first.insert(name.clone(), id)
+		first.insert(name, id)
 	}
 	walk.scopes.push(first)
 	tm_walk_block(body, words, library, env, classes, walk)
@@ -2145,7 +2145,7 @@ fn es_sink_name(
 	return match func {
 		Expr::Variable(name, _) => {
 			let written = words.resolve(name)
-			if tm_resolve(name.clone(), walk) == -2
+			if tm_resolve(name, walk) == -2
 				&& !env.own.contains(written)
 				&& (written == "eprint" || written == "eprintln" || written == "panic" || written == "assert") {
 				written.clone()
@@ -2186,7 +2186,7 @@ fn es_sink_call(
 }
 
 fn es_value(
-	sink: ref String,
+	sink: String,
 	value: ref Expr,
 	words: ref winnow_grammar::InternerContext,
 	library: ref Ledger,
@@ -2331,7 +2331,7 @@ fn es_fog_into(
 
 /// What `--trust` says of the log (ADR-398 D5): every sink call that escapes
 /// a value, by line, with the source that made it untrusted.
-pub fn render_escapes(plan: ref EscapePlan, text: ref String, path: ref String) -> String {
+pub fn render_escapes(plan: ref EscapePlan, text: String, path: String) -> String {
 	let mut out: String = "log sinks that write untrusted text escaped:\n"
 	if plan.calls.is_empty() {
 		out.push_str("    none - no log sink writes untrusted text\n")

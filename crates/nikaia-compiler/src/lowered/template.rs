@@ -18,27 +18,27 @@ impl Position {
     pub fn escapable(self) -> bool { matches!(self, Position::Text | Position::QuotedAttribute) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn why(&self) -> &'static str {
+    pub fn why(self) -> String {
         match self {
-            Position::Url => "a URL needs percent-encoding and a scheme check, not HTML escaping: `javascript:` survives every one of the five characters",
-            Position::UnquotedAttribute => "an unquoted attribute value ends at the first blank, so a space in the value starts a new attribute - quote it and the hole is legal",
-            Position::Script => "a `<script>` body is JavaScript, where `&lt;` is not `<` and `</script>` inside a string still ends the element",
-            Position::Style => "a CSS block needs CSS escaping, which is a different table",
-            Position::Comment => "a comment ends at the first `-->`, and escaping does not produce or remove one",
-            _ => "",
+            Position::Url => String::from("a URL needs percent-encoding and a scheme check, not HTML escaping: `javascript:` survives every one of the five characters"),
+            Position::UnquotedAttribute => String::from("an unquoted attribute value ends at the first blank, so a space in the value starts a new attribute - quote it and the hole is legal"),
+            Position::Script => String::from("a `<script>` body is JavaScript, where `&lt;` is not `<` and `</script>` inside a string still ends the element"),
+            Position::Style => String::from("a CSS block needs CSS escaping, which is a different table"),
+            Position::Comment => String::from("a comment ends at the first `-->`, and escaping does not produce or remove one"),
+            _ => String::from(""),
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn name(&self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
-            Position::Text => "a text node",
-            Position::QuotedAttribute => "a quoted attribute value",
-            Position::Url => "a URL attribute",
-            Position::UnquotedAttribute => "an unquoted attribute value",
-            Position::Script => "a `<script>` body",
-            Position::Style => "a `<style>` block",
-            Position::Comment => "an HTML comment",
+            Position::Text => String::from("a text node"),
+            Position::QuotedAttribute => String::from("a quoted attribute value"),
+            Position::Url => String::from("a URL attribute"),
+            Position::UnquotedAttribute => String::from("an unquoted attribute value"),
+            Position::Script => String::from("a `<script>` body"),
+            Position::Style => String::from("a `<style>` block"),
+            Position::Comment => String::from("an HTML comment"),
         }
     }
 }
@@ -180,7 +180,7 @@ impl Splitter {
         for word in header.split_whitespace() { words.push_in(nikaia_std::block::Text::from(word.to_string()), nikaia_std::block::place::Block); }
         if words.len() != 3 || *unsafe { nikaia_std::proven::read(&words, (1) as usize) } != "in" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a template loop is written `<for name in :collection>`, not `<for{}>`", header)), &"loop_header")); }
         let binding = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string());
-        let written = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (2) as usize) }).to_string());
+        let written = unsafe { nikaia_std::proven::read(&words, (2) as usize) };
         if !written.starts_with(':') { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` is captured from the enclosing scope, so it is written `:{}` - the colon is where the template's names end and the program's begin (ADR-grammar-build-time-v1 D11)", written, written)), &"loop_header")); }
         let mut collection: String = String::from("");
         let mut first = true;

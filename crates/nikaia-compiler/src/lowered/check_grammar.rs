@@ -69,7 +69,7 @@ pub(crate) fn grammar_a_stream_entry_named(world: &CheckWorld<'_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_a_stream_entry_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, book: &str, rule: &str) -> bool {
+pub(crate) fn grammar_a_stream_entry_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, book: &str, rule: &str) -> bool {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => { if view.text(def.name) == book { for r in def.rules.iter() { if r.is_entry && r.stream && view.text(r.name) == rule { return r.ret_type.is_some(); } } } },
@@ -297,8 +297,8 @@ impl CheckState {
             if (called == "until" || called == "text") && !args.is_empty() { return pattern_text(); }
             if called == "ident" && args.is_empty() || called == "intern" && args.len() == 1 { return pattern_named("winnow_grammar::Symbol", false); }
             if called == "bytes" && !args.is_empty() { return pattern_named("Bytes", true); }
-            if called == "span" && args.len() == 1 { return pattern_named(if self.a_grammar_over_text() { "text::Match" } else { "text::Span" }, false); }
-            if called == "here" && args.is_empty() { return pattern_named(if self.a_grammar_over_text() { "text::Pos" } else { "u32" }, false); }
+            if called == "span" && args.len() == 1 { return pattern_named(&if self.a_grammar_over_text() { "text::Match" } else { "text::Span" }, false); }
+            if called == "here" && args.is_empty() { return pattern_named(&if self.a_grammar_over_text() { "text::Pos" } else { "u32" }, false); }
             if called == "same_line" && args.is_empty() { return Ty::Tuple(vec![]); }
             if called == "count" && args.len() == 1 { return pattern_named("i64", false); }
             if called == "peek" && args.len() == 1 { return self.pattern_type(world, &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node, rules); }
@@ -378,7 +378,7 @@ pub(crate) fn grammar_position_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_position_in_view(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, named: &str) -> String {
+pub(crate) fn grammar_position_in_view(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, named: &str) -> String {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => {
@@ -563,7 +563,7 @@ impl CheckState {
                     if earlier.is_some() {
                         let first = nikaia_std::index::or(earlier, || "".into());
                         self.findings.push(check_refusal("NK1311", &pattern.span, format!("The fields `{}` and `{}` of `{}` both read the member `{}`.", first, field, owner, wire), vec![format!("`{}` names both of them `{}`.", bound, wire)], Some(String::from("Give one of them another name, or name one `null` so it is not read."))));
-                    } else { seen.insert(nikaia_std::block::Text::from(wire.to_string()), nikaia_std::block::Text::from(field.to_string())); }
+                    } else { seen.insert(nikaia_std::block::Text::from(wire.to_string()), field); }
                 },
                 None => {
                     let mut defaulted = false;

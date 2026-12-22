@@ -322,7 +322,7 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
                 held = nikaia_std::index::or(slice.as_ref(), || &Ty::Unknown).clone();
                 borrow = "&";
             }
-            let some_held: Option<Ty> = Some(held.clone());
+            let some_held: Option<Ty> = Some(held);
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
                 let text = match written_below(state, world, item, (some_held).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -392,7 +392,7 @@ impl CheckState {
             value_below = format!("&'static {}", declared);
             borrow = "&";
         }
-        let some_held: Option<Ty> = Some(held.clone());
+        let some_held: Option<Ty> = Some(held);
         #[allow(unused_mut)] let mut keys: Vec<String> = vec![];
         #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
         let mut seen: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys; #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;

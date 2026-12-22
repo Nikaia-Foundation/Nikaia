@@ -23,7 +23,7 @@ impl CheckState {
         let package = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&shown, 0, __nikaia_at) } }.to_string());
         let of_std = self.std_modules.contains(nikaia_std::index::as_text(&package)) && !self.modules.contains(nikaia_std::index::as_text(&package));
         if !self.modules.contains(nikaia_std::index::as_text(&package)) && !of_std { return; }
-        let name = nikaia_std::block::Text::from(field.name.to_string());
+        let name = &field.name;
         if of_std { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(package.to_string())); }
         let help: String = if of_std { format!("`{}` is the runtime's own; use what `{}` makes public.", name, package) } else { format!("Write `pub {}` in `{}`, or use a public method the type offers.", name, package) };
         self.findings.push(check_refusal("NK1110", span, format!("You can't reach `{}.{}` from here: it's private to `{}`.", ty, name, package), vec![String::from("A field is private to its package unless it's declared `pub`.")], Some(help)));

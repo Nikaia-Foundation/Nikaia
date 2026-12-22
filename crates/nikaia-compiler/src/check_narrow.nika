@@ -216,7 +216,7 @@ fn check_narrow_proved_names(world: ref CheckWorld, cond: ref Expr, holds: bool)
 }
 
 /// Where the innermost binding of `name` is: its frame, its place and its id.
-fn check_narrow_bound_where(state: ref CheckState, name: ref String) -> CheckBoundAt? sync {
+fn check_narrow_bound_where(state: ref CheckState, name: String) -> CheckBoundAt? sync {
 	let mut frame_at = state.scope.len()
 	while frame_at > 0 {
 		frame_at = frame_at - 1
@@ -323,12 +323,12 @@ fn check_narrow_proved_from_here(
 /// Whether a write to `written` ends a proof about `path`: it is the path
 /// or a part of it that holds it (ADR-382 D5). A sibling (`p.age` beside
 /// `p.name`) and a part inside it (`p.name.x`) do not.
-fn check_narrow_ends(path: ref String, written: ref String) -> bool {
+fn check_narrow_ends(path: String, written: String) -> bool {
 	return path == written || path.starts_with(f"{written}.")
 }
 
 /// The proof a read of `name` at `here` finds, with its marker's frame.
-fn check_narrow_found(state: ref CheckState, name: ref String) -> CheckNarrow? sync {
+fn check_narrow_found(state: ref CheckState, name: String) -> CheckNarrow? sync {
 	let bound: CheckBoundAt = check_narrow_bound_where(state, name) ?? return null
 	let narrow: CheckNarrow = state.narrowing.narrows.get((
 		bound.frame,
@@ -349,7 +349,7 @@ fn check_narrow_found(state: ref CheckState, name: ref String) -> CheckNarrow? s
 }
 
 /// Whether a read of `name` at `here` is proved.
-fn check_narrow_proved(state: ref CheckState, name: ref String, here: i64) -> CheckProved sync {
+fn check_narrow_proved(state: ref CheckState, name: String, here: i64) -> CheckProved sync {
 	let narrow: CheckNarrow = check_narrow_found(state, name) ?? return CheckProved::No
 	let mut from = narrow.written_from
 	if from > state.written_at.len() {
@@ -484,7 +484,7 @@ fn check_narrow_copied(inner: ref Ty) -> bool {
 fn check_narrow_read_as_proved(
 	mut state: CheckState,
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	ty: ref Ty,
 	span: ref Span,
 ) -> Ty sync {
@@ -747,7 +747,7 @@ fn check_narrow_turn_ends(mut state: CheckState) sync {
 		)
 		finding.labels.push(CheckLabel {
 			span: Span { start: read.span.start, end: read.span.end },
-			word: path.clone(),
+			word: path,
 			text: "read here, on the next turn too",
 			main: true,
 		})
@@ -818,7 +818,7 @@ fn check_narrow_a_proof_taken_back(
 	let read = state.findings[last].span.clone()
 	state.findings[last].labels.push(CheckLabel {
 		span: read,
-		word: name.clone(),
+		word: name,
 		text: "read here, where it may be `null`",
 		main: true,
 	})

@@ -157,7 +157,7 @@ fn reach_method_name(
 	return words.resolve(held).clone()
 }
 
-fn reach_last_segment(key: ref String) -> String {
+fn reach_last_segment(key: String) -> String {
 	let mut last: String = key.clone()
 	for part in key.split("::") {
 		last = part.clone()
@@ -232,7 +232,7 @@ fn reach_note(
 
 fn reach_keys_for(
 	by_last: ref collections::BTreeMap[String, Vec[String]],
-	last: ref String,
+	last: String,
 ) -> Vec[String] {
 	let found = by_last.get(last) ?? return []
 	return found.clone()
@@ -240,7 +240,7 @@ fn reach_keys_for(
 
 fn reach_set_for(
 	reaches: ref collections::BTreeMap[String, collections::BTreeSet[String]],
-	key: ref String,
+	key: String,
 ) -> collections::BTreeSet[String] {
 	let found = reaches.get(key) ?? return collections::BTreeSet()
 	return found.clone()
@@ -306,7 +306,7 @@ fn code_cycle_edges(
 fn code_on_a_cycle(
 	graph: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	contracts: ref Ledger,
-	key: ref String,
+	key: String,
 ) -> bool {
 	let own = contracts.functions.get(key) ?? return false
 	if !reach_runs_code(own) {

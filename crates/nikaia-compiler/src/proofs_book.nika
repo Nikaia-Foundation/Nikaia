@@ -19,7 +19,7 @@ pub struct PbLine {
 /// The lines of a file that read. A line that does not is left out: it is
 /// missing, and missing is searched (D20). `long` gives the certificate kept
 /// under a key of its own, where a line says `@` for it.
-fn pb_read(text: ref String, long: fn(ref String) -> String? sync) -> Vec[PbLine] {
+fn pb_read(text: String, long: fn(ref String) -> String? sync) -> Vec[PbLine] {
 	let mut out: Vec[PbLine] = []
 	// A file of another format is read as missing (#2939): its keys and
 	// certificates are not this one's, and missing is searched.

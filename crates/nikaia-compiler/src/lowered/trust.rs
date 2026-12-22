@@ -567,7 +567,7 @@ pub(crate) fn tm_field_named(receiver: &Expr, words: &winnow_grammar::InternerCo
     match receiver {
         Expr::Field { name, .. } => {
             let name = *name;
-            if tm_a_map_field(name, words, env) { Some(name.copy_owned()) } else { None }
+            if tm_a_map_field(name, words, env) { Some(name) } else { None }
         },
         _ => None,
     }
@@ -657,11 +657,11 @@ pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &
         if alone { classes.slots.push(nikaia_std::block::Text::from(node.to_string())); } else { mc_poison(classes, &node); }
         let id = walk.given.len() as i64;
         walk.given.push(vec![tm_never()]);
-        walk.nodes.push(nikaia_std::block::Text::from(node.to_string()));
+        walk.nodes.push(node);
         let name = arg.name.copy_owned();
-        walk.made.push(MapMade { at: -1, name: name.copy_owned(), id });
+        walk.made.push(MapMade { at: -1, name, id });
         tm_count_binding(name, &mut walk);
-        first.insert(name.copy_owned(), id);
+        first.insert(name, id);
         at = at + 1;
     }
     walk.scopes.push(first);
@@ -754,19 +754,19 @@ pub(crate) fn tm_bind(name: winnow_grammar::Symbol, given: &KeyDeps, node: &str,
     walk.given.push(vec![KeyDeps { known: given.known, ids: given.ids.copy_owned(), why: nikaia_std::block::Text::from(given.why.to_string()) }]);
     tm_count_binding(name, walk);
     let last = unsafe { nikaia_std::proven::sub::<i64>(walk.scopes.len() as i64, 1) };
-    walk.scopes[nikaia_std::index::at(last)].insert(name.copy_owned(), id);
+    walk.scopes[nikaia_std::index::at(last)].insert(name, id);
     id
 }
 
 pub(crate) fn tm_opaque(name: winnow_grammar::Symbol, walk: &mut MapWalk) {
     tm_count_binding(name, walk);
     let last = unsafe { nikaia_std::proven::sub::<i64>(walk.scopes.len() as i64, 1) };
-    walk.scopes[nikaia_std::index::at(last)].insert(name.copy_owned(), -1);
+    walk.scopes[nikaia_std::index::at(last)].insert(name, -1);
 }
 
 pub(crate) fn tm_count_binding(name: winnow_grammar::Symbol, walk: &mut MapWalk) {
     let before = nikaia_std::index::or(walk.bound.get(&name), || 0);
-    walk.bound.insert(name.copy_owned(), before + 1);
+    walk.bound.insert(name, before + 1);
 }
 
 pub(crate) fn tm_resolve(name: winnow_grammar::Symbol, walk: &MapWalk) -> i64 {
@@ -791,12 +791,12 @@ pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerConte
                     let node = format!("l:{}", stmt.span.start);
                     if is_a_map_made(value, words) { tm_walk_expr(value, words, library, env, classes, walk); } else { tm_flow(&node, value, words, library, env, classes, walk); }
                     let id = tm_bind(name, &given, &node, walk);
-                    walk.made.push(MapMade { at: stmt.span.start as i64, name: name.copy_owned(), id });
+                    walk.made.push(MapMade { at: stmt.span.start as i64, name, id });
                 } else {
                     tm_walk_expr(value, words, library, env, classes, walk);
                     for one in names.iter() {
                         let one = *one;
-                        tm_opaque(one.copy_owned(), walk);
+                        tm_opaque(one, walk);
                     }
                 }
             },
@@ -817,7 +817,7 @@ pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerConte
                     Expr::Variable(name, _) => {
                         let name = *name;
                         let given = tm_deps_of(value, words, library, env, &walk);
-                        let id = tm_resolve(name.copy_owned(), &walk);
+                        let id = tm_resolve(name, &walk);
                         if id >= 0 { walk.given[nikaia_std::index::at(id)].push(given); }
                     },
                     _ => { },
@@ -827,7 +827,7 @@ pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerConte
                 match iter {
                     Expr::Variable(name, _) => {
                         let name = *name;
-                        let id = tm_resolve(name.copy_owned(), &walk);
+                        let id = tm_resolve(name, &walk);
                         if id >= 0 { walk.kept.push(MapKept { id, deps: tm_nothing() }); }
                     },
                     Expr::Field { base, name, .. } => {
@@ -841,7 +841,7 @@ pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerConte
                 for one in bindings.iter() {
                     let one = *one;
                     let node = format!("b:{}", walk.given.len() as i64);
-                    tm_bind(one.copy_owned(), &given, &node, walk);
+                    tm_bind(one, &given, &node, walk);
                 }
                 tm_walk_block(body, words, library, env, classes, walk);
                 walk.scopes.pop();
@@ -871,7 +871,7 @@ pub(crate) fn tm_private_callee(func: &Expr, env: &MapEnv, walk: &MapWalk) -> Op
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
-            if tm_resolve(name.copy_owned(), walk) == -2 && env.privates.contains_key(&name) { Some(name.copy_owned()) } else { None }
+            if tm_resolve(name, walk) == -2 && env.privates.contains_key(&name) { Some(name) } else { None }
         },
         _ => None,
     }
@@ -900,7 +900,7 @@ pub(crate) fn tm_flow(sink: &str, value: &Expr, words: &winnow_grammar::Interner
     match value {
         Expr::Variable(name, _) => {
             let name = *name;
-            let id = tm_resolve(name.copy_owned(), &walk);
+            let id = tm_resolve(name, &walk);
             if id >= 0 {
                 let node = nikaia_std::block::Text::from((*(&walk.nodes[nikaia_std::index::at(id)])).to_string());
                 mc_union(classes, sink, &node);
@@ -935,7 +935,7 @@ pub(crate) fn map_named(receiver: &Expr, words: &winnow_grammar::InternerContext
     match receiver {
         Expr::Variable(name, _) => {
             let name = *name;
-            let id = tm_resolve(name.copy_owned(), walk);
+            let id = tm_resolve(name, walk);
             if id >= 0 { id } else { -1 }
         },
         _ => -1,
@@ -1060,7 +1060,7 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
         },
         Expr::Variable(name, _) => {
             let name = *name;
-            let id = tm_resolve(name.copy_owned(), &walk);
+            let id = tm_resolve(name, &walk);
             if id >= 0 { walk.escapes.insert(id); }
             if id == -2 {
                 let arity = nikaia_std::index::or(env.privates.get(&name), || -1);
@@ -1112,7 +1112,7 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
             walk.scopes.push(collections::BTreeMap::new());
             for p in params.iter() {
                 let p = *p;
-                tm_opaque(p.copy_owned(), walk);
+                tm_opaque(p, walk);
             }
             let ret = nikaia_std::block::Text::from(walk.ret.to_string());
             let returned = format!("c:{}", walk.at);
@@ -1148,7 +1148,7 @@ pub(crate) fn tm_deps_of(value: &Expr, words: &winnow_grammar::InternerContext, 
         Expr::LitNull(_) => tm_nothing(),
         Expr::Variable(name, _) => {
             let name = *name;
-            let id = tm_resolve(name.copy_owned(), walk);
+            let id = tm_resolve(name, walk);
             if id >= 0 { tm_reading(id) } else { tm_never() }
         },
         Expr::LitInterpolated { parts, .. } => {
@@ -1278,7 +1278,7 @@ pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &winnow_gram
         let name = arg.name.copy_owned();
         walk.given.push(vec![tm_from(&format!("the parameter `{}`", words.resolve(name)))]);
         walk.nodes.push(String::from("p"));
-        first.insert(name.copy_owned(), id);
+        first.insert(name, id);
     }
     walk.scopes.push(first);
     tm_walk_block(body, words, library, env, &mut classes, &mut walk);
@@ -1327,7 +1327,7 @@ pub(crate) fn es_sink_name(func: &Expr, words: &winnow_grammar::InternerContext,
         Expr::Variable(name, _) => {
             let name = *name;
             let written = words.resolve(name);
-            if tm_resolve(name.copy_owned(), walk) == -2 && !env.own.contains(nikaia_std::index::as_text(&written)) && (written == "eprint" || written == "eprintln" || written == "panic" || written == "assert") { nikaia_std::block::Text::from(written.to_string()) } else { String::from("") }
+            if tm_resolve(name, walk) == -2 && !env.own.contains(nikaia_std::index::as_text(&written)) && (written == "eprint" || written == "eprintln" || written == "panic" || written == "assert") { nikaia_std::block::Text::from(written.to_string()) } else { String::from("") }
         },
         _ => String::from(""),
     }

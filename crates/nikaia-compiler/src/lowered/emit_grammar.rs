@@ -349,7 +349,7 @@ impl EmitState {
                 let mut taken = rule.clone();
                 let rule_name = emit_text(world, rule.name);
                 for i in 0..taken.args.len() as i64 { if self.facts.lent_rule_values.contains(nikaia_std::index::as_text(&(format!("{}::{}::{}", source, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&taken.args, (i) as usize) }.name))))) { (*unsafe { nikaia_std::proven::slot(&mut taken.args, (i) as usize) }).ty.is_view = true; } }
-                valued.insert(nikaia_std::block::Text::from(rule_name.to_string()), taken);
+                valued.insert(rule_name, taken);
             }
         }
         walk.grammar_values = valued;
@@ -445,7 +445,7 @@ impl EmitState {
             out.push(&format!("          first:item rest:{}_more<T>(item = item, sep = sep)*\n", list));
             out.push("            -> { let mut all = vec![first]; all.extend(rest); all }\n");
             out.push("        | \"\"\n");
-            out.push("            -> { Vec::new() }\n");
+            out.push(&nikaia_std::block::Text::from("            -> { Vec::new() }\n"));
             out.push(&format!("\n        rule {}_more<T>(item: Rule<T>, sep) -> T =\n", list));
             out.push("          sep x:item\n");
             out.push("            -> { x }\n");
@@ -647,7 +647,7 @@ impl EmitState {
                 }
             }
         }
-        let mut item_handed = handed.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut carried_args = carried_args;
+        let mut item_handed = handed; #[allow(unused_mut, clippy::redundant_locals)] let mut carried_args = carried_args;
         item_handed.extend(carried_args);
         let item_passed = if item_handed.is_empty() { String::from("") } else { format!("({})", nikaia_std::block::Text::from(item_handed.join(", "))) };
         let item_taken = if carried_params.is_empty() { nikaia_std::block::Text::from(taken.to_string()) } else if taken.is_empty() { format!("({})", nikaia_std::block::Text::from(carried_params.join(", "))) } else { format!("{}, {})", nikaia_std::index::or(taken.strip_suffix(')'), || std::convert::AsRef::<str>::as_ref(taken)), nikaia_std::block::Text::from(carried_params.join(", "))) };
@@ -793,14 +793,14 @@ pub(crate) fn stream_item_rule(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &
 }
 
 pub(crate) fn emit_stream_each(item: &str, emitting: bool, batched: bool) -> String {
-    let mut send = "match __wg_tx.send(Ok(__wg_one.clone())) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) }";
-    if batched { send = "{ __wg_batch.push(Ok(__wg_one.clone())); if __wg_batch.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut __wg_batch, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"; }
-    emit_stream_each_sending(item, emitting, send)
+    let mut send: String = String::from("match __wg_tx.send(Ok(__wg_one.clone())) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) }");
+    if batched { send = String::from("{ __wg_batch.push(Ok(__wg_one.clone())); if __wg_batch.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut __wg_batch, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"); }
+    emit_stream_each_sending(item, emitting, &send)
 }
 
 pub(crate) fn emit_stream_each_refilled(item: &str, emitting: bool) -> String {
-    let send = "{ let mut __wg_held = __wg_batch.borrow_mut(); __wg_held.push(Ok(__wg_one.clone())); if __wg_held.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }";
-    emit_stream_each_sending(item, emitting, send)
+    let send: String = String::from("{ let mut __wg_held = __wg_batch.borrow_mut(); __wg_held.push(Ok(__wg_one.clone())); if __wg_held.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }");
+    emit_stream_each_sending(item, emitting, &send)
 }
 
 pub(crate) fn emit_stream_each_sending(item: &str, emitting: bool, send: &str) -> String {
@@ -1061,7 +1061,7 @@ impl EmitState {
                 out.push(&format!("          first:{}_one{} rest:{}_more{}*\n", rule, passed, rule, passed));
                 out.push("            -> { let mut all = vec![first]; all.extend(rest); all }\n");
                 out.push("        | \"\"\n");
-                out.push("            -> { Vec::new() }\n");
+                out.push(&nikaia_std::block::Text::from("            -> { Vec::new() }\n"));
                 out.push(&format!("\n        rule {}_more{} -> {} =\n", rule, params, piece));
                 out.push("          ");
                 self.emit_members_part(world, walk, out, host, sep, "__wg_sep")?;
@@ -1216,9 +1216,9 @@ impl EmitState {
         let inside = EmitFlow { can_throw: true, ..EmitFlow::plain() };
         let leaves = emit_a_body_that_leaves(world, &self.facts, action);
         out.push("{ let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| ");
-        out.push(if leaves { "" } else { "{ let __nikaia_done = " });
+        out.push(&if leaves { String::from("") } else { String::from("{ let __nikaia_done = ") });
         self.emit_core_block(world, walk, out, host, action, 3, inside, &EmitScope::plain(), &EmitTail::Value)?;
-        out.push(if leaves { ")(); " } else { "; Ok(__nikaia_done) })(); " });
+        out.push(&if leaves { String::from(")(); ") } else { String::from("; Ok(__nikaia_done) })(); ") });
         out.push(&format!("match __nikaia_acted {{ Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::{}(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) }} }}", mode));
         Ok(())
     }

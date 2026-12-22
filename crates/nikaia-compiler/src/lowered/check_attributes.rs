@@ -19,7 +19,7 @@ pub fn check_attributes_twin_name() -> String { String::from("twin_of") }
 
 pub fn check_attributes_twin_outside_std() -> String { String::from("`@twin_of` is `std`'s own") }
 
-pub(crate) fn check_attributes_trait_fn() -> String { String::from("trait fn") }
+pub(crate) fn check_attributes_trait_fn() -> &'static str { "trait fn" }
 
 pub(crate) fn check_attributes_places() -> Vec<&'static str> { vec!["field", "struct", "enum", "variant", "fn", "parameter", "trait", "impl"] }
 
@@ -47,7 +47,7 @@ pub(crate) fn check_attributes_same_word(left: &str, right: &str) -> bool {
     a == b
 }
 
-pub(crate) fn check_attributes_place_word(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> String {
+pub(crate) fn check_attributes_place_word(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> String {
     match arg {
         Expr::Variable(word, _) => { let word = *word; return unit.text(word) },
         Expr::Path(segments, _) => {
@@ -59,7 +59,7 @@ pub(crate) fn check_attributes_place_word(unit: &ParsedView<'_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn check_attributes_mark_text(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, mark: &Attribute) -> String {
+pub(crate) fn check_attributes_mark_text(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, mark: &Attribute) -> String {
     let read = check_attributes_mark_of(unit, mark);
     let mut places: String = String::from("");
     for place in read.places.iter() {
@@ -98,7 +98,7 @@ pub(crate) fn check_attributes_mark_read(text: &str) -> CheckAttributesMark {
 }
 
 #[inline(always)]
-pub(crate) fn check_attributes_mark_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, mark: &Attribute) -> CheckAttributesMark {
+pub(crate) fn check_attributes_mark_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, mark: &Attribute) -> CheckAttributesMark {
     let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
     let known = check_attributes_places();
     for arg in mark.args.iter() {
@@ -119,7 +119,7 @@ pub(crate) fn check_attributes_mark_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_attributes_marks_in(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, marks: &mut collections::BTreeMap<String, CheckAttributesMark>) {
+pub(crate) fn check_attributes_marks_in(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, marks: &mut collections::BTreeMap<String, CheckAttributesMark>) {
     let mark_name = check_attributes_mark_name();
     for item in unit.items.iter() {
         match &item.node {
@@ -169,16 +169,16 @@ pub(crate) fn check_attributes_repeats(marks: &collections::BTreeMap<String, Che
 pub(crate) fn check_attributes_all<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     let marks = check_attributes_marks(world);
     for item in world.here.items.iter() {
-        let place: String = match &item.node {
-            Item::Struct { .. } => String::from("struct"),
-            Item::Enum { .. } => String::from("enum"),
-            Item::Fn { .. } => String::from("fn"),
-            Item::Trait { .. } => String::from("trait"),
-            Item::Impl { .. } => String::from("impl"),
-            Item::Grammar(_) => String::from("grammar"),
-            _ => String::from(""),
+        let place: &'static str = match &item.node {
+            Item::Struct { .. } => "struct",
+            Item::Enum { .. } => "enum",
+            Item::Fn { .. } => "fn",
+            Item::Trait { .. } => "trait",
+            Item::Impl { .. } => "impl",
+            Item::Grammar(_) => "grammar",
+            _ => "",
         };
-        check_attributes_at(state, world, host, &item.attributes, &place, &marks);
+        check_attributes_at(state, world, host, &item.attributes, place, &marks);
         match &item.node {
             Item::Struct { fields, .. } => { for field in fields.iter() { check_attributes_at(state, world, host, &field.attributes, "field", &marks); } },
             Item::Enum { variants, .. } => {
@@ -207,7 +207,7 @@ pub(crate) fn check_attributes_all<H: CheckHost>(state: &mut CheckState, world: 
             },
             Item::Trait { methods, .. } => {
                 for method in methods.iter() {
-                    check_attributes_at(state, world, host, &method.attributes, &check_attributes_trait_fn(), &marks);
+                    check_attributes_at(state, world, host, &method.attributes, check_attributes_trait_fn(), &marks);
                     check_attributes_parameters(state, world, host, &method.node.args, &marks);
                 }
             },
@@ -222,7 +222,7 @@ pub(crate) fn check_attributes_parameters<H: CheckHost>(state: &mut CheckState, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, attributes: &[Attribute], place: &str, marks: &collections::BTreeMap<String, CheckAttributesMark>) {
+pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, attributes: &[Attribute], place: &'static str, marks: &collections::BTreeMap<String, CheckAttributesMark>) {
     let mut seen: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut inlines: i64 = 0;
     let mut texts: i64 = 0;
@@ -636,7 +636,7 @@ pub(crate) fn check_attributes_names_of(contract: &TypeContract) -> Option<Vec<S
 
 #[inline(always)]
 pub(crate) fn check_attributes_variants_of_type(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Option<Vec<String>> {
-    let name: &str = match ty {
+    let name = match ty {
         Ty::Named { name, .. } => name,
         _ => return None,
     };

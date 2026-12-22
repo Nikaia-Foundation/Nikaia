@@ -23,7 +23,7 @@ use std::collections
 /// grammar's job (ADR-grammar-build-time-v1 D11). A false hole is a refused call rather than a
 /// wrong program: the parameter it invents has to be passed, and the message
 /// names it.
-pub fn parameters(body: ref String) -> Vec[String] sync {
+pub fn parameters(body: String) -> Vec[String] sync {
 	let c: Vec[scalar] = body.scalars.collect()
 	let mut found: Vec[String] = Vec()
 	let mut i = 0
@@ -91,7 +91,7 @@ comptime TEMPLATE: ref String = "html"
 /// For every target but `html` the holes are the grammar author's business,
 /// and the only binding this compiler can give them without inventing a
 /// meaning is the deferred one (ADR-grammar-build-time-v1 D11).
-pub fn is_deferred(target: ref String, body: ref String) -> bool sync {
+pub fn is_deferred(target: String, body: String) -> bool sync {
 	return target != TEMPLATE && parameters(body).len() > 0
 }
 
@@ -439,7 +439,7 @@ fn statements_in(
 	}
 }
 
-fn a_statement(target: ref String, content: ref String) -> (String, String) {
+fn a_statement(target: String, content: String) -> (String, String) {
 	return (target.clone(), content.clone())
 }
 
@@ -543,7 +543,7 @@ fn bound_argument(
 // Self::dsl`, and anywhere else it was dropped on the way down (ADR-grammar-build-time-v1
 // D12).
 fn a_parameter_call(
-	callee: ref String,
+	callee: String,
 	passed: Vec[String],
 	subject: String?,
 	span: ref Span,
@@ -616,7 +616,7 @@ fn option_names(
 }
 
 // A declared parameter one edit away from `name`, if there is one.
-fn nearest_parameter(name: ref String, declared: ref Vec[String]) -> String? {
+fn nearest_parameter(name: String, declared: ref Vec[String]) -> String? {
 	for candidate in declared {
 		if one_edit_apart(name, candidate) {
 			return candidate.clone()
@@ -632,7 +632,7 @@ fn parameter_list(names: ref Vec[String]) -> String {
 		if k > 0 {
 			out.push_str(", ")
 		}
-		let one = names[k].clone()
+		let one = names[k]
 		out.push_str(ref f"`:{one}`")
 	}
 	return out

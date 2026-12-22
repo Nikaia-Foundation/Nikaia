@@ -710,7 +710,7 @@ fn project_tests_program_endings() -> Vec[String] {
 
 /// **The issues a known defect names**: each `#N` in the comment lines its
 /// file starts with, once each, in order.
-fn project_tests_named_issues(text: ref String) -> Vec[i64] {
+fn project_tests_named_issues(text: String) -> Vec[i64] {
 	let mut found: Vec[i64] = []
 	for line in text.lines() {
 		if !line.trim().starts_with("//") {
@@ -889,7 +889,7 @@ pub fn project_tests_promote_known(
 		}
 		match project_tests_moved(program, root) {
 			null => moved.push((program.name.clone(), issues)),
-			why => stuck.push((program.name.clone(), why ?? "")),
+			why => stuck.push((program.name.clone(), why)),
 		}
 	}
 	let total = programs.len()
@@ -1419,8 +1419,8 @@ pub trait ProjectTestsProgramHost {
 	/// program that spawns `nikaia` sees the warnings it tests.
 	fn compiler(
 		ref self,
-		verb: ref String,
-		setting: ref String,
+		verb: String,
+		setting: String,
 		project: ref fs::Path,
 		dir: ref fs::Path,
 		own: ref fs::Path,
@@ -1448,7 +1448,7 @@ pub trait ProjectTestsProgramHost {
 	/// it runs at the `user-pool` `setting`, as for `compiler`.
 	fn built(
 		ref self,
-		setting: ref String,
+		setting: String,
 		project: ref fs::Path,
 		dir: ref fs::Path,
 		own: ref fs::Path,
@@ -1466,7 +1466,7 @@ pub trait ProjectTestsProgramHost {
 	/// D4).
 	fn batched(
 		ref self,
-		setting: ref String,
+		setting: String,
 		project: ref fs::Path,
 		own: ref fs::Path,
 		list: ref fs::Path,
@@ -1478,9 +1478,9 @@ pub trait ProjectTestsProgramHost {
 	/// at the `user-pool` `setting`, as for `compiler`.
 	fn ran_batched(
 		ref self,
-		setting: ref String,
+		setting: String,
 		binary: ref fs::Path,
-		name: ref String,
+		name: String,
 		dir: ref fs::Path,
 		own: ref fs::Path,
 		stdin: ref Bytes,
@@ -2416,7 +2416,7 @@ pub trait ProjectTestsHost {
 	/// ended and what it printed.
 	fn block_outcome(
 		ref self,
-		setting: ref String,
+		setting: String,
 		binary: ref fs::Path,
 		k: i64,
 	) -> ProjectTestsOutcome sync throws
@@ -2424,7 +2424,7 @@ pub trait ProjectTestsHost {
 	/// sandbox, at the `user-pool` `setting`: what it did.
 	fn output_outcome(
 		ref self,
-		setting: ref String,
+		setting: String,
 		binary: ref fs::Path,
 		output: ref OutputTest,
 	) -> ProjectTestsOutcome sync throws
@@ -2667,6 +2667,6 @@ pub fn project_tests_run[H: ProjectTestsHost](
 /// **Whether `nikaia test --filter` runs the test named `name`** (#1238):
 /// every test where no filter is given, else the ones whose name holds one of
 /// the texts.
-pub fn project_tests_wanted(name: ref String, filters: ref Vec[String]) -> bool {
+pub fn project_tests_wanted(name: String, filters: ref Vec[String]) -> bool {
 	return filters.is_empty() || filters.iter().any(fn(text) { name.contains(text) })
 }

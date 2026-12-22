@@ -145,7 +145,7 @@ pub struct PreClaim {
 impl PreClaim {
 	/// What a failed check of it says: the condition, and where a computed
 	/// one came from (ADR-269 D21).
-	pub fn failure(ref self, function: ref String) -> String {
+	pub fn failure(ref self, function: String) -> String {
 		let computed = claim_text_of(self.computed)
 			?? return f"precondition of `{function}`: `{self.written}`"
 		let origin = claim_text_of(self.origin)
@@ -219,7 +219,7 @@ pub struct Foreign {
 	pub ensures: Vec[PostClaim],
 }
 
-fn claim_text_of(text: ref String?) -> String? {
+fn claim_text_of(text: String?) -> String? {
 	let t = text ?? return null
 	return t.clone()
 }

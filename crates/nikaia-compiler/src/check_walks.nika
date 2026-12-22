@@ -455,7 +455,7 @@ fn check_walks_typed(
 /// **`NK2127` (warning): a task `NK2104` does not check** (ADR-async-v7
 /// D46), because what `call`, in the task (`inside`) or in a statement of
 /// its window, touches is not known; at `span`, the task or the statement.
-fn check_walks_untouched_warning(span: ref Span, call: ref String, inside: bool) -> CheckFinding {
+fn check_walks_untouched_warning(span: ref Span, call: String, inside: bool) -> CheckFinding {
 	let where = if inside { "in this task" } else { "in this statement, which runs beside a task" }
 	let what = if inside {
 		"This task isn't checked against what runs beside it"
@@ -655,7 +655,7 @@ fn check_walks_note_handle(
 	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in(value, words, mentions)
 	let handle = CheckWalksHandle { file: file, append: append }
-	handles.insert(name.clone(), handle.clone())
+	handles.insert(name, handle.clone())
 	return CheckWalksOpened {
 		operation: Operation {
 			binds: null,
@@ -709,7 +709,7 @@ fn check_walks_handle_door(
 		),
 		Expr::MethodCall { receiver, method, args, config, .. } => (
 			receiver.clone(),
-			method.clone(),
+			method,
 			args.clone(),
 			config.clone(),
 		),
@@ -798,7 +798,7 @@ fn check_walks_lock_door(
 					state,
 					value,
 					receiver,
-					door.clone(),
+					door,
 					args,
 					words,
 					walking,
@@ -1058,7 +1058,7 @@ fn check_walks_door_on(
 /// reads its lock parameter's family here too (`lock_doors`, #3676).
 fn check_walks_update_family(
 	lambda: ref Expr,
-	held: ref String,
+	held: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> String {
 	return match lambda {
@@ -1085,7 +1085,7 @@ fn check_walks_update_family(
 
 // `v += k`, `v -= k`, `v = v.max(k)`, `v = k.min(v)`: the family, or empty.
 fn check_walks_assign_family(
-	value: ref String,
+	value: String,
 	target: ref Expr,
 	op: ref BinaryOp?,
 	written: ref Expr,
@@ -1127,9 +1127,9 @@ fn check_walks_assign_family(
 
 // `v.insert(x)` on a set, `x` not reading `v`: `insert`, or empty.
 fn check_walks_insert_family(
-	value: ref String,
+	value: String,
 	written: ref Expr,
-	held: ref String,
+	held: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> String {
 	let set = held == "collections::BTreeSet"
@@ -1170,7 +1170,7 @@ fn check_walks_held_name(lock: ref Ty) -> String {
 // Whether `expr` is the bare name `value`.
 fn check_walks_is_the_value(
 	expr: ref Expr,
-	value: ref String,
+	value: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return match expr {
@@ -1182,7 +1182,7 @@ fn check_walks_is_the_value(
 // Whether `expr` names `value` anywhere.
 fn check_walks_reads_the_value(
 	expr: ref Expr,
-	value: ref String,
+	value: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1416,7 +1416,7 @@ fn check_walks_race_warnings(
 ) {
 	let mut at = from
 	while at < rows.len() {
-		let row = rows[at].clone()
+		let row = rows[at]
 		at += 1
 		if !row.status.starts_with("allowed") {
 			continue
@@ -1529,7 +1529,7 @@ fn check_walks_statement_untouched(
 fn check_walks_warn_once(
 	mut out: Vec[CheckFinding],
 	span: ref Span,
-	call: ref String,
+	call: String,
 	inside: bool,
 ) {
 	for found in out {
@@ -1823,7 +1823,7 @@ impl CheckState {
 	}
 
 	/// The type of the binding `name` resolves to, where it is `bound`.
-	fn binding_type_if(ref self, name: ref String, bound: i64) -> Ty? sync {
+	fn binding_type_if(ref self, name: String, bound: i64) -> Ty? sync {
 		let local = self.binding(name) ?? return null
 		if local.id != bound {
 			return null
@@ -2230,7 +2230,7 @@ impl CheckState {
 	/// **A parameter of code named in this body** (ADR-views-v5 D17): a lambda
 	/// that names it runs it, and a `par_iter()` lambda or an `async` task that
 	/// does runs it from tasks at once.
-	fn a_code_parameter_named(ref mut self, name: ref String) sync {
+	fn a_code_parameter_named(ref mut self, name: String) sync {
 		self.run_calls.push(name.clone())
 		if self.in_parallel != null || self.flow.async_depth > 0 {
 			let current: String = self.current?.clone() ?? return
@@ -2287,9 +2287,9 @@ impl CheckState {
 			let target = f"{arg.callee}::{arg.param}"
 			if at_once.contains(target) {
 				if arg.changes != "" {
-					let name = arg.changes.clone()
-					let callee = arg.callee.clone()
-					let param = arg.param.clone()
+					let name = arg.changes
+					let callee = arg.callee
+					let param = arg.param
 					self.findings.push(check_refusal(
 						"NK2104",
 						arg.span,

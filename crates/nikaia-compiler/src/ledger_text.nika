@@ -59,8 +59,8 @@ pub fn derived_text(ledger: ref Ledger) -> String {
 /// to edit it.
 pub fn description_text(
 	ledger: ref Ledger,
-	crate_name: ref String,
-	version: ref String,
+	crate_name: String,
+	version: String,
 	notes: ref Notes,
 ) -> String {
 	let mut out: String = ""
@@ -116,7 +116,7 @@ fn quoted_all(items: ref Vec[String]) -> String {
 
 /// ADR-307 D5's one demand on this format: a doc comment holds its line
 /// breaks and the file is read a line at a time.
-fn ledger_escaped(value: ref String) -> String {
+fn ledger_escaped(value: String) -> String {
 	return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
 }
 
@@ -216,7 +216,7 @@ fn bounded_names(named: ref Vec[(String, Vec[String])]) -> Vec[String] {
 	}).collect()
 }
 
-fn function_text(name: ref String, contract: ref FnContract) -> String {
+fn function_text(name: String, contract: ref FnContract) -> String {
 	let mut out: String = ""
 	if contract.public {
 		out.push_str("pub = true\n")
@@ -408,12 +408,12 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	return out
 }
 
-fn spelled_of(name: ref String, contract: ref FnContract) -> Spelled? {
+fn spelled_of(name: String, contract: ref FnContract) -> Spelled? {
 	let signature = contract.signature ?? return null
 	return spell(signature.text(), name, contract.borrows, contract.keeps, contract.mutates)
 }
 
-fn claims_text(key: ref String, claims: ref Vec[String]) -> String {
+fn claims_text(key: String, claims: ref Vec[String]) -> String {
 	if claims.len() == 0 {
 		return ""
 	}

@@ -10,8 +10,8 @@ impl CheckState {
 	/// the option's default is being computed (ADR-318 D7).
 	fn a_body_that_may_not_run_at_build_time(
 		ref mut self,
-		callee: ref String,
-		because: ref String,
+		callee: String,
+		because: String,
 		span: ref Span,
 	) sync {
 		let mut help: String = f"Call it while the program runs, with `let` instead of `comptime`, or make `{callee}` `sync` so it touches nothing outside the program."
@@ -36,9 +36,9 @@ impl CheckState {
 	/// shows as the binding.
 	fn a_build_time_run_over_its_bound(
 		ref mut self,
-		bound: ref String,
+		bound: String,
 		over: ref String,
-		value_fn: ref String,
+		value_fn: String,
 		span: ref Span,
 	) sync {
 		let mut what: String = over.trim()
@@ -93,7 +93,7 @@ impl CheckState {
 	/// a different corner.
 	fn a_constant_built_from_itself(
 		ref mut self,
-		bound: ref String,
+		bound: String,
 		ring: ref Vec[String],
 		span: ref Span,
 	) sync {
@@ -129,10 +129,10 @@ impl CheckState {
 	/// lives in the walls it belongs to.
 	fn a_build_time_body_that_is_not_here(
 		ref mut self,
-		bound: ref String,
-		what: ref String,
-		why: ref String,
-		way_out: ref String,
+		bound: String,
+		what: String,
+		why: String,
+		way_out: String,
 		span: ref Span,
 	) sync {
 		// **The wall's way out, and then the one every `comptime` has**: a value

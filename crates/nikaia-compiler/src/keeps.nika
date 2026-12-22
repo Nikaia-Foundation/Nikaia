@@ -542,7 +542,7 @@ fn keeps_a_list_of_views(ty: ref Type?, interner: ref winnow_grammar::InternerCo
 // list's views end with it.
 fn keeps_lent_into_a_list_of_views(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	at: i64,
 	arg: ref Expr,
 	interner: ref winnow_grammar::InternerContext,
@@ -991,7 +991,7 @@ fn through_a_view(
 }
 
 // A parameter declared `String` or `str`, not an option of one.
-fn keeps_a_plain_text_parameter(name: ref String, context: ref KeepsBody) -> bool {
+fn keeps_a_plain_text_parameter(name: String, context: ref KeepsBody) -> bool {
 	let ty = context.types[name] ?? return false
 	return (ty == "String" || ty == "str") && !context.options.contains(name)
 }
@@ -1000,7 +1000,7 @@ fn keeps_a_plain_text_parameter(name: ref String, context: ref KeepsBody) -> boo
 // ledger's `from ..`, whole (`borrows`) or by path (`returns`, ADR-views-v5 D10). A
 // callee no ledger describes is not one: its arguments keep (D2).
 fn a_position_the_result_points_into(
-	callee: ref String?,
+	callee: String?,
 	at: i64,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1041,7 +1041,7 @@ fn keeps_its_bytes(contract: ref FnContract, at: i64) -> bool {
 /// loan keeps the bytes alive as long as it, so the parameter is that run of
 /// bytes too, with no owner to hand over; a copy made for the call would die
 /// with the call (#3886).
-fn stored_as_a_view(contract: ref FnContract, parameter: ref String) -> bool {
+fn stored_as_a_view(contract: ref FnContract, parameter: String) -> bool {
 	for entry in contract.stores {
 		match entry.split_once(":") {
 			pair => {
@@ -1066,7 +1066,7 @@ fn points_into_at(contract: ref FnContract, at: i64) -> bool {
 /// **Whether the result points into the parameter named `parameter`**: the
 /// contract's `borrows` names it, or a path of `returns` does (`left: from s`,
 /// `left: from s | t`), ADR-views-v5 D8.
-fn points_into(contract: ref FnContract, parameter: ref String) -> bool {
+fn points_into(contract: ref FnContract, parameter: String) -> bool {
 	if contract.borrows.contains(parameter) {
 		return true
 	}
@@ -1733,7 +1733,7 @@ fn classify(
 // describes keeps (D2's fail-closed case).
 fn keep_argument(
 	arg: ref Expr,
-	callee: ref String?,
+	callee: String?,
 	at: i64,
 	interner: ref winnow_grammar::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -1764,7 +1764,7 @@ fn keep_argument(
 // describes, or an option it does not have, keeps.
 fn keep_option(
 	setting: ref ConfigArg,
-	callee: ref String?,
+	callee: String?,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
 	own: ref Ledger,
@@ -1824,7 +1824,7 @@ fn keep_method_options(
 // whole may hand it on.
 fn keep_receiver(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
 	own: ref Ledger,
@@ -1892,7 +1892,7 @@ fn keep_receiver(
 	// that does take its receiver by value still says so.
 	let fails_closed = method != "clone" && (context.unresolved || (!ours.any && !theirs.any))
 	if fails_closed || ours.hit || theirs.hit {
-		walk.uses.kept.extend(names.clone())
+		walk.uses.kept.extend(names)
 	}
 	// **What a struct literal's local views leaves only with the local**
 	// (Part I 6.6, #3822): `l.first()` of `let mut l = L { .. }`, where this
@@ -1903,13 +1903,13 @@ fn keep_receiver(
 	// it views.
 	let taken = if a_literal { ours.whole } else { ours.hit || theirs.hit }
 	if fails_closed || taken {
-		walk.uses.kept.extend(viewed.clone())
+		walk.uses.kept.extend(viewed)
 	}
 }
 
 // The struct a local was bound to a literal of, where this file declares
 // `method` on it.
-fn keeps_literal_owner(literal: ref String?, method: ref String, own: ref Ledger) -> String? {
+fn keeps_literal_owner(literal: String?, method: String, own: ref Ledger) -> String? {
 	let of = literal ?? return null
 	if own.functions.contains_key(f"{of}::{method}") {
 		return of.clone()
@@ -1941,7 +1941,7 @@ fn keeps_text_view(
 /// anything, `bytes` of a parameter declared `String` or `str`.
 fn keeps_view_of_a_text(
 	base: ref Expr,
-	field: ref String,
+	field: String,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
 ) -> bool {
@@ -2017,7 +2017,7 @@ fn takes_its_receiver_whole(contract: ref FnContract) -> bool {
 fn keep_method_arguments(
 	receiver: ref Expr,
 	args: ref Vec[Expr],
-	method: ref String,
+	method: String,
 	interner: ref winnow_grammar::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	context: ref KeepsBody,
@@ -2088,8 +2088,8 @@ fn keep_method_arguments(
 fn candidate_keys(
 	ledger: ref Ledger,
 	methods: ref MethodIndex,
-	method: ref String,
-	owner: ref String?,
+	method: String,
+	owner: String?,
 	given: i64,
 ) -> Vec[String] {
 	let mut keys: Vec[String] = []
@@ -2114,8 +2114,8 @@ struct CandidatesSay {
 fn receiver_taken_in(
 	ledger: ref Ledger,
 	methods: ref MethodIndex,
-	method: ref String,
-	owner: ref String?,
+	method: String,
+	owner: String?,
 ) -> CandidatesSay {
 	let mut asked = CandidatesSay { any: false, hit: false, whole: false }
 	for key in method_keys_of(methods, method, owner) {
@@ -2135,9 +2135,9 @@ fn receiver_taken_in(
 fn keeps_at_in(
 	ledger: ref Ledger,
 	methods: ref MethodIndex,
-	method: ref String,
+	method: String,
 	at: i64,
-	owner: ref String?,
+	owner: String?,
 ) -> CandidatesSay {
 	let mut asked = CandidatesSay { any: false, hit: false, whole: false }
 	for key in method_keys_of(methods, method, owner) {
@@ -2156,7 +2156,7 @@ fn keeps_at_in(
 // `quoted` is not a candidate. Any other receiver is asked by the bare name.
 fn keeps_owner_of(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
 	own: ref Ledger,
@@ -2191,7 +2191,7 @@ fn keeps_owner_of(
 // `null`, and every method of the name is a candidate.
 fn keeps_field_owner(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
 	own: ref Ledger,
@@ -2222,7 +2222,7 @@ fn keeps_field_owner(
 // **Text's methods are the ledger's `str::`** (#882): a `String` receiver's
 // `find` is `str::find`, which lends, and not `Seq::find`, which takes its
 // sequence whole.
-fn keeps_ledger_owner(written: ref String) -> String {
+fn keeps_ledger_owner(written: String) -> String {
 	if written == "String" {
 		return "str"
 	}
@@ -2231,7 +2231,7 @@ fn keeps_ledger_owner(written: ref String) -> String {
 
 // The keys of a bare method name, narrowed to one type's method when the
 // receiver's type is known.
-fn method_keys_of(methods: ref MethodIndex, method: ref String, owner: ref String?) -> Vec[String] {
+fn method_keys_of(methods: ref MethodIndex, method: String, owner: String?) -> Vec[String] {
 	let keys = method_keys(methods, method)
 	let named = owner ?? return keys
 	let wanted = f"{named}::{method}"
@@ -2358,7 +2358,7 @@ fn keeps_named_by_a_lambda(
 	return names
 }
 
-fn keep_if_a_parameter(name: ref String, context: ref KeepsBody, mut uses: Uses) {
+fn keep_if_a_parameter(name: String, context: ref KeepsBody, mut uses: Uses) {
 	if context.parameters.contains(name) {
 		uses.kept.insert(name.clone())
 	}
@@ -2440,12 +2440,12 @@ fn keep_part(
 
 // A field the struct of the file holds as a view (`ref T`, the text tiers'
 // view fields included).
-fn keeps_a_view_field(of: ref String, field: ref String, own: ref Ledger) -> bool {
+fn keeps_a_view_field(of: String, field: String, own: ref Ledger) -> bool {
 	let found = own.types[of] ?? return false
 	for each in found.fields {
 		if each.name == field {
 			return match each.ty {
-				Ty::Named { view, .. } => view.clone(),
+				Ty::Named { view, .. } => view,
 				else => false,
 			}
 		}
@@ -2460,8 +2460,8 @@ fn keeps_a_view_field(of: ref String, field: ref String, own: ref Ledger) -> boo
 // struct leaves. **So does a local a `let` bound to those bytes** (#3831):
 // `let bs = t.bytes`, then `L { bs: bs }`.
 fn keeps_bytes_of_text(
-	of: ref String,
-	field: ref String,
+	of: String,
+	field: String,
 	value: ref Expr,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
@@ -2525,7 +2525,7 @@ fn keeps_bytes_source(
 // **A name a view field of a literal may lend**: a parameter the author
 // lent, or any other but the receiver, which the tiers lend where the struct
 // stays in the function (ADR-views-v5 D5, #1225).
-fn keeps_lendable(name: ref String, context: ref KeepsBody) -> bool {
+fn keeps_lendable(name: String, context: ref KeepsBody) -> bool {
 	return context.lent.contains(name) || (name != "self" && context.parameters.contains(name))
 }
 
@@ -2588,7 +2588,7 @@ fn keeps_lent_into_views(
 // field is then a view field (#1225); where every caller moves it, the
 // position stays owned, and building the struct is no more keeping than in
 // the other case, whatever the field's type.
-fn keeps_held_by_a_literal(name: ref String, context: ref KeepsBody) -> bool {
+fn keeps_held_by_a_literal(name: String, context: ref KeepsBody) -> bool {
 	if !context.literals_lend || name == "self" || name == "" {
 		return false
 	}
@@ -2614,7 +2614,7 @@ fn keeps_place_root(expr: ref Expr, interner: ref winnow_grammar::InternerContex
 // **A `String` parameter that is a view below** - lent by the tiers or
 // written `ref` - and not the receiver: moved into a struct literal, the field
 // views it (ADR-views-v5 D9).
-fn keeps_a_lent_text(name: ref String, context: ref KeepsBody) -> bool {
+fn keeps_a_lent_text(name: String, context: ref KeepsBody) -> bool {
 	if name == "self" || !context.lent.contains(name) {
 		return false
 	}
@@ -2624,9 +2624,9 @@ fn keeps_a_lent_text(name: ref String, context: ref KeepsBody) -> bool {
 
 // What a name bound to a call's result points into leaves where the name
 // does (#697).
-fn keep_viewed_name(name: ref String, mut walk: KeepsWalk) {
+fn keep_viewed_name(name: String, mut walk: KeepsWalk) {
 	let viewing = (walk.views[name] ?? return).clone()
-	walk.uses.kept.extend(viewing.clone())
+	walk.uses.kept.extend(viewing)
 }
 
 // **The parameters a value handed somewhere takes with it**: the parameter it
@@ -2780,7 +2780,7 @@ fn keeps_a_jump(expr: ref Expr) -> bool {
 	}
 }
 
-fn an_option_field(parameter: ref String, field: ref String, context: ref KeepsBody) -> bool {
+fn an_option_field(parameter: String, field: String, context: ref KeepsBody) -> bool {
 	let fields = context.fields[parameter] ?? return false
 	let ty = fields[field] ?? return false
 	return match ty {
@@ -2822,7 +2822,7 @@ fn keeps_read_option(
 // **A method every entry of that name takes its receiver lent**: one the
 // ledgers know, none of which takes it whole, in a body whose calls resolved.
 fn a_method_that_lends(
-	method: ref String,
+	method: String,
 	context: ref KeepsBody,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -2909,7 +2909,7 @@ fn not_self(name: String) -> String? {
 // is a call of that field and not a method.
 fn keeps_code_field(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
 ) -> Vec[Ty]? {
@@ -2926,7 +2926,7 @@ fn keeps_code_field(
 	}
 }
 
-fn a_field_that_copies(parameter: ref String, field: ref String, context: ref KeepsBody) -> bool {
+fn a_field_that_copies(parameter: String, field: String, context: ref KeepsBody) -> bool {
 	let fields = context.fields[parameter] ?? return false
 	let ty = fields[field] ?? return false
 	return !moves(ty)
@@ -2950,7 +2950,7 @@ fn resolved_callee(
 	return null
 }
 
-fn name_as_it_is(name: ref String) -> String sync {
+fn name_as_it_is(name: String) -> String sync {
 	return name.clone()
 }
 
@@ -3029,7 +3029,7 @@ fn names_a_pattern_moves(
 /// file declares `owner` and every declaration of that name gives the part
 /// a copied scalar (`keeps_a_copied_scalar`). An owner the file does not
 /// declare, or a part no declaration has, may move.
-fn a_part_that_copies(view: ref ParsedView, owner: ref String, part: ref String) -> bool {
+fn a_part_that_copies(view: ref ParsedView, owner: String, part: String) -> bool {
 	let mut seen = false
 	for item in view.items {
 		match item.node {
@@ -3073,7 +3073,7 @@ fn a_part_that_copies(view: ref ParsedView, owner: ref String, part: ref String)
 fn a_variant_part_copies(
 	view: ref ParsedView,
 	fields: ref VariantFields,
-	part: ref String,
+	part: String,
 ) -> bool {
 	match fields {
 		VariantFields::Tuple(types) => {
@@ -3466,7 +3466,7 @@ pub fn keeps_infer[H: KeepsHost](
 						let mut found = keeps_uses_of(
 							view,
 							method.node,
-							target_name.clone(),
+							target_name,
 							ledger,
 							library,
 							indexes,
@@ -3504,7 +3504,7 @@ pub fn keeps_infer[H: KeepsHost](
 										target: target_name.clone(),
 										key: found.key.clone(),
 										trait_name: owner.clone(),
-										at_trait: at_trait.clone(),
+										at_trait: at_trait,
 										first: first,
 									})
 								},
@@ -3761,7 +3761,7 @@ fn keeps_held_whole[H: KeepsHost](
 						let held = keeps_held_whole_of(
 							view,
 							method,
-							owner.clone(),
+							owner,
 							key,
 							ledger,
 							library,
@@ -3790,7 +3790,7 @@ fn keeps_held_whole_of(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
 	target: String?,
-	key: ref String,
+	key: String,
 	ledger: ref Ledger,
 	library: ref Ledger,
 	indexes: KeepsIndexes,
@@ -3862,7 +3862,7 @@ fn keeps_of_unit(
 /// Whether `callee` keeps the position `at`: from the unit's columns being
 /// derived, then from those already final, then from the ledgers.
 fn keeps_settled(
-	callee: ref String,
+	callee: String,
 	at: i64,
 	settling: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	stored: ref collections::BTreeMap[String, collections::BTreeSet[String]],
@@ -3927,7 +3927,7 @@ fn keeps_units(graph: ref collections::BTreeMap[String, Uses]) -> Vec[Vec[String
 
 fn keeps_connect(
 	graph: ref collections::BTreeMap[String, Uses],
-	name: ref String,
+	name: String,
 	mut walk: KeepsComponents,
 ) {
 	walk.index.insert(name.clone(), walk.next)
@@ -4035,7 +4035,7 @@ fn keeps_copies_whole(mut ledger: Ledger, units: ref Vec[ParsedView]) {
 fn keeps_copies_whole_of(
 	view: ref ParsedView,
 	item: ref Item,
-	owner: ref String,
+	owner: String,
 	ledger: ref Ledger,
 	mut found: collections::BTreeMap[String, Vec[String]],
 ) {
@@ -4087,7 +4087,7 @@ fn keeps_copies_whole_of(
 fn keeps_copied_whole_in(
 	view: ref ParsedView,
 	body: ref Block,
-	parameter: ref String,
+	parameter: String,
 	places: ref collections::BTreeSet[String],
 ) -> String? {
 	let mut copy: String? = null
@@ -4113,7 +4113,7 @@ fn keeps_copied_whole_in(
 fn keeps_a_whole_copy(
 	view: ref ParsedView,
 	stmt: ref Stmt,
-	parameter: ref String,
+	parameter: String,
 	places: ref collections::BTreeSet[String],
 ) -> String? {
 	match stmt {
@@ -4161,7 +4161,7 @@ fn keeps_a_whole_copy(
 fn keeps_a_pushed_copy(
 	view: ref ParsedView,
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	places: ref collections::BTreeSet[String],
 ) -> String? {
 	match expr {
@@ -4183,7 +4183,7 @@ fn keeps_a_pushed_copy(
 }
 
 /// `name.clone()`.
-fn keeps_a_copy_of(view: ref ParsedView, expr: ref Expr, name: ref String) -> bool {
+fn keeps_a_copy_of(view: ref ParsedView, expr: ref Expr, name: String) -> bool {
 	return match expr {
 		Expr::MethodCall { receiver, method, args, config, .. } => view.text(method) == "clone"
 			&& args.is_empty()
@@ -4223,7 +4223,7 @@ fn keeps_any_held_view(types: ref Vec[Ty], own: ref Ledger, library: ref Ledger)
 	return false
 }
 
-fn keeps_a_tethered_type(name: ref String, ledger: ref Ledger) -> bool {
+fn keeps_a_tethered_type(name: String, ledger: ref Ledger) -> bool {
 	let described = ledger.types[name] ?? return false
 	return !described.tethered.is_empty()
 }
@@ -4313,7 +4313,7 @@ fn keeps_fold_exprs(pattern: ref Pattern) -> Vec[ref Expr] {
 fn keeps_named_in(
 	view: ref ParsedView,
 	body: ref Block,
-	owner: ref String,
+	owner: String,
 	ledger: ref Ledger,
 	mut named: collections::BTreeSet[String],
 ) {
@@ -4323,7 +4323,7 @@ fn keeps_named_in(
 fn keeps_named_among(
 	view: ref ParsedView,
 	exprs: ref Vec[ref Expr],
-	owner: ref String,
+	owner: String,
 	ledger: ref Ledger,
 	mut named: collections::BTreeSet[String],
 ) {
@@ -4350,7 +4350,7 @@ fn keeps_named_among(
 	}
 }
 
-fn keeps_path_key(view: ref ParsedView, expr: ref Expr, owner: ref String) -> String? {
+fn keeps_path_key(view: ref ParsedView, expr: ref Expr, owner: String) -> String? {
 	return match expr {
 		Expr::Path(segments, _) => keeps_path_text(view, segments, owner),
 		else => null,
@@ -4361,7 +4361,7 @@ fn keeps_path_key(view: ref ParsedView, expr: ref Expr, owner: ref String) -> St
 fn keeps_path_text(
 	view: ref ParsedView,
 	segments: ref Vec[winnow_grammar::Symbol],
-	owner: ref String,
+	owner: String,
 ) -> String? {
 	if segments.len() != 2 {
 		return null
@@ -4373,8 +4373,8 @@ fn keeps_path_text(
 
 fn add_impl(
 	mut impls_of: collections::BTreeMap[String, collections::BTreeSet[String]],
-	at_trait: ref String,
-	name: ref String,
+	at_trait: String,
+	name: String,
 ) {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	if impls_of.contains_key(at_trait) {
@@ -4508,8 +4508,8 @@ fn keeps_the_impls_own[H: KeepsHost](
 fn keeps_keeping_statement(
 	view: ref ParsedView,
 	method: ref Spanned[Item],
-	target: ref String,
-	parameter: ref String,
+	target: String,
+	parameter: String,
 	own_kept: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	ledger: ref Ledger,
 	library: ref Ledger,
@@ -4541,7 +4541,7 @@ fn keeps_keeping_statement(
 				let found = keeps_uses_of(
 					view,
 					prefix,
-					target.clone(),
+					target,
 					ledger,
 					library,
 					indexes,
@@ -4588,8 +4588,8 @@ fn asks_a_column(
 
 fn add_keeper(
 	mut column: KeepsColumn,
-	at_trait: ref String,
-	parameter: ref String,
+	at_trait: String,
+	parameter: String,
 	keeper: KeepsKeeper,
 ) {
 	let mut inner: collections::BTreeMap[String, Vec[KeepsKeeper]] = collections::BTreeMap()
@@ -4887,7 +4887,7 @@ fn keeps_uses_walked(
 			// classified where they stand, then the blocks it holds, and **the
 			// value a body ends in leaves the call**, as a `return` does.
 			let mut context = KeepsBody {
-				parameters: parameters.clone(),
+				parameters: parameters,
 				lent: lent,
 				fields: fields,
 				returns_a_view: returns_a_view,

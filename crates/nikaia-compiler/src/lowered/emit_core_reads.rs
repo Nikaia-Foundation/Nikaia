@@ -260,7 +260,7 @@ impl EmitState {
         };
         let callee = match call_callee_name(world.words, world.aliases, call) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let borrows = contract.borrows.copy_owned();
+        let borrows = &contract.borrows;
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -557,7 +557,7 @@ impl EmitState {
             if shares { out.push(".clone()"); }
             return Ok(());
         }
-        if self.map_key(index, false).is_none() { self.check_index(out, base, if slicing { "cut" } else { "index" }); }
+        if self.map_key(index, false).is_none() { self.check_index(out, base, &if slicing { String::from("cut") } else { String::from("index") }); }
         if nested {
             out.push("nikaia_std::index::get(");
             self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)?;

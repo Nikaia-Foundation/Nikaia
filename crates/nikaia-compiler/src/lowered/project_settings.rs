@@ -427,7 +427,7 @@ pub fn project_settings_cpu_rustflags<H: ProjectSettingsHost>(words: &ProjectWor
     #[allow(unused_mut)] let mut extra = target_rustflags(triple);
     if words.cpu.is_some() {
         extra.push(String::from("-C"));
-        extra.push(format!("target-cpu={}", project_settings_cpu_key(words, &nikaia_std::block::Text::from(triple.to_string()), host)?));
+        extra.push(format!("target-cpu={}", project_settings_cpu_key(words, triple, host)?));
     }
     if extra.is_empty() { return Ok(None); }
     let encoded = host.env_var("CARGO_ENCODED_RUSTFLAGS"); #[allow(unused_mut, clippy::redundant_locals)] let mut extra = extra;

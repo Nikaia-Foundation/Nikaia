@@ -252,7 +252,7 @@ fn mp_of(
 
 /// Whether the position at `p` is the one at `path` or below it: a field
 /// (`.f`) or the values of a map that holds maps (`[]`, #3781).
-fn mp_under(p: ref String, path: ref String) -> bool {
+fn mp_under(p: String, path: String) -> bool {
 	return p == path || p.starts_with(f"{path}.") || p.starts_with(f"{path}[]")
 }
 
@@ -853,7 +853,7 @@ impl MpBody {
 	}
 
 	fn flows(ref mut self, e: ref Expr, under: String) {
-		let targets = self.targets_of(under.clone())
+		let targets = self.targets_of(under)
 		if targets.is_empty() {
 			// A part of the result that holds no map.
 			self.expr(e)
@@ -894,7 +894,7 @@ impl MpBody {
 						self.flows_in(f.value, part)
 					} else {
 						let held = self.roots[field]?.clone()
-						let ours = self.targets_of(part.clone())
+						let ours = self.targets_of(part)
 						if ours.is_empty() {
 							continue
 						}
@@ -1618,7 +1618,7 @@ fn mp_lines(
 		let t = target ?? return null
 		target_name = mp_short(held.words[unit].resolve(t.name))
 	}
-	let mut g = MpGather { target: target_name.clone(), nested: false, counters: [] }
+	let mut g = MpGather { target: target_name, nested: false, counters: [] }
 	let mut positions: Vec[MpPosition] = []
 	let mut start = 0
 	let mut of_params = 0

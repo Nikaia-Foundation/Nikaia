@@ -9,7 +9,7 @@
 use std::collections
 
 /// The last segment of a path: `a::b::c` is `c`.
-fn emit_base(name: ref String) -> String {
+fn emit_base(name: String) -> String {
 	let mut last: String = name.clone()
 	for part in name.split("::") {
 		last = part.clone()
@@ -27,7 +27,7 @@ fn emit_segments(world: ref EmitWorld, path: ref Vec[winnow_grammar::Symbol]) ->
 
 /// The contract of the type `owner` or of the library type whose key ends in
 /// `::owner`: this unit's own first.
-fn emit_type_contract(own: ref Ledger, library: ref Ledger, owner: ref String) -> TypeContract? {
+fn emit_type_contract(own: ref Ledger, library: ref Ledger, owner: String) -> TypeContract? {
 	let found = own.types.get(owner)
 	if found != null {
 		return found?.clone()
@@ -44,7 +44,7 @@ fn emit_type_contract(own: ref Ledger, library: ref Ledger, owner: ref String) -
 
 impl EmitState {
 	/// Whether the member `member` of `owner` is built in a box (ADR-246).
-	fn is_boxed(ref self, owner: ref String, member: ref String) -> bool {
+	fn is_boxed(ref self, owner: String, member: String) -> bool {
 		let bare = emit_base(owner)
 		let members = self.facts.boxed_members.get(bare) ?? return false
 		return members.contains(member)
@@ -52,11 +52,11 @@ impl EmitState {
 
 	/// As `is_boxed`, for a named field: of a struct, or of a variant written
 	/// `Type::Variant`.
-	fn is_boxed_field(ref self, owner: ref String, field: ref String) -> bool {
+	fn is_boxed_field(ref self, owner: String, field: String) -> bool {
 		let parts: Vec[String] = owner.split("::").collect()
 		if parts.len() >= 2 {
 			let ty = parts[parts.len() - 2].clone()
-			let variant = parts[parts.len() - 1].clone()
+			let variant = parts[parts.len() - 1]
 			if self.facts.boxed_members.contains_key(ty) {
 				return self.is_boxed(ty, boxed_member(variant, -1, field))
 			}
@@ -65,7 +65,7 @@ impl EmitState {
 	}
 
 	/// The type of a member, in a `Box` where it is boxed.
-	fn boxed_ty(ref self, owner: ref String, member: ref String, lowered: String) -> String {
+	fn boxed_ty(ref self, owner: String, member: String, lowered: String) -> String {
 		if self.is_boxed(owner, member) {
 			return f"nikaia_std::block::Boxed<{lowered}>"
 		}
@@ -84,7 +84,7 @@ impl EmitState {
 		}
 		let names = emit_segments(world, path)
 		let owner = names[names.len() - 2].clone()
-		let variant = names[names.len() - 1].clone()
+		let variant = names[names.len() - 1]
 		return self.facts.boxed_members.contains_key(owner)
 			&& self.is_boxed(owner, boxed_member(variant, at, ""))
 	}
@@ -102,7 +102,7 @@ impl EmitState {
 		}
 		let names = emit_segments(world, path)
 		let owner = names[names.len() - 2].clone()
-		let variant = names[names.len() - 1].clone()
+		let variant = names[names.len() - 1]
 		return self.facts.boxed_members.contains_key(owner)
 			&& self.is_boxed(owner, boxed_member(variant, -1, emit_text(world, field)))
 	}
@@ -196,13 +196,13 @@ impl EmitState {
 	}
 
 	/// Whether a struct of this name is declared in this file or beside it.
-	fn declares_a_struct(ref self, name: ref String) -> bool {
+	fn declares_a_struct(ref self, name: String) -> bool {
 		return self.structs.contains(name) || self.structs_beside.contains(name)
 	}
 
 	/// Which arguments of `callee` are handles to a shared value: its contract
 	/// in this unit's ledger or `std`'s, by name or by the last segment.
-	fn takes_a_handle(ref self, world: ref EmitWorld, callee: ref String) -> Vec[bool] {
+	fn takes_a_handle(ref self, world: ref EmitWorld, callee: String) -> Vec[bool] {
 		let mut found = self.handles_in(self.own_contracts, self.own_methods, callee)
 		if found == null {
 			found = self.handles_in(world.library, self.library_methods, callee)
@@ -214,7 +214,7 @@ impl EmitState {
 		ref self,
 		ledger: ref Ledger,
 		index: ref MethodIndex,
-		callee: ref String,
+		callee: String,
 	) -> Vec[bool]? {
 		// The first key in key order that ends in `::{callee}`, from the
 		// ledger's index rather than a scan of every key (#727).
@@ -247,12 +247,12 @@ impl EmitState {
 
 	/// Whether the argument `at` of the `extern` function `callee` is a size
 	/// (a `usize`).
-	fn takes_a_size(ref self, world: ref EmitWorld, callee: ref String, at: i64) -> bool {
+	fn takes_a_size(ref self, world: ref EmitWorld, callee: String, at: i64) -> bool {
 		let params = self.foreign_params.get(callee) ?? return false
 		if at < 0 || at >= params.len() {
 			return false
 		}
-		let ty = params[at].clone()
+		let ty = params[at]
 		return !ty.is_view && !ty.is_slice && world.words.resolve(ty.name) == "usize"
 	}
 
@@ -351,8 +351,8 @@ impl EmitState {
 	fn field_contract(
 		ref self,
 		world: ref EmitWorld,
-		owner: ref String,
-		field: ref String,
+		owner: String,
+		field: String,
 	) -> FieldContract? {
 		let contract = emit_type_contract(self.own_contracts, world.library, owner) ?? return null
 		for candidate in contract.fields {
@@ -364,7 +364,7 @@ impl EmitState {
 	}
 
 	/// The contract of the type `owner`.
-	fn type_contract(ref self, world: ref EmitWorld, owner: ref String) -> TypeContract? {
+	fn type_contract(ref self, world: ref EmitWorld, owner: String) -> TypeContract? {
 		return emit_type_contract(self.own_contracts, world.library, owner)
 	}
 
@@ -373,7 +373,7 @@ impl EmitState {
 	pub fn field_defaults(
 		ref self,
 		world: ref EmitWorld,
-		owner: ref String,
+		owner: String,
 	) -> Vec[(String, String, Ty)] {
 		let contract = emit_type_contract(self.own_contracts, world.library, owner) ?? return []
 		let mut out: Vec[(String, String, Ty)] = []
@@ -393,7 +393,7 @@ fn emit_a_handle(ty: ref Ty) -> bool {
 	}
 }
 
-fn emit_a_handle_name(name: ref String, view: bool) -> bool {
+fn emit_a_handle_name(name: String, view: bool) -> bool {
 	if view {
 		return false
 	}

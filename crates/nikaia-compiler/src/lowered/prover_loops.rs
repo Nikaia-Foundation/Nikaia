@@ -257,7 +257,7 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
         let cap = match loop_capped(&arena, name, &ends) { Some(__nikaia_value) => __nikaia_value, None => continue };
         capped.insert(nikaia_std::block::Text::from(name.to_string()), cap);
     }
-    let problem = logic::LgLoop { state: state.copy_owned(), fixed, entry, condition, step, exits, goals: vec![] };
+    let problem = logic::LgLoop { state, fixed, entry, condition, step, exits, goals: vec![] };
     Some(LoopRecord { start, problem, steps, ranged, grows, capped, counter: nikaia_std::block::Text::from(counter.to_string()), turns: kept_turns, asserts, guard: vec![], past: collections::BTreeMap::new(), tail })
 }
 
@@ -542,7 +542,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                         let n = nikaia_std::block::Text::from(words.resolve(name).to_string());
                         if nikaia_std::list::contains(&state, &n) || nikaia_std::list::contains(&state, &format!("{}.len()", n)) { return None; }
                         p.values.remove(nikaia_std::index::as_text(&n));
-                        p.unread.insert(nikaia_std::block::Text::from(n.to_string()));
+                        p.unread.insert(n);
                     }
                     let inferred = typed(stmt.span.start as i64);
                     if term.is_none() && names.len() == 1 && loop_whole_let((ty).as_ref(), value, (inferred).as_deref(), words) {
@@ -938,7 +938,7 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
         for g in guards.iter() {
             let g = *g;
             let bound = match loop_offset_bound(arena, g, name, &record.problem.state) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let op = nikaia_std::block::Text::from(bound.op.to_string());
+            let op = &bound.op;
             let e = bound.value;
             let here = arena.var(name);
             let before = arena.var(&loop_before_name(name, start));
@@ -977,7 +977,7 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
         if up {
             found.push((arena.ge(here, at_start), String::from("intervals")));
             let found_limit = match limit { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let op = nikaia_std::block::Text::from(found_limit.op.to_string());
+            let op = &found_limit.op;
             let value = found_limit.value;
             let mut top: Option<i64> = None;
             if op == "<" { top = Some(value - 1 + most); } else if op == "<=" { top = Some(value + most); }
@@ -988,7 +988,7 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
         } else {
             found.push((arena.le(here, at_start), String::from("intervals")));
             let found_limit = match limit { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let op = nikaia_std::block::Text::from(found_limit.op.to_string());
+            let op = &found_limit.op;
             let value = found_limit.value;
             let mut bottom: Option<i64> = None;
             if op == ">" { bottom = Some(value + 1 + least); } else if op == ">=" { bottom = Some(value + least); }
@@ -1205,9 +1205,9 @@ pub(crate) fn loop_octagons(arena: &mut logic::TermArena, record: &LoopRecord) -
     for a in 0..names.len() as i64 {
         for b in unsafe { nikaia_std::proven::add::<i64>(a, 1) }..names.len() as i64 {
             let x = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (a) as usize) }).to_string());
-            let y = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (b) as usize) }).to_string());
+            let y = unsafe { nikaia_std::proven::read(&names, (b) as usize) };
             let dx = match *nikaia_std::index::get(&record.steps, &x) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let dy = match *nikaia_std::index::get(&record.steps, &y) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let dy = match *nikaia_std::index::get(&record.steps, y) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if dx.is_empty() || (dx.len() as i64) != dy.len() as i64 { continue; }
             let mut at_most = true;
             let mut at_least = true;
@@ -1221,9 +1221,9 @@ pub(crate) fn loop_octagons(arena: &mut logic::TermArena, record: &LoopRecord) -
             }
             if x_steady && y_steady || at_most && at_least { continue; }
             let mut left = arena.var(&x);
-            let mut right = arena.var(&y);
+            let mut right = arena.var(y);
             let sx = loop_start_of(arena, record, &x);
-            let sy = loop_start_of(arena, record, &y);
+            let sy = loop_start_of(arena, record, y);
             if arena.text(sx) != arena.text(sy) {
                 left = arena.sub(left, sx);
                 right = arena.sub(right, sy);

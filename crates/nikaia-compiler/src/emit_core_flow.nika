@@ -103,7 +103,7 @@ fn emit_flow_is_cut(node: ref Expr) -> bool {
 }
 
 /// Whether a type the checker named for an operator is a whole number.
-fn emit_flow_is_whole(ty: ref String) -> bool {
+fn emit_flow_is_whole(ty: String) -> bool {
 	let signed = ty == "i8"
 		|| ty == "i16"
 		|| ty == "i32"
@@ -445,7 +445,7 @@ impl EmitState {
 		let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
 		for each in mutable {
 			if !copied {
-				changed.push(each.clone())
+				changed.push(each)
 			}
 		}
 		// A lambda's `return` leaves the lambda, not the function around it, so
@@ -595,7 +595,7 @@ impl EmitState {
 		let mut changed: Vec[winnow_grammar::Symbol] = []
 		for each in scope.changed {
 			if !params.contains(each) {
-				changed.push(each.clone())
+				changed.push(each)
 			}
 		}
 		let inside = EmitFlow::plain() with {
@@ -723,7 +723,7 @@ impl EmitState {
 		host: ref H,
 		side: ref Expr,
 		site: i64,
-		named: ref String,
+		named: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -1159,7 +1159,7 @@ impl EmitState {
 		}
 	}
 
-	fn emit_flow_constructs(ref self, owner: ref String, member: ref String) -> bool {
+	fn emit_flow_constructs(ref self, owner: String, member: String) -> bool {
 		let key = f"{owner}::{member}"
 		let contract = self.own_contracts.functions.get(key) ?? return false
 		let signature = contract.signature?.clone() ?? return false
@@ -2577,7 +2577,7 @@ impl EmitState {
 
 	/// Whether the task started at `started` in `function` can fail (a crash
 	/// alone does not count): its handle's set holds a member.
-	fn task_fails_alone(ref self, function: ref String, started: i64) -> bool {
+	fn task_fails_alone(ref self, function: String, started: i64) -> bool {
 		let tasks = self.facts.task_sets.get(function) ?? return false
 		let set = tasks.get(started) ?? return false
 		for member in set {
@@ -2852,7 +2852,7 @@ impl EmitState {
 }
 
 /// Whether a ledger says `impl Fatal for` this type (ADR-345 D1).
-fn emit_is_fatal(ledger: ref Ledger, error: ref String) -> bool {
+fn emit_is_fatal(ledger: ref Ledger, error: String) -> bool {
 	let types = ledger.implementations.get("Fatal") ?? return false
 	return types.contains(error)
 }
@@ -2906,7 +2906,7 @@ impl EmitState {
 
 	/// Whether the sum of that name holds `io::IoError` and `task::TimedOut`,
 	/// which is where `emit_sums` gives it `From<io::ReadFailed>`.
-	fn emit_sum_holds_a_read_failed(ref self, sum: ref String) -> bool {
+	fn emit_sum_holds_a_read_failed(ref self, sum: String) -> bool {
 		let members = self.sum_members(sum) ?? return false
 		let mut io_failed = false
 		let mut timed_out = false
@@ -2923,7 +2923,7 @@ impl EmitState {
 	/// Whether the sum of that name holds `io::LineTooLong`, which with
 	/// `io::IoError` and `task::TimedOut` is where `emit_sums` gives it
 	/// `From<io::TimedLineFailed>` (ADR-byte-lines-v1 D4).
-	fn emit_sum_holds_a_line_too_long(ref self, sum: ref String) -> bool {
+	fn emit_sum_holds_a_line_too_long(ref self, sum: String) -> bool {
 		let members = self.sum_members(sum) ?? return false
 		for member in members {
 			if member == "io::LineTooLong" {

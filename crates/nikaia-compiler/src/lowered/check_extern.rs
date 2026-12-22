@@ -181,7 +181,7 @@ pub(crate) struct ExtWalk {
     pub(crate) built: bool,
 }
 
-pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, triple: &str) -> Vec<CheckFinding> {
+pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, triple: &str) -> Vec<CheckFinding> {
     let mut found: Vec<CheckFinding> = vec![];
     for item in view.items.iter() {
         match &item.node {
@@ -190,7 +190,7 @@ pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &
                 if !is_extern { continue; }
                 let key = key_of_function((name).as_ref(), "", view.words);
                 let contract = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let seen = seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut no_root, false);
+                let seen = seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false);
                 let reach = match ext_reach(view, own, library, &mut *holes_of, &key, contract, &seen) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let kind = &reach.kind;
                 let rows = if kind == "file" { format!("Part III 17.2's rows for `file` are built for `{}` only for `fs::read`, `fs::read_to_string` and `fs::write`, which the host does (#4338); an entry point there builds when it touches nothing else outside the program's memory (ADR-284 D36).", triple) } else { format!("Part III 17.2's rows for `{}` are not built for `{}`: an entry point there builds when it touches only the program's memory (ADR-284 D36).", kind, triple) };
@@ -203,7 +203,7 @@ pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &
 }
 
 #[inline(always)]
-pub(crate) fn ext_reach(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, key: &str, contract: &FnContract, seen: &[Seen]) -> Option<ExtReach> {
+pub(crate) fn ext_reach(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, key: &str, contract: &FnContract, seen: &[Seen]) -> Option<ExtReach> {
     let mut walk = ExtWalk { visited: collections::BTreeSet::new(), built: false };
     walk.visited.insert(nikaia_std::block::Text::from(key.to_string()));
     let walked = ext_walk(view, own, library, &mut *holes_of, seen, &mut walk);
@@ -215,7 +215,7 @@ pub(crate) fn ext_reach(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: 
     None
 }
 
-pub(crate) fn ext_walk(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, seen: &[Seen], walk: &mut ExtWalk) -> Option<ExtReach> {
+pub(crate) fn ext_walk(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, seen: &[Seen], walk: &mut ExtWalk) -> Option<ExtReach> {
     for one in seen.iter() {
         match one {
             Seen::Call { name, .. } => {
@@ -245,12 +245,12 @@ pub(crate) fn ext_walk(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &
     None
 }
 
-pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, key: &str) -> Option<Vec<Seen>> {
+pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, key: &str) -> Option<Vec<Seen>> {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name, body, .. } => {
                 let name = *name;
-                if key_of_function((name).as_ref(), "", view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut no_root, false)); }
+                if key_of_function((name).as_ref(), "", view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false)); }
             },
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(view.words.resolve(target.name).to_string());
@@ -258,7 +258,7 @@ pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, hol
                     match &method.node {
                         Item::Fn { name, body, .. } => {
                             let name = *name;
-                            if key_of_function((name).as_ref(), &owner, view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut no_root, false)); }
+                            if key_of_function((name).as_ref(), &owner, view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false)); }
                         },
                         _ => { },
                     }
@@ -271,7 +271,7 @@ pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, hol
 }
 
 #[inline(always)]
-pub(crate) fn ext_reaching(seen: &[Seen], view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, kind: &str) -> String {
+pub(crate) fn ext_reaching(seen: &[Seen], view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, kind: &str) -> String {
     for one in seen.iter() {
         match one {
             Seen::Call { name, .. } => {

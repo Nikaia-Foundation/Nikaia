@@ -72,12 +72,12 @@ impl Accounted {
 	}
 }
 
-fn unknown_resource(callee: ref String, kind: ref String) -> String {
+fn unknown_resource(callee: String, kind: String) -> String {
 	let article = an_or_a(kind)
 	return f"`{callee}` says it touches {article} `{kind}`, which this version of Nikaia doesn't know, so it might touch anything"
 }
 
-fn may_not_cross(callee: ref String, crossing: ref Crossing) -> String {
+fn may_not_cross(callee: String, crossing: ref Crossing) -> String {
 	let note = crossing.note() ?? "It can't."
 	return f"what `{callee}` returns would have to move to another thread. {note}"
 }
@@ -126,7 +126,7 @@ impl Verdict {
 	}
 }
 
-fn same_resource(kind: ref String, named: ref String?, unnameable: bool) -> String {
+fn same_resource(kind: String, named: String?, unnameable: bool) -> String {
 	if named != null {
 		let name = named ?? ""
 		// A lock is named by its binding (Part II 12.2, #985), which is a
@@ -164,7 +164,7 @@ pub fn verdict(earlier: ref Operation, later: ref Operation) -> Verdict {
 	// Two `let`s of the same name would make the order decide which value
 	// survives. The parser allows shadowing, so this is reachable.
 	if earlier.binds != null && later.binds != null && earlier.binds == later.binds {
-		return Verdict::Shadowed(bound.clone())
+		return Verdict::Shadowed(bound)
 	}
 	for a in earlier.reaches {
 		for b in later.reaches {
@@ -189,7 +189,7 @@ pub fn verdict_beside(
 		return Verdict::DataDependency(bound.clone())
 	}
 	if earlier.binds != null && later.binds != null && earlier.binds == later.binds {
-		return Verdict::Shadowed(bound.clone())
+		return Verdict::Shadowed(bound)
 	}
 	for a in earlier.reaches {
 		for b in later.reaches {
@@ -362,7 +362,7 @@ comptime BOUND_KINDS: Array[ref String, 4] = ["lock", "channel", "handle", "proc
 
 /// Whether a touch of `kind` names its resource by the binding a parameter
 /// holds (`BOUND_KINDS`).
-pub fn named_by_binding(kind: ref String) -> bool {
+pub fn named_by_binding(kind: String) -> bool {
 	for bound in BOUND_KINDS {
 		if bound == kind {
 			return true
@@ -374,7 +374,7 @@ pub fn named_by_binding(kind: ref String) -> bool {
 /// The `std` type whose ledger entries name the resource a value of type
 /// `ty` holds (ADR-touch-kinds-v1 D5): a channel's end, a task handle or a
 /// child process; `null` for any other type.
-pub fn bound_owner(ty: ref String) -> String? {
+pub fn bound_owner(ty: String) -> String? {
 	return match ty {
 		"Sender" | "channel::Sender" => "channel::Sender",
 		"Receiver" | "channel::Receiver" => "channel::Receiver",
@@ -598,7 +598,7 @@ fn a_call_reaches(
 
 // The contract a call's key names, in the program's ledger and then `std`'s,
 // where it describes what it touches.
-fn touches_described(key: ref String, walking: ref Walking) -> FnContract? {
+fn touches_described(key: String, walking: ref Walking) -> FnContract? {
 	let mine: FnContract? = walking.own.functions[key]?.clone()
 	let found = mine ?? walking.library.functions[key]?.clone() ?? return null
 	if !found.touches_known {
@@ -607,7 +607,7 @@ fn touches_described(key: ref String, walking: ref Walking) -> FnContract? {
 	return found
 }
 
-fn known_kind(kind: ref String) -> bool {
+fn known_kind(kind: String) -> bool {
 	for known in KNOWN_KINDS {
 		if known == kind {
 			return true
@@ -632,7 +632,7 @@ fn call_parameters(signature: ref Signature) -> Vec[String] {
 // compiler cannot identify, and D4 says what happens then), the binding of a
 // lock's.
 fn argument_named(
-	parameter: ref String?,
+	parameter: String?,
 	parameters: ref Vec[String],
 	handed: ref Vec[String?],
 ) -> String? {
@@ -660,7 +660,7 @@ fn literal_text(expr: ref Expr) -> String? {
 // candidate: an entry whose signature takes no `self` is a function a call
 // names by its path. Called on a `std` type (`owner`), the method is that
 // type's entry in `std`'s ledger alone, where it has one (#3219).
-fn reaches_nothing(method: ref String, owner: ref String?, walking: ref Walking) -> bool {
+fn reaches_nothing(method: String, owner: String?, walking: ref Walking) -> bool {
 	if owner != null {
 		let key = f"{owner ?? ""}::{method}"
 		let entry: FnContract? = walking.library.functions[key]?.clone()
@@ -684,7 +684,7 @@ fn reaches_nothing(method: ref String, owner: ref String?, walking: ref Walking)
 	return true
 }
 
-fn method_entries(method: ref String, ledger: ref Ledger) -> Vec[FnContract] {
+fn method_entries(method: String, ledger: ref Ledger) -> Vec[FnContract] {
 	let suffix = f"::{method}"
 	let mut out: Vec[FnContract] = []
 	for (key, contract) in ledger.functions {
@@ -1023,13 +1023,13 @@ fn an_arm_throws(arms: ref Vec[MatchArm], bound: bool) -> bool {
 	return false
 }
 
-fn keyed(target: ref String?, own_name: ref String) -> String {
+fn keyed(target: String?, own_name: String) -> String {
 	let owner = target ?? return own_name.clone()
 	return f"{owner}::{own_name}"
 }
 
 // `text` padded with spaces on the right to `width` characters.
-fn padded_right(text: ref String, width: i64) -> String {
+fn padded_right(text: String, width: i64) -> String {
 	let mut out = text.clone()
 	let mut have = text.scalars.count()
 	while have < width {
@@ -1050,7 +1050,7 @@ fn padded_right(text: ref String, width: i64) -> String {
 pub fn task_report(
 	items: ref Vec[Spanned[Item]],
 	names: ref winnow_grammar::InternerContext,
-	source: ref String,
+	source: String,
 	waits: ref collections::BTreeMap[i64, CheckAsyncWait],
 	pauses: fn(ref Expr) -> bool sync,
 ) -> String {
@@ -1108,7 +1108,7 @@ struct TaskWalk {
 }
 
 fn tasks_of_function(
-	key: ref String,
+	key: String,
 	body: ref Block,
 	lines: ref Vec[ref String],
 	waits: ref collections::BTreeMap[i64, CheckAsyncWait],
@@ -1314,7 +1314,7 @@ fn tasks_in_block(block: ref Block, mut walk: TaskWalk, pauses: fn(ref Expr) -> 
 pub fn par_report(
 	items: ref Vec[Spanned[Item]],
 	names: ref winnow_grammar::InternerContext,
-	source: ref String,
+	source: String,
 	fanned: fn(i64) -> bool sync,
 	pauses: fn(ref Expr) -> bool sync,
 ) -> String {
@@ -1337,7 +1337,7 @@ pub fn par_report(
 			out.push_str(ref f"    par_iter {site.number}, line {line}: `{written}`\n")
 			let runs = match site.pausing {
 				null => "in pieces on the cores: no lambda of it pauses (ADR-async-v7 D25)",
-				pause => f"one task per element: a lambda of it pauses at its call of `{pause?.callee ?? ""}` (ADR-async-v7 D25)",
+				pause => f"one task per element: a lambda of it pauses at its call of `{pause.callee}` (ADR-async-v7 D25)",
 			}
 			out.push_str(ref f"        runs        {runs}\n")
 		}
@@ -1463,7 +1463,7 @@ struct ParWalkSite {
 }
 
 fn par_walks_of_function(
-	key: ref String,
+	key: String,
 	body: ref Block,
 	names: ref winnow_grammar::InternerContext,
 	fanned: fn(i64) -> bool sync,

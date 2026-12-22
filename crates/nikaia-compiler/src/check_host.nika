@@ -64,7 +64,7 @@ pub struct CheckPlace {
 pub trait CheckHost {
 	/// The expression written in the hole `text` of a literal at byte `site`,
 	/// where it parses.
-	fn hole(ref self, site: u32, text: ref String) -> Expr? sync
+	fn hole(ref self, site: u32, text: String) -> Expr? sync
 	/// The parameters and the call a named function, or a method named by its
 	/// path (`func`, as written), stands for where a function value is kept:
 	/// a method call on the first parameter where it takes a `self`
@@ -76,7 +76,7 @@ pub trait CheckHost {
 		receiver: bool,
 	) -> (Vec[winnow_grammar::Symbol], Expr) sync
 	/// A symbol for a name, in the interner of this file.
-	fn intern(ref self, text: ref String) -> winnow_grammar::Symbol sync
+	fn intern(ref self, text: String) -> winnow_grammar::Symbol sync
 	/// The holes of a literal the emitter reads again, with the names a
 	/// template's `<for>` binds around each.
 	fn literal_holes(ref self, literal: ref Expr) -> Vec[Expr] sync
@@ -95,7 +95,7 @@ pub trait CheckHost {
 		ref self,
 		value: ref Expr,
 		found: ref Ty,
-		bound: ref String,
+		bound: String,
 		known: ref collections::BTreeMap[String, BuildValue],
 		typed: ref collections::BTreeMap[String, Ty],
 		steps: u64?,
@@ -104,16 +104,16 @@ pub trait CheckHost {
 	/// Whether a grammar can be run anywhere (a build-time directory to build it in).
 	fn somewhere(ref self) -> bool sync
 	/// The text a literal in source stands for.
-	fn decoded(ref self, literal: ref String) -> String? sync
+	fn decoded(ref self, literal: String) -> String? sync
 	/// The text composed (NFC), by `std`'s own normalisation (ADR-320 D8).
-	fn composed(ref self, text: ref String) -> String sync
+	fn composed(ref self, text: String) -> String sync
 	/// The file a build reads, by the rules every read keeps.
-	fn read(ref self, path: ref String) -> BtRead sync
+	fn read(ref self, path: String) -> BtRead sync
 	/// The name the `comptime` itself runs under.
 	fn value_fn(ref self) -> String sync
 	/// The first escape in a literal that this language's set does not name
 	/// (`build_time::an_escape_nothing_names`, U-c11).
-	fn an_escape_nothing_names(ref self, text: ref String) -> NotAnEscape? sync
+	fn an_escape_nothing_names(ref self, text: String) -> NotAnEscape? sync
 	/// **The holes of a literal as the checker walks them** (U-c1): an
 	/// `f"…"`'s as the grammar parsed them, with what the tier pass wraps
 	/// inside each, and a template's beside the names its `<for>` binds around
@@ -151,7 +151,7 @@ fn host_known(local: ref CheckLocal) -> BuildValue? {
 }
 
 /// The line the run printed that says what it stopped for, or the whole text.
-fn host_stopped_line(said: ref String) -> String {
+fn host_stopped_line(said: String) -> String {
 	for line in said.lines() {
 		if line.contains("the program stopped") {
 			return line.clone()
@@ -449,7 +449,7 @@ fn host_ring_graph(
 					host_ring_edge(view, expr, comptimes, options, out)
 				}
 				graph.insert(f"c:{named}", out)
-				labels.insert(f"c:{named}", named.clone())
+				labels.insert(f"c:{named}", named)
 			},
 			Item::Fn { name, receiver, config, body, .. } => {
 				if receiver == null && name != null {
@@ -481,7 +481,7 @@ fn host_ring_graph(
 fn host_ring_reach(
 	graph: ref collections::BTreeMap[String, Vec[String]],
 	labels: ref collections::BTreeMap[String, String],
-	at: ref String,
+	at: String,
 	mut path: Vec[String],
 	mut done: collections::BTreeSet[String],
 ) -> Vec[String] {
@@ -572,7 +572,7 @@ impl CheckState {
 	/// that can actually be taken.
 	fn a_file_this_build_may_not_read(
 		ref mut self,
-		path: ref String,
+		path: String,
 		why: ref Denied,
 		span: ref Span,
 	) sync {
@@ -594,7 +594,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		host: ref H,
-		text: ref String,
+		text: String,
 		span: ref Span,
 	) sync {
 		let collapsed = collapsed_doubled_braces(text)
@@ -602,7 +602,7 @@ impl CheckState {
 			let single = collapsed ?? ""
 			self.warn_migration(
 				span,
-				"`{{` in a plain string is now two braces.",
+				f"`{{{{` in a plain string is now two braces.",
 				f"Braces in a plain string don't need escaping any more: write `\"{single}\"`.",
 			)
 			return
@@ -631,7 +631,7 @@ impl CheckState {
 		ref mut self,
 		host: ref H,
 		value: ref Expr,
-		bound: ref String,
+		bound: String,
 		span: ref Span,
 	) -> (BuildValue?, bool) sync {
 		// **Read off the scope before the evaluation starts**: later bindings of
@@ -698,7 +698,7 @@ impl CheckState {
 		host: ref H,
 		value: ref Expr,
 		found: ref Ty,
-		bound: ref String,
+		bound: String,
 		span: ref Span,
 	) -> CheckCompiled sync {
 		if !self.flow.computes {
@@ -846,7 +846,7 @@ impl CheckState {
 	/// of its values was never computed.
 	fn a_build_time_value_with_nowhere_to_compile(
 		ref mut self,
-		bound: ref String,
+		bound: String,
 		span: ref Span,
 	) sync {
 		let mut help: String = f"Check it with `nikaia check` or `nikaia build`, which have one, or write `let {bound} = …` to compute it while the program runs."
@@ -866,8 +866,8 @@ impl CheckState {
 	/// D1): it is not computed, and nothing interprets it instead.
 	fn a_build_time_value_not_compiled(
 		ref mut self,
-		bound: ref String,
-		why: ref String,
+		bound: String,
+		why: String,
 		span: ref Span,
 	) sync {
 		let mut help: String = f"Write `let {bound} = …` to compute it while the program runs."
@@ -891,8 +891,8 @@ impl CheckState {
 	/// refusal about another file is `NK1127`'s note.
 	fn a_program_the_lowering_refuses(
 		ref mut self,
-		bound: ref String,
-		message: ref String,
+		bound: String,
+		message: String,
 		at: i64,
 		span: ref Span,
 	) sync {
@@ -944,8 +944,8 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		host: ref H,
-		bound: ref String,
-		said: ref String,
+		bound: String,
+		said: String,
 		here: i64,
 		span: ref Span,
 	) sync {

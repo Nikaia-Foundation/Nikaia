@@ -20,7 +20,7 @@ pub(crate) fn emit_match_else_unreachable(world: &EmitWorld<'_, '_, '_, '_, '_>,
         let path = match emit_match_whole_variant(&arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if path.len() != 2 { continue; }
         let first = emit_text(world, *unsafe { nikaia_std::proven::read(&path, (0) as usize) });
-        if owner == "" { owner = nikaia_std::block::Text::from(first.to_string()); } else if owner != first { return false; }
+        if owner == "" { owner = first; } else if owner != first { return false; }
         let variant = emit_text(world, *unsafe { nikaia_std::proven::read(&path, (1) as usize) });
         if !nikaia_std::list::contains(&named, &variant) { named.push_in(variant, nikaia_std::block::place::Block); }
     }
@@ -340,10 +340,10 @@ impl EmitState {
                     let mut i: i64 = 0;
                     for alternative in alternatives.iter() {
                         if i > 0 { out.push(" | "); }
-                        let own = (*unsafe { nikaia_std::proven::read(&sets, (i) as usize) }).copy_owned();
+                        let own = unsafe { nikaia_std::proven::read(&sets, (i) as usize) };
                         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                         if !own.is_empty() {
-                            let written: Option<i64> = self.emit_core_set_pattern_written(world, walk, out, host, alternative, &own, wild, lent_key, collect, n, depth, flow, scope)?;
+                            let written: Option<i64> = self.emit_core_set_pattern_written(world, walk, out, host, alternative, own, wild, lent_key, collect, n, depth, flow, scope)?;
                             if written.is_some() {
                                 n = nikaia_std::index::or(written, || n);
                                 continue;
@@ -1003,7 +1003,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         }
         out.push("match ");
         let text = self.facts.text_scrutinees.contains(&node_key(value));
-        if self.facts.lent_scrutinees.contains(&node_key(value)) && !text { out.push(if self.facts.changed_scrutinees.contains(&node_key(value)) { "&mut " } else { "&" }); }
+        if self.facts.lent_scrutinees.contains(&node_key(value)) && !text { out.push(&if self.facts.changed_scrutinees.contains(&node_key(value)) { String::from("&mut ") } else { String::from("&") }); }
         let subject_flow = EmitFlow { subject_copies: emit_match_is_match(value), ..flow };
         emit_match_subject(self, world, walk, out, host, value, arms, depth, subject_flow, scope, &self.emit_match_lent_subject(world, value), text, self.facts.copied_walks.contains(&node_key(value)))?;
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
@@ -1024,7 +1024,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 let inner = depth + 1;
                 let nests = self.emit_core_arm_pattern_written(world, walk, out, host, arm, true, -1, boxed, inner, flow, scope)?;
                 for at in 0..nests {
-                    out.push(if at == 0 { " if " } else { " && " });
+                    out.push(&if at == 0 { String::from(" if ") } else { String::from(" && ") });
                     out.push(&format!("matches!(nikaia_std::boxed::peek(&__nikaia_box{}), ", at));
                     self.emit_core_nest_written(world, walk, out, host, &arm.pattern, at, 0, true, inner, flow, scope)?;
                     out.push(")");
@@ -1140,11 +1140,11 @@ pub(crate) fn emit_kind_narrowed(read: &str) -> (String, String) {
     let parts: Vec<String> = read.split(' ').map(|part| { nikaia_std::block::Text::from(part.to_string()) }).collect::<Vec<_>>();
     if parts.len() != 2 { return (String::from(""), String::from("")); }
     let parameter = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
-    let case = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string());
+    let case = unsafe { nikaia_std::proven::read(&parts, (1) as usize) };
     let close: String = String::from(").unwrap()");
     if case == "Text" { return (format!("nikaia_std::kind::text::<{}>(&", parameter), close); }
     if case == "Bytes" { return (format!("nikaia_std::kind::bytes::<{}>(&", parameter), close); }
-    let scalar = emit_kind_scalar(&case);
+    let scalar = emit_kind_scalar(case);
     if scalar == "" { return (String::from(""), String::from("")); }
     (format!("nikaia_std::kind::scalar::<{}, {}>(&", scalar, parameter), close)
 }

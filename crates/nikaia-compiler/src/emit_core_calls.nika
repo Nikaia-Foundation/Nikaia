@@ -7442,7 +7442,7 @@ impl EmitState {
 		// before it reads the lambda's body, as a list's loop does.
 		let applied = !line
 		if applied && steps.len() > 0 {
-			lets.push("fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
+			lets.push(f"fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R {{ f(item) }} ")
 		}
 		let mut k = 0
 		for step in steps {

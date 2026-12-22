@@ -497,7 +497,7 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
                 let value = walk.arena.int(nikaia_std::index::or(computed, || 0));
                 let fact = walk.arena.equal(named, value);
                 scope.facts.push(fact);
-                scope.entry.insert(nikaia_std::block::Text::from(bound.to_string()), value);
+                scope.entry.insert(bound, value);
             }
             false
         },
@@ -748,14 +748,14 @@ pub(crate) fn prover_resumed_throw(walk: &mut ProverWalk, value: &Expr, span: Sp
     let written = written_of(value);
     if !prover_resumed_error(&written, &resumable.names) { return; }
     let mut goal: Option<i64> = None;
-    let mut unproved = "no field of `self` is shown to hold a value other than the one `next` found in it";
+    let mut unproved: String = String::from("no field of `self` is shown to hold a value other than the one `next` found in it");
     if resumable.sized {
-        unproved = "`len()` is not shown one less than `next` found it";
+        unproved = String::from("`len()` is not shown one less than `next` found it");
         let len = match match resumable.len.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => {
-            prover_resumed_refused(walk, &resumable, &written, unproved, span);
+            prover_resumed_refused(walk, &resumable, &written, &unproved, span);
             return;
         } };
         let now = lin_term(&len, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { None }, &mut walk.arena.nodes);
@@ -785,12 +785,12 @@ pub(crate) fn prover_resumed_throw(walk: &mut ProverWalk, value: &Expr, span: Sp
         if !changed.is_empty() { goal = Some(walk.arena.or(changed)); }
     }
     let asked = match goal { Some(__nikaia_value) => __nikaia_value, None => {
-        prover_resumed_refused(walk, &resumable, &written, unproved, span);
+        prover_resumed_refused(walk, &resumable, &written, &unproved, span);
         return;
     } };
     match ask(&walk.arena, &scope.with_history(), asked) {
         SolverAnswer::Proved => { },
-        _ => { prover_resumed_refused(walk, &resumable, &written, unproved, span); },
+        _ => { prover_resumed_refused(walk, &resumable, &written, &unproved, span); },
     }
 }
 
@@ -1119,7 +1119,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
             scope.starts.insert(nikaia_std::block::Text::from(n.to_string()), value.clone());
             scope.start_names.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(start_name.to_string()));
         }
-        if !mutable { scope.fixed.insert(nikaia_std::block::Text::from(n.to_string())); }
+        if !mutable { scope.fixed.insert(n); }
     }
     if names.len() == 1 && prover_let_few_words(&walk, ty, &span, program, words) { scope.worded.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
     if names.len() == 1 && prover_let_typed(&walk, ty, &span, words, 3) { scope.maps.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
@@ -1382,7 +1382,7 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
                 scope.facts.push(fact);
             }
             let alts = prover_summed(walk, &callee, args, config, &name, &scope, program, words, &written_of(expr));
-            if alts.is_some() { scope.summed.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(alts, || vec![].into())); }
+            if alts.is_some() { scope.summed.insert(name, nikaia_std::index::or(alts, || vec![].into())); }
         },
         Expr::MethodCall { args, config, receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -1397,7 +1397,7 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
             scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
             scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
             let alts = prover_summed(walk, &callee, args, config, &name, &scope, program, words, &written_of(expr));
-            if alts.is_some() { scope.summed.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(alts, || vec![].into())); }
+            if alts.is_some() { scope.summed.insert(name, nikaia_std::index::or(alts, || vec![].into())); }
         },
         _ => { },
     }
@@ -1427,7 +1427,7 @@ pub(crate) fn prover_bits(walk: &mut ProverWalk, expr: &Expr, op: &BinaryOp, lhs
         scope.facts.push(fact);
     }
     scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
-    scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
+    scope.loose.insert(name);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1445,7 +1445,7 @@ pub(crate) fn prover_min_max(walk: &mut ProverWalk, expr: &Expr, receiver: &Expr
     let result = walk.arena.var(&name);
     for fact in min_max_facts(&mut walk.arena, picked, result, a, b) { scope.facts.push(fact); }
     scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
-    scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
+    scope.loose.insert(name);
     true
 }
 
@@ -3198,7 +3198,7 @@ pub(crate) fn raw_sink_root_through(walk: &mut ProverWalk, sink: &ParamSink, sho
     let mut root_parts: Vec<Expr> = vec![];
     match raw_sink_dir(&arg, words) {
         Some(ref dir) => { raw_sink_parts(dir, &mut *holes_of, &mut root_parts); },
-        None => { if !raw_sink_scratch(&arg, words) && raw_sink_carried_root(&arg, scope, words, library, &walk.state, &mut *holes_of) { root_parts.push(arg.clone()); } },
+        None => { if !raw_sink_scratch(&arg, words) && raw_sink_carried_root(&arg, scope, words, library, &walk.state, &mut *holes_of) { root_parts.push(arg); } },
     }
     let mut root_outside = false;
     for part in root_parts.iter() {
@@ -5973,7 +5973,7 @@ pub(crate) fn prover_std_ensures_after(walk: &mut ProverWalk, stmt: &Stmt, scope
                 let named = walk.arena.var(&name);
                 let one = walk.arena.int(1);
                 scope.facts.push(walk.arena.equal(named, one));
-                scope.known_from.insert(nikaia_std::block::Text::from(name.to_string()), format!("what `{}` ensures", callee));
+                scope.known_from.insert(name, format!("what `{}` ensures", callee));
             }
         },
         _ => { },
@@ -6287,18 +6287,18 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
                     Expr::Call { .. } => scope.ints.contains(nikaia_std::index::as_text(&n)),
                     _ => false,
                 };
-                if of_call && untracked.contains(nikaia_std::index::as_text(&n)) { scope.rebind(&walk.arena, &n); } else if of_call { scope.mutables.insert(nikaia_std::block::Text::from(n.to_string())); } else if !untracked.contains(nikaia_std::index::as_text(&n)) && term.is_some() && !walk.arena.mentions(nikaia_std::index::or(term, || 0), &n) {
+                if of_call && untracked.contains(nikaia_std::index::as_text(&n)) { scope.rebind(&walk.arena, &n); } else if of_call { scope.mutables.insert(n); } else if !untracked.contains(nikaia_std::index::as_text(&n)) && term.is_some() && !walk.arena.mentions(nikaia_std::index::or(term, || 0), &n) {
                     let v = nikaia_std::index::or(term, || 0);
                     let at_entry = scope.at_entry(&mut walk.arena, v);
                     scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
                     scope.mutables.insert(nikaia_std::block::Text::from(n.to_string()));
                     let named = walk.arena.var(&n);
                     scope.facts.push(walk.arena.equal(named, v));
-                    if at_entry.is_some() { scope.entry.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::index::or(at_entry, || 0)); }
+                    if at_entry.is_some() { scope.entry.insert(n, nikaia_std::index::or(at_entry, || 0)); }
                 } else if !untracked.contains(nikaia_std::index::as_text(&n)) && prover_let_typed(&walk, (ty).as_ref(), &span, words, 0) {
                     scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
                     scope.loose.insert(nikaia_std::block::Text::from(n.to_string()));
-                    scope.mutables.insert(nikaia_std::block::Text::from(n.to_string()));
+                    scope.mutables.insert(n);
                 }
             }
         },
@@ -6352,7 +6352,7 @@ pub(crate) fn prover_follow_elements(walk: &mut ProverWalk, stmt: &Stmt, scope: 
                         scope.ints.insert(nikaia_std::block::Text::from(element.to_string()));
                         let named = walk.arena.var(&element);
                         scope.facts.push(walk.arena.equal(named, term));
-                        if at_entry.is_some() { scope.entry.insert(nikaia_std::block::Text::from(element.to_string()), nikaia_std::index::or(at_entry, || 0)); }
+                        if at_entry.is_some() { scope.entry.insert(element, nikaia_std::index::or(at_entry, || 0)); }
                     } } } }
                 },
                 _ => { },
@@ -6538,7 +6538,7 @@ pub(crate) fn prover_length_set(walk: &mut ProverWalk, stmt: &Stmt, list: &str, 
                 scope.history.push(walk.arena.or(vec![first, second]));
                 scope.ints.insert(nikaia_std::block::Text::from(length.to_string()));
                 scope.not_negative(&mut walk.arena, &length);
-                scope.loose.insert(nikaia_std::block::Text::from(length.to_string()));
+                scope.loose.insert(length);
                 return true;
             }
             false

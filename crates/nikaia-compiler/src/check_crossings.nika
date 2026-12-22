@@ -26,14 +26,14 @@ pub enum CheckCrossingsPath {
 }
 
 /// Whether `name` is mentioned in `stmt`.
-fn check_crossings_named(world: ref CheckWorld, name: ref String, stmt: ref Stmt) -> bool {
+fn check_crossings_named(world: ref CheckWorld, name: String, stmt: ref Stmt) -> bool {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in_statement(stmt, world.words, seen)
 	return seen.contains(name)
 }
 
 /// Whether `name` is mentioned in `expr`.
-fn check_crossings_named_in(world: ref CheckWorld, name: ref String, expr: ref Expr) -> bool {
+fn check_crossings_named_in(world: ref CheckWorld, name: String, expr: ref Expr) -> bool {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in(expr, world.words, seen)
 	return seen.contains(name)
@@ -42,7 +42,7 @@ fn check_crossings_named_in(world: ref CheckWorld, name: ref String, expr: ref E
 /// A `return` hands the handle out where it names it, and leaves it otherwise.
 fn check_crossings_returned(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	value: ref Expr?,
 ) -> CheckCrossingsPath {
 	let given: ref Expr = value ?? return CheckCrossingsPath::Left
@@ -53,7 +53,7 @@ fn check_crossings_returned(
 }
 
 /// Whether `expr` is the name `name` itself.
-fn check_crossings_is_name(world: ref CheckWorld, name: ref String, expr: ref Expr) -> bool {
+fn check_crossings_is_name(world: ref CheckWorld, name: String, expr: ref Expr) -> bool {
 	return match expr {
 		Expr::Variable(word, _) => f"{world.words.resolve(word)}" == name,
 		else => false,
@@ -63,7 +63,7 @@ fn check_crossings_is_name(world: ref CheckWorld, name: ref String, expr: ref Ex
 /// A mention takes the handle; no mention goes on.
 fn check_crossings_mentioned(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	expr: ref Expr,
 ) -> CheckCrossingsPath {
 	if check_crossings_named_in(world, name, expr) {
@@ -78,7 +78,7 @@ fn check_crossings_mentioned(
 /// all take it.
 fn check_crossings_path(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	stmts: ref Vec[Spanned[Stmt]],
 	from: i64,
 	in_loop: bool,
@@ -127,7 +127,7 @@ fn check_crossings_leaves_after(stmts: ref Vec[Spanned[Stmt]], from: i64, in_loo
 /// ([ADR-async-v7](../../../docs/specification/adr/adr-async-v7.md) D17): a
 /// `join` with `within:` and without `on_timeout: task::OnTimeout::Cancel`
 /// written, called on `name` itself.
-fn check_crossings_keeping_join(world: ref CheckWorld, name: ref String, expr: ref Expr) -> bool {
+fn check_crossings_keeping_join(world: ref CheckWorld, name: String, expr: ref Expr) -> bool {
 	match expr {
 		Expr::MethodCall { receiver, method, config, .. } => {
 			if f"{world.words.resolve(method)}" != "join" {
@@ -179,7 +179,7 @@ fn check_crossings_names_cancel(world: ref CheckWorld, value: ref Expr) -> bool 
 /// leaves the scope with the handle. Null where `expr` is no such join.
 fn check_crossings_timed_out(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	expr: ref Expr,
 	in_loop: bool,
 ) -> CheckCrossingsPath? {
@@ -213,7 +213,7 @@ fn check_crossings_timed_out(
 /// runs only the arms `task::TimedOut` can reach.
 fn check_crossings_handler_path(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	stmts: ref Vec[Spanned[Stmt]],
 	in_loop: bool,
 ) -> CheckCrossingsPath {
@@ -256,7 +256,7 @@ fn check_crossings_handler_path(
 /// the first that takes it whatever it is, joined. Null for anything else.
 fn check_crossings_error_arms(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	expr: ref Expr,
 	in_loop: bool,
 ) -> CheckCrossingsPath? {
@@ -312,7 +312,7 @@ fn check_crossings_reaches_timed_out(world: ref CheckWorld, pattern: ref MatchPa
 /// One statement of `check_crossings_path`.
 fn check_crossings_step(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	stmt: ref Stmt,
 	in_loop: bool,
 ) -> CheckCrossingsPath {
@@ -353,7 +353,7 @@ fn check_crossings_step(
 /// before any mention leaves it.
 fn check_crossings_loop_body(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	body: ref Block,
 ) -> CheckCrossingsPath {
 	let flow = check_crossings_path(world, name, body.stmts, 0, true)
@@ -376,7 +376,7 @@ fn check_crossings_loop_body(
 /// branches.
 fn check_crossings_expr_path(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	expr: ref Expr,
 	in_loop: bool,
 ) -> CheckCrossingsPath {
@@ -426,7 +426,7 @@ fn check_crossings_expr_path(
 /// One arm of a `match`: a guard that names the handle takes it.
 fn check_crossings_arm(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	arm: ref MatchArm,
 	in_loop: bool,
 ) -> CheckCrossingsPath {
@@ -617,7 +617,7 @@ fn check_crossings_a_value_with_a_cleanup_dies_here(
 fn check_crossings_a_kept_parameter_with_a_cleanup(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	ty: ref Ty,
 	span: ref Span,
 ) sync {
@@ -642,7 +642,7 @@ fn check_crossings_a_kept_parameter_with_a_cleanup(
 fn check_crossings_a_value_with_a_cleanup_bound(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	ty: ref Ty,
 	span: ref Span,
 ) sync {
@@ -769,7 +769,7 @@ fn check_crossings_a_type_that_does_not_compare(
 fn check_crossings_a_type_with_no_order(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	op: ref String,
+	op: String,
 	left: ref Ty,
 	right: ref Ty,
 	span: ref Span,
@@ -805,7 +805,7 @@ fn check_crossings_bounds(
 	parameters: ref collections::BTreeMap[String, Vec[String]],
 	world: ref CheckWorld,
 	type_parameters: ref collections::BTreeMap[String, Vec[String]],
-	key: ref String,
+	key: String,
 	wanted: ref collections::BTreeMap[String, Vec[String]],
 	bound: ref collections::BTreeMap[String, Ty],
 	span: ref Span,
@@ -829,7 +829,7 @@ fn check_crossings_bounds(
 fn check_crossings_a_standard_bound_not_met(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	bound: ref collections::BTreeMap[String, Ty],
 	span: ref Span,
 ) sync {
@@ -917,7 +917,7 @@ fn check_crossings_generic_traits(mut state: CheckState, world: ref CheckWorld) 
 /// for an eager entry (ADR-233 D2).
 fn check_crossings_entry(
 	state: ref CheckState,
-	key: ref String,
+	key: String,
 	chained: bool,
 ) -> FactPausing? sync {
 	if key == "Seq::map" {
@@ -957,7 +957,7 @@ fn check_crossings_entry(
 /// The state the compiler writes that runs a `par_iter` step's
 /// pausing lambda as one task per element (ADR-async-v7 D25), where `key` is
 /// one of the three steps whose lambda may pause (D24).
-fn check_crossings_fanned(key: ref String) -> String? sync {
+fn check_crossings_fanned(key: String) -> String? sync {
 	if key == "Seq::map" {
 		return "fan_map"
 	}
@@ -976,7 +976,7 @@ fn check_crossings_fanned(key: ref String) -> String? sync {
 /// whose step pauses (D1); the eager entries pause where they are called (D2).
 fn check_crossings_a_lambda_that_pauses_at_an_entry(
 	mut state: CheckState,
-	key: ref String,
+	key: String,
 	receiver: ref Expr,
 	on: ref Ty,
 	args: ref Vec[Expr],
@@ -1035,7 +1035,7 @@ fn check_crossings_a_lambda_that_pauses_at_an_entry(
 }
 
 /// Whether `ty` is the type parameter `name`.
-fn check_crossings_is_var(ty: ref Ty, name: ref String) -> bool {
+fn check_crossings_is_var(ty: ref Ty, name: String) -> bool {
 	return match ty {
 		Ty::Var { name: n, .. } => n == name,
 		else => false,
@@ -1043,7 +1043,7 @@ fn check_crossings_is_var(ty: ref Ty, name: ref String) -> bool {
 }
 
 /// Whether `bound` gives `name` a type this compiler worked out.
-fn check_crossings_known(bound: ref collections::BTreeMap[String, Ty], name: ref String) -> bool {
+fn check_crossings_known(bound: ref collections::BTreeMap[String, Ty], name: String) -> bool {
 	let ty = bound.get(name) ?? return false
 	return !ty.is_open()
 }
@@ -1101,8 +1101,8 @@ fn check_crossings_arguments[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	key: ref String,
-	written: ref String,
+	key: String,
+	written: String,
 	contract: ref FnContract,
 	given: ref Vec[Expr],
 	found: ref Vec[Ty],
@@ -1190,7 +1190,7 @@ fn check_deferred_leave(paths: ref CheckDeferredPaths, mut found: CheckDeferredF
 /// hands it on.
 fn check_deferred_expr(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	expr: ref Expr,
 	paths: CheckDeferredPaths,
 	mut found: CheckDeferredFound,
@@ -1270,7 +1270,7 @@ fn check_deferred_expr(
 				name,
 				then_branch.stmts,
 				0,
-				tested.clone(),
+				tested,
 				found,
 				jumps,
 				false,
@@ -1292,13 +1292,13 @@ fn check_deferred_expr(
 			let matched = check_deferred_expr(world, name, value, paths, found, jumps, at)
 			let mut out = check_deferred_none()
 			for arm in arms {
-				let left = check_deferred_arm(world, name, arm, matched.clone(), found, jumps, at)
+				let left = check_deferred_arm(world, name, arm, matched, found, jumps, at)
 				out = check_deferred_union(out, left)
 			}
 			return out
 		},
 		Expr::TryCatch { expr: tried, handler, .. } => {
-			let done = check_deferred_expr(world, name, tried, paths.clone(), found, jumps, at)
+			let done = check_deferred_expr(world, name, tried, paths, found, jumps, at)
 			let caught = check_deferred_path(
 				world,
 				name,
@@ -1345,7 +1345,7 @@ fn check_deferred_expr(
 /// leaves the scope.
 fn check_deferred_returned(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	value: ref Expr?,
 	paths: ref CheckDeferredPaths,
 	mut found: CheckDeferredFound,
@@ -1364,7 +1364,7 @@ fn check_deferred_returned(
 /// One arm of a `match`: its guard runs before its body.
 fn check_deferred_arm(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	arm: ref MatchArm,
 	paths: CheckDeferredPaths,
 	mut found: CheckDeferredFound,
@@ -1380,7 +1380,7 @@ fn check_deferred_arm(
 /// Whether `name` is mentioned in a block.
 fn check_crossings_named_in_block(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	block: ref Block,
 ) -> bool {
 	for stmt in block.stmts {
@@ -1397,7 +1397,7 @@ fn check_crossings_named_in_block(
 /// end the path at that loop (`jumps`). What falls off the end is returned.
 fn check_deferred_path(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	stmts: ref Vec[Spanned[Stmt]],
 	from: i64,
 	paths: CheckDeferredPaths,
@@ -1455,7 +1455,7 @@ fn check_deferred_path(
 /// jump as the statements do.
 fn check_deferred_jump(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	expr: ref Expr,
 	paths: CheckDeferredPaths,
 	mut found: CheckDeferredFound,
@@ -1481,13 +1481,13 @@ fn check_deferred_jump(
 /// on every run starts the handle twice.
 fn check_deferred_loop(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	body: ref Block,
 	paths: CheckDeferredPaths,
 	mut found: CheckDeferredFound,
 ) -> CheckDeferredPaths {
 	let mut jumps = check_deferred_none()
-	let once = check_deferred_path(world, name, body.stmts, 0, paths.clone(), found, jumps, true)
+	let once = check_deferred_path(world, name, body.stmts, 0, paths, found, jumps, true)
 	let again = check_deferred_path(
 		world,
 		name,
