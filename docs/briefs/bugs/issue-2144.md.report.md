@@ -1,0 +1,23 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/check_arith.nika crates/nikaia-std/src/compiler/check_core_ops.nika crates/nikaia-std/src/compiler/check_core_stmt.nika crates/nikaia-std/src/compiler/check_facts.nika crates/nikaia-std/src/compiler/emit_core_flow.nika crates/nikaia-std/src/compiler/emit_stmt.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/check_arith.rs crates/nikaia-std/src/compiler/lowered/check_core_ops.rs crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered/check_facts.rs crates/nikaia-std/src/compiler/lowered/emit_core_flow.rs crates/nikaia-std/src/compiler/lowered/emit_stmt.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/runtime/lowered.rs crates/nikaia-std/src/runtime/lowered/time_spans.rs crates/nikaia-std/src/supervisor.rs crates/nikaia-std/src/time_platform.rs tests/compiler/tests/a_span_below_zero_stops_on_its_line.nika tests/compiler/tests/a_span_below_zero_stops_on_its_line.stops tests/compiler/tests/a_span_taken_below_zero_in_place_stops_on_its_line.nika tests/compiler/tests/a_span_taken_below_zero_in_place_stops_on_its_line.stdout tests/compiler/tests/a_span_taken_below_zero_in_place_stops_on_its_line.stops 
+Commit: Duration arithmetic stops on the Nikaia line, through a #[track_caller] call
+Body: The checker marks each + - * / with a time::Duration side (facts.span_arithmetic, check_core_ops / check_core_stmt); the emitter writes nikaia_std::time::SpanMinus::minus(a, b) or minus_into(&mut x, b) for -=, so the panic carries the caller's location and abort.rs maps it to the line. Rust added for #557 / #125 (platform primitive, supervisor's decision on #2144, ADR-402 D1, ADR-300): time_platform.rs traits SpanPlus/SpanMinus/SpanTimes/SpanOver with #[track_caller] checked impls for Duration±Duration, Duration*u32, u32*Duration, Duration/u32, Instant±Duration, and plus_into/minus_into/times_into/over_into. std's own runtime (time_spans, supervisor) re-lowers onto the calls.
+Fixes: #2144
+Tests: new a_span_below_zero_stops_on_its_line (.stops) and a_span_taken_below_zero_in_place_stops_on_its_line (.stdout+.stops) pass --both-settings and FAILED on $NIKAIA_OLD (raw core/src/time.rs panic); std_types_keep_their_arithmetic, std_types_take_only_their_arithmetic pass; clippy -D warnings, cargo fmt, pre-push green (expectations 809); lower-std fixpoint clean
+Gate: green
+Deviation: none
+Found: a span times a u32 chained twice is typed u32: `use std::time` / `fn main() throws { let a = 1.seconds(); let n: u32 = 2; let d = a * n * n; println(d.in_nanos()) }` gives NK1210 "`u32` has no method called `in_nanos`" on HEAD and on c25c88df5, should print 4000000000 (the ledger lists `* u32` on time::Duration); traced: check_core_ops.nika check_core_ops_same returns Ty::Unknown for unequal sides (so a * n is Unknown), and the outer * then takes right's type through left.is_open(); a listed library operator's result type is never recorded
+Found: an instant minus an instant is typed time::Instant: `use std::time` / `fn main() throws { let a = time::now(); let b = a + 1.seconds(); println((b - a).in_nanos()) }` gives NK1171 "`time::Instant` has no method called `in_nanos`", should print about 1000000000 (std.contracts operators ledger lists `- time::Instant` on time::Instant, whose Rust result is Duration); traced: check_core_ops.nika check_core_ops_same returns l when l == r; the ledger names no result type, so the fix needs one (no decision yet on how the ledger spells it)
+Found: a span times a literal above u32's range is an internal compiler error: `use std::time` / `fn main() throws { let a = 1.seconds(); println((a * 4000000000).in_nanos()) }` gives NK1343 "mismatched types ... Change the type of the numeric literal from `i64` to `u32`" on HEAD and c25c88df5; should be a checker refusal (the literal does not fit the ledger's `* u32`), the help itself says "This is a bug in Nikaia"; cause unknown, suspected the literal-fit check skips library operands
+Needs: none
+Changelog: Fixed: a time::Duration taken below zero, past its range or divided by zero stops with the Nikaia line (file:line: the program stopped: a span cannot be negative: 5s minus 7s) instead of Rust's raw panic, for + - * / and += -= *= /= (#2144)
+Issue: fine
+Owner: none
+Comment: none
+Friction: none
+Disk freed: none (cache 1.9G, / 7.1G free of 252G, no new entry over 100 MB)
+Reviewed: 6a3f6394021007254a87710aba16761900ccabeb6eb9d04c6db13efeb45a87c2
+Pushed: local ddc7444792cac761409988c4c61bd23317e2b37d
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
