@@ -2049,6 +2049,11 @@ The standard library provides types for groups of values.
     by the key `f` hands back for each element, and the search **requires
     `xs.is_sorted_by_key(f)`** with the same `f`, a named function: no
     closure can be shown to be the one that sorted the list.
+    `xs.all fn(x) { … }` says whether every element satisfies the rule and
+    `xs.any fn(x) { … }` whether one does; over a range of whole numbers,
+    `(lo..<hi).all fn(i) { … }` and `any` do the same for each `i`. In an
+    `assert` such a rule is a claim the compiler proves (Part III 14.2,
+    [ADR-prover-list-rules-v1](adr/adr-prover-list-rules-v1.md)).
     **A chain runs element by element** ([ADR-chain-loop-v2](adr/adr-chain-loop-v2.md)). A list's
     `map` hands back a list, but where its result goes straight into the next
     step - another `map`, `iter()`, a `for`, `len()` - no list is built between

@@ -295,6 +295,7 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
                 let ty = words.resolve(arg.ty.name);
                 if prover_unsigned_list(&arg.ty, words) && !rebinds(body, &arg_name, words) { walk.state.unsigned_lists.insert(nikaia_std::block::Text::from(arg_name.to_string())); }
                 if arg.ty.generics.is_empty() && raw_sink_few_words(ty, program, words) { scope.worded.insert(nikaia_std::block::Text::from(arg_name.to_string())); }
+                if !arg.mutable && arg.ty.generics.is_empty() && !arg.ty.is_nullable && !arg.ty.is_tuple && !is_whole_number(ty) && prover_value_type(ty, program, words) { scope.ints.insert(value_key(&arg_name)); }
                 if !arg.mutable && arg.ty.generics.is_empty() && is_whole_number(ty) {
                     scope.ints.insert(nikaia_std::block::Text::from(arg_name.to_string()));
                     scope.loose.insert(nikaia_std::block::Text::from(arg_name.to_string()));
@@ -526,7 +527,7 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
                             None => None,
                         };
                     }
-                    if !prover_assigned(walk, &n, (op).as_ref(), value, &span, scope, words) {
+                    if !prover_assigned(walk, &n, (op).as_ref(), value, &span, scope, words) && !prover_value_forgotten(walk, scope, &n) {
                         let followed = scope.mutables.contains(nikaia_std::index::as_text(&n)) && scope.ints.contains(nikaia_std::index::as_text(&n));
                         scope.rebind(&walk.arena, &n);
                         if followed {
@@ -684,7 +685,7 @@ pub(crate) fn prover_resumable(walk: &mut ProverWalk, scope: &mut ProverScope, t
                 }
                 let mut fields: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let names = names;
                 for path in scope.ints.copy_owned() {
-                    if !path.starts_with("self.") || path.contains('#') { continue; }
+                    if !path.starts_with("self.") || path.contains('#') || path.ends_with(" =") { continue; }
                     let now = walk.arena.var(&path);
                     let at_entry = walk.arena.var(&format!("entry@{}", path));
                     scope.facts.push(walk.arena.equal(at_entry, now));
@@ -805,7 +806,13 @@ pub(crate) fn prover_parameter_fields(walk: &mut ProverWalk, scope: &mut ProverS
         match &item.node {
             Item::Struct { name: declared, fields, .. } => {
                 let declared = *declared;
-                if words.resolve(declared) == ty { for field in fields.iter() { prover_parameter_path(walk, scope, params, name, words.resolve(field.name), words.resolve(field.ty.name), field.ty.generics.is_empty(), entered, stays, words); } }
+                if words.resolve(declared) == ty {
+                    for field in fields.iter() {
+                        let field_ty = words.resolve(field.ty.name);
+                        let plain = field.ty.generics.is_empty();
+                        prover_parameter_path(walk, scope, params, name, words.resolve(field.name), field_ty, plain, plain && !field.ty.is_nullable && !field.ty.is_tuple && prover_value_type(field_ty, program, words), entered, stays, words);
+                    }
+                }
             },
             _ => { },
         }
@@ -855,16 +862,22 @@ pub(crate) fn prover_dependency_fields(walk: &mut ProverWalk, scope: &mut Prover
     } { Some(__nikaia_value) => __nikaia_value, None => return } };
     for field in contract.fields.iter() {
         match &field.ty {
-            Ty::Named { name: field_ty, args: held, view } => { let view = *view; prover_parameter_path(walk, scope, params, name, &field.name, field_ty, held.is_empty() && !view, true, stays, words); },
+            Ty::Named { name: field_ty, args: held, view } => { let view = *view; prover_parameter_path(walk, scope, params, name, &field.name, field_ty, held.is_empty() && !view, held.is_empty() && !view && (field_ty == "String" || field_ty == "bool"), true, stays, words); },
             _ => { },
         }
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_parameter_path(walk: &mut ProverWalk, scope: &mut ProverScope, params: &mut collections::BTreeSet<String>, name: &str, field: &str, field_ty: &str, plain: bool, entered: bool, stays: Option<&Block>, words: &winnow_grammar::InternerContext) {
+pub(crate) fn prover_parameter_path(walk: &mut ProverWalk, scope: &mut ProverScope, params: &mut collections::BTreeSet<String>, name: &str, field: &str, field_ty: &str, plain: bool, valued: bool, entered: bool, stays: Option<&Block>, words: &winnow_grammar::InternerContext) {
     let path = format!("{}.{}", name, field);
     if stays.is_some() && !elements_stay(match stays { Some(__nikaia_value) => __nikaia_value, None => return }, &path, words) {
+        let written = match stays { Some(__nikaia_value) => __nikaia_value, None => return };
+        if valued && !is_whole_number(field_ty) && !pinned_in(written, words).contains(nikaia_std::index::as_text(&name)) {
+            scope.ints.insert(value_key(&path));
+            scope.mutables.insert(nikaia_std::block::Text::from(path.to_string()));
+            return;
+        }
         let body = match stays { Some(__nikaia_value) => __nikaia_value, None => return };
         if !plain || !is_whole_number(field_ty) || pinned_in(body, words).contains(nikaia_std::index::as_text(&name)) { return; }
         scope.ints.insert(nikaia_std::block::Text::from(path.to_string()));
@@ -877,6 +890,7 @@ pub(crate) fn prover_parameter_path(walk: &mut ProverWalk, scope: &mut ProverSco
         if field_ty.starts_with('u') { scope.not_negative(&mut walk.arena, &path); }
         return;
     }
+    if valued && !is_whole_number(field_ty) { scope.ints.insert(value_key(&path)); }
     if plain && is_whole_number(field_ty) {
         scope.ints.insert(nikaia_std::block::Text::from(path.to_string()));
         scope.loose.insert(nikaia_std::block::Text::from(path.to_string()));
@@ -986,6 +1000,15 @@ pub(crate) fn prover_literal_fields(walk: &mut ProverWalk, scope: &mut ProverSco
         let field_name = words.resolve(field.name);
         let path = format!("{}.{}", name, field_name);
         let term = prover_field_value(walk, &scope, (field.value).as_ref(), field_name, words);
+        if term.is_none() {
+            let valued = prover_field_valued(walk, &scope, (field.value).as_ref(), field_name, words);
+            if valued.is_some() {
+                scope.ints.insert(value_key(&path));
+                let named = walk.arena.var(&path);
+                let fact = walk.arena.equal(named, nikaia_std::index::or(valued, || 0));
+                scope.facts.push(fact);
+            }
+        }
         if term.is_some() {
             scope.ints.insert(nikaia_std::block::Text::from(path.to_string()));
             scope.loose.remove(nikaia_std::index::as_text(&path));
@@ -1027,6 +1050,25 @@ pub(crate) fn prover_field_value(walk: &mut ProverWalk, scope: &ProverScope, val
     }
     let written = match value { Some(__nikaia_value) => __nikaia_value, None => return None };
     lin_term(written, words, &mut |n| { scope.ints.contains(nikaia_std::index::as_text(&n)) }, &mut |n| { prover_pinned(&walk.state.pinned, scope, n) }, &mut walk.arena.nodes)
+}
+
+pub(crate) fn prover_field_valued(walk: &mut ProverWalk, scope: &ProverScope, value: Option<&Expr>, field_name: &str, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    if value.is_none() {
+        if !scope.ints.contains(nikaia_std::index::as_text(&(value_key(field_name)))) { return None; }
+        return Some(walk.arena.var(field_name));
+    }
+    let written = match value { Some(__nikaia_value) => __nikaia_value, None => return None };
+    value_side(written, words, &mut |n| { scope.ints.contains(nikaia_std::index::as_text(&n)) }, &mut |n| { prover_pinned(&walk.state.pinned, scope, n) }, &mut walk.arena.nodes)
+}
+
+pub(crate) fn prover_let_valued(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    let valued = match value_side(value, words, &mut |n| { scope.ints.contains(nikaia_std::index::as_text(&n)) }, &mut |n| { prover_pinned(&walk.state.pinned, &scope, n) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    scope.ints.insert(value_key(name));
+    if !walk.arena.mentions(valued, name) {
+        let named = walk.arena.var(name);
+        scope.facts.push(walk.arena.equal(named, valued));
+    }
+    true
 }
 
 pub(crate) fn prover_field_list(value: Option<&Expr>, field_name: &str, words: &winnow_grammar::InternerContext) -> Option<String> {
@@ -1155,10 +1197,10 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
                 _ => { },
             }; },
         }; },
-        Expr::Call { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
-        Expr::MethodCall { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
-        Expr::Index { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
-        Expr::Coalesce { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
+        Expr::Call { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
+        Expr::MethodCall { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
+        Expr::Index { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
+        Expr::Coalesce { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
         _ => { },
     }
     if !leaned.is_empty() { scope.leaned.insert(nikaia_std::block::Text::from(name.to_string()), leaned); }
@@ -1172,7 +1214,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
             scope.facts.push(fact);
         } else { scope.loose.insert(nikaia_std::block::Text::from(name.to_string())); }
         if value_at_entry.is_some() { scope.entry.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(value_at_entry, || 0)); }
-    } else if prover_let_typed(&walk, ty, &span, words, 0) || called && called_whole {
+    } else if prover_let_valued(walk, scope, &name, value, words) { } else if prover_let_typed(&walk, ty, &span, words, 0) || called && called_whole {
         scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
         scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
         prover_chosen_value(walk, &name, value, scope, words);
@@ -1204,7 +1246,8 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
     }
 }
 
-pub(crate) fn prover_result_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, ty: Option<&Type>, span: &Span, program: &Program, words: &winnow_grammar::InternerContext) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prover_result_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, ty: Option<&Type>, span: &Span, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) {
     let mut declared: String = String::from("");
     if ty.is_some() {
         let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1217,6 +1260,35 @@ pub(crate) fn prover_result_fields(walk: &mut ProverWalk, scope: &mut ProverScop
     }
     let mut not_params: collections::BTreeSet<String> = collections::BTreeSet::new();
     prover_parameter_fields(walk, scope, &mut not_params, name, &declared, false, None, program, words);
+    prover_result_value_fields(scope, name, &declared, program, words, own, library);
+}
+
+pub(crate) fn prover_result_value_fields(scope: &mut ProverScope, name: &str, ty: &str, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) {
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Struct { name: declared, .. } => {
+                let declared = *declared;
+                if words.resolve(declared) == ty { return; }
+            },
+            _ => { },
+        }
+    }
+    let contract = match match *nikaia_std::index::get(&own.types, ty) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => match match *nikaia_std::index::get(&library.types, ty) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return } };
+    for field in contract.fields.iter() {
+        match &field.ty {
+            Ty::Named { name: field_ty, args: held, view } => {
+                let view = *view;
+                if held.is_empty() && !view && (field_ty == "String" || field_ty == "bool") { scope.ints.insert(value_key(&format!("{}.{}", name, field.name))); }
+            },
+            _ => { },
+        }
+    }
 }
 
 pub(crate) fn prover_found_value(walk: &mut ProverWalk, name: &str, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
@@ -4209,6 +4281,56 @@ pub(crate) fn raw_sink_few_words(ty: &str, program: &Program, words: &winnow_gra
     false
 }
 
+pub(crate) fn prover_value_type(ty: &str, program: &Program, words: &winnow_grammar::InternerContext) -> bool { ty == "String" || ty == "bool" || prover_value_enum(ty, program, words) }
+
+#[inline(always)]
+pub(crate) fn prover_value_enum(ty: &str, program: &Program, words: &winnow_grammar::InternerContext) -> bool {
+    let mut found = false;
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Enum { name, variants, .. } => {
+                let name = *name;
+                if words.resolve(name) != ty { continue; }
+                if found { return false; }
+                found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |variant| { matches!(variant.fields, VariantFields::Unit) }) { __nikaia_found = false; break; } } __nikaia_found } } });
+                if !found { return false; }
+            },
+            Item::Impl { trait_name, target, .. } => {
+                let trait_name = *trait_name;
+                let written = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if words.resolve(written) == "Eq" && words.resolve(target.name) == ty { return false; }
+            },
+            _ => { },
+        }
+    }
+    found
+}
+
+pub(crate) fn prover_pin_cases(pinned: &mut collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext) {
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Enum { name, variants, .. } => {
+                let name = *name;
+                let ty = words.resolve(name);
+                if !prover_value_enum(ty, program, words) { continue; }
+                { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                    let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, variant) = __nikaia_item; 
+                    pinned.insert(case_key(&format!("{}::{}", ty, words.resolve(variant.name))), i);
+                } } } }
+            },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn prover_value_forgotten(walk: &mut ProverWalk, scope: &mut ProverScope, n: &str) -> bool {
+    let key = value_key(n);
+    if !scope.ints.contains(nikaia_std::index::as_text(&key)) { return false; }
+    scope.rebind(&walk.arena, n);
+    scope.ints.insert(key);
+    true
+}
+
 pub(crate) fn prover_let_few_words(walk: &ProverWalk, ty: Option<&Type>, span: &Span, program: &Program, words: &winnow_grammar::InternerContext) -> bool {
     if ty.is_some() {
         let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -5100,6 +5222,7 @@ pub(crate) fn prover_rule_parts(rule: &str) -> (String, Option<String>) {
 pub(crate) fn prover_path_written(walk: &mut ProverWalk, target: &Expr, op: Option<&BinaryOp>, value: &Expr, span: &Span, scope: &mut ProverScope, words: &winnow_grammar::InternerContext) {
     let n = match path_of(target, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     if !scope.mutables.contains(nikaia_std::index::as_text(&n)) || prover_assigned(walk, &n, op, value, &span, scope, words) { return; }
+    if prover_value_forgotten(walk, scope, &n) { return; }
     scope.rebind(&walk.arena, &n);
     scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
     scope.loose.insert(nikaia_std::block::Text::from(n.to_string()));
@@ -5176,6 +5299,7 @@ pub(crate) fn prover_paths_changed(walk: &mut ProverWalk, stmt: &Stmt, scope: &m
         if !changes { continue; }
         let looped = matches!(stmt, Stmt::For { .. } | Stmt::While { .. });
         if before && (looped || prover_a_branch(stmt) || !prover_reads_path(stmt, n, words)) { continue; }
+        if prover_value_forgotten(walk, scope, n) { continue; }
         scope.rebind(&walk.arena, n);
         scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
         scope.loose.insert(nikaia_std::block::Text::from(n.to_string()));
@@ -6183,7 +6307,16 @@ pub(crate) fn prover_variable_named(value: Option<&Expr>, words: &winnow_grammar
 
 pub(crate) fn prover_assigned(walk: &mut ProverWalk, n: &str, op: Option<&BinaryOp>, value: &Expr, span: &Span, scope: &mut ProverScope, words: &winnow_grammar::InternerContext) -> bool {
     if !scope.mutables.contains(nikaia_std::index::as_text(&n)) { return false; }
-    let read = match value_term(value, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let whole = value_term(value, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes);
+    if whole.is_none() {
+        if op.is_some() || !scope.ints.contains(nikaia_std::index::as_text(&(value_key(n)))) { return false; }
+        let valued = match value_side(value, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        prover_assign_term(walk, n, valued, &span, scope);
+        scope.ints.remove(nikaia_std::index::as_text(&n));
+        scope.ints.insert(value_key(n));
+        return true;
+    }
+    let read = match whole { Some(__nikaia_value) => __nikaia_value, None => return false };
     let mut term = read;
     if op.is_some() {
         if !scope.ints.contains(nikaia_std::index::as_text(&n)) { return false; }
@@ -6299,6 +6432,8 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
                     Expr::Call { .. } => scope.ints.contains(nikaia_std::index::as_text(&n)),
                     _ => false,
                 };
+                let mut valued: Option<i64> = None;
+                if term.is_none() && !of_call { valued = value_side(value, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes); }
                 if of_call && untracked.contains(nikaia_std::index::as_text(&n)) { scope.rebind(&walk.arena, &n); } else if of_call { scope.mutables.insert(nikaia_std::block::Text::from(n.to_string())); } else if !untracked.contains(nikaia_std::index::as_text(&n)) && term.is_some() && !walk.arena.mentions(nikaia_std::index::or(term, || 0), &n) {
                     let v = nikaia_std::index::or(term, || 0);
                     let at_entry = scope.at_entry(&mut walk.arena, v);
@@ -6307,6 +6442,11 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
                     let named = walk.arena.var(&n);
                     scope.facts.push(walk.arena.equal(named, v));
                     if at_entry.is_some() { scope.entry.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::index::or(at_entry, || 0)); }
+                } else if !untracked.contains(nikaia_std::index::as_text(&n)) && valued.is_some() && !walk.arena.mentions(nikaia_std::index::or(valued, || 0), &n) {
+                    scope.ints.insert(value_key(&n));
+                    scope.mutables.insert(nikaia_std::block::Text::from(n.to_string()));
+                    let named = walk.arena.var(&n);
+                    scope.facts.push(walk.arena.equal(named, nikaia_std::index::or(valued, || 0)));
                 } else if !untracked.contains(nikaia_std::index::as_text(&n)) && prover_let_typed(&walk, (ty).as_ref(), &span, words, 0) {
                     scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
                     scope.loose.insert(nikaia_std::block::Text::from(n.to_string()));
@@ -7243,6 +7383,13 @@ pub(crate) fn prover_mutable_fields(walk: &mut ProverWalk, scope: &mut ProverSco
                 if words.resolve(struct_name) != declared { continue; }
                 for field in fields.iter() {
                     let field_ty = words.resolve(field.ty.name);
+                    if field.ty.generics.is_empty() && !field.ty.is_nullable && !field.ty.is_tuple && !is_whole_number(field_ty) && prover_value_type(field_ty, program, words) {
+                        let path = format!("{}.{}", name, words.resolve(field.name));
+                        scope.rebind(&walk.arena, &path);
+                        scope.ints.insert(value_key(&path));
+                        scope.mutables.insert(path);
+                        continue;
+                    }
                     if !field.ty.generics.is_empty() || !is_whole_number(field_ty) { continue; }
                     let path = format!("{}.{}", name, words.resolve(field.name));
                     scope.rebind(&walk.arena, &path);

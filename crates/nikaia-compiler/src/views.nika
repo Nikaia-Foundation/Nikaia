@@ -3788,6 +3788,12 @@ fn rsrc_struct_fields(
 			if written == named && !ty.either && whole && !rsrc_type_holds_view(asked, ty) {
 				moves_in = true
 			}
+			// Nor is it a view of anything its value is built from (#4262):
+			// `Ruled { got: [e], why: why }` holds a view in `why` only, so
+			// `got` adds no reach, whole or not, as a field of plain text.
+			if written == named && !ty.either && !rsrc_type_holds_view(asked, ty) {
+				owning = true
+			}
 		}
 		if moves_in {
 			more = rsrc_moved_in(more, rsrc_bare_name(asked, field.value, named))

@@ -674,9 +674,11 @@ pub fn claim_term(
 			BinaryOp::Gt => compared(op, lhs, rhs, words, var, pinned, out),
 			BinaryOp::Ge => compared(op, lhs, rhs, words, var, pinned, out),
 			BinaryOp::Eq => null_compared(true, lhs, rhs, words, var, out)
-				?? compared(op, lhs, rhs, words, var, pinned, out),
+				?? compared(op, lhs, rhs, words, var, pinned, out)
+				?? value_compared(true, lhs, rhs, words, var, pinned, out),
 			BinaryOp::Ne => null_compared(false, lhs, rhs, words, var, out)
-				?? compared(op, lhs, rhs, words, var, pinned, out),
+				?? compared(op, lhs, rhs, words, var, pinned, out)
+				?? value_compared(false, lhs, rhs, words, var, pinned, out),
 			else => null,
 		},
 		else => null,
@@ -769,6 +771,108 @@ fn claim_parts_into(
 	} else {
 		parts.push(built(logic::SolverTerm::Not(part), out))
 	}
+}
+
+/// **The name a value name has among the whole-number names**
+/// (ADR-prover-opaque-values-v1 D2): `s =` for a `String`, a `bool` or an
+/// enum without data named `s`. The solver's variable is `s` itself, so
+/// what drops the facts of `s` drops these too; `lin_term` never reads the
+/// marked name, so a value name is never summed or ordered.
+fn value_key(name: ref String) -> String {
+	return f"{name} ="
+}
+
+/// **The name of a value constant among the pinned names**
+/// (ADR-prover-opaque-values-v1 D2): an enum's case, `=case Kind::A`, its
+/// place among its type's cases, which the walk pins.
+fn case_key(path: ref String) -> String {
+	return f"=case {path}"
+}
+
+/// **`a == b` or `a != b` of value names and constants**
+/// (ADR-prover-opaque-values-v1 D1): each side a value name the walk follows
+/// or a literal of its type; at least one side a name. Nothing else.
+fn value_compared(
+	equal: bool,
+	lhs: ref Expr,
+	rhs: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	var: fn(ref String) -> bool sync,
+	pinned: fn(ref String) -> i64? sync,
+	mut out: Vec[logic::SolverTerm],
+) -> i64? {
+	let a = value_operand(lhs, words, var, pinned, out) ?? return null
+	let b = value_operand(rhs, words, var, pinned, out) ?? return null
+	if !a.1 && !b.1 {
+		return null
+	}
+	if equal {
+		return built(logic::SolverTerm::Eq(a.0, b.0), out)
+	}
+	return built(logic::SolverTerm::Ne(a.0, b.0), out)
+}
+
+/// **A value a write or a literal's field gives a value name**
+/// (ADR-prover-opaque-values-v1 D3): a value constant or a value name, as a
+/// side of [`value_compared`] reads it.
+fn value_side(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	var: fn(ref String) -> bool sync,
+	pinned: fn(ref String) -> i64? sync,
+	mut out: Vec[logic::SolverTerm],
+) -> i64? {
+	let side = value_operand(expr, words, var, pinned, out) ?? return null
+	return side.0
+}
+
+/// One side of [`value_compared`]: its term, and whether it is a name.
+fn value_operand(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	var: fn(ref String) -> bool sync,
+	pinned: fn(ref String) -> i64? sync,
+	mut out: Vec[logic::SolverTerm],
+) -> (i64, bool)? {
+	return match expr {
+		Expr::LitBool(b, _) => (built(logic::SolverTerm::Int(if b { 1 } else { 0 }), out), false),
+		Expr::LitStr { text, .. } => {
+			let number = text_constant(text) ?? return null
+			(built(logic::SolverTerm::Int(number), out), false)
+		},
+		Expr::Path(segments, _) => {
+			if segments.len() < 2 {
+				return null
+			}
+			let at = segments.len() - 2
+			let case = f"{words.resolve(segments[at])}::{words.resolve(segments[at + 1])}"
+			let number = pinned(case_key(case)) ?? return null
+			(built(logic::SolverTerm::Int(number), out), false)
+		},
+		else => {
+			let path = path_of(expr, words) ?? return null
+			// A `bool` the walk reads as `0`/`1` keeps that reading (D1).
+			if !var(value_key(path)) && !var(path) {
+				return null
+			}
+			(built(logic::SolverTerm::Var(path), out), true)
+		},
+	}
+}
+
+/// **A text literal as a value constant** (ADR-prover-opaque-values-v1 D2):
+/// its bytes as a number, and their count in the lowest three bits, so two
+/// different texts are two different numbers. A text of more than seven
+/// bytes has no number here and is not read.
+fn text_constant(text: ref String) -> i64? {
+	if text.bytes.len() > 7 {
+		return null
+	}
+	let mut number = 0
+	for b in text.bytes {
+		number = number * 256 + (b as i64)
+	}
+	return number * 8 + text.bytes.len()
 }
 
 /// A comparison of two linear terms.

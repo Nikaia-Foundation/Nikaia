@@ -2018,6 +2018,7 @@ pub(crate) fn rsrc_struct_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
             if written == named && !ty.is_view && !ty.either && (rsrc_plain_text(asked, ty) || rsrc_scalar(asked, ty)) { owning = true; }
             if written == named && ty.either && rsrc_text_or_none(asked, ty) && whole { moves_in = true; }
             if written == named && !ty.either && whole && !rsrc_type_holds_view(asked, ty) { moves_in = true; }
+            if written == named && !ty.either && !rsrc_type_holds_view(asked, ty) { owning = true; }
         }
         if moves_in { more = rsrc_moved_in(&more, &rsrc_bare_name(asked, (field.value).as_ref(), named)); }
         if !mixed_field { more = rsrc_unmixed_all(&more); }

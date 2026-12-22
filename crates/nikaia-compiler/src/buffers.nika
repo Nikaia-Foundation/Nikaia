@@ -346,6 +346,12 @@ struct BufferWalk {
 	/// The last expression of an arm, by the statement whose value it is
 	/// (#1289): a call's keep there stands before that statement.
 	hoisted: collections::BTreeMap[i64, i64],
+	/// The origins of an arm's last expression, by its statement, read
+	/// while the arm's own locals are in scope (#4262): `let r = rule(n)`
+	/// then `keep(r)` hands back what `rule` put in its keep.
+	tails: collections::BTreeMap[i64, collections::BTreeSet[(i64, String)]],
+	/// Whether the block walked next is an arm, whose tail `tails` keeps.
+	arm_tail: bool,
 	/// The last change of a local after its `let` (#1276), by that `let`.
 	mutated: collections::BTreeMap[i64, Mutated],
 	/// **A pointer into a local** (ADR-pointers-v1 D4, D5, #4282), by its
@@ -2332,6 +2338,8 @@ fn walked_body(
 		last_seen: collections::BTreeMap(),
 		holders: collections::BTreeMap(),
 		hoisted: collections::BTreeMap(),
+		tails: collections::BTreeMap(),
+		arm_tail: false,
 		mutated: collections::BTreeMap(),
 		pointers: collections::BTreeMap(),
 		pointer_uses: collections::BTreeMap(),
@@ -2992,10 +3000,23 @@ fn buffer_block(
 	unaliased: fn(ref String) -> String sync,
 	mut walk: BufferWalk,
 ) {
+	let arm = walk.arm_tail
+	walk.arm_tail = false
 	open_scope(walk)
 	for stmt in block.stmts {
 		walk.statement = stmt.span.start as i64
 		buffer_statement(stmt.node, stmt.span, ask, holes_of, unaliased, walk)
+	}
+	if arm && block.stmts.len() > 0 {
+		let last = block.stmts[block.stmts.len() - 1]
+		match last.node {
+			Stmt::Expr(value) => {
+				walk.statement = last.span.start as i64
+				let origins = origins_of(value, ask, holes_of, unaliased, walk)
+				walk.tails.insert(last.span.start as i64, origins)
+			}
+			else => {}
+		}
 	}
 	close_scope(walk)
 }
@@ -4586,6 +4607,7 @@ fn nested_arm(
 			else => {}
 		}
 	}
+	walk.arm_tail = true
 	nested_keeping_statement(at, block, ask, holes_of, unaliased, walk)
 }
 
@@ -5458,7 +5480,8 @@ fn method_origins(
 	// declares, so the package's methods by that name say nothing of it.
 	let on_std = buffers_on_std(receiver, ask)
 	let keeping = if on_std { null } else {
-		keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method)
+		let owner = receiver_written_type(receiver, ask, walk)
+		keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method, owner)
 	}
 	if keeping != null {
 		add_all(call_source(keeping ?? "", walk), out)
@@ -6186,8 +6209,11 @@ fn tail_origins(
 		Stmt::Expr(value) => {
 			let outer = walk.statement
 			walk.statement = last.span.start as i64
-			let origins = origins_of(value, ask, holes_of, unaliased, walk)
+			let mut origins = origins_of(value, ask, holes_of, unaliased, walk)
 			walk.statement = outer
+			for each in walk.tails.get(last.span.start as i64) ?? none {
+				origins.insert(each.clone())
+			}
 			origins
 		}
 		else => none,

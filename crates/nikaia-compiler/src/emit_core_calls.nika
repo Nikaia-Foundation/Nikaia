@@ -4515,12 +4515,20 @@ impl EmitState {
 		walk.hold_args = null
 		walk.hold_places = null
 		// **And a method that takes a keep is given one** (D2).
+		// The checker's callee names the receiver's type (#4262).
+		let resolved = self.facts.method_callees[on_node]?.clone() ?? ""
+		let tail = f"::{name}"
+		let owner: String? = match resolved.strip_suffix(tail) {
+			null => null,
+			prefix => (prefix?.rsplit("::").next() ?? "").clone(),
+		}
 		let keeping = keeping_method_key(
 			self.own_contracts,
 			world.own_methods,
 			emit_call_owner(scope.function),
 			emit_call_on_self(world, receiver),
 			name,
+			owner,
 		)
 		if keeping != null {
 			let key = keeping ?? ""

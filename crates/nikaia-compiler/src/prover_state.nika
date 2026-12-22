@@ -838,8 +838,9 @@ impl ProverState {
 		// and where what is known before it rules the claim out, the author
 		// is told, with values (D8).
 		let refuted_values = refuted ?? collections::BTreeMap()
+		let refuted_said = values_said(refuted_values, scope)
 		if is_refuted && !self.collecting {
-			let mut notes: Vec[String] = [f"What is known before it rules the claim out: {shown(refuted_values)}."]
+			let mut notes: Vec[String] = [f"What is known before it rules the claim out: {refuted_said}."]
 			notes.extend(through_summaries)
 			if message != null {
 				notes.push(f"The claim says: {message ?? ""}")
@@ -881,7 +882,7 @@ impl ProverState {
 		if rejected != null {
 			why = rejected ?? ""
 		} else if is_refuted {
-			why = f"it is false every time it is reached ({shown(refuted_values)})"
+			why = f"it is false every time it is reached ({refuted_said})"
 		} else if is_sometimes {
 			why = f"it is false when {shown(sometimes_values)}"
 		} else if loop_open {
@@ -2353,4 +2354,22 @@ fn checks_over_parameters(
 		})
 	}
 	return checks
+}
+
+/// **Values as a reader writes them, without the value names'** (ADR-prover-opaque-values-v1
+/// D2): the number the solver holds for a text, a `bool` or a case says
+/// nothing a program could see, so a name read as a value is left out of
+/// the values shown; where only such names were, the sentence says what
+/// rules the claim out instead.
+fn values_said(values: ref collections::BTreeMap[String, i64], scope: ref ProverScope) -> String {
+	let mut kept: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (name, value) in values {
+		if !scope.ints.contains(value_key(name)) {
+			kept.insert(name.clone(), value.clone())
+		}
+	}
+	if kept.is_empty() && !values.is_empty() {
+		return "the value written before it is not the one it names"
+	}
+	return shown(kept)
 }

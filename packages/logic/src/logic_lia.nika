@@ -53,7 +53,7 @@ pub struct LgWhy {
 }
 
 /// A `LgWhy` before anything was read.
-fn lg_why() -> LgWhy {
+pub fn lg_why() -> LgWhy sync {
 	return LgWhy { unknown: LgUnknown::NoContradiction, quotients: [], reads: [], weakened: false }
 }
 
@@ -172,7 +172,7 @@ fn lg_variable(name: ref String) -> LgLin {
 }
 
 /// `a + b`, made in `a`'s terms, which it takes (#2382).
-fn lg_add(a: LgLin, b: ref LgLin) -> LgLin? {
+pub fn lg_add(a: LgLin, b: ref LgLin) -> LgLin? sync {
 	let constant = a.constant.checked_add(b.constant) ?? return null
 	let mut terms = a.terms
 	for (name, k) in b.terms {
@@ -187,7 +187,7 @@ fn lg_add(a: LgLin, b: ref LgLin) -> LgLin? {
 	return LgLin { terms: terms, constant: constant }
 }
 
-fn lg_scale(a: ref LgLin, k: i64) -> LgLin? {
+pub fn lg_scale(a: ref LgLin, k: i64) -> LgLin? sync {
 	if k == 0 {
 		return lg_constant(0)
 	}
@@ -230,7 +230,7 @@ fn lg_gcd(a: i64, b: i64) -> i64 {
 
 /// Divide through by the coefficients' common factor and round the bound
 /// towards the integers: `2x + 3 <= 0` is `x + 2 <= 0` over the integers.
-fn lg_tightened(a: ref LgLin) -> LgLin {
+pub fn lg_tightened(a: ref LgLin) -> LgLin sync {
 	let mut g = 0
 	for (_, k) in a.terms {
 		g = lg_gcd(g, k.abs())
@@ -644,7 +644,7 @@ impl LgIndexed {
 /// The query's facts and its goal's negation, every atom and every disjunction
 /// numbered in the order they are written. The solver and the checker both start
 /// here, so a certificate names the same atoms and disjunctions the solver saw.
-fn lg_indexed(arena: ref TermArena, facts: ref Vec[i64], goal: i64, mut why: LgWhy) -> LgIndexed? {
+pub fn lg_indexed(arena: ref TermArena, facts: ref Vec[i64], goal: i64, mut why: LgWhy) -> LgIndexed? sync {
 	let mut all: Vec[LgFormula] = []
 	for fact in facts {
 		all.push(lg_formula(arena, fact, true, why) ?? return null)

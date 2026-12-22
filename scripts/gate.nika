@@ -349,7 +349,7 @@ fn gate_sweep() throws {
 // halfway through). Sandboxes of dead `nikaia test` runs are removed first.
 fn gate_test_all(dry: bool) -> String throws {
     let skip = gate_package_test()
-    if dry { return f"would run: cargo test --workspace --profile fast --no-fail-fast -- --skip {skip}, and beside it target/fast/nikaia test --both-settings --project tests/compiler" }
+    if dry { return f"would run: cargo test --workspace --profile fast --no-fail-fast -- --skip {skip}, and beside it target/fast/nikaia test --both-settings --project tests/compiler, then target/fast/nikaia test --project packages/logic-sound" }
     gate_sweep()
     let mut red: Vec[String] = []
     let exe = process::command("realpath", ["target/fast/nikaia"]).run().stdout.trim().clone()
@@ -361,6 +361,10 @@ fn gate_test_all(dry: bool) -> String throws {
     if cargo != "" { red.push(cargo) }
     let compiler = package.join()
     if compiler != "" { red.push(f"tests/compiler: {compiler}") }
+    // The soundness claims of logic's `st:` checker, built at warn outside
+    // the compiler (ADR-270 D30, #4310); CI runs them beside `test --std`.
+    let sound = process::run(exe, ["test", "--project", "packages/logic-sound"]; env: [("NIKAIA_CACHE_DIR", cache), ("NIKAIA_CACHE_LIMIT", "4G")], env_remove: ["CARGO_TARGET_DIR", "RUST_BACKTRACE"])
+    if sound.code != 0 { red.push("packages/logic-sound") }
     if red.len() == 0 { return "green" }
     return "red " + gate_cap(red.join(" "))
 }

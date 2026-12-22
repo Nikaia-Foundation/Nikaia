@@ -1036,6 +1036,11 @@ jobs:
               echo "::group::nikaia test --std"
               ./target/release/nikaia test --std 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=1
               echo "::endgroup::"
+              # The soundness claims of logic's `st:` checker, built at warn
+              # outside the compiler (ADR-270 D30, #4310).
+              echo "::group::nikaia test --project packages/logic-sound"
+              ./target/release/nikaia test --project packages/logic-sound 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=1
+              echo "::endgroup::"
             fi
             exit $status
             ;;
