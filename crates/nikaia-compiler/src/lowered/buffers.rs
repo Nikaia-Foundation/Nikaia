@@ -3947,7 +3947,7 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
             plan.calls.insert((at, nikaia_std::block::Text::from(id.1.to_string())), keep);
         },
     }
-    if task { for (name, held) in walk.captured.iter() { if held.1.contains(&id) { plan.tethered.insert(nikaia_std::block::Text::from(name.to_string()), held.0); } } }
+    if task { for (name, held) in walk.captured.iter() { if held.1.contains(id) { plan.tethered.insert(nikaia_std::block::Text::from(name.to_string()), held.0); } } }
 }
 
 pub(crate) fn sheds_across(keeper: &str, path: &[(i64, bool)], walk: &BufferWalk) -> bool {
@@ -3994,7 +3994,7 @@ pub(crate) fn held_one_per_buffer(id: &(i64, String), source: &Source, shedding:
         if !a_name_among(&place.1, shedding) { continue; }
         for (arg, origins) in puts.by_arg.iter() {
             let arg = *arg;
-            if origins.contains(&id) {
+            if origins.contains(id) {
                 hold(&place.clone(), arg, source_at(source), plan);
                 let bound = nikaia_std::index::or(walk.wholes.get(place), || -1);
                 if bound >= 0 && !plan.holds.contains_key(&(bound, nikaia_std::block::Text::from(place.1.to_string()))) {
@@ -4014,7 +4014,7 @@ pub(crate) fn all_held(id: &(i64, String), shedding: &[String], walk: &BufferWal
         if !a_name_among(&place.1, shedding) { continue; }
         for (arg, origins) in puts.by_arg.iter() {
             let arg = *arg;
-            if origins.contains(&id) { held.insert((nikaia_std::block::Text::from(place.1.to_string()), arg)); }
+            if origins.contains(id) { held.insert((nikaia_std::block::Text::from(place.1.to_string()), arg)); }
         }
     }
     for (place, puts) in walk.puts_into.iter() {

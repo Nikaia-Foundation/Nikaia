@@ -667,6 +667,10 @@ pub struct CheckFacts {
 	/// a view.
 	pub let_types: collections::BTreeMap[i64, Ty],
 	pub text_in_lists: collections::BTreeSet[i64],
+	/// **A run searched for in a list of runs** (#3776), by the argument: a
+	/// `&[T]` below (`s.bytes`, a lent parameter), where the list's own
+	/// search takes the run as it is held, so the items are compared as runs.
+	pub runs_in_lists: collections::BTreeSet[i64],
 	pub owned_patterns: collections::BTreeSet[i64],
 	/// **A view of text handed to a pattern of `str`** (#490), by the
 	/// argument: on the block types it may be a `&Text`, which Rust's
@@ -1767,6 +1771,7 @@ impl CheckFacts {
 			copied_reads: collections::BTreeSet(),
 			let_types: collections::BTreeMap(),
 			text_in_lists: collections::BTreeSet(),
+			runs_in_lists: collections::BTreeSet(),
 			owned_patterns: collections::BTreeSet(),
 			view_patterns: collections::BTreeSet(),
 			view_list_drops: collections::BTreeMap(),
