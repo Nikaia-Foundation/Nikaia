@@ -1,0 +1,165 @@
+warning[NK1111]: `{tree}` here is plain text now; it used to insert a value.
+     --> scripts/drive.nika:1453:4
+      |
+ 1453 | 			let lane_tree = drive_operand(process::run("git", ["rev-parse", tips[k - 1].clone() + "^{tree}"]).stdout.trim().clone())
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: Only `f"…"` strings fill in `{…}`; a plain string keeps the braces as they are.
+      = help: Write `f"^{tree}"` if you want the value to appear.
+warning[NK1308]: `bin.clone()` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+     --> scripts/drive.nika:2511:2
+      |
+ 2511 | 	if !process::run("test", ["-x", bin.clone()]).ok {
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `bin.clone()` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(bin.clone()) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + bin.clone()` or as the path of a root it is joined under (`dir.join(bin.clone()).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `drive_abs(bin)` reaches the program `process::run` runs, through `drive_package_tests`, and it comes from outside the program.
+     --> scripts/drive.nika:2514:2
+      |
+ 2514 | 	let (failed, passed) = drive_package_tests(drive_abs(bin), drive_pin_package(dir))
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `drive_abs(bin)` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `parent` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+     --> scripts/drive.nika:2579:2
+      |
+ 2579 | 	process::run("mkdir", ["-p", fresh_dir.clone()])
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `parent` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(parent) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + parent` or as the path of a root it is joined under (`dir.join(parent).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `parent` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+     --> scripts/drive.nika:2580:2
+      |
+ 2580 | 	if !process::run("cp", [built, fresh.clone()]).ok {
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `parent` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(parent) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + parent` or as the path of a root it is joined under (`dir.join(parent).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `drive_abs(fresh)` reaches the program `process::run` runs, through `drive_package_tests`, and it comes from outside the program.
+     --> scripts/drive.nika:2584:2
+      |
+ 2584 | 	let (failed, passed) = drive_package_tests(drive_abs(fresh), package)
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `drive_abs(fresh)` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `parent` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+     --> scripts/drive.nika:2586:3
+      |
+ 2586 | 		process::run("rm", ["-rf", fresh_dir])
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `parent` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(parent) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + parent` or as the path of a root it is joined under (`dir.join(parent).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `parent` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+     --> scripts/drive.nika:2590:2
+      |
+ 2590 | 	process::run("mv", [fresh.clone(), bin.clone()])
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `parent` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(parent) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + parent` or as the path of a root it is joined under (`dir.join(parent).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `bin.clone()` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+     --> scripts/drive.nika:2590:2
+      |
+ 2590 | 	process::run("mv", [fresh.clone(), bin.clone()])
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `bin.clone()` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(bin.clone()) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + bin.clone()` or as the path of a root it is joined under (`dir.join(bin.clone()).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `parent` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+     --> scripts/drive.nika:2591:2
+      |
+ 2591 | 	process::run("rm", ["-rf", fresh_dir])
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `parent` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Check it where it arrives: `if !process::is_operand(parent) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + parent` or as the path of a root it is joined under (`dir.join(parent).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> scripts/drive.nika:5529:4
+      |
+ 5529 | 			if !(fs::exists(p.clone(), fs::Root::Anywhere) catch { false }) { continue }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::size` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> scripts/drive.nika:5530:4
+      |
+ 5530 | 			bytes += fs::size(p.clone(), fs::Root::Anywhere) catch { 0 }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::remove` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> scripts/drive.nika:5531:4
+      |
+ 5531 | 			fs::remove(p.clone(), fs::Root::Anywhere; recursive: true) catch {}
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to remove paths from `file`, `untrusted-paths-remove = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1354]: This list is built only to be counted: `.collect().len()` copies every item to count them.
+     --> scripts/drive.nika:7949:9
+      |
+ 7949 | 	return drive_read(f"{dir}/driver.out").split("\n").collect().len() - 1
+      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `count()` walks the sequence and counts its items, running every step in the same order as `collect()`, without building a list.
+      = help: Write `.count()` for `.collect().len()`.
+warning[NK1308]: `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+     --> scripts/drive.nika:8577:3
+      |
+ 8577 | 		println(f"{drive_old_deps(dirs)} old deps variants")
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `dirs` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(dirs) if !path::is_component(dirs)` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from outside, `untrusted-paths-read = true` under `[allow]` in the manifest builds it.
+warning: Value assigned to `at` is never read.
+     --> scripts/drive.nika:3066:2
+      |
+ 3066 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> scripts/drive.nika:3074:2
+      |
+ 3074 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Unused variable: `dir`.
+     --> scripts/drive.nika:3598:1
+      |
+ 3598 | fn drive_landable(dir: String, state: String) -> bool throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: If this is intentional, prefix it with an underscore.
