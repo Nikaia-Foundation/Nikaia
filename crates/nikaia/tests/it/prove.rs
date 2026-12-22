@@ -177,7 +177,7 @@ fn a_claim_nothing_shows_is_checked_when_the_program_runs() {
 fn a_claim_outside_what_the_prover_reads_is_checked() {
     let source = "fn main() {\n\
                   \x20   let name = \"ab\"\n\
-                  \x20   assert(name == \"ab\")\n\
+                  \x20   assert(name.starts_with(\"a\"))\n\
                   }\n";
     assert_eq!(
         held(source),

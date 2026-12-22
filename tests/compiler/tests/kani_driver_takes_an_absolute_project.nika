@@ -30,7 +30,10 @@ fn root() -> String throws {
 fn kani(dir: String, project: String) -> process::Output throws {
 	return process::command(
 		toolchain(),
-		["run", f"{root()}/tools/kani.nika", "--", "--project", project]).dir(dir).envs([("CARGO", f"{dir}/cargo.sh")]).run()
+		["run", f"{root()}/tools/kani.nika", "--", "--project", project]).dir(dir).envs([(
+			"CARGO",
+			f"{dir}/cargo.sh",
+		)]).run()
 }
 
 fn main() throws {

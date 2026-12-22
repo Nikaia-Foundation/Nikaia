@@ -12,7 +12,7 @@ use std::process
 
 fn toolchain(repo: String) -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
+	if !exe.is_empty() {
 		return exe
 	}
 	return f"{repo}/target/fast/nikaia"
@@ -24,7 +24,7 @@ fn root() -> String throws {
 
 fn main() throws {
 	let repo = root()
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	let tmp = fs::scratch()
 	let tool = fs::Root::Dir(f"{repo}/tools/alethe")
 	fs::create_dir("src", tmp)
@@ -59,10 +59,13 @@ fn main() throws {
 		tmp,
 		"# nikaia.proofs 2\n# a comment\nK1 proved R(h0,t0,h1,h3,c2:1:1:1,c4:1:3:1)\nK2 proved S0[R(h7,h0,c1:1:0:1)|R(h6,h3,c0:1:1:1)]\nK3 proved R(h5)\nK4 unknown fourier-motzkin-2\n",
 	)
-	let dir = tmp.path().display() ?? ""
+	let dir = tmp.path().display()
 	let out = process::command(
 		nikaia,
-		["run", "--", f"{dir}/dump", f"{dir}/book"]).dir(dir).envs([("NIKAIA_CARCARA", "carcara-not-installed")]).env_removes(["NIKAIA_DUMP_QUERIES"]).run()
+		["run", "--", f"{dir}/dump", f"{dir}/book"]).dir(dir).envs([(
+			"NIKAIA_CARCARA",
+			"carcara-not-installed",
+		)]).env_removes(["NIKAIA_DUMP_QUERIES"]).run()
 	println(f"exit {out.code}")
 	print(out.stdout)
 	for name in ["aa", "bb", "cc", "dd"] {

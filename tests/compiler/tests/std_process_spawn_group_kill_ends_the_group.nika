@@ -32,7 +32,10 @@ fn main() throws {
 
 	let mut grouped = process::command(
 		"sh",
-		["-c", "sleep 300 & echo $! > grouped; wait"]).dir(dir).stdout(process::Stream::Discarded).stderr(process::Stream::Discarded).group(true).spawn()
+		[
+			"-c",
+			"sleep 300 & echo $! > grouped; wait",
+		]).dir(dir).stdout(process::Stream::Discarded).stderr(process::Stream::Discarded).group(true).spawn()
 	let inner = grandchild(tmp, "grouped")
 	println(f"grouped, before: {grouped.wait_timeout(20.millis()) ?? 99}, grandchild runs {runs(inner)}")
 	grouped.kill()
@@ -42,7 +45,10 @@ fn main() throws {
 
 	let mut alone = process::command(
 		"sh",
-		["-c", "sleep 300 & echo $! > alone; wait"]).dir(dir).stdout(process::Stream::Discarded).stderr(process::Stream::Discarded).spawn()
+		[
+			"-c",
+			"sleep 300 & echo $! > alone; wait",
+		]).dir(dir).stdout(process::Stream::Discarded).stderr(process::Stream::Discarded).spawn()
 	let left = grandchild(tmp, "alone")
 	alone.kill()
 	println(f"alone, killed: {alone.wait_timeout(10.seconds()) ?? 99}, grandchild runs {runs(left)}")

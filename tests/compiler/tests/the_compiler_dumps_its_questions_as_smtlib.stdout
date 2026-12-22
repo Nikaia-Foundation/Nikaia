@@ -3,6 +3,7 @@ named by a key: each
 SMT-LIB 2 with its check: each
 a proof stated unsat: yes
 (set-logic QF_LIA)
+; nikaia.proofs key ?wLm/{[^_Sl`~VTK`Z+hF7gJ7vwqgA)#Yu1MOicK
 (declare-const v0 Int)
 (assert (< 0 v0))
 (assert (< v0 10))

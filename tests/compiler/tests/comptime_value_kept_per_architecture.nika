@@ -40,7 +40,10 @@ fn main() throws {
 	}
 	let checked = process::command(
 		nikaia,
-		["check", "--target", other, "src/main.nika"]).dir(dir).envs([("RUST_BACKTRACE", "0")]).run()
+		["check", "--target", other, "src/main.nika"]).dir(dir).envs([(
+			"RUST_BACKTRACE",
+			"0",
+		)]).run()
 	if checked.code != 0 {
 		println(f"check for the other architecture: exit {checked.code}: {checked.stderr}")
 		return

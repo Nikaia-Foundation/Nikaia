@@ -20,7 +20,10 @@ fn main() throws {
 	let repo = root()
 	let nikaia = toolchain(repo)
 	let tmp = fs::scratch()
-	process::command("cp", ["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()]).run()
+	process::command(
+		"cp",
+		["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()],
+	).run()
 	let demo = tmp.join("demo")
 	let rust = fs::read_to_string("rust/words.rs", demo)
 	let sum: String = "\n/// The sum of a pair, or -1 where there is none.\npub(crate) fn sum(p: Option<&crate::native::Pair>) -> i64 {\n    p.map_or(-1, |p| p.a + p.b)\n}\n"

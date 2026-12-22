@@ -12,7 +12,7 @@ fn main() throws {
 	let mut voting: String = ""
 	let mut no: String = ""
 	let mut yes: String = ""
-	for i in 1..n {
+	for i in 1..<n + 1 {
 		for p in ["voting", "voted_no", "voted_yes"] {
 			text = text + f"(declare-const {p}_{i} Int)\n(assert (>= {p}_{i} 0))\n"
 		}
@@ -20,14 +20,14 @@ fn main() throws {
 		no = no + f" voted_no_{i}"
 		yes = yes + f" voted_yes_{i}"
 	}
-	for i in 1..2 * n + 1 {
+	for i in 1..<2 * n + 2 {
 		text = text + f"(declare-const a{i} Int)\n"
 	}
-	for i in 1..n {
+	for i in 1..<n + 1 {
 		text = text + f"(assert (= a{2 * i - 1} (+ voted_no_{i} voting_{i})))\n"
 		text = text + f"(assert (= a{2 * i} (+ voted_yes_{i} a{2 * i - 1})))\n"
 	}
-	for i in 2..n {
+	for i in 2..<n + 1 {
 		text = text + f"(assert (= a{2 * i} a2))\n"
 	}
 	text = text + f"(assert (= a{2 * n + 1} (+ a2 ready)))\n(assert (= a{2 * n + 1} 1))\n"

@@ -161,7 +161,10 @@ fn main() throws {
 		counts.exported += 1
 		fs::write(f"{base}.alethe", at, proof)
 		if carcara {
-			let r = process::command(checker, ["check", f"./{base}.alethe", f"./{name}"]).dir(dir).run()
+			let r = process::command(
+				checker,
+				["check", f"./{base}.alethe", f"./{name}"],
+			).dir(dir).run()
 			if r.stdout.trim() == "valid" {
 				counts.valid += 1
 			} else {

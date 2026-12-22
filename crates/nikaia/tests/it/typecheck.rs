@@ -2000,8 +2000,10 @@ fn under(source: &str, code: &str) -> (String, usize) {
 /// The arm, and not the `return match v {` it stands in (#107).
 #[test]
 fn a_refused_arm_is_pointed_at() {
-    let source = "enum Val {\n    Int(i64),\n    Text(String),\n}\n\nfn f(v: ref Val) -> String {\n    \
-                  return match v {\n        Val::Int(n) => f\"{n}\",\n        Val::Text(t) => t,\n    }\n}\n";
+    // An `i64` result: a binding of a lent enum handed back as `String`
+    // is no longer refused (#4500), a view of one under `i64` still is.
+    let source = "enum Val {\n    Int(i64),\n    Text(String),\n}\n\nfn f(v: ref Val) -> i64 {\n    \
+                  return match v {\n        Val::Int(n) => n,\n        Val::Text(t) => t,\n    }\n}\n";
     assert_eq!(under(source, "NK1104"), ("t".to_text(), 9));
 }
 
@@ -2097,24 +2099,15 @@ fn an_if_arm_of_the_wrong_type_is_refused_where_the_value_returns() {
     );
 }
 
-/// A view in an arm of a `match` that returns text of its own, helped as the
-/// statement form is.
+/// A binding of a `match` over a lent enum is handed back like a field read
+/// of a lent struct (#4500): the arm that returns it is not refused.
 #[test]
-fn a_match_arm_that_is_a_view_is_refused_where_the_value_returns() {
+fn a_match_arm_that_hands_back_a_lent_binding_is_accepted() {
     let found = findings(&format!(
         "{A_CHOICE_OF_ARMS}fn f(v: ref Val) -> String {{\n    return match v {{\n        \
          Val::Int(n) => f\"{{n}}\",\n        Val::Text(t) => t,\n    }}\n}}\n"
     ));
-    let refused: Vec<&Finding> = found.iter().filter(|f| f.code == "NK1104").collect();
-    assert_eq!(refused.len(), 1, "{found:#?}");
-    assert!(
-        refused[0]
-            .help
-            .as_deref()
-            .is_some_and(|h| h.contains(".clone()")),
-        "{found:#?}"
-    );
-    assert!(found.iter().all(|f| f.code == "NK1104"), "{found:#?}");
+    assert!(found.iter().all(|f| f.code != "NK1104"), "{found:#?}");
 }
 
 #[test]
