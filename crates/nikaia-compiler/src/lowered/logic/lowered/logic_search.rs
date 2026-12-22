@@ -38,10 +38,38 @@ pub(crate) enum LgSearched {
     Unknown(LgUnknown),
 }
 
+pub(crate) fn lg_or_holds(indexed: &LgIndexed, n: i64, values: &collections::BTreeMap<String, i64>) -> bool {
+    for alternative in (*(&indexed.ors[nikaia_std::index::at(n)])).iter() {
+        let mut holds = true;
+        for item in alternative.iter() {
+            let item = *item;
+            let one = if item.atom { lg_atom_holds((&indexed.atoms[nikaia_std::index::at(item.n)]), values) } else { lg_or_holds(indexed, item.n, values) };
+            if !one {
+                holds = false;
+                break;
+            }
+        }
+        if holds { return true; }
+    }
+    false
+}
+
+#[inline(always)]
+pub(crate) fn lg_atom_holds(atom: &LgLin, values: &collections::BTreeMap<String, i64>) -> bool {
+    let mut sum = atom.constant;
+    for (name, k) in atom.terms.iter() {
+        let k = *k;
+        let product = match k.checked_mul(nikaia_std::index::or(values.get(nikaia_std::index::as_text(&name)), || 0)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        sum = match sum.checked_add(product) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    }
+    sum <= 0
+}
+
 pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget, work: &mut LgWork) -> LgSearched {
     work.n += 1;
     if work.n > budget.cases { return LgSearched::Unknown(LgUnknown::TooManyCases); }
     let closed = lg_contradictory_at(&indexed.atoms, &state.held_atoms, budget);
+    let mut open: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match closed {
         LgClosed::Refuted(ref refutation) => {
             let mut relies: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -58,7 +86,20 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
             }
             return LgSearched::Done { certificate: LgCertificate::Refuted(LgRefutation { steps }), relies };
         },
-        LgClosed::Consistent { found, ref values } => { if state.open_ors.is_empty() { return LgSearched::Consistent { found, values: values.copy_owned() }; } },
+        LgClosed::Consistent { found, ref values } => {
+            if state.open_ors.is_empty() { return LgSearched::Consistent { found, values: values.copy_owned() }; }
+            if found {
+                let mut broken: i64 = 0;
+                open.reserve_in(state.open_ors.iter().size_hint().0, nikaia_std::block::place::Block); for one in state.open_ors.iter() {
+                    let one = *one;
+                    let holds = lg_or_holds(indexed, one, values);
+                    open.push_in(!holds, nikaia_std::block::place::Block);
+                    if !holds { broken = unsafe { nikaia_std::proven::add::<i64>(broken, 1) }; }
+                }
+                if broken == 0 { return LgSearched::Consistent { found, values: values.copy_owned() }; }
+                if broken > budget.cases { return LgSearched::Unknown(LgUnknown::TooManyCases); }
+            }
+        },
         LgClosed::Unknown(why) => { return LgSearched::Unknown(why.clone()); },
     }
     let mut at: i64 = 0;
@@ -68,7 +109,9 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
         let best = *unsafe { nikaia_std::proven::read(&state.open_ors, (at) as usize) };
         let fewer = ((*(&indexed.ors[nikaia_std::index::at(here)])).len() as i64) < (*(&indexed.ors[nikaia_std::index::at(best)])).len() as i64;
         let same = ((*unsafe { nikaia_std::proven::read(&indexed.ors, (here) as usize) }).len() as i64) == (*unsafe { nikaia_std::proven::read(&indexed.ors, (best) as usize) }).len() as i64;
-        if fewer || same && here < best { at = index; }
+        let may = open.is_empty() || *unsafe { nikaia_std::proven::read(&open, (index) as usize) };
+        let kept = open.is_empty() || *unsafe { nikaia_std::proven::read(&open, (at) as usize) };
+        if may && (!kept || fewer || same && here < best) { at = index; }
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
     }
     let mut rest = LgBranch { held_atoms: state.held_atoms.copy_owned(), held_why: state.held_why.copy_owned(), open_ors: vec![], open_why: vec![] };
