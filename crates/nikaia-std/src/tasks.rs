@@ -2772,6 +2772,7 @@ fn one_user_thread() -> bool {
 #[cfg(not(kani))]
 #[inline(always)]
 fn spawn_on_pool(job: impl FnOnce() + Send + 'static) {
+    crate::par::sized();
     rayon::spawn(job)
 }
 

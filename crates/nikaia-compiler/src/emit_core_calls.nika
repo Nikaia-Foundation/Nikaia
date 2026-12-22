@@ -1022,7 +1022,7 @@ fn emit_paused_consumers(item: String) -> String {
 	// (ADR-async-v7 D29, `xs.par_iter().map(fn(u) { http::get(u) }).fold(…)`):
 	// one accumulator, the items in order as they come, `merge` never
 	// called; the options are checked and do nothing else.
-	let fold = f"#[track_caller] fn fold_merged<A, M: Fn() -> A, G: FnMut(A, {item}) -> A, J: Fn(A, A) -> A>(mut self, init: M, mut step: G, merge: J, order: nikaia_std::par::Order, limit: i64) -> impl ::core::future::Future<Output = A> {{ nikaia_std::par::FoldOptions::new(order, Some(limit), None); drop(merge); async move {{ let mut acc = init(); while let Some(item) = self.next().await {{ acc = step(acc, item); }} acc }} }} "
+	let fold = f"#[track_caller] fn fold_merged<A, M: Fn() -> A, G: FnMut(A, {item}) -> A, J: Fn(A, A) -> A>(mut self, init: M, mut step: G, merge: J, order: nikaia_std::par::Order, limit: ::core::option::Option<i64>) -> impl ::core::future::Future<Output = A> {{ nikaia_std::par::FoldOptions::new(order, limit, None); drop(merge); async move {{ let mut acc = init(); while let Some(item) = self.next().await {{ acc = step(acc, item); }} acc }} }} "
 	return f"{collect}{count}{nth}{join}{sum}{results}{fold}"
 }
 

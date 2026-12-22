@@ -5385,7 +5385,7 @@ signature = "[T, S: task::Admission](self: ref Vec[T]; piece: i64 = 0, limit: i6
 # functions are a `par_iter` walk's lambdas, asked `NK2209` and `NK2107`.
 # `limit:` and `order:` change no answer of a fold that keeps its order's
 # promise; `limit:` below 1 panics (`limit:` replaced `workers:`, ADR-async-v7
-# D27). At `user-pool = 1` it is one sequential fold and `merge` is
+# D27), and left out it is the walk's own pool, `task::cores()` threads. At `user-pool = 1` it is one sequential fold and `merge` is
 # never called (D7).
 # Every element folded into accumulators made by `init`, merged into one.
 #
@@ -5399,7 +5399,7 @@ pub = true
 panics = true
 sync = true
 touches = []
-signature = "[T, A](self: Par[T], init: fn() -> A, step: fn(A, T) -> A, merge: fn(A, A) -> A; order: par::Order = par::Order::Kept, limit: i64 = task::cores()) -> A"
+signature = "[T, A](self: Par[T], init: fn() -> A, step: fn(A, T) -> A, merge: fn(A, A) -> A; order: par::Order = par::Order::Kept, limit: i64? = null) -> A"
 
 # The elements, one at a time, **lent**: the list stays where it is.
 #
