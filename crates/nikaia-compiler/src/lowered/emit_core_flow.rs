@@ -1001,8 +1001,8 @@ impl EmitState {
             named = true;
         }
         if caught && sum.is_none() && !named && opened_as == "" {
-            let callee: String = nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded_expr), || "".into());
-            if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&callee)) && self.error_channel(world, &callee, false, "", "", false) == "std::boxed::Box<dyn std::error::Error>" {
+            let callee: String = nikaia_std::index::or(self.caught_callee(world, guarded_expr), || "".into());
+            if self.fails_in_the_box(world, &callee) {
                 sum = Some(String::from(""));
                 boxed = true;
             }

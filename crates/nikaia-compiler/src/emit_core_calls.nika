@@ -2092,9 +2092,9 @@ impl EmitState {
 		let written = call_written_name(world.words, func)
 		if written != null {
 			let name = unaliased_in(world.aliases, written ?? "")
-			let mut opened = self.dependency_sum_opened(name)
+			let mut opened = self.dependency_sum_opened(world, name)
 			if opened == "" {
-				opened = self.dependency_sum_opened(f"{name}::new")
+				opened = self.dependency_sum_opened(world, f"{name}::new")
 			}
 			out.push(opened)
 		}
@@ -2116,7 +2116,11 @@ impl EmitState {
 				self.described,
 				func,
 			)) {
-				if code_fails {
+				let mut boxes = code_fails
+				if !boxes && written != null {
+					boxes = self.fails_in_the_box(world, unaliased_in(world.aliases, written ?? ""))
+				}
+				if boxes {
 					out.push(self.box_into_channel(world, scope))
 				}
 				// **A failure of a plain call waits too** (D21, #3440).
@@ -4664,7 +4668,17 @@ impl EmitState {
 		if fails && name == "next" && args.len() == 0 && callee == "Seq::next" && self.method_pauses(on_node) {
 			out.push(".transpose()")
 		}
+		// **A dependency's sum becomes this crate's** (#3007), as at a
+		// function's call.
+		if fails {
+			out.push(self.dependency_sum_opened(world, callee))
+		}
 		if flow.can_throw && !flow.caught && fails {
+			// **What fails in the box is opened into the channel** (ADR-351
+			// D4, #3835): a trait's method, or one whose set has `from(p)`.
+			if self.fails_in_the_box(world, callee) {
+				out.push(self.box_into_channel(world, scope))
+			}
 			out.push(emit_async_settle(walk))
 			out.push("?")
 		}

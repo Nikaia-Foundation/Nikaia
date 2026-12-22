@@ -2005,13 +2005,11 @@ impl EmitState {
 		// handler that already opened the box to its one error (`opened_as`)
 		// holds that type bare, and is no box (#2774).
 		if caught && sum == null && !named && opened_as == "" {
-			let callee: String = call_callee_name(world.words, world.aliases, guarded_expr) ?? ""
-			if self.own_contracts.functions.contains_key(callee)
-				&& self.error_channel(world, callee, false, "", "", false)
-				== "std::boxed::Box<dyn std::error::Error>" {
-					sum = ""
-					boxed = true
-				}
+			let callee: String = self.caught_callee(world, guarded_expr) ?? ""
+			if self.fails_in_the_box(world, callee) {
+				sum = ""
+				boxed = true
+			}
 		}
 		// **A group or a race whose tasks fail in more than one way
 		// with no sum for the set fails in the box** (`channel_of`), so the

@@ -92,9 +92,13 @@ impl EmitState {
 	/// and this crate wrote one of the same members at its own. A call of
 	/// `key` hands the dependency's, and `.map_err` moves each variant into
 	/// this crate's, which every `catch` and `?` here reads. `""` where `key`
-	/// is no dependency's function failing with a sum.
-	fn dependency_sum_opened(ref self, key: String) -> String {
+	/// is no dependency's function failing with a sum, a trait's method among
+	/// them, which fails in the box.
+	fn dependency_sum_opened(ref self, world: ref EmitWorld, key: String) -> String {
 		let package = self.dependency_of(key) ?? return ""
+		if self.answers_a_trait(world, key) {
+			return ""
+		}
 		let contract = self.own_contracts.functions.get(key) ?? return ""
 		let ours = self.sums.get(contract.fails_with) ?? return ""
 		let prefix = f"{package}::"
@@ -958,6 +962,25 @@ impl EmitState {
 		}
 		let channel = scope.channel.clone()
 		return f"|error: std::boxed::Box<dyn std::error::Error>| -> {channel} {{ {sums}{arms}unreachable!(\"a function value failed outside its set\") }}"
+	}
+
+	/// **Whether the method `key` answers a trait's declaration**
+	/// (`throws_answers_a_trait`): its failure channel is the box whatever
+	/// its set names (ADR-280 D1).
+	fn answers_a_trait(ref self, world: ref EmitWorld, key: String) -> bool {
+		return throws_answers_a_trait(self.own_contracts, world.library, key)
+	}
+
+	/// Whether a call of `key`, of this program's or a package's it uses,
+	/// hands its failure back in the box: its set holds a member nobody can
+	/// name here (`?`, `from(p)`), or it answers a trait.
+	fn fails_in_the_box(ref self, world: ref EmitWorld, key: String) -> bool {
+		if !self.own_contracts.functions.contains_key(key) {
+			return false
+		}
+		return self.answers_a_trait(world, key)
+			|| self.error_channel(world, key, false, "", "", false)
+			== "std::boxed::Box<dyn std::error::Error>"
 	}
 
 	/// The failure channel of the function `key`.
