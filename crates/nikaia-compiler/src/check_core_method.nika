@@ -1652,9 +1652,10 @@ fn check_core_method_called[H: CheckHost](
 		},
 		else => {},
 	}
-	// **And what `access` hands back came out of a lock** (D1).
+	// **And what `access` hands back came out of a lock** (D1), an option
+	// stamped inside, as `get`'s is.
 	if name == "access" && locked_content_of(on) != null {
-		return Ty::Named { name: SEEN.clone(), args: [walked.unseen()], view: false }
+		return stamped_type(walked)
 	}
 	// **A vector's shuffle and the operations that change its lanes' width**
 	// (ADR-377 D3).
