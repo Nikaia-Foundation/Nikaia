@@ -158,22 +158,7 @@ impl ModulesHost for Parsing {
                 Some(kept.len() as i64 - 1)
             }
             Err(error) => {
-                let shown_as = path.display().to_text();
-                let refused = match crate::diagnostics::refused_finding(&error) {
-                    Some(finding) => {
-                        crate::diagnostics::collect_finding(&shown_as, finding);
-                        crate::diagnostics::refuse(
-                            crate::diagnostics::render_finding(finding, &shown_as, source)
-                                .trim_end()
-                                .to_text(),
-                        )
-                    }
-                    None => {
-                        crate::diagnostics::collect_refusal(&shown_as, &format!("{error:#}"), 0);
-                        error.context(shown_as)
-                    }
-                };
-                *self.failed.borrow_mut() = Some(refused);
+                *self.failed.borrow_mut() = Some(a_parse_refusal(path, source, error));
                 None
             }
         }
@@ -252,6 +237,20 @@ impl Parsing {
                 proved: None,
             })
             .collect();
+        // **What a file says of the others' grammars** (#3583), once all the
+        // files of its package are parsed.
+        for range in groups(&units) {
+            let mut files: Vec<&mut Parsed> = units[range.clone()]
+                .iter_mut()
+                .map(|unit| &mut unit.parsed)
+                .collect();
+            let completed = parser::complete_package(&mut files);
+            drop(files);
+            if let Err((at, error)) = completed {
+                let unit = &units[range.start + at];
+                return Err(a_parse_refusal(&unit.path, &unit.source, error));
+            }
+        }
         // **Each package's text tiers, once all its files are parsed**
         // ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
         for range in groups(&units) {
@@ -262,6 +261,26 @@ impl Parsing {
             crate::text_tiers::refine_package(&mut files);
         }
         Ok(units)
+    }
+}
+
+/// A refusal of one file as it was parsed or completed, rendered here where
+/// its path is known, and kept for `nikaia lsp`.
+fn a_parse_refusal(path: &Path, source: &str, error: anyhow::Error) -> anyhow::Error {
+    let shown_as = path.display().to_text();
+    match crate::diagnostics::refused_finding(&error) {
+        Some(finding) => {
+            crate::diagnostics::collect_finding(&shown_as, finding);
+            crate::diagnostics::refuse(
+                crate::diagnostics::render_finding(finding, &shown_as, source)
+                    .trim_end()
+                    .to_text(),
+            )
+        }
+        None => {
+            crate::diagnostics::collect_refusal(&shown_as, &format!("{error:#}"), 0);
+            error.context(shown_as)
+        }
     }
 }
 
@@ -1230,6 +1249,8 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         }
         let mut again = parser::parse_unrefined(&units[at].source)
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
+        parser::complete_again(&mut again, &units[at].parsed)
+            .with_context(|| format!("{} with its tests", units[at].path.display()))?;
         crate::text_tiers::refine_with(&mut again, &beside_all);
         let proved = std::mem::replace(&mut units[at].parsed, again);
         units[at].proved = Some(proved);
@@ -1248,6 +1269,8 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         DISPATCH,
     ));
     let mut parsed = parser::parse_unrefined(&text)
+        .with_context(|| format!("{} with its tests", entry.path.display()))?;
+    parser::complete_again(&mut parsed, &entry.parsed)
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
     // Against the published fields of the program's own files, as the entry
     // was without its tests (ADR-text-representation-v2 D17, #956).

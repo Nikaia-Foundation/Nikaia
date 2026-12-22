@@ -436,8 +436,7 @@ test "toml_refuses_an_array_of_tables_it_cannot_read" {
 }
 
 // **The reading half of `nikaia.lock`'s pins** (ADR-021 §5, #2948, `project_pins.nika`
-// renders them): here, beside the grammar, since a call `Toml::read[T]` is
-// copied only in the file that declares `Toml` (`expand_grammar_types`).
+// renders them): here, beside the grammar that reads it.
 
 /// **One crate as Cargo's lock records it**: its name and version, where it
 /// comes from (`registry+…`, `git+…`; none for a package by path), the
