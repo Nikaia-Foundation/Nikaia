@@ -1,0 +1,33 @@
+error[NK1102]: This keeps a `String?` of its own, and a map's read is a view of what the map keeps.
+   --> tests/a_read_kept_in_a_field_a_with_or_beside_an_option_is_refused.nika:20:2
+    |
+ 20 | 	let a = Kept { s: m["k"] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `m[k]?.clone()`.
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/a_read_kept_in_a_field_a_with_or_beside_an_option_is_refused.nika:21:22
+    |
+ 21 | 	let b = a with { s: ys.first() }
+    |                      ^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+error[NK1102]: This keeps a `String?` of its own, and a list's `get` is a view of what the list keeps.
+   --> tests/a_read_kept_in_a_field_a_with_or_beside_an_option_is_refused.nika:23:2
+    |
+ 23 | 	let at = Found::At { s: ys.get(0) }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.get(i)?.clone()`.
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/a_read_kept_in_a_field_a_with_or_beside_an_option_is_refused.nika:29:2
+    |
+ 29 | 	let c = ys.last() ?? other
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+4 type errors

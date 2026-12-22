@@ -539,6 +539,10 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     }
     if state.lends_where_a_function_type_reads(world, value, &found, &want) { found = want.clone(); }
     let keeper = format!("`{}` keeps its `{}` after this line", name, field);
+    if value.is_some() {
+        let read: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
+        state.a_map_read_kept(world, &found, &want, read, span);
+    }
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &found, &want, value, span);
     if how.is_some() {
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return true };
@@ -743,6 +747,10 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     let waiting = state.slots_waiting(span);
     state.expect_type(world, &given, &want, span, "field", &mut |was, wanted| { format!("`{}.{}` holds `{}`, but you're giving it `{}`.", name, field, wanted, was) });
     state.findings_moved(span, &said, pushed, &waiting);
+    if init.value.is_some() {
+        let read: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        state.a_map_read_kept(world, &given, &want, read, &said);
+    }
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &given, &want, (init.value).as_ref(), span);
     if how.is_some() {
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };

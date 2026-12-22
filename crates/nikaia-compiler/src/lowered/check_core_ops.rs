@@ -909,7 +909,9 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable && !check_core_ops_nullable(&other) && !state.jumps(world, fallback) { check_overflow_list_into_nullables(state, fallback, &other, &inner); }
     if nullable && check_core_ops_nullable(&other) {
         state.facts.optional_fallbacks.insert(id_of(expr) as i64);
+        let refused = state.findings.len() as i64;
         state.a_map_read_kept(world, &other, &left, fallback, span);
+        if (state.findings.len() as i64) == refused && !check_core_ops_inside(&other).is_unknown() { state.a_map_read_kept(world, &left, &other, value, span); }
         if !from_a_map && check_core_ops_inside(&other).is_unknown() { return left; }
         return other;
     }

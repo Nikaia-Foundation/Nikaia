@@ -911,6 +911,12 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		found = want.clone()
 	}
 	let keeper = f"`{name}` keeps its `{field}` after this line"
+	// **A field keeps a `T?` of its own** (ADR-collections-v4 D26, #4586): a
+	// map's or a list's read is copied out where `T` copies, else refused.
+	if value != null {
+		let read: ref Expr = value ?? return true
+		state.a_map_read_kept(world, found, want, read, span)
+	}
 	let how: FactWrap? = check_widened_slot(state, world, host, found, want, value, span)
 	if how != null {
 		let wrap: FactWrap = how ?? return true
@@ -1290,6 +1296,11 @@ fn check_core_places_a_with_field[H: CheckHost](
 		fn(was, wanted) { f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`." },
 	)
 	state.findings_moved(span, said, pushed, waiting)
+	// **A read kept in the copy's field is judged as in a literal's** (#4586).
+	if init.value != null {
+		let read: ref Expr = init.value ?? return
+		state.a_map_read_kept(world, given, want, read, said)
+	}
 	// Part I 2.3: a plain value in a field the struct declares nullable, as
 	// in a literal, by the `with`'s id (#1515).
 	let how: FactWrap? = check_widened_slot(state, world, host, given, want, init.value, span)

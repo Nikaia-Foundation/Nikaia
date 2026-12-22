@@ -1822,7 +1822,14 @@ fn check_core_ops_coalesce[H: CheckHost](
 		// **A map's read as that fallback is kept beside a `T?` of its own**
 		// (ADR-collections-v4 D26, #995): copied out where `T` copies, else refused
 		// with the `?.clone()` to write (ADR-text-representation-v2 D7).
+		let refused = state.findings.len()
 		state.a_map_read_kept(world, other, left, fallback, span)
+		// **And so is the read on its left** (#4586): beside a `T?` of its own
+		// the answer is one. `null` keeps nothing, so there the read stays the
+		// view it is until its slot asks (`a_map_read_kept`).
+		if state.findings.len() == refused && !check_core_ops_inside(other).is_unknown() {
+			state.a_map_read_kept(world, left, other, value, span)
+		}
 		// **Beside `null` it is the left side's type** (#1340): a `ref T?`
 		// stays a view, so a `??` over the name lent as an argument
 		// borrows nothing more.
