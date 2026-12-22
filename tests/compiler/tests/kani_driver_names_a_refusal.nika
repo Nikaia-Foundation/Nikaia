@@ -47,7 +47,7 @@ fn main() throws {
 	fs::write(
 		"cargo.sh",
 		tmp,
-		"#!/bin/sh\nif [ \"$1\" != kani ] || command -v cargo-kani >/dev/null; then exec cargo \"$@\"; fi\ngen=\"$(dirname \"$3\")/program_test/src/program_test.rs\"\nharness=$(grep -o 'fn __nikaia_kani_[a-z_]*' \"$gen\" | head -1 | cut -c4-)\necho \"Checking harness $harness...\"\nif grep 'kani::loop_invariant' \"$gen\" | grep -q '^[^&]*&&[^&]*&&[^&]*$'; then\n  echo 'Failed Checks: Check invariant after step for loop positives::{closure#0}.0'\n  echo 'Failed Checks: attempt to compute `unchecked_add` which would overflow'\n  echo 'VERIFICATION:- FAILED'\n  exit 1\nfi\necho 'VERIFICATION:- SUCCESSFUL'\n",
+		"#!/bin/sh\nif [ \"$1\" != kani ] || command -v cargo-kani >/dev/null; then exec cargo \"$@\"; fi\ngen=\"$(dirname \"${2#--manifest-path=}\")/program_test/src/program_test.rs\"\nharness=$(grep -o 'fn __nikaia_kani_[a-z_]*' \"$gen\" | head -1 | cut -c4-)\necho \"Checking harness $harness...\"\nif grep 'kani::loop_invariant' \"$gen\" | grep -q '^[^&]*&&[^&]*&&[^&]*$'; then\n  echo 'Failed Checks: Check invariant after step for loop positives::{closure#0}.0'\n  echo 'Failed Checks: attempt to compute `unchecked_add` which would overflow'\n  echo 'VERIFICATION:- FAILED'\n  exit 1\nfi\necho 'VERIFICATION:- SUCCESSFUL'\n",
 	)
 	process::run("chmod", ["+x", f"{dir}/cargo.sh"])
 	let ran = process::run(
