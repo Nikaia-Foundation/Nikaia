@@ -1,59 +1,28 @@
 // packages/logic/src/logic_alethe.nika
 //
-// **A proof as Alethe** (ADR-270 D5, D6): an export, so that a checker this
-// layer does not trust - Carcara, cvc5's - can check what the reference solver
-// claims. It is not on the prover's path; `lg_verify` is. Moved from
-// `nikaia-logic`'s `alethe` (ADR-294, #125).
-//
-// The proof has three parts.
-//
-// 1. **Clauses.** Each assertion is taken apart into clauses of comparison
-//    literals with Alethe's Boolean rules: `and` and `not_or` for what holds of
-//    every part, and a resolution with a tautology - `and_pos`, `and_neg`,
-//    `or_pos`, `or_neg`, `not_not` - for what is nested inside a clause. A
-//    negated equality is split by `la_disequality` into the two strict
-//    inequalities it means.
-// 2. **A refutation per choice.** Literals are chosen clause by clause, a
-//    clause of one literal first, and what is chosen so far is handed to the
-//    reference solver: where it contradicts itself, its certificate becomes
-//    `la_generic` lemmas - a bound read off a literal, a combination, an
-//    integer tightening, the final `c <= 0` with `c > 0` - resolved into the
-//    clause `(cl ¬l₁ … ¬lₖ)` of the literals it used. Only where it does not is
-//    the next clause split.
-// 3. **A resolution tree.** A split clause is resolved with the clauses of its
-//    literals' branches, which leaves the clause of what was chosen before it,
-//    until nothing is left - `(cl)`. A branch that did not need the literal it
-//    picked is the answer for the whole clause, and the clause's other literals
-//    are not tried.
+// **A certificate as Alethe** (ADR-270 D5, D6, #4258): an export, so that a
+// checker this layer does not trust - Carcara - checks the certificate the
+// compiler trusts. It is not on the prover's path; `lg_verify` is.
+// `tools/alethe` writes a book's certificates over a dump of its questions
+// and runs Carcara on them.
 
 use std::collections
 
-/// A part of a clause: a term, and whether it stands as itself or negated.
-struct LgPart {
-    id: i64,
-    positive: bool,
-}
-
-/// A clause and the step that proves it.
-struct LgClause {
-    step: String,
-    parts: Vec[LgPart],
-}
-
+/// The Alethe proof written so far, and the number its next step takes.
 struct LgProof {
     text: String,
     count: i64,
 }
 
 impl LgProof {
-    fn assume(ref mut self, term: ref String) -> String {
+    fn assume(ref mut self, term: String) -> String {
         let name = f"h{self.count}"
         self.count += 1
         self.text.push_str(f"(assume {name} {term})\n")
         return name
     }
 
-    fn step(ref mut self, body: ref String) -> String {
+    fn step(ref mut self, body: String) -> String {
         let name = f"t{self.count}"
         self.count += 1
         self.text.push_str(f"(step {name} {body})\n")
@@ -61,32 +30,8 @@ impl LgProof {
     }
 }
 
-/// How many refutations a proof may try before it is not written.
-comptime LG_CHOICES: i64 = 1024
-
-/// Whether a part is a literal the solver reads as bounds: a comparison, or an
-/// equality that holds. A negated equality is two inequalities first.
-fn lg_is_literal(arena: ref TermArena, part: ref LgPart) -> bool {
-    return match arena.at(part.id) {
-        SolverTerm::Le(_, _) => true,
-        SolverTerm::Lt(_, _) => true,
-        SolverTerm::Ge(_, _) => true,
-        SolverTerm::Gt(_, _) => true,
-        SolverTerm::Eq(_, _) => part.positive,
-        else => false,
-    }
-}
-
-/// A part as the clause writes it.
-fn lg_literal(arena: ref TermArena, part: ref LgPart) -> String {
-    if part.positive {
-        return lg_term(arena, part.id)
-    }
-    return f"(not {lg_term(arena, part.id)})"
-}
-
 /// The literal's negation as a clause writes it.
-fn lg_negation(literal: ref String) -> String {
+fn lg_negation(literal: String) -> String {
     if literal.starts_with("(not ") && literal.ends_with(")") {
         let opened: String = (literal.strip_prefix("(not ") ?? "").clone()
         return (opened.strip_suffix(")") ?? "").clone()
@@ -102,7 +47,7 @@ fn lg_spaced(lits: ref Vec[String]) -> String {
     return out
 }
 
-fn lg_has(list: ref Vec[String], text: ref String) -> bool {
+fn lg_has(list: ref Vec[String], text: String) -> bool {
     for one in list {
         if one == text {
             return true
@@ -111,202 +56,18 @@ fn lg_has(list: ref Vec[String], text: ref String) -> bool {
     return false
 }
 
-/// Resolve the clause with a tautology on the part taken out, leaving `rest`
-/// and `instead`.
-fn lg_resolved(arena: ref TermArena, mut proof: LgProof, clause: ref LgClause, rest: ref Vec[LgPart], tautology: ref String, instead: ref Vec[LgPart]) -> LgClause {
-    let mut parts: Vec[LgPart] = []
-    for part in rest {
-        parts.push(LgPart { id: part.id, positive: part.positive })
-    }
-    for part in instead {
-        parts.push(LgPart { id: part.id, positive: part.positive })
-    }
-    let mut text: Vec[String] = []
-    for part in parts {
-        text.push(lg_literal(arena, part))
-    }
-    let step = proof.step(f"(cl{lg_spaced(text)}) :rule resolution :premises ({clause.step} {tautology})")
-    return LgClause { step: step, parts: parts }
-}
-
-/// The clause with its part inserted at `at` (or at the end, if there are not that many).
-fn lg_inserted(rest: ref Vec[LgPart], at: i64, part: LgPart) -> Vec[LgPart] {
-    let mut parts: Vec[LgPart] = []
-    let mut place = at
-    if place > rest.len() {
-        place = rest.len()
-    }
-    let mut index = 0
-    for one in rest {
-        if index == place {
-            parts.push(LgPart { id: part.id, positive: part.positive })
-        }
-        parts.push(LgPart { id: one.id, positive: one.positive })
-        index += 1
-    }
-    if place >= rest.len() {
-        parts.push(part)
-    }
-    return parts
-}
-
-/// The clause with its `at`th part taken apart: the clauses it comes to, each
-/// with the resolution step that proves it. Nothing for a part Alethe's rules
-/// here do not take apart.
-fn lg_opened(mut arena: TermArena, mut proof: LgProof, clause: ref LgClause, at: i64) -> Vec[LgClause]? {
-    let id = clause.parts[at].id
-    let positive = clause.parts[at].positive
-    let mut rest: Vec[LgPart] = []
-    let mut index = 0
-    for one in clause.parts {
-        if index != at {
-            rest.push(LgPart { id: one.id, positive: one.positive })
-        }
-        index += 1
-    }
-    let written = lg_literal(arena, LgPart { id: id, positive: positive })
-    let node = arena.at(id)
-    let none: Vec[LgPart] = []
-    return match node {
-        // `true`, or `not false`: the clause holds, and says nothing.
-        SolverTerm::Bool(b) => {
-            if b == positive {
-                let nothing: Vec[LgClause] = []
-                nothing
-            } else if positive {
-                let tautology = proof.step("(cl (not false)) :rule false")
-                [lg_resolved(arena, proof, clause, rest, tautology, none)]
-            } else {
-                let tautology = proof.step("(cl true) :rule true")
-                [lg_resolved(arena, proof, clause, rest, tautology, none)]
-            }
-        },
-        SolverTerm::Not(a) => {
-            if positive {
-                // `(not a)` standing as itself is `a` negated: the same text.
-                [LgClause { step: clause.step.clone(), parts: lg_inserted(rest, at, LgPart { id: a, positive: false }) }]
-            } else {
-                let tautology = proof.step(f"(cl (not {written}) {lg_term(arena, a)}) :rule not_not")
-                [lg_resolved(arena, proof, clause, rest, tautology, [LgPart { id: a, positive: true }])]
-            }
-        },
-        SolverTerm::And(parts) => {
-            if positive {
-                let mut out: Vec[LgClause] = []
-                let mut i = 0
-                for part in parts {
-                    let tautology = proof.step(f"(cl (not {written}) {lg_term(arena, part)}) :rule and_pos :args ({i})")
-                    out.push(lg_resolved(arena, proof, clause, rest, tautology, [LgPart { id: part, positive: true }]))
-                    i += 1
-                }
-                out
-            } else {
-                let mut negations: Vec[String] = []
-                let mut instead: Vec[LgPart] = []
-                for part in parts {
-                    negations.push(f"(not {lg_term(arena, part)})")
-                    instead.push(LgPart { id: part, positive: false })
-                }
-                let tautology = proof.step(f"(cl {lg_term(arena, id)}{lg_spaced(negations)}) :rule and_neg")
-                [lg_resolved(arena, proof, clause, rest, tautology, instead)]
-            }
-        },
-        SolverTerm::Or(parts) => {
-            if positive {
-                let mut texts: Vec[String] = []
-                let mut instead: Vec[LgPart] = []
-                for part in parts {
-                    texts.push(lg_term(arena, part))
-                    instead.push(LgPart { id: part, positive: true })
-                }
-                let tautology = proof.step(f"(cl (not {written}){lg_spaced(texts)}) :rule or_pos")
-                [lg_resolved(arena, proof, clause, rest, tautology, instead)]
-            } else {
-                let mut out: Vec[LgClause] = []
-                let mut i = 0
-                for part in parts {
-                    let tautology = proof.step(f"(cl {lg_term(arena, id)} (not {lg_term(arena, part)})) :rule or_neg :args ({i})")
-                    out.push(lg_resolved(arena, proof, clause, rest, tautology, [LgPart { id: part, positive: false }]))
-                    i += 1
-                }
-                out
-            }
-        },
-        // `a != b` is written `(not (= a b))`: the equality, negated.
-        SolverTerm::Ne(a, b) => {
-            let equal = arena.equal(a, b)
-            [LgClause { step: clause.step.clone(), parts: lg_inserted(rest, at, LgPart { id: equal, positive: !positive }) }]
-        },
-        // A negated equality is one of two strict inequalities.
-        SolverTerm::Eq(a, b) => {
-            if positive {
-                return null
-            }
-            let a_text = lg_term(arena, a)
-            let b_text = lg_term(arena, b)
-            let total = proof.step(f"(cl (or (= {a_text} {b_text}) (not (<= {a_text} {b_text})) (not (<= {b_text} {a_text})))) :rule la_disequality")
-            let below = arena.le(a, b)
-            let above = arena.le(b, a)
-            let split = proof.step(f"(cl (= {a_text} {b_text}) (not (<= {a_text} {b_text})) (not (<= {b_text} {a_text}))) :rule or :premises ({total})")
-            [lg_resolved(arena, proof, clause, rest, split, [LgPart { id: below, positive: false }, LgPart { id: above, positive: false }])]
-        },
-        else => {
-            return null
-        },
-    }
-}
-
-/// The refutation a proof of a conjunction is, where it is not a split.
-fn lg_refutation_of(answer: ref LgAnswer) -> LgRefutation? {
-    return match answer {
-        LgAnswer::Proved { certificate } => lg_unsplit(certificate),
-        else => null,
-    }
-}
-
-fn lg_unsplit(certificate: ref LgCertificate) -> LgRefutation? {
-    return match certificate {
-        LgCertificate::Refuted(found) => found.clone(),
-        else => null,
-    }
-}
-
-/// A bound `lin <= 0` as a term.
-fn lg_bound_term(mut arena: TermArena, lin: ref LgLin) -> i64 {
-    let mut sum: i64 = -1
-    let mut have = false
-    for (name, k) in lin.terms {
-        let v = arena.var(name)
-        let mut part = v
-        if k != 1 {
-            let factor = arena.int(k)
-            part = arena.mul(factor, v)
-        }
-        if have {
-            sum = arena.add(sum, part)
-        } else {
-            sum = part
-            have = true
-        }
-    }
-    let constant = arena.int(lin.constant)
-    let mut whole = constant
-    if have {
-        whole = sum
-        if lin.constant != 0 {
-            whole = arena.add(sum, constant)
-        }
-    }
-    let zero = arena.int(0)
-    return arena.le(whole, zero)
-}
-
 /// A whole number as SMT-LIB writes it.
 fn lg_alethe_number(n: i64) -> String {
     if n < 0 {
         return lg_smt_int(n)
     }
     return f"{n}"
+}
+
+/// A linear form as an SMT-LIB term.
+fn lg_sum(lin: ref LgLin) -> String {
+    let atom = lg_atom(lin)
+    return ((atom.strip_prefix("(<= ") ?? "").strip_suffix(" 0)") ?? "").clone()
 }
 
 /// A bound `lin <= 0` as an SMT-LIB atom.
@@ -328,355 +89,972 @@ fn lg_atom(lin: ref LgLin) -> String {
     return f"(<= (+ {items.join(" ")}) 0)"
 }
 
-/// A step that proves a clause, and the literals that clause holds.
-struct LgBelow {
+// **A certificate as Alethe** (ADR-270 D5, D6, #4258): the `R` or `S`
+// certificate the compiler trusts, translated step by step, never solved
+// again. The proof has three parts.
+//
+// 1. **The indexed form.** Each assertion of `lg_smtlib_write`'s script is
+//    assumed as it is written, and shown equivalent, one direction, to the
+//    formula the solver and the checker read it as (`lg_shown`): a comparison
+//    is its bound `lin <= 0` by `la_generic` (with Carcara's integer
+//    strengthening, which turns `a < b` into `a - b + 1 <= 0`), an equality
+//    the two bounds, a disequality the two strict ones by `la_disequality`,
+//    and `and`, `or` and `not` the clausification tautologies (`and_pos`,
+//    `and_neg`, `or_pos`, `or_neg`). Its atoms and disjunctions are numbered
+//    as `lg_indexed` numbers them (`lg_walked`), each with the clause that
+//    holds it: an atom of an alternative under that alternative's negation.
+//    A bound every alternative of a disjunction implies (its hull) is proved
+//    from each alternative's own bound.
+// 2. **Each refutation**: its steps as `la_generic` lemmas - a combination
+//    with its two multipliers, an integer tightening `(1 g)` with `g` the
+//    common factor, the last bound `c <= 0` with `c > 0` refuted alone -
+//    resolved with the clauses of the atoms it reads.
+// 3. **Each split**: the disjunction's `or_pos` resolved with the clause of
+//    each case, which leaves what the branch assumed before it, down to `(cl)`.
+//
+// Every resolution states its conclusion; Carcara checks it by its pivots
+// or by unit propagation. No step is a `hole` or `lia_generic`.
+
+/// A formula of the indexed form (`LgFormula`) with the Alethe term written
+/// for it.
+enum LgShaped {
+    True,
+    False,
+    Le(LgLin),
+    And(Vec[LgShown]),
+    Or(Vec[LgShown]),
+}
+
+struct LgShown {
+    term: String,
+    shaped: LgShaped,
+}
+
+/// A query's term shown as its indexed form: the step proving `(cl ¬T F)`,
+/// `T` the term as it stands and `F` the form's term.
+struct LgLemma {
+    shown: LgShown,
+    step: String,
+}
+
+/// The proof written so far, and why it stops where it does ("" while it
+/// does not).
+struct LgExporting {
+    proof: LgProof,
+    refused: String,
+}
+
+/// How an atom or a disjunction is held: the step proving `(cl lits.. X)`,
+/// `X` its term; a `step` of "" where `X` is an alternative assumed, whose
+/// negation is `lits`' only literal.
+struct LgHolding {
     step: String,
     lits: Vec[String],
 }
 
-/// **One choice refuted**: the reference solver's certificate for the
-/// conjunction of `chosen`, as lemmas resolved into the clause of the negations
-/// of the literals it used. Its step and that clause.
-fn lg_choice(mut arena: TermArena, mut proof: LgProof, chosen: ref Vec[LgPart]) -> LgBelow? {
-    let mut facts: Vec[i64] = []
-    let mut seen: Vec[String] = []
-    for part in chosen {
-        let text = lg_literal(arena, part)
-        if lg_has(seen, text) {
-            continue
+/// The indexed form as `lg_indexed` numbers it, with how each atom and each
+/// disjunction is held, and each disjunction's term and its alternatives'.
+struct LgWalked {
+    indexed: LgIndexed,
+    held: Vec[LgHolding],
+    or_held: Vec[LgHolding],
+    or_term: Vec[String],
+    or_parts: Vec[Vec[String]],
+}
+
+/// A clause a part of the certificate proves, and its step.
+struct LgProved {
+    step: String,
+    lits: Vec[String],
+}
+
+fn lg_refuse(mut ex: LgExporting, why: String) {
+    if ex.refused == "" {
+        ex.refused = why.clone()
+    }
+}
+
+/// `lits` written as a clause, `(cl a b)`.
+fn lg_clause(lits: ref Vec[String]) -> String {
+    return f"(cl{lg_spaced(lits)})"
+}
+
+/// The term `id` stands for, as the script writes it, and whether it holds,
+/// shown as its indexed form.
+fn lg_shown(arena: ref TermArena, id: i64, holds: bool, mut ex: LgExporting) -> LgLemma? {
+    let written = lg_term(arena, id)
+    let mut standing = written.clone()
+    if !holds {
+        standing = f"(not {written})"
+    }
+    let negated = lg_negation(standing)
+    match arena.at(id) {
+        SolverTerm::Bool(b) => {
+            if b == holds {
+                let truth = ex.proof.step("(cl true) :rule true")
+                let step = ex.proof.step(f"(cl true {negated}) :rule weakening :premises ({truth})")
+                return LgLemma { shown: LgShown { term: "true", shaped: LgShaped::True }, step: step }
+            }
+            // `false` holding, or `true` not: the atom `1 <= 0`.
+            let mut base: String = ""
+            if holds {
+                base = ex.proof.step("(cl (not false)) :rule false")
+            } else {
+                base = ex.proof.step("(cl true) :rule true")
+            }
+            let atom = lg_atom(lg_constant(1))
+            let step = ex.proof.step(f"(cl {negated} {atom}) :rule weakening :premises ({base})")
+            return LgLemma { shown: LgShown { term: atom, shaped: LgShaped::False }, step: step }
+        },
+        // `(not a)` holding is `a` not holding, the same text; `(not (not
+        // a))` is negated as `(not a)`, as `a` not holding is.
+        SolverTerm::Not(a) => return lg_shown(arena, a, !holds, ex),
+        SolverTerm::And(parts) => return lg_junction_shown(arena, parts, true, holds, negated, ex),
+        SolverTerm::Or(parts) => return lg_junction_shown(arena, parts, false, holds, negated, ex),
+        SolverTerm::Le(a, b) => return lg_comparison_shown(arena, a, b, 1, holds, negated, ex),
+        SolverTerm::Lt(a, b) => return lg_comparison_shown(arena, a, b, 0, holds, negated, ex),
+        SolverTerm::Ge(a, b) => return lg_comparison_shown(arena, a, b, 3, holds, negated, ex),
+        SolverTerm::Gt(a, b) => return lg_comparison_shown(arena, a, b, 2, holds, negated, ex),
+        SolverTerm::Eq(a, b) => return lg_comparison_shown(arena, a, b, 4, holds, negated, ex),
+        SolverTerm::Ne(a, b) => return lg_comparison_shown(arena, a, b, 5, holds, negated, ex),
+        else => {},
+    }
+    lg_refuse(ex, "a term outside the theory")
+    return null
+}
+
+/// A conjunction (`is_and`) or a disjunction of `parts`, holding or not.
+fn lg_junction_shown(arena: ref TermArena, parts: ref Vec[i64], is_and: bool, holds: bool, negated: String, mut ex: LgExporting) -> LgLemma? {
+    // The form is a conjunction where an `and` holds or an `or` does not.
+    let conjunction = is_and == holds
+    if parts.len() == 0 {
+        lg_refuse(ex, "an empty and or or")
+        return null
+    }
+    if parts.len() == 1 {
+        // The script writes the part alone; the form is a junction of one,
+        // which a disjunction numbers.
+        let one = lg_shown(arena, parts[0], holds, ex) ?? return null
+        let term = one.shown.term.clone()
+        if conjunction {
+            return LgLemma { shown: LgShown { term: term, shaped: LgShaped::And([one.shown]) }, step: one.step }
         }
-        seen.push(text)
-        if part.positive {
-            facts.push(part.id)
-        } else {
-            facts.push(arena.not(part.id))
+        return LgLemma { shown: LgShown { term: term, shaped: LgShaped::Or([one.shown]) }, step: one.step }
+    }
+    let mut premises: Vec[String] = []
+    let mut written: Vec[String] = []
+    for part in parts {
+        written.push(lg_term(arena, part))
+    }
+    // What the term as it stands says of its parts.
+    if is_and && holds {
+        let mut i = 0
+        for part in written {
+            premises.push(ex.proof.step(f"(cl {negated} {part}) :rule and_pos :args ({i})"))
+            i += 1
+        }
+    } else if is_and {
+        // `and_neg` and `or_neg` read each part's literal as `(not part)`,
+        // a negated part's too.
+        let mut negations: Vec[String] = []
+        for part in written {
+            negations.push(f"(not {part})")
+        }
+        premises.push(ex.proof.step(f"(cl {negated}{lg_spaced(negations)}) :rule and_neg"))
+    } else if holds {
+        premises.push(ex.proof.step(f"(cl {negated}{lg_spaced(written)}) :rule or_pos"))
+    } else {
+        let mut i = 0
+        for part in written {
+            premises.push(ex.proof.step(f"(cl {negated} (not {part})) :rule or_neg :args ({i})"))
+            i += 1
         }
     }
-    let falsum = arena.boolean(false)
-    let answer = lg_check(arena, facts, falsum, lg_budget())
-    let refutation = lg_refutation_of(answer)
-    // A conjunction of literals: no disjunction, and the atoms are its bounds in
-    // order.
+    // Each part as its form.
+    let mut shown: Vec[LgShown] = []
+    let mut terms: Vec[String] = []
+    for part in parts {
+        let one = lg_shown(arena, part, holds, ex) ?? return null
+        premises.push(one.step.clone())
+        terms.push(one.shown.term.clone())
+        shown.push(one.shown)
+    }
+    // The form's term from its parts'.
+    let mut term: String = ""
+    if conjunction {
+        term = f"(and{lg_spaced(terms)})"
+        let mut negations: Vec[String] = []
+        for one in terms {
+            negations.push(f"(not {one})")
+        }
+        premises.push(ex.proof.step(f"(cl {term}{lg_spaced(negations)}) :rule and_neg"))
+    } else {
+        term = f"(or{lg_spaced(terms)})"
+        let mut i = 0
+        for one in terms {
+            premises.push(ex.proof.step(f"(cl {term} (not {one})) :rule or_neg :args ({i})"))
+            i += 1
+        }
+    }
+    let step = ex.proof.step(f"(cl {negated} {term}) :rule resolution :premises ({premises.join(" ")})")
+    if conjunction {
+        return LgLemma { shown: LgShown { term: term, shaped: LgShaped::And(shown) }, step: step }
+    }
+    return LgLemma { shown: LgShown { term: term, shaped: LgShaped::Or(shown) }, step: step }
+}
+
+/// A comparison `a op b` (`lg_compare`'s numbering), holding or not.
+fn lg_comparison_shown(arena: ref TermArena, a: i64, b: i64, op: i64, holds: bool, negated: String, mut ex: LgExporting) -> LgLemma? {
     let mut why = lg_why()
-    let read = lg_indexed(arena, facts, falsum, why)
-    if read == null || refutation == null {
+    let formula = lg_compare(arena, a, b, op, holds, why) ?? {
+        lg_refuse(ex, "a comparison outside the theory")
         return null
     }
-    let indexed = read ?? return null
-    if indexed.ors.len() > 0 {
+    if why.weakened {
+        lg_refuse(ex, "a comparison whose constant leaves 64 bits")
         return null
     }
-    let steps = (refutation ?? return null).steps.clone()
-    let bounds = indexed.atoms.clone()
-    // Each bound of the case: the literal it was read off, negated as the lemma
-    // writes it, and the multiplier that turns one into the other.
-    let mut source_text: Vec[String] = []
-    let mut source_weight: Vec[i64] = []
-    for fact in facts {
-        let mut id = fact
-        let mut positive = true
-        match arena.at(fact) {
-            SolverTerm::Not(inner) => {
-                id = inner
-                positive = false
-            },
-            else => {},
-        }
-        let negation = lg_negation(lg_literal(arena, LgPart { id: id, positive: positive }))
-        let mut equal = false
-        match arena.at(id) {
-            SolverTerm::Eq(_, _) => {
-                equal = true
-            },
-            else => {},
-        }
-        if equal && positive {
-            source_text.push(negation.clone())
-            source_weight.push(-1)
-            source_text.push(negation)
-            source_weight.push(1)
-        } else {
-            source_text.push(negation)
-            source_weight.push(1)
-        }
+    let a_text = lg_term(arena, a)
+    let b_text = lg_term(arena, b)
+    let a_flat = lg_flat(arena, a, ex)
+    let b_flat = lg_flat(arena, b, ex)
+    match formula {
+        LgFormula::Le(lin) => {
+            let atom = lg_atom(lin)
+            // In the comparison as it holds, `a` stands negated where it
+            // is `<` or `<=`.
+            let mut kind = op
+            if !holds {
+                kind = lg_negated(op)
+            }
+            let mut sign = 1
+            if kind == 0 || kind == 1 {
+                sign = -1
+            }
+            let step = lg_linear_lemma(ex, [negated.clone(), atom.clone()], [1, 1], a_flat, b_flat, sign)
+            return LgLemma { shown: LgShown { term: atom, shaped: LgShaped::Le(lin) }, step: step }
+        },
+        // `a = b`: `a - b <= 0` and `b - a <= 0`, each from the equality,
+        // which `negated` is the negation of.
+        LgFormula::And(both) => {
+            let below = lg_bound_of(both[0]) ?? return null
+            let above = lg_bound_of(both[1]) ?? return null
+            let below_atom = lg_atom(below)
+            let above_atom = lg_atom(above)
+            let first = lg_linear_lemma(ex, [negated.clone(), below_atom.clone()], [-1, 1], a_flat, b_flat, -1)
+            let second = lg_linear_lemma(ex, [negated.clone(), above_atom.clone()], [1, 1], a_flat, b_flat, 1)
+            let term = f"(and {below_atom} {above_atom})"
+            let joined = ex.proof.step(f"(cl {term} (not {below_atom}) (not {above_atom})) :rule and_neg")
+            let step = ex.proof.step(f"(cl {negated} {term}) :rule resolution :premises ({first} {second} {joined})")
+            let shown = LgShown { term: term, shaped: LgShaped::And([LgShown { term: below_atom, shaped: LgShaped::Le(below) }, LgShown { term: above_atom, shaped: LgShaped::Le(above) }]) }
+            return LgLemma { shown: shown, step: step }
+        },
+        // `a != b`: `a - b + 1 <= 0` or `b - a + 1 <= 0`, by
+        // `la_disequality` from the equality `negated` is.
+        LgFormula::Or(either) => {
+            let below = lg_bound_of(either[0]) ?? return null
+            let above = lg_bound_of(either[1]) ?? return null
+            let below_atom = lg_atom(below)
+            let above_atom = lg_atom(above)
+            let a_le_b = f"(<= {a_text} {b_text})"
+            let b_le_a = f"(<= {b_text} {a_text})"
+            let total = ex.proof.step(f"(cl (or {negated} (not {a_le_b}) (not {b_le_a}))) :rule la_disequality")
+            let split = ex.proof.step(f"(cl {negated} (not {a_le_b}) (not {b_le_a})) :rule or :premises ({total})")
+            let first = lg_linear_lemma(ex, [b_le_a, below_atom.clone()], [1, 1], a_flat, b_flat, -1)
+            let second = lg_linear_lemma(ex, [a_le_b, above_atom.clone()], [1, 1], a_flat, b_flat, 1)
+            let term = f"(or {below_atom} {above_atom})"
+            let left = ex.proof.step(f"(cl {term} (not {below_atom})) :rule or_neg :args (0)")
+            let right = ex.proof.step(f"(cl {term} (not {above_atom})) :rule or_neg :args (1)")
+            let step = ex.proof.step(f"(cl {negated} {term}) :rule resolution :premises ({split} {first} {second} {left} {right})")
+            let shown = LgShown { term: term, shaped: LgShaped::Or([LgShown { term: below_atom, shaped: LgShaped::Le(below) }, LgShown { term: above_atom, shaped: LgShaped::Le(above) }]) }
+            return LgLemma { shown: shown, step: step }
+        },
+        else => {},
     }
-    if source_text.len() != bounds.len() {
-        return null
-    }
-    let mut lemmas: Vec[String] = []
-    let mut used: Vec[String] = []
-    let mut made_lin: Vec[LgLin] = []
-    let mut made_atom: Vec[String] = []
-    for step in steps {
-        let made = lg_lemma_of(step, bounds, source_text, source_weight, made_lin, made_atom, used) ?? return null
-        lemmas.push(proof.step(made.lemma))
-        made_atom.push(lg_atom(made.bound))
-        made_lin.push(made.bound.clone())
-    }
-    if made_lin.len() == 0 {
-        return null
-    }
-    let last = made_lin[made_lin.len() - 1].clone()
-    let last_atom = made_atom[made_atom.len() - 1].clone()
-    if last.terms.len() > 0 || last.constant <= 0 {
-        return null
-    }
-    lemmas.push(proof.step(f"(cl (not {last_atom})) :rule la_generic :args (1)"))
-    let step = proof.step(f"(cl{lg_spaced(used)}) :rule resolution :premises ({lemmas.join(" ")})")
-    return LgBelow { step: step, lits: used }
+    lg_refuse(ex, "a comparison of another form")
+    return null
 }
 
-/// A bound a step makes, and the lemma that says so.
-struct LgMade {
-    bound: LgLin,
-    lemma: String,
+/// A side of a comparison Carcara's linear arithmetic reads as one opaque
+/// term - a product neither of whose factors is a number, as `(* (* 4 256)
+/// x)` - restated as its linear form: the `poly_simp` step proving `(= side
+/// form)`, and that equality's negation as a clause writes it. Nothing ("")
+/// for a side it reads as it is.
+struct LgFlat {
+    step: String,
+    literal: String,
 }
 
-/// One step of the solver's refutation, as a bound and an `la_generic` lemma.
-fn lg_lemma_of(step: ref LgStep, bounds: ref Vec[LgLin], source_text: ref Vec[String], source_weight: ref Vec[i64], made_lin: ref Vec[LgLin], made_atom: ref Vec[String], mut used: Vec[String]) -> LgMade? {
-    return match step.clone() {
-        LgStep::Hypothesis(i) => {
-            if i < 0 || i >= bounds.len() {
-                return null
-            }
-            let bound = bounds[i].clone()
-            let negation = source_text[i].clone()
-            let weight = source_weight[i]
-            if !lg_has(used, negation) {
-                used.push(negation.clone())
-            }
-            LgMade { bound: bound.clone(), lemma: f"(cl {negation} {lg_atom(bound)}) :rule la_generic :args ({weight} 1)" }
-        },
-        LgStep::Tighten(from) => {
-            if from < 0 || from >= made_lin.len() {
-                return null
-            }
-            let before = made_lin[from].clone()
-            let before_atom = made_atom[from].clone()
-            let mut factor = 0
-            for (_, k) in before.terms {
-                factor = lg_gcd(factor, k.abs())
-            }
-            let bound = lg_tightened(before)
-            LgMade { bound: bound.clone(), lemma: f"(cl (not {before_atom}) {lg_atom(bound)}) :rule la_generic :args (1 {factor})" }
-        },
-        LgStep::Combine { left, by_left, right, by_right } => {
-            if left < 0 || left >= made_lin.len() || right < 0 || right >= made_lin.len() {
-                return null
-            }
-            let l = made_lin[left].clone()
-            let l_atom = made_atom[left].clone()
-            let r = made_lin[right].clone()
-            let r_atom = made_atom[right].clone()
-            let scaled_left = lg_scale(l, by_left) ?? return null
-            let scaled_right = lg_scale(r, by_right) ?? return null
-            let bound = lg_add(scaled_left, scaled_right) ?? return null
-            LgMade { bound: bound.clone(), lemma: f"(cl (not {l_atom}) (not {r_atom}) {lg_atom(bound)}) :rule la_generic :args ({by_left} {by_right} 1)" }
-        },
+fn lg_flat(arena: ref TermArena, id: i64, mut ex: LgExporting) -> LgFlat {
+    if !lg_opaque(arena, id) {
+        return LgFlat { step: "", literal: "" }
     }
-}
-
-/// The bounds every literal of `clause` implies, each proved as a clause of its
-/// own: `(cl ¬lᵢ h)` for each literal by the solver, resolved with the clause
-/// into `(cl h)`. A bound one literal's lemma cannot be written for is left out.
-fn lg_hulled(mut arena: TermArena, mut proof: LgProof, clause: ref LgClause) -> Vec[LgClause] {
-    let mut parts: Vec[i64] = []
-    for part in clause.parts {
-        if part.positive {
-            parts.push(part.id)
-        } else {
-            parts.push(arena.not(part.id))
-        }
-    }
-    let either = arena.or(parts)
-    let falsum = arena.boolean(false)
-    let facts: Vec[i64] = [either]
     let mut why = lg_why()
-    let read = lg_indexed(arena, facts, falsum, why)
-    let mut out: Vec[LgClause] = []
-    if read == null {
-        return out
+    let lin = lg_linear(arena, id, why) ?? return LgFlat { step: "", literal: "" }
+    let equal = f"(= {lg_term(arena, id)} {lg_sum(lin)})"
+    let step = ex.proof.step(f"(cl {equal}) :rule poly_simp")
+    return LgFlat { step: step, literal: f"(not {equal})" }
+}
+
+/// Whether the term holds a product neither of whose factors is a number.
+fn lg_opaque(arena: ref TermArena, id: i64) -> bool {
+    return match arena.at(id) {
+        SolverTerm::Add(a, b) => lg_opaque(arena, a) || lg_opaque(arena, b),
+        SolverTerm::Sub(a, b) => lg_opaque(arena, a) || lg_opaque(arena, b),
+        SolverTerm::Neg(a) => lg_opaque(arena, a),
+        SolverTerm::Mul(a, b) => {
+            if lg_numeral(arena, a) {
+                lg_opaque(arena, b)
+            } else if lg_numeral(arena, b) {
+                lg_opaque(arena, a)
+            } else {
+                true
+            }
+        },
+        else => false,
     }
-    let indexed = read ?? return out
-    let mut bounds: Vec[LgLin] = []
-    for item in indexed.top {
-        if item.atom {
-            bounds.push(indexed.atoms[item.n].clone())
+}
+
+/// Whether the term is a number as SMT-LIB writes one, `5` or `(- 5)`.
+fn lg_numeral(arena: ref TermArena, id: i64) -> bool {
+    return match arena.at(id) {
+        SolverTerm::Int(_) => true,
+        SolverTerm::Neg(a) => match arena.at(a) {
+            SolverTerm::Int(_) => true,
+            else => false,
+        },
+        else => false,
+    }
+}
+
+/// An `la_generic` lemma over `lits` with `args`, where the comparison's
+/// sides `a` and `b` may be restated (`lg_flat`): each restated side's
+/// equality joins the lemma with the multiplier that cancels its opaque term
+/// - `sign` is how `a` stands in the lemma's sum, `b` the other way - and
+/// is resolved away with its `poly_simp` step. The step proving `(cl lits)`.
+fn lg_linear_lemma(mut ex: LgExporting, lits: Vec[String], args: Vec[i64], a: ref LgFlat, b: ref LgFlat, sign: i64) -> String {
+    let mut all = lits.clone()
+    let mut numbers: Vec[String] = []
+    for k in args {
+        numbers.push(lg_alethe_number(k))
+    }
+    let mut premises: Vec[String] = []
+    if a.step != "" {
+        all.push(a.literal.clone())
+        numbers.push(lg_alethe_number(-sign))
+        premises.push(a.step.clone())
+    }
+    if b.step != "" {
+        all.push(b.literal.clone())
+        numbers.push(lg_alethe_number(sign))
+        premises.push(b.step.clone())
+    }
+    let lemma = ex.proof.step(f"{lg_clause(all)} :rule la_generic :args ({numbers.join(" ")})")
+    if premises.len() == 0 {
+        return lemma
+    }
+    return ex.proof.step(f"{lg_clause(lits)} :rule resolution :premises ({lemma} {premises.join(" ")})")
+}
+
+fn lg_bound_of(formula: ref LgFormula) -> LgLin? {
+    return match formula {
+        LgFormula::Le(lin) => lin.clone(),
+        else => null,
+    }
+}
+
+/// An atom numbered, with how it is held.
+fn lg_walk_atom(mut w: LgWalked, lin: ref LgLin, held: ref LgHolding) -> Vec[LgItem] {
+    w.held.push(LgHolding { step: held.step.clone(), lits: held.lits.clone() })
+    return w.indexed.atom(lin.clone())
+}
+
+/// What `shown` adds to a branch, as `LgIndexed.items` numbers it, each atom
+/// and disjunction held from `held`, which holds `shown`'s term.
+fn lg_walk(shown: ref LgShown, held: ref LgHolding, mut w: LgWalked, mut ex: LgExporting) -> Vec[LgItem] {
+    match shown.shaped {
+        LgShaped::True => {
+            let none: Vec[LgItem] = []
+            return none
+        },
+        LgShaped::False => return lg_walk_atom(w, lg_constant(1), held),
+        LgShaped::Le(lin) => return lg_walk_atom(w, lin, held),
+        LgShaped::And(parts) => {
+            if parts.len() == 1 {
+                return lg_walk(parts[0], held, w, ex)
+            }
+            let mut out: Vec[LgItem] = []
+            let mut i = 0
+            for part in parts {
+                let taut = ex.proof.step(f"(cl (not {shown.term}) {part.term}) :rule and_pos :args ({i})")
+                let mut step = taut.clone()
+                if held.step != "" {
+                    let mut lits = held.lits.clone()
+                    lits.push(part.term.clone())
+                    step = ex.proof.step(f"{lg_clause(lits)} :rule resolution :premises ({held.step} {taut})")
+                }
+                out.extend(lg_walk(part, LgHolding { step: step, lits: held.lits.clone() }, w, ex))
+                i += 1
+            }
+            return out
+        },
+        LgShaped::Or(parts) => return lg_walk_or(shown, parts, held, w, ex),
+    }
+}
+
+fn lg_walk_or(shown: ref LgShown, parts: ref Vec[LgShown], held: ref LgHolding, mut w: LgWalked, mut ex: LgExporting) -> Vec[LgItem] {
+    let at = w.indexed.ors.len()
+    let empty: Vec[Vec[LgItem]] = []
+    w.indexed.ors.push(empty)
+    let mut part_terms: Vec[String] = []
+    for part in parts {
+        part_terms.push(part.term.clone())
+    }
+    w.or_held.push(LgHolding { step: held.step.clone(), lits: held.lits.clone() })
+    w.or_term.push(shown.term.clone())
+    w.or_parts.push(part_terms)
+    if parts.len() == 1 {
+        return lg_walk(parts[0], held, w, ex)
+    }
+    let mut alternatives: Vec[Vec[LgItem]] = []
+    for part in parts {
+        alternatives.push(lg_walk(part, LgHolding { step: "", lits: [lg_negation(part.term)] }, w, ex))
+    }
+    for alternative in alternatives {
+        if alternative.len() == 0 {
+            let none: Vec[LgItem] = []
+            return none
         }
     }
-    for bound in bounds {
-        let hull = lg_bound_term(arena, bound)
-        let mut lemmas: Vec[String] = []
-        let mut lits: Vec[String] = []
-        let mut complete = true
-        for part in clause.parts {
-            let found = lg_choice(arena, proof, [LgPart { id: part.id, positive: part.positive }, LgPart { id: hull, positive: false }])
-            if found == null {
-                complete = false
-                break
-            }
-            let below = found ?? return out
-            let pivot = lg_negation(lg_literal(arena, part))
-            for lit in below.lits {
-                if lit != pivot && !lg_has(lits, lit) {
-                    lits.push(lit.clone())
+    let mut items: Vec[LgItem] = [LgItem { atom: false, n: at }]
+    for hull in w.indexed.hull(alternatives) {
+        let hull_held = lg_hull_held(w, at, alternatives, hull, held, ex)
+        items.extend(lg_walk_atom(w, hull, hull_held))
+    }
+    w.indexed.ors[at] = alternatives
+    return items
+}
+
+/// How the hull `lin <= 0` of the disjunction `at` is held: from each
+/// alternative's own bound on the same form, as strong or stronger.
+fn lg_hull_held(w: ref LgWalked, at: i64, alternatives: ref Vec[Vec[LgItem]], hull: ref LgLin, held: ref LgHolding, mut ex: LgExporting) -> LgHolding {
+    let hull_atom = lg_atom(hull)
+    let mut premises: Vec[String] = []
+    if held.step != "" {
+        premises.push(held.step.clone())
+    }
+    premises.push(ex.proof.step(f"(cl (not {w.or_term[at]}){lg_spaced(w.or_parts[at])}) :rule or_pos"))
+    for alternative in alternatives {
+        let mut found: i64 = -1
+        for item in alternative {
+            if item.atom && found < 0 {
+                let atom = w.indexed.atoms[item.n]
+                if lg_terms_cmp(atom.terms, hull.terms) == 0 && atom.constant >= hull.constant {
+                    found = item.n
                 }
             }
-            lemmas.push(below.step.clone())
         }
-        if !complete {
-            continue
+        if found < 0 {
+            lg_refuse(ex, "a hull without its bound")
+            return LgHolding { step: "", lits: [] }
         }
-        if lemmas.len() != clause.parts.len() {
-            continue
+        let own = w.held[found]
+        if own.step != "" {
+            premises.push(own.step.clone())
         }
-        let mut premises: Vec[String] = [clause.step.clone()]
-        for lemma in lemmas {
-            premises.push(lemma.clone())
-        }
-        let step = proof.step(f"(cl{lg_spaced(lits)}) :rule resolution :premises ({premises.join(" ")})")
-        if lits.len() == 1 && lits[0] == lg_term(arena, hull) {
-            out.push(LgClause { step: step, parts: [LgPart { id: hull, positive: true }] })
-        }
+        premises.push(ex.proof.step(f"(cl (not {lg_atom(w.indexed.atoms[found])}) {hull_atom}) :rule la_generic :args (1 1)"))
     }
-    return out
+    let mut lits = held.lits.clone()
+    lits.push(hull_atom)
+    let step = ex.proof.step(f"{lg_clause(lits)} :rule resolution :premises ({premises.join(" ")})")
+    return LgHolding { step: step, lits: held.lits.clone() }
 }
 
-/// The depth-first search for a proof, and what it has written.
-struct LgSearch {
-    arena: TermArena,
-    proof: LgProof,
-    clauses: Vec[LgClause],
-    /// How many refutations were tried, against `LG_CHOICES`.
-    work: i64,
+fn lg_lits_add(mut lits: Vec[String], more: ref Vec[String]) {
+    for lit in more {
+        if !lg_has(lits, lit) {
+            lits.push(lit.clone())
+        }
+    }
 }
 
-/// A step proving the clause of the negated literals chosen so far, or of
-/// fewer of them, and that clause.
-fn lg_below(mut search: LgSearch, depth: i64, mut chosen: Vec[LgPart]) -> LgBelow? {
-    search.work += 1
-    if search.work > LG_CHOICES {
-        return null
-    }
-    let refuted = lg_choice(search.arena, search.proof, chosen)
-    if refuted != null {
-        return refuted
-    }
-    if depth >= search.clauses.len() {
-        return null
-    }
-    let clause = LgClause { step: search.clauses[depth].step.clone(), parts: search.clauses[depth].parts.clone() }
-    let mut steps: Vec[String] = []
-    let mut all_lits: Vec[Vec[String]] = []
-    for part in clause.parts {
-        chosen.push(LgPart { id: part.id, positive: part.positive })
-        let found = lg_below(search, depth + 1, chosen)
-        chosen.pop()
-        let here = found ?? return null
-        // A refutation that did not need this literal is the answer
-        // already, for every literal of the clause.
-        let pivot = lg_negation(lg_literal(search.arena, part))
-        if !lg_has(here.lits, pivot) {
-            return here
-        }
-        steps.push(here.step.clone())
-        all_lits.push(here.lits.clone())
-    }
-    let mut lits: Vec[String] = []
-    let mut at = 0
-    for part in clause.parts {
-        let pivot = lg_negation(lg_literal(search.arena, part))
-        for lit in all_lits[at] {
-            if lit != pivot && !lg_has(lits, lit) {
-                lits.push(lit.clone())
+fn lg_same_lin(a: ref LgLin, b: ref LgLin) -> bool {
+    return a.constant == b.constant && lg_terms_cmp(a.terms, b.terms) == 0
+}
+
+/// The clause a part of the certificate proves on a branch that holds the
+/// atoms `held` and has the disjunctions `open` still to split.
+fn lg_closed(w: ref LgWalked, held: ref collections::BTreeSet[i64], open: ref collections::BTreeSet[i64], certificate: ref LgCertificate, mut ex: LgExporting) -> LgProved? {
+    match certificate {
+        LgCertificate::Refuted(refutation) => return lg_refutation_closed(w, held, refutation, ex),
+        LgCertificate::Split { disjunction, cases } => {
+            let which = disjunction
+            if !open.contains(which) || which >= w.indexed.ors.len() {
+                lg_refuse(ex, "a split of a disjunction not open")
+                return null
             }
+            let alternatives = w.indexed.ors[which].clone()
+            if alternatives.len() != cases.len() {
+                lg_refuse(ex, "a split with another number of cases")
+                return null
+            }
+            let mut pivots: Vec[String] = []
+            for part in w.or_parts[which] {
+                pivots.push(lg_negation(part))
+            }
+            let mut found: Vec[LgProved] = []
+            let mut at = 0
+            while at < alternatives.len() {
+                let mut next_held = held.clone()
+                let mut next_open = open.clone()
+                next_open.remove(which)
+                for item in alternatives[at] {
+                    if item.atom {
+                        next_held.insert(item.n)
+                    } else {
+                        next_open.insert(item.n)
+                    }
+                }
+                let case = lg_closed(w, next_held, next_open, cases[at], ex) ?? return null
+                // A case that did not need its alternative is the answer for
+                // the whole split.
+                if !lg_has(case.lits, pivots[at]) {
+                    return case
+                }
+                found.push(case)
+                at += 1
+            }
+            let own = w.or_held[which]
+            let mut premises: Vec[String] = []
+            if own.step != "" {
+                premises.push(own.step.clone())
+            }
+            premises.push(ex.proof.step(f"(cl (not {w.or_term[which]}){lg_spaced(w.or_parts[which])}) :rule or_pos"))
+            let mut lits = own.lits.clone()
+            for case in found {
+                premises.push(case.step.clone())
+                for lit in case.lits {
+                    if !lg_has(pivots, lit) && !lg_has(lits, lit) {
+                        lits.push(lit.clone())
+                    }
+                }
+            }
+            let step = ex.proof.step(f"{lg_clause(lits)} :rule resolution :premises ({premises.join(" ")})")
+            return LgProved { step: step, lits: lits }
+        },
+    }
+}
+
+/// One refutation's steps as `la_generic` lemmas, resolved with the clauses
+/// of the atoms it reads.
+fn lg_refutation_closed(w: ref LgWalked, held: ref collections::BTreeSet[i64], refutation: ref LgRefutation, mut ex: LgExporting) -> LgProved? {
+    let mut made_lin: Vec[LgLin] = []
+    let mut made_atom: Vec[String] = []
+    let mut lemmas: Vec[String] = []
+    let mut used: Vec[i64] = []
+    for step in refutation.steps {
+        match step {
+            LgStep::Hypothesis(a) => {
+                if !held.contains(a) || a >= w.indexed.atoms.len() {
+                    lg_refuse(ex, "a hypothesis the branch does not hold")
+                    return null
+                }
+                if !used.contains(a) {
+                    used.push(a)
+                }
+                let lin = w.indexed.atoms[a].clone()
+                made_atom.push(lg_atom(lin))
+                made_lin.push(lin)
+            },
+            LgStep::Tighten(from) => {
+                if from < 0 || from >= made_lin.len() {
+                    lg_refuse(ex, "a step that is not before it")
+                    return null
+                }
+                let before = made_lin[from].clone()
+                let after = lg_tightened(before)
+                if lg_same_lin(before, after) {
+                    made_atom.push(made_atom[from].clone())
+                } else {
+                    let mut factor = 0
+                    for (_, k) in before.terms {
+                        factor = lg_gcd(factor, k.abs())
+                    }
+                    let atom = lg_atom(after)
+                    lemmas.push(ex.proof.step(f"(cl (not {made_atom[from]}) {atom}) :rule la_generic :args (1 {factor})"))
+                    made_atom.push(atom)
+                }
+                made_lin.push(after)
+            },
+            LgStep::Combine { left, by_left, right, by_right } => {
+                if left < 0 || left >= made_lin.len() || right < 0 || right >= made_lin.len() || by_left <= 0 || by_right <= 0 {
+                    lg_refuse(ex, "a combination the checker refuses")
+                    return null
+                }
+                let scaled_left = lg_scale(made_lin[left], by_left) ?? {
+                    lg_refuse(ex, "an overflow")
+                    return null
+                }
+                let scaled_right = lg_scale(made_lin[right], by_right) ?? {
+                    lg_refuse(ex, "an overflow")
+                    return null
+                }
+                let sum = lg_add(scaled_left, scaled_right) ?? {
+                    lg_refuse(ex, "an overflow")
+                    return null
+                }
+                let atom = lg_atom(sum)
+                lemmas.push(ex.proof.step(f"(cl (not {made_atom[left]}) (not {made_atom[right]}) {atom}) :rule la_generic :args ({by_left} {by_right} 1)"))
+                made_atom.push(atom)
+                made_lin.push(sum)
+            },
         }
+    }
+    if made_lin.len() == 0 {
+        lg_refuse(ex, "a refutation without steps")
+        return null
+    }
+    let last = made_lin[made_lin.len() - 1]
+    if last.terms.len() > 0 || last.constant <= 0 {
+        lg_refuse(ex, "a refutation that ends in no contradiction")
+        return null
+    }
+    let last_atom = made_atom[made_atom.len() - 1]
+    lemmas.push(ex.proof.step(f"(cl (not {last_atom})) :rule la_generic :args (1)"))
+    let mut lits: Vec[String] = []
+    let mut premises: Vec[String] = lemmas
+    for a in used {
+        let own = w.held[a]
+        if own.step != "" {
+            premises.push(own.step.clone())
+        }
+        lg_lits_add(lits, own.lits)
+    }
+    if premises.len() == 1 {
+        // The last bound refuted alone: its lemma, weakened to the clause of
+        // the alternatives read, the bound's own first.
+        let own = f"(not {last_atom})"
+        if lits.len() == 1 && lits[0] == own {
+            return LgProved { step: premises[0].clone(), lits: lits }
+        }
+        let mut ordered: Vec[String] = [own]
+        lg_lits_add(ordered, lits)
+        let step = ex.proof.step(f"{lg_clause(ordered)} :rule weakening :premises ({premises[0]})")
+        return LgProved { step: step, lits: ordered }
+    }
+    let step = ex.proof.step(f"{lg_clause(lits)} :rule resolution :premises ({premises.join(" ")})")
+    return LgProved { step: step, lits: lits }
+}
+
+/// **The congruence of the reads at `a` and `b`** as `lg_congruence` adds
+/// it (ADR-prover-array-terms-v1 D1), proved: `la_disequality` splits the
+/// indexes `t1`, `t2` into equal or apart, apart is the first or the second
+/// bound, and equal makes the reads equal by `eq_congruent` - the step
+/// proving `(cl F)`, `F` the formula's term. Nothing where the two read two
+/// lists, as `lg_congruence` adds nothing there.
+fn lg_congruence_shown(arena: ref TermArena, a: i64, b: i64, mut ex: LgExporting) -> LgLemma? {
+    let mut why = lg_why()
+    let made = lg_congruence(arena, a, b, why) ?? {
+        lg_refuse(ex, "a list read outside the theory")
+        return null
+    }
+    if made.len() == 0 {
+        return null
+    }
+    let (list, ia, ib) = match arena.at(a) {
+        SolverTerm::Read(l, i) => match arena.at(b) {
+            SolverTerm::Read(_, j) => (l, i, j),
+            else => return null,
+        },
+        else => return null,
+    }
+    let parts = match made[0] {
+        LgFormula::Or(parts) => parts.clone(),
+        else => return null,
+    }
+    let equal = match parts[2] {
+        LgFormula::And(both) => both.clone(),
+        else => return null,
+    }
+    let below = lg_bound_of(parts[0]) ?? return null
+    let above = lg_bound_of(parts[1]) ?? return null
+    let first_equal = lg_bound_of(equal[0]) ?? return null
+    let second_equal = lg_bound_of(equal[1]) ?? return null
+    let below_atom = lg_atom(below)
+    let above_atom = lg_atom(above)
+    let first_atom = lg_atom(first_equal)
+    let second_atom = lg_atom(second_equal)
+    let t1 = lg_term(arena, ia)
+    let t2 = lg_term(arena, ib)
+    let l = lg_term(arena, list)
+    let indexes_equal = f"(= {t1} {t2})"
+    let reads_equal = f"(= {lg_term(arena, a)} {lg_term(arena, b)})"
+    let a_le_b = f"(<= {t1} {t2})"
+    let b_le_a = f"(<= {t2} {t1})"
+    let a_flat = lg_flat(arena, ia, ex)
+    let b_flat = lg_flat(arena, ib, ex)
+    let total = ex.proof.step(f"(cl (or {indexes_equal} (not {a_le_b}) (not {b_le_a}))) :rule la_disequality")
+    let split = ex.proof.step(f"(cl {indexes_equal} (not {a_le_b}) (not {b_le_a})) :rule or :premises ({total})")
+    let apart_below = lg_linear_lemma(ex, [b_le_a, below_atom.clone()], [1, 1], a_flat, b_flat, -1)
+    let apart_above = lg_linear_lemma(ex, [a_le_b, above_atom.clone()], [1, 1], a_flat, b_flat, 1)
+    let same_list = ex.proof.step(f"(cl (= {l} {l})) :rule eq_reflexive")
+    let congruent = ex.proof.step(f"(cl (not (= {l} {l})) (not {indexes_equal}) {reads_equal}) :rule eq_congruent")
+    let first = ex.proof.step(f"(cl (not {reads_equal}) {first_atom}) :rule la_generic :args ((- 1) 1)")
+    let second = ex.proof.step(f"(cl (not {reads_equal}) {second_atom}) :rule la_generic :args (1 1)")
+    let both = f"(and {first_atom} {second_atom})"
+    let joined = ex.proof.step(f"(cl {both} (not {first_atom}) (not {second_atom})) :rule and_neg")
+    let term = f"(or {below_atom} {above_atom} {both})"
+    let left = ex.proof.step(f"(cl {term} (not {below_atom})) :rule or_neg :args (0)")
+    let right = ex.proof.step(f"(cl {term} (not {above_atom})) :rule or_neg :args (1)")
+    let middle = ex.proof.step(f"(cl {term} (not {both})) :rule or_neg :args (2)")
+    let step = ex.proof.step(f"(cl {term}) :rule resolution :premises ({split} {apart_below} {apart_above} {same_list} {congruent} {first} {second} {joined} {left} {right} {middle})")
+    let equal_shown = LgShown { term: both, shaped: LgShaped::And([LgShown { term: first_atom, shaped: LgShaped::Le(first_equal) }, LgShown { term: second_atom, shaped: LgShaped::Le(second_equal) }]) }
+    let shown = LgShown { term: term, shaped: LgShaped::Or([LgShown { term: below_atom, shaped: LgShaped::Le(below) }, LgShown { term: above_atom, shaped: LgShaped::Le(above) }, equal_shown]) }
+    return LgLemma { shown: shown, step: step }
+}
+
+/// **The definition of the quotient at `id`** as `lg_quotient` adds it
+/// (ADR-359 D5), proved from the script's term for it, `(ite (>= e 0) (div
+/// e k) (- (div (- e) k)))`: `div_intro` bounds both `div`s, `ite_intro`
+/// says which of them the quotient is where, and each bound of the
+/// definition is an `la_generic` lemma of its case - the step proving `(cl
+/// F)`, `F` the formula's term.
+fn lg_quotient_shown(arena: ref TermArena, id: i64, mut ex: LgExporting) -> LgLemma? {
+    let (a, k) = match arena.at(id) {
+        SolverTerm::Quot(a, k) => (a, k),
+        else => return null,
+    }
+    // Carcara reads a product of two names as one opaque term, which the
+    // `div` and the bounds would read apart.
+    if lg_opaque(arena, a) {
+        lg_refuse(ex, "a quotient of a product")
+        return null
+    }
+    let mut why = lg_why()
+    let made = lg_quotient(arena, id, why) ?? {
+        lg_refuse(ex, "a quotient outside the theory")
+        return null
+    }
+    let halves = match made {
+        LgFormula::And(halves) => halves.clone(),
+        else => return null,
+    }
+    let up = match halves[0] {
+        LgFormula::Or(parts) => parts.clone(),
+        else => return null,
+    }
+    let down = match halves[1] {
+        LgFormula::Or(parts) => parts.clone(),
+        else => return null,
+    }
+    let up_both = match up[1] {
+        LgFormula::And(both) => both.clone(),
+        else => return null,
+    }
+    let down_both = match down[1] {
+        LgFormula::And(both) => both.clone(),
+        else => return null,
+    }
+    let negative = lg_bound_of(up[0]) ?? return null
+    let up_first = lg_bound_of(up_both[0]) ?? return null
+    let up_second = lg_bound_of(up_both[1]) ?? return null
+    let not_negative = lg_bound_of(down[0]) ?? return null
+    let down_first = lg_bound_of(down_both[0]) ?? return null
+    let down_second = lg_bound_of(down_both[1]) ?? return null
+    let negative_atom = lg_atom(negative)
+    let up_first_atom = lg_atom(up_first)
+    let up_second_atom = lg_atom(up_second)
+    let not_negative_atom = lg_atom(not_negative)
+    let down_first_atom = lg_atom(down_first)
+    let down_second_atom = lg_atom(down_second)
+    let e = lg_term(arena, a)
+    let q = lg_term(arena, id)
+    let plus = lg_alethe_number(k)
+    let minus = lg_alethe_number(-k)
+    let floor = f"(div {e} {k})"
+    let flipped = f"(div (- {e}) {k})"
+    let sign = f"(>= {e} 0)"
+    let floor_low = f"(<= (* {k} {floor}) {e})"
+    let floor_high = f"(< {e} (* {k} (+ {floor} 1)))"
+    let flipped_low = f"(<= (* {k} {flipped}) (- {e}))"
+    let flipped_high = f"(< (- {e}) (* {k} (+ {flipped} 1)))"
+    let is_floor = f"(= {floor} {q})"
+    let is_flipped = f"(= (- {flipped}) {q})"
+    let first = ex.proof.step(f"(cl (and {floor_low} {floor_high})) :rule div_intro")
+    let first_low = ex.proof.step(f"(cl {floor_low}) :rule and :premises ({first}) :args (0)")
+    let first_high = ex.proof.step(f"(cl {floor_high}) :rule and :premises ({first}) :args (1)")
+    let second = ex.proof.step(f"(cl (and {flipped_low} {flipped_high})) :rule div_intro")
+    let second_low = ex.proof.step(f"(cl {flipped_low}) :rule and :premises ({second}) :args (0)")
+    let second_high = ex.proof.step(f"(cl {flipped_high}) :rule and :premises ({second}) :args (1)")
+    // `ite_intro` names the `ite` inside a formula that holds it: `q <= q`.
+    let same = f"(<= {q} {q})"
+    let choice = f"(ite {sign} {is_floor} {is_flipped})"
+    let both = f"(and {same} {choice})"
+    let intro = ex.proof.step(f"(cl (= {same} {both})) :rule ite_intro")
+    let forward = ex.proof.step(f"(cl (not {same}) {both}) :rule equiv1 :premises ({intro})")
+    let reflexive = ex.proof.step(f"(cl {same}) :rule la_generic :args (1)")
+    let held = ex.proof.step(f"(cl {both}) :rule resolution :premises ({forward} {reflexive})")
+    let chosen = ex.proof.step(f"(cl {choice}) :rule and :premises ({held}) :args (1)")
+    let floor_case = ex.proof.step(f"(cl (not {sign}) {is_floor}) :rule ite2 :premises ({chosen})")
+    let flipped_case = ex.proof.step(f"(cl {sign} {is_flipped}) :rule ite1 :premises ({chosen})")
+    // Each bound in its case.
+    let below_zero = ex.proof.step(f"(cl {sign} {negative_atom}) :rule la_generic :args (1 1)")
+    let up_low = ex.proof.step(f"(cl (not {is_floor}) (not {floor_low}) {up_first_atom}) :rule la_generic :args ({plus} 1 1)")
+    let up_high = ex.proof.step(f"(cl (not {is_floor}) (not {floor_high}) {up_second_atom}) :rule la_generic :args ({minus} 1 1)")
+    let at_zero = ex.proof.step(f"(cl (not {sign}) {not_negative_atom}) :rule la_generic :args (1 1)")
+    let down_low = ex.proof.step(f"(cl (not {is_flipped}) (not {flipped_low}) {down_first_atom}) :rule la_generic :args ({minus} 1 1)")
+    let down_high = ex.proof.step(f"(cl (not {is_flipped}) (not {flipped_high}) {down_second_atom}) :rule la_generic :args ({plus} 1 1)")
+    // The two disjunctions, each from its two cases, and their conjunction.
+    let up_and = f"(and {up_first_atom} {up_second_atom})"
+    let up_term = f"(or {negative_atom} {up_and})"
+    let up_joined = ex.proof.step(f"(cl {up_and} (not {up_first_atom}) (not {up_second_atom})) :rule and_neg")
+    let up_left = ex.proof.step(f"(cl {up_term} (not {negative_atom})) :rule or_neg :args (0)")
+    let up_right = ex.proof.step(f"(cl {up_term} (not {up_and})) :rule or_neg :args (1)")
+    let up_floor = ex.proof.step(f"(cl (not {sign}) {up_term}) :rule resolution :premises ({floor_case} {up_low} {first_low} {up_high} {first_high} {up_joined} {up_right})")
+    let up_flipped = ex.proof.step(f"(cl {sign} {up_term}) :rule resolution :premises ({below_zero} {up_left})")
+    let up_step = ex.proof.step(f"(cl {up_term}) :rule resolution :premises ({up_floor} {up_flipped})")
+    let down_and = f"(and {down_first_atom} {down_second_atom})"
+    let down_term = f"(or {not_negative_atom} {down_and})"
+    let down_joined = ex.proof.step(f"(cl {down_and} (not {down_first_atom}) (not {down_second_atom})) :rule and_neg")
+    let down_left = ex.proof.step(f"(cl {down_term} (not {not_negative_atom})) :rule or_neg :args (0)")
+    let down_right = ex.proof.step(f"(cl {down_term} (not {down_and})) :rule or_neg :args (1)")
+    let down_floor = ex.proof.step(f"(cl (not {sign}) {down_term}) :rule resolution :premises ({at_zero} {down_left})")
+    let down_flipped = ex.proof.step(f"(cl {sign} {down_term}) :rule resolution :premises ({flipped_case} {down_low} {second_low} {down_high} {second_high} {down_joined} {down_right})")
+    let down_step = ex.proof.step(f"(cl {down_term}) :rule resolution :premises ({down_floor} {down_flipped})")
+    let term = f"(and {up_term} {down_term})"
+    let joined = ex.proof.step(f"(cl {term} (not {up_term}) (not {down_term})) :rule and_neg")
+    let step = ex.proof.step(f"(cl {term}) :rule resolution :premises ({up_step} {down_step} {joined})")
+    let up_shown = LgShown { term: up_term, shaped: LgShaped::Or([LgShown { term: negative_atom, shaped: LgShaped::Le(negative) }, LgShown { term: up_and, shaped: LgShaped::And([LgShown { term: up_first_atom, shaped: LgShaped::Le(up_first) }, LgShown { term: up_second_atom, shaped: LgShaped::Le(up_second) }]) }]) }
+    let down_shown = LgShown { term: down_term, shaped: LgShaped::Or([LgShown { term: not_negative_atom, shaped: LgShaped::Le(not_negative) }, LgShown { term: down_and, shaped: LgShaped::And([LgShown { term: down_first_atom, shaped: LgShaped::Le(down_first) }, LgShown { term: down_second_atom, shaped: LgShaped::Le(down_second) }]) }]) }
+    return LgLemma { shown: LgShown { term: term, shaped: LgShaped::And([up_shown, down_shown]) }, step: step }
+}
+
+/// The export, and why it stops where it does.
+fn lg_exported(source: ref TermArena, facts: ref Vec[i64], goal: i64, certificate: ref LgCertificate) -> LgExporting {
+    let mut ex = LgExporting { proof: LgProof { text: "", count: 0 }, refused: "" }
+    let mut why = lg_why()
+    let read = lg_indexed(source, facts, goal, why)
+    if read == null {
+        lg_refuse(ex, "a query the checker does not read")
+        return ex
+    }
+    let reference = read ?? return ex
+    let arena = source.clone()
+    let mut w = LgWalked { indexed: LgIndexed { atoms: [], ors: [], top: [] }, held: [], or_held: [], or_term: [], or_parts: [] }
+    let mut top: Vec[LgItem] = []
+    let mut assumed: Vec[i64] = facts.clone()
+    assumed.push(goal)
+    // The assumptions first, as the script asserts them.
+    let mut assumptions: Vec[String] = []
+    let mut at = 0
+    for id in assumed {
+        let mut standing = lg_term(arena, id)
+        if at >= facts.len() {
+            standing = f"(not {standing})"
+        }
+        assumptions.push(ex.proof.assume(standing))
         at += 1
     }
-    let mut premises: Vec[String] = [clause.step.clone()]
-    for one in steps {
-        premises.push(one.clone())
+    at = 0
+    for id in assumed {
+        let holds = at < facts.len()
+        let assumption = assumptions[at]
+        at += 1
+        let lemma = lg_shown(arena, id, holds, ex) ?? return ex
+        let step = ex.proof.step(f"(cl {lemma.shown.term}) :rule resolution :premises ({assumption} {lemma.step})")
+        let none: Vec[String] = []
+        top.extend(lg_walk(lemma.shown, LgHolding { step: step, lits: none }, w, ex))
+        if ex.refused != "" {
+            return ex
+        }
     }
-    let step = search.proof.step(f"(cl{lg_spaced(lits)}) :rule resolution :premises ({premises.join(" ")})")
-    return LgBelow { step: step, lits: lits }
+    // Then each quotient defined and each pair of reads of one list
+    // congruent, in `lg_definitions`' order.
+    let mut q = 0
+    let mut r = 0
+    while q < why.quotients.len() || r < why.reads.len() {
+        if q < why.quotients.len() {
+            let made = lg_quotient_shown(arena, why.quotients[q], ex)
+            if made == null && ex.refused == "" {
+                lg_refuse(ex, "a quotient of another form")
+            }
+            let lemma = made ?? return ex
+            let none: Vec[String] = []
+            top.extend(lg_walk(lemma.shown, LgHolding { step: lemma.step.clone(), lits: none }, w, ex))
+            if ex.refused != "" {
+                return ex
+            }
+            q += 1
+            continue
+        }
+        let mut earlier = 0
+        while earlier < r {
+            let made = lg_congruence_shown(arena, why.reads[earlier], why.reads[r], ex)
+            if ex.refused != "" {
+                return ex
+            }
+            if made != null {
+                let lemma = made ?? return ex
+                let none: Vec[String] = []
+                top.extend(lg_walk(lemma.shown, LgHolding { step: lemma.step.clone(), lits: none }, w, ex))
+                if ex.refused != "" {
+                    return ex
+                }
+            }
+            earlier += 1
+        }
+        r += 1
+    }
+    // The numbering is `lg_indexed`'s, or the certificate names other atoms.
+    let mut same = w.indexed.atoms.len() == reference.atoms.len() && w.indexed.ors.len() == reference.ors.len() && top.len() == reference.top.len()
+    let mut i = 0
+    while same && i < reference.atoms.len() {
+        same = lg_same_lin(w.indexed.atoms[i], reference.atoms[i])
+        i += 1
+    }
+    if !same {
+        lg_refuse(ex, "an indexed form numbered otherwise")
+        return ex
+    }
+    let mut held: collections::BTreeSet[i64] = collections::BTreeSet()
+    let mut open: collections::BTreeSet[i64] = collections::BTreeSet()
+    for item in top {
+        if item.atom {
+            held.insert(item.n)
+        } else {
+            open.insert(item.n)
+        }
+    }
+    let closed = lg_closed(w, held, open, certificate, ex) ?? return ex
+    if closed.lits.len() > 0 {
+        lg_refuse(ex, "a proof that does not close")
+        return ex
+    }
+    // A read's or a quotient's fresh name, `|read#ID|` or `|quot#ID|` in the
+    // steps written from the indexed form, is its term in the script.
+    for id in why.reads {
+        ex.proof.text = ex.proof.text.replace(f"|read#{id}|", lg_term(arena, id))
+    }
+    for id in why.quotients {
+        ex.proof.text = ex.proof.text.replace(f"|quot#{id}|", lg_term(arena, id))
+    }
+    return ex
 }
 
-/// The query's proof in Alethe, to be checked against `lg_smtlib_write`'s script
-/// of the same query: where the reference solver proves it, its Boolean
-/// structure is one Alethe can take apart, and it has no more than a fixed
-/// number of choices. Nothing otherwise.
-pub fn lg_alethe_write(source: ref TermArena, facts: ref Vec[i64], goal: i64) -> String? sync {
-    let mut arena = source.clone()
-    let mut proof = LgProof { text: "", count: 0 }
-    // 1. The assumptions, exactly as the script asserts them, and the clauses of
-    //    literals they come to.
-    let mut pending: Vec[LgClause] = []
-    for fact in facts {
-        let step = proof.assume(lg_term(arena, fact))
-        pending.push(LgClause { step: step, parts: [LgPart { id: fact, positive: true }] })
+/// **The certificate as an Alethe proof** (ADR-270 D5, D6), to be checked
+/// against `lg_smtlib_write`'s script of the same query: its steps
+/// translated, not solved again. Nothing where it cannot be written;
+/// `lg_alethe_refused` says why.
+pub fn lg_alethe_of(arena: ref TermArena, facts: ref Vec[i64], goal: i64, certificate: ref LgCertificate) -> String? sync {
+    let ex = lg_exported(arena, facts, goal, certificate)
+    if ex.refused != "" {
+        return null
     }
-    let step = proof.assume(f"(not {lg_term(arena, goal)})")
-    pending.push(LgClause { step: step, parts: [LgPart { id: goal, positive: false }] })
-    let mut clauses: Vec[LgClause] = []
-    while pending.len() > 0 {
-        let clause = pending[pending.len() - 1].clone()
-        pending.pop()
-        let mut open: i64 = -1
-        let mut index = 0
-        for part in clause.parts {
-            if open < 0 && !lg_is_literal(arena, part) {
-                open = index
-            }
-            index += 1
-        }
-        if open < 0 {
-            clauses.push(clause)
-        } else {
-            let more = lg_opened(arena, proof, clause, open) ?? return null
-            for one in more {
-                pending.push(one.clone())
-            }
-        }
-    }
-    // An empty clause is the refutation already: its step concludes `(cl)`.
-    for clause in clauses {
-        if clause.parts.len() == 0 {
-            return proof.text.clone()
-        }
-    }
-    let mut reversed: Vec[LgClause] = []
-    let mut back = clauses.len()
-    while back > 0 {
-        back -= 1
-        reversed.push(clauses[back].clone())
-    }
-    // What every literal of a clause says is a clause of its own, as the solver
-    // reads it (its hull): one lemma per literal, resolved with the clause.
-    let mut hulls: Vec[LgClause] = []
-    for clause in reversed {
-        if clause.parts.len() > 1 {
-            hulls.extend(lg_hulled(arena, proof, clause))
-        }
-    }
-    for hull in hulls {
-        reversed.push(hull.clone())
-    }
-    // A clause of one literal is chosen first: it is no choice.
-    let mut ordered: Vec[LgClause] = []
-    for clause in reversed {
-        let mut at = ordered.len()
-        while at > 0 && clause.parts.len() < ordered[at - 1].parts.len() {
-            at -= 1
-        }
-        ordered.insert(at, clause.clone())
-    }
-    // 2 and 3. Depth first: what is chosen so far is refuted where it can be, and
-    // only otherwise is the next clause split.
-    let mut search = LgSearch { arena: arena, proof: proof, clauses: ordered, work: 0 }
-    let mut none: Vec[LgPart] = []
-    let last = lg_below(search, 0, none) ?? return null
-    if last.lits.len() == 0 {
-        return search.proof.text.clone()
-    }
-    return null
+    return ex.proof.text.clone()
+}
+
+/// Why `lg_alethe_of` writes nothing for the certificate, by the form it
+/// stops at; "" where it writes it.
+pub fn lg_alethe_refused(arena: ref TermArena, facts: ref Vec[i64], goal: i64, certificate: ref LgCertificate) -> String sync {
+    return lg_exported(arena, facts, goal, certificate).refused.clone()
 }

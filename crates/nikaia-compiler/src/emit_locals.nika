@@ -3,8 +3,9 @@
 // **The locals of a body that are never negative**, moved from `emit/mod.rs`
 // (ADR-294, #125, #558): a `let` of a literal that is not negative or a `for`
 // over a range that starts at one, declared once and only ever assigned a
-// literal added or multiplied, and never handed to a call (which may change it
-// as a `mut` parameter). A name declared more than once qualifies where every
+// literal added or multiplied, and never handed to a `mut` parameter, which may
+// change it (#4481: a call that takes it by value, `v.truncate(j)`, changes it
+// not). A name declared more than once qualifies where every
 // declaration does (#685): two loops `for i in 0..<n` each bind an `i` that
 // is never negative. The emitter writes such an index without a check.
 
@@ -18,8 +19,13 @@ struct NnState {
 	seen: collections::BTreeSet[String],
 }
 
-/// The names of the body's locals that are never negative.
-pub fn nonnegative_locals(body: ref Block) -> Vec[winnow_grammar::Symbol] {
+/// The names of the body's locals that are never negative; `handed` are the
+/// arguments handed to a `mut` parameter, by node (`handed_mut`), and where
+/// they are not known (`null`) every argument may be changed.
+pub fn nonnegative_locals(
+	body: ref Block,
+	handed: ref collections::BTreeSet[i64]?,
+) -> Vec[winnow_grammar::Symbol] {
 	let mut state = NnState {
 		declared: collections::BTreeMap(),
 		candidates: collections::BTreeMap(),
@@ -30,12 +36,12 @@ pub fn nonnegative_locals(body: ref Block) -> Vec[winnow_grammar::Symbol] {
 	// Every expression of the body, nested blocks included, read once.
 	let visited = visited_in_block(body)
 	nn_every(body, visited, state)
-	// A name handed to a call may be changed by it (`mut` parameters).
+	// A name handed to a `mut` parameter may be changed there.
 	for expr in visited {
 		match expr {
-			Expr::Call { args, .. } => nn_spoil_all(args, state),
-			Expr::MethodCall { args, .. } => nn_spoil_all(args, state),
-			Expr::SafeMethod { args, .. } => nn_spoil_all(args, state),
+			Expr::Call { args, .. } => nn_spoil_all(args, handed, state),
+			Expr::MethodCall { args, .. } => nn_spoil_all(args, handed, state),
+			Expr::SafeMethod { args, .. } => nn_spoil_all(args, handed, state),
 			else => {},
 		}
 	}
@@ -85,10 +91,23 @@ fn nn_every_declaration(state: ref NnState, name: winnow_grammar::Symbol) -> boo
 	return declared > 0 && (state.candidates.get(name) ?? 0) == declared
 }
 
-fn nn_spoil_all(args: ref Vec[Expr], mut state: NnState) {
+/// **The arguments handed to a `mut` parameter**, by node (#4481): those
+/// the checker lends `&mut` and those that are a `&mut` already, lent on.
+/// Any other argument is handed by value, and the call cannot change it.
+pub fn handed_mut(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
+	let mut out = facts.mut_args.clone()
+	out.extend(facts.relent_args.clone())
+	return out
+}
+
+fn nn_spoil_all(args: ref Vec[Expr], handed: ref collections::BTreeSet[i64]?, mut state: NnState) {
 	for arg in args {
 		match arg {
-			Expr::Variable(name, _) => nn_spoil(name, state),
+			Expr::Variable(name, _) => {
+				if handed?.contains(node_key(arg)) ?? true {
+					nn_spoil(name, state)
+				}
+			},
 			else => {},
 		}
 	}

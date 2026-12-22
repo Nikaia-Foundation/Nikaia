@@ -36,6 +36,7 @@ pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsB
     for at in 0..n { proving.push(worth.contains(&at) || derived_asks(offered, *unsafe { nikaia_std::proven::read(&besides, (at) as usize) }, at)); }
     let mut finding: Vec<i64> = vec![];
     if n > 1 { for at in 0..n { if *unsafe { nikaia_std::proven::read(&proving, (at) as usize) } || bounds_package_said(free, besides, at) { finding.push(at); } } }
+    finding.sort_by_key(|&at| { 0 - *(&sizes[nikaia_std::index::at(at)]) });
     let mut proved: Vec<i64> = vec![];
     for at in 0..n { if *unsafe { nikaia_std::proven::read(&proving, (at) as usize) } { proved.push(at); } }
     proved.sort_by_key(|&at| { 0 - *(&sizes[nikaia_std::index::at(at)]) });

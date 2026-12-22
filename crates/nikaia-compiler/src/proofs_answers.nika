@@ -51,8 +51,9 @@ pub comptime PROOFS_UNRECORDED: i64 = 65536
 
 /// The solver an `unknown` was given by (D19): an entry is searched again
 /// only under a different one (D21). Fourier-Motzkin, then the new engine
-/// where it gives up (`sv_ask`, #1285); 2 retries an overflow (#3184).
-pub comptime PROOFS_SOLVER: ref String = "fourier-motzkin-2+sv-1"
+/// where it gives up (`sv_ask`, #1285); 2 retries an overflow (#3184), 3 a
+/// bound past `i64` (`lg_at_most`).
+pub comptime PROOFS_SOLVER: ref String = "fourier-motzkin-3+sv-1"
 
 /// What a question came to, in the program's names.
 pub enum ProofsAsked {
@@ -519,7 +520,7 @@ pub fn proofs_ask(
 	facts: ref Vec[i64],
 	goal: i64,
 ) -> ProofsAsked {
-	return proofs_ask_as(t, arena, facts, goal, false, true)
+	return proofs_ask_as(t, arena, facts, goal, false, 1)
 }
 
 /// **A bounds walk's question** (D19 as amended on #2977): as
@@ -527,7 +528,8 @@ pub fn proofs_ask(
 /// rests on is the walk's to say ([`proofs_keep_written`]), and names its
 /// key for the walk's trace; a question the book does not answer is searched only where `how` is
 /// `bounds_proven`'s `BP_SEARCH` (1) and the build is not `--locked`, else
-/// it is not proved.
+/// it is not proved. `how` 2 (`BP_SEARCH_LEFT`) asks nothing: it searches
+/// the misses of the walk with the book alone ([`proofs_search_left`]).
 pub fn proofs_ask_walk(
 	mut t: ProofsThread,
 	arena: ref logic::TermArena,
@@ -535,7 +537,58 @@ pub fn proofs_ask_walk(
 	goal: i64,
 	how: i64,
 ) -> ProofsAsked {
-	return proofs_ask_as(t, arena, facts, goal, true, how == 1)
+	return proofs_ask_as(t, arena, facts, goal, true, how)
+}
+
+/// **The misses of a walk with the book alone, searched once**
+/// (ADR-prover-graph-v1 D5a, #4044): each question of the walk's trail that
+/// the book does not answer is searched, each key once, as a searching walk
+/// would search it, and its entry written. True where a search proved one,
+/// or a miss's normal form is no longer held: only then can a searching
+/// walk take another path, and the body is walked again; false, and the
+/// walk with the book alone is the searching walk's path. Nothing is
+/// searched without a book or under `--locked`.
+fn proofs_search_left(mut t: ProofsThread) -> bool {
+	logic::sv_count("book.left")
+	let mut left: Vec[(String, String)] = []
+	{
+		let book = t.book ?? return false
+		if book.locked {
+			return false
+		}
+		for (written, key) in t.trail {
+			let held = t.known.get(written)
+			if held != null {
+				let known = held ?? continue
+				if proofs_book_holds_entry(book, known.key, known.entry) {
+					continue
+				}
+			}
+			left.push((written.clone(), key.clone()))
+		}
+	}
+	let mut searched: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut proved = false
+	for (written, key) in left {
+		if searched.contains(key) {
+			continue
+		}
+		searched.insert(key.clone())
+		let held = t.normals.remove(written) ?? {
+			logic::sv_count("book.left.lost")
+			return true
+		}
+		let asked = proofs_searched(t, written, held.normal, key)
+		t.normals.insert(written, held)
+		match asked {
+			ProofsAsked::Proved => proved = true
+			else => {}
+		}
+	}
+	if proved {
+		logic::sv_count("book.left.proved")
+	}
+	return proved
 }
 
 /// **What `bounds_proven`'s `keep` does with a walk's questions**
@@ -730,15 +783,24 @@ pub fn proofs_keep_written(mut t: ProofsThread, texts: ref Vec[String]) -> bool 
 }
 
 /// [`proofs_ask`] and [`proofs_ask_walk`]: `walk` marks nothing and adds
-/// to the trace, `search` may search what the book does not answer.
+/// to the trace; `how` 1 may search what the book does not answer, 0 may
+/// not, and 2 asks nothing but searches the walk's misses
+/// ([`proofs_search_left`]).
 fn proofs_ask_as(
 	mut t: ProofsThread,
 	arena: ref logic::TermArena,
 	facts: ref Vec[i64],
 	goal: i64,
 	walk: bool,
-	search: bool,
+	how: i64,
 ) -> ProofsAsked {
+	if how == 2 {
+		if proofs_search_left(t) {
+			return ProofsAsked::Proved
+		}
+		return ProofsAsked::Unknown
+	}
+	let search = how == 1
 	let written = proofs_written(arena, facts, goal)
 	if t.book != null {
 		let known = proofs_known(t, written, !walk)
@@ -920,6 +982,18 @@ fn proofs_ask_normal(
 		logic::sv_count("book.unsearched")
 		return ProofsAsked::Unknown
 	}
+	return proofs_searched(t, written, normal, key)
+}
+
+/// **The search of a question the book does not answer**, and what it
+/// writes: the entry into the book and what a read of it comes to into
+/// the thread, `normal` its normal form and `key` the key of that.
+fn proofs_searched(
+	mut t: ProofsThread,
+	written: String,
+	normal: ref logic::LgNormal,
+	key: String,
+) -> ProofsAsked {
 	logic::sv_count("book.search")
 	let found = proofs_search(normal, key)
 	proofs_dump(normal, found.asked)
@@ -944,7 +1018,7 @@ fn proofs_ask_normal(
 		book.entries.remove(key)
 		if book.beneath.entries.contains_key(key) {
 			book.dropped.insert(key.clone())
-		}
+	}
 	}
 	return found.asked
 }
@@ -1182,7 +1256,10 @@ pub comptime PROOFS_DUMP: ref String = "NIKAIA_DUMP_QUERIES"
 /// one: its normal form as SMT-LIB 2 (`lg_smtlib_write`), in a file named by
 /// the book's key, so a question asked twice is one file. Its `:status` is
 /// the answer the compiler took (`unsat` proved, `sat` refuted); an unknown
-/// states none. A file that cannot be written is said and skipped.
+/// states none. A comment names the question's key in the book as the book
+/// writes it, Base85N (#4258): the file's name is the same digest in hex,
+/// which a program cannot turn into the book's key, as Base85N is the
+/// compiler's alone. A file that cannot be written is said and skipped.
 /// A failed write to standard error is not written again (ADR-392 D2).
 fn proofs_dump(normal: ref logic::LgNormal, asked: ref ProofsAsked) sync {
 	let dir = env::var(PROOFS_DUMP) ?? return
@@ -1193,10 +1270,15 @@ fn proofs_dump(normal: ref logic::LgNormal, asked: ref ProofsAsked) sync {
 	}
 	let script = logic::lg_smtlib_write(normal.arena, normal.facts, normal.goal)
 	let mut text = script.clone()
-	let logic = "(set-logic QF_LIA)\n"
+	let mut logic = "(set-logic QF_LIA)\n"
+	if script.starts_with("(set-logic QF_ALIA)\n") {
+		logic = "(set-logic QF_ALIA)\n"
+	}
 	let rest = script.strip_prefix(logic)
-	if status != "" && rest != null {
-		text = f"{logic}(set-info :status {status})\n{rest}"
+	let named = f"; nikaia.proofs key {proofs_key(normal.text())}\n"
+	if rest != null {
+		let stated = if status != "" { f"(set-info :status {status})\n" } else { "" }
+		text = f"{logic}{stated}{named}{rest ?? ""}"
 	}
 	let key = hash::sha256_hex(normal.text().bytes().collect())
 	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return }
@@ -1337,7 +1419,7 @@ fn proofs_solve(normal: ref logic::LgNormal) -> ProofsSearch {
 /// `sv_ask_cheap`: Fourier-Motzkin, then the engine's fast paths) where
 /// `cheap`, its answer checked as the solvers' is.
 fn proofs_solved(normal: ref logic::LgNormal, cheap: bool) -> ProofsSearch {
-	let budget = logic::lg_budget()
+	let budget = if cheap { logic::lg_cheap_budget() } else { logic::lg_budget() }
 	let driven = if cheap {
 		logic::sv_ask_cheap(normal.arena, normal.facts, normal.goal, budget)
 	} else {

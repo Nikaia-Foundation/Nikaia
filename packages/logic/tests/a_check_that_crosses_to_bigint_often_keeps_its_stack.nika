@@ -3,7 +3,10 @@
 // stages called each other, one stack frame per crossing, and with Gomory
 // cuts alone this SMT-LIB file overflowed the stack and aborted; each
 // hand-over is now an iteration of `feasible`'s loop, and the check ends
-// at its pivot limit, so the query ends with an answer.
+// at its pivot limit, so the query ends with an answer. Its case budget
+// lets a check reach that limit before its share (#4089); it keeps the
+// rule by coefficients for 64 pivots, which the lattice's pick no longer
+// does (#4373).
 use logic
 use std::fs
 
@@ -12,7 +15,7 @@ fn main() throws {
 	let source = fs::read_to_string("smtlib/cut_lemma_01_005.smt2", root)
 	println(logic::sv_line_stats(
 		source,
-		"new:cut_family=gomory,cases=1000,pivot_limit=6000,table=false",
+		"new:cut_family=gomory,cases=40000,pivot_limit=6000,table=false,bland_after=64,bland_repeat=0",
 		true,
 	))
 }

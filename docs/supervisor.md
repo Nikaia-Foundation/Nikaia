@@ -276,7 +276,31 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   commit and the pin is renewed once it is on `develop`. The compiler's own
   prover tests see a solver change only at integration, so the lane runs
   `solver_` and `prover_` before it hands its ref over. The driver mode is
-  built by #4192.
+  built by #4192. A landing checks only what the lane changes (owner,
+  2026-12-20, "A und B jetzt", #4278): a change that leaves `crates/`,
+  `std/` and the Cargo manifests and locks alone is short-checked with the
+  pin by the package's `nikaia test` and the compiler tests `solver_` and
+  `prover_` (`SUITE <sha8> pinned: N passed`); one that touches them gets
+  the full short checks. The compiler-wide checks run at the handover:
+  `--handover DIR` builds HEAD's compiler and runs the watched tests of
+  `it`, `nikaia test --std`, `lowered_digest_names_its_set` and `solver_`
+  and `prover_`; red stops the handover.
+* **A lane's own queue meets its waits; integration is collected** (owner,
+  2026-12-20, "A und B jetzt", #4277). An issue counts as done for its own
+  lane once its fixing commit (`Fixes #M`) is on the lane's line: on
+  `origin/queue/<lane>` or, outside the integrator, on the lane's HEAD, and
+  not yet on `develop`. The driver then queues and starts M's dependants in
+  that lane without waiting for an integration round, and logs `MET #M on
+  queue/<lane> (<sha8>)` once (drive_met_on_queue; `nikaia run
+  scripts/drive.nika -- --queue-met DIR M...` shows it). M itself stays open
+  until its commit reaches `develop`, where the driver closes it as before.
+  A fix on another lane's `queue/<other>` meets nothing: that wait holds
+  until the red lane integrates it. So a lane need not hand its ref over
+  after each landing: the landing still moves `queue/<lane>`, but the lane
+  hands the ref over for integration when it chooses, at least once a day
+  and whenever another lane needs a fix from it, with `--handover DIR` run
+  before (the pinned lane's compiler-wide checks, above), and tells the
+  red session so. The red session integrates a handed-over ref as any other.
 * **The solver session integrates its own sub-lanes; two queues with two
   priorities** (owner, 2026-12-21). The solver lane's sub-lanes (`sat-search`,
   `bv`, the former `sat-core`) do not go to the red lane: the solver session
@@ -989,6 +1013,16 @@ own driver run:
   issues labelled `bv`: QF_BV by bit-blasting (ADR-solver-bv-v1, ADR-270
   D13), its code in `packages/logic/src/sv_bv*.nika`; a change to a shared
   solver file is its own small commit, announced to the solver lane first.
+* **SAT core lane, `docs/briefs/sat-core/`** (solver lane, 2026-12-20): the
+  issues labelled `sat-core`: the SAT core's propagation, watch lists, clause
+  arena and compaction in `sv_sat.nika`, and the memory of reading and
+  preprocessing, against kissat (#4432, #4433); search heuristics and
+  inprocessing are the sat-search lane's (#4074), a shared layout change is
+  agreed with it first.
+* **SAT search lane, `docs/briefs/sat-search/`** (solver lane, 2026-12-20):
+  the issues labelled `sat-search`: the search of the SAT core (#4074):
+  modes and phases, minimisation, inprocessing in `sv_inproc.nika`,
+  chronological backtracking; propagation and the arena stay sat-core's.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose

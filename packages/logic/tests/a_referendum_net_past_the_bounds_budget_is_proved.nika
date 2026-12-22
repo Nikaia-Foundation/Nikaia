@@ -1,0 +1,41 @@
+// Known defect: Referendum RC nets stop at lg_contradictory's bounds budget (#4257)
+// SMPT's Referendum net of N voters with the RC family's query: the
+// elimination of its bounds starts from 3N of them and peaks at about 7N,
+// so a fixed cap of 4096 bounds answered `unknown (bounds)` from about 590
+// voters on, however tame the case. 600 voters must be `proved` (its log
+// checked, `sv_new_line`), as 500 are.
+// It runs under the step budget the strategy table was searched under: without
+// one the table does not apply (fe0289935) and the net ends at the case
+// budget, until its elimination stages get their own bound (#4579).
+use logic
+
+fn main() throws {
+	let n = 600
+	let mut text: String = "(set-logic QF_LIA)\n(set-info :status unsat)\n(declare-const ready Int)\n(assert (>= ready 0))\n"
+	let mut voting: String = ""
+	let mut no: String = ""
+	let mut yes: String = ""
+	for i in 1..n {
+		for p in ["voting", "voted_no", "voted_yes"] {
+			text = text + f"(declare-const {p}_{i} Int)\n(assert (>= {p}_{i} 0))\n"
+		}
+		voting = voting + f" voting_{i}"
+		no = no + f" voted_no_{i}"
+		yes = yes + f" voted_yes_{i}"
+	}
+	for i in 1..2 * n + 1 {
+		text = text + f"(declare-const a{i} Int)\n"
+	}
+	for i in 1..n {
+		text = text + f"(assert (= a{2 * i - 1} (+ voted_no_{i} voting_{i})))\n"
+		text = text + f"(assert (= a{2 * i} (+ voted_yes_{i} a{2 * i - 1})))\n"
+	}
+	for i in 2..n {
+		text = text + f"(assert (= a{2 * i} a2))\n"
+	}
+	text = text + f"(assert (= a{2 * n + 1} (+ a2 ready)))\n(assert (= a{2 * n + 1} 1))\n"
+	text = text + f"(assert (not (or (and (<= ready (+{voting}))(or (<= 3 (+{no}))(<= (+{yes}) (+{no}))))(or (not (<= (+{voting}) (+{yes})))(or (<= 1 ready)(<= 3 (+{yes})))))))\n(check-sat)\n"
+	let line = logic::sv_line_stats(text, "new:steps=300000", false)
+	let mut words = line.split(" ")
+	println(words.next() ?? "")
+}

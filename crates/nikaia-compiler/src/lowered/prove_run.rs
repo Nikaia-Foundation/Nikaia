@@ -29,7 +29,7 @@ pub struct ProveComptimes {
     pub map_indices: collections::BTreeSet<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct ProveWalked {
     pub walk: ProverWalk,
     pub answers: ProverAnswers,

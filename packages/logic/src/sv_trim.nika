@@ -9,6 +9,7 @@ fn sv_trim_made(step: ref SvStep) -> i64 {
 	return match step {
 		SvStep::Delete(_) => 0,
 		SvStep::Extend(_, _, _) => 2,
+		SvStep::Define(_, flat, _) => sv_define_count(flat),
 		else => 1,
 	}
 }
@@ -68,6 +69,7 @@ fn sv_trim_scan(query: ref SvQuery, log: ref SvSteps) -> SvTrimScan? {
 			SvStep::BigFarkas(lits, _, _, _) => lits.len() == 0,
 			SvStep::XorClause(lits, _) => lits.len() == 0,
 			SvStep::EufClause(lits) => lits.len() == 0,
+			SvStep::PolyLemma(lits, _) => lits.len() == 0,
 			SvStep::Split(_, _) => {
 				atoms += 2
 				false
@@ -294,7 +296,21 @@ fn sv_trim_mark(
 			return sv_trim_mark_ids(ids, need, made)
 		},
 		SvStep::XorGather(_, _, ids) => return sv_trim_mark_ids(ids, need, made),
+		// Its check reads every clause alive at it, which a trim cannot
+		// keep apart (ADR-solver-proof-rules-v1 D3): the log stays whole.
+		SvStep::Substitute(_, _) => return false,
 		SvStep::EufClause(lits) => return sv_trim_mark_lits(lits, atom_need),
+		// It makes an atom, which the renumbering follows only for a
+		// split: the log stays whole.
+		SvStep::Define(_, _, _) => return false,
+		// The polynomial steps are not renumbered (ADR-solver-proof-rules-v1
+		// D4): the log stays whole.
+		SvStep::PolyClause(_) => return false,
+		SvStep::PolySum(_, _) => return false,
+		SvStep::PolyMul(_, _) => return false,
+		SvStep::PolyMod(_, _) => return false,
+		SvStep::PolyExtend(_, _) => return false,
+		SvStep::PolyLemma(_, _) => return false,
 		else => {},
 	}
 	return true
