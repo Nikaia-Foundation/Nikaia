@@ -464,7 +464,7 @@ fn prover_bound_number(
 	words: ref winnow_grammar::InternerContext,
 ) -> String? sync {
 	let (called, generics, args) = match pattern {
-		Pattern::Ref { name, generics, args } => (
+		Pattern::Ref { name, generics, args, .. } => (
 			words.resolve(name).clone(),
 			generics.clone(),
 			args.len(),

@@ -176,7 +176,7 @@ fn emit_writes_a_built_in(
 			arity,
 		),
 		Pattern::Group(pat) => emit_writes_a_built_in(world, walk, pat.node, called, arity),
-		Pattern::Ref { name, generics, args } => (emit_text(
+		Pattern::Ref { name, generics, args, .. } => (emit_text(
 			world,
 			name,
 		) == called && generics.len() == 0 && args.len() == arity && !walk.grammar_rules.contains(called))
@@ -1845,7 +1845,7 @@ fn stream_fold(world: ref EmitWorld, pattern: ref Pattern) -> StreamFold? {
 				}
 			}
 		},
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, .. } => {
 			if emit_text(world, name) == "list"
 				&& generics.len() == 0
 				&& args.len() == 2

@@ -6308,7 +6308,7 @@ pub(crate) fn grammar_pattern_kinds(gname: &str, rules: &collections::BTreeSet<S
         Pattern::Call { name, .. } => { let name = *name; grammar_reference_kinds(gname, rules, ask.names.resolve(name), 0, &vec![], ask, walk) },
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); grammar_pattern_kinds(gname, rules, &pat.node, ask, walk) },
         Pattern::Choice(parts) => grammar_choice_kinds(gname, rules, parts, ask, walk),
-        Pattern::Ref { name, generics, args } => { let name = *name; grammar_reference_kinds(gname, rules, ask.names.resolve(name), generics.len() as i64, args, ask, walk) },
+        Pattern::Ref { name, generics, args, .. } => { let name = *name; grammar_reference_kinds(gname, rules, ask.names.resolve(name), generics.len() as i64, args, ask, walk) },
         Pattern::Literal(_) => view_kinds(),
         _ => no_kinds(),
     }
@@ -6316,7 +6316,7 @@ pub(crate) fn grammar_pattern_kinds(gname: &str, rules: &collections::BTreeSet<S
 
 pub(crate) fn grammar_repeat_kinds(gname: &str, rules: &collections::BTreeSet<String>, pat: &Pattern, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
     match pat {
-        Pattern::Ref { name, generics, args } => {
+        Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
             let called = ask.names.resolve(name);
             if generics.is_empty() && args.is_empty() && !rules.contains(nikaia_std::index::as_text(&called)) && (called == "digit" || called == "hex_digit" || called == "any") { return view_kinds(); }
@@ -8637,7 +8637,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_457778 = nikaia_std::tether::Keep::new();
+    let __keep_457786 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
