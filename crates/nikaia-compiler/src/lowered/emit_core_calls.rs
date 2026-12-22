@@ -572,7 +572,7 @@ pub(crate) fn emit_paused_consumers(item: &str) -> String {
     let join = format!("async fn join(mut self, separator: &str) -> nikaia_std::block::Text where {}: ::core::fmt::Display {{ let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; while let Some(__nikaia_item) = self.next().await {{ if !__nikaia_first {{ __nikaia_out.push_str(separator); }} __nikaia_first = false; {{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{{}}\", __nikaia_item); }} }} __nikaia_out }} ", item);
     let sum = format!("async fn sum<S: ::core::iter::Sum<{}>>(mut self) -> S {{ let mut __nikaia_all = ::std::vec::Vec::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_all.push(__nikaia_item); }} __nikaia_all.into_iter().sum() }} ", item);
     let results = format!("async fn results(self) -> nikaia_std::block::List<{}> {{ self.collect().await }} ", item);
-    let fold = format!("#[track_caller] fn fold_merged<A, M: Fn() -> A, G: FnMut(A, {}) -> A, J: Fn(A, A) -> A>(mut self, init: M, mut step: G, merge: J, order: nikaia_std::par::Order, limit: i64) -> impl ::core::future::Future<Output = A> {{ nikaia_std::par::FoldOptions::new(order, Some(limit), None); drop(merge); async move {{ let mut acc = init(); while let Some(item) = self.next().await {{ acc = step(acc, item); }} acc }} }} ", item);
+    let fold = format!("#[track_caller] fn fold_merged<A, M: Fn() -> A, G: FnMut(A, {}) -> A, J: Fn(A, A) -> A>(mut self, init: M, mut step: G, merge: J, order: nikaia_std::par::Order, limit: ::core::option::Option<i64>) -> impl ::core::future::Future<Output = A> {{ nikaia_std::par::FoldOptions::new(order, limit, None); drop(merge); async move {{ let mut acc = init(); while let Some(item) = self.next().await {{ acc = step(acc, item); }} acc }} }} ", item);
     format!("{}{}{}{}{}{}{}", collect, count, nth, join, sum, results, fold)
 }
 
@@ -3965,8 +3965,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple295427| {
-        let (i, word) = __nikaia_tuple295427;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple295445| {
+        let (i, word) = __nikaia_tuple295445;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }
