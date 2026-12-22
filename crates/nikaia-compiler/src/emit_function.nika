@@ -3529,6 +3529,9 @@ fn emit_kani_harness(
 				let binding = if made.1 == "&mut " { "let mut" } else { "let" }
 				lets.push_str(f"    {binding} a{at} = {made.0};\n")
 				handed.push(f"{made.1}a{at}")
+				if at >= args.len() {
+					continue
+				}
 				let named = world.words.resolve(args[at].name)
 				if emit_kani_whole(spelled) {
 					before.push_str(f"        #[allow(unused_variables)] let {named} = a{at};\n")

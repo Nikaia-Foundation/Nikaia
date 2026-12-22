@@ -1983,6 +1983,9 @@ fn an_empty_list_takes_its_element_type_from_its_first_push() {
 // --- the value of an `if` or a `match` is asked where it goes (#596) -----------
 
 const A_CHOICE_OF_ARMS: &str = "enum Val {\n    Int(i64),\n    Text(String),\n}\n";
+/// A `String` bound out of a lent enum is returned as a view (#4500), so the
+/// return position is asked with a list.
+const A_CHOICE_OF_LISTS: &str = "enum Val {\n    Int(i64),\n    Text(Vec[i64]),\n}\n";
 
 /// **What the caret of `code` stands under** (#107): the text of its span and
 /// the line it begins on, counted from 1.
@@ -2000,10 +2003,8 @@ fn under(source: &str, code: &str) -> (String, usize) {
 /// The arm, and not the `return match v {` it stands in (#107).
 #[test]
 fn a_refused_arm_is_pointed_at() {
-    // Not text: a text result both kinds flow into is mixed
-    // (ADR-text-representation-v2 D22, #4500).
-    let source = "enum Val {\n    Int(i64),\n    Many(Vec[i64]),\n}\n\nfn f(v: ref Val) -> Vec[i64] {\n    \
-                  return match v {\n        Val::Int(n) => Vec(),\n        Val::Many(t) => t,\n    }\n}\n";
+    let source = "enum Val {\n    Int(i64),\n    Text(Vec[i64]),\n}\n\nfn f(v: ref Val) -> Vec[i64] {\n    \
+                  return match v {\n        Val::Int(n) => [n],\n        Val::Text(t) => t,\n    }\n}\n";
     assert_eq!(under(source, "NK1104"), ("t".to_text(), 9));
 }
 
@@ -2099,15 +2100,14 @@ fn an_if_arm_of_the_wrong_type_is_refused_where_the_value_returns() {
     );
 }
 
-/// A view in an arm of a `match` that returns a list of its own, helped as
-/// the statement form is. Not text: a text result both kinds flow into is
-/// mixed (ADR-text-representation-v2 D22, #4500).
+/// A view in an arm of a `match` that returns text of its own, helped as the
+/// statement form is.
 #[test]
 fn a_match_arm_that_is_a_view_is_refused_where_the_value_returns() {
-    let found = findings(
-        "enum Val {\n    Int(i64),\n    Many(Vec[i64]),\n}\nfn f(v: ref Val) -> Vec[i64] {\n    \
-         return match v {\n        Val::Int(n) => Vec(),\n        Val::Many(t) => t,\n    }\n}\n",
-    );
+    let found = findings(&format!(
+        "{A_CHOICE_OF_LISTS}fn f(v: ref Val) -> Vec[i64] {{\n    return match v {{\n        \
+         Val::Int(n) => [n],\n        Val::Text(t) => t,\n    }}\n}}\n"
+    ));
     let refused: Vec<&Finding> = found.iter().filter(|f| f.code == "NK1104").collect();
     assert_eq!(refused.len(), 1, "{found:#?}");
     assert!(

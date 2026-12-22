@@ -4250,7 +4250,7 @@ impl EmitState {
 						&& step <= length
 					{
 						if op == BinaryOp::Add {
-							return length - step
+							return emit_stmt_width_left(length, step)
 						}
 						if op == BinaryOp::Sub {
 							return length
@@ -4620,6 +4620,15 @@ fn emit_async_moved_order(walk: ref EmitWalk, block: ref Block, order: Vec[i64])
 		}
 	}
 	return out
+}
+
+/// `length - step`, a short copy loop's width: a step is at most the length,
+/// which is at most 64.
+fn emit_stmt_width_left(length: i64, step: i64) -> i64 {
+	if length < 0 || length > 64 || step < 0 || step > length {
+		return length
+	}
+	return length - step
 }
 
 /// **Whether two places are the same path of names and fields** (#3093):

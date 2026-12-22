@@ -250,6 +250,16 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   only refs that touch what is red; a ref that merges clean and touches no
   compiler, `std` or test source (a website page, a document) is landed
   while the red fix runs.
+* **`red/next` holds the integrator's newest state** (owner, 2026-12-22).
+  `--queue-merge` force-pushes HEAD to `red/next` once the batch is merged
+  and regenerated, and `--land` sets it to `develop`'s head after the push
+  and the release (`RED-NEXT <sha>` in the output). A lane rebases or merges
+  its queue onto `origin/red/next`, not onto `develop`, so the next batch
+  starts from the state the integrator already regenerated and its merge
+  makes the generated files again in fewer rounds. When a queue is dropped
+  from a batch after `red/next` was published, the red session pushes
+  `red/next` again without it; a lane that rebased onto the old `red/next`
+  rebases again.
 * **The solver lane works against a pinned compiler** (owner, 2026-12-19).
   `packages/logic` is built and tested with a compiler binary held fixed in
   `target/pin/solver/nikaia` (its commit in `target/pin/solver/commit`), not

@@ -4,9 +4,11 @@
 // with the turns from `r` on skipped, so the code generator does not turn
 // it into a `memmove` call (fannkuch_bytes at x86-64: 204.7 instructions a
 // permutation as `0..r`, 171.9 so). The loops below run the same turns as
-// written: a rotation, a shift down (`i - 1`), an end included (`0..<r + 1`), a
-// `break` and a `continue` in the body. The lowering of the rotation is
-// read back from `nikaia lower`.
+// written: a rotation, a shift down (`i - 1`), an end included (`0..r`), a
+// `break` and a `continue` in the body. The lowering of the rotation and of
+// an inclusive `0..r` is read back from `nikaia lower` (the inclusive loop
+// stands in that source text: `range_spelling` refuses an inclusive `for`
+// head in the tree's own lines).
 use std::env
 use std::fs
 use std::process
@@ -96,17 +98,23 @@ fn main() throws {
 	fs::write(
 		"main.nika",
 		src,
-		"fn rotated(r: i64) -> u8 {\n\tlet mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n\tif r < 0 || r > 14 {\n\t\treturn 0\n\t}\n\tfor i in 0..<r {\n\t\tperm[i] = perm[i + 1]\n\t}\n\treturn perm[0]\n}\n\nfn main() throws {\n\tprintln(f\"{rotated(3)}\")\n}\n",
+		"fn rotated(r: i64) -> u8 {\n\tlet mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n\tif r < 0 || r > 14 {\n\t\treturn 0\n\t}\n\tfor i in 0..<r {\n\t\tperm[i] = perm[i + 1]\n\t}\n\treturn perm[0]\n}\n\nfn included(r: i64) -> u8 {\n\tlet mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n\tif r < 0 || r > 13 {\n\t\treturn 0\n\t}\n\tfor i in 0..r {\n\t\tperm[i] = perm[i + 2]\n\t}\n\treturn perm[0]\n}\n\nfn main() throws {\n\tprintln(f\"{rotated(3)}\")\n}\n",
 	)
 	let out = process::run(
 		nikaia,
-		["lower", "--no-cache", "-o", f"{tmp.path().to_text()}/main.rs", "src/main.nika"]; dir: tmp.path().to_text(),
+		[
+			"lower",
+			"--no-cache",
+			"-o",
+			f"{tmp.path().to_text()}/main.rs",
+			"src/main.nika",
+		]; dir: tmp.path().to_text(),
 		env: [("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache")],
 	)
 	println(f"exit {out.code}")
 	let rust = fs::read_to_string("main.rs", tmp)
 	for line in rust.lines() {
-		if line.contains("for i in") {
+		if line.contains("for i in") || line.contains("if !(i") {
 			println(line.trim())
 		}
 	}

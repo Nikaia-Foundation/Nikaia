@@ -105,11 +105,7 @@ fn check_simd_bytes(ty: ref Ty) -> i64 sync {
 		return -32
 	}
 	if kind == "Fixed" {
-		let count = check_simd_count_of(ty)
-		if count > 4096 || count < 0 || bits > 512 || bits < 0 {
-			return 0
-		}
-		return count * bits / 8
+		return check_simd_count_of(ty) * bits / 8
 	}
 	return 0
 }
@@ -379,9 +375,7 @@ impl CheckState {
 				return null
 			}
 			let lane_wise = arithmetic && op != BinaryOp::Rem
-			if lane_wise
-				&& !kind.is_empty()
-				&& (left.text() == right.text() || right.is_unknown()) {
+			if lane_wise && !kind.is_empty() && (left.text() == right.text() || right.is_unknown()) {
 				return left.clone()
 			}
 			if lane_wise && !other.is_empty() && left.is_unknown() {
@@ -477,9 +471,6 @@ impl CheckState {
 			return
 		}
 		let lanes = check_simd_count_of(on)
-		if lanes > 4096 || lanes < 0 {
-			return
-		}
 		let count = if two { 2 * lanes } else { lanes }
 		let indices = check_simd_constant_indices(world, args[wanted - 1])
 		if indices == null {
@@ -770,7 +761,7 @@ impl CheckState {
 			},
 			else => return null,
 		}
-		if at > split.1 {
+		if at < 0 || at > split.1 {
 			return null
 		}
 		match self.flow.lanes_rests.get(local.id) {
@@ -829,7 +820,7 @@ impl CheckState {
 				let mut resting: Vec[i64] = []
 				let top: i64 = self.lanes_at_most_resting(world, receiver, resting) ?? return
 				let taken: i64 = self.lanes_at_most_resting(world, args[0], resting) ?? return
-				if top >= span || taken >= span {
+				if top >= span || taken < 0 || taken >= span {
 					return
 				}
 				self.flow.lanes_split.insert(id, (top, span - taken))
@@ -869,35 +860,6 @@ impl CheckState {
 		return most
 	}
 
-	/// Whether the innermost frame binds `id`.
-	fn lanes_in_frame(ref self, id: i64) -> bool sync {
-		if self.scope.len() == 0 {
-			return false
-		}
-		for local in self.scope[self.scope.len() - 1] {
-			if local.id == id {
-				return true
-			}
-		}
-		return false
-	}
-
-	/// Sets the bound of the innermost frame's binding `id`.
-	fn lanes_set(ref mut self, id: i64, most: i64?) sync {
-		if self.scope.len() == 0 {
-			return
-		}
-		let frame = self.scope.len() - 1
-		let mut at = self.scope[frame].len()
-		while at > 0 {
-			at = at - 1
-			if self.scope[frame][at].id == id {
-				self.scope[frame][at].lanes_at_most = most
-				return
-			}
-		}
-	}
-
 	/// **A `let mut` byte vector's bound** (D10, #4299): the most of its
 	/// first value and of every value the rest of `block` assigns to it,
 	/// each read with the binding's own bound assumed, so a vector permuted
@@ -918,25 +880,27 @@ impl CheckState {
 		if self.scope.len() == 0 {
 			return
 		}
-		let local: CheckLocal = self.binding(name) ?? return
-		let id = local.id
-		if !self.lanes_in_frame(id) {
+		let frame = self.scope.len() - 1
+		let slot = check_simd_slot_of(self.scope[frame], name)
+		if slot < 0 {
 			return
 		}
-		let first: i64 = local.lanes_at_most ?? return
+		let found: CheckLocal = self.scope[frame].get(slot)?.clone() ?? return
+		let first: i64 = found.lanes_at_most ?? return
 		let mut assigned: Vec[ref Expr] = []
 		let mut next = at + 1
 		while next < block.stmts.len() as i64 {
 			if !check_simd_assigned_into(world, block.stmts[next].node, name, assigned) {
-				self.lanes_set(id, null)
+				self.lanes_most_set(frame, slot, null)
 				return
 			}
 			next += 1
 		}
+		let id = found.id
 		let mut most = first
 		let mut round = 0
 		while round < 8 {
-			self.lanes_set(id, most)
+			self.lanes_most_set(frame, slot, most)
 			let mut grown = most
 			// The other `let mut` vectors an assigned value's bound rests on
 			// (`first = flip.lookup(first)`): the binding rests on them too,
@@ -946,7 +910,7 @@ impl CheckState {
 				let mut resting: Vec[i64] = []
 				let one: i64? = self.lanes_at_most_resting(world, value, resting)
 				if one == null {
-					self.lanes_set(id, null)
+					self.lanes_most_set(frame, slot, null)
 					return
 				}
 				if (one ?? 0) > grown {
@@ -973,7 +937,14 @@ impl CheckState {
 			most = grown
 			round += 1
 		}
-		self.lanes_set(id, null)
+		self.lanes_most_set(frame, slot, null)
+	}
+
+	/// The bound of the binding at `slot` of the scope's frame `frame`.
+	fn lanes_most_set(ref mut self, frame: i64, slot: i64, most: i64?) sync {
+		if frame >= 0 && frame < self.scope.len() {
+			check_simd_most_set(self.scope[frame], slot, most)
+		}
 	}
 
 	/// **An assignment to a `let mut` byte vector keeps its bound** (D10,
@@ -1102,6 +1073,25 @@ impl CheckState {
 	}
 }
 
+/// Where `row` holds the innermost binding named `name`, -1 where it does not.
+fn check_simd_slot_of(row: ref Vec[CheckLocal], name: ref String) -> i64 sync {
+	let mut slot = row.len() as i64
+	while slot > 0 {
+		slot = slot - 1
+		if slot < row.len() as i64 && row[slot].name == name {
+			return slot
+		}
+	}
+	return -1
+}
+
+/// The lane bound of the binding at `slot` of the frame `row`.
+fn check_simd_most_set(mut row: Vec[CheckLocal], slot: i64, most: i64?) sync {
+	if slot >= 0 && slot < row.len() as i64 {
+		row[slot].lanes_at_most = most
+	}
+}
+
 /// **The values the statement assigns to `name`**, in it and in every block
 /// it holds, pushed to `out`; false where it changes `name` by `op=`
 /// (`lanes_of_a_mut`, #4299).
@@ -1217,9 +1207,6 @@ fn check_simd_shuffle_outside(two: bool, index: i64, count: i64, on: ref Ty) -> 
 /// What a shuffle index names (D3, D12): a lane of one vector, or of the two
 /// written one after the other.
 fn check_simd_shuffle_names(two: bool, lanes: i64) -> String sync {
-	if lanes > 4096 || lanes < 0 {
-		return "Each index names a lane."
-	}
 	if two {
 		return f"Each index names a lane of the two vectors written one after the other: 0 to {lanes - 1} one of `self`, {lanes} to {2 * lanes - 1} one of the other."
 	}
