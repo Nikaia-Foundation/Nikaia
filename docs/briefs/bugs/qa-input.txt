@@ -1,0 +1,110 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 1006 (ledger 1004)
+  fold_bound.nika index 2 (ledger 0)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+73ab3ba8b9 Merge origin/develop into develop (bug lane)
+67dbc0e9ef Guard the unproved sites 305fa1d35d and a21c9e2293 added: param_keeps.get, fold growth ranges bounded to 2^60
+846da62228 emit: struct literal not inlined into emit_expr_written, the variant of a joined chain in its own fn: a 1,000-call method chain lowers on the default stack again
+dfda82a1a6 A number read out of its view costs at opt-level 0 nearly what *x costs: num::value is inlined always
+443145afd4 lower-std checks a package against std's library, its dependencies in own: a compiler method's lent parameter is lent from crates/nikaia
+d4135004cf Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a2a2d65da8 known defects: a list's read kept in a field or behind ?? null
+f11db45254 checker: a list's first() or last() is read as its get is - one T? over a Vec[T?], copied out or refused where a T? of its own is kept
+a12d91b207 known defects: a list's first() or last() kept as a T? of its own, and over a Vec[T?]
+c0baef43ac Merge commit '82acd998def2aee60183f50adac5f081aef5b212' into develop
+82acd998de A text key costs at opt-level 0 what its plain read costs: index::as_text reads through an inlined AsText
+0afe4153c6 A `??` at opt-level 0 costs a match, not index::or's call chain (-10 Ir a read, -31 to a view)
+01e3729cc4 Merge remote-tracking branch 'origin/develop' into develop
+0db1a5162b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+49feb75d2d compiler: a fixed array of copied elements handed back whole is a copy, not a view
+89a6ec6890 tests: known defect, a fixed array parameter handed back whole is lowered as a view
+70bd51be19 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a378d18c14 check, emit: a lambda typed by its first use is awaited where called by name
+e9faf0e645 tests: known defect, a lambda typed by its first use is not awaited where called directly
+7da8fde551 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+66cb2f9ece Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e9b2e8f923 A lambda typed by its written parameter types that fails hands back the boxed Result its call opens
+fa90abcb02 A lambda typed by its written parameter types that fails is a known defect when called
+2737b7f633 calls: a within: call reaches its X(within) entry for every analysis, so read_line(within:) throws TimedOut
+4a6c74470a tests: pin an uncaught read_line(within:) losing task::TimedOut as a known defect
+d0b12c75dc ledgers: regenerate for the tree under test
+1557f04b89 Merge remote-tracking branch 'origin/develop' into develop
+53f68d8fbc Merge remote-tracking branch 'origin/develop' into develop
+fddc2de5d9 An option element of a lent list bound by a let and handed back is refused with NK1104, not NK1343
+06a5cc8497 A lent list's option element bound by a let and handed back: pin it as a known defect
+bef16112e5 An option element of a lent list handed back by value is refused with NK1131, not NK1343
+94039a3261 A raw pointer's read as an unsafe block's value draws no warning: pin it with a test
+6147e3ca18 An element handed back is checked as owned only while its list is in scope
+492c43a34f Merge remote-tracking branch 'origin/develop' into develop
+057e89a3a9 An element of a list that is not lent, handed back by value, is refused with NK1131
+39fce871d3 Known defect: an element of a list that is not lent, handed back by value, is an internal compiler error
+5cc6922a97 ledgers: regenerate for the tree under test
+65186128f7 Merge remote-tracking branch 'origin/develop' into develop
+1d8ad0e0ac A struct's type parameter no field names is held by a hidden PhantomData field
+1806448109 Known defect: a struct's type parameter no field names passes the checker, then rustc refuses it
+600c6c9cac NK2720: a task waiting on the one channel it sends on is shown the local frontier and a collector, not try_send (ADR-wait-order-v1 D5)
+8f6a94da20 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e9de619e28 pre-push expectations_tests hands fs::Root::Dir a clone of the copy path (NK2105 broke pre-push)
+45c263b8d5 No new Nikaia warning: drop redundant ref and clone, give cargo its paths as --opt=value, guard gate and pre-push inputs
+db15937a0e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+36f09f0036 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2bab6a91f3 NK2104: keep SharedMut::any_order where a callee writes the lock it is handed (ADR-races-v1 D4)
+3c0a2cecbc Known defect: SharedMut::any_order is lost where a callee writes the lock it is handed
+286a732d73 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+27dc7b96f4 A wait_until beside the task that writes its lock is no race (ADR-281 D39)
+a40c9cdac0 Known defect: wait_until beside the task that writes its lock draws NK2104
+2ed4ca06c4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+305fa1d35d A fold's counter grows by what the folded rule is proved within (ADR-367 D3)
+ed8eabedac Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+956951e9c3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e4531ee5ac A kept fn type that takes code with a text parameter lowers without a second for<'call>
+669178527c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+db151303db A lambda handed for code with a nullable result wraps its plain ends in Some (Part I 2.3)
+1283eec70d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0d2597e0f4 A thrown struct's text is its own: a view of a lent value stored in it is refused in the checker, not by rustc (#2659)
+a21c9e2293 A function type's keep column is checked: a lambda keeping a lent code parameter is refused (ADR-views-v5 D2)
+9792110af4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+eccb525063 An instant difference takes a Duration method directly: pin it with a test
+35f2379305 NK1302 is not drawn for an outside index the bounds walk proves (ADR-prover-refusals-v1 D9)
+8f683ff890 Known defect: NK1302 refuses an outside index the bounds walk proves (#3629)
+08dd455efd Merge remote-tracking branch 'origin/develop' into develop
+88ac98d632 Prover D11 proposes 0 <= x for a parameter shifted right by a positive literal
+c26579151b Known defect: a parameter shifted right by a literal proposes no derived 0 <= x
+725ebb8ac6 NK1308 follows outside data into process::run through a list a private function fills from a list parameter
+acdd10dba0 Known defect: NK1308 is missed when outside data reaches process::run through a list a private function fills
+c02cd7667e An optional buffer a call hands back is kept where the result views it; a call result that borrows its argument is no buffer
+eb3ec09676 known defect: an owned `String?` call result the returned value views is not kept (#3598)
+9832c489eb a lambda that says `mut b` handed to a program's own `fn(Box)` is NK1102, as the reverse is, instead of reaching rustc
+6bdfb8563b Admission keeps the machine's figures: read once per 1024 asks and before a refusal, not at every start
+969b5a6a4c ledgers: regenerate for the tree under test
+d8e4b0a498 a `@stream` grammar over an `io::Stream` that uses `here` or `span(p)` reads bytes too: `here` is a u32 offset, `span(p)` a byte span
+6fdaa41680 grammar `here` consumes nothing in a lexical rule: its template rule is upper case, so it skips no whitespace at its start
+cda009c844 bounds walk: a value taken out of an optional keeps the facts of what it holds, and only where it holds one
+055a87d31b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+202895a78e logic: pin LassoRanker Fig1 4-piece past the old whole-query big_budget
+5645cc9812 ADR-prover-method-facts-v1: a method that is one expression is its expression, fields included
+3e6d905591 Refuse a field or a variant declared twice in the checker (NK1315, NK1317)
+cd21c4cd04 Merge remote-tracking branch 'origin/develop' into develop
+ac6d7bac09 emit: par walks joined by a list, an if or a match are nested rayon Eithers
+bc0325dfc0 checker: a sequence a list's get, first, last or iter() lends is not used up (NK2702)
+
+Briefs and reports of this batch (docs/briefs/bugs/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs/issue-4564.md
+/home/user/Nikaia/docs/briefs/bugs/issue-4564.md.report.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3772.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3772.md.report.md
+docs/briefs/bugs/qa/qa-task.md
+docs/briefs/bugs/qa/qa-task.md.report.md
+docs/briefs/bugs/qa/qa-task.md
+docs/briefs/bugs/qa/qa-task.md.report.md
