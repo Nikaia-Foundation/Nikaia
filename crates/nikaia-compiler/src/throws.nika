@@ -392,6 +392,26 @@ fn params_as_places(
 	return open
 }
 
+/// **Whether the method `key` answers a trait's declaration**, or is one: a
+/// call through the trait reaches it without naming it, so not every caller
+/// is seen by its key.
+pub fn throws_answers_a_trait(own: ref Ledger, library: ref Ledger, key: String) -> bool {
+	let (owner, method) = key.rsplit_once("::") ?? return false
+	if own.traits.contains_key(owner) {
+		return true
+	}
+	for (declared, types) in own.implementations {
+		if !types.contains(owner) {
+			continue
+		}
+		let methods = own.traits.get(declared) ?? library.traits.get(declared) ?? continue
+		if methods.contains(method) {
+			return true
+		}
+	}
+	return false
+}
+
 /// **A set member that stands for the code a parameter was given** (ADR-351
 /// D4): `from(p)`, or `from(F::p)` inside the inference.
 pub fn throws_given(error: String) -> bool {
