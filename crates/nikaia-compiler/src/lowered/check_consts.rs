@@ -395,7 +395,7 @@ impl CheckState {
             value_below = format!("&'static {}", declared);
             borrow = "&";
         }
-        let some_held: Option<Ty> = Some(held.clone());
+        let some_held: Option<Ty> = Some(held);
         #[allow(unused_mut)] let mut keys: Vec<String> = vec![];
         #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
         let mut seen: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys; #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
