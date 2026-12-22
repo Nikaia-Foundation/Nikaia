@@ -136,7 +136,8 @@ package builds with; the licence and a one-line description; whether the
 version is yanked or removed (D15); and, per dependency, whether it is public
 (D17), and the fingerprint of the key that signed it. The head of the file
 names the owners, as GitHub accounts (D5). A client reads only the files it
-needs, one by one over HTTP; it never clones the whole index.
+needs, one by one over HTTP from the registry's subdomain (D13); it never
+clones the whole index.
 
 ### D2 — A new version arrives by pull request, and the pull request carries metadata only.
 
@@ -335,14 +336,28 @@ and the registry's CI checks regularly that each is complete and reachable.
 For the long term, the registry's CI asks Software Heritage to archive the
 source repository at every registration.
 
-### D13 — Search is on the website, static, with Pagefind.
+### D13 — The registry has its own subdomain, `packages.nikaia-lang.org`, static, with Pagefind for search.
 
-When the website is built, a `tools/*.nika` writes one page per package under
-`/packages/<name>/` from the index: description, versions, licence, repository,
-the public surface from the ledger, the mirrors. Pagefind indexes the pages,
-and search runs in the browser as WebAssembly, with filters such as licence.
-There is no search server, and the pages run on any static host. `nikaia
-search` on the command line reads the index directly.
+The registry is published on a subdomain of its own (owner, 2026-12-22), not
+under the website: `packages.nikaia-lang.org`. It is built by the index
+repository's workflow on every merge, so a new version is visible within
+minutes, without waiting for the website's deploy, and the registry can move
+host without the website.
+
+The subdomain serves two things, both static files:
+
+* **The index**, the files of D1, under `/index/`. A client reads the index
+  from there; when the index repository moves off GitHub, the address does
+  not change and no client needs a new configuration.
+* **The pages**: a `tools/*.nika` writes one page per package under
+  `/<name>/` from the index: description, versions, licence, repository, the
+  owners, the public surface from the ledger, the mirrors. Pagefind indexes
+  the pages, and search runs in the browser as WebAssembly, with filters such
+  as licence.
+
+There is no search server, and the subdomain runs on any static host.
+`nikaia search` on the command line reads the index directly. The website
+links to the subdomain.
 
 ### D14 — Names.
 
@@ -432,6 +447,7 @@ Two major versions side by side are a case of this rule, not a separate one.
 * Who keeps the registry: its maintainers, its reviewers, who decides a
   removal.
 * Whether the index later moves off GitHub, and where.
+* Which static host serves `packages.nikaia-lang.org`.
 * Whether the compiler can recognise global state itself, so that D17's
   `single = true` is derived instead of declared.
 * How versions enter the names of the generated crates (`nikaia_http_1_2`):
