@@ -81,6 +81,14 @@ impl CheckState {
                 for tail in block_tail(block) { self.a_map_read_kept(world, found, want, tail, span); }
                 return;
             },
+            Expr::Coalesce { value: read, fallback, .. } => {
+                let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
+                match fallback {
+                    Expr::LitNull(_) => { self.a_map_read_kept(world, want, want, read, span); },
+                    _ => { },
+                }
+                return;
+            },
             _ => { },
         }
         let node = id_of(value) as i64;
