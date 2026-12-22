@@ -12,6 +12,7 @@ use std::collections
 use std::env
 use std::fs
 use std::hash
+use std::path
 use std::process
 use std::time
 
@@ -428,7 +429,7 @@ fn comptime_bundle_recorded[H: ComptimeBundleHost](
 	// no `main`). Holding it also dates its last use, which only a rebuild did.
 	host.use_entry(at)
 	let record = at.join("built")
-	let fingerprint = comptime_bundle_run_fingerprint(host)
+	let fingerprint = comptime_bundle_run_fingerprint(host, at.join("built.sources"))
 	let held = fs::read_to_string(record, fs::Root::Anywhere) catch { "" }
 	// **And the tree it was built in**, which is another cache entry
 	// (#1705): `<tree>/<triple>/debug` holds the library.
@@ -462,12 +463,77 @@ fn comptime_bundle_recorded[H: ComptimeBundleHost](
 /// **And of the crates it names by `path =`** (#1839): `std` builds the
 /// crates under `crates/unsafe` from source, and so does each of them its
 /// own path dependencies, so an edit there rebuilds the bundle too.
-fn comptime_bundle_run_fingerprint[H: ComptimeBundleHost](host: ref H) -> String {
+///
+/// **Proved by stat, not by listing, while nothing changed** (#4582): the
+/// walk's result is kept in `sources` (`built.sources` beside the record)
+/// with every directory it listed and every file it counted, each with its
+/// modification time. Where each is still there with its time, no file was
+/// edited, added, removed or renamed under them, and the kept result holds
+/// without a `read_dir`; any difference walks again.
+fn comptime_bundle_run_fingerprint[H: ComptimeBundleHost](
+	host: ref H,
+	sources: ref fs::Path,
+) -> String {
+	let base = comptime_bundle_sources_base(host)
+	let seen = comptime_bundle_sources_held(sources, base)
+		?? comptime_bundle_sources_walked(host, sources, base)
+	let rustc = env::var("RUSTC") ?? "rustc"
+	return comptime_bundle_digest(f"{host.compiler()}\n{host.rustc_version()}\n{rustc}\n{seen}")
+}
+
+/// The walk's `newest:count` that `sources` kept, where every directory and
+/// file it lists still has the kind and the modification time it lists.
+///
+/// The first line is the result; each other line `d TIME PATH` (a directory)
+/// or `f TIME PATH` (a file), `TIME` in nanoseconds as the walk reads it and
+/// `PATH` below `base` (`path::is_below`, ADR-raw-sinks-1 D14).
+fn comptime_bundle_sources_held(sources: ref fs::Path, base: ref fs::Path?) -> String? {
+	let under = base ?? return null
+	let text = fs::read_to_string(sources, fs::Root::Anywhere) catch { return null }
+	let lines: Vec[String] = text.lines().collect()
+	if lines.len() < 2 || !lines[0].contains(":") {
+		return null
+	}
+	for line in lines.iter().skip(1) {
+		let (kind, rest) = line.split_once(" ") ?? return null
+		let (time, below) = rest.split_once(" ") ?? return null
+		if !path::is_below(below) {
+			return null
+		}
+		let meta = fs::metadata(under.join(below), fs::Root::Anywhere) catch { return null }
+		if meta.is_dir() != (kind == "d") {
+			return null
+		}
+		if f"{meta.modified().in_nanos()}" != time {
+			return null
+		}
+	}
+	return lines[0].clone()
+}
+
+/// The newest modification and the number of the files of `std` and the
+/// crates it names by `path =`, listed whole; and kept in `sources` for the
+/// next run (`comptime_bundle_sources_held`).
+///
+/// **Kept only where it can be trusted**: not where an entry could not be
+/// read (a dangling link, a crate that is not there), which a stat would not
+/// see come back; and not where an entry changed in the last two seconds,
+/// since a file added to a directory in the same tick of the file system's
+/// clock as the directory was read leaves its time as it was.
+fn comptime_bundle_sources_walked[H: ComptimeBundleHost](
+	host: ref H,
+	sources: ref fs::Path,
+	base: ref fs::Path?,
+) -> String {
+	let started = time::since_epoch().in_nanos()
 	let mut newest = 0
 	let mut count = 0
+	let mut latest = 0
+	let mut whole = true
+	let mut listed = ""
 	let mut crates = [host.std_dir()]
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut pending: Vec[fs::Path] = []
+	let mut pending: Vec[(fs::Path, i64)] = []
 	while true {
 		let root = crates.pop() ?? break
 		if !seen.insert(root.display()) {
@@ -480,31 +546,77 @@ fn comptime_bundle_run_fingerprint[H: ComptimeBundleHost](host: ref H) -> String
 				named => crates.push(root.join(named)),
 			}
 		}
-		pending.push(root)
+		let meta = fs::metadata(root, fs::Root::Anywhere) catch {
+			whole = false
+			continue
+		}
+		// **Named as the held list names it**: below `base`, links and `..`
+		// resolved, so `../unsafe/task-block` is `unsafe/task-block`.
+		let named = fs::canonical(root, fs::Root::Anywhere) catch {
+			whole = false
+			root
+		}
+		pending.push((named, meta.modified().in_nanos()))
 	}
 	while true {
-		let dir = pending.pop() ?? break
-		let names = fs::read_dir(dir, fs::Root::Anywhere) catch { continue }
+		let (dir, time) = pending.pop() ?? break
+		let names = fs::read_dir(dir, fs::Root::Anywhere) catch {
+			whole = false
+			continue
+		}
+		listed.push_str(f"d {time} {comptime_bundle_sources_below(dir, base)}\n")
+		if time > latest {
+			latest = time
+		}
 		for name in names {
 			let named = name.display()
 			if named == "target" || named == "tests" {
 				continue
 			}
 			let path = dir.join(name)
-			let meta = fs::metadata(path, fs::Root::Anywhere) catch { continue }
+			let meta = fs::metadata(path, fs::Root::Anywhere) catch {
+				whole = false
+				continue
+			}
+			let modified = meta.modified().in_nanos()
 			if meta.is_dir() {
-				pending.push(path)
+				pending.push((path, modified))
 				continue
 			}
 			count += 1
-			let modified = meta.modified().in_nanos()
+			listed.push_str(f"f {modified} {comptime_bundle_sources_below(path, base)}\n")
 			if modified > newest {
 				newest = modified
 			}
 		}
 	}
-	let rustc = env::var("RUSTC") ?? "rustc"
-	return comptime_bundle_digest(f"{host.compiler()}\n{host.rustc_version()}\n{rustc}\n{newest}:{count}")
+	let found = f"{newest}:{count}"
+	if newest > latest {
+		latest = newest
+	}
+	// An entry outside `base` is written as `..`, which the held list refuses.
+	if whole && base != null && latest + 2000000000 < started {
+		comptime_bundle_write_if_changed(
+			sources,
+			f"{found}\n{listed}",
+			host.unique_beside(sources),
+		) catch {}
+	}
+	return found
+}
+
+/// The directory the kept list's paths are below: the one `std`'s sources
+/// are in, links resolved, which holds the crates under `crates/unsafe` too.
+fn comptime_bundle_sources_base[H: ComptimeBundleHost](host: ref H) -> fs::Path? {
+	let std = fs::canonical(host.std_dir(), fs::Root::Anywhere) catch { return null }
+	return std.parent()?.clone()
+}
+
+/// `path` as the kept list names it, below `base`; `..` where it is not.
+fn comptime_bundle_sources_below(path: ref fs::Path, base: ref fs::Path?) -> String {
+	let under = base ?? return ".."
+	let below = path.strip_prefix(under) ?? return ".."
+	return below.display()
 }
 
 /// The directory a manifest line names by `path = "..."`, where it names one.
