@@ -1,0 +1,66 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/fannkuch/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 1013 (ledger 1011), overflow 1010 (ledger 1007)
+  check_simd.nika index 9 (ledger 0), overflow 12 (ledger 9)
+  emit_stmt.nika overflow 11 (ledger 10)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+c6bf03877 emit_expr_written: the catch, task and jump arms move to emit_expr_written_tasks, so a nested method chain fits the default stack again
+b76f3dfb3 a_short_copy_loop test: the included end is written `0..<r + 1`, as range_spelling's corpus guard asks
+ec52c45b7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+55235f775 game.nika --time: --samples keeps every run with three estimates, --together runs pairs, --n sizes a problem
+fe28b003b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0e8cc8604 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6bf9fe477 Merge origin/develop into the fannkuch lane: bounds_proven's WALK_VERSION 10.6 (develop's 10.5 and the lane's lane-bound walk change), lowered files re-lowered
+7f1c18c37 simd: sixteen byte lanes take their least and greatest in one register, as they add and mask
+84998f2cc ADR-377 D10: a select on a wrapping_sub's top half proves a lookup's index; fannkuch-redux speed.nika drops the flip's mask: 68.9 instructions a permutation at x86-64-v3 (was 75.4)
+68e7054a9 known defect: D10 cannot prove a flip's index from a select on a wrapping_sub's sign without a mask (#4462)
+ab1881990 warnings: fix the 11 new Nikaia warnings of the fannkuch batch (redundant `ref String`, clones of a Range or a last use, a `??` on a value)
+d587d8ce4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+aa03f788a fannkuch-redux speed.nika: C #6's flip in registers, two flips a turn: 3.5 cycles a flip (was 14.0), 75.4 instructions a permutation at x86-64-v3 (was 67.6), time 1275 against C #6's 1000 (was 2120)
+4c03bedf2 comptime: a kept value is keyed by the target's architecture as well as its CPU level, so a cross build no longer answers target::has for this machine (ADR-371 D6)
+f224ef773 check_simd: a let-mut byte vector assigned a lookup from another let-mut vector keeps its bound, resting on that one's (ADR-377 D10)
+2bbb62660 simd: sixteen byte lanes add, subtract and mask in one register, as they compare
+b07d679d5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e5000accd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+3389d2d0c lowering: a short copy loop over an Array runs over its whole width, so it does not become a memmove call (fannkuch_bytes with the `>=` exit 204.7 -> 171.9 at x86-64)
+bb6a01617 parser: a struct pattern takes a trailing comma, as `nikaia fmt` writes one broken over lines
+f46040658 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+adeaedb31 fannkuch-redux speed.nika: the counts are i8 lanes compared signed, 67.6 instructions a permutation at x86-64-v3 (#4372)
+aee3e171e ADR-377 D7: an i64 splatted into i8, u16 or i16 lanes converts as a narrowing cast does (#4372)
+6d38c547f Known defect: an i64 splatted into i8, u16 or i16 lanes is refused by rustc (#4372)
+5db88c830 fannkuch-redux speed.nika: n blocks by the first item on every core with par_iter fold, 69.6 instructions a permutation and 2120 against C #6's 1000
+a48c8537d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0f28fb7d1 ADR-377 D7: a splat into i8, u16 or i16 lanes takes an i64 the prover keeps in range (#4372)
+ba07f1d81 bounds walk: a local Array's literal bounds its moved items, and a check that is its loop's only constant exit stays (fannkuch_bytes 181.5 -> 170.2 at x86-64)
+9566ac047 fannkuch-redux speed.nika: the next permutation by vector counts as C gcc #6, 69.6 instructions a permutation
+bcfa6cd2b simd: sixteen byte lanes compare and select in one register, a mask of them read four bits a lane on aarch64
+f18fdb6b7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f0574f6fa Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9b88f9417 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+eafbb4dc4 tests: known defect, a local Array whose writes move its own items keeps no element bound (#4342)
+ffef6faf0 fannkuch-redux: speed.nika serves the unsafe row too, speed-unsafe.nika deleted
+6953faa0e fannkuch-redux speed.nika: the tables of flips and turns computed at the build, n bounded by 16 on both paths
+e9fd94f7b check: a vector repeated in a list of vectors takes the element type, as a list written out does (ADR-377 D3)
+6976ecd80 ledgers: regenerate for the tree under test
+46c3aad84 sv_ask: the compiler's questions use the hand pick's pipeline, not the strategy table's rows
+114b979b3 ledgers: regenerate for the tree under test
+54609beee A comptime simd::Fixed crosses as its lanes, and its lanes prove a lookup's index (ADR-311 D17, ADR-377 D10)
+c0f9ede99 A let-mut byte vector keeps its lane bound, and a lane read of a proved vector is bounded for the bounds walk (ADR-377 D10)
+fcffa72bd Fannkuch lane; ADR-377 D10 reads a let-mut vector, a comptime constant and a lane read; ADR-311 D17: a simd::Fixed crosses as its lanes
+
+Briefs and reports of this batch (docs/briefs/fannkuch/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4549.md
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4549.md.report.md
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4551.md
+docs/briefs/fannkuch/qa/qa-task.md
+docs/briefs/fannkuch/qa/qa-task.md.report.md
