@@ -450,11 +450,12 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
 		Pattern::Bind { name, pat } => {
 			return Pattern::Bind { name: name, pat: numbers_spanned_pattern(pat, st) }
 		},
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, config } => {
 			return Pattern::Ref {
 				name: name,
 				generics: generics,
 				args: numbers_spanned_patterns(args, st),
+				config: numbers_config(config, st),
 			}
 		},
 		Pattern::Repeat { pat, rep } => {

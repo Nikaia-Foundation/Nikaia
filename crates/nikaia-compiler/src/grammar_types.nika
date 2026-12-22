@@ -965,7 +965,7 @@ fn grammar_types_pattern(
 				fields: members,
 			}
 		},
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, config } => {
 			let mut types: Vec[Type] = []
 			for ty in generics {
 				types.push(grammar_types_put(ty, bound, words))
@@ -981,9 +981,9 @@ fn grammar_types_pattern(
 					from: work.from,
 					path: path,
 				})
-				copy.node = Pattern::Ref { name: intern(copied), generics: [], args: parts }
+				copy.node = Pattern::Ref { name: intern(copied), generics: [], args: parts, config: config.clone() }
 			} else {
-				copy.node = Pattern::Ref { name: name, generics: types, args: parts }
+				copy.node = Pattern::Ref { name: name, generics: types, args: parts, config: config.clone() }
 			}
 		},
 		else => {},
