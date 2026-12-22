@@ -153,6 +153,7 @@
     clippy::unwrap_or_default,
     clippy::manual_map,
     clippy::needless_return,
+    clippy::needless_bool,
     clippy::needless_question_mark,
     clippy::redundant_closure,
     clippy::question_mark,

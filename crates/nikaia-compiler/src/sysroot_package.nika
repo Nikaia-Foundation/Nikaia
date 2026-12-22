@@ -164,27 +164,27 @@ fn sysroot_package_shared(text: String) -> String {
 				&& name > 0
 				&& !sysroot_package_at(text, field, "pub")
 				&& sysroot_package_at(text, field + name, ": ") {
-					out.push_str(sysroot_package_slice(text, copied, field))
-					out.push_str("pub(crate) ")
-					copied = field
-				}
+				out.push_str(sysroot_package_slice(text, copied, field))
+				out.push_str("pub(crate) ")
+				copied = field
+			}
 		} else if start && depth == 1 && inherent {
 			let method = at + 4
 			if sysroot_package_at(text, at, "    ")
 				&& method_keywords.iter().any(fn(k) { sysroot_package_at(text, method, k) }) {
-					out.push_str(sysroot_package_slice(text, copied, method))
-					out.push_str("pub(crate) ")
-					copied = method
-				}
+				out.push_str(sysroot_package_slice(text, copied, method))
+				out.push_str("pub(crate) ")
+				copied = method
+			}
 		}
 		start = false
 		let b = (text.bytes[at]) as i64
 		let next = match at + 1 < n { true => (text.bytes[at + 1]) as i64, false => -1 }
 		let raw = match (b == 114 || b == 98)
 			&& (at == 0 || !sysroot_package_word_byte((text.bytes[at - 1]) as i64)) {
-				true => sysroot_package_raw_string(text, at) ?? -1,
-				false => -1,
-			}
+			true => sysroot_package_raw_string(text, at) ?? -1,
+			false => -1,
+		}
 		if b == 10 {
 			start = true
 		} else if b == 123 {
@@ -334,13 +334,13 @@ pub fn sysroot_package_assemble(
 			if all[i] == "#[allow(unused_imports)]"
 				&& i + 1 < all.len()
 				&& all[i + 1].starts_with("use nikaia_std::") {
-					let import = all[i + 1].clone()
-					i += 2
-					if !imports.contains(import) {
-						imports.push(import)
-					}
-					continue
+				let import = all[i + 1].clone()
+				i += 2
+				if !imports.contains(import) {
+					imports.push(import)
 				}
+				continue
+			}
 			body.push_str(all[i])
 			body.push_str("\n")
 			i += 1
@@ -398,6 +398,9 @@ pub fn sysroot_package_assemble(
 	// **What an `impl Hash`'s `hash` feeds** (ADR-010 D12), as the prelude
 	// has it: a tools file's `mut into: Hasher` names it bare (#2007).
 	rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Hasher;\n")
+	// **How `Ord`'s `compare` answers** (ADR-traits-order-v1 D1), bare as the
+	// prelude has it: `logic`'s `sv_mono_order` returns an `Ordering`.
+	rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Ordering;\n")
 	// **How a false `assert` prints its operands** (ADR-269 D2): the lowering
 	// writes `.shown()` on each, and a dependency's index (`lowered/<name>/`,
 	// #2020) has no `lib.rs` module around it that brings the traits.

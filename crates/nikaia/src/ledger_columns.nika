@@ -121,9 +121,10 @@ pub fn throws_infer(
 	let mut graph = compiler::throws_graph(ledger, library, resolved)
 	let fatal = graph.fatal.clone()
 	let places = compiler::throws_places(ledger, library, stored.clone(), graph)
-	let empty = compiler::CheckFacts::empty()
 	for (at, parsed) in units.iter().enumerate() {
-		let facts = if at < checked.len() { checked[at].facts } else { empty }
+		let facts = if at < checked.len() { checked[at].facts.clone() } else {
+			compiler::CheckFacts::empty()
+		}
 		let tasks = task_facts(facts)
 		compiler::unit_throws(parsed.program, parsed.interner, fn(expr) {
 			return emit::literal_expressions(parsed, expr)
@@ -770,6 +771,7 @@ pub fn maps_keyed_functions(
 	let found = maps_analyse(units)
 	return found.iter().map(fn(each) { return each.key.clone() }).filter(fn(key) {
 		let contract = ledger.functions.get(f"{package}::{key}") ?? return true
-		return contract.maps.is_empty() || contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
+		return contract.maps.is_empty()
+			|| contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
 	}).collect()
 }

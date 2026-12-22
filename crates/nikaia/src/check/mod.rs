@@ -45,7 +45,6 @@ pub use nikaia_compiler::check_state::{
 use nikaia_compiler::check_state::{CheckState, CheckWorld};
 use nikaia_compiler::check_walked;
 use nikaia_compiler::check_widen::{self};
-use nikaia_compiler::parsed_view::ParsedView;
 use nikaia_compiler::ty::MethodIndex;
 use nikaia_compiler::ty::Ty;
 
@@ -416,7 +415,7 @@ fn walked<'a>(
     let mut built = (None, None);
     let (own_methods, library_methods) =
         method_indexes(package, own_methods, own, library, &mut built);
-    let here = parsed_view_of(parsed);
+    let here = parsed.view();
     // Each callee's declaration, indexed once for the file (#4452).
     let callees = nikaia_compiler::check_calls::check_callees(&here, &views);
     let world = CheckWorld {
@@ -941,12 +940,8 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
     /// `tools/check_keep_marks.nika`: the ledger `own` carries what the keep
     /// inference decided; this hands it the file and its neighbours.
     fn keep_marks(&self) -> Vec<Finding> {
-        let view = parsed_view_of(self.parsed);
-        let others: Vec<_> = self
-            .beside
-            .iter()
-            .map(|other| parsed_view_of(other))
-            .collect();
+        let view = self.parsed.view();
+        let others: Vec<_> = self.beside.iter().map(|other| other.view()).collect();
         nikaia_compiler::check_keep_marks::keep_marks_check(
             &view,
             &others,
@@ -970,7 +965,7 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
             units.push(self.parsed);
         }
         units.extend(self.beside.iter().copied());
-        let views: Vec<_> = units.iter().map(|unit| parsed_view_of(unit)).collect();
+        let views: Vec<_> = units.iter().map(|unit| unit.view()).collect();
         nikaia_compiler::check_keep_marks::keep_marks_sites(
             findings,
             &self.facts.kept_by_calls,
