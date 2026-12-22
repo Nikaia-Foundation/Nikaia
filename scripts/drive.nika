@@ -2128,8 +2128,9 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // `check.drive` takes some 15 minutes under callgrind and is CI's alone to
 // count). Every batch, whatever its paths, compares the output digests of
 // the perf gate's compile rows (`perfgate.nika -- --digests`, some 7
-// seconds): a changed warning of scripts/drive.nika changed `check.drive`'s
-// output, and only the ARM runner saw it (f878ad13).
+// seconds): a changed warning changed `check.drive`'s output, and only the
+// ARM runner saw it (f878ad13). The rows check frozen copies
+// (`benches/compile/`, #4588), so a change to this script moves none of them.
 // Red: the output, else "".
 fn drive_watch_tests(paths: Vec[String]) -> String throws {
 	let mut skips: String = ""

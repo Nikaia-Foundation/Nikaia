@@ -14,8 +14,21 @@
 // another program, and its count says nothing. Then one line per row:
 //
 //     PERF <name> <count> <baseline> <delta %>
+//     PERF <name> <count> <baseline> <delta %> per token <rate> <baseline> <delta %>
 //
-// a row whose count passes its baseline by more than its tolerance adds
+// the second for a `compile` row, whose figure is set in relation to what was
+// compiled (#4588, owner 2026-12-22): its count over the tokens of all source
+// the check read, the files its `reads` line names (the program, `std`'s
+// ledger, a package), counted by scripts/tokens.nika. Its tolerance and the
+// 10 % below apply to that rate, so a `std` that grew by a module does not
+// turn the row red; nor does one that lost a module, which raises the rate
+// and not the count: `over` needs the count over the tolerance too. A compile row measures the checker, never
+// the growth of its input: its program is a frozen copy under `benches/`.
+// Where one of the two passes the tolerance alone, the line adds `count over
+// <tolerance>%` (more source was read, or it hides a slower checker) or `rate
+// over <tolerance>%` (less source was read); neither fails anything.
+//
+// A row whose count passes its baseline by more than its tolerance adds
 // `over <tolerance>%`, one more than 10 % under it adds `under 10%` and is
 // named on a `Perf: stale <rows>` line before the verdict (#3079: a baseline
 // far above the count no longer guards the row, so it is re-recorded; the
@@ -38,8 +51,8 @@
 // output's digest with the one recorded, one line per row, `DIGEST <name>
 // <digest>`, with `output <digest>, recorded <digest>` added where they
 // differ; last `Perf: digests green` (exit 0) or `Perf: red <rows>` (exit 1).
-// The driver's check before every push (scripts/drive.nika): a change to a
-// compiled script (its warnings) changes the row's output on every basis,
+// The driver's check before every push (scripts/drive.nika): a change to
+// what the checker says changes the row's output on every basis,
 // and `check.drive` is too slow to count locally, so CI alone would see it.
 //
 // Counts, never a clock (docs/measuring.md): the same binary's time moves
@@ -64,8 +77,9 @@
 //
 //     build <shell command>
 //     nikaia <name> <source.nika> [<package>] [trust=<key>,...]
-//     row <name> <kind> <instructions> <tolerance %> <digest> <command>
-//     count <basis> <name> <instructions>
+//     row <name> <kind> <instructions>[/<tokens>] <tolerance %> <digest> <command>
+//     count <basis> <name> <instructions>[/<tokens>]
+//     reads <name> <file>...
 //     on <basis> <build, nikaia or row line>
 //
 // `build` runs a shell command from the repository's root. `nikaia` builds
@@ -80,7 +94,10 @@
 // under the project's `[trust]` (ADR-trust-v1 D1): the gate wrote the input
 // and chose the command line, so a program that reads them says so where its
 // manifest would. `kind` is `compile` or `run`;
-// `instructions` the recorded count (0: not recorded yet); `tolerance` a
+// `instructions` the recorded count (0: not recorded yet), in a `compile` row
+// with the `tokens` it was recorded over; `reads` names the files a `compile`
+// row's check reads, from the root (every compile row has one; a ledger's `#`
+// comment lines are no source); `tolerance` a
 // percent (`2`, `0.5`); `digest` the first 16 hex digits of the SHA-256 of the
 // row's standard output (`-`: not recorded yet). `command` is the rest of the
 // line, run by `sh` from the root as `<VAR=value ...> <counter> <program and
@@ -112,6 +129,7 @@ struct Row {
 	name: String,
 	kind: String,
 	instructions: i64,
+	tokens: i64,
 	tolerance: String,
 	digest: String,
 	command: String,
@@ -121,6 +139,7 @@ struct Row {
 struct Counted {
 	name: String,
 	instructions: i64,
+	tokens: i64,
 	digest: String,
 }
 
@@ -201,6 +220,64 @@ fn ratio(a: i64, b: i64) -> String throws {
 	let scaled = (a * 100 + b / 2) / b
 	let fraction = f"{scaled % 100}"
 	return f"{scaled / 100}.{"0".repeat(2 - fraction.bytes.len())}{fraction}"
+}
+
+// A recorded figure, `<instructions>` or `<instructions>/<tokens>`: both
+// numbers, 0 for one that is missing.
+fn recorded_figure(word: String) -> (i64, i64) throws {
+	return match word.split_once("/") {
+		null => (text::parse_i64(word) ?? 0, 0),
+		(instructions, tokens) => (
+			text::parse_i64(instructions) ?? 0,
+			text::parse_i64(tokens) ?? 0,
+		),
+	}
+}
+
+// A figure as the baseline holds it: `<instructions>/<tokens>` where the row
+// has tokens.
+fn figure(instructions: i64, tokens: i64) -> String {
+	if tokens == 0 { return f"{instructions}" }
+	return f"{instructions}/{tokens}"
+}
+
+// Instructions per token in hundredths, 0 without tokens.
+fn rate(instructions: i64, tokens: i64) -> i64 {
+	if tokens <= 0 { return 0 }
+	return instructions * 100 / tokens
+}
+
+// The tokens of the source a compile row's check read: the files of its
+// `reads` line, joined into `{work}/out/<name>.source` and counted by
+// scripts/tokens.nika, run by `running`.
+fn tokens_read(
+	name: String,
+	files: String,
+	repo: String,
+	work: String,
+	running: String,
+) -> i64 throws {
+	let source = f"out/{name}.source"
+	let mut parts: Vec[String] = []
+	for file in files.split_whitespace() {
+		parts.push(
+			if file.ends_with(".contracts") { f"sed '/^[[:space:]]*#/d' {file}" } else {
+				f"cat {file}"
+			},
+		)
+	}
+	let joined = sh(f"cd {repo} && {{ {parts.join(" && ")}; }} > {work}/{source}")
+	if joined.code != 0 { error(f"the sources of {name}: {files}", joined.stderr) }
+	let said = sh(f"cd {work} && '{running}' run {repo}/scripts/tokens.nika -- {source}")
+	let mut tokens = 0
+	for word in said.stdout.split_whitespace() {
+		tokens = text::parse_i64(word) ?? 0
+		break
+	}
+	if said.code != 0 || tokens <= 0 {
+		error(f"the tokens of {name}: {files}", f"{said.stdout}{said.stderr}")
+	}
+	return tokens
 }
 
 // Writes the project of one `nikaia` line and builds it.
@@ -314,6 +391,7 @@ fn count(
 	command: String,
 	perf: bool,
 	tool: String,
+	tokens: i64,
 ) -> Counted throws {
 	let out = f"{work}/out/{row.name}"
 	sh(f"rm -f {out}.*.callgrind {out}.perf {out}.stdout {out}.log")
@@ -336,7 +414,12 @@ fn count(
 		error(f"no count of {row.name} (log in {out}.log)", "")
 	}
 	let digest = sh(f"sha256sum < {out}.stdout | cut -c1-16").stdout.trim().clone()
-	return Counted { name: row.name.clone(), instructions: total[0], digest: digest }
+	return Counted {
+		name: row.name.clone(),
+		instructions: total[0],
+		tokens: tokens,
+		digest: digest,
+	}
 }
 
 // The words of a baseline line without its `on <basis>` prefix; empty when
@@ -358,8 +441,8 @@ fn on_basis(words: Vec[String], basis: String) -> Vec[String] throws {
 	return kept
 }
 
-fn row_line(row: Row, instructions: i64, digest: String) -> String {
-	return f"row {row.name} {row.kind} {instructions} {row.tolerance} {digest} {row.command}"
+fn row_line(row: Row, figure: String, digest: String) -> String {
+	return f"row {row.name} {row.kind} {figure} {row.tolerance} {digest} {row.command}"
 }
 
 // Whether `name` is one the `--only` list names a part of (every name when
@@ -454,9 +537,9 @@ fn main() throws {
 	let nikaia = f"{repo}/target/release/nikaia"
 	process::run("mkdir", ["-p", f"./{at}/out", f"./{at}/bin"])
 	let work = process::run("realpath", [f"./{at}"]).stdout.trim().clone()
+	// The compiler that runs the gate: the driver's, built from the batch.
+	let running = env::current_exe()?.display() ?? nikaia.clone()
 	if digests {
-		// The compiler that runs the gate: the driver's, built from the batch.
-		let running = env::current_exe()?.display() ?? nikaia
 		check_digests(baseline, repo, work, running, only)
 		return
 	}
@@ -482,7 +565,9 @@ fn main() throws {
 	let mut rows: Vec[Row] = []
 	// The rows' counts on this basis when it is not the first, by row name.
 	let mut names: Vec[String] = []
-	let mut basis_counts: Vec[i64] = []
+	let mut basis_counts: Vec[(i64, i64)] = []
+	// The `reads` lines: a compile row's name and its files.
+	let mut reads: Vec[(String, String)] = []
 	for line in text.split("\n") {
 		let all: Vec[String] = line.split_whitespace().collect()
 		if all.len() > 0 && all[0].starts_with("#") { continue }
@@ -499,10 +584,12 @@ fn main() throws {
 			if hundredths(tolerance) < 0 {
 				error(f"row {words[1]}: tolerance {tolerance} is not a percent", "")
 			}
+			let (instructions, tokens) = recorded_figure(words[3])
 			rows.push(Row {
 				name: words[1].clone(),
 				kind: words[2].clone(),
-				instructions: text::parse_i64(words[3]) ?? 0,
+				instructions: instructions,
+				tokens: tokens,
 				tolerance: tolerance,
 				digest: words[5].clone(),
 				command: rest(words, 6),
@@ -510,10 +597,12 @@ fn main() throws {
 		} else if words[0] == "count" && words.len() == 4 {
 			if words[1] == basis {
 				names.push(words[2].clone())
-				basis_counts.push(text::parse_i64(words[3]) ?? 0)
+				basis_counts.push(recorded_figure(words[3]))
 			}
+		} else if words[0] == "reads" && words.len() >= 3 {
+			reads.push((words[1].clone(), fill(rest(words, 2), repo, work, nikaia)))
 		} else {
-			error(f"a line of {baseline} that is no build, nikaia, row or count: {line}", "")
+			error(f"a line of {baseline} that is no build, nikaia, row, count or reads: {line}", "")
 		}
 	}
 	// Which compiler the rows count (#4578): the build lines above built it
@@ -533,32 +622,60 @@ fn main() throws {
 			}
 			if !named { continue }
 		}
-		let c = count(row, repo, work, fill(row.command, repo, work, nikaia), perf, tool)
+		let mut tokens = 0
+		if row.kind == "compile" {
+			for (name, files) in reads {
+				if name == row.name { tokens = tokens_read(row.name, files, repo, work, running) }
+			}
+			if tokens == 0 {
+				error(f"compile row {row.name}: no reads line names the source its check reads", "")
+			}
+		}
+		let c = count(row, repo, work, fill(row.command, repo, work, nikaia), perf, tool, tokens)
 		let mut recorded = 0
+		let mut recorded_tokens = 0
 		if first {
 			recorded = row.instructions
+			recorded_tokens = row.tokens
 		} else {
 			let mut k = 0
 			for n in names {
 				if n == row.name {
-					recorded = basis_counts[k]
+					(recorded, recorded_tokens) = basis_counts[k]
 				}
 				k += 1
 			}
 		}
 		let mut said = f"PERF {row.name} {c.instructions} {recorded} {delta(c.instructions, recorded)}"
+		// What the tolerance is held against: a compile row's instructions
+		// per token, another row's count.
+		let mut held = c.instructions
+		let mut against = recorded
+		if row.kind == "compile" {
+			held = rate(c.instructions, c.tokens)
+			against = rate(recorded, recorded_tokens)
+			said = f"{said} per token {ratio(held, 100)} {ratio(against, 100)} {delta(held, against)}"
+		}
+		let limit = 10000 + hundredths(row.tolerance)
 		if row.digest != "-" && row.digest != c.digest {
 			said = f"{said} output {c.digest}, recorded {row.digest}"
 			red.push(row.name.clone())
-		} else if recorded <= 0 || row.digest == "-" {
+		} else if against <= 0 || row.digest == "-" {
 			said = f"{said} not recorded"
 			red.push(row.name.clone())
-		} else if c.instructions * 10000 > recorded * (10000 + hundredths(row.tolerance)) {
+		} else if held * 10000 > against * limit && c.instructions * 10000 > recorded * limit {
 			said = f"{said} over {row.tolerance}%"
 			red.push(row.name.clone())
-		} else if c.instructions * 10 < recorded * 9 {
-			said = f"{said} under 10%"
-			stale.push(row.name.clone())
+		} else {
+			if held * 10 < against * 9 {
+				said = f"{said} under 10%"
+				stale.push(row.name.clone())
+			}
+			if c.instructions * 10000 > recorded * limit {
+				said = f"{said} count over {row.tolerance}%"
+			} else if held * 10000 > against * limit {
+				said = f"{said} rate over {row.tolerance}%"
+			}
 		}
 		println(said)
 		if row.name.ends_with(".rust") {
@@ -590,11 +707,11 @@ fn main() throws {
 					for c in counted {
 						if c.name != row.name { continue }
 						if first {
-							kept = f"{prefix}{row_line(row, c.instructions, c.digest)}"
+							kept = f"{prefix}{row_line(row, figure(c.instructions, c.tokens), c.digest)}"
 						} else {
-							kept = f"{prefix}{row_line(row, row.instructions, c.digest)}"
+							kept = f"{prefix}{row_line(row, figure(row.instructions, row.tokens), c.digest)}"
 							if !names.contains(row.name) {
-								added = f"count {basis} {row.name} {c.instructions}"
+								added = f"count {basis} {row.name} {figure(c.instructions, c.tokens)}"
 							}
 						}
 					}
@@ -602,7 +719,7 @@ fn main() throws {
 			} else if words.len() == 4 && words[0] == "count" && words[1] == basis {
 				for c in counted {
 					if c.name == words[2] {
-						kept = f"count {basis} {c.name} {c.instructions}"
+						kept = f"count {basis} {c.name} {figure(c.instructions, c.tokens)}"
 					}
 				}
 			}
