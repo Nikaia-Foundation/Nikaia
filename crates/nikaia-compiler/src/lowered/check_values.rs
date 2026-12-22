@@ -169,8 +169,8 @@ impl CheckState {
         let at = check_span_at(world, call, span);
         for said in self.findings.iter() { if said.code == "NK1383" && said.span.start == at.start { return; } }
         let mut refused = check_refusal("NK1383", &at, String::from("`len()` on text does not say what it counts."), vec![String::from("Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.")], Some(String::from("Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.")));
-        let written = if safe { "?.bytes?.len()" } else { ".bytes.len()" };
-        refused.edit = text_length_renamed(world, call, receiver, safe, written);
+        let written: String = if safe { String::from("?.bytes?.len()") } else { String::from(".bytes.len()") };
+        refused.edit = text_length_renamed(world, call, receiver, safe, &written);
         self.findings.push(refused);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -56,9 +56,9 @@ impl CheckState {
 	/// The one message shape for a door written wrong.
 	fn no_door(
 		ref mut self,
-		written: ref String,
-		shape: ref String,
-		wanted: ref String,
+		written: String,
+		shape: String,
+		wanted: String,
 		span: ref Span,
 	) sync {
 		self.findings.push(check_refusal(
@@ -105,7 +105,7 @@ impl CheckState {
 	/// **`NK1132`: a `break` or a `continue` with no loop to act on.** Two shapes
 	/// and one code: there is no loop, or there is one and a function boundary
 	/// stands between.
-	fn a_jump_with_nowhere_to_go(ref mut self, word: ref String, span: ref Span) sync {
+	fn a_jump_with_nowhere_to_go(ref mut self, word: String, span: ref Span) sync {
 		let mut does: String = "starts the innermost loop's next turn"
 		if word == "break" {
 			does = "leaves the innermost loop around it"
@@ -208,7 +208,7 @@ impl CheckState {
 
 	/// **`NK2122`: a child handle that leaves its group** (Part I 8.1.2,
 	/// ADR-async-v7 D11): it borrows from the group, which waits for it.
-	fn a_child_handle_leaving_its_group(ref mut self, span: ref Span, why: ref String) sync {
+	fn a_child_handle_leaving_its_group(ref mut self, span: ref Span, why: String) sync {
 		self.findings.push(check_refusal(
 			"NK2122",
 			span,

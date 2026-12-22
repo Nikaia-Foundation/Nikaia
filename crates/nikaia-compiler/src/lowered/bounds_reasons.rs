@@ -8,6 +8,9 @@ pub(crate) fn blocked_index(base: &Expr, index: &Expr, args: &[FnArg], body: &Bl
         _ => site_shape(base, index),
     };
     if shape != unbounded() { return shape; }
+    let __nikaia_held_0 = loop_exit_checks(args, body, words);
+    let exit = __nikaia_held_0.get(&node_key(base));
+    if exit.is_some() { return kept_exit(source, nikaia_std::index::or(exit, || 0)); }
     match index {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -280,6 +283,8 @@ pub(crate) fn reason_pattern() -> String { String::from("a name a pattern binds 
 pub(crate) fn reason_set(source: &str, at: i64) -> String { format!("a name the loop on line {} sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)", bounds_report_line(source, at)) }
 
 pub(crate) fn counter(source: &str, at: i64) -> String { format!("{} on line {} changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)", counter_words(), bounds_report_line(source, at)) }
+
+pub(crate) fn kept_exit(source: &str, at: i64) -> String { format!("the only exit with a constant count of the loop on line {}, kept so the code generator can unroll it (ADR-prover-checks-v2 D11, #4355)", bounds_report_line(source, at)) }
 
 pub(crate) fn counter_words() -> &'static str { "a counter the loop" }
 
@@ -716,4 +721,107 @@ pub(crate) fn is_int_literal(expr: &Expr) -> bool { matches!(expr, Expr::LitInt 
 pub(crate) fn list_of_lists() -> String { String::from("a list of lists, whose inner lengths the walk does not know (#385)") }
 
 pub(crate) fn unbounded() -> String { String::from("no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)") }
+
+pub fn loop_exit_checks(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<i64, i64> {
+    let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut loose: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for arg in args.iter() { if fixed_array_type(&arg.ty, words) { fixed.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } else { loose.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } }
+    let mut out: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
+    loop_exits_in(body, words, &mut fixed, &mut loose, &mut out);
+    out
+}
+
+pub(crate) fn fixed_array_type(ty: &Type, words: &winnow_grammar::InternerContext) -> bool { words.resolve(ty.name) == "Array" && ty.generics.len() == 2 && unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }.count.is_some() }
+
+pub(crate) fn loop_exits_in(block: &Block, words: &winnow_grammar::InternerContext, fixed: &mut collections::BTreeSet<String>, loose: &mut collections::BTreeSet<String>, out: &mut collections::BTreeMap<i64, i64>) {
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { names, ty, value, .. } => {
+                for name in names.iter() {
+                    let name = *name;
+                    let n = nikaia_std::block::Text::from(words.resolve(name).to_string());
+                    let copies = match value {
+                        Expr::Variable(other, _) => { let other = *other; names.len() == 1 && fixed.contains(nikaia_std::index::as_text(&(words.resolve(other)))) && !loose.contains(nikaia_std::index::as_text(&(words.resolve(other)))) },
+                        _ => false,
+                    };
+                    let typed = match ty {
+                        None => false,
+                        Some(t) => names.len() == 1 && fixed_array_type(t, words),
+                    };
+                    if typed || copies { fixed.insert(n); } else { loose.insert(n); }
+                }
+            },
+            Stmt::While { cond, body: inner } => {
+                let read = loop_exit_read(cond, inner, words, &fixed, &loose);
+                if read.is_some() { out.insert(nikaia_std::index::or(read, || 0), stmt.span.start as i64); }
+            },
+            _ => { },
+        }
+        for inner in check_visit_stmt_blocks(&stmt.node) { loop_exits_in(inner, words, fixed, loose, out); }
+    }
+}
+
+pub(crate) fn loop_exit_read(cond: &Expr, body: &Block, words: &winnow_grammar::InternerContext, fixed: &collections::BTreeSet<String>, loose: &collections::BTreeSet<String>) -> Option<i64> {
+    let (up, down) = match cond {
+        Expr::Binary { op, lhs: __nikaia_box0, rhs: __nikaia_box1, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Variable(_, _)) && matches!(nikaia_std::boxed::peek(&__nikaia_box1), Expr::Variable(_, _)) => {
+            let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Variable(a, _) = __nikaia_box0 else { unreachable!("the guard matched it") }; let __nikaia_box1 = nikaia_std::boxed::open(__nikaia_box1); let Expr::Variable(b, _) = __nikaia_box1 else { unreachable!("the guard matched it") }; let a = *a; let b = *b;
+            if *op != BinaryOp::Lt && *op != BinaryOp::Le { return None; }
+            (nikaia_std::block::Text::from(words.resolve(a).to_string()), nikaia_std::block::Text::from(words.resolve(b).to_string()))
+        },
+        _ => return None,
+    };
+    let mut rises = false;
+    let mut falls = false;
+    for stmt in body.stmts.iter() {
+        match &stmt.node {
+            Stmt::Assign { target, op, value } => {
+                let step = counter_step(target, (op).as_ref(), value, words);
+                if is_name(target, &up, words) { rises = step > 0; } else if is_name(target, &down, words) { falls = step < 0; }
+            },
+            _ => { },
+        }
+    }
+    if !rises || !falls { return None; }
+    for stmt in body.stmts.iter() {
+        for e in check_visit_stmt(&stmt.node) {
+            match e {
+                Expr::Index { base, index, .. } => {
+                    let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                    let name = match base {
+                        Expr::Variable(list, _) => { let list = *list; nikaia_std::block::Text::from(words.resolve(list).to_string()) },
+                        _ => continue,
+                    };
+                    if is_name(index, &up, words) && fixed.contains(nikaia_std::index::as_text(&name)) && !loose.contains(nikaia_std::index::as_text(&name)) { return Some(node_key(base)); }
+                },
+                _ => { },
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn counter_step(target: &Expr, op: Option<&BinaryOp>, value: &Expr, words: &winnow_grammar::InternerContext) -> i64 {
+    let (how, by) = match op {
+        None => match value {
+            Expr::Binary { op: o, lhs, rhs, .. } => {
+                let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+                if !a_same_name(lhs, target, words) { return 0; }
+                (o, rhs)
+            },
+            _ => return 0,
+        },
+        Some(o) => (o, value),
+    };
+    if !is_int_literal(by) { return 0; }
+    if *how == BinaryOp::Add { return 1; }
+    if *how == BinaryOp::Sub { return -1; }
+    0
+}
+
+pub(crate) fn a_same_name(a: &Expr, b: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    match b {
+        Expr::Variable(name, _) => { let name = *name; is_name(a, words.resolve(name), words) },
+        _ => false,
+    }
+}
 

@@ -12,10 +12,10 @@
 //! build keeps it beside its cache.
 
 use crate::common;
-use nikaia::assets::Reads;
-use nikaia::check::{self, Finding};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::assets::Reads;
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
@@ -50,7 +50,7 @@ fn findings(source: &str) -> Vec<Finding> {
 
 fn lowered(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    nikaia::emit::emit_program_reading(&parsed, Default::default(), &reads())
+    nikaia::testing::emit::emit_program_reading(&parsed, Default::default(), &reads())
         .expect("it lowers")
         .rust
 }
@@ -199,7 +199,7 @@ fn findings_bounded(source: &str, steps: u64, bytes: u64) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's shipped ledger parses");
-    let reads = reads().bounded(nikaia::comptime_run::Bounds { steps, bytes });
+    let reads = reads().bounded(nikaia::testing::comptime_run::Bounds { steps, bytes });
     check::check_against(
         &parsed,
         &[],
@@ -420,7 +420,7 @@ fn a_file_the_build_reads_is_handed_to_a_compiled_call() {
     std::fs::write(dir.join("reads.txt"), "data.txt\n").expect("write the allowlist");
     let reads = Reads::with(
         &dir,
-        nikaia::assets::Allowlist::read(&dir.join("reads.txt")).expect("the list reads"),
+        nikaia::testing::assets::Allowlist::read(&dir.join("reads.txt")).expect("the list reads"),
     )
     .building_in(build_time_dir());
     let checked = |source: &str| {
@@ -441,7 +441,7 @@ fn a_file_the_build_reads_is_handed_to_a_compiled_call() {
         // `ref String` here is redundant (`NK1261`), and only a warning.
         .filter(|f| f.code != "NK1261")
         .collect::<Vec<_>>();
-        let rust = nikaia::emit::emit_program_reading(&parsed, Default::default(), &reads)
+        let rust = nikaia::testing::emit::emit_program_reading(&parsed, Default::default(), &reads)
             .map(|lowered| lowered.rust)
             .unwrap_or_default();
         (found, rust)
@@ -592,15 +592,15 @@ fn an_options_default_is_compiled_and_recorded() {
         )
     };
     let at = build_time_dir();
-    let lowered = nikaia::comptime_run::defaults_compiled_in(Some(&at), || {
+    let lowered = nikaia::testing::comptime_run::defaults_compiled_in(Some(&at), || {
         let parsed = parse_to_ast(&source("sq(9)")).expect("the source parses");
         assert!(findings(&source("sq(9)")).is_empty());
-        nikaia::emit::emit_program_reading(&parsed, Default::default(), &reads())
+        nikaia::testing::emit::emit_program_reading(&parsed, Default::default(), &reads())
             .expect("it lowers")
             .rust
     });
     assert!(lowered.contains("shout(\"go\", 4, 81)"), "{lowered}");
-    let stopped = nikaia::comptime_run::defaults_compiled_in(Some(&at), || {
+    let stopped = nikaia::testing::comptime_run::defaults_compiled_in(Some(&at), || {
         the_stop(findings(&source("sq(100000)")))
     });
     assert_eq!(
@@ -816,9 +816,10 @@ fn a_check_with_a_build_time_dir_computes_the_same_comptime() {
         library_findings(DIVIDED)
     );
     let parsed = parse_to_ast(DIVIDED).expect("the source parses");
-    let shared = nikaia::emit::emit_program_reading(&parsed, Default::default(), &Reads::none())
-        .expect("it lowers")
-        .rust;
+    let shared =
+        nikaia::testing::emit::emit_program_reading(&parsed, Default::default(), &Reads::none())
+            .expect("it lowers")
+            .rust;
     assert!(shared.contains("const B: i64 = 1;"), "{shared}");
     let dir = common::scratch_dir("comptime-command-line");
     std::fs::write(dir.join("divided.nika"), DIVIDED).expect("the file is written");
@@ -860,10 +861,10 @@ fn an_options_default_that_calls_is_compiled_or_refused() {
         "`times` can't be computed while the program is built."
     );
     let at = build_time_dir();
-    let lowered = nikaia::comptime_run::defaults_compiled_in(Some(&at), || {
+    let lowered = nikaia::testing::comptime_run::defaults_compiled_in(Some(&at), || {
         assert!(findings(source).is_empty(), "{:#?}", findings(source));
         let parsed = parse_to_ast(source).expect("the source parses");
-        nikaia::emit::emit_program_reading(&parsed, Default::default(), &reads())
+        nikaia::testing::emit::emit_program_reading(&parsed, Default::default(), &reads())
             .expect("it lowers")
             .rust
     });

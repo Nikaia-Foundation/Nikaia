@@ -126,7 +126,7 @@ pub struct Reaches {
 /// Code stored in a function field, as a node of its own (ADR-230 D1): what
 /// every lambda and function put there reaches, under `field:Type.field`.
 fn stored_reaches(
-	field: ref String,
+	field: String,
 	resolved: ref collections::BTreeSet[String],
 	unresolved: bool,
 	free: ref collections::BTreeSet[String],
@@ -314,14 +314,14 @@ fn locking_of(
 // caller reaches as `Type::new`.
 fn key_of_function(
 	name: ref winnow_grammar::Symbol?,
-	owner: ref String,
+	owner: String,
 	names: ref winnow_grammar::InternerContext,
 ) -> String {
 	let symbol = name ?? return with_owner(owner, "new")
 	return with_owner(owner, names.resolve(symbol))
 }
 
-fn with_owner(owner: ref String, own: ref String) -> String {
+fn with_owner(owner: String, own: String) -> String {
 	if owner.is_empty() {
 		return own.clone()
 	}
@@ -415,7 +415,7 @@ fn walk_calls(
 }
 
 // Nobody asks this walk where a `root` stands.
-fn no_root(_name: ref String) -> i64 sync {
+fn no_root(_name: String) -> i64 sync {
 	return -1
 }
 
@@ -428,7 +428,7 @@ fn any_in(names: ref collections::BTreeSet[String], table: ref Array[ref String]
 	return false
 }
 
-fn a_name_in(name: ref String, table: ref Array[ref String]) -> bool {
+fn a_name_in(name: String, table: ref Array[ref String]) -> bool {
 	for one in table {
 		if one == name {
 			return true
@@ -523,7 +523,7 @@ fn theirs_of(
 	stored: ref collections::BTreeMap[String, Lock],
 	library: ref Ledger,
 	declared: ref collections::BTreeSet[String],
-	callee: ref String,
+	callee: String,
 ) -> Lock {
 	let constructed = f"{callee}::new"
 	for key in [callee.clone(), constructed] {
@@ -607,7 +607,7 @@ fn locking_callees_first(
 fn edge_of(
 	graph: ref collections::BTreeMap[String, Reaches],
 	library: ref Ledger,
-	callee: ref String,
+	callee: String,
 ) -> String? {
 	if graph.contains_key(callee) {
 		return callee.clone()
@@ -659,7 +659,7 @@ fn callees_first(
 fn connect(
 	graph: ref collections::BTreeMap[String, Reaches],
 	library: ref Ledger,
-	name: ref String,
+	name: String,
 	mut walk: Components,
 ) {
 	walk.index.insert(name.clone(), walk.next)
@@ -699,7 +699,7 @@ fn connect(
 }
 
 /// What a library's ledger says a function does about locks, where it says.
-fn described(library: ref Ledger, key: ref String) -> Lock? {
+fn described(library: ref Ledger, key: String) -> Lock? {
 	let contract = library.functions[key] ?? return null
 	return contract.touches_a_lock.clone()
 }
@@ -709,7 +709,7 @@ fn described(library: ref Ledger, key: ref String) -> Lock? {
 /// package or a library declares. `Type::new` is the constructor, never a
 /// variant: a constructor no ledger describes stays the doubt it is, the safe
 /// direction - a lock this walk does not see is a deadlock nothing refuses.
-fn is_a_variant(declared: ref collections::BTreeSet[String], callee: ref String) -> bool {
+fn is_a_variant(declared: ref collections::BTreeSet[String], callee: String) -> bool {
 	let mut parts: Vec[String] = []
 	for part in callee.split("::") {
 		parts.push(part.clone())
@@ -721,7 +721,7 @@ fn is_a_variant(declared: ref collections::BTreeSet[String], callee: ref String)
 }
 
 /// Whether `Type.field` is a public field of a public type.
-fn published(own: ref Ledger, field: ref String) -> bool {
+fn published(own: ref Ledger, field: String) -> bool {
 	let c: Vec[scalar] = field.scalars.collect()
 	let dot = find_text(c, 0, ".")
 	if dot < 0 {

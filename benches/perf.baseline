@@ -99,27 +99,27 @@ reads check.chain benches/sum-chain.nika crates/nikaia-std/std.contracts
 # refuses the absolute `{work}/measurements.txt`, so the program printed nothing
 # (#3123). `$PERFGATE_CALLGRIND` is the counter (callgrind or perf), placed
 # after the `cd`.
-row brc.nikaia run 16332446 1 7d24c091bebf342a cd {work} && NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml $PERFGATE_CALLGRIND {work}/bin/brc measurements.txt
+row brc.nikaia run 16120481 1 7d24c091bebf342a cd {work} && NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml $PERFGATE_CALLGRIND {work}/bin/brc measurements.txt
 count perf-aarch64 brc.nikaia 17440013
-on callgrind-x86_64 row brc.rust run 64948878 1 7d24c091bebf342a {repo}/target/release/naive {work}/measurements.txt
-row n-body.nikaia run 86949976 1 9f7da97662c75f74 NIKAIA_RUNTIME_CONFIG={work}/n-body/runtime.toml {work}/bin/n-body 200000
+on callgrind-x86_64 row brc.rust run 67782118 1 7d24c091bebf342a {repo}/target/release/naive {work}/measurements.txt
+row n-body.nikaia run 87251238 1 9f7da97662c75f74 NIKAIA_RUNTIME_CONFIG={work}/n-body/runtime.toml {work}/bin/n-body 200000
 count perf-aarch64 n-body.nikaia 65089974
-on callgrind-x86_64 row n-body.rust run 519321868 1 9f7da97662c75f74 RAYON_NUM_THREADS=1 {work}/game-target/release/n-body 200000
-row spectral-norm.nikaia run 61240187 1 4f44d8ca1b8c1656 NIKAIA_RUNTIME_CONFIG={work}/spectral-norm/runtime.toml {work}/bin/spectral-norm 300
+on callgrind-x86_64 row n-body.rust run 519436568 1 9f7da97662c75f74 RAYON_NUM_THREADS=1 {work}/game-target/release/n-body 200000
+row spectral-norm.nikaia run 61330726 1 4f44d8ca1b8c1656 NIKAIA_RUNTIME_CONFIG={work}/spectral-norm/runtime.toml {work}/bin/spectral-norm 300
 count perf-aarch64 spectral-norm.nikaia 58003286
-on callgrind-x86_64 row spectral-norm.rust run 39486590 1 4f44d8ca1b8c1656 RAYON_NUM_THREADS=1 {work}/game-target/release/spectral-norm 300
-row fannkuch-redux.nikaia run 309650130 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux/runtime.toml {work}/bin/fannkuch-redux 9
+on callgrind-x86_64 row spectral-norm.rust run 39605818 1 4f44d8ca1b8c1656 RAYON_NUM_THREADS=1 {work}/game-target/release/spectral-norm 300
+row fannkuch-redux.nikaia run 60162860 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux/runtime.toml {work}/bin/fannkuch-redux 9
 count perf-aarch64 fannkuch-redux.nikaia 37071555
-on callgrind-x86_64 row fannkuch-redux.rust run 36016208 1 8240a83dc671a190 RAYON_NUM_THREADS=1 {work}/game-target/release/fannkuch-redux 9
-row binary-trees.nikaia run 174235831 1 b0af3a8c1c6ccf57 NIKAIA_RUNTIME_CONFIG={work}/binary-trees/runtime.toml {work}/bin/binary-trees 14
+on callgrind-x86_64 row fannkuch-redux.rust run 36137016 1 8240a83dc671a190 RAYON_NUM_THREADS=1 {work}/game-target/release/fannkuch-redux 9
+row binary-trees.nikaia run 176415030 1 b0af3a8c1c6ccf57 NIKAIA_RUNTIME_CONFIG={work}/binary-trees/runtime.toml {work}/bin/binary-trees 14
 count perf-aarch64 binary-trees.nikaia 172758992
-on callgrind-x86_64 row binary-trees.rust run 137696591 1 b0af3a8c1c6ccf57 RAYON_NUM_THREADS=1 {work}/game-target/release/binary-trees 14
-row kernels.nikaia run 859365998 1 b7e637ab2b93b722 NIKAIA_RUNTIME_CONFIG={work}/kernels/runtime.toml {work}/bin/kernels 20000 all
+on callgrind-x86_64 row binary-trees.rust run 141858267 1 b0af3a8c1c6ccf57 RAYON_NUM_THREADS=1 {work}/game-target/release/binary-trees 14
+row kernels.nikaia run 798219624 1 b7e637ab2b93b722 NIKAIA_RUNTIME_CONFIG={work}/kernels/runtime.toml {work}/bin/kernels 20000 all
 count perf-aarch64 kernels.nikaia 900390229
-on callgrind-x86_64 row kernels.rust run 1158704827 1 b7e637ab2b93b722 {work}/bin/kernels.rust 20000 all
+on callgrind-x86_64 row kernels.rust run 1154748408 1 b7e637ab2b93b722 {work}/bin/kernels.rust 20000 all
 # nikaia-vcf beside the same algorithm in Rust and `bcftools stats` (#4145),
 # each reading the generated input; bcftools in {work} with a relative path,
 # as its report names the file it read.
-on callgrind-x86_64 row vcf.nikaia run 88204161 1 84a32947e4a2fd7f NIKAIA_RUNTIME_CONFIG={work}/vcf/runtime.toml {work}/bin/vcf --stats < {work}/vcf.input
-on callgrind-x86_64 row vcf.rust run 98542593 1 84a32947e4a2fd7f {work}/bin/vcf.rust --stats < {work}/vcf.input
-on callgrind-x86_64 row vcf.bcftools run 1120657090 1 ddccadf4bb56f725 cd {work} && $PERFGATE_CALLGRIND {work}/bin/bcftools stats vcf.input
+on callgrind-x86_64 row vcf.nikaia run 59954674 1 84a32947e4a2fd7f NIKAIA_RUNTIME_CONFIG={work}/vcf/runtime.toml {work}/bin/vcf --stats < {work}/vcf.input
+on callgrind-x86_64 row vcf.rust run 96706084 1 84a32947e4a2fd7f {work}/bin/vcf.rust --stats < {work}/vcf.input
+on callgrind-x86_64 row vcf.bcftools run 1120659039 1 ddccadf4bb56f725 cd {work} && $PERFGATE_CALLGRIND {work}/bin/bcftools stats vcf.input

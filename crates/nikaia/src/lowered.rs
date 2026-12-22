@@ -28,7 +28,11 @@ use nikaia_std::text::TextQuoted as _;
 #[allow(unused_imports)]
 use nikaia_std::raw::Address as _;
 #[allow(unused_imports)]
+use nikaia_std::collections;
+#[allow(unused_imports)]
 use nikaia_std::fs;
+#[allow(unused_imports)]
+use nikaia_std::lock;
 #[allow(unused_imports)]
 use nikaia_std::process;
 #[allow(unused_imports)]
@@ -46,6 +50,28 @@ mod cache_lowered {
 pub use cache_lowered::*;
 
 #[allow(unsafe_code)]
+mod host_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/host.rs");
+}
+#[allow(unused_imports)]
+pub use host_lowered::*;
+
+#[allow(unsafe_code)]
+mod ledger_columns_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/ledger_columns.rs");
+}
+#[allow(unused_imports)]
+pub use ledger_columns_lowered::*;
+
+#[allow(unsafe_code)]
 mod parsed_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -60,9 +86,17 @@ pub mod cache {
     #[allow(unused_imports)]
     pub use super::{cache_prune, cache_settle};
 }
+pub mod host {
+    #[allow(unused_imports)]
+    pub use super::{host_target};
+}
+pub mod ledger_columns {
+    #[allow(unused_imports)]
+    pub use super::{touch_infer, keeps_infer, locks_free_calls, locks_infer, sync_check, sync_infer, throws_infer, order_accounted, order_operation, block_mentions, sharing_analyse_program, sharing_analyse, sharing_infer, sharing_report, tether_infer, KEEP_RESULT, keep_beside, keep_buffer_plans, keep_buffer_plans_indexed, tether_makes_a_buffer, tether_report, tether_check, tether_refusals_of, LEDGER_INFERENCE, LEDGER_VERSION, ledger_empty, finding_of, maps_analyse_in, maps_analysed, maps_read_seeds, maps_infer, maps_keyed_functions};
+}
 pub mod parsed {
     #[allow(unused_imports)]
-    pub use super::{parses};
+    pub use super::{Parsed, parses};
 }
 #[allow(unused_imports)]
 pub use nikaia_compiler as compiler;
@@ -70,4 +104,4 @@ pub use nikaia_compiler as compiler;
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "a7f71dc657bbcc6cebc3d88d61edb27d6d01c6c51ad15fa56a006b40659b4f23";
+pub const LOWERED_DIGEST: &str = "b2a2b3832cc2dbda4c4e513c92b72630a7923b0c1eb9d6e63e25b3e794ea234e";

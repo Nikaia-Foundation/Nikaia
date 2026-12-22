@@ -283,9 +283,9 @@ pub(crate) fn project_settings_checked(target: String, reentrancy_check: String,
     Ok(ProjectWords { target, reentrancy_check, task_view, optimization, proven_checks, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link: String::from("static"), allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false, release: false })
 }
 
-pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<String>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
-    let target = nikaia_std::index::or(match target.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<&str>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
+    let target = nikaia_std::index::or(match target {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     }, || manifest("target", default_target).into());
     let reentrancy_check = manifest("reentrancy-check", "yes");

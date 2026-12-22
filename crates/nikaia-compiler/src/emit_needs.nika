@@ -55,7 +55,7 @@ fn block_text_close(on: bool) -> String {
 /// **The method a call resolves to is `std`'s on text or a list**, or
 /// unresolved: only such a call answers Rust's `String`; a `join` of the
 /// program's own type answers what it declares (#490).
-fn emit_callee_is_std_text(callee: ref String?) -> bool {
+fn emit_callee_is_std_text(callee: String?) -> bool {
 	let key = callee ?? return true
 	if key.starts_with("str::") || key.starts_with("String::") || key.starts_with("Vec::") {
 		return true
@@ -72,7 +72,7 @@ fn emit_callee_is_std_text(callee: ref String?) -> bool {
 /// **A method whose Rust answers a `String`**, which a program on the block
 /// types makes a block's text around the call: each of these, on text, is
 /// text of its own in Nikaia (`join` with its separator, on a list of text).
-fn answers_rust_text(written: ref String, args: i64) -> bool {
+fn answers_rust_text(written: String, args: i64) -> bool {
 	if args == 0 {
 		return written == "to_string" || written == "to_uppercase" || written == "to_lowercase"
 	}
@@ -259,7 +259,7 @@ impl EmitNeeds {
 /// with what was proved (`proofs`), so the hook names the proof where it
 /// fails.
 pub fn emit_needs_abort_table(
-	rust: ref String,
+	rust: String,
 	rows: ref Vec[(i64, i64, i64)],
 	checks: ref Vec[EmitCheck],
 	paths: ref Vec[String],
@@ -296,7 +296,7 @@ pub fn emit_needs_abort_table(
 /// `files`, which names each file once, so a position-independent program
 /// relocates one pointer per file at its start, not one per row.
 fn emit_needs_abort_rows(
-	rust: ref String,
+	rust: String,
 	rows: ref Vec[(i64, i64, i64)],
 	paths: ref Vec[String],
 	sources: ref Vec[ref String],
@@ -336,7 +336,7 @@ fn emit_needs_abort_rows(
 /// proof)` per place, sorted. A place where a check the walk did not prove, of the same kind,
 /// stands too (`a + b + c`, both sums start at `a`) is left out: a failure
 /// there is not known to be the proved one's.
-fn emit_needs_proved(rust: ref String, checks: ref Vec[EmitCheck]) -> String {
+fn emit_needs_proved(rust: String, checks: ref Vec[EmitCheck]) -> String {
 	let mut unproved: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 	for check in checks {
 		if !check.proved {
@@ -396,12 +396,12 @@ fn emit_needs_proved(rust: ref String, checks: ref Vec[EmitCheck]) -> String {
 
 /// What kind of check `what` names: its first word (`sum` of `sum inside
 /// i64`).
-fn emit_needs_check_kind(what: ref String) -> String {
+fn emit_needs_check_kind(what: String) -> String {
 	return (what.split(" ").next() ?? what).clone()
 }
 
 /// Where each line of `text` starts, as byte offsets.
-fn emit_needs_line_starts(text: ref String) -> Vec[i64] {
+fn emit_needs_line_starts(text: String) -> Vec[i64] {
 	let mut starts: Vec[i64] = [0]
 	let mut at = 0
 	for b in text.bytes() {

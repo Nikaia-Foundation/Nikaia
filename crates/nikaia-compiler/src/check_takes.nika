@@ -34,7 +34,7 @@ impl CheckState {
 		path: String,
 		ty: Ty,
 		seq: i64,
-		to: ref String,
+		to: String,
 		span: ref Span,
 	) -> CheckTaken sync {
 		let root = a_root_segment(path)
@@ -58,7 +58,7 @@ impl CheckState {
 	/// on (#3048), may leave nothing to clean up.
 	fn a_failing_cleanup_held(
 		ref mut self,
-		name: ref String,
+		name: String,
 		finding: CheckFinding,
 		span: ref Span,
 	) {
@@ -80,7 +80,7 @@ impl CheckState {
 	/// dies elsewhere, and its settle is not this function's.
 	fn a_pausing_cleanup_held(
 		ref mut self,
-		name: ref String,
+		name: String,
 		finding: CheckFinding,
 		span: ref Span,
 	) {
@@ -100,7 +100,7 @@ impl CheckState {
 	/// **A `let` whose type is still open waits for its block's end** (#3048):
 	/// `let mut all = Vec()` names no cleanup yet, but `all.push(r)` may hand
 	/// it a value that has one, and that value, handed on, is no longer held.
-	fn an_open_holder_held(ref mut self, name: ref String, span: ref Span) {
+	fn an_open_holder_held(ref mut self, name: String, span: ref Span) {
 		let notes: Vec[String] = []
 		self.cleanups_pending.push(CheckPendingCleanup {
 			name: name.clone(),
@@ -247,7 +247,7 @@ impl CheckState {
 	/// A way out of the function, or a call that can fail, where the walk stands
 	/// (`NK2108`). Not inside a lambda: its `return` leaves the lambda, and what
 	/// it calls is the lambda's.
-	fn a_way_out(ref mut self, how: ref String, word: ref String, span: ref Span) sync {
+	fn a_way_out(ref mut self, how: String, word: String, span: ref Span) sync {
 		for around in self.repeats {
 			if around.what == "lambda" {
 				return
@@ -287,7 +287,7 @@ impl CheckState {
 	fn a_part_taken_out(
 		ref self,
 		world: ref CheckWorld,
-		path: ref String,
+		path: String,
 		ty: ref Ty,
 	) -> String? sync {
 		if !path.contains(".") && !path.contains("[") {
@@ -323,7 +323,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		value: ref Expr,
 		ty: ref Ty,
-		to: ref String,
+		to: String,
 		span: ref Span,
 	) -> bool sync {
 		if to.starts_with("bound to")
@@ -354,7 +354,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		value: ref Expr,
 		ty: ref Ty,
-		to: ref String,
+		to: String,
 		span: ref Span,
 	) -> bool sync {
 		let refusal = self.an_element_refused(world, value, ty, to, span) ?? return false
@@ -535,14 +535,14 @@ impl CheckState {
 	/// **A `let mut` view of a place, or the element of a `for mut`**
 	/// (ADR-views-v5 D18, D25): a change through it reaches the place.
 	/// A `let` of an element read is a view too (#1044), but changes nothing.
-	fn a_changing_view(ref self, name: ref String) -> bool sync {
+	fn a_changing_view(ref self, name: String) -> bool sync {
 		let local = self.binding(name) ?? return false
 		return local.written_mut && (local.view_of != "" || self.lent_here(name))
 	}
 
 	/// The place a `let mut` view or a `for mut` element stands for, as the
 	/// message says it: the view of a place, the element of a list.
-	fn a_view_described(ref self, name: ref String) -> String sync {
+	fn a_view_described(ref self, name: String) -> String sync {
 		let local = self.binding(name) ?? return "a view of a place"
 		if local.view_of != "" {
 			return f"the element of `{local.view_of}`"
@@ -572,7 +572,7 @@ impl CheckState {
 		let mut best: i64 = -1
 		let mut at = 0
 		while at < self.reads_on_paths.len() {
-			let read = self.reads_on_paths[at].clone()
+			let read = self.reads_on_paths[at]
 			let mut before_the_end = true
 			if taken.until != null {
 				before_the_end = read.at < (taken.until ?? 0)
@@ -585,7 +585,7 @@ impl CheckState {
 					if best < 0 {
 						best = at
 					} else {
-						let held = self.reads_on_paths[best].clone()
+						let held = self.reads_on_paths[best]
 						if read.at < held.at || (read.at == held.at && read.seq < held.seq) {
 							best = at
 						}
@@ -610,7 +610,7 @@ impl CheckState {
 
 	/// Whether a name is only **lent** to this body: a `let` over a place or a
 	/// part of a tuple taken apart out of one (#465), or a binding that is a view.
-	fn lent_here(ref self, name: ref String) -> bool sync {
+	fn lent_here(ref self, name: String) -> bool sync {
 		let frame = self.frame_of(name)
 		if frame < 0 {
 			return false
@@ -624,7 +624,7 @@ impl CheckState {
 
 	/// Whether a name is a tuple a lending walk hands a `for` (#2597): its
 	/// parts are read in place, and one handed over is not this body's.
-	fn a_tuple_a_walk_lends(ref self, name: ref String) -> bool sync {
+	fn a_tuple_a_walk_lends(ref self, name: String) -> bool sync {
 		let found = self.binding(name) ?? return false
 		return self.flow.walk_lent_tuples.contains(found.id)
 	}
@@ -651,7 +651,7 @@ impl CheckState {
 	}
 
 	// Which binding a name is: the innermost one's id.
-	fn binding_id(ref self, name: ref String) -> i64? {
+	fn binding_id(ref self, name: String) -> i64? {
 		let found = self.binding_view(name) ?? return null
 		return found.id
 	}
@@ -660,7 +660,7 @@ impl CheckState {
 	// proof's marker is not a binding** (ADR-382, #1574): `if x != null`
 	// pushes a copy of `x`'s binding, same id, into the frame it proves, and
 	// `x` is still bound where it was declared, outside a loop around it.
-	fn frame_of(ref self, name: ref String) -> i64 {
+	fn frame_of(ref self, name: String) -> i64 {
 		let mut frame_at = self.scope.len()
 		let mut found: i64 = -1
 		let mut id: i64 = -1
@@ -685,7 +685,7 @@ impl CheckState {
 
 	// The nearest body that may run again around a name bound at `bound`, and
 	// that takes it again: its index in `repeats`, or -1.
-	fn around_a_repeat(ref self, bound: i64, path: ref String) -> i64 {
+	fn around_a_repeat(ref self, bound: i64, path: String) -> i64 {
 		let mut at = self.repeats.len()
 		while at > 0 {
 			at = at - 1
@@ -724,8 +724,8 @@ impl CheckState {
 	fn hands_over_name(
 		ref mut self,
 		world: ref CheckWorld,
-		name: ref String,
-		to: ref String,
+		name: String,
+		to: String,
 		span: ref Span,
 	) sync {
 		let ty = self.lookup(name) ?? return
@@ -740,7 +740,7 @@ impl CheckState {
 		path: String,
 		ty: ref Ty,
 		seq: i64,
-		to: ref String,
+		to: String,
 		span: ref Span,
 	) sync {
 		self.hands_over_path_of(world, -1, path, ty, seq, to, span)
@@ -756,7 +756,7 @@ impl CheckState {
 		path: String,
 		ty: ref Ty,
 		seq: i64,
-		to: ref String,
+		to: String,
 		span: ref Span,
 	) sync {
 		// A task's body is `NK2101`'s: what it uses it took with it already.
@@ -805,10 +805,10 @@ impl CheckState {
 	/// inside it.
 	fn handed_over_again(
 		ref mut self,
-		what: ref String,
-		path: ref String,
+		what: String,
+		path: String,
 		ty: ref Ty,
-		to: ref String,
+		to: String,
 		span: ref Span,
 	) sync {
 		let mut again: String = "a lambda may run more than once, and the second run would find it gone"
@@ -838,9 +838,9 @@ impl CheckState {
 	/// for any taking.
 	fn taken_by_a_task_in_a_loop(
 		ref mut self,
-		name: ref String,
+		name: String,
 		ty: ref Ty,
-		who: ref String,
+		who: String,
 		span: ref Span,
 	) sync {
 		let bound = self.frame_of(name)
@@ -864,9 +864,9 @@ impl CheckState {
 	fn held_in_a_loop(
 		ref mut self,
 		bound: i64,
-		path: ref String,
+		path: String,
 		ty: ref Ty,
-		to: ref String,
+		to: String,
 		span: ref Span,
 	) sync {
 		let mut loops: Vec[i64] = []
@@ -940,7 +940,7 @@ impl CheckState {
 	fn a_turn_follows(ref self, ending: i64, taking: ref CheckHeldTaking) -> bool {
 		let mut at = taking.from
 		while at < self.ways_out.len() as i64 {
-			let way = self.ways_out[at].clone()
+			let way = self.ways_out[at]
 			at = at + 1
 			if choices_apart(taking.choices, way.choices) {
 				continue
@@ -963,7 +963,7 @@ impl CheckState {
 	}
 
 	/// Whether `name` is bound by an `immutable` (ADR-389 D2).
-	fn an_immutable_binding(ref self, name: ref String) -> bool sync {
+	fn an_immutable_binding(ref self, name: String) -> bool sync {
 		let local = self.binding(name) ?? return false
 		let how = local.without_mut ?? return false
 		return how.kind == CheckKind::Immutable
@@ -973,9 +973,9 @@ impl CheckState {
 	/// through views, so nothing is handed over out of it.
 	fn a_move_out_of_an_immutable(
 		ref mut self,
-		path: ref String,
-		root: ref String,
-		to: ref String,
+		path: String,
+		root: String,
+		to: String,
 		span: ref Span,
 	) sync {
 		let mut how: String = to.clone()
@@ -993,7 +993,7 @@ impl CheckState {
 
 	// The part `path` taken out of `root` by the hand-over `handed`: missing
 	// until it is given back (`NK2108`).
-	fn a_part_out(ref mut self, root: ref String, path: ref String, handed: i64) sync {
+	fn a_part_out(ref mut self, root: String, path: String, handed: i64) sync {
 		let local = self.binding(root) ?? return
 		let mut view: String = ""
 		let mut frame: i64 = -1
@@ -1127,7 +1127,7 @@ impl CheckState {
 	/// handle handed on is. Counted as read again until the end of the
 	/// body shows nothing reads it (`handles_read_again`).
 	@inline(never)
-	fn a_text_assigned_on(ref mut self, value: ref Expr, name: ref String, whole: ref Span) sync {
+	fn a_text_assigned_on(ref mut self, value: ref Expr, name: String, whole: ref Span) sync {
 		let node = node_key(value)
 		let found = self.flow.read_index.get((node, whole.start as i64)) ?? return
 		let read = self.reads_on_paths[found].clone()
@@ -1151,7 +1151,7 @@ impl CheckState {
 	/// `node` and its field `name`.
 	fn a_handle_stored_by_name(
 		ref mut self,
-		name: ref String,
+		name: String,
 		ty: ref Ty,
 		node: i64,
 		whole: ref Span,
@@ -1175,7 +1175,7 @@ impl CheckState {
 	/// nothing reads it after the task's statement.
 	fn a_handle_a_task_takes(
 		ref mut self,
-		name: ref String,
+		name: String,
 		ty: ref Ty,
 		task: i64,
 		span: ref Span,
@@ -1199,7 +1199,7 @@ impl CheckState {
 	/// **An owned text a lambda a lazy step keeps takes** (#3999): moved
 	/// into the lambda `lambda` where nothing reads it after the step's call
 	/// `span`; the reads inside the lambda are its own.
-	fn a_text_a_step_takes(ref mut self, name: ref String, lambda: i64, span: ref Span) sync {
+	fn a_text_a_step_takes(ref mut self, name: String, lambda: i64, span: ref Span) sync {
 		let taken = CheckTaken {
 			path: name.clone(),
 			ty: Ty::Unknown,
@@ -1220,9 +1220,9 @@ impl CheckState {
 	// on again; else decided at the end of the body.
 	fn a_handle_pending(
 		ref mut self,
-		name: ref String,
+		name: String,
 		node: i64,
-		field: ref String,
+		field: String,
 		task: bool,
 		text: bool,
 		taken: CheckTaken,
@@ -1299,7 +1299,7 @@ impl CheckState {
 	/// `else { n = null }` beside `then { keep(n ?? d) }` gives `n` a value
 	/// only on the path that did not take it, so after the choice it is
 	/// still taken on the other.
-	fn given_on_another_path(ref self, path: ref String, at: i64, taken: ref CheckTaken) -> bool sync {
+	fn given_on_another_path(ref self, path: String, at: i64, taken: ref CheckTaken) -> bool sync {
 		for give in self.gives {
 			if give.at == at && give.path == path {
 				return choices_apart(give.choices, taken.choices)
@@ -1402,7 +1402,7 @@ impl CheckState {
 
 	/// `NK2702`: a sequence used up inside a loop or a lambda it was declared
 	/// outside of, and recorded as walked.
-	fn a_sequence_is_taken(ref mut self, name: ref String, ty: ref Ty, span: ref Span) sync {
+	fn a_sequence_is_taken(ref mut self, name: String, ty: ref Ty, span: ref Span) sync {
 		if self.reading_only || !a_sequence_that_is_used_up(ty) {
 			return
 		}
@@ -1705,8 +1705,8 @@ impl CheckState {
 		report: ref CheckMissing,
 	) -> CheckFinding {
 		assert(report.parts.len() > 0)
-		let out = outs[report.parts[0]].clone()
-		let taken = self.handed[out.handed].clone()
+		let out = outs[report.parts[0]]
+		let taken = self.handed[out.handed]
 		let subject = out.subject.clone()
 		let mut names: Vec[String] = []
 		for index in report.parts {
@@ -1727,12 +1727,12 @@ impl CheckState {
 		let some = report.way >= 0
 		let mut how: String = ""
 		let mut word: String = ""
-		let mut at_the_way = from.clone()
+		let mut at_the_way = from
 		if some {
-			let way = ways[report.way].clone()
+			let way = ways[report.way]
 			how = way.how.clone()
 			word = way.word.clone()
-			at_the_way = way.span.clone()
+			at_the_way = way.span
 		}
 		let fails = some && how == "fails"
 		// **A view is named with the place it stands for** (ADR-views-v5 D19).
@@ -1744,9 +1744,9 @@ impl CheckState {
 			left = "its block"
 		}
 		let mut message: String = f"{named} is left without {part}: it was taken out and never given back."
-		let mut span = from.clone()
+		let mut span = from
 		let mut label = CheckLabel {
-			span: from.clone(),
+			span: from,
 			word: out.part.clone(),
 			text: "taken out here and not given back",
 			main: true,
@@ -1756,10 +1756,10 @@ impl CheckState {
 			if a_view {
 				message = f"`{word}` can fail, and {part} is out of `{subject}`, {out.view}, at that point."
 			}
-			span = at_the_way.clone()
+			span = at_the_way
 			label = CheckLabel {
-				span: at_the_way.clone(),
-				word: word.clone(),
+				span: at_the_way,
+				word: word,
 				text: "can fail while the part is out",
 				main: true,
 			}
@@ -1768,10 +1768,10 @@ impl CheckState {
 			if a_view {
 				message = f"This `{how}` leaves `{subject}`, {out.view}, without {part}."
 			}
-			span = at_the_way.clone()
+			span = at_the_way
 			label = CheckLabel {
-				span: at_the_way.clone(),
-				word: how.clone(),
+				span: at_the_way,
+				word: how,
 				text: f"leaves {left} with the part still out",
 				main: true,
 			}
@@ -1779,7 +1779,7 @@ impl CheckState {
 		let mut labels: Vec[CheckLabel] = [label]
 		if some {
 			labels.push(CheckLabel {
-				span: from.clone(),
+				span: from,
 				word: out.part.clone(),
 				text: f"taken out of `{subject}` here",
 				main: false,
@@ -1843,7 +1843,7 @@ fn an_item_text(ty: ref Ty) -> String {
 
 // The copy of `path` the help of `NK2105` suggests: `t?.clone()` for an
 // optional, whose `t.clone()` is refused (#1056).
-fn a_copy_said(path: ref String, ty: ref Ty) -> String {
+fn a_copy_said(path: String, ty: ref Ty) -> String {
 	if ty.text().ends_with("?") {
 		return f"{path}?.clone()"
 	}
@@ -1851,7 +1851,7 @@ fn a_copy_said(path: ref String, ty: ref Ty) -> String {
 }
 
 // The first segment of a path: `p` for `p.name`.
-fn a_root_segment(path: ref String) -> String {
+fn a_root_segment(path: String) -> String {
 	let parts: Vec[ref String] = path.split(".").collect()
 	let first: Vec[ref String] = parts[0].split("[").collect()
 	return first[0].clone()
@@ -1867,7 +1867,7 @@ fn by_position(ahead: ref Vec[(i64, i64, i64)]) -> Vec[(i64, i64, i64)] {
 			&& (out[spot - 1].0 > item.0 || (out[spot - 1].0 == item.0 && out[spot - 1].1 > item.1)) {
 				spot = spot - 1
 			}
-		out.insert(spot, item.clone())
+		out.insert(spot, item)
 	}
 	return out
 }
@@ -2198,7 +2198,7 @@ impl CheckState {
 		receiver: ref Expr,
 		args: ref Vec[Expr],
 		span: ref Span,
-		by: ref String,
+		by: String,
 		text: bool,
 	) sync {
 		if self.reading_only || self.task_bindings.len() > 0 {
@@ -2257,7 +2257,7 @@ impl CheckState {
 	/// D42): whether `name` is a `let` that owns what it holds, so the call may
 	/// be handed it and the assignment takes the result back. Not a parameter,
 	/// a view, a lent name or one a task reads.
-	fn a_let_handed_to_itself(ref self, name: ref String) -> bool sync {
+	fn a_let_handed_to_itself(ref self, name: String) -> bool sync {
 		if self.reading_only || self.task_bindings.len() > 0 {
 			return false
 		}
@@ -2517,7 +2517,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		id: i64,
-		name: ref String,
+		name: String,
 		value: ref Expr,
 		bound: ref Ty,
 		span: ref Span,
@@ -2656,7 +2656,7 @@ impl CheckState {
 	}
 
 	/// **A change of a name**, in the order of the walk's reads.
-	fn a_change_noted(ref mut self, name: ref String) sync {
+	fn a_change_noted(ref mut self, name: String) sync {
 		self.changed.push(name.clone())
 		self.flow.changes_seen.push((
 			name.clone(),
@@ -2793,7 +2793,7 @@ impl CheckState {
 	}
 
 	// A read of a view named `view` later in the walk.
-	fn a_view_read_after(ref self, view: ref String, one: ref CheckClone) -> bool {
+	fn a_view_read_after(ref self, view: String, one: ref CheckClone) -> bool {
 		for read in self.reads_on_paths {
 			if read.seq > one.seq
 				&& a_root_segment(read.path) == view
@@ -2975,7 +2975,7 @@ fn collect_replaced(
 	world: ref CheckWorld,
 	call: ref Expr,
 	chain: ref Expr,
-	text: ref String,
+	text: String,
 ) -> CheckEdit? sync {
 	let whole = world.here.spans.get(id_of(call)) ?? return null
 	let of = world.here.spans.get(id_of(chain)) ?? return null
@@ -3100,6 +3100,10 @@ pub struct CheckLastWalk {
 	pub node: i64,
 	pub made: bool,
 	pub viewed: bool,
+	/// The names filled from the list before the `for` that something reads
+	/// after it, which make it `viewed`; the checker leaves out those whose
+	/// type holds no view (#4364).
+	pub viewers: Vec[String],
 }
 
 /// A `for` over a name whose last use is not decided yet: where the `for`
@@ -3148,12 +3152,13 @@ fn check_last_walks_viewed(
 						null => {},
 						last => if !last.read {
 							let mut marked = last.clone()
-							marked.viewed = a_list_viewed_after(
+							marked.viewers = a_list_viewed_after(
 								words,
 								body,
 								at,
 								words.resolve(word),
 							)
+							marked.viewed = !marked.viewers.is_empty()
 							out.insert(at, marked)
 						},
 					}
@@ -3173,50 +3178,56 @@ fn check_last_walks_viewed(
 /// or a method called on another name by a statement that names the list
 /// (`for w in words { out.push(E { v: w }) }`), may make that name view the
 /// list's elements, so a later read of it keeps the list lent. By the words
-/// written, so it errs toward a view.
+/// written, so it errs toward a view. The names so read, none where nothing
+/// is.
 fn a_list_viewed_after(
 	words: ref winnow_grammar::InternerContext,
 	body: ref Block,
 	at: i64,
-	list: ref String,
-) -> bool {
+	list: String,
+) -> Vec[String] {
 	let mut filled: collections::BTreeSet[String] = collections::BTreeSet()
-	return a_list_viewed_in(words, body, at, list, filled) ?? false
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	a_list_viewed_in(words, body, at, list, filled, read)
+	let mut out: Vec[String] = []
+	for name in read {
+		out.push(name.clone())
+	}
+	return out
 }
 
-/// `a_list_viewed_after` in one block: `null` where the `for` is not in it.
+/// `a_list_viewed_after` in one block: whether the `for` is in it; the
+/// filled names read after it go into `read`.
 fn a_list_viewed_in(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	at: i64,
-	list: ref String,
+	list: String,
 	mut filled: collections::BTreeSet[String],
-) -> bool? {
+	mut read: collections::BTreeSet[String],
+) -> bool {
 	let mut found = false
 	for stmt in block.stmts {
 		if found {
 			let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 			names_in_statement(stmt.node, words, named)
-			if named.iter().any(fn(name) { filled.contains(name) }) {
-				return true
+			for name in named {
+				if filled.contains(name) {
+					read.insert(name.clone())
+				}
 			}
 		} else if stmt.span.start as i64 <= at && at < stmt.span.end as i64 {
 			found = true
 			if stmt.span.start as i64 != at {
 				for inner in check_visit_stmt_blocks(stmt.node) {
-					if a_list_viewed_in(words, inner, at, list, filled) ?? false {
-						return true
-					}
+					a_list_viewed_in(words, inner, at, list, filled, read)
 				}
 			}
 		} else {
 			a_list_filled_by(words, stmt.node, list, filled)
 		}
 	}
-	if found {
-		return false
-	}
-	return null
+	return found
 }
 
 /// The names a statement that names `list` may fill from it: what a `let`
@@ -3225,7 +3236,7 @@ fn a_list_viewed_in(
 fn a_list_filled_by(
 	words: ref winnow_grammar::InternerContext,
 	stmt: ref Stmt,
-	list: ref String,
+	list: String,
 	mut filled: collections::BTreeSet[String],
 ) {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
@@ -3263,7 +3274,7 @@ fn a_list_filled_by(
 fn a_list_only_pushed_to(
 	words: ref winnow_grammar::InternerContext,
 	stmt: ref Stmt,
-	list: ref String,
+	list: String,
 ) -> bool {
 	let mut mentions = 0
 	let mut pushed = 0
@@ -3287,7 +3298,7 @@ fn a_list_only_pushed_to(
 }
 
 /// A `for` nothing reads the name of again.
-fn check_last_walk_unread(bound: ref String) -> CheckLastWalk {
+fn check_last_walk_unread(bound: String) -> CheckLastWalk {
 	return CheckLastWalk {
 		bound: bound.clone(),
 		read: false,
@@ -3296,6 +3307,7 @@ fn check_last_walk_unread(bound: ref String) -> CheckLastWalk {
 		node: -1,
 		made: false,
 		viewed: false,
+		viewers: [],
 	}
 }
 
@@ -3331,7 +3343,7 @@ fn check_last_walks_read_after(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	from: i64,
-	name: ref String,
+	name: String,
 ) -> CheckLastWalk? {
 	for (at, stmt) in block.stmts.iter().enumerate() {
 		if at as i64 >= from {
@@ -3346,6 +3358,7 @@ fn check_last_walks_read_after(
 					node: check_last_walks_node(words, stmt.node, name),
 					made: false,
 					viewed: false,
+					viewers: [],
 				}
 			}
 		}
@@ -3357,7 +3370,7 @@ fn check_last_walks_read_after(
 fn check_last_walks_node(
 	words: ref winnow_grammar::InternerContext,
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 ) -> i64 {
 	for expr in visited_in_stmt(stmt) {
 		match expr {
@@ -3377,7 +3390,7 @@ fn check_last_walks_made_before(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	before: i64,
-	name: ref String,
+	name: String,
 ) -> bool {
 	let mut made = false
 	for (at, stmt) in block.stmts.iter().enumerate() {
@@ -3407,7 +3420,7 @@ fn check_last_walks_bound_before(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	before: i64,
-	name: ref String,
+	name: String,
 ) -> bool {
 	for (at, stmt) in block.stmts.iter().enumerate() {
 		if at as i64 < before {
@@ -3476,7 +3489,7 @@ fn check_last_walks_stmt(
 fn check_last_walks_round(
 	words: ref winnow_grammar::InternerContext,
 	stmt: ref Spanned[Stmt],
-	name: ref String,
+	name: String,
 ) -> CheckLastWalk {
 	return CheckLastWalk {
 		bound: "",
@@ -3486,6 +3499,7 @@ fn check_last_walks_round(
 		node: check_last_walks_node(words, stmt.node, name),
 		made: false,
 		viewed: false,
+		viewers: [],
 	}
 }
 
@@ -3559,8 +3573,8 @@ pub fn a_taking_text_walk(
 	words: ref winnow_grammar::InternerContext,
 	keeps: ref collections::BTreeMap[String, Vec[String]],
 	kept: ref collections::BTreeMap[String, Vec[i64]],
-	function: ref String,
-	list: ref String,
+	function: String,
+	list: String,
 	bindings: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
 	last: ref CheckLastWalk,

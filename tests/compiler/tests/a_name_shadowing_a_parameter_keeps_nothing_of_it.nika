@@ -1,0 +1,57 @@
+// Known defect: A `let`, `for` or arm that shadows a parameter's name keeps the parameter (#4394)
+//
+// What the local is stored into is the local's, not the parameter's
+// (ADR-views-v5 D1, ADR-text-representation-v2 D2): each of these keeps
+// nothing of `shown`, so the caller lends `name` in a loop and uses it after.
+
+struct Walk {
+	held: Vec[String],
+}
+
+fn by_let(mut walk: Walk, shown: String, other: String) {
+	walk.held.push(f"{shown}")
+	let mut shown = other.clone()
+	shown.push_str("!")
+	walk.held.push(shown)
+}
+
+fn by_for(mut walk: Walk, shown: String, keep others: Vec[String]) {
+	walk.held.push(f"{shown}")
+	for shown in others {
+		walk.held.push(shown)
+	}
+}
+
+fn by_arm(mut walk: Walk, shown: String, keep other: String?) {
+	walk.held.push(f"{shown}")
+	match other {
+		null => {},
+		shown => walk.held.push(shown),
+	}
+}
+
+fn by_inner_let(mut walk: Walk, shown: String, other: String) {
+	if other != "" {
+		let shown = other.clone()
+		walk.held.push(shown)
+	}
+	walk.held.push(f"{shown}")
+}
+
+fn main() throws {
+	let mut walk = Walk { held: [] }
+	let mut name = String()
+	name.push_str("sink")
+	let mut other = String()
+	other.push_str("other")
+	for _ in 0..<2 {
+		by_let(walk, name, other)
+		by_for(walk, name, [other.clone()])
+		by_arm(walk, name, other.clone())
+		by_inner_let(walk, name, other)
+	}
+	println(name)
+	for h in walk.held {
+		println(h)
+	}
+}

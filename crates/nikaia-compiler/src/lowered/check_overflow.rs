@@ -516,14 +516,14 @@ pub(crate) fn check_overflow_a_nullable(ty: &Ty) -> bool { matches!(ty, Ty::Null
 pub(crate) fn check_unsigned_slot_refused(slot: &CheckUnsignedSlot) -> CheckFinding {
     let found = slot.found.shown();
     let want = slot.want.shown();
-    let value = nikaia_std::block::Text::from(slot.written.to_string());
-    let into = nikaia_std::block::Text::from(slot.into.to_string());
+    let value = &slot.written;
+    let into = &slot.into;
     let mut finding = nikaia_std::index::or(match slot.refusal.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || check_refusal("NK1102", &slot.span, format!("This is `{}`, but `{}` is wanted here.", found, want), vec![], None).into());
     let article = if an_or_a(&found) == "an" { "An" } else { "A" };
-    finding.notes.push(format!("{} `{}` goes into {} `{}` on its own only where the compiler can show it is not negative.", article, found, an_or_a(&into), into));
+    finding.notes.push(format!("{} `{}` goes into {} `{}` on its own only where the compiler can show it is not negative.", article, found, an_or_a(into), into));
     finding.help = Some(format!("Write `{} as {}`, which stops the program on a negative value, or `assert {} >= 0` before this line.", value, into, value));
     finding
 }

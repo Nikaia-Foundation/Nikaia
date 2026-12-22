@@ -60,6 +60,7 @@ pub mod exit;
 pub mod hosted;
 pub mod library;
 pub mod pool;
+pub(crate) mod sync;
 pub mod timer;
 pub mod worker;
 
@@ -99,8 +100,9 @@ fn readiness_drain(deadline: std::time::Duration) -> usize {
     }
 }
 
+use crate::rt::sync::{Condvar, Mutex};
 use std::path::Path;
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::sync::OnceLock;
 
 /// Whether the program's own code may run concurrently
 /// ([ADR-037](../../../../docs/specification/adr/adr-037.md) D2), as the
@@ -312,12 +314,19 @@ pub fn install_io() {
 
 /// The pool for user tasks, at a `user-pool` above 1 (ADR-threads-v3 D2).
 /// Without it every task runs on the program's own thread (D6).
+#[cfg(not(kani))]
 pub fn install_pool() {
     let _ = POOL.set(Installed {
         start: pool::Pool::start,
         may_run_on,
     });
 }
+
+/// **No pool under `cfg(kani)`** (ADR-proof-kani-v1 D4 amendment 5, the
+/// platform layer's `cfg(kani)` arm): Kani starts no OS thread, so every task
+/// is polled on the harness's thread, as without the pool (ADR-threads-v3 D6).
+#[cfg(kani)]
+pub fn install_pool() {}
 
 /// The threads the process may run on (`available_parallelism` counts its
 /// CPU affinity and quota), asked only where the pool is installed, and once:
@@ -457,6 +466,123 @@ fn report(why: String) -> Config {
     crate::runtime::run_config::config_default()
 }
 
+/// **Runs `body` and catches a panic that leaves it** (ADR-platform-layer-v1:
+/// the unwind is a platform primitive, no decision in it). Every place the
+/// runtime and the emitted code catch a panic goes through here.
+///
+/// Under `cfg(kani)` the body runs directly and its value is `Ok`
+/// (ADR-proof-kani-v1 D4, D8, #4167): Kani compiles no `catch_unwind`, and it
+/// reports any panic in the body as a failed check, so the `Err` arm is
+/// unreachable in a passing proof and the check is only stricter. Without
+/// `cfg(kani)` this is `catch_unwind` (D1).
+#[cfg(not(kani))]
+#[inline(always)]
+pub fn caught<T>(body: impl FnOnce() -> T) -> std::thread::Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+}
+
+/// **Runs `body`; a panic in it is Kani's failed check** (ADR-proof-kani-v1
+/// D4, D8): the `cfg(kani)` arm of the primitive above.
+#[cfg(kani)]
+#[inline(always)]
+pub fn caught<T>(body: impl FnOnce() -> T) -> std::thread::Result<T> {
+    Ok(body())
+}
+
+/// **A `thread_local!`'s value, with no destructor under `cfg(kani)`**
+/// (ADR-proof-kani-v1 D4 amendment): Kani cannot compile the registration
+/// of a thread-local's destructor (it reaches `catch_unwind`), and a harness
+/// never ends its thread. Without `cfg(kani)` it is the value itself (D1).
+#[cfg(not(kani))]
+pub(crate) type Kept<T> = T;
+/// The `cfg(kani)` arm of [`Kept`].
+#[cfg(kani)]
+pub(crate) type Kept<T> = std::mem::ManuallyDrop<T>;
+
+/// **`value` as a thread-local keeps it** ([`Kept`]).
+#[cfg(not(kani))]
+#[inline(always)]
+pub(crate) const fn kept<T>(value: T) -> Kept<T> {
+    value
+}
+/// The `cfg(kani)` arm of [`kept`].
+#[cfg(kani)]
+#[inline(always)]
+pub(crate) const fn kept<T>(value: T) -> Kept<T> {
+    std::mem::ManuallyDrop::new(value)
+}
+
+/// **A moment of the task gate's clock** (ADR-proof-kani-v1 D4 amendment 6,
+/// ADR-platform-layer-v1: the clock is a platform primitive, no decision in
+/// it). Without `cfg(kani)` it is `std::time::Instant` itself (D1: the Rust
+/// stays the same).
+#[cfg(not(kani))]
+pub type Moment = std::time::Instant;
+
+/// The `cfg(kani)` arm of [`Moment`]: nanoseconds of a per-thread count
+/// ([`now`]). It offers only what the gate uses of `Instant`.
+#[cfg(kani)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Moment(u64);
+
+#[cfg(kani)]
+impl Moment {
+    /// The time from `earlier` to `self`, zero where `earlier` is later.
+    pub fn saturating_duration_since(self, earlier: Moment) -> std::time::Duration {
+        std::time::Duration::from_nanos(self.0.saturating_sub(earlier.0))
+    }
+
+    /// `self` plus `span`, `None` past the count's end.
+    pub fn checked_add(self, span: std::time::Duration) -> Option<Moment> {
+        let nanos = u64::try_from(span.as_nanos()).ok()?;
+        self.0.checked_add(nanos).map(Moment)
+    }
+}
+
+/// **The task gate's clock now** (amendment 6). Without `cfg(kani)` it is
+/// `Instant::now()` (D1).
+#[cfg(not(kani))]
+#[inline(always)]
+pub fn now() -> Moment {
+    std::time::Instant::now()
+}
+
+#[cfg(kani)]
+thread_local! {
+    /// The last moment [`now`] handed out on this thread.
+    static KANI_CLOCK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The `cfg(kani)` arm of [`now`]: Kani has no `clock_gettime`, so each read
+/// advances this thread's count by an arbitrary non-negative step
+/// (`kani::any`, saturating). Time never runs backwards, as `Instant`
+/// promises, and every pace is open: the gate is checked for each one.
+#[cfg(kani)]
+pub fn now() -> Moment {
+    let step: u64 = kani::any();
+    KANI_CLOCK.with(|clock| {
+        let at = clock.get().saturating_add(step);
+        clock.set(at);
+        Moment(at)
+    })
+}
+
+/// **`cx` is polled again no later than `at`** (amendment 6): without
+/// `cfg(kani)` the clock is armed as a `sleep` arms it ([`timer::wake_at`]).
+#[cfg(not(kani))]
+#[inline(always)]
+pub(crate) fn wake_at(_cx: &std::task::Context<'_>, at: Moment) {
+    timer::wake_at(at);
+}
+
+/// The `cfg(kani)` arm of [`wake_at`]: the timer counts in `Instant`s, so
+/// `cx` is woken for the next round, and the clock's open step may reach
+/// `at` by then or not.
+#[cfg(kani)]
+pub(crate) fn wake_at(cx: &std::task::Context<'_>, _at: Moment) {
+    cx.waker().wake_by_ref();
+}
+
 /// **`main`'s body, and standard output emptied when a panic leaves it**
 /// (ADR-output-buffering-v1 D3.5, "on every end"; ADR-platform-layer-v1:
 /// the unwind is a platform primitive, no decision in it).
@@ -467,7 +593,7 @@ fn report(why: String) -> Config {
 /// emptied as a step of this path, not a `Drop` (ADR-348 D2), and the panic
 /// goes on as it would have.
 pub fn main_body<T>(body: impl FnOnce() -> T) -> T {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
+    match caught(body) {
         Ok(outcome) => outcome,
         Err(panic) => {
             crate::io::out_point();
@@ -627,7 +753,7 @@ fn ended_by_the_deadline(said: String) {
     // The hook runs on the way out of this, which is the whole reason for the
     // panic: it is the program's own, and a crash-report collector's if one is
     // installed.
-    let _ = std::panic::catch_unwind(move || panic!("{said}"));
+    let _ = caught(move || panic!("{said}"));
     std::process::exit(EXIT_CLEANUP_EXPIRED);
 }
 
@@ -876,7 +1002,7 @@ impl Runtime {
     #[cfg(all(target_os = "linux", feature = "async-io"))]
     fn with_held<T>(
         &self,
-        mut held: std::sync::MutexGuard<'_, uring::Ring>,
+        mut held: crate::rt::sync::MutexGuard<'_, uring::Ring>,
         f: impl FnOnce(&mut uring::Ring) -> T,
     ) -> T {
         let before = held.answered();

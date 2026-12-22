@@ -92,7 +92,7 @@ pub fn paused_only_by_code(
 pub fn pause_chain(
 	graph: ref collections::BTreeMap[String, SyncReach],
 	holds: ref collections::BTreeMap[String, bool],
-	start: ref String,
+	start: String,
 ) -> Vec[String] {
 	let mut queue: Vec[String] = [start.clone()]
 	let mut came_from: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -120,7 +120,7 @@ pub fn pause_chain(
 // The names from the start to `at`, following where each was reached from.
 fn chain_back_to(
 	came_from: ref collections::BTreeMap[String, String],
-	at: ref String,
+	at: String,
 ) -> Vec[String] {
 	let mut backwards: Vec[String] = [at.clone()]
 	let mut back = at.clone()
@@ -138,7 +138,7 @@ fn chain_back_to(
 }
 
 // Whether a name keeps the claim; one the map does not hold does not.
-fn held(holds: ref collections::BTreeMap[String, bool], name: ref String) -> bool {
+fn held(holds: ref collections::BTreeMap[String, bool], name: String) -> bool {
 	return holds[name] ?? false
 }
 
@@ -239,7 +239,7 @@ pub fn sync_units(graph: ref collections::BTreeMap[String, SyncReach]) -> Vec[Ve
 
 fn sync_connect(
 	graph: ref collections::BTreeMap[String, SyncReach],
-	name: ref String,
+	name: String,
 	mut walk: SyncComponents,
 ) {
 	walk.index.insert(name.clone(), walk.next)
@@ -524,7 +524,7 @@ fn leaf(blocked: bool) -> SyncNode {
 // which would make every error type's methods `async`.
 fn declared_by(
 	trait_name: ref winnow_grammar::Symbol?,
-	method: ref String,
+	method: String,
 	names: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -702,7 +702,7 @@ fn sync_call(
 // (ADR-288 D29): one that may pause takes the claim away as `blocked` does, kept
 // apart so that a function whose only pausing is its lambdas' can be named.
 fn opaque_call(
-	name: ref String?,
+	name: String?,
 	span: ref Span,
 	code: ref collections::BTreeMap[String, bool],
 	mut node: SyncNode,
@@ -727,7 +727,7 @@ fn opaque_call(
 	first_site(span, f"`{called}`", node)
 }
 
-fn first_site(span: ref Span, what: ref String, mut node: SyncNode) {
+fn first_site(span: ref Span, what: String, mut node: SyncNode) {
 	if node.site == null {
 		node.site = Site { span: span.clone(), what: what.clone() }
 	}
@@ -755,7 +755,7 @@ fn sync_methods(
 	}
 }
 
-fn never_pauses_in(library: ref Ledger, callee: ref String) -> bool {
+fn never_pauses_in(library: ref Ledger, callee: String) -> bool {
 	let contract = library.functions[callee] ?? return false
 	return contract.sync_claim.is_sync()
 }
@@ -940,7 +940,7 @@ pub fn unit_pausing(
 }
 
 fn promise_of(
-	caller: ref String,
+	caller: String,
 	args: ref Vec[FnArg],
 	body: ref Block,
 	is_sync: bool,
@@ -1089,7 +1089,7 @@ fn pausing_call(
 // **`panic` stops; it does not pause** (Part I 7.2): a `sync` function - an
 // entry point C calls among them (ADR-284 D5) - may panic, as it may fail an
 // `assert`. The language's own word, which no ledger describes.
-fn a_stop(name: ref String?) -> bool {
+fn a_stop(name: String?) -> bool {
 	let called = name ?? return false
 	return called == "panic"
 }
@@ -1101,7 +1101,7 @@ fn unpromised(claim: ref Sync) -> bool {
 fn violation(
 	promise: ref Promise,
 	span: ref Span,
-	callee: ref String,
+	callee: String,
 	from_library: bool,
 	unpromised: bool,
 	construct: bool,

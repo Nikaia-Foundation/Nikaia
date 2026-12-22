@@ -793,14 +793,14 @@ pub(crate) fn stream_item_rule(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &
 }
 
 pub(crate) fn emit_stream_each(item: &str, emitting: bool, batched: bool) -> String {
-    let mut send = "match __wg_tx.send(Ok(__wg_one.clone())) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) }";
-    if batched { send = "{ __wg_batch.push(Ok(__wg_one.clone())); if __wg_batch.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut __wg_batch, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"; }
-    emit_stream_each_sending(item, emitting, send)
+    let mut send: String = String::from("match __wg_tx.send(Ok(__wg_one.clone())) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) }");
+    if batched { send = String::from("{ __wg_batch.push(Ok(__wg_one.clone())); if __wg_batch.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut __wg_batch, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"); }
+    emit_stream_each_sending(item, emitting, &send)
 }
 
 pub(crate) fn emit_stream_each_refilled(item: &str, emitting: bool) -> String {
-    let send = "{ let mut __wg_held = __wg_batch.borrow_mut(); __wg_held.push(Ok(__wg_one.clone())); if __wg_held.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }";
-    emit_stream_each_sending(item, emitting, send)
+    let send: String = String::from("{ let mut __wg_held = __wg_batch.borrow_mut(); __wg_held.push(Ok(__wg_one.clone())); if __wg_held.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }");
+    emit_stream_each_sending(item, emitting, &send)
 }
 
 pub(crate) fn emit_stream_each_sending(item: &str, emitting: bool, send: &str) -> String {
@@ -1038,8 +1038,9 @@ impl EmitState {
                 out.push(&format!("          pieces:{}_all{}\n", rule, passed));
                 out.push("            -> { ");
                 for i in 0..fields.len() as i64 { out.push(&format!("let mut f{}: {} = None; ", i, *unsafe { nikaia_std::proven::read(&slots, (i) as usize) })); }
-                out.push("for piece in pieces { ");
-                for i in 0..fields.len() as i64 { out.push(&format!("if let Some(v) = piece.{} {{ if f{}.is_some() {{ {}::nikaia_std::grammar::member_error({}, \"is given twice\")))); }} f{} = Some(v); }}; ", i, i, fail, *(&names[(i) as usize]), i)); }
+                out.push("for (__wg_at, piece) in pieces { ");
+                let twice = "::winnow_grammar::Ctx::cx_mut(&mut input.state).furthest = None; return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::from_parse_error({ let mut e = ::winnow_grammar::error::ParseError::from_stream(input).with_message(::nikaia_std::grammar::member_error("; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+                for i in 0..fields.len() as i64 { out.push(&format!("if let Some(v) = piece.{} {{ if f{}.is_some() {{ {}{}, \"is given twice\").to_string()); e.offset = __wg_at; e.found = None; e }}))); }} f{} = Some(v); }}; ", i, i, twice, *(&names[(i) as usize]), i)); }
                 out.push("} ");
                 let defaults = self.field_defaults(world, &owner); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 let mut built_fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(clippy::redundant_locals)] let defaults = defaults;
@@ -1057,23 +1058,24 @@ impl EmitState {
                     built_fields.push_in(format!("{}: {}", escaped_name(&field), given), nikaia_std::block::place::Block);
                 }
                 out.push(&format!("{} {{ {} }} }}\n", escaped_name(&owner), nikaia_std::block::Text::from(built_fields.join(", "))));
-                out.push(&format!("\n        rule {}_all{} -> Vec<{}> =\n", rule, params, piece));
+                let placed = format!("(usize, {})", piece);
+                out.push(&format!("\n        rule {}_all{} -> Vec<{}> =\n", rule, params, placed));
                 out.push(&format!("          first:{}_one{} rest:{}_more{}*\n", rule, passed, rule, passed));
                 out.push("            -> { let mut all = vec![first]; all.extend(rest); all }\n");
                 out.push("        | \"\"\n");
                 out.push("            -> { Vec::new() }\n");
-                out.push(&format!("\n        rule {}_more{} -> {} =\n", rule, params, piece));
+                out.push(&format!("\n        rule {}_more{} -> {} =\n", rule, params, placed));
                 out.push("          ");
                 self.emit_members_part(world, walk, out, host, sep, "__wg_sep")?;
                 out.push(&format!(" p:{}_one{}\n", rule, passed));
                 out.push("            -> { p }\n");
-                out.push(&format!("\n        rule {}_one{} -> {} =\n", rule, params, piece));
+                out.push(&format!("\n        rule {}_one{} -> {} =\n", rule, params, placed));
                 out.push("          k:");
                 self.emit_members_part(world, walk, out, host, key, "__wg_key")?;
                 let mut index = format!("::nikaia_std::grammar::member_index(&k, &[{}])", nikaia_std::block::Text::from(read.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut slot_of = slot_of;
                 if (read.len() as i64) != fields.len() as i64 { index = format!("[{}usize][{}]", nikaia_std::block::Text::from(slot_of.join("usize, ")), index); }
-                out.push(&format!(" => p:{}_value(i = {})\n", rule, index));
-                out.push(&format!("            -> {{ match p {{ Some(p) => p, None => {}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n", fail));
+                out.push(&format!(" @ __wg_at => p:{}_value(i = {})\n", rule, index));
+                out.push(&format!("            -> {{ match p {{ Some(p) => (__wg_at.start, p), None => {}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n", fail));
                 out.push(&format!("\n        rule {}_value(i: usize) -> {}<{}> =\n", rule, self.rust_option(), piece));
                 let mut separator = "  "; #[allow(unused_mut, clippy::redundant_locals)] let mut nothing = nothing;
                 for i in 0..fields.len() as i64 {
@@ -1216,9 +1218,9 @@ impl EmitState {
         let inside = EmitFlow { can_throw: true, ..EmitFlow::plain() };
         let leaves = emit_a_body_that_leaves(world, &self.facts, action);
         out.push("{ let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| ");
-        out.push(if leaves { "" } else { "{ let __nikaia_done = " });
+        out.push(&if leaves { String::from("") } else { String::from("{ let __nikaia_done = ") });
         self.emit_core_block(world, walk, out, host, action, 3, inside, &EmitScope::plain(), &EmitTail::Value)?;
-        out.push(if leaves { ")(); " } else { "; Ok(__nikaia_done) })(); " });
+        out.push(&if leaves { String::from(")(); ") } else { String::from("; Ok(__nikaia_done) })(); ") });
         out.push(&format!("match __nikaia_acted {{ Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::{}(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) }} }}", mode));
         Ok(())
     }

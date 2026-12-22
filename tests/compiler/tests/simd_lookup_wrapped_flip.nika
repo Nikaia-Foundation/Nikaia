@@ -1,0 +1,42 @@
+// Known defect: D10 cannot prove the flip's index without a mask (#4462)
+// A flip's index proved without a mask (ADR-377 D10, #4462): `back` is a
+// `let` of `first.wrapping_sub(ramp)`, its lanes `0..=15` where it did not
+// wrap and `241..=255` where it did, and `select(back.ge(splat(c)), ramp,
+// back)` keeps `back` only below `c`, so any `c` up to 241 proves the index:
+// 128 through a `let`, 241 and 7 written in place.
+use std::cli
+use std::simd
+
+fn main() throws {
+	let ramp: simd::Fixed[u8, 16] = simd::Fixed::from([
+		0,
+		1,
+		2,
+		3,
+		4,
+		5,
+		6,
+		7,
+		8,
+		9,
+		10,
+		11,
+		12,
+		13,
+		14,
+		15,
+	])
+	let low: simd::Fixed[u8, 16] = simd::splat(15)
+	let above: simd::Fixed[u8, 16] = simd::splat(128)
+	let k = (cli::args().len() as u8 + 2) & 15
+	let spread: simd::Fixed[u8, 16] = simd::splat(k)
+	let first = spread & low
+	let back = first.wrapping_sub(ramp)
+	let at = simd::select(back.ge(above), ramp, back)
+	let flipped = ramp.lookup(at)
+	let at_top = simd::select(back.ge(simd::splat(241)), ramp, back)
+	let again = flipped.lookup(at_top)
+	let at_low = simd::select(back.ge(simd::splat(7)), ramp, back)
+	let kept = ramp.lookup(at_low)
+	println(f"{flipped.lane(0)} {flipped.lane(15)} {again.lane(0)} {kept.lane(0)}")
+}

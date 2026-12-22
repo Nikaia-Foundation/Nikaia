@@ -40,21 +40,8 @@ pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Finding> {
     found
 }
 
-/// **A finding a check written in Nikaia handed back**, as the compiler's own
-/// (`tools/findings.nika`, ADR-294). The one conversion there is: what the
-/// check said is what is reported.
+/// **A finding a check written in Nikaia handed back**, as the compiler's own:
+/// `ledger_columns.nika`'s `finding_of` (#4183).
 pub fn from_nikaia(found: nikaia_compiler::findings::Finding) -> Finding {
-    Finding {
-        severity: match found.warning {
-            true => crate::check::Severity::Warning,
-            false => crate::check::Severity::Error,
-        },
-        span: found.span,
-        code: found.code,
-        message: found.message,
-        notes: found.notes,
-        help: found.help,
-        labels: found.labels,
-        edit: None,
-    }
+    crate::ledger_columns::finding_of(found)
 }

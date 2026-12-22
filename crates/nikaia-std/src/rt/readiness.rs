@@ -37,10 +37,11 @@
 //! parked executor is asleep in the ring or on the condvar and a `Waker` alone
 //! does not reach either.
 
+use crate::rt::sync::{Condvar, Mutex};
 use std::collections::BTreeMap;
 use std::io::{Error, Result};
 use std::os::fd::AsFd;
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::task::Waker;
 use std::time::{Duration, Instant};
 

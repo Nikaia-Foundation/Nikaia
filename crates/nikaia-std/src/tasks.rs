@@ -121,14 +121,14 @@ impl<T> std::fmt::Debug for TaskHandle<T> {
 /// had been cancelled.
 struct Cancelled {
     asked: std::sync::atomic::AtomicBool,
-    waking: std::sync::Mutex<Option<std::task::Waker>>,
+    waking: crate::rt::sync::Mutex<Option<std::task::Waker>>,
 }
 
 impl Cancelled {
     fn nobody_asked() -> crate::rt::exec::Uncounted<std::sync::Arc<Cancelled>> {
         crate::rt::exec::Uncounted::new(std::sync::Arc::new(Cancelled {
             asked: std::sync::atomic::AtomicBool::new(false),
-            waking: std::sync::Mutex::new(None),
+            waking: crate::rt::sync::Mutex::new(None),
         }))
     }
 }
@@ -236,7 +236,7 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
         // cleanups run as a cancelled task's do, and whoever joins it is told.
         let polled = {
             let _inside = InATask::enter();
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body.as_mut().poll(context)))
+            crate::rt::caught(|| body.as_mut().poll(context))
         };
         let polled = match polled {
             Ok(polled) => polled,
@@ -466,7 +466,8 @@ impl Crashed {
 thread_local! {
     /// **Where the last panic on this thread happened**, as the hook named it:
     /// the catch at the task's edge has the payload and not the location.
-    static SITE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    static SITE: crate::rt::Kept<std::cell::RefCell<String>> =
+        const { crate::rt::kept(std::cell::RefCell::new(String::new())) };
 }
 
 /// The hook's half of [`Crashed::site`]: where a task's panic happened.
@@ -725,7 +726,7 @@ impl<T> TaskHandle<T> {
 /// plain `join`, `detach()` or a drop of the handle has the fallback run in
 /// the task ([`Hold::fall_back`]). The first word counts.
 #[derive(Clone, Default)]
-pub struct Hold(std::sync::Arc<std::sync::Mutex<HoldState>>);
+pub struct Hold(std::sync::Arc<crate::rt::sync::Mutex<HoldState>>);
 
 #[derive(Default)]
 struct HoldState {
@@ -1252,7 +1253,7 @@ type Crosser = fn(
 
 /// The program's own error types that can cross threads: `main` registers
 /// each before its first statement ([`Cross`]).
-static CROSSING: std::sync::Mutex<Vec<Crosser>> = std::sync::Mutex::new(Vec::new());
+static CROSSING: crate::rt::sync::Mutex<Vec<Crosser>> = crate::rt::sync::Mutex::new(Vec::new());
 
 /// **`std`'s own error types a program throws**, which cross threads as
 /// themselves as the program's own do (ADR-346 D5, #3480): `main` registers
@@ -1584,7 +1585,7 @@ struct WatchState {
 /// **Whether anybody waits for a failing task** (ADR-346 D6): disarmed by
 /// `join` and `cancel`; dropped armed, the task is detached, and an error it
 /// had or will have goes to [`DETACHED`].
-pub(crate) struct Watch(std::sync::Arc<std::sync::Mutex<WatchState>>);
+pub(crate) struct Watch(std::sync::Arc<crate::rt::sync::Mutex<WatchState>>);
 
 impl Watch {
     fn armed() -> Watch {
@@ -1596,7 +1597,7 @@ impl Watch {
         Told(self.0.clone())
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, WatchState> {
+    fn lock(&self) -> crate::rt::sync::MutexGuard<'_, WatchState> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -1606,7 +1607,7 @@ impl Watch {
 }
 
 /// The body's side of a [`Watch`].
-pub(crate) struct Told(std::sync::Arc<std::sync::Mutex<WatchState>>);
+pub(crate) struct Told(std::sync::Arc<crate::rt::sync::Mutex<WatchState>>);
 
 impl Told {
     /// The body ended with an error.
@@ -1634,7 +1635,7 @@ impl Drop for Watch {
 }
 
 /// The errors of detached tasks, in the order they arrived.
-static DETACHED: std::sync::Mutex<Vec<Report>> = std::sync::Mutex::new(Vec::new());
+static DETACHED: crate::rt::sync::Mutex<Vec<Report>> = crate::rt::sync::Mutex::new(Vec::new());
 
 fn detached_failed(report: Report) {
     DETACHED
@@ -2765,6 +2766,28 @@ fn one_user_thread() -> bool {
     crate::rt::handle().cores() <= 1
 }
 
+/// **A body of [`on_pool`] or [`on_pool_lent`] handed to the pool's threads**
+/// (ADR-platform-layer-v1: the thread start is a platform primitive, no
+/// decision in it).
+#[cfg(not(kani))]
+#[inline(always)]
+fn spawn_on_pool(job: impl FnOnce() + Send + 'static) {
+    crate::par::sized();
+    rayon::spawn(job)
+}
+
+/// **Run on the harness's thread under `cfg(kani)`** (ADR-proof-kani-v1 D4
+/// amendment 5): Kani starts no OS thread, and rayon's spawn reaches a
+/// `catch_unwind` kani-compiler 0.68 cannot compile. With no pool installed
+/// there is one user thread and [`on_pool`] runs its body in place before
+/// it gets here; the job runs here all the same, its value landed before
+/// the caller polls.
+#[cfg(kani)]
+#[inline(always)]
+fn spawn_on_pool(job: impl FnOnce() + Send + 'static) {
+    job()
+}
+
 /// How many bodies of [`on_pool`] and [`on_pool_lent`] are queued or running
 /// and have not yet handed their value over: work the executor's park must
 /// wait for on the bell, since no I/O and no task of its own stands for it.
@@ -2807,7 +2830,7 @@ pub(crate) fn in_flight() -> usize {
 /// body runs where it is started: a job queued there would sit in that
 /// thread's own deque while the thread waits for it.
 pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> OnPool<T> {
-    let landing = std::sync::Arc::new(std::sync::Mutex::new(Landing {
+    let landing = std::sync::Arc::new(crate::rt::sync::Mutex::new(Landing {
         value: None,
         waker: None,
     }));
@@ -2822,8 +2845,7 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
     let budget = task_block::budget_of_running();
     let theirs = landing.clone();
     let flight = InFlight::started();
-    crate::par::sized();
-    rayon::spawn(move || {
+    spawn_on_pool(move || {
         let value = pooled(budget, body);
         let waker = {
             let mut held = locked(&theirs);
@@ -2848,7 +2870,7 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
 /// half the budget was over it (#3148).
 fn in_place<T>(body: impl FnOnce() -> T) -> Result<(T, usize), PoolCrash> {
     if rayon::current_thread_index().is_some() {
-        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+        return crate::rt::caught(body)
             .map(|value| (value, 0))
             .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
     }
@@ -2867,7 +2889,7 @@ fn pooled<T>(budget: Option<usize>, body: impl FnOnce() -> T) -> Result<(T, usiz
     let block = budget.map(crate::block::Block::with_budget);
     let _block = block.as_ref().map(crate::block::enter);
     let _task = InATask::enter();
-    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+    let ended = crate::rt::caught(body)
         .map(|value| (value, crate::block::leftover()))
         .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
     // **What it printed goes out before its value lands** (ADR-output-
@@ -2884,7 +2906,7 @@ struct Landing<T> {
 
 /// The value of a task of [`on_pool`], once it has ended.
 pub struct OnPool<T> {
-    landing: std::sync::Arc<std::sync::Mutex<Landing<T>>>,
+    landing: std::sync::Arc<crate::rt::sync::Mutex<Landing<T>>>,
 }
 
 impl<T> std::future::Future for OnPool<T> {
@@ -2926,12 +2948,12 @@ impl<T> std::future::Future for OnPool<T> {
 /// borrowed value is gone while the task still reads it.
 pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLent<T> {
     let lent = std::sync::Arc::new(Lent {
-        landing: std::sync::Mutex::new(LentLanding {
+        landing: crate::rt::sync::Mutex::new(LentLanding {
             value: None,
             waker: None,
             done: false,
         }),
-        ended: std::sync::Condvar::new(),
+        ended: crate::rt::sync::Condvar::new(),
     });
     if rayon::current_thread_index().is_some() || one_user_thread() {
         let value = in_place(body);
@@ -2947,8 +2969,7 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
     let budget = task_block::budget_of_running();
     let theirs = lent.clone();
     let flight = InFlight::started();
-    crate::par::sized();
-    rayon::spawn(move || {
+    spawn_on_pool(move || {
         let value = pooled(budget, body);
         let waker = {
             let mut held = locked(&theirs.landing);
@@ -2974,8 +2995,8 @@ struct LentLanding<T> {
 
 /// A task of [`on_pool_lent`]'s landing and the signal of its end.
 struct Lent<T> {
-    landing: std::sync::Mutex<LentLanding<T>>,
-    ended: std::sync::Condvar,
+    landing: crate::rt::sync::Mutex<LentLanding<T>>,
+    ended: crate::rt::sync::Condvar,
 }
 
 /// The value of a task of [`on_pool_lent`], once it has ended.
@@ -3026,12 +3047,12 @@ impl<T> Drop for OnPoolLent<T> {
 }
 
 /// A scope's lock: a task that panicked holding it changed nothing it guards.
-fn locked<T>(held: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+fn locked<T>(held: &crate::rt::sync::Mutex<T>) -> crate::rt::sync::MutexGuard<'_, T> {
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// One task of a scope, its panic caught at its edge as a task's is (ADR-326 D4).
 fn caught(body: impl FnOnce()) -> Result<(), Crashed> {
     let _inside = InATask::enter();
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).map_err(Crashed::of)
+    crate::rt::caught(body).map_err(Crashed::of)
 }

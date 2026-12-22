@@ -26,7 +26,7 @@ fn check_exprs_part_name(index: i64) -> String {
 fn check_exprs_package_type(
 	world: ref CheckWorld,
 	std_in_scope: ref collections::BTreeSet[String],
-	name: ref String,
+	name: String,
 ) -> TypeContract? sync {
 	let parts: Vec[ref String] = name.split("::").collect()
 	let head = parts[0]
@@ -61,7 +61,7 @@ fn a_plain_str_view(ty: ref Ty) -> bool {
 /// What an expression's shape is for `narrow_by_width`: the operator in
 /// backticks, and what the reader should write; empty where the shape is not
 /// one that depends on the width.
-fn width_dependent(world: ref CheckWorld, value: ref Expr, into: ref String) -> Vec[String] {
+fn width_dependent(world: ref CheckWorld, value: ref Expr, into: String) -> Vec[String] {
 	return match value {
 		Expr::Binary { op, lhs, rhs, .. } => if op.is_bitwise() {
 			width_of_binary(world, op, lhs, rhs, into)
@@ -83,7 +83,7 @@ fn width_of_binary(
 	op: BinaryOp,
 	lhs: ref Expr,
 	rhs: ref Expr,
-	into: ref String,
+	into: String,
 ) -> Vec[String] {
 	let sign = binary_op_text(op)
 	let left = written_expression(world.words, lhs)
@@ -98,7 +98,7 @@ fn width_of_method(
 	world: ref CheckWorld,
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
-	into: ref String,
+	into: String,
 ) -> Vec[String] {
 	let name = world.words.resolve(method).clone()
 	if !name.starts_with("wrapping_")
@@ -120,7 +120,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		value: ref Expr,
-		into: ref String,
+		into: String,
 		span: ref Span,
 	) -> bool sync {
 		let found = width_dependent(world, value, into)
@@ -128,7 +128,7 @@ impl CheckState {
 			return false
 		}
 		let what = found[0].clone()
-		let before = found[1].clone()
+		let before = found[1]
 		let whole = written_expression(world.words, value)
 		let message = f"This {what} is computed in a narrower type than the `{into}` it is put into."
 		let note = f"The result of {what} depends on the width, so widening before it and after it give different numbers."
@@ -179,7 +179,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		hole: ref Expr,
 		held: ref Ty,
-		spec: ref String?,
+		spec: String?,
 		span: ref Span,
 	) sync {
 		if spec != null && (spec ?? "").contains("?") {
@@ -643,7 +643,7 @@ impl CheckState {
 	}
 
 	/// `NK1108`: a condition that is not a `bool`; `why` is the note.
-	fn expect_bool(ref mut self, found: ref Ty, span: ref Span, why: ref String) sync {
+	fn expect_bool(ref mut self, found: ref Ty, span: ref Span, why: String) sync {
 		let wanted = Ty::Named { name: "bool", args: [], view: false }
 		if found.fits(wanted) {
 			return
@@ -687,8 +687,8 @@ impl CheckState {
 		ref self,
 		found: ref Ty,
 		want: ref Ty,
-		named: ref String?,
-		keeper: ref String,
+		named: String?,
+		keeper: String,
 	) -> CheckKept? sync {
 		if !a_plain_str_view(found) || !a_plain_string(want) {
 			return null

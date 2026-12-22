@@ -34,8 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assets::Reads;
 use crate::ast::{Expr, Item};
-use crate::contracts::ty::TyOps;
-use crate::contracts::{FieldContract, Ledger, ty::Ty};
+use crate::contracts::{FieldContract, Ledger};
 use crate::fold::Constant;
 use crate::parser::Parsed;
 use nikaia_compiler::check_flow::{CheckConstant, CheckFlow};
@@ -46,7 +45,7 @@ pub use nikaia_compiler::check_state::{
 use nikaia_compiler::check_state::{CheckState, CheckWorld};
 use nikaia_compiler::check_walked;
 use nikaia_compiler::check_widen::{self};
-use nikaia_compiler::parsed_view::ParsedView;
+use nikaia_compiler::ty::Ty;
 
 /// A finding's code as the `&'static str` the compiler's tables and its tests
 /// compare: each code is kept once for the life of the process.
@@ -244,12 +243,12 @@ impl PackageFacts {
     #[inline(never)]
     pub fn of(units: &[&Parsed], own: &Ledger, library: &Ledger) -> Option<PackageFacts> {
         let first = units.first()?;
-        let views: Vec<_> = units.iter().map(|unit| parsed_view_of(unit)).collect();
+        let views: Vec<_> = units.iter().map(|unit| unit.view()).collect();
         Some(PackageFacts {
             // From the ledgers alone: the names it is asked under are not read.
             results: crate::views::result_package(first, own, library),
             check: nikaia_compiler::check_program::check_program_package(&views),
-            keep: crate::contracts::keep::beside(units),
+            keep: crate::ledger_columns::keep_beside(units),
             own_methods: nikaia_compiler::ty::method_index(own),
             library_methods: nikaia_compiler::ty::method_index(library),
         })
@@ -409,7 +408,7 @@ fn walked<'a>(
     // where the walk works them out itself.
     package: Option<&'a PackageFacts>,
 ) -> Checked {
-    let views: Vec<_> = beside.iter().map(|other| parsed_view_of(other)).collect();
+    let views: Vec<_> = beside.iter().map(|other| other.view()).collect();
     let here_at = beside
         .iter()
         .position(|other| std::ptr::eq(*other, parsed))
@@ -422,7 +421,7 @@ fn walked<'a>(
         library,
         own_methods: &own_methods,
         library_methods: &library_methods,
-        here: parsed_view_of(parsed),
+        here: parsed.view(),
         parts_beside: nikaia_compiler::check_copies::check_parts_beside(&views, here_at),
         beside: views,
         here_at,
@@ -716,28 +715,6 @@ impl<'a> Checker<'a> {
     // an entry exists because a program asked for it.
 }
 
-/// **Whether this file declares a type by this name**
-/// ([ADR-286](../../docs/specification/adr/adr-286.md) D31).
-///
-/// For the package's *other* files, which share one namespace with this one
-/// (Part I 9.1). It reads the item tree rather than a ledger because a ledger
-/// records what a type **promises**, and what is asked here is only that the
-/// word was written down: a private `enum` a neighbouring file declares is a
-/// head, whatever its contract says.
-/// What the checker reads of a parsed file, borrowed (`tools/parsed_view.nika`).
-pub(crate) fn parsed_view_of(parsed: &Parsed) -> ParsedView<'_, '_, '_, '_, '_, '_, '_, '_> {
-    ParsedView {
-        words: &parsed.interner,
-        aliases: &parsed.aliases,
-        items: &parsed.program.items,
-        package: parsed.package.as_deref(),
-        spans: &parsed.expr_spans,
-        viewed_arms: &parsed.viewed_arms,
-        given_pushes: &parsed.given_pushes,
-        weights: &parsed.weights,
-    }
-}
-
 /// The type several parts of a program own at once (Part I 6.2).
 const SHARED: &str = "Shared";
 /// Part I 6.3's lock, which shares the `Shared` hull's construction line
@@ -887,12 +864,8 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
     /// `tools/check_keep_marks.nika`: the ledger `own` carries what the keep
     /// inference decided; this hands it the file and its neighbours.
     fn keep_marks(&self) -> Vec<Finding> {
-        let view = parsed_view_of(self.parsed);
-        let others: Vec<_> = self
-            .beside
-            .iter()
-            .map(|other| parsed_view_of(other))
-            .collect();
+        let view = self.parsed.view();
+        let others: Vec<_> = self.beside.iter().map(|other| other.view()).collect();
         let own_methods = nikaia_compiler::ty::method_index(self.own);
         let library_methods = nikaia_compiler::ty::method_index(self.library);
         nikaia_compiler::check_keep_marks::keep_marks_check(
@@ -920,7 +893,7 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
             units.push(self.parsed);
         }
         units.extend(self.beside.iter().copied());
-        let views: Vec<_> = units.iter().map(|unit| parsed_view_of(unit)).collect();
+        let views: Vec<_> = units.iter().map(|unit| unit.view()).collect();
         let own_methods = nikaia_compiler::ty::method_index(self.own);
         let library_methods = nikaia_compiler::ty::method_index(self.library);
         nikaia_compiler::check_keep_marks::keep_marks_sites(
@@ -935,13 +908,15 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
                 library: &library_methods,
             },
             self.methods,
-            &crate::contracts::keeps::Host { units: &units },
+            &mut |unit: i64, expr: &Expr| {
+                crate::emit::literal_expressions(units[unit as usize], expr)
+            },
         );
     }
 
     /// `tools/check_result_from.nika`.
     fn result_from(&self) -> Vec<Finding> {
-        let view = parsed_view_of(self.parsed);
+        let view = self.parsed.view();
         let inferred = match self.results {
             Some(package) => crate::views::result_sources_inferred_in(
                 self.parsed,

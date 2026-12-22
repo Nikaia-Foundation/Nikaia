@@ -44,7 +44,7 @@ fn check_program_body[H: CheckHost](
 }
 
 /// **`NK1227`: the convention is not written** (ADR-324 D6).
-fn check_program_extern_convention(mut state: CheckState, abi: ref String, span: ref Span) sync {
+fn check_program_extern_convention(mut state: CheckState, abi: String, span: ref Span) sync {
 	let shown = f"\"{abi}\""
 	let note: String = "`extern` is the C calling convention, the only one on every target, so it is not written."
 	state.findings.push(CheckFinding {
@@ -255,7 +255,7 @@ fn check_program_instantiations_beside[H: CheckHost](
 				let written = name ?? continue
 				let spelled = world.here.text(written)
 				if state.walks_fields.contains_key(spelled) {
-					mine.insert(spelled.clone())
+					mine.insert(spelled)
 				}
 			},
 			else => {},
@@ -279,8 +279,8 @@ fn check_program_turns[H: CheckHost](
 	host: ref H,
 	item: ref Item,
 	span: ref Span,
-	name: ref String,
-	on: ref String,
+	name: String,
+	on: String,
 	fields: ref Vec[FieldContract],
 ) sync {
 	for field in fields {
@@ -611,7 +611,7 @@ fn check_program_copies_called(mut state: CheckState, world: ref CheckWorld) syn
 
 /// A type and every type it is made of, as written: the parts and the
 /// fields' types the reflection facts hold, as far as they reach.
-fn check_program_reached(state: ref CheckState, on: ref String) -> Vec[String] {
+fn check_program_reached(state: ref CheckState, on: String) -> Vec[String] {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut queue: Vec[String] = [on.clone()]
 	let mut out: Vec[String] = []
@@ -637,7 +637,7 @@ fn check_program_reached(state: ref CheckState, on: ref String) -> Vec[String] {
 fn check_program_slot_calls(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 ) -> Vec[String] sync {
 	let mut out: Vec[String] = []
 	for item in world.here.items {
@@ -688,7 +688,7 @@ fn check_program_slot_calls(
 }
 
 /// Whether this unit declares a function of this name.
-fn check_program_declares(world: ref CheckWorld, name: ref String) -> bool {
+fn check_program_declares(world: ref CheckWorld, name: String) -> bool {
 	for item in world.here.items {
 		match item.node {
 			Item::Fn { name: written, .. } => {

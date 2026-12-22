@@ -1,0 +1,62 @@
+// Known defect: A lent copy parameter handed on by an `if` or `match` arm beside a value of its own is an internal compiler error (NK1343) (#4393)
+//
+// ADR-294 D9.1: a value of a type that copies is copied where a value is
+// wanted. `tail` of a `tail: Tail` the body only reads is lent (`&Tail`
+// below); an arm that hands it on beside `Tail::Statement` reads the value.
+
+enum Tail { Statement, Value }
+
+fn shown(tail: Tail) -> String {
+	match tail {
+		Tail::Statement => "statement",
+		Tail::Value => "value",
+	}
+}
+
+fn pick(tail: Tail, statement: bool) -> String {
+	let then_tail = if statement { Tail::Statement } else { tail }
+	shown(then_tail)
+}
+
+fn first(tail: Tail, statement: bool) -> String {
+	let t = if statement { tail } else { Tail::Value }
+	shown(t)
+}
+
+fn chosen(tail: Tail, statement: bool) -> String {
+	let t = match statement {
+		true => Tail::Statement,
+		false => tail,
+	}
+	shown(t)
+}
+
+fn typed(tail: Tail, statement: bool) -> String {
+	let t: Tail = if statement { Tail::Statement } else { tail }
+	shown(t)
+}
+
+fn nested(tail: Tail, other: Tail, a: bool, b: bool) -> String {
+	let t = if a { tail } else if b { other } else { Tail::Statement }
+	shown(t)
+}
+
+fn both(tail: Tail, other: Tail, a: bool) -> String {
+	let t = if a { tail } else { other }
+	shown(t)
+}
+
+fn argument(tail: Tail, a: bool) -> String {
+	shown(if a { Tail::Statement } else { tail })
+}
+
+fn main() throws {
+	println(pick(Tail::Value, false))
+	println(pick(Tail::Value, true))
+	println(first(Tail::Statement, true))
+	println(chosen(Tail::Value, false))
+	println(typed(Tail::Value, false))
+	println(nested(Tail::Value, Tail::Statement, false, true))
+	println(both(Tail::Statement, Tail::Value, false))
+	println(argument(Tail::Value, false))
+}

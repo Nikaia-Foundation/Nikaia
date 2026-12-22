@@ -7,16 +7,16 @@
 //! What the programs compute is `tests/language/src/views_handed_back.nika`;
 //! this file keeps the refusal and what `--tethers` reports.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code != "NK1261")
@@ -75,7 +75,7 @@ fn tethers_names_the_keep() {
     let report = |source: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
         let ledger = Ledger::infer(&parsed);
-        nikaia::contracts::tether::report(&parsed, &ledger)
+        nikaia::testing::contracts::tether::report(&parsed, &ledger)
     };
     let owned = report(OWNED);
     assert!(
@@ -138,7 +138,7 @@ fn main() throws {
 }
 ";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let report = nikaia::contracts::tether::report(&parsed, &Ledger::infer(&parsed));
+    let report = nikaia::testing::contracts::tether::report(&parsed, &Ledger::infer(&parsed));
     assert!(
         report.contains(
             "argument 1 made in the call to `e` lives in the caller's keep, because views of it leave this function"

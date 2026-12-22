@@ -190,7 +190,7 @@ pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &
                 if !is_extern { continue; }
                 let key = key_of_function((name).as_ref(), "", view.words);
                 let contract = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let seen = seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut no_root, false);
+                let seen = seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false);
                 let reach = match ext_reach(view, own, library, &mut *holes_of, &key, contract, &seen) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let kind = &reach.kind;
                 let rows = if kind == "file" { format!("Part III 17.2's rows for `file` are built for `{}` only for `fs::read`, `fs::read_to_string` and `fs::write`, which the host does (#4338); an entry point there builds when it touches nothing else outside the program's memory (ADR-284 D36).", triple) } else { format!("Part III 17.2's rows for `{}` are not built for `{}`: an entry point there builds when it touches only the program's memory (ADR-284 D36).", kind, triple) };
@@ -250,7 +250,7 @@ pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, hol
         match &item.node {
             Item::Fn { name, body, .. } => {
                 let name = *name;
-                if key_of_function((name).as_ref(), "", view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut no_root, false)); }
+                if key_of_function((name).as_ref(), "", view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false)); }
             },
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(view.words.resolve(target.name).to_string());
@@ -258,7 +258,7 @@ pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, hol
                     match &method.node {
                         Item::Fn { name, body, .. } => {
                             let name = *name;
-                            if key_of_function((name).as_ref(), &owner, view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut no_root, false)); }
+                            if key_of_function((name).as_ref(), &owner, view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false)); }
                         },
                         _ => { },
                     }

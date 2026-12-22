@@ -59,7 +59,7 @@ pub trait BtHost {
 		result: ref Ty,
 		input: ref String,
 	) -> BtRan sync
-	fn read(ref self, path: ref String) -> BtRead sync
+	fn read(ref self, path: String) -> BtRead sync
 }
 
 /// Why a build-time expression did not come to a value.
@@ -126,7 +126,7 @@ pub fn bt_evaluate[H: BtHost](
 }
 
 /// A float as the source wrote it.
-fn bt_float(written: ref String) -> f64 throws {
+fn bt_float(written: String) -> f64 throws {
 	let number = text::parse_f64(written)
 	if number == null {
 		throw BtRefusal::Unevaluable
@@ -606,7 +606,7 @@ fn bt_interpolated[H: BtHost](
 }
 
 /// The literal text collected so far, decoded and written out.
-fn bt_flush[H: BtHost](chunk: ref String, mut out: String, host: ref H) sync throws {
+fn bt_flush[H: BtHost](chunk: String, mut out: String, host: ref H) sync throws {
 	if chunk.is_empty() {
 		return
 	}
@@ -628,7 +628,7 @@ fn bt_flush[H: BtHost](chunk: ref String, mut out: String, host: ref H) sync thr
 /// has no base case to reach, so it is not the call depth that catches it - the
 /// stack of names being worked out is, and it can say which ones.
 fn bt_constant_item[H: BtHost](
-	name: ref String,
+	name: String,
 	host: ref H,
 	units: ref Vec[ParsedView],
 	mut state: BtState,
@@ -663,7 +663,7 @@ fn bt_reach(units: ref Vec[ParsedView], unit: i64) -> Vec[i64] {
 /// **The `comptime` item `name`**, in the first file in reach that declares
 /// it: that file's place in `units`, and its initialiser. A name declared in
 /// one file of a package is visible in every other (Part I 9.1).
-fn bt_constant_of(units: ref Vec[ParsedView], unit: i64, name: ref String) -> (i64, Expr)? {
+fn bt_constant_of(units: ref Vec[ParsedView], unit: i64, name: String) -> (i64, Expr)? {
 	for at in bt_reach(units, unit) {
 		let value = bt_comptime_in(units[at], name) ?? continue
 		return (at, value)
@@ -672,7 +672,7 @@ fn bt_constant_of(units: ref Vec[ParsedView], unit: i64, name: ref String) -> (i
 }
 
 /// The initialiser of the `comptime` item `name` of file `file`.
-fn bt_comptime_in(file: ref ParsedView, name: ref String) -> Expr? {
+fn bt_comptime_in(file: ref ParsedView, name: String) -> Expr? {
 	for item in file.items {
 		match item.node {
 			Item::Comptime { name: declared, value, .. } => {
@@ -690,14 +690,14 @@ fn bt_comptime_in(file: ref ParsedView, name: ref String) -> Expr? {
 fn bt_variant_of(
 	units: ref Vec[ParsedView],
 	unit: i64,
-	ty: ref String,
-	variant: ref String,
+	ty: String,
+	variant: String,
 ) -> bool {
 	return bt_reach(units, unit).iter().any(fn(at) { bt_declares_variant(units[at], ty, variant) })
 }
 
 /// Whether file `file` declares an `enum` `ty` with a variant `variant`.
-fn bt_declares_variant(file: ref ParsedView, ty: ref String, variant: ref String) -> bool {
+fn bt_declares_variant(file: ref ParsedView, ty: String, variant: String) -> bool {
 	for item in file.items {
 		match item.node {
 			Item::Enum { name, variants, .. } => {
@@ -718,8 +718,8 @@ fn bt_declares_variant(file: ref ParsedView, ty: ref String, variant: ref String
 fn bt_rule_of(
 	units: ref Vec[ParsedView],
 	unit: i64,
-	which: ref String,
-	rule: ref String,
+	which: String,
+	rule: String,
 ) -> (i64, Ty)? {
 	for at in bt_reach(units, unit) {
 		let result = bt_entry_result(units[at], which, rule) ?? continue
@@ -731,7 +731,7 @@ fn bt_rule_of(
 /// What the entry rule `rule` of the grammar `which` in file `file` hands
 /// back: nothing where the file has no such rule, or the first it has names no
 /// type.
-fn bt_entry_result(file: ref ParsedView, which: ref String, rule: ref String) -> Ty? {
+fn bt_entry_result(file: ref ParsedView, which: String, rule: String) -> Ty? {
 	for item in file.items {
 		match item.node {
 			Item::Grammar(def) => {
@@ -803,7 +803,7 @@ pub fn bt_may_not_run(contract: ref FnContract) -> String? sync {
 pub fn bt_known_default(
 	ledger: ref Ledger,
 	package: String?,
-	key: ref String,
+	key: String,
 	at: i64,
 ) -> String? sync {
 	let k = match package {

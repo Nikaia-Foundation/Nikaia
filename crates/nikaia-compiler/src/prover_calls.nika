@@ -58,7 +58,7 @@ pub fn prover_mut_params(
 /// changed: `mut`, or not known to be a parameter of a free function.
 pub fn prover_mut_param_in(
 	params: ref collections::BTreeMap[String, Vec[bool]],
-	callee: ref String,
+	callee: String,
 	index: i64,
 ) -> bool {
 	let flags = params.get(callee) ?? return true
@@ -101,7 +101,7 @@ pub fn prover_code_params(
 pub fn prover_arg_may_change(
 	params: ref collections::BTreeMap[String, Vec[bool]],
 	code: ref collections::BTreeMap[String, Vec[bool]],
-	callee: ref String,
+	callee: String,
 	index: i64,
 ) -> bool {
 	let flags = code.get(callee) ?? return prover_mut_param_in(params, callee, index)
@@ -116,7 +116,7 @@ pub fn prover_arg_may_change(
 fn free_function(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	wanted: ref String,
+	wanted: String,
 ) -> FreeFunction? {
 	// The name compared as its symbol (one table lookup, not one for each
 	// item).
@@ -162,8 +162,8 @@ fn free_function(
 fn own_method(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	owner: ref String,
-	wanted: ref String,
+	owner: String,
+	wanted: String,
 ) -> FreeFunction? {
 	return own_impl_function(program, words, owner, wanted, true)
 }
@@ -174,8 +174,8 @@ fn own_method(
 fn own_associated(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	owner: ref String,
-	wanted: ref String,
+	owner: String,
+	wanted: String,
 ) -> FreeFunction? {
 	return own_impl_function(program, words, owner, wanted, false)
 }
@@ -184,8 +184,8 @@ fn own_associated(
 fn own_impl_function(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	owner: ref String,
-	wanted: ref String,
+	owner: String,
+	wanted: String,
 	with_receiver: bool,
 ) -> FreeFunction? {
 	for item in program.items {
@@ -258,7 +258,7 @@ fn arguments_in_order(
 fn named_as(
 	named: ref winnow_grammar::Symbol?,
 	words: ref winnow_grammar::InternerContext,
-	name: ref String,
+	name: String,
 ) -> bool {
 	let symbol = named ?? return false
 	return words.resolve(symbol) == name
@@ -1301,12 +1301,12 @@ fn outside_source_named(func: ref Expr, words: ref winnow_grammar::InternerConte
 fn untrusted_method(
 	library: ref Ledger,
 	words: ref winnow_grammar::InternerContext,
-	name: ref String,
+	name: String,
 ) -> bool {
 	return untrusted(library, name) && covered_call(library, words, name, []) == null
 }
 
-fn untrusted(library: ref Ledger, name: ref String) -> bool {
+fn untrusted(library: ref Ledger, name: String) -> bool {
 	let contract = library.functions[name] ?? return false
 	let provenance = contract.provenance ?? return false
 	return provenance == Provenance::Untrusted
@@ -1363,7 +1363,7 @@ impl ProverOutside {
 	/// Whether every value the function `key` hands back is proved: a
 	/// literal or a guarded name joined to a clean part (ADR-raw-sinks-1
 	/// D10, D14).
-	fn proved_result(ref self, key: ref String) -> bool {
+	fn proved_result(ref self, key: String) -> bool {
 		return self.returning.contains(key) && !self.valued.contains(key)
 	}
 
@@ -1372,14 +1372,14 @@ impl ProverOutside {
 	/// hands back starts with a literal piece, or is a name a guard proved
 	/// `process::is_operand` of, so its result passes the start of an
 	/// argument of `process::run`.
-	pub fn operand_result(ref self, key: ref String) -> bool {
+	pub fn operand_result(ref self, key: String) -> bool {
 		return self.returning.contains(key) && !self.operand_valued.contains(key)
 	}
 
 	/// Where every value the function `key` hands back starts
 	/// (ADR-raw-sinks-1 D18 item 1, #2810): -1 with a part that is not
 	/// outside, a parameter's position, null where that is not known.
-	pub fn start_of(ref self, key: ref String) -> i64? {
+	pub fn start_of(ref self, key: String) -> i64? {
 		if !self.returning.contains(key) || self.unstarted.contains(key) {
 			return null
 		}
@@ -1390,7 +1390,7 @@ impl ProverOutside {
 	/// parameter, or a start not known, leaves the function unstarted; a
 	/// clean start beside a parameter's is that parameter's, which the
 	/// caller's argument there decides.
-	fn started(mut self, key: ref String, start: i64?) {
+	fn started(mut self, key: String, start: i64?) {
 		if self.unstarted.contains(key) {
 			return
 		}
@@ -1544,7 +1544,7 @@ fn prover_outside_function(
 fn prover_outside_block(
 	mut found: ProverOutside,
 	block: ref Block,
-	key: ref String,
+	key: String,
 	tail: bool,
 	mut tainted: collections::BTreeSet[String],
 	mut sources: collections::BTreeMap[String, String],
@@ -1808,7 +1808,7 @@ fn prover_outside_block(
 fn prover_outside_tail(
 	mut found: ProverOutside,
 	expr: ref Expr,
-	key: ref String,
+	key: String,
 	mut tainted: collections::BTreeSet[String],
 	mut sources: collections::BTreeMap[String, String],
 	mut proof: OutsideProof,
@@ -1912,7 +1912,7 @@ fn prover_outside_tail(
 fn prover_outside_result(
 	mut found: ProverOutside,
 	value: ref Expr,
-	key: ref String,
+	key: String,
 	tainted: ref collections::BTreeSet[String],
 	sources: ref collections::BTreeMap[String, String],
 	proof: ref OutsideProof,
@@ -2334,7 +2334,7 @@ impl OutsideProof {
 		}
 	}
 
-	fn holds(ref self, set: OutsideSet, name: ref String) -> bool {
+	fn holds(ref self, set: OutsideSet, name: String) -> bool {
 		return match set {
 			OutsideSet::Fixed => self.fixed.contains(name),
 			OutsideSet::Guarded => self.guarded.contains(name),
@@ -2356,7 +2356,7 @@ impl OutsideProof {
 		}
 	}
 
-	fn set_out(mut self, set: OutsideSet, name: ref String) {
+	fn set_out(mut self, set: OutsideSet, name: String) {
 		match set {
 			OutsideSet::Fixed => { self.fixed.remove(name) },
 			OutsideSet::Guarded => { self.guarded.remove(name) },
@@ -2368,7 +2368,7 @@ impl OutsideProof {
 	}
 
 	/// `name` goes into `set`, on the trail.
-	fn add(mut self, set: OutsideSet, name: ref String) {
+	fn add(mut self, set: OutsideSet, name: String) {
 		if self.holds(set, name) {
 			return
 		}
@@ -2377,7 +2377,7 @@ impl OutsideProof {
 	}
 
 	/// `name` leaves `set`, on the trail.
-	fn take(mut self, set: OutsideSet, name: ref String) {
+	fn take(mut self, set: OutsideSet, name: String) {
 		if !self.holds(set, name) {
 			return
 		}
@@ -2386,7 +2386,7 @@ impl OutsideProof {
 	}
 
 	/// `name` bound or changed again: nothing proved of it holds.
-	fn forget(mut self, name: ref String) {
+	fn forget(mut self, name: String) {
 		let at = self.params[name]?.clone()
 		if at != null {
 			self.params.remove(name)
@@ -3336,7 +3336,7 @@ fn always_leaves(
 fn prover_outside_expr(
 	mut found: ProverOutside,
 	expr: ref Expr,
-	key: ref String,
+	key: String,
 	tainted: ref collections::BTreeSet[String],
 	sources: ref collections::BTreeMap[String, String],
 	proof: ref OutsideProof,

@@ -145,7 +145,7 @@ pub fn check_impls(
 
 /// **A trait a crate description describes** (ADR-rust-traits-v1 D1): the
 /// library holds it, and its methods carry the Rust signature recorded.
-pub fn described_trait(library: ref Ledger, named: ref String) -> bool sync {
+pub fn described_trait(library: ref Ledger, named: String) -> bool sync {
 	let methods = library.traits[named] ?? return false
 	for method in methods {
 		let contract = library.functions[f"{named}::{method}"] ?? continue
@@ -159,7 +159,7 @@ pub fn described_trait(library: ref Ledger, named: ref String) -> bool sync {
 /// **A Rust impl the description records** (ADR-rust-traits-v1 D5):
 /// `[impl."shapes::Area for shapes::Circle"]` is `shapes::Circle` meeting
 /// `[T: shapes::Area]`.
-pub fn recorded_rust_impl(library: ref Ledger, named: ref String, ty: ref String) -> bool sync {
+pub fn recorded_rust_impl(library: ref Ledger, named: String, ty: String) -> bool sync {
 	let types = library.implementations[named] ?? return false
 	return types.contains(ty)
 }
@@ -175,8 +175,8 @@ fn described_impl(
 	names: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
-	named: ref String,
-	target_name: ref String,
+	named: String,
+	target_name: String,
 	methods: ref Vec[Spanned[Item]],
 	span: Span,
 ) -> Vec[Finding] {
@@ -266,8 +266,8 @@ fn described_receiver(contract: ref FnContract) -> Receiver? {
 fn language_trait(
 	names: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
-	trait_name: ref String,
-	target: ref String,
+	trait_name: String,
+	target: String,
 	methods: ref Vec[Spanned[Item]],
 	span: Span,
 ) -> Vec[Finding] {
@@ -327,7 +327,7 @@ fn language_trait(
 fn iterator_trait(
 	names: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
-	target: ref String,
+	target: String,
 	methods: ref Vec[Spanned[Item]],
 	words: ref Vec[String],
 	span: Span,
@@ -474,7 +474,7 @@ pub fn iterator_resumed(words: ref Vec[String]) -> Vec[String] sync {
 /// name is an error type `next` throws, or a variant of one.
 fn resumed_unthrown(
 	own: ref Ledger,
-	target: ref String,
+	target: String,
 	words: ref Vec[String],
 	span: Span,
 ) -> Vec[Finding] {
@@ -514,7 +514,7 @@ fn resumed_unthrown(
 
 /// Whether `name` is one of `thrown`, or a variant of one: a variant this
 /// unit's ledger lists where the type is its own.
-fn resumed_is_thrown(own: ref Ledger, thrown: ref Vec[String], name: ref String) -> bool sync {
+fn resumed_is_thrown(own: ref Ledger, thrown: ref Vec[String], name: String) -> bool sync {
 	if thrown.contains(name.clone()) {
 		return true
 	}
@@ -535,8 +535,8 @@ fn resumed_is_thrown(own: ref Ledger, thrown: ref Vec[String], name: ref String)
 /// the language's `Iterator`** (ADR-iterator-v2 D3): the words say what a
 /// sequence is as a whole, and only an `impl Iterator` makes one.
 fn words_outside_iterator(
-	trait_name: ref String,
-	target: ref String,
+	trait_name: String,
+	target: String,
 	words: ref Vec[String],
 	span: Span,
 ) -> Finding {
@@ -568,7 +568,7 @@ struct Wanted {
 fn receivers(
 	names: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
-	trait_name: ref String,
+	trait_name: String,
 	methods: ref Vec[Spanned[Item]],
 ) -> Vec[Finding] {
 	let mut found: Vec[Finding] = []
@@ -603,8 +603,8 @@ fn receivers(
 fn wanted_receiver(
 	names: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
-	trait_name: ref String,
-	method: ref String,
+	trait_name: String,
+	method: String,
 ) -> Wanted {
 	for item in items {
 		match item.node {
@@ -675,9 +675,9 @@ fn receiver_text(receiver: Receiver?) -> String {
 /// correct - the declaration is the wider claim and a narrower body honours it.
 fn pausing(
 	own: ref Ledger,
-	trait_name: ref String,
-	target: ref String,
-	method: ref String,
+	trait_name: String,
+	target: String,
+	method: String,
 	span: Span,
 ) -> Vec[Finding] {
 	let implemented = f"{target}::{method}"
@@ -695,9 +695,9 @@ fn pausing(
 fn pausing_against(
 	own: ref Ledger,
 	declared: ref FnContract,
-	trait_name: ref String,
-	target: ref String,
-	method: ref String,
+	trait_name: String,
+	target: String,
+	method: String,
 	span: Span,
 ) -> Vec[Finding] {
 	let mut found: Vec[Finding] = []
@@ -731,9 +731,9 @@ fn pausing_against(
 /// `impl` leaves out. Two messages rather than one code per direction, because
 /// a reader is doing two different things.
 fn not_in_the_trait(
-	trait_name: ref String,
-	target: ref String,
-	method: ref String,
+	trait_name: String,
+	target: String,
+	method: String,
 	span: Span,
 ) -> Finding {
 	let notes: Vec[String] = [f"`impl {trait_name} for {target}` can only hold `{trait_name}`'s methods. The type's own methods go in a separate `impl {target}`."]
@@ -747,8 +747,8 @@ fn not_in_the_trait(
 }
 
 fn incomplete(
-	trait_name: ref String,
-	target: ref String,
+	trait_name: String,
+	target: String,
 	missing: ref Vec[String],
 	span: Span,
 ) -> Finding {
@@ -953,7 +953,7 @@ fn impl_parameters_used(
 
 // Whether the written type `ty` names the parameter `name` anywhere: itself,
 // an argument, a part, a projection `name.Item` or the result of code.
-fn type_names_parameter(view: ref ParsedView, ty: ref Type, name: ref String) -> bool {
+fn type_names_parameter(view: ref ParsedView, ty: ref Type, name: String) -> bool {
 	if !ty.is_tuple && ty.count == null {
 		let written = view.text(ty.name)
 		if written == name || written.starts_with(f"{name}.") {
@@ -996,9 +996,9 @@ fn bounds_counted(
 // open (Part III C.4).
 fn arguments_counted(
 	world: ref CheckWorld,
-	trait_text: ref String,
+	trait_text: String,
 	given: i64,
-	place: ref String,
+	place: String,
 	span: ref Span,
 	mut refused: Vec[CheckFinding],
 ) {
@@ -1035,7 +1035,7 @@ fn arguments_counted(
 // The parameters the trait `trait_text` declares, in order: from a file of
 // the program, or else from a ledger; null where nothing here declares the
 // trait.
-fn trait_parameter_names(world: ref CheckWorld, trait_text: ref String) -> Vec[String]? {
+fn trait_parameter_names(world: ref CheckWorld, trait_text: String) -> Vec[String]? {
 	let here = trait_parameters_in(world.here, trait_text)
 	if here != null {
 		return trait_parameters_named(here ?? [])
@@ -1069,7 +1069,7 @@ fn trait_parameters_named(params: ref Vec[(String, Vec[String])]) -> Vec[String]
 // `impl Store[T] for Shelf[T]`, as written.
 fn impl_written(
 	view: ref ParsedView,
-	trait_text: ref String,
+	trait_text: String,
 	args: ref Vec[Type],
 	target: ref Type,
 ) -> String {
@@ -1082,7 +1082,7 @@ fn impl_written(
 // An `impl` of the trait for the type (`short` is `Trait for Type`, last
 // segments) written before this file, in a file of the program before it, or
 // in a ledger the program reads; as written, or null.
-fn first_impl_elsewhere(world: ref CheckWorld, short: ref String) -> String? {
+fn first_impl_elsewhere(world: ref CheckWorld, short: String) -> String? {
 	for (at, other) in world.beside.iter().enumerate() {
 		if at == world.here_at || (world.here_at >= 0 && at > world.here_at) {
 			continue
@@ -1119,7 +1119,7 @@ fn first_impl_elsewhere(world: ref CheckWorld, short: ref String) -> String? {
 }
 
 // **`NK1398`** (D4): the second `impl` of one trait for one type.
-fn implemented_twice(written: ref String, first: ref String, span: ref Span) -> CheckFinding {
+fn implemented_twice(written: String, first: String, span: ref Span) -> CheckFinding {
 	return check_refusal(
 		"NK1398",
 		span,
@@ -1173,7 +1173,7 @@ fn bound_arguments_met(
 // from a file of the program, or else from a ledger.
 fn trait_parameter_bounds(
 	world: ref CheckWorld,
-	trait_text: ref String,
+	trait_text: String,
 ) -> Vec[(String, Vec[String])] {
 	let here = trait_parameters_in(world.here, trait_text)
 	if here != null {
@@ -1194,7 +1194,7 @@ fn trait_parameter_bounds(
 // The same, where one file declares the trait.
 fn trait_parameters_in(
 	view: ref ParsedView,
-	trait_text: ref String,
+	trait_text: String,
 ) -> Vec[(String, Vec[String])]? {
 	for item in view.items {
 		match item.node {
@@ -1221,10 +1221,10 @@ fn trait_parameters_in(
 fn arguments_meet_parameters(
 	asking: ref CheckComparable,
 	world: ref CheckWorld,
-	trait_text: ref String,
+	trait_text: String,
 	args: ref Vec[Ty],
 	scope: ref collections::BTreeMap[String, Vec[String]],
-	head: ref String,
+	head: String,
 	span: ref Span,
 	mut refused: Vec[CheckFinding],
 ) {
@@ -1273,7 +1273,7 @@ fn bound_met(
 	world: ref CheckWorld,
 	scope: ref collections::BTreeMap[String, Vec[String]],
 	ty: ref Ty,
-	b: ref String,
+	b: String,
 ) -> bool {
 	let language = (b == "Eq" || b == "Ord" || b == "Hash" || b == "Clone")
 		&& !world.own.traits.contains_key(b)
@@ -1327,7 +1327,7 @@ fn associated_types_fixed(
 	asking: ref CheckComparable,
 	world: ref CheckWorld,
 	view: ref ParsedView,
-	trait_text: ref String,
+	trait_text: String,
 	types: ref Vec[FixedType],
 	target: ref Type,
 	generics: ref Vec[GenericParam],
@@ -1402,7 +1402,7 @@ fn associated_types_fixed(
 /// the ledgers. Null for a trait none of them declares.
 fn trait_associated_types(
 	world: ref CheckWorld,
-	trait_text: ref String,
+	trait_text: String,
 ) -> Vec[(String, Vec[String])]? {
 	let here = trait_associated_types_in(world.here, trait_text)
 	if here != null {
@@ -1428,7 +1428,7 @@ fn trait_associated_types(
 // The same, where one file declares the trait.
 fn trait_associated_types_in(
 	view: ref ParsedView,
-	trait_text: ref String,
+	trait_text: String,
 ) -> Vec[(String, Vec[String])]? {
 	for item in view.items {
 		match item.node {
@@ -1460,7 +1460,7 @@ fn projections_declared(
 	generics: ref Vec[GenericParam],
 	args: ref Vec[FnArg],
 	ret_type: ref Type?,
-	own_trait: ref String,
+	own_trait: String,
 	span: ref Span,
 	mut refused: Vec[CheckFinding],
 ) {

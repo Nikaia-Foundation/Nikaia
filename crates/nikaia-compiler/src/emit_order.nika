@@ -108,7 +108,7 @@ fn emit_order_independent(moved: ref EmitOrderTouch, passed: ref EmitOrderTouch)
 
 /// Whether two paths may name the same memory: one is the other or a part
 /// of it, `[]` standing for any element.
-fn emit_order_overlap(a: ref String, b: ref String) -> bool {
+fn emit_order_overlap(a: String, b: String) -> bool {
 	let xs: Vec[ref String] = a.split(".").collect()
 	let ys: Vec[ref String] = b.split(".").collect()
 	for (x, y) in xs.iter().zip(ys.iter()) {

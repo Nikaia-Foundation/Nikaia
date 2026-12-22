@@ -37,8 +37,8 @@ use nikaia_compiler::grammar_run::{GrammarRunHost, grammar_run_compile_and_run};
 use nikaia_std::rt::exec::block_on;
 
 use crate::ast::Item;
-use crate::contracts::ty::Ty;
 use crate::parser::Parsed;
+use nikaia_compiler::ty::Ty;
 
 /// Why a grammar could not be run, where the reason is this compiler's rather
 /// than the input's: declared in Nikaia (`tools/check_reports.nika`, ADR-294,

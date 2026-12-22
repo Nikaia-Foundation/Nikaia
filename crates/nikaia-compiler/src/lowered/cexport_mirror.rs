@@ -7,7 +7,7 @@ pub(crate) fn cx_converted(part: &CxPart, records: &[CxRecord], plains: &[CxPlai
         CxPart::Choice(at) => { let at = *at; cx_converted_choice((&plains[nikaia_std::index::at(at)]), of) },
         CxPart::Record(at) => {
             let at = *at;
-            let inner = nikaia_std::block::Text::from((&records[nikaia_std::index::at(at)]).name.to_string());
+            let inner = &(&records[nikaia_std::index::at(at)]).name;
             (format!("__nikaia_c_{}", inner), format!("{}.into_nikaia()", of), format!("__nikaia_c_{}::from_nikaia({})", inner, of))
         },
         CxPart::Array(_, _) => (nikaia_std::block::Text::from(""), nikaia_std::block::Text::from(""), nikaia_std::block::Text::from("")),

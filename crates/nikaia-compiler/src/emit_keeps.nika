@@ -92,7 +92,7 @@ impl EmitState {
 
 	/// The key a function's plan is under: the function's own, or else the
 	/// one being written.
-	fn keep_plan_key(ref self, walk: ref EmitWalk, function: ref String) -> String? {
+	fn keep_plan_key(ref self, walk: ref EmitWalk, function: String) -> String? {
 		if self.keep_plans.contains_key(function) {
 			return function.clone()
 		}
@@ -104,7 +104,7 @@ impl EmitState {
 
 	/// The lines that declare the keeps of the statement `at`, where a
 	/// function has any.
-	fn keep_prelude(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> String? {
+	fn keep_prelude(ref self, walk: ref EmitWalk, function: String, at: i64) -> String? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
 		let mut lines: Vec[String] = []
@@ -168,8 +168,8 @@ impl EmitState {
 	fn stream_counted(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
-		name: ref String,
+		function: String,
+		name: String,
 	) -> bool {
 		let key = self.keep_plan_key(walk, function) ?? return false
 		let plan = self.keep_plans.get(key) ?? return false
@@ -202,7 +202,7 @@ impl EmitState {
 	fn kept_walk_plan(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		node: i64,
 	) -> (i64, String)? {
 		let key = self.keep_plan_key(walk, function) ?? return null
@@ -213,7 +213,7 @@ impl EmitState {
 
 	/// **Whether the `let` at `at` reads its buffer into the spare of its
 	/// loop** (#2859): a file read into a keep of its own per turn.
-	fn reads_into_spare(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> bool {
+	fn reads_into_spare(ref self, walk: ref EmitWalk, function: String, at: i64) -> bool {
 		let key = self.keep_plan_key(walk, function) ?? return false
 		let plan = self.keep_plans.get(key) ?? return false
 		return plan.reads.contains(at)
@@ -221,7 +221,7 @@ impl EmitState {
 
 	/// **The step the loop over a stream at `at` counts its views with**
 	/// (ADR-stream-buffers-v1 D5), "" where `at` is no such loop.
-	fn stream_counting_at(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> String {
+	fn stream_counting_at(ref self, walk: ref EmitWalk, function: String, at: i64) -> String {
 		let key = self.keep_plan_key(walk, function) ?? return ""
 		let plan = self.keep_plans.get(key) ?? return ""
 		for stream in plan.streams {
@@ -236,7 +236,7 @@ impl EmitState {
 	/// past its turn: the cursor's next turn where the loop over a stream at
 	/// `b` lets its views go in order (D5's second step), a plain count where
 	/// they come free out of order in one thread, else the function's count.
-	fn keep_clone(ref self, walk: ref EmitWalk, function: ref String, b: i64) -> String {
+	fn keep_clone(ref self, walk: ref EmitWalk, function: String, b: i64) -> String {
 		let counting = self.stream_counting_at(walk, function, b)
 		if counting == "Cursor" {
 			return f"__keep_{b}.hold()"
@@ -258,8 +258,8 @@ impl EmitState {
 	fn stream_counting_of(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
-		name: ref String,
+		function: String,
+		name: String,
 	) -> String {
 		let key = self.keep_plan_key(walk, function) ?? return ""
 		let plan = self.keep_plans.get(key) ?? return ""
@@ -293,7 +293,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		value: ref Expr,
 	) -> String? {
 		let receiver = emit_keeps_received_on(world, value) ?? return null
@@ -326,7 +326,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
 		host: ref H,
-		function: ref String,
+		function: String,
 		callee: ref Expr,
 	) -> String {
 		let at = node_key(callee)
@@ -348,7 +348,7 @@ impl EmitState {
 
 	/// `Held` with the handle a loop's step holds a line with (D5): a
 	/// cursor's turn, an `Rc`, an `Arc`, or the function's.
-	fn held_type_counted(ref self, walk: ref EmitWalk, counting: ref String) -> String {
+	fn held_type_counted(ref self, walk: ref EmitWalk, counting: String) -> String {
 		if counting == "Cursor" {
 			return "nikaia_std::tether::Held<nikaia_std::tether::Turn>"
 		}
@@ -367,15 +367,15 @@ impl EmitState {
 	fn stream_held_type(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
-		name: ref String,
+		function: String,
+		name: String,
 	) -> String {
 		return self.held_type_counted(walk, self.stream_counting_of(walk, function, name))
 	}
 
 	/// The pool of the loop over a stream at `at`, in the plan of the
 	/// function being written.
-	fn stream_pool(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> i64? {
+	fn stream_pool(ref self, walk: ref EmitWalk, function: String, at: i64) -> i64? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
 		return emit_stream_pool(plan, at)
@@ -385,9 +385,9 @@ impl EmitState {
 	fn argument_keep(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		statement: i64,
-		callee: ref String,
+		callee: String,
 		i: i64,
 	) -> String? {
 		let key = self.keep_plan_key(walk, function) ?? return null
@@ -404,9 +404,9 @@ impl EmitState {
 	fn argument_slot(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		statement: i64,
-		callee: ref String,
+		callee: String,
 		i: i64,
 		node: i64,
 	) -> String? {
@@ -441,7 +441,7 @@ impl EmitState {
 	fn copy_keep(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		statement: i64,
 		node: i64,
 	) -> String? {
@@ -457,7 +457,7 @@ impl EmitState {
 	fn held_keep(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		statement: i64,
 		node: i64,
 	) -> KeepAt? {
@@ -470,9 +470,9 @@ impl EmitState {
 	fn keep_handed(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		statement: i64,
-		callee: ref String,
+		callee: String,
 	) -> String? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
@@ -482,7 +482,7 @@ impl EmitState {
 
 	/// The lifetimes a function that takes a keep is written with, where the
 	/// function is one.
-	fn kept_lifetimes(ref self, key: ref String, lifetimes: EmitLifetimes) -> EmitLifetimes? {
+	fn kept_lifetimes(ref self, key: String, lifetimes: EmitLifetimes) -> EmitLifetimes? {
 		let contract = self.own_contracts.functions.get(key) ?? return null
 		if !takes_a_keep(contract) {
 			return null
@@ -494,7 +494,7 @@ impl EmitState {
 	}
 
 	/// Whether the view at `position` of the function is tethered.
-	fn tethered_position(ref self, key: ref String, position: ref String) -> bool {
+	fn tethered_position(ref self, key: String, position: String) -> bool {
 		let contract = self.own_contracts.functions.get(key) ?? return false
 		for held in contract.views {
 			if held.position == position && held.state == State::Tethered {
@@ -510,7 +510,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		expr: ref Expr,
 	) -> bool {
 		match expr {
@@ -549,7 +549,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		keeper: ref Expr,
 		field: winnow_grammar::Symbol,
 	) -> bool {
@@ -583,7 +583,7 @@ impl EmitState {
 }
 
 /// The result type of the function of the file called `wanted`.
-fn emit_returned_by(world: ref EmitWorld, wanted: ref String) -> Type? {
+fn emit_returned_by(world: ref EmitWorld, wanted: String) -> Type? {
 	for item in world.items {
 		match item.node {
 			Item::Fn { name, ret_type, .. } => {
@@ -632,7 +632,7 @@ fn emit_tethered_call(world: ref EmitWorld, call: ref Expr) -> Type? {
 /// view is checked against that buffer's place - `Held::in_place` for plainly
 /// a view of it, where a miss is the compiler's fault, `hold_near` where it
 /// may be a literal; elsewhere it is found again among the keeps.
-fn emit_held_around(keeps: ref String, place: (i64, bool)?, kept: ref String) -> (String, String) {
+fn emit_held_around(keeps: String, place: (i64, bool)?, kept: String) -> (String, String) {
 	let named = place ?? return ("{ use nikaia_std::tether::Hold as _; (", f").hold([{keeps}]) }}")
 	if named.1 {
 		return (f"nikaia_std::tether::Held::in_place({kept}, __place_{named.0}, ", ")")
@@ -683,10 +683,10 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		value: ref Expr,
-		keeps: ref String,
+		keeps: String,
 		buffers: ref Vec[i64],
 		place: (i64, bool)?,
-		function: ref String,
+		function: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -800,7 +800,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		value: ref Expr,
-		keeps: ref String,
+		keeps: String,
 		buffer: i64,
 		parts: ref collections::BTreeSet[i64],
 		depth: i64,
@@ -947,7 +947,7 @@ impl EmitState {
 	/// **How many fields of the struct `name` hold a view** (#2905): where
 	/// one alone does, a field overwritten leaves no other field a handle
 	/// to keep.
-	fn emit_held_view_fields(ref self, world: ref EmitWorld, name: ref String) -> i64 {
+	fn emit_held_view_fields(ref self, world: ref EmitWorld, name: String) -> i64 {
 		let mut count = 0
 		for item in world.items {
 			match item.node {
@@ -977,8 +977,8 @@ impl EmitState {
 	fn emit_held_field_at(
 		ref self,
 		world: ref EmitWorld,
-		name: ref String,
-		written: ref String,
+		name: String,
+		written: String,
 		place: (i64, bool)?,
 		buffers: ref Vec[i64],
 	) -> String? {

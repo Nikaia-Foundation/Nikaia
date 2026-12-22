@@ -219,7 +219,7 @@ fn comptime_element_of(ty: ref Ty) -> Ty? sync {
 fn comptime_turn_function(
 	turn: ref ComptimeTurn,
 	returns: ref Type,
-	named: ref String,
+	named: String,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Item sync {
 	let every = turn.field == ""
@@ -328,7 +328,7 @@ fn comptime_turn_function(
 // every turn's list, for an empty field.
 fn comptime_turn_call(
 	turn: ref ComptimeTurn,
-	named: ref String,
+	named: String,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Expr sync {
 	let path: Vec[winnow_grammar::Symbol] = turn.on.split("::").map(fn(segment) {
@@ -406,7 +406,7 @@ fn comptime_locals_as_lets(
 			mutable: false,
 			mut_names: [],
 			deep: false,
-			ty: comptime_carried_type(null, named.clone(), held, typed, intern),
+			ty: comptime_carried_type(null, named, held, typed, intern),
 			value: comptime_literal_of(held, intern) ?? return null,
 		}
 		out.push(Spanned { node: node, span: Span::nowhere(), doc: null, attributes: [] })
@@ -995,7 +995,7 @@ fn comptime_reach_word(text: String, mut out: collections::BTreeSet[String]) {
 
 // Whether a path's first segment is `std` or `meta`, whose items are none of
 // the package's.
-fn comptime_reach_std(text: ref String) -> bool {
+fn comptime_reach_std(text: String) -> bool {
 	let head = text.split("::").next() ?? ""
 	return head == "std" || head == "meta"
 }
@@ -1406,7 +1406,7 @@ fn comptime_reach_inits(
 }
 
 // Each word of a text: the letters, digits and `_` between the rest.
-fn comptime_reach_text(text: ref String, mut out: collections::BTreeSet[String]) {
+fn comptime_reach_text(text: String, mut out: collections::BTreeSet[String]) {
 	let mut word = ""
 	for c in text.scalars {
 		if c.is_alphanumeric() || c == '_' {
@@ -1861,7 +1861,7 @@ fn comptime_written_type(
 ) -> Type? {
 	return match ty {
 		Ty::Named { name, args, view } => {
-			let mut out = comptime_plain(name.clone(), intern)
+			let mut out = comptime_plain(name, intern)
 			out.is_view = view
 			out.generics = comptime_written_types(args, intern) ?? return null
 			out
@@ -2134,7 +2134,7 @@ pub comptime COMPTIME_RUSTC_SAID: ref String = "rustc output: "
 /// bundle's message, Cargo's or rustc's output), its first
 /// `COMPTIME_SAID_LINES` lines, so `NK1127` names the cause instead of
 /// losing it.
-fn comptime_build_said(detail: ref String) -> String sync {
+fn comptime_build_said(detail: String) -> String sync {
 	let lines: Vec[String] = detail.trim().lines().map(fn(line) { line.clone() }).collect()
 	if lines.len() == 0 {
 		return COMPTIME_NOT_LOWERED.clone()
@@ -2163,8 +2163,8 @@ comptime COMPTIME_BLOCK_TYPES = block_types_import(true)
 /// to another file. Nothing where rustc named no line of the
 /// program's own code: one of the driver's `main` or its helpers, or none.
 fn comptime_rustc_refusal(
-	program: ref String,
-	detail: ref String,
+	program: String,
+	detail: String,
 	unit: i64,
 ) -> (String, i64)? sync {
 	let mut said: String = ""
@@ -2394,7 +2394,7 @@ pub trait ComptimeComputeHost {
 	/// differ between processes), the constant, the bounds of the run, the
 	/// compiler, the toolchain, the bundle's stamp and the CPU level; empty
 	/// where there is no build-time directory or bundle to compute it in.
-	fn value_key(ref self, here: i64, bound: ref String, value: ref Expr, ty: ref Ty) -> String sync
+	fn value_key(ref self, here: i64, bound: String, value: ref Expr, ty: ref Ty) -> String sync
 	/// Where the user's cache is (`Layout::user_cache_dir`).
 	fn user_cache_dir(ref self) -> fs::Path sync
 	/// The cache entry `at` marked used, so that a pruning sees it.
@@ -2626,7 +2626,7 @@ fn comptime_computed[H: ComptimeComputeHost](
 		null => not_here(COMPTIME_NOT_READ),
 		computed => {
 			host.remember(here, keyed, value, ty, computed)
-			answered = answer.clone()
+			answered = answer
 			CheckComputed::Value(computed)
 		},
 	}

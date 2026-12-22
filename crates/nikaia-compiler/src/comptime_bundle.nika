@@ -171,7 +171,7 @@ comptime COMPTIME_BUNDLE_NAMED: Array[ref String, 3] = ["nikaia_std", "winnow", 
 fn comptime_bundle_artifacts(
 	messages: String,
 	named: ref Vec[String],
-	library: ref String,
+	library: String,
 ) -> ComptimeBundleArtifacts {
 	let mut dylib: fs::Path? = null
 	let mut rlibs: Vec[(String, fs::Path)] = []
@@ -297,7 +297,7 @@ fn comptime_bundle_toolchain_held(text: String, outer: String) -> ComptimeBundle
 }
 
 /// The first line of a text, with its line end, as `rustc --version` ends.
-fn comptime_bundle_first_line(text: ref String) -> String {
+fn comptime_bundle_first_line(text: String) -> String {
 	return match text.split_once("\n") {
 		null => f"{text}\n",
 		(line, _) => f"{line}\n",
@@ -314,7 +314,7 @@ fn comptime_bundle_first_line(text: ref String) -> String {
 /// upwards. A part in doubt is in the stamp: a stamp that misses a change
 /// keeps an answer about another compiler.
 fn comptime_bundle_toolchain_stamp[H: ComptimeBundleHost](
-	rustc: ref String,
+	rustc: String,
 	host: ref H,
 ) -> String {
 	let mut stamp = ""
@@ -358,7 +358,7 @@ fn comptime_bundle_toolchain_stamp[H: ComptimeBundleHost](
 /// **The resolved toolchain itself**, from the sysroot it named the last
 /// time: the sysroot, its `bin/rustc` and its `lib`, which an update of the
 /// toolchain replaces.
-fn comptime_bundle_toolchain_inner(sysroot: ref String) -> String {
+fn comptime_bundle_toolchain_inner(sysroot: String) -> String {
 	let root: fs::Path = sysroot
 	let mut stamp = comptime_bundle_file_stamp(root)
 	stamp.push_str(comptime_bundle_file_stamp(root.join("bin").join("rustc")))
@@ -647,7 +647,7 @@ fn comptime_bundle_path_dependency(line: ref String) -> String? {
 /// The target directory a record's crates were built in: three levels above
 /// its library (`<tree>/<triple>/debug/libnikaia_run_bundle_<key>.so`), where
 /// Cargo puts it under either layout (#2136).
-fn comptime_bundle_tree_of(text: ref String) -> fs::Path? {
+fn comptime_bundle_tree_of(text: String) -> fs::Path? {
 	let dylib: fs::Path = text.lines().nth(1) ?? return null
 	return dylib.parent()?.parent()?.parent()?.clone()
 }
@@ -761,7 +761,7 @@ fn comptime_bundle_pinned_by_std(
 /// What a crate's `Cargo.toml` (at `dir`) declares `named` as in its
 /// `[dependencies]`, followed to the workspace where it says
 /// `workspace = true`; `null` where it declares nothing one line holds.
-fn comptime_bundle_pin_of(manifest: ref String, named: ref String, dir: ref fs::Path) -> String? {
+fn comptime_bundle_pin_of(manifest: String, named: String, dir: ref fs::Path) -> String? {
 	let value = comptime_bundle_declared(manifest, "[dependencies]", named) ?? return null
 	if !value.contains("workspace") {
 		return null
@@ -782,7 +782,7 @@ fn comptime_bundle_pin_of(manifest: ref String, named: ref String, dir: ref fs::
 
 /// The value `named` has in the table `table` of a manifest, where one line
 /// holds it whole (an inline table closes on its own line).
-fn comptime_bundle_declared(manifest: ref String, table: ref String, named: ref String) -> String? {
+fn comptime_bundle_declared(manifest: String, table: String, named: String) -> String? {
 	let mut inside = false
 	for line in manifest.lines() {
 		let text = line.trim()
@@ -886,7 +886,7 @@ fn comptime_bundle_stamp_of(
 /// errors, as cargo rendered them; with `--message-format=json` they come on
 /// standard output, and its standard error holds only the closing
 /// `could not compile` line, which is added after them.
-fn comptime_bundle_cargo_said(messages: String, stderr: ref String) -> String {
+fn comptime_bundle_cargo_said(messages: String, stderr: String) -> String {
 	let mut said: Vec[String] = []
 	for line in cargo_json_lines(messages) {
 		if (cargo_json_text(cargo_json_member(line, "reason")) ?? "") != "compiler-message" {
@@ -1186,7 +1186,7 @@ fn comptime_bundle_tidy(binary: ref fs::Path, dir: ref fs::Path, scratch: ref fs
 /// place.
 pub fn comptime_bundle_write_if_changed(
 	path: ref fs::Path,
-	text: ref String,
+	text: String,
 	partial: ref fs::Path,
 ) throws {
 	match path.parent() {

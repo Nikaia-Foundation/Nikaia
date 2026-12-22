@@ -71,7 +71,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         true
     }
     #[inline(always)]
-    pub(crate) fn copying_named(&self, name: &'a str, args: &'a Vec<Ty>, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
+    pub(crate) fn copying_named(&self, name: &str, args: &'a Vec<Ty>, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
         if args.is_empty() && bounds.contains_key(nikaia_std::index::as_text(&name)) {
             let own = match bounds.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
             return nikaia_std::list::contains(&own, &"Clone");
@@ -111,7 +111,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         }
         true
     }
-    pub fn implements(&self, trait_name: &'a str, name: &str) -> bool {
+    pub fn implements(&self, trait_name: &str, name: &str) -> bool {
         if self.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) { return false; }
         for ledger in [self.own, self.library] {
             let types = match ledger.implementations.get(nikaia_std::index::as_text(&trait_name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -138,7 +138,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         true
     }
     #[inline(always)]
-    pub(crate) fn named(&self, name: &'a str, args: &'a Vec<Ty>, how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
+    pub(crate) fn named(&self, name: &str, args: &'a Vec<Ty>, how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
         if (*how == CompareStrength::Orders || *how == CompareStrength::Ranks || *how == CompareStrength::Hashes) && nikaia_std::list::contains(&COMPARE_UNORDERED, &name) { return false; }
         if name == "f32" || name == "f64" { return *how == CompareStrength::Compares || *how == CompareStrength::Ranks; }
         if nikaia_std::list::contains(&COMPARE_PLAIN, &name) { return true; }

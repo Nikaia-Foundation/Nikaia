@@ -9,8 +9,8 @@
 //! and a name printed to both streams.
 
 use crate::common;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -42,9 +42,10 @@ const PROGRAM: &str = "use std::fs\n\
      \x20   println(f\"{viewed(\"e.txt\")} {viewed(name)}\")\n\
      }\n";
 
-fn library() -> nikaia::contracts::Ledger {
-    use nikaia::contracts::LedgerOps;
-    nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger")
+fn library() -> nikaia::testing::contracts::Ledger {
+    use nikaia::testing::contracts::LedgerOps;
+    nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger")
 }
 
 fn lowered(source: &str) -> String {
@@ -64,7 +65,7 @@ fn text_stands_where_a_file_name_is_asked() {
     assert!(
         found
             .iter()
-            .all(|f| f.severity != nikaia::check::Severity::Error),
+            .all(|f| f.severity != nikaia::testing::check::Severity::Error),
         "{found:#?}"
     );
     let rust = lowered(PROGRAM);
@@ -125,7 +126,7 @@ fn std_fs_takes_a_file_name_and_text_stands_there() {
     assert!(
         found
             .iter()
-            .all(|f| f.severity != nikaia::check::Severity::Error),
+            .all(|f| f.severity != nikaia::testing::check::Severity::Error),
         "{found:#?}"
     );
     let rust = lowered(source);

@@ -326,7 +326,7 @@ pub struct CheckPendingHandle {
 /// Whether reading `read` touches what taking `taken` took: the same path, a
 /// part of it (`p.name` after `p`), or the whole it was part of (`p` after
 /// `p.name`).
-fn a_path_overlaps(read: ref String, taken: ref String) -> bool {
+fn a_path_overlaps(read: String, taken: String) -> bool {
 	if read == taken {
 		return true
 	}
@@ -338,7 +338,7 @@ fn a_path_overlaps(read: ref String, taken: ref String) -> bool {
 
 /// Whether assigning `written` gives `taken` a value again: the same path, or
 /// the whole it is a part of.
-fn a_path_revives(written: ref String, taken: ref String) -> bool {
+fn a_path_revives(written: String, taken: String) -> bool {
 	if written == taken {
 		return true
 	}
@@ -436,12 +436,12 @@ impl CheckRepeats {
 	}
 
 	/// Whether the body takes `path` again on its next turn.
-	fn takes_again(ref self, path: ref String) -> bool {
+	fn takes_again(ref self, path: String) -> bool {
 		return !(self.leaves || self.revives(path))
 	}
 
 	/// Whether the body gives `path`, or what it is part of, a new value.
-	pub fn revives(ref self, path: ref String) -> bool {
+	pub fn revives(ref self, path: String) -> bool {
 		let root: String = (path.split(".").next() ?? "").clone()
 		return self.revived.contains(root)
 			|| self.revived_parts.iter().any(fn(part) {
@@ -691,7 +691,7 @@ pub struct CheckEditPart {
 
 /// A refusal at `span`: an error with no labels.
 fn check_refusal(
-	code: ref String,
+	code: String,
 	span: ref Span,
 	message: String,
 	notes: Vec[String],

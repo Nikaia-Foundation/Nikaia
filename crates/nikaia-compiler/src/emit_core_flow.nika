@@ -103,7 +103,7 @@ fn emit_flow_is_cut(node: ref Expr) -> bool {
 }
 
 /// Whether a type the checker named for an operator is a whole number.
-fn emit_flow_is_whole(ty: ref String) -> bool {
+fn emit_flow_is_whole(ty: String) -> bool {
 	let signed = ty == "i8"
 		|| ty == "i16"
 		|| ty == "i32"
@@ -723,7 +723,7 @@ impl EmitState {
 		host: ref H,
 		side: ref Expr,
 		site: i64,
-		named: ref String,
+		named: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -1159,7 +1159,7 @@ impl EmitState {
 		}
 	}
 
-	fn emit_flow_constructs(ref self, owner: ref String, member: ref String) -> bool {
+	fn emit_flow_constructs(ref self, owner: String, member: String) -> bool {
 		let key = f"{owner}::{member}"
 		let contract = self.own_contracts.functions.get(key) ?? return false
 		let signature = contract.signature?.clone() ?? return false
@@ -1806,35 +1806,40 @@ impl EmitState {
 			}
 			let bind = bound_here && !pooled
 			let result = self.rust_result()
+			let async_ret = f" -> {result}<_, {boxed}>"
+			let async_head = self.emit_async_head(async_ret)
+			let async_shut = self.emit_async_shut(async_ret)
+			let plain_head = self.emit_async_head("")
+			let plain_shut = self.emit_async_shut("")
 			let crashed = ".map(|ended| ended.map_err(nikaia_std::task::OrCrash::Failed)).unwrap_or_else(|crash| Err(nikaia_std::task::OrCrash::Crashed(*crash.downcast().expect(\"a crash\"))))"
 			if held_fell && bind {
-				out.push(f"{deadline}.bound(async {{ nikaia_std::task::fell_paused(async || Ok((async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+				out.push(f"{deadline}.bound(async {{ nikaia_std::task::fell_paused({plain_head}Ok(({async_head}{{ let __nikaia_value = ")
 			} else if held_fell && fell == "paused" {
-				out.push(f"nikaia_std::task::fell_paused(async || Ok((async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+				out.push(f"nikaia_std::task::fell_paused({plain_head}Ok(({async_head}{{ let __nikaia_value = ")
 			} else if held_fell {
 				out.push(f"nikaia_std::task::fell(|| Ok((|| -> {result}<_, {boxed}> {{ let __nikaia_value = ")
 			} else if bind && fell_here {
-				out.push(f"{deadline}.bound(nikaia_std::task::fell_paused(async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+				out.push(f"{deadline}.bound(nikaia_std::task::fell_paused({async_head}{{ let __nikaia_value = ")
 			} else if bind {
 				out.push(f"{deadline}.bound(async {{ let __nikaia_value = ")
 			} else if fell == "paused" {
-				out.push(f"nikaia_std::task::fell_paused(async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+				out.push(f"nikaia_std::task::fell_paused({async_head}{{ let __nikaia_value = ")
 			} else {
 				out.push(f"nikaia_std::task::fell(|| -> {result}<_, {boxed}> {{ let __nikaia_value = ")
 			}
 			out.append(block)
 			if held_fell && bind {
-				out.push(f"; Ok(__nikaia_value) }})().await)).await{crashed} }}).await")
+				out.push(f"; Ok(__nikaia_value) }}{async_shut})().await){plain_shut}).await{crashed} }}).await")
 			} else if held_fell && fell == "paused" {
-				out.push(f"; Ok(__nikaia_value) }})().await)).await{crashed}")
+				out.push(f"; Ok(__nikaia_value) }}{async_shut})().await){plain_shut}).await{crashed}")
 			} else if held_fell {
 				out.push(f"; Ok(__nikaia_value) }})())){crashed}")
 			} else if bind && fell_here {
-				out.push("; Ok(__nikaia_value) })).await")
+				out.push(f"; Ok(__nikaia_value) }}{async_shut})).await")
 			} else if bind {
 				out.push(f"; Ok::<_, {boxed}>(__nikaia_value) }}).await")
 			} else if fell == "paused" {
-				out.push("; Ok(__nikaia_value) }).await")
+				out.push(f"; Ok(__nikaia_value) }}{async_shut}).await")
 			} else {
 				out.push("; Ok(__nikaia_value) })")
 			}
@@ -2580,7 +2585,7 @@ impl EmitState {
 
 	/// Whether the task started at `started` in `function` can fail (a crash
 	/// alone does not count): its handle's set holds a member.
-	fn task_fails_alone(ref self, function: ref String, started: i64) -> bool {
+	fn task_fails_alone(ref self, function: String, started: i64) -> bool {
 		let tasks = self.facts.task_sets.get(function) ?? return false
 		let set = tasks.get(started) ?? return false
 		for member in set {
@@ -2855,7 +2860,7 @@ impl EmitState {
 }
 
 /// Whether a ledger says `impl Fatal for` this type (ADR-345 D1).
-fn emit_is_fatal(ledger: ref Ledger, error: ref String) -> bool {
+fn emit_is_fatal(ledger: ref Ledger, error: String) -> bool {
 	let types = ledger.implementations.get("Fatal") ?? return false
 	return types.contains(error)
 }
@@ -2909,7 +2914,7 @@ impl EmitState {
 
 	/// Whether the sum of that name holds `io::IoError` and `task::TimedOut`,
 	/// which is where `emit_sums` gives it `From<io::ReadFailed>`.
-	fn emit_sum_holds_a_read_failed(ref self, sum: ref String) -> bool {
+	fn emit_sum_holds_a_read_failed(ref self, sum: String) -> bool {
 		let members = self.sum_members(sum) ?? return false
 		let mut io_failed = false
 		let mut timed_out = false
@@ -2926,7 +2931,7 @@ impl EmitState {
 	/// Whether the sum of that name holds `io::LineTooLong`, which with
 	/// `io::IoError` and `task::TimedOut` is where `emit_sums` gives it
 	/// `From<io::TimedLineFailed>` (ADR-byte-lines-v1 D4).
-	fn emit_sum_holds_a_line_too_long(ref self, sum: ref String) -> bool {
+	fn emit_sum_holds_a_line_too_long(ref self, sum: String) -> bool {
 		let members = self.sum_members(sum) ?? return false
 		for member in members {
 			if member == "io::LineTooLong" {
