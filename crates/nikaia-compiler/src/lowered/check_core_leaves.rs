@@ -570,7 +570,7 @@ pub(crate) fn check_core_lambda_lends_a_view<H: CheckHost>(state: &mut CheckStat
     if !a_place { return false; }
     let root = match state.rooted_at(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let frame = state.frame_of(&root);
-    if inside < 1 || inside > state.flow.lambda_frames.len() as i64 { return false; }
+    if inside > state.flow.lambda_frames.len() as i64 { return false; }
     let outside = frame >= 0 && frame <= *unsafe { nikaia_std::proven::read(&state.flow.lambda_frames, (nikaia_std::proven::sub::<i64>(inside, 1)) as usize) };
     if root == "self" || !outside || !state.lent_here(&root) { return false; }
     let ty = check_core_expr(state, world, host, value, span);

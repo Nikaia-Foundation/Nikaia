@@ -382,6 +382,7 @@ pub fn splat<V: Vector>(x: V::Item) -> V {
 /// **`simd::select(mask, a, b)`**: `a`'s lane where the mask holds, `b`'s
 /// where it does not.
 #[inline(always)]
+#[allow(clippy::needless_range_loop)] // `from_fn` left a call a select (#4302)
 pub fn select<T: Lane, const N: usize>(
     mask: Mask<T, N>,
     a: Fixed<T, N>,

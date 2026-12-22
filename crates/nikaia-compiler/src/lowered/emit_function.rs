@@ -1773,13 +1773,13 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &st
     let mut before: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
     let mut after: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
     for at in 0..params.len() as i64 {
-        if ((at) as usize) >= args.len() { break; }
         let spelled = nikaia_std::index::or((*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).split(": ").nth(1), || "");
         match emit_kani_argument(spelled) {
             Some(ref made) => {
                 let binding = if made.1 == "&mut " { "let mut" } else { "let" };
                 { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("    {} a{} = {};\n", binding, at, made.0)); };
                 handed.push_in(format!("{}a{}", made.1, at), nikaia_std::block::place::Block);
+                if ((at) as usize) >= args.len() { continue; }
                 let named = world.words.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name);
                 if emit_kani_whole(spelled) {
                     { use ::core::fmt::Write as _; let _ = before.write_fmt(format_args!("        #[allow(unused_variables)] let {} = a{};\n", named, at)); };
@@ -1791,7 +1791,7 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &st
                 if contracted && made.1 != "" && made.0.starts_with("Vec::<") { { use ::core::fmt::Write as _; let _ = kept.write_fmt(format_args!("    ::core::mem::forget(a{});\n", at)); }; }
             },
             None => {
-                let ty = main_written_type(&unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty, world.words);
+                let ty = main_written_type(&(&args[(at) as usize]).ty, world.words);
                 return format!("// not harnessed: {}: argument {} has no Arbitrary\n", name, ty);
             },
         }

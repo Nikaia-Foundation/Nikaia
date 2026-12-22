@@ -10,3 +10,6 @@ stopped 4: 1 2 2 4 4 5 6 7 8 9 10 11 12 13 14 15
 stopped 9: 1 2 2 4 5 6 6 7 8 9 10 11 12 13 14 15 
 exit 0
 { let __nikaia_end_150 = r; for i in 0..15 {
+if !(i < __nikaia_end_150) { continue; }
+{ let __nikaia_end_364 = r; for i in 0..14 {
+if !(i <= __nikaia_end_364) { continue; }

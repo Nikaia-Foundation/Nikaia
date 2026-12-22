@@ -310,18 +310,6 @@ fn check_simd_element(declared: ref Ty?) -> Ty? sync {
 	}
 }
 
-/// Where the innermost binding of `name` stands in one frame.
-fn check_simd_slot(row: ref Vec[CheckLocal], name: String) -> i64? sync {
-	let mut at = row.len() as i64
-	while at > 0 {
-		at = at - 1
-		if row[at].name == name {
-			return at
-		}
-	}
-	return null
-}
-
 /// **The vector a constructor makes** (D3): the type it is written down as,
 /// or for `simd::Fixed::from([…])` a `Fixed` of as many lanes as the list
 /// holds, whose lane type the use decides.
@@ -387,9 +375,7 @@ impl CheckState {
 				return null
 			}
 			let lane_wise = arithmetic && op != BinaryOp::Rem
-			if lane_wise
-				&& !kind.is_empty()
-				&& (left.text() == right.text() || right.is_unknown()) {
+			if lane_wise && !kind.is_empty() && (left.text() == right.text() || right.is_unknown()) {
 				return left.clone()
 			}
 			if lane_wise && !other.is_empty() && left.is_unknown() {
@@ -782,8 +768,7 @@ impl CheckState {
 			null => {},
 			rests => resting.extend(rests.clone()),
 		}
-		let below = at - 1
-		return if below < split.0 { below } else { split.0 }
+		return if at - 1 < split.0 { at - 1 } else { split.0 }
 	}
 
 	/// **The one value every lane of a `simd::splat(c)` holds**, written
@@ -835,7 +820,7 @@ impl CheckState {
 				let mut resting: Vec[i64] = []
 				let top: i64 = self.lanes_at_most_resting(world, receiver, resting) ?? return
 				let taken: i64 = self.lanes_at_most_resting(world, args[0], resting) ?? return
-				if top < 0 || taken < 0 || top >= span || taken >= span {
+				if top >= span || taken < 0 || taken >= span {
 					return
 				}
 				self.flow.lanes_split.insert(id, (top, span - taken))
@@ -875,20 +860,6 @@ impl CheckState {
 		return most
 	}
 
-	/// The bound of the binding at `slot` of the frame at `frame`, nothing
-	/// done where there is none.
-	fn lanes_at_most_set(ref mut self, frame: i64, slot: i64, most: i64?) sync {
-		if frame < 0 || frame >= self.scope.len() {
-			return
-		}
-		let mut row: Vec[CheckLocal] = self.scope[frame].clone()
-		if slot < 0 || slot >= row.len() {
-			return
-		}
-		row[slot].lanes_at_most = most
-		self.scope[frame] = row
-	}
-
 	/// **A `let mut` byte vector's bound** (D10, #4299): the most of its
 	/// first value and of every value the rest of `block` assigns to it,
 	/// each read with the binding's own bound assumed, so a vector permuted
@@ -910,22 +881,26 @@ impl CheckState {
 			return
 		}
 		let frame = self.scope.len() - 1
-		let slot: i64 = check_simd_slot(self.scope[frame], name) ?? return
-		let first: i64 = self.scope[frame].get(slot)?.lanes_at_most ?? return
+		let slot = check_simd_slot_of(self.scope[frame], name)
+		if slot < 0 {
+			return
+		}
+		let found: CheckLocal = self.scope[frame].get(slot)?.clone() ?? return
+		let first: i64 = found.lanes_at_most ?? return
 		let mut assigned: Vec[ref Expr] = []
 		let mut next = at + 1
 		while next < block.stmts.len() as i64 {
 			if !check_simd_assigned_into(world, block.stmts[next].node, name, assigned) {
-				self.lanes_at_most_set(frame, slot, null)
+				self.lanes_most_set(frame, slot, null)
 				return
 			}
 			next += 1
 		}
-		let id: i64 = self.scope[frame].get(slot)?.id ?? return
+		let id = found.id
 		let mut most = first
 		let mut round = 0
 		while round < 8 {
-			self.lanes_at_most_set(frame, slot, most)
+			self.lanes_most_set(frame, slot, most)
 			let mut grown = most
 			// The other `let mut` vectors an assigned value's bound rests on
 			// (`first = flip.lookup(first)`): the binding rests on them too,
@@ -935,7 +910,7 @@ impl CheckState {
 				let mut resting: Vec[i64] = []
 				let one: i64? = self.lanes_at_most_resting(world, value, resting)
 				if one == null {
-					self.lanes_at_most_set(frame, slot, null)
+					self.lanes_most_set(frame, slot, null)
 					return
 				}
 				if (one ?? 0) > grown {
@@ -962,7 +937,14 @@ impl CheckState {
 			most = grown
 			round += 1
 		}
-		self.lanes_at_most_set(frame, slot, null)
+		self.lanes_most_set(frame, slot, null)
+	}
+
+	/// The bound of the binding at `slot` of the scope's frame `frame`.
+	fn lanes_most_set(ref mut self, frame: i64, slot: i64, most: i64?) sync {
+		if frame >= 0 && frame < self.scope.len() {
+			check_simd_most_set(self.scope[frame], slot, most)
+		}
 	}
 
 	/// **An assignment to a `let mut` byte vector keeps its bound** (D10,
@@ -1088,6 +1070,25 @@ impl CheckState {
 				lane_read: node,
 			})
 		}
+	}
+}
+
+/// Where `row` holds the innermost binding named `name`, -1 where it does not.
+fn check_simd_slot_of(row: ref Vec[CheckLocal], name: ref String) -> i64 sync {
+	let mut slot = row.len() as i64
+	while slot > 0 {
+		slot = slot - 1
+		if slot < row.len() as i64 && row[slot].name == name {
+			return slot
+		}
+	}
+	return -1
+}
+
+/// The lane bound of the binding at `slot` of the frame `row`.
+fn check_simd_most_set(mut row: Vec[CheckLocal], slot: i64, most: i64?) sync {
+	if slot >= 0 && slot < row.len() as i64 {
+		row[slot].lanes_at_most = most
 	}
 }
 

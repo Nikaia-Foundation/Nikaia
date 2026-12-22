@@ -253,17 +253,6 @@ pub(crate) fn check_simd_element(declared: Option<&Ty>) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_simd_slot(row: &[CheckLocal], name: &str) -> Option<i64> {
-    let mut at = row.len() as i64;
-    while at > 0 {
-        at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-        if unsafe { nikaia_std::proven::read(&row, (at) as usize) }.name == name { return Some(at); }
-    }
-    None
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
 pub(crate) fn check_simd_made(wanted: Option<&Ty>, name: &str, args: &[Expr]) -> Ty {
     let given: Ty = nikaia_std::index::or(match wanted {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -521,8 +510,7 @@ impl CheckState {
             None => { },
             Some(rests) => { resting.extend(rests.iter().cloned()); },
         }
-        let below = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-        Some(if below < split.0 { below } else { split.0 })
+        Some(if unsafe { nikaia_std::proven::sub::<i64>(at, 1) } < split.0 { unsafe { nikaia_std::proven::sub::<i64>(at, 1) } } else { split.0 })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -562,7 +550,7 @@ impl CheckState {
                 let mut resting: Vec<i64> = vec![];
                 let top: i64 = match self.lanes_at_most_resting(world, receiver, &mut resting) { Some(__nikaia_value) => __nikaia_value, None => return };
                 let taken: i64 = match self.lanes_at_most_resting(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &mut resting) { Some(__nikaia_value) => __nikaia_value, None => return };
-                if top < 0 || taken < 0 || top >= span || taken >= span { return; }
+                if top >= span || taken < 0 || taken >= span { return; }
                 self.flow.lanes_split.insert(id, (top, unsafe { nikaia_std::proven::sub::<i64>(span, taken) }));
                 if !resting.is_empty() {
                     let mut rests: Vec<i64> = nikaia_std::index::or(match self.flow.lanes_rests.get(&id) {
@@ -593,35 +581,31 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lanes_at_most_set(&mut self, frame: i64, slot: i64, most: Option<i64>) {
-        if frame < 0 || ((frame) as usize) >= self.scope.len() { return; }
-        let mut row: Vec<CheckLocal> = (*unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }).copy_owned();
-        if slot < 0 || ((slot) as usize) >= row.len() { return; }
-        (*unsafe { nikaia_std::proven::slot(&mut row, (slot) as usize) }).lanes_at_most = most;
-        { let __nikaia_stored = row; unsafe { nikaia_std::proven::write(&mut self.scope, (frame) as usize, __nikaia_stored) }; }
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
     pub(crate) fn lanes_of_a_mut(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, name: &str) {
         if self.scope.is_empty() { return; }
         let frame = unsafe { nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1) };
-        let slot: i64 = match check_simd_slot(unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }, name) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let first: i64 = match (*unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }).get(nikaia_std::count::of(slot)).and_then(|__nikaia_it| __nikaia_it.lanes_at_most) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let slot = check_simd_slot_of(unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }, name);
+        if slot < 0 { return; }
+        let found: CheckLocal = match match (*unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }).get(nikaia_std::count::of(slot)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        let first: i64 = match found.lanes_at_most { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut assigned: Vec<&Expr> = vec![];
         let mut next = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         while next < block.stmts.len() as i64 {
             if !check_simd_assigned_into(world, &unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, name, &mut assigned) {
-                self.lanes_at_most_set(frame, slot, None);
+                self.lanes_most_set(frame, slot, None);
                 return;
             }
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
         }
-        let id: i64 = match (*unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }).get(nikaia_std::count::of(slot)).map(|__nikaia_it| __nikaia_it.id) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let id = found.id;
         let mut most = first;
         let mut round = 0;
         while round < 8 {
             let _nikaia_turn = nikaia_std::block::Turn::start();
-            self.lanes_at_most_set(frame, slot, Some(most));
+            self.lanes_most_set(frame, slot, Some(most));
             let mut grown = most;
             let mut others: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for value in assigned.iter() {
@@ -629,7 +613,7 @@ impl CheckState {
                 let mut resting: Vec<i64> = vec![];
                 let one: Option<i64> = self.lanes_at_most_resting(world, value, &mut resting);
                 if one.is_none() {
-                    self.lanes_at_most_set(frame, slot, None);
+                    self.lanes_most_set(frame, slot, None);
                     return;
                 }
                 if nikaia_std::index::or(one, || 0) > grown { grown = nikaia_std::index::or(one, || 0); }
@@ -655,8 +639,11 @@ impl CheckState {
             most = grown;
             round += 1;
         }
-        self.lanes_at_most_set(frame, slot, None);
+        self.lanes_most_set(frame, slot, None);
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn lanes_most_set(&mut self, frame: i64, slot: i64, most: Option<i64>) { if frame >= 0 && ((frame) as usize) < self.scope.len() { check_simd_most_set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.scope, (frame) as usize) }), slot, most); } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn lanes_assigned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, op: Option<&BinaryOp>, value: &Expr, from: i64) {
@@ -734,6 +721,21 @@ impl CheckState {
         if !resting.is_empty() { self.flow.lanes_pending.push(CheckLanesPending { bindings: resting, refusal: None, lane_read: node }); }
     }
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_slot_of(row: &[CheckLocal], name: &str) -> i64 {
+    let mut slot = row.len() as i64;
+    while slot > 0 {
+        slot = unsafe { nikaia_std::proven::sub::<i64>(slot, 1) };
+        if slot < row.len() as i64 && unsafe { nikaia_std::proven::read(&row, (slot) as usize) }.name == name { return slot; }
+    }
+    -1
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_most_set(row: &mut Vec<CheckLocal>, slot: i64, most: Option<i64>) { if slot >= 0 && slot < row.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut *row, (slot) as usize) }).lanes_at_most = most; } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
