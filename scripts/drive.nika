@@ -2557,6 +2557,7 @@ fn drive_package_tests(exe: String, package: String) -> (String, String) throws 
 // (both counts added). Red: the output, else "".
 fn drive_pin_tests(dir: String, sha: String) -> String throws {
 	let bin = drive_pin_binary(dir)
+	if !process::is_operand(bin) { return f"the pinned compiler {bin} is no path: run scripts/drive.nika -- --repin {dir}" }
 	if !process::run("test", ["-x", bin.clone()]).ok {
 		return f"the pinned compiler {bin} is missing: run scripts/drive.nika -- --repin {dir}"
 	}

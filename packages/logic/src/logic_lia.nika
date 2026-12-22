@@ -48,11 +48,13 @@ pub struct LgWhy {
 	/// place: each is a fresh name `read#place`, and each pair of reads of
 	/// one list joins the query with its congruence (`lg_definitions`).
 	pub reads: Vec[i64],
+	/// Whether a bound was made weaker than the query says (`lg_at_most`).
+	pub weakened: bool,
 }
 
 /// A `LgWhy` before anything was read.
 fn lg_why() -> LgWhy {
-	return LgWhy { unknown: LgUnknown::NoContradiction, quotients: [], reads: [] }
+	return LgWhy { unknown: LgUnknown::NoContradiction, quotients: [], reads: [], weakened: false }
 }
 
 /// How much work a solver may do on one query, counted in its own units
@@ -389,28 +391,45 @@ fn lg_compare(
 	// Only the differences the comparison needs are made: `b - a` can
 	// overflow where `a - b` fits, as `i64::MIN <= a` does (#3102).
 	if kind == 0 || kind == 1 {
-		let a_minus_b = lg_overflowed(lg_sub(x, y), why) ?? return null
-		if kind == 0 {
-			return LgFormula::Le(lg_add_constant(a_minus_b, 1))
-		}
-		return LgFormula::Le(a_minus_b)
+		return lg_at_most(x, y, kind == 0, why)
 	}
 	if kind == 2 || kind == 3 {
-		let b_minus_a = lg_overflowed(lg_sub(y, x), why) ?? return null
-		if kind == 2 {
-			return LgFormula::Le(lg_add_constant(b_minus_a, 1))
+		return lg_at_most(y, x, kind == 2, why)
+	}
+	let strict = kind == 5
+	let below = lg_at_most(x.clone(), y, strict, why) ?? return null
+	let above = lg_at_most(y, x, strict, why) ?? return null
+	if strict {
+		return LgFormula::Or([below, above])
+	}
+	return LgFormula::And([below, above])
+}
+
+/// **`a <= b`, or `a < b` where `strict`**, as `a - b <= 0` (`a - b + 1 <= 0`).
+/// Where the difference's constant leaves `i64`, as in `i64::MIN <= x + 1`,
+/// the bound is not given up but made weaker, which a proof may rest on: a
+/// constant past the lower end leaves no bound, one past the upper end is
+/// 2^62, half the range, so what it is combined with still fits. A formula
+/// stands only where it holds (its negation is pushed inward), and a model is
+/// checked against the query itself, so a weaker bound costs an answer, never
+/// makes a wrong one. `why.weakened` says one was made.
+fn lg_at_most(a: LgLin, b: ref LgLin, strict: bool, mut why: LgWhy) -> LgFormula? {
+	let mut left = a
+	let mut right = b.clone()
+	if left.constant.checked_sub(right.constant) == null {
+		why.weakened = true
+		if left.constant < 0 {
+			return LgFormula::True
 		}
-		return LgFormula::Le(b_minus_a)
+		left.constant = 4611686018427387904
+		right.constant = 0
+		return LgFormula::Le(lg_overflowed(lg_sub(left, right), why) ?? return null)
 	}
-    let a_minus_b = lg_overflowed(lg_sub(x.clone(), y), why) ?? return null
-	let b_minus_a = lg_overflowed(lg_sub(y, x), why) ?? return null
-	if kind == 4 {
-		return LgFormula::And([LgFormula::Le(a_minus_b), LgFormula::Le(b_minus_a)])
+	let difference = lg_overflowed(lg_sub(left, right), why) ?? return null
+	if strict {
+		return LgFormula::Le(lg_add_constant(difference, 1))
 	}
-	return LgFormula::Or([
-		LgFormula::Le(lg_add_constant(a_minus_b, 1)),
-		LgFormula::Le(lg_add_constant(b_minus_a, 1)),
-	])
+	return LgFormula::Le(difference)
 }
 
 fn lg_negated(op: i64) -> i64 {
@@ -1310,6 +1329,13 @@ fn lg_stopped(mut stop: Vec[LgClosed], why: LgUnknown) -> Vec[i64] {
 	return []
 }
 
+/// `a / k` rounded up, for `k > 0`; `a` is not negated, which `i64::MIN`
+/// does not stand.
+fn lg_ceil_div(a: i64, k: i64) -> i64 {
+	let floor = a.div_euclid(k)
+	return if a.rem_euclid(k) == 0 { floor } else { floor + 1 }
+}
+
 fn lg_consistent(names: ref Vec[String], bounds: ref Vec[Vec[LgLin]]) -> LgClosed {
 	let mut values: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	let mut round = names.len()
@@ -1348,13 +1374,10 @@ fn lg_consistent(names: ref Vec[String], bounds: ref Vec[Vec[LgLin]]) -> LgClose
 					rest = total ?? 0
 				}
 			}
-			let negated = rest.checked_neg()
-			if negated == null {
-				return LgClosed::Consistent { found: false, values: collections::BTreeMap() }
-			}
 			if k > 0 {
-				// name <= floor(-rest / k)
-				let limit = (negated ?? 0).div_euclid(k)
+				// name <= floor(-rest / k), which is -ceil(rest / k); past
+				// `i64::MAX` it bounds no value.
+				let limit = lg_ceil_div(rest, k).checked_neg() ?? continue
 				if high == null || limit < (high ?? limit) {
 					high = limit
 				}
@@ -1364,12 +1387,8 @@ fn lg_consistent(names: ref Vec[String], bounds: ref Vec[Vec[LgLin]]) -> LgClose
 				if flipped == null {
 					return LgClosed::Consistent { found: false, values: collections::BTreeMap() }
 				}
-				let quotient = (negated ?? 0).div_euclid(flipped ?? 1)
-				let limit = quotient.checked_neg()
-				if limit == null {
-					return LgClosed::Consistent { found: false, values: collections::BTreeMap() }
-				}
-				if low == null || (low ?? 0) < (limit ?? 0) {
+				let limit = lg_ceil_div(rest, flipped ?? 1)
+				if low == null || (low ?? 0) < limit {
 					low = limit
 				}
 			}

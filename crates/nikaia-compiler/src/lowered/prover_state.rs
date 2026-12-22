@@ -875,6 +875,16 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
+            if args.is_empty() {
+                return match func {
+                    Expr::Variable(callee, _) => {
+                        let callee = *callee;
+                        let named = words.resolve(callee);
+                        if named == "Vec" && !scope.locals.contains(nikaia_std::index::as_text(&named)) { Some(arena.int(0)) } else { None }
+                    },
+                    _ => None,
+                };
+            }
             if args.len() != 1 { return None; }
             match func {
                 Expr::Variable(callee, _) => {

@@ -10324,6 +10324,11 @@ pub(crate) fn changed_by_method(call: &Expr, receiver: &Expr, method: &str, args
         bounding_extend(out, &got);
         return;
     }
+    let on = nikaia_std::index::or(context.std_receivers.get(&node_key(call)), || "");
+    if is_whole_number(on) && !context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) {
+        changed_by_arguments(method, args, context, words, out);
+        return;
+    }
     let grown = bounding_grown_inner(receiver, method, context, words);
     if grown.is_some() { out.elements.insert(nikaia_std::index::or(grown, || "".into())); } else if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { bounding_element_changed(receiver, words, out); }
     let receiver_path = path_of(receiver, words);
@@ -10335,18 +10340,21 @@ pub(crate) fn changed_by_method(call: &Expr, receiver: &Expr, method: &str, args
         }
         if context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) || !keeps_length(method) { out.parts.insert(name); } else if !keeps_items(method) { out.elements.insert(format!("{}|*|", name)); }
     }
-    if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
-        for at in 0..args.len() as i64 {
-            if !changes_argument(&context.around, method, at) { continue; }
-            let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
-            bounding_element_changed(arg, words, out);
-            let text = match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            out.values.insert(nikaia_std::block::Text::from(text.to_string()));
-            out.jumps.insert(nikaia_std::block::Text::from(text.to_string()));
-            out.drops.insert(nikaia_std::block::Text::from(text.to_string()));
-            changed_falls(out, &text);
-            out.lengths.insert(text);
-        }
+    changed_by_arguments(method, args, context, words, out);
+}
+
+pub(crate) fn changed_by_arguments(method: &str, args: &[Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext, out: &mut BoundsChanged) {
+    if !context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) { return; }
+    for at in 0..args.len() as i64 {
+        if !changes_argument(&context.around, method, at) { continue; }
+        let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
+        bounding_element_changed(arg, words, out);
+        let text = match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        out.values.insert(nikaia_std::block::Text::from(text.to_string()));
+        out.jumps.insert(nikaia_std::block::Text::from(text.to_string()));
+        out.drops.insert(nikaia_std::block::Text::from(text.to_string()));
+        changed_falls(out, &text);
+        out.lengths.insert(text);
     }
 }
 

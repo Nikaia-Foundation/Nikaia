@@ -1,37 +1,37 @@
 build: exit 1
-error[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed.
+error[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: nothing before it shows it.
 26 | 		let y = fail(n)
 |   ^^^^^
-error[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed.
+error[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: nothing before it shows it.
 28 | 	}
 |  ^
-error[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed.
+error[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: nothing before it shows it.
 34 | 			throw Bad::Big
 |    ^^^^^
-error[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed.
+error[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: nothing before it shows it.
 36 | 	}
 |  ^
 39  self.slots[3]  proved
 src/main.nika:25  before a call that may fail out of a method that changes it  proved: no call it stands before can fail
-src/main.nika:26  before a call that may fail out of a method that changes it  refused, not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed
+src/main.nika:26  before a call that may fail out of a method that changes it  refused, not proved: nothing before it shows it
 src/main.nika:27  before a call that may fail out of a method that changes it  proved: no call it stands before can fail
-src/main.nika:28  where a method that changes it ends  refused, not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed
+src/main.nika:28  where a method that changes it ends  refused, not proved: nothing before it shows it
 src/main.nika:31  before a call that may fail out of a method that changes it  proved: no call it stands before can fail
 src/main.nika:32  before a call that may fail out of a method that changes it  proved: no call it stands before can fail
-src/main.nika:34  at a `throw` of a method that changes it  refused, not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed
-src/main.nika:36  where a method that changes it ends  refused, not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed
+src/main.nika:34  at a `throw` of a method that changes it  refused, not proved: nothing before it shows it
+src/main.nika:36  where a method that changes it ends  refused, not proved: nothing before it shows it
 warn: exit 101
 3
-warning[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed.
+warning[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: nothing before it shows it.
 26 | 		let y = fail(n)
 |   ^^^^^
-warning[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed.
+warning[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: nothing before it shows it.
 28 | 	}
 |  ^
-warning[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed.
+warning[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: nothing before it shows it.
 34 | 			throw Bad::Big
 |    ^^^^^
-warning[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: `self.slots.len()` is not a whole number the prover reads: the function may change it, and a field of `self` it changes is not followed.
+warning[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four slots")` is not proved: nothing before it shows it.
 36 | 	}
 |  ^
 the program stopped: assertion failed: the rule of `Ring`: four slots
