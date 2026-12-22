@@ -147,6 +147,13 @@ pub fn artifact(word: String) -> Result<String, nikaia_std::error::Thrown<Projec
     })
 }
 
+pub fn symbol_prefix(word: &str) -> Result<(), nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
+    let first = nikaia_std::index::or(word.chars().next(), || ' '.into());
+    let bad = nikaia_std::index::or(word.chars().find(|&c| { !(c.is_ascii_alphanumeric() || c == '_') }), || first);
+    if bad == first && (first.is_ascii_alphabetic() || first == '_') { return Ok(()); }
+    return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`symbol-prefix` `{}` is not a C identifier: `{}` cannot stand there. Write letters, digits and `_`, not beginning with a digit.", word, bad)), &"symbol_prefix"));
+}
+
 pub fn cpu_config(words: &ProjectWords, target: &Target) -> Vec<String> {
     let mut flags: Vec<String> = target_rustflags(target.triple());
     match match words.cpu.as_ref() {
