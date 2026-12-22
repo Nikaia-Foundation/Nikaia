@@ -1,0 +1,79 @@
+STARTED 11632
+BACKUP 4f7398c0 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+QUEUED-FLAG +#4587
+QUEUED-FLAG +#4313
+QUEUED-FLAG +#3836
+QUEUED-FLAG +#3835
+QUEUED-FLAG +#3846
+QUEUED-FLAG +#3845
+QUEUED-FLAG +#3837
+QUEUED-FLAG +#4163
+QUEUED-FLAG +#4034
+QUEUED-FLAG +#4035
+QUEUED-FLAG +#4324
+QUEUED-FLAG +#4576
+QUEUED-FLAG +#4236
+QUEUED-FLAG +#4237
+QUEUED-FLAG +#4126
+QUEUED-FLAG +#4125
+QUEUED-FLAG +#4201
+QUEUED-FLAG +#4066
+QUEUED-FLAG +#4072
+QUEUED-FLAG +#4268
+QUEUED-FLAG +#4196
+QUEUED-FLAG +#3849
+QUEUED-FLAG +#3790
+QUEUED-FLAG +#4218
+QUEUED-FLAG +#4429
+QUEUED-FLAG +#3876
+QUEUED-FLAG +#3873
+QUEUED-FLAG +#4583
+QUEUED-FLAG +#4067
+QUEUED-FLAG +#3964
+QUEUED-FLAG +#3968
+QUEUED-FLAG +#4070
+QUEUED-FLAG +#4430
+QUEUED-FLAG +#4242
+QUEUED-FLAG +#4241
+QUEUED-FLAG +#3877
+QUEUED-FLAG +#4353
+QUEUED-FLAG +#4354
+QUEUED-FLAG +#4207
+QUEUED-FLAG +#4363
+QUEUED-FLAG +#4410
+QUEUED-FLAG +#4238
+QUEUED-FLAG +#4352
+QUEUED-FLAG +#4315
+QUEUED-FLAG +#4030
+QUEUED-FLAG +#4444
+QUEUED-FLAG +#3917
+QUEUED-FLAG +#4265
+QUEUED-FLAG +#4266
+BINS 4f7398c01579 made
+builder done 2c594bf5 report /home/user/Nikaia/docs/briefs/bugs-2/issue-4587.md.report.md cost 1.5703441999999999 turns 27
+FOUND issue-4587: Found: An error `main` throws is never printed when a detached task still waits on a socket as the cleanup deadline expires. Probe, run with...
+FOUND issue-4587: Found: A bound task handle left untaken when a call between its binding and its `join` fails is accepted. Probe: `use std::io; use std::time...
+FILED #4590 issue-4587
+FILED #4591 issue-4587
+BACKUP 2c594bf5 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+BACKUP 2c594bf5 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+BINS 2c594bf5abe7 made
+WATCH the driver 11632 ended with the container (uptime 75 s, its pid file 4939 s old): started again
+STARTED 877
+RESUME 2c594bf5 from drive-backup/bugs-2: 0 commits, 0 lane files
+BACKUP 2c594bf5 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+BINS a349a814d811 made
+builder done 7fffe2c0 report /home/user/Nikaia/docs/briefs/bugs-2/issue-4313.md.report.md cost 1.4784029999999997 turns 10
+FOUND issue-4313: Found: a tuple of owned text compared with a tuple literal passes the checker and is refused by rustc (NK1343), cause unknown, run on a349a8...
+FILED #4594 issue-4313
+COMMENT #4274 issue-4313
+BACKUP 7fffe2c0 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1651 MB, 48082 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 787 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1324 MB, 49206 MB free: target/ledger-target/fast/incremental 1476 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 7dca8bb1 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL tests of it (all but 7 heavy)
+SUITE 7dca8bb1 red in the short checks, not pushed
