@@ -86,7 +86,7 @@ fn what_it_refuses_it_refuses_by_name() {
     for (asked, expected) in [
         (
             b"PUT / HTTP/1.1\r\n\r\n".to_vec(),
-            "400 a method this does not answer",
+            "501 a method this does not answer",
         ),
         (
             b"GET / HTTP/2.0\r\n\r\n".to_vec(),
@@ -169,7 +169,7 @@ fn a_head_asked_for_before_it_ended_says_so() {
 /// bytes.
 #[test]
 fn a_body_that_is_not_text_is_refused_and_so_is_one_that_starts_past_its_bytes() {
-    let buffer = buffer(&[b"POST / HTTP/1.1\r\nContent-Length: 2\r\n\r\n\xff\xfe"]);
+    let buffer = buffer(&[b"POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n\xff\xfe"]);
     let head = buffer.head().expect("a head");
     assert_eq!(
         format!("{}", buffer.text_from(head.size()).expect_err("not text")),
@@ -186,7 +186,7 @@ fn a_body_that_is_not_text_is_refused_and_so_is_one_that_starts_past_its_bytes()
 /// the type.
 #[test]
 fn how_the_bytes_arrived_changes_nothing() {
-    let whole = b"POST /x HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello";
+    let whole = b"POST /x HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\nhello";
     let at_once = buffer(&[whole]);
     let one_at_a_time = buffer(&whole.chunks(1).collect::<Vec<_>>());
     assert_eq!(at_once.len(), one_at_a_time.len());
@@ -224,7 +224,7 @@ fn a_header_is_found_by_name_whatever_case_either_side_wrote() {
 /// headers those are is not something this module knows.
 #[test]
 fn a_repeated_header_answers_with_the_first() {
-    let buffer = buffer(&[b"GET / HTTP/1.1\r\nAccept: a\r\nAccept: b\r\n\r\n"]);
+    let buffer = buffer(&[b"GET / HTTP/1.1\r\nHost: x\r\nAccept: a\r\nAccept: b\r\n\r\n"]);
     assert_eq!(buffer.head().expect("a head").header("accept"), Some("a"));
 }
 
@@ -233,7 +233,7 @@ fn a_repeated_header_answers_with_the_first() {
 /// the whole of what the client wrote, for a log.
 #[test]
 fn the_path_and_the_query_are_two_things() {
-    let buffer = buffer(&[b"GET /a/b?name=ada&debug HTTP/1.1\r\n\r\n"]);
+    let buffer = buffer(&[b"GET /a/b?name=ada&debug HTTP/1.1\r\nHost: x\r\n\r\n"]);
     let head = buffer.head().expect("a head");
     assert_eq!(head.path(), "/a/b");
     assert_eq!(head.target(), "/a/b?name=ada&debug");
@@ -248,7 +248,7 @@ fn the_path_and_the_query_are_two_things() {
 /// depends on who wrote the form.
 #[test]
 fn a_query_hands_back_what_arrived() {
-    let buffer = buffer(&[b"GET /?q=a%20b+c HTTP/1.1\r\n\r\n"]);
+    let buffer = buffer(&[b"GET /?q=a%20b+c HTTP/1.1\r\nHost: x\r\n\r\n"]);
     assert_eq!(buffer.head().expect("a head").query("q"), Some("a%20b+c"));
 }
 
@@ -256,7 +256,7 @@ fn a_query_hands_back_what_arrived() {
 /// the end of it.
 #[test]
 fn a_target_with_no_query_answers_nothing() {
-    let buffer = buffer(&[b"GET /plain HTTP/1.1\r\n\r\n"]);
+    let buffer = buffer(&[b"GET /plain HTTP/1.1\r\nHost: x\r\n\r\n"]);
     let head = buffer.head().expect("a head");
     assert_eq!(head.path(), "/plain");
     assert_eq!(head.target(), "/plain");
@@ -264,22 +264,16 @@ fn a_target_with_no_query_answers_nothing() {
 }
 
 /// **The head is read in Nikaia now** (0.0.248, `src/runtime/http1.nika`), and
-/// two readings of the Rust it replaced are held here, because they are the
-/// ones a grammar written from scratch gets differently: a line without a
-/// colon says nothing and is skipped, and two spaces in a row are an empty
-/// word between them - so the version is the fourth word, and refused.
+/// what a grammar written from scratch gets differently is held here: two
+/// spaces in a row are an empty word between them - so the version is the
+/// fourth word, and refused.
 #[test]
 fn what_the_rust_parser_read_the_grammar_reads() {
-    let read = buffer(&[b"GET /a?b=1 HTTP/1.1\r\nno colon here\r\nHost:  x \r\n\r\n"]);
+    let read = buffer(&[b"GET /a?b=1 HTTP/1.1\r\nHost:  x \r\n\r\n"]);
     let head = read.head().expect("a head");
     assert_eq!(head.target(), "/a?b=1");
     assert_eq!(head.path(), "/a");
     assert_eq!(head.header("HOST"), Some("x"));
-    assert_eq!(
-        head.headers(),
-        1,
-        "the line without a colon is not a header"
-    );
 
     let doubled = buffer(&[b"GET  / HTTP/1.1\r\n\r\n"]);
     assert_eq!(

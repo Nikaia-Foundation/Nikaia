@@ -31,9 +31,10 @@
 //!
 //! ## What it refuses, and why a refusal is the feature
 //!
-//! A head longer than the cap, a `Content-Length` that is not a number, a
-//! request line that is not three words. Each is a **400** or a **431** rather
-//! than a guess: [ADR-010](../../../docs/specification/adr/adr-010.md) D2 says
+//! A head longer than the cap, a second `Content-Length` or one that is not a
+//! number, a line without a colon, an HTTP/1.1 head without its one `Host`.
+//! Each is a **400**, a **431** or, for a method this does not answer, a
+//! **501** rather than a guess: [ADR-010](../../../docs/specification/adr/adr-010.md) D2 says
 //! these bytes are somebody else's, and a parser that guessed at them would be
 //! guessing on their behalf.
 
@@ -186,7 +187,7 @@ pub struct Head {
     /// Whether the connection stays open after this request
     /// ([ADR-326](../../../docs/specification/adr/adr-326.md) D9): HTTP/1.1
     /// unless the client said `Connection: close`, HTTP/1.0 only where it said
-    /// `Connection: keep-alive`.
+    /// `Connection: keep-alive`. The header is a list, and `close` wins.
     keep_alive: bool,
     /// Every header, name lowercased, in the order they arrived.
     ///
@@ -307,7 +308,8 @@ impl Head {
 /// and `size` bytes long.
 ///
 /// **Read in Nikaia** (0.0.248): `src/runtime/http1.nika` is the grammar and the
-/// rules - which methods, which version, what a `Content-Length` has to be -
+/// rules - which methods, which version, what a `Content-Length` has to be,
+/// that a line without a colon is refused -
 /// and this is the handover. The grammar reads every head that ended, so a
 /// failure of it is a head this module has no words for, and it is refused as
 /// one rather than guessed at.
