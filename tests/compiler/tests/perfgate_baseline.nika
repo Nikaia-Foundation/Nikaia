@@ -19,7 +19,12 @@
 // neither counted nor given a `count` line on `perf-aarch64`, and a build
 // line of a third basis never runs. `--digests` runs only the `compile`
 // rows, uncounted and with no build line, and is red where an output's
-// digest differs from the recorded one.
+// digest differs from the recorded one. A `compile` row is held to its
+// instructions per token of the files its `reads` line names (#4588): where
+// the source and the count grow alike the row stays green (`count over 2%`),
+// as where the source alone shrinks (`rate over 2%`); where the count grows
+// more than the source it is red, a ledger's `#` lines are no tokens,
+// and a compile row without a `reads` line is an error.
 use std::env
 use std::fs
 use std::process
@@ -127,8 +132,10 @@ exec \"$@\"
 	fs::write(
 		f"{work}/perf.baseline",
 		fs::Root::Anywhere,
-		f"# a stand-in baseline\nbuild touch {{work}}/built\non nobasis build false\nrow a compile 1000 2 - echo one\nrow b.nikaia run 0 1 - echo two\non callgrind-x86_64 row b.rust run 0 1.5 - echo three\n",
+		f"# a stand-in baseline\nbuild touch {{work}}/built\non nobasis build false\nrow a compile 1000 2 - echo one\nreads a {{work}}/a.nika {{work}}/std.contracts\nrow b.nikaia run 0 1 - echo two\non callgrind-x86_64 row b.rust run 0 1.5 - echo three\n",
 	)
+	// 100 tokens: 60 of the program, 40 of the ledger, its comment none.
+	sh(f"cd {work}/w; yes x | head -60 > a.nika; yes y | head -40 > std.contracts; echo '# not a token' >> std.contracts")
 	counts(work, "1010", "500", "400")
 	gate(nikaia, repo, work, "not recorded", [], false)
 	gate(nikaia, repo, work, "bless", ["--bless"], false)
@@ -149,16 +156,31 @@ exec \"$@\"
 	gate(nikaia, repo, work, "counter: over", [], true)
 	// The row line's count, callgrind's, far over the counter's: within the
 	// `count` line, so not stale.
-	sh(f"cd {work}; sed -i 's/^row a compile 1010 /row a compile 2000 /' perf.baseline")
+	sh(f"cd {work}; sed -i 's|^row a compile 1010/|row a compile 2000/|' perf.baseline")
 	counts(work, "1000", "460", "400")
 	gate(nikaia, repo, work, "counter: higher row line", [], true)
-	sh(f"cd {work}; sed -i 's/^row a compile 2000 /row a compile 1010 /' perf.baseline")
+	sh(f"cd {work}; sed -i 's|^row a compile 2000/|row a compile 1010/|' perf.baseline")
 	counts(work, "1010", "500", "400")
 	gate(nikaia, repo, work, "callgrind after the counter's bless", [], false)
 	sh(f"cd {work}; sed -i 's/echo one/echo uno/' perf.baseline")
 	counts(work, "1000", "500", "400")
 	gate(nikaia, repo, work, "another output", [], false)
 	gate(nikaia, repo, work, "digests: another output", ["--digests"], false)
+	sh(f"cd {work}; sed -i 's/echo uno/echo one/' perf.baseline")
+	// The ledger grows by 10 tokens: the same rate at a tenth more
+	// instructions, and a rate over the tolerance above that.
+	sh(f"cd {work}/w; yes z | head -10 >> std.contracts")
+	counts(work, "1111", "500", "400")
+	gate(nikaia, repo, work, "the source grew", ["--only", "a"], false)
+	counts(work, "1135", "500", "400")
+	gate(nikaia, repo, work, "the source grew, slower per token", ["--only", "a"], false)
+	sh(f"cd {work}/w; yes y | head -30 > std.contracts")
+	counts(work, "1010", "500", "400")
+	gate(nikaia, repo, work, "the source shrank", ["--only", "a"], false)
+	counts(work, "1031", "500", "400")
+	gate(nikaia, repo, work, "the source shrank, slower", ["--only", "a"], false)
+	sh(f"cd {work}; sed 's/^reads .*//' perf.baseline > bare; mv bare perf.baseline")
+	gate(nikaia, repo, work, "no reads line", ["--only", "a"], false)
 	sh(f"cd {work}; sed -i 's/^build .*/build false/' perf.baseline")
 	gate(nikaia, repo, work, "a build fails", [], false)
 }
