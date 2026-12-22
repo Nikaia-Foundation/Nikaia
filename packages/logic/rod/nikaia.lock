@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
-source = "da4d3cd65625246ebe1726c20acffbc5ecf50c863600b94221d7a16f1e074e5b"
+source = "414ded59c562a8f3b66d1712d97421941cf954087bedaef4caeabc7c72a087e8"
 
 [[dependencies]]
 name = "ahash"
@@ -355,6 +355,9 @@ dependencies = [
  "rustls-native-certs",
  "sha256-ni",
  "shared-bytes",
+ "single-lock",
+ "sockets",
+ "stand-in",
  "task-block",
  "tether",
  "text-key",
@@ -668,6 +671,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[dependencies]]
+name = "single-lock"
+version = "0.1.0"
+
+[[dependencies]]
 name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -936,7 +943,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd0186492e3656ad39293e970f957be1c319"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "ahash",
  "lasso",
@@ -952,7 +959,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-macros"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd0186492e3656ad39293e970f957be1c319"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -963,12 +970,33 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-model"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd0186492e3656ad39293e970f957be1c319"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
 ]
+
+[[dependencies]]
+name = "winnow-grammar-rt"
+version = "0.2.0"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
+dependencies = [
+ "ahash",
+ "lasso",
+ "loom",
+ "memchr",
+ "proc-macro2",
+ "quote",
+ "rayon",
+ "winnow",
+]
+
+[[dependencies]]
+name = "wit-bindgen"
+version = "0.57.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[dependencies]]
 name = "zerocopy"

@@ -65,7 +65,7 @@ fn emit_stmt_indexes_by(
 }
 
 /// Where `what` first occurs in `buf` from `from`, or a number past any end.
-fn emit_stmt_first(buf: ref String, what: ref String, from: i64) -> i64 {
+fn emit_stmt_first(buf: String, what: String, from: i64) -> i64 {
 	let tail = buf.bytes[from..].text() catch { return 9223372036854775807 }
 	let found = tail.find(what) ?? return 9223372036854775807
 	return from + tail.before(found.start).bytes.len()
@@ -1126,7 +1126,7 @@ impl EmitState {
 	}
 
 	/// The local a name is written as (#703).
-	fn emit_stmt_local(ref self, name: ref String) -> String {
+	fn emit_stmt_local(ref self, name: String) -> String {
 		return emit_local_name(self.facts.comptime_names, name)
 	}
 
@@ -1135,9 +1135,9 @@ impl EmitState {
 	fn emit_stmt_kept(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		at: i64,
-		bound: ref String,
+		bound: String,
 	) -> EmitStmtKept {
 		let key = self.keep_plan_key(walk, function) ?? return emit_stmt_kept_none()
 		let plan = self.keep_plans.get(key) ?? return emit_stmt_kept_none()
@@ -1186,9 +1186,9 @@ impl EmitState {
 	fn emit_stmt_held_place(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		at: i64,
-		bound: ref String,
+		bound: String,
 	) -> (i64, bool)? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
@@ -1202,8 +1202,8 @@ impl EmitState {
 	fn emit_stmt_held_type_of(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
-		name: ref String,
+		function: String,
+		name: String,
 	) -> String? {
 		if self.stream_counted(walk, function, name) {
 			return self.stream_held_type(walk, function, name)
@@ -1221,9 +1221,9 @@ impl EmitState {
 	fn emit_stmt_held_keeps(
 		ref self,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		at: i64,
-		bound: ref String,
+		bound: String,
 	) -> String? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
@@ -1259,7 +1259,7 @@ impl EmitState {
 	fn emit_stmt_late_puts(
 		ref self,
 		mut walk: EmitWalk,
-		function: ref String,
+		function: String,
 		statement: i64,
 	) -> String {
 		let key = self.keep_plan_key(walk, function) ?? return ""
@@ -1337,13 +1337,13 @@ impl EmitState {
 
 	/// **The buffer whose place an assignment that puts it again binds
 	/// again** (ADR-tether-v1 D15, #2848): its `let`, where the plan names it.
-	fn emit_stmt_reput_place(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> i64? {
+	fn emit_stmt_reput_place(ref self, walk: ref EmitWalk, function: String, at: i64) -> i64? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
 		return plan.reput_places.get(at)?.clone()
 	}
 
-	fn emit_stmt_reput(ref self, walk: ref EmitWalk, function: ref String, at: i64) -> String? {
+	fn emit_stmt_reput(ref self, walk: ref EmitWalk, function: String, at: i64) -> String? {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
 		let keep = plan.reputs.get(at) ?? return null
@@ -1386,6 +1386,17 @@ impl EmitState {
 			&& !own.is_nullable
 			&& !own.is_slice {
 			written = a_list_read_as_a_slice(written)
+		}
+		// **A `let` over a place is a view of it** (ADR-views-v5 D5, #4540),
+		// whatever type it writes: `let f: String? = v[1]` binds the
+		// `&Option<String>` the read lends, not the `Option<String>` it would
+		// own. A value wrapped into a nullable slot is left to Rust, as it is
+		// unwritten.
+		if self.facts.lent_lets.contains(at) && !written.starts_with("&") {
+			if self.facts.nullable_sites.get(at) != null {
+				return ""
+			}
+			written = f"&{written}"
 		}
 		// A map the function returns takes the result's hasher (#3733): in a
 		// body whose positions are parameters every hasher is left to Rust
@@ -2401,7 +2412,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		index: ref Expr,
-		name: ref String,
+		name: String,
 		proven: bool,
 		depth: i64,
 		flow: EmitFlow,
@@ -3748,6 +3759,57 @@ impl EmitState {
 				})
 			}
 		}
+		// **A short copy loop runs over its list's whole width** (ADR-prover-checks-v2
+		// D11, #4386): `for i in a..<b { xs[i] = xs[i + c] }` over an `Array` of at
+		// most 64 items, its write and read proved, is written `for i in a..N - c`
+		// with the turns from `b` on skipped. Its end written as the loop's,
+		// the code generator turns the loop into a `memmove` call, dearer
+		// than the few items it copies. The proofs bound `b` by `N - c`
+		// wherever a turn runs, so the same turns run.
+		let width = if taken_apart || bindings.len() != 1 {
+			null
+		} else {
+			self.emit_stmt_short_copy_width(world, bindings[0], iter, body)
+		}
+		let mut skipped: String? = null
+		if width != null {
+			match iter {
+				Expr::Range { start, end, inclusive, .. } => {
+					out.push(f"{{ let __nikaia_end_{at} = ")
+					self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+					out.push(f"; {allowed}for {bound} in ")
+					self.emit_expr(world, walk, out, host, start, depth, flow, scope)
+					out.push(f"..{width ?? 0} ")
+					let below = if inclusive { "<=" } else { "<" }
+					let copies = self.emit_stmt_loop_copies(
+						world,
+						walk,
+						scope.function,
+						iter,
+						bindings,
+						key,
+					)
+					skipped = f"if !({bound} {below} __nikaia_end_{at}) {{ continue; }}{copies}"
+				},
+				else => {},
+			}
+		}
+		if skipped != null {
+			self.emit_stmt_block_opening_with(
+				world,
+				walk,
+				out,
+				host,
+				body,
+				depth,
+				flow.inside_a_loop(),
+				scope,
+				EmitTail::Statement,
+				emit_counted_turn(host.counts_steps(), self.turn_opened(at, skipped)),
+			)
+			out.push(" }")
+			return
+		}
 		out.push(f"{allowed}for {if taken_apart { held.clone() } else { bound.clone() }} in ")
 		// **A `for` over a walk with `within:` lists it first** (ADR-async-v7
 		// D27), and throws `task::TimedOut` there where its deadline ran out.
@@ -4027,7 +4089,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		function: ref String,
+		function: String,
 		iter: ref Expr,
 		bindings: ref Vec[winnow_grammar::Symbol],
 		key: i64,
@@ -4119,7 +4181,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		body: ref Block,
-		name: ref String,
+		name: String,
 	) -> String {
 		for stmt in body.stmts {
 			match stmt.node {
@@ -4141,6 +4203,68 @@ impl EmitState {
 			}
 		}
 		return ""
+	}
+
+	/// **The width a short copy loop runs over** (#4386): `N - c` for a
+	/// `for i in a..<b` (or `a..b`) whose body holds `xs[i] = xs[i + c]`
+	/// (`N` for `xs[i - c]`), `xs` an `Array` of `N` items, at most 64, the
+	/// write and the read proved; null for another loop.
+	fn emit_stmt_short_copy_width(
+		ref self,
+		world: ref EmitWorld,
+		binding: ref winnow_grammar::Symbol,
+		iter: ref Expr,
+		body: ref Block,
+	) -> i64? {
+		if !is_a_range(iter) {
+			return null
+		}
+		let counter = emit_text(world, binding)
+		for stmt in body.stmts {
+			match stmt.node {
+				Stmt::Assign { target: Expr::Index { base: to, index: at, .. }, op: null, value } => {
+					let (from, read) = match value {
+						Expr::Index { base, index, .. } => (base, index),
+						else => continue,
+					}
+					let (op, lhs, rhs) = match read {
+						Expr::Binary { op, lhs, rhs, .. } => (op, lhs, rhs),
+						else => continue,
+					}
+					let step = match rhs {
+						Expr::LitInt { value: number, negative: false, .. } => number as i64,
+						else => continue,
+					}
+					let length = self.facts.array_lengths.get(node_key(from)) ?? continue
+					let same = emit_stmt_named(world, to) != ""
+						&& emit_stmt_named(world, to) == emit_stmt_named(world, from)
+					let proved = self.emit_stmt_proved_index(node_key(to))
+						&& self.emit_stmt_proved_index(node_key(from))
+					if same
+						&& proved
+						&& emit_stmt_named(world, at) == counter
+						&& emit_stmt_named(world, lhs) == counter
+						&& length <= 64
+						&& step <= length
+					{
+						if op == BinaryOp::Add {
+							return length - step
+						}
+						if op == BinaryOp::Sub {
+							return length
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		return null
+	}
+
+	/// Whether the read or write of the list at `node` is proved, whether
+	/// or not the build writes it without its check (ADR-prover-checks-v2 D9).
+	fn emit_stmt_proved_index(ref self, node: i64) -> bool {
+		return self.proven_indices.contains(node) || self.tested_indices.contains(node)
 	}
 
 	/// Whether the `for` body indexes a list by its binding.
@@ -4422,7 +4546,7 @@ fn emit_stmt_declare_rests(mut walk: EmitWalk, mut out: EmitOut, mark: i64, kept
 
 /// The type of a cell of rests: a loop's store of them (ADR-async-v7 D49)
 /// or one task's.
-fn emit_stmt_rest_kind(cell: ref String) -> String {
+fn emit_stmt_rest_kind(cell: String) -> String {
 	if cell.starts_with("__rests_") {
 		return "nikaia_std::task::Rests"
 	}
@@ -4450,7 +4574,7 @@ fn emit_stmt_declare_slots(mut walk: EmitWalk, mut out: EmitOut, mark: i64, slot
 /// each still running is waited for here, in the order they started; the
 /// cells leave the walk. Under a gate the group's tasks run meanwhile, and
 /// those still waiting for a place start as places free (ADR-async-v7 D37).
-fn emit_stmt_finish_rests(mut walk: EmitWalk, rests: i64, pad: ref String) -> String {
+fn emit_stmt_finish_rests(mut walk: EmitWalk, rests: i64, pad: String) -> String {
 	let mut finished = ""
 	let line = emit_async_line(walk.async_gates)
 	while walk.async_rests.len() > rests {
@@ -4515,7 +4639,7 @@ fn emit_stmt_same_place(world: ref EmitWorld, a: ref Expr, b: ref Expr) -> bool 
 
 /// **A failed step's `?`, or the loop's `catch`** (ADR-loop-failure-v2 D1,
 /// D8): `stepped_by` is the `match` arms the handler is written into.
-fn emit_stmt_stepped(value: ref String, stepped_by: ref String?) -> String {
+fn emit_stmt_stepped(value: String, stepped_by: String?) -> String {
 	return match stepped_by {
 		null => f"{value}?",
 		arms => f"match {value}{arms}",
@@ -4556,7 +4680,7 @@ fn emit_kani_handed(
 /// leaves the closure by no `return`, no `?`, no labelled `break` or
 /// `continue` and no pause, and ends where its block does. A doubt keeps
 /// the loop's form.
-fn emit_kani_closable(loop_text: ref String) -> bool {
+fn emit_kani_closable(loop_text: String) -> bool {
 	if loop_text.contains("return")
 		|| loop_text.contains("?")
 		|| loop_text.contains("await")
@@ -4582,4 +4706,20 @@ fn emit_kani_closable(loop_text: ref String) -> bool {
 		}
 	}
 	return closed
+}
+
+/// The name `expr` is, or "" for another expression.
+fn emit_stmt_named(world: ref EmitWorld, expr: ref Expr) -> String {
+	return match expr {
+		Expr::Variable(name, _) => emit_text(world, name),
+		else => "",
+	}
+}
+
+/// Whether `expr` is a range written in place.
+fn is_a_range(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Range { .. } => true,
+		else => false,
+	}
 }

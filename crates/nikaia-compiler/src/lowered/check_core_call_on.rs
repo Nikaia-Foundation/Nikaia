@@ -72,7 +72,7 @@ pub(crate) fn check_core_call_on_reached(state: &mut CheckState, key: Option<&st
             calls.swallowed.insert(nikaia_std::block::Text::from(written.to_string()), kept);
         }
         calls.resolved.insert(nikaia_std::block::Text::from(written.to_string()));
-        if inside_a_task { calls.in_a_task.resolved.insert(nikaia_std::block::Text::from(written.to_string())); }
+        if inside_a_task { calls.in_a_task.resolved.insert(written); }
     } else {
         calls.unresolved = true;
         calls.unanswered += 1;
@@ -833,7 +833,7 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
         _ => {
             if check_core_args_plain_name(&given) == "String" && check_core_args_plain_name(&element) != "String" {
                 built.push_in(-1, nikaia_std::block::place::Block);
-                retyped = text.clone();
+                retyped = text;
             }
         },
     }
@@ -1914,7 +1914,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
     if resolved.contract.twin_of != "" {
         for a in args.iter() { check_core_expr(state, world, host, a, span); }
         check_core_call_on_reached(state, None);
-        let twin_of = nikaia_std::block::Text::from(resolved.contract.twin_of.to_string());
+        let twin_of = &resolved.contract.twin_of;
         state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1171"), message: format!("`{}` has no method called `{}`.", type_name, entry), notes: vec![format!("`{}` is the lowering of `{}`: the emitter writes it where the receiver is not read again (ADR-text-representation-v2 D6).", entry, twin_of)], help: Some(format!("Write `{}`.", twin_of)), labels: vec![], edit: None });
         return Ty::Unknown;
     }
@@ -2027,7 +2027,8 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
         let widened: Option<Ty> = state.wide_method(world, expr, &inner, &name, span);
         if widened.is_some() { reached = nikaia_std::index::or(widened, || Ty::Unknown); }
     }
-    if is_seq && name == "count" && given.is_empty() { state.facts.counted.insert(id_of(receiver) as i64); }
+    let counts = name == "count" && given.is_empty() || name == "position" && given.len() == 1 || name == "enumerate" && given.is_empty();
+    if is_seq && counts { state.facts.counted.insert(id_of(receiver) as i64); }
     let mut a_view = reached.is_a_view();
     let mut flattened = false;
     let mut unknown = false;

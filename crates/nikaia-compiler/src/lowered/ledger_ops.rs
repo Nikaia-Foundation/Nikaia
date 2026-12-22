@@ -13,6 +13,8 @@ pub fn published_entries(ledger: &Ledger, foreign: &collections::BTreeSet<String
     for (key, params) in ledger.trait_params.iter() { if !of_another(key, foreign) { out.trait_params.insert(nikaia_std::block::Text::from(key.to_string()), params.copy_owned()); } }
     out.trait_types.clear();
     for (key, types) in ledger.trait_types.iter() { if !of_another(key, foreign) { out.trait_types.insert(nikaia_std::block::Text::from(key.to_string()), types.copy_owned()); } }
+    out.constants.clear();
+    for (key, ty) in ledger.constants.iter() { if !of_another(key, foreign) { out.constants.insert(nikaia_std::block::Text::from(key.to_string()), ty.clone()); } }
     out
 }
 
@@ -159,6 +161,7 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
     for (name, types) in other.trait_types.iter() { ledger.trait_types.insert(key_under(name, &prefix, qualified), types.copy_owned()); }
     for (key, fixed) in other.impl_types.iter() { ledger.impl_types.insert(nikaia_std::block::Text::from(key.to_string()), fixed.copy_owned()); }
     for (name, bounds) in other.trait_rust_types.iter() { ledger.trait_rust_types.insert(key_under(name, &prefix, qualified), bounds.copy_owned()); }
+    for (name, ty) in other.constants.iter() { ledger.constants.insert(key_under(name, &prefix, qualified), qualified_ty(ty, &prefix, qualified, &declared, &kept)); }
 }
 
 pub fn described_into(library: &mut Ledger, descriptions: &Ledger) {

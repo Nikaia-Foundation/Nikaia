@@ -15,20 +15,25 @@
 //! and nothing escapes, so the shape that dangles cannot be written.
 
 use crate::common;
-use nikaia::contracts::ty::Ty;
-use nikaia::contracts::ty::TyOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::ty::Ty;
+use nikaia::testing::contracts::ty::parse as parse_ty;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 fn lowered(source: &str) -> String {
@@ -107,15 +112,15 @@ fn a_value_parameter_is_passed_as_it_was_written() {
 /// hand over the same thing.
 #[test]
 fn what_a_caller_may_hand_a_run() {
-    let run = Ty::parse("ref Array[u8]");
+    let run = parse_ty("ref Array[u8]");
     for written in ["Vec[u8]", "Array[u8, 3]", "String", "ref String", "?"] {
         assert!(
-            Ty::parse(written).fits(&run),
+            parse_ty(written).fits(&run),
             "`{written}` lends a run of bytes"
         );
     }
     for written in ["i64", "Vec[i64]", "bool"] {
-        assert!(!Ty::parse(written).fits(&run), "`{written}` does not");
+        assert!(!parse_ty(written).fits(&run), "`{written}` does not");
     }
 }
 
@@ -124,9 +129,9 @@ fn what_a_caller_may_hand_a_run() {
 #[test]
 fn the_boundary_types_round_trip_through_their_text() {
     for written in ["ref Array[u8]", "ref mut Array[u8]", "ref mut i32"] {
-        let ty = Ty::parse(written);
+        let ty = parse_ty(written);
         assert_eq!(ty.text(), written);
-        assert_eq!(Ty::parse(&ty.text()), ty);
+        assert_eq!(parse_ty(&ty.text()), ty);
         assert!(matches!(ty, Ty::Pointed { .. }), "{ty:?}");
     }
     // **And every spelling this one replaced reads back as the same type**
@@ -140,12 +145,12 @@ fn the_boundary_types_round_trip_through_their_text() {
         ("&mut [u8]", "ref mut Array[u8]"),
         ("&mut i32", "ref mut i32"),
     ] {
-        assert_eq!(Ty::parse(old), Ty::parse(new), "{old}");
-        assert_eq!(Ty::parse(old).text(), new, "{old}");
+        assert_eq!(parse_ty(old), parse_ty(new), "{old}");
+        assert_eq!(parse_ty(old).text(), new, "{old}");
     }
     // A plain view is the one every declaration in this language writes, and
     // it stays what it was: one type, one spelling.
-    assert!(matches!(Ty::parse("ref String"), Ty::Named { .. }));
+    assert!(matches!(parse_ty("ref String"), Ty::Named { .. }));
 }
 
 /// **A `ref mut Array[u8]` is not a `ref Array[u8]`**, because the second promises not to
@@ -153,10 +158,10 @@ fn the_boundary_types_round_trip_through_their_text() {
 /// element.
 #[test]
 fn the_shapes_do_not_fit_each_other() {
-    assert!(!Ty::parse("ref mut Array[u8]").fits(&Ty::parse("ref Array[u8]")));
-    assert!(!Ty::parse("ref Array[u8]").fits(&Ty::parse("ref mut Array[u8]")));
-    assert!(!Ty::parse("ref mut i32").fits(&Ty::parse("ref mut Array[i32]")));
-    assert!(Ty::parse("ref mut Array[u8]").fits(&Ty::parse("ref mut Array[u8]")));
+    assert!(!parse_ty("ref mut Array[u8]").fits(&parse_ty("ref Array[u8]")));
+    assert!(!parse_ty("ref Array[u8]").fits(&parse_ty("ref mut Array[u8]")));
+    assert!(!parse_ty("ref mut i32").fits(&parse_ty("ref mut Array[i32]")));
+    assert!(parse_ty("ref mut Array[u8]").fits(&parse_ty("ref mut Array[u8]")));
 }
 
 /// **`ref mut` is the C boundary's and nowhere else's** (`NK1158`), and since
@@ -802,11 +807,11 @@ fn a_nullable_handle_is_one_machine_word() {
 /// `ref mut T` and `ref Array[T]`. A plain `ref T?` stays a nullable view.
 #[test]
 fn the_question_mark_binds_to_the_pointee() {
-    let out = Ty::parse("ref mut sqlite3?");
+    let out = parse_ty("ref mut sqlite3?");
     assert_eq!(out.text(), "ref mut sqlite3?");
-    assert_eq!(Ty::parse(&out.text()), out);
+    assert_eq!(parse_ty(&out.text()), out);
     assert_eq!(
-        Ty::parse("ref mut sqlite3?"),
+        parse_ty("ref mut sqlite3?"),
         out,
         "the spelling it replaces"
     );
@@ -816,7 +821,7 @@ fn the_question_mark_binds_to_the_pointee() {
     assert!(matches!(item.as_ref(), Ty::Nullable(_)), "{out:?}");
 
     // Untouched: `let mut m: ref String? = null` is Part I 2.3's own example.
-    assert!(matches!(Ty::parse("ref String?"), Ty::Nullable(_)));
+    assert!(matches!(parse_ty("ref String?"), Ty::Nullable(_)));
 }
 
 /// **`there is no text` stopped being a failure and became a value** (D4), so

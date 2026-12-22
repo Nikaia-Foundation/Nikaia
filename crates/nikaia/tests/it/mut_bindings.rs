@@ -27,13 +27,13 @@
 //! parameter, a `mut` receiver, a `mut let` - is
 //! `tests/language/src/mut_bindings.nika`, run by `nikaia test`.
 
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::contracts::ty::TyOps;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::ty::parse as parse_ty;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 /// The Rust this source lowers to.
 fn lowered(source: &str) -> String {
@@ -44,13 +44,18 @@ fn lowered(source: &str) -> String {
 }
 
 /// Every finding the checker has about a source.
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 /// Whether the source is refused with `NK1138`.
@@ -90,14 +95,14 @@ fn a_mut_parameter_is_not_also_lent() {
 fn the_word_is_in_the_signature_and_parses_back() {
     let parsed =
         parse_to_ast("pub fn fill(mut out: Vec[i64], n: i64) { out.push(n) }").expect("it parses");
-    let ledger = nikaia::contracts::Ledger::infer(&parsed);
+    let ledger = nikaia::testing::contracts::Ledger::infer(&parsed);
     let rendered = ledger.render();
     assert!(
         rendered.contains("(mut out: Vec[i64], n: i64)"),
         "{rendered}"
     );
 
-    let read = nikaia::contracts::Ledger::parse(&rendered).expect("its own output parses");
+    let read = nikaia::testing::contracts::Ledger::parse(&rendered).expect("its own output parses");
     let signature = read.functions["fill"]
         .signature
         .as_ref()
@@ -105,10 +110,7 @@ fn the_word_is_in_the_signature_and_parses_back() {
     assert_eq!(signature.mutable, ["out"]);
     assert_eq!(
         signature.params[0],
-        (
-            "out".to_text(),
-            nikaia::contracts::ty::Ty::parse("Vec[i64]")
-        ),
+        ("out".to_text(), parse_ty("Vec[i64]")),
         "the word is the parameter's and not part of its type"
     );
     assert_eq!(read.render(), rendered);
@@ -338,7 +340,7 @@ fn a_let_changed_without_mut_is_explained_at_both_places() {
         .iter()
         .find(|f| f.code == "NK1139")
         .expect("NK1139 is raised");
-    let rendered = nikaia::diagnostics::render_finding(finding, "app.nika", source);
+    let rendered = nikaia::testing::diagnostics::render_finding(finding, "app.nika", source);
     assert_eq!(
         rendered,
         "error[NK1139]: You're changing `count`, but it wasn't declared as mutable.\n\

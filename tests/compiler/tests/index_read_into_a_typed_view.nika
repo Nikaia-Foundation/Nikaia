@@ -1,0 +1,41 @@
+// Known defect: an index read of a `Vec[T?]` is an internal error (#4540)
+//
+// A `let` over a place is a view of it, whatever type it writes
+// (ADR-views-v5 D5): `let f: String? = v[1]` binds the element the list
+// holds, as `let f = v[1]` does.
+
+struct P {
+	n: i64,
+	s: String,
+}
+
+fn make() -> String {
+	let mut s = String()
+	s.push_str("a")
+	return s
+}
+
+fn main() throws {
+	let v: Vec[String?] = ["a", null]
+	let f: String? = v[1]
+	println(f ?? "none")
+	let mut w: Vec[String?] = []
+	w.push(make())
+	let g: String? = w[0]
+	println(g ?? "none")
+	let mut owned: Vec[String] = []
+	owned.push(make())
+	let h: String = owned[0]
+	println(h)
+	let mut ps: Vec[P?] = []
+	ps.push(P { n: 3, s: make() })
+	let p: P? = ps[0]
+	println(f"{p?.n ?? 0}")
+	let mut qs: Vec[P] = []
+	qs.push(P { n: 4, s: make() })
+	let q: P = qs[0]
+	println(f"{q.n} {q.s}")
+	let r = P { n: 5, s: make() }
+	let field: String = r.s
+	println(field)
+}

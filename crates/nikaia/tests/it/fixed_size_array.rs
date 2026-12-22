@@ -16,19 +16,19 @@
 //!
 //! A program with one runs in `tests/language/src/fixed_size_array.nika`.
 
-use nikaia::contracts::ty::Ty;
-use nikaia::contracts::ty::TyOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::ty::Ty;
+use nikaia::testing::contracts::ty::parse as parse_ty;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library).findings
+    nikaia::testing::check::check(&parsed, &own, &library).findings
 }
 
 fn lowered(source: &str) -> String {
@@ -95,8 +95,8 @@ fn a_literal_of_the_wrong_length_is_refused() {
 /// are different types with no rule of their own: the ordinary fit says it.
 #[test]
 fn two_lengths_are_two_types() {
-    assert!(!Ty::parse("Array[i64, 3]").fits(&Ty::parse("Array[i64, 4]")));
-    assert!(Ty::parse("Array[i64, 3]").fits(&Ty::parse("Array[i64, 3]")));
+    assert!(!parse_ty("Array[i64, 3]").fits(&parse_ty("Array[i64, 4]")));
+    assert!(parse_ty("Array[i64, 3]").fits(&parse_ty("Array[i64, 3]")));
 }
 
 /// **The integer argument writes itself back** (§5 step 1): a count renders as
@@ -104,13 +104,13 @@ fn two_lengths_are_two_types() {
 /// lets a signature holding one ship in the ledger.
 #[test]
 fn a_count_round_trips_through_its_text() {
-    let ty = Ty::parse("Array[f64, 3]");
+    let ty = parse_ty("Array[f64, 3]");
     assert_eq!(ty.text(), "Array[f64, 3]");
     let Ty::Named { args, .. } = &ty else {
         panic!("{ty:?}")
     };
-    assert_eq!(args.as_slice(), [Ty::parse("f64"), Ty::Count(3)]);
-    assert_eq!(Ty::parse(&ty.text()), ty);
+    assert_eq!(args.as_slice(), [parse_ty("f64"), Ty::Count(3)]);
+    assert_eq!(parse_ty(&ty.text()), ty);
 }
 
 /// **And a signature carrying one reaches the ledger**, which is the half a

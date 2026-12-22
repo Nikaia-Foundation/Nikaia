@@ -22,7 +22,7 @@ pub struct Finding {
 
 /// A refusal at `span`.
 pub fn refusal(
-	code: ref String,
+	code: String,
 	span: Span,
 	message: String,
 	notes: Vec[String],
@@ -45,8 +45,8 @@ pub fn refusal(
 /// found them. `scripts/analysis_scale.nika` sums the blocks by code.
 pub fn findings_report(
 	findings: ref Vec[CheckFinding],
-	source: ref String,
-	path: ref String,
+	source: String,
+	path: String,
 ) -> String {
 	let mut lines: Vec[String] = []
 	for finding in findings {

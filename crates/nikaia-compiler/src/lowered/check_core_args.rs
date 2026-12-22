@@ -430,7 +430,7 @@ pub(crate) fn check_core_argument_to_code_fits<H: CheckHost>(state: &mut CheckSt
         return;
     }
     if state.fits_through_deref(world, &found, want) { return; }
-    let mut handed = found.clone();
+    let mut handed = found;
     if is_a_view_of_a_string(&handed) { handed = Ty::Named { name: String::from("str"), args: vec![], view: true }; }
     let mut wanted = want.clone();
     let plain = unviewed_type(want);
@@ -822,7 +822,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             let kind: String = nikaia_std::block::Text::from(nikaia_std::index::or(shape.as_deref(), || "").to_string());
             if !has_kind {
                 has_kind = true;
-                first_kind = nikaia_std::block::Text::from(kind.to_string());
+                first_kind = kind;
                 first_written = if found.is_open() { String::from("") } else { found.shown() };
             } else if first_kind != kind && !said {
                 said = true;
@@ -873,10 +873,10 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     if common != "" && a_written_integer_type(&common) {
         let mut m: i64 = 0;
         for item in items.iter() {
-            let own = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&integers, (m) as usize) }).to_string());
+            let own = unsafe { nikaia_std::proven::read(&integers, (m) as usize) };
             m = unsafe { nikaia_std::proven::add::<i64>(m, 1) };
-            if own != "" && own != common && !is_a_literal(item) {
-                let met: String = nikaia_std::block::Text::from(nikaia_std::index::or(common_integer(&own, &common), || "".into()).to_string());
+            if own != "" && *own != common && !is_a_literal(item) {
+                let met: String = nikaia_std::block::Text::from(nikaia_std::index::or(common_integer(own, &common), || "".into()).to_string());
                 if met == common { state.facts.wrapped.insert(id_of(item) as i64, FactWrap::Widen(nikaia_std::block::Text::from(common.to_string()))); }
             }
         }
@@ -896,9 +896,13 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_list_repeat<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, count: &Expr, span: &Span) -> Ty {
     let wanted: Option<Ty> = check_core_args_array_element((state.flow.lambda_expected).as_ref());
+    let declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
     state.flow.lambda_expected = None;
     let inner_array = wanted.is_some() && is_a_list_literal(value);
-    if inner_array { state.flow.lambda_expected = wanted; }
+    if inner_array { state.flow.lambda_expected = wanted; } else { state.flow.lambda_expected = check_simd_wanted(world, value, (check_simd_element((declared).as_ref())).as_ref()); }
     let element = check_core_expr(state, world, host, value, span);
     state.flow.lambda_expected = None;
     check_core_expr(state, world, host, count, span);

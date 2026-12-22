@@ -366,6 +366,11 @@ pub struct Program {
     /// worse than none: this is the very ledger the package was inferred with, so
     /// there is nothing to get wrong.
     pub as_its_own: std::collections::BTreeMap<String, crate::contracts::Ledger>,
+    /// **The packages already lowered into a crate**
+    /// ([ADR-toolchain-package-reach-v1](../../../docs/specification/adr/adr-toolchain-package-reach-v1.md)
+    /// D2): no unit of theirs is read, their ledger is in `contracts`, and
+    /// their names are packages' all the same.
+    pub elsewhere: BTreeSet<String>,
     /// **The program's `test` blocks**, in the order `nikaia test` numbers
     /// them ([ADR-269](../../../docs/specification/adr/adr-269.md) D1). Empty
     /// in every build but a test build, which is the only one that keeps them.
@@ -379,7 +384,7 @@ pub struct Program {
     /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D32): the calls
     /// that lead to a statement that pauses, its unit an index into
     /// [`Program::units`].
-    pub pauses: BTreeMap<String, crate::contracts::sync::Pause>,
+    pub pauses: BTreeMap<String, nikaia_compiler::modules::ModulesPause>,
     /// **The ledger pass over the program's own files, against `std` alone**
     /// (`Ledger::infer_package_checked`), kept where that is what it ran
     /// against - no described crate, no dependency - so the trust join of
@@ -616,7 +621,21 @@ impl Program {
         let described = &foreign.descriptions;
         // **`std`'s ledger, with what `[package] described` names over it**
         // (#1976): the library the program's own files are inferred against.
-        let library = crate::project::base_library(foreign);
+        let mut library = crate::project::base_library(foreign);
+        // **A package already lowered into a crate** (ADR-toolchain-package-reach-v1
+        // D2): only its ledger is read, inferred as its own manifest says and
+        // kept as `lower-std` keeps it; its files are its crate's.
+        let mut elsewhere: Vec<(String, crate::contracts::Ledger)> = Vec::new();
+        for dependency in dependencies {
+            let Some(lowered) = &dependency.lowered else {
+                continue;
+            };
+            let (name, root) = (&dependency.name, &dependency.root);
+            let ledger = crate::sysroot::lowered_elsewhere_ledger_at(name, root, lowered)
+                .with_context(|| format!("the ledger of `{name}` ({})", root.display()))?;
+            library.absorb(Some(name), ledger.clone());
+            elsewhere.push((name.clone(), ledger));
+        }
         let over_std = !foreign.over_std.functions.is_empty() || !foreign.over_std.types.is_empty();
         // **A `test` block is compiled only by `nikaia test`** (ADR-269 D1),
         // which has turned every one it runs into a function by now: what is
@@ -688,12 +707,17 @@ impl Program {
         let own_checked = parts
             .own_checked_from
             .and_then(|_| host.checked.into_inner());
+        let mut contracts = parts.contracts;
+        for (name, ledger) in &elsewhere {
+            contracts.absorb(Some(name), ledger.clone());
+        }
         Ok(Program {
             units,
             entry_shown_as: None,
             described: crate::contracts::Ledger::blank(),
-            contracts: parts.contracts,
+            contracts,
             as_its_own: parts.as_its_own,
+            elsewhere: elsewhere.into_iter().map(|(name, _)| name).collect(),
             tests: Vec::new(),
             paused_by_code: parts.paused_by_code,
             pauses: parts.pauses,
@@ -758,7 +782,9 @@ impl Program {
     /// The **packages** this program reaches, by the name a `use` writes
     /// (`tools/modules.nika`).
     pub fn package_names(&self) -> std::collections::BTreeSet<String> {
-        nikaia_compiler::modules::package_names(&packages_of(&self.units))
+        let mut names = nikaia_compiler::modules::package_names(&packages_of(&self.units));
+        names.extend(self.elsewhere.iter().cloned());
+        names
     }
 
     /// Whether this is one file, in which case nothing about the build changes.
@@ -1095,7 +1121,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
             .filter(|u| u.package.as_deref() == Some(package))
             .map(|u| &u.parsed)
             .collect();
-        crate::contracts::maps::keyed_functions(&files, &self.program.contracts, package)
+        crate::ledger_columns::maps_keyed_functions(&files, &self.program.contracts, package)
     }
 
     fn own_names(&self) -> BTreeSet<String> {
@@ -1155,7 +1181,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         let order: Vec<usize> = (0..units.len()).collect();
         let (program, beside) = (self.program, &self.beside);
         let (build, reads) = (self.build, self.reads);
-        let done = crate::proofs::in_parallel(&order, None, |k| {
+        let done = crate::proofs::in_parallel_deep(&order, None, true, |k| {
             let (at, entry) = units[k];
             unit_body(
                 program,

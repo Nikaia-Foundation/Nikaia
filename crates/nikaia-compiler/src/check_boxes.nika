@@ -625,7 +625,7 @@ fn check_boxes_path(
 fn check_boxes_a_whole_struct(
 	world: ref CheckWorld,
 	pattern: ref MatchPattern,
-	name: ref String,
+	name: String,
 ) -> bool sync {
 	return match pattern {
 		MatchPattern::Named { path, fields, .. } => {

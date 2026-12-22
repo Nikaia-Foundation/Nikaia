@@ -221,10 +221,10 @@ struct Slot<T, E> {
     at: Option<usize>,
 }
 
-type Shared<T, E> = std::sync::Arc<std::sync::Mutex<Slot<T, E>>>;
+type Shared<T, E> = std::sync::Arc<crate::rt::sync::Mutex<Slot<T, E>>>;
 
 fn empty_slot<T, E>() -> Shared<T, E> {
-    std::sync::Arc::new(std::sync::Mutex::new(Slot {
+    std::sync::Arc::new(crate::rt::sync::Mutex::new(Slot {
         ended: None,
         joiner: None,
         unclaimed: false,
@@ -572,15 +572,15 @@ fn counted() -> bool {
 /// polled it last, so the main line runs it.
 pub(super) struct Wake {
     woken: std::sync::atomic::AtomicBool,
-    parent: std::sync::Mutex<Option<std::task::Waker>>,
-    line: std::sync::Mutex<Option<(std::sync::Arc<Woken>, u64)>>,
+    parent: crate::rt::sync::Mutex<Option<std::task::Waker>>,
+    line: crate::rt::sync::Mutex<Option<(std::sync::Arc<Woken>, u64)>>,
 }
 
 /// **The tasks of a gate's list whose waker rang** (#3251), by their number
 /// in the list: a waker may ring on any thread.
 #[derive(Default)]
 pub struct Woken {
-    pub(super) ids: std::sync::Mutex<Vec<u64>>,
+    pub(super) ids: crate::rt::sync::Mutex<Vec<u64>>,
 }
 
 /// **The tasks of a gate's list that are due** (#3251), on its main line's
@@ -595,7 +595,7 @@ pub struct Due {
     pub(super) io: std::cell::RefCell<Vec<u64>>,
 }
 
-fn held<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+fn held<T>(mutex: &crate::rt::sync::Mutex<T>) -> crate::rt::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -623,8 +623,8 @@ impl<'b> Rested<'b> {
     fn empty() -> std::rc::Rc<Self> {
         let wake = std::sync::Arc::new(Wake {
             woken: std::sync::atomic::AtomicBool::new(true),
-            parent: std::sync::Mutex::new(None),
-            line: std::sync::Mutex::new(None),
+            parent: crate::rt::sync::Mutex::new(None),
+            line: crate::rt::sync::Mutex::new(None),
         });
         std::rc::Rc::new(Rested {
             task: std::cell::RefCell::new(None),

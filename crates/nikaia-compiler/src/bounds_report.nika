@@ -97,7 +97,7 @@ struct BoundsReportWalk {
 /// name, which `derived_of` never weighed, is none its callers bound.
 fn bounds_report_gate(
 	gates: ref collections::BTreeMap[String, String],
-	name: ref String,
+	name: String,
 ) -> String {
 	return gates[name]?.clone() ?? "a function the derivation does not weigh"
 }
@@ -245,7 +245,7 @@ pub fn bounds_report_unproved(
 fn bounds_report_sites(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	source: ref String,
+	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Vec[BoundsReportSite] {
@@ -347,7 +347,7 @@ fn bounds_report_sites(
 /// warn)`; an operation not proved is `checked: not proved, an NK1303
 /// site`, since `NK1303` is not switched on yet (D8), and one the bounds
 /// walk proved by ranges is `proved by the bounds walk's ranges`.
-fn bounds_report_outside(facts: ref BoundsReportFacts, source: ref String) -> Vec[String] {
+fn bounds_report_outside(facts: ref BoundsReportFacts, source: String) -> Vec[String] {
 	let mut rows: Vec[String] = []
 	for (_, found) in facts.outside {
 		let mut from = "from outside"
@@ -394,7 +394,7 @@ fn bounds_report_outside(facts: ref BoundsReportFacts, source: ref String) -> Ve
 /// `derived_rows`: the function, its claims and the lines of the calls that
 /// prove them (`pick: 0 <= at, proved at the calls on lines 17, 18`).
 /// `--bounds` and `--asserts` both list these.
-pub fn bounds_report_derived(derived: ref Vec[String], source: ref String) -> Vec[String] {
+pub fn bounds_report_derived(derived: ref Vec[String], source: String) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for row in derived {
 		let parts: Vec[String] = row.split("\t").collect()
@@ -423,7 +423,7 @@ pub fn bounds_report_derived(derived: ref Vec[String], source: ref String) -> Ve
 
 /// The spaces that pad a text to `width`, by characters as Rust's `{:>4}` and
 /// `{:<width$}` count them.
-fn bounds_report_spaces(text: ref String, width: i64) -> String {
+fn bounds_report_spaces(text: String, width: i64) -> String {
 	let count = text.scalars.count()
 	if count >= width {
 		return ""
@@ -435,7 +435,7 @@ fn bounds_report_function(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
-	source: ref String,
+	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut walk: BoundsReportWalk,
@@ -448,7 +448,7 @@ fn bounds_report_lambda(
 	lambda: ref Expr,
 	args: ref Vec[FnArg],
 	words: ref winnow_grammar::InternerContext,
-	source: ref String,
+	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut walk: BoundsReportWalk,
@@ -471,7 +471,7 @@ fn bounds_report_lambda(
 /// is `LINE` or `FILE:LINE`, a file named by the end of its path; the
 /// result is `[from, to]` of that line, empty where it names another file
 /// or no line of this one.
-pub fn bounds_report_trace(source: ref String, path: ref String, asked: ref String) -> Vec[i64] {
+pub fn bounds_report_trace(source: String, path: String, asked: String) -> Vec[i64] {
 	let mut number = text::parse_i64(asked.trim())
 	let mut line_asked = f"{asked.trim()}"
 	let split = asked.rsplit_once(":")
@@ -526,8 +526,8 @@ pub fn bounds_report_trace(source: ref String, path: ref String, asked: ref Stri
 /// with, and each read with its verdict. A row's `@byte:N;` (a rule a
 /// checking walk lost, #3491) is written as the line of `source` at byte N.
 pub fn bounds_report_trace_rows(
-	source: ref String,
-	asked: ref String,
+	source: String,
+	asked: String,
 	rows: ref Vec[String],
 ) -> String {
 	if rows.is_empty() {
@@ -551,8 +551,8 @@ pub fn bounds_report_trace_rows(
 /// line by line, as `--bounds-trace LINE` would show them. Each row starts
 /// with `@at:N;`, the first byte of its statement.
 fn bounds_report_trace_all(
-	source: ref String,
-	asked: ref String,
+	source: String,
+	asked: String,
 	rows: ref Vec[String],
 ) -> String {
 	let file = asked.trim().strip_suffix("all") ?? asked.trim().strip_suffix("asks") ?? ""
@@ -581,7 +581,7 @@ fn bounds_report_trace_all(
 }
 
 /// `row` with each `@byte:N;` written as the line number of byte N.
-fn bounds_report_trace_lines(source: ref String, row: ref String) -> String {
+fn bounds_report_trace_lines(source: String, row: String) -> String {
 	let mut out = String()
 	let mut rest = row.clone()
 	while true {
@@ -595,7 +595,7 @@ fn bounds_report_trace_lines(source: ref String, row: ref String) -> String {
 }
 
 /// The line of a byte offset, counted from 1.
-fn bounds_report_line(source: ref String, at: i64) -> i64 {
+fn bounds_report_line(source: String, at: i64) -> i64 {
 	let end = at.min(source.bytes.len())
 	return source.bytes[0..<end].iter().filter(fn(b) { b == 10 }).count() + 1
 }
@@ -605,7 +605,7 @@ fn bounds_report_block(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
-	source: ref String,
+	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut walk: BoundsReportWalk,
@@ -653,7 +653,7 @@ fn bounds_report_stmt(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
-	source: ref String,
+	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut walk: BoundsReportWalk,
@@ -734,7 +734,7 @@ fn bounds_report_visit(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
-	source: ref String,
+	source: String,
 	facts: ref BoundsReportFacts,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut walk: BoundsReportWalk,
@@ -755,7 +755,7 @@ fn bounds_report_site(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
-	source: ref String,
+	source: String,
 	facts: ref BoundsReportFacts,
 	mut walk: BoundsReportWalk,
 ) {
@@ -977,7 +977,7 @@ fn bounds_report_operation_guard(
 		else => {
 			let named = [
 				left.clone(),
-				right.clone(),
+				right,
 			].iter().filter(fn(t) { !bounds_report_number(t) }).map(fn(t) {
 				t.clone()
 			}).collect()
@@ -989,6 +989,6 @@ fn bounds_report_operation_guard(
 }
 
 /// Whether a written operand is a number, which needs no guard.
-fn bounds_report_number(written: ref String) -> bool {
+fn bounds_report_number(written: String) -> bool {
 	return written.bytes.len() > 0 && written.bytes[0] >= 48 && written.bytes[0] <= 57
 }

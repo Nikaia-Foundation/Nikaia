@@ -1,0 +1,5 @@
+plain: hi
+plain links its C runtime: static
+shared: hi
+shared links its C runtime: dynamic
+odd refused: 1

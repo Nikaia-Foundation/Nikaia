@@ -192,11 +192,12 @@ fn frame_context(
 		std_receivers: std_receivers.clone(),
 		wide_calls: collections::BTreeMap(),
 		simd_loads: simd_loads.clone(),
+		simd_lanes: collections::BTreeMap(),
 		shifts: collections::BTreeMap(),
 		divisions: collections::BTreeMap(),
 		given: collections::BTreeMap(),
 		negations: collections::BTreeMap(),
-		conversions: collections::BTreeSet(),
+		conversions: collections::BTreeMap(),
 		classes: collections::BTreeMap(),
 		text_lengths: collections::BTreeMap(),
 		text_classes: collections::BTreeMap(),
@@ -341,7 +342,7 @@ fn frame_of_body(
 /// to, written whole; a path from a local of the body's own, nowhere.
 fn frame_put(
 	mut out: BoundsChanged,
-	path: ref String,
+	path: String,
 	kind: i64,
 	roots: ref collections::BTreeMap[String, String],
 	aliases: ref collections::BTreeMap[String, String],
@@ -375,19 +376,19 @@ fn frame_put(
 }
 
 /// `path` with its root written as the frame writes it: `#self.rows`.
-fn frame_rooted(path: ref String, roots: ref collections::BTreeMap[String, String]) -> String {
+fn frame_rooted(path: String, roots: ref collections::BTreeMap[String, String]) -> String {
 	let root = path_root(path)
 	let mapped = roots.get(root) ?? return path.clone()
 	let rest = path.strip_prefix(root) ?? ""
 	return f"{mapped}{rest}"
 }
 
-fn frame_deep(path: ref String) -> bool {
+fn frame_deep(path: String) -> bool {
 	return path.split(".").count() > frame_depth() + 1
 }
 
 /// `path` cut to the frame's depth below its root.
-fn frame_cut(path: ref String) -> String {
+fn frame_cut(path: String) -> String {
 	let kept: Vec[ref String] = path.split(".").take(frame_depth() + 1).collect()
 	return kept.join(".")
 }
@@ -546,7 +547,7 @@ fn frame_pattern_names(
 /// by a step, and its length with it.
 fn frame_at_call(
 	frame: ref BoundsChanged,
-	receiver: ref String?,
+	receiver: String?,
 	handed: ref Vec[String?],
 ) -> BoundsChanged {
 	let mut out = nothing_changed()
@@ -580,7 +581,7 @@ fn frame_at_call(
 
 /// A frame's path from `#self` or `#n`, put onto the receiver's path or the
 /// `n`-th argument's.
-fn frame_onto(path: ref String, receiver: ref String?, handed: ref Vec[String?]) -> String? {
+fn frame_onto(path: String, receiver: String?, handed: ref Vec[String?]) -> String? {
 	let root = path_root(frame_list(path))
 	let rest = path.strip_prefix(root) ?? ""
 	if root == "#self" {
@@ -597,20 +598,20 @@ fn frame_onto(path: ref String, receiver: ref String?, handed: ref Vec[String?])
 }
 
 /// The path part of a frame's entry: the list of an element's place.
-fn frame_list(entry: ref String) -> String {
+fn frame_list(entry: String) -> String {
 	// The first piece alone: the others are not collected.
 	return (entry.split("|").next() ?? "").clone()
 }
 
 /// **Whether a frame writes anything from `root`** (`#self`, `#0`, ...).
-fn frame_writes(frame: ref BoundsChanged, root: ref String) -> bool {
+fn frame_writes(frame: ref BoundsChanged, root: String) -> bool {
 	return frame.values.iter().any(fn(e) { frame_from(e, root) })
 		|| frame.lengths.iter().any(fn(e) { frame_from(e, root) })
 		|| frame.parts.iter().any(fn(e) { frame_from(e, root) })
 		|| frame.elements.iter().any(fn(e) { frame_from(e, root) })
 }
 
-fn frame_from(entry: ref String, root: ref String) -> bool {
+fn frame_from(entry: String, root: String) -> bool {
 	return path_root(frame_list(entry)) == root
 }
 
@@ -1146,7 +1147,7 @@ fn fields_returns(
 /// names (`calls`), or the type of a value it can tell ([`fields_type_of`],
 /// [`fields_items_of`], #1943).
 fn fields_let(
-	name: ref String,
+	name: String,
 	ty: ref Type?,
 	value: ref Expr,
 	words: ref winnow_grammar::InternerContext,
@@ -1388,7 +1389,7 @@ fn fields_item(
 }
 
 /// A method that keeps a list's length and moves or rewrites its elements.
-fn fields_reorders(method: ref String) -> bool {
+fn fields_reorders(method: String) -> bool {
 	return method == "sort"
 		|| method == "sort_by"
 		|| method == "sort_by_key"
@@ -1398,7 +1399,7 @@ fn fields_reorders(method: ref String) -> bool {
 }
 
 /// The field `name` is written here: seen where a walk goes, lost elsewhere.
-fn fields_write(name: ref String, mut scan: FieldsScan) {
+fn fields_write(name: String, mut scan: FieldsScan) {
 	if scan.recording {
 		scan.lost.insert(name.clone())
 		return
@@ -1417,7 +1418,7 @@ fn fields_write(name: ref String, mut scan: FieldsScan) {
 /// method that may change its length): lost, and changed when recording.
 fn fields_change(
 	base: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 	mut scan: FieldsScan,
 ) {
@@ -1429,7 +1430,7 @@ fn fields_change(
 /// where the scan can tell that type, by its name alone elsewhere.
 fn fields_mark(
 	base: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 	mut scan: FieldsScan,
 ) {
@@ -1486,7 +1487,7 @@ fn fields_handed(
 }
 
 /// The field `name` is mentioned where it may be handed on.
-fn fields_lose(name: ref String, mut scan: FieldsScan) {
+fn fields_lose(name: String, mut scan: FieldsScan) {
 	if scan.recording {
 		scan.lost.insert(name.clone())
 		return
@@ -1613,7 +1614,7 @@ fn fields_unwalked(
 /// The fields a literal of `of` gives (`""` where its type is not known).
 fn fields_inits(
 	fields: ref Vec[FieldInit],
-	of: ref String,
+	of: String,
 	words: ref winnow_grammar::InternerContext,
 	mut scan: FieldsScan,
 ) {

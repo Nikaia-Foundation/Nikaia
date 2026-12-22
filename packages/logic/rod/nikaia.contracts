@@ -4236,6 +4236,15 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, keep fm: logic::LgAnswer) -> logic::SvDriven"
 
+[fn."logic::sv_ask_engine"]
+sync = true
+locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
+signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget) -> logic::SvEngineRun"
+
 [fn."logic::sv_ask_fm_kind"]
 sync = "inferred"
 locks = "?"
@@ -9979,3 +9988,15 @@ fields = ["pub nodes: Vec[logic::SolverTerm]", "var_ids: collections::BTreeMap[S
 compares = true
 equates = true
 hashes = true
+
+[const."logic::SV_ASK_COMPARE"]
+type = "ref String"
+
+[const."logic::SV_ASK_COUNT"]
+type = "ref String"
+
+[const."logic::SV_LOG_PREFIX"]
+type = "ref String"
+
+[const."logic::SV_TRIMMED_PREFIX"]
+type = "ref String"

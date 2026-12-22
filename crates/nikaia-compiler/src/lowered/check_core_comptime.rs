@@ -105,6 +105,7 @@ pub(crate) fn check_core_comptime_value_below(world: &CheckWorld<'_, '_, '_, '_,
             return Some(check_core_comptime_first_type(n, false));
         },
         BuildValue::List(items) => {
+            if check_simd_kind(found) == "Fixed" { return rust_constant_type(world.library, found); }
             let mut element: Option<String> = element_below(world.library, found);
             if element.is_none() { element = rust_array_type(items); }
             let ty = match element { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -309,7 +310,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             None => None,
         };
         if pinned.is_some() { fold_type = std::convert::identity(pinned); } else { fold_type = Some(check_core_comptime_first_type(&one.value, one.beyond)); }
-        if !one.beyond { evaluated = Some(BuildValue::Int(one.value.clone())); }
+        if !one.beyond { evaluated = Some(BuildValue::Int(one.value)); }
     } else if raised.is_none() { said = true; } else {
         let more = match raised { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let kept = state.flow.raised.clone();
@@ -386,7 +387,12 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        written = written_below(&state, world, &computed, (want).as_ref(), &mut |of, variant| { check_walked_payload_of(world, of, variant) }, &mut |number| { host.float_text(number) });
+        let mut shaped: Option<Ty> = match want.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if want.is_none() && check_simd_fixed_within(&found) { shaped = Some(found.clone()); }
+        written = written_below(&state, world, &computed, (shaped).as_ref(), &mut |of, variant| { check_walked_payload_of(world, of, variant) }, &mut |number| { host.float_text(number) });
         let optional = match computed {
             BuildValue::Variant { ref ty, .. } => ty == "Option",
             _ => false,
@@ -440,6 +446,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     let mut held: Ty = Ty::Unknown;
     if !open { held = check_core_comptime_arrives(nikaia_std::index::or(want.as_ref(), || &found)); }
     if !open && !declared && shape == 6 { held = check_core_comptime_tuple_parts(&held, (evaluated).as_ref()); }
+    let mut lanes: Option<i64> = None;
+    if check_simd_byte_vectors(&held) { lanes = check_simd_most_built((evaluated).as_ref()); }
     let id = state.a_new_binding();
     if open { state.open_comptimes.insert(id, Span { start: span.start, end: span.end }); }
     let mut constant: Option<Integer> = None;
@@ -449,11 +457,11 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         match computed {
-            BuildValue::Int(n) => { constant = Some(n.clone()); },
+            BuildValue::Int(n) => { constant = Some(n); },
             _ => { },
         }
     }
-    state.bind_local(CheckLocal { written_mut: false, id, literal: None, name: bound, ty: held, lent: false, view_of: String::from(""), changing: false, constant, built: evaluated, without_mut: Some(CheckImmutable { at: Span { start: span.start, end: span.end }, kind: CheckKind::Comptime, over: String::from("") }), empty_list: None, open_number: None, lanes_at_most: None });
+    state.bind_local(CheckLocal { written_mut: false, id, literal: None, name: bound, ty: held, lent: false, view_of: String::from(""), changing: false, constant, built: evaluated, without_mut: Some(CheckImmutable { at: Span { start: span.start, end: span.end }, kind: CheckKind::Comptime, over: String::from("") }), empty_list: None, open_number: None, lanes_at_most: lanes });
     Ty::Tuple(vec![])
 }
 
@@ -619,7 +627,7 @@ pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, worl
         }
         let (below, written) = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
         values.push((nikaia_std::block::Text::from(parameter.to_string()), below, written));
-        if came_to.is_some() { built.insert(nikaia_std::block::Text::from(parameter.to_string()), match came_to { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+        if came_to.is_some() { built.insert(parameter, match came_to { Some(__nikaia_value) => __nikaia_value, None => continue }); }
     }
     if !whole || values.is_empty() { return; }
     check_core_record_copy(state, name, node_key(func), values, built);
@@ -850,7 +858,7 @@ pub(crate) fn check_core_known_arguments<H: CheckHost>(state: &mut CheckState, w
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return },
-        Expr::Variable(written, _) => { let written = *written; written.copy_owned() },
+        Expr::Variable(written, _) => { let written = *written; written },
         _ => return,
     };
     let mut slot: i64 = 0;

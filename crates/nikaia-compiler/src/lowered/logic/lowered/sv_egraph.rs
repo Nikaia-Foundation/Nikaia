@@ -21,7 +21,7 @@ pub struct SvEgraph {
     pub(crate) neq_lit: Vec<i64>,
     pub(crate) neq_x: Vec<i64>,
     pub(crate) neq_y: Vec<i64>,
-    pub(crate) sig: collections::BTreeMap<String, i64>,
+    pub(crate) sig: collections::BTreeMap<Vec<i64>, i64>,
     pub(crate) tr_kind: Vec<i64>,
     pub(crate) tr_a: Vec<i64>,
     pub(crate) tr_b: Vec<i64>,
@@ -30,7 +30,7 @@ pub struct SvEgraph {
     pub(crate) tr_e: Vec<i64>,
     pub(crate) tr_f: Vec<i64>,
     pub(crate) tr_g: Vec<i64>,
-    pub(crate) tr_key: Vec<String>,
+    pub(crate) tr_key: Vec<Vec<i64>>,
     pub(crate) pend_a: Vec<i64>,
     pub(crate) pend_b: Vec<i64>,
     pub(crate) pend_r: Vec<i64>,
@@ -65,7 +65,7 @@ impl SvEgraph {
         self.seen.push(0);
         if func >= 0 {
             let key = self.signature(n);
-            let found = nikaia_std::index::or(self.sig.get(nikaia_std::index::as_text(&key)), || -1);
+            let found = nikaia_std::index::or(self.sig.get(&key), || -1);
             if found >= 0 {
                 self.pend_a.push(n);
                 self.pend_b.push(found);
@@ -87,7 +87,7 @@ impl SvEgraph {
         n
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn trail(&mut self, kind: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, key: String) {
+    pub(crate) fn trail(&mut self, kind: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, key: Vec<i64>) {
         self.tr_kind.push(kind);
         self.tr_a.push(a);
         self.tr_b.push(b);
@@ -100,10 +100,10 @@ impl SvEgraph {
     }
     pub fn nodes(&self) -> i64 { self.rep.len() as i64 }
     pub fn find(&self, x: i64) -> i64 { *(&self.rep[nikaia_std::index::at(x)]) }
-    pub(crate) fn signature(&self, p: i64) -> String {
-        let mut key = format!("{}", *(&self.func[(p) as usize]));
+    pub(crate) fn signature(&self, p: i64) -> Vec<i64> {
+        let mut key: Vec<i64> = vec![*(&self.func[(p) as usize])];
         let at = *unsafe { nikaia_std::proven::read(&self.arg_at, (p) as usize) };
-        for i in 0..*unsafe { nikaia_std::proven::read(&self.arg_len, (p) as usize) } { key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, format!(",{}", *(&self.rep[nikaia_std::index::at(*(&self.args[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, i) })]))])))); }
+        for i in 0..*unsafe { nikaia_std::proven::read(&self.arg_len, (p) as usize) } { key.push(*(&self.rep[nikaia_std::index::at(*(&self.args[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, i) })]))])); }
         key
     }
     pub fn watch_eq(&mut self, atom: i64, x: i64, y: i64) {
@@ -131,7 +131,7 @@ impl SvEgraph {
         self.neq_x.push(x);
         self.neq_y.push(y);
         if *(&self.rep[nikaia_std::index::at(x)]) == *(&self.rep[nikaia_std::index::at(y)]) {
-            self.trail(2, -1, -1, d, 0, 0, 0, 0, String::from(""));
+            self.trail(2, -1, -1, d, 0, 0, 0, 0, vec![]);
             self.conflict = d;
             return false;
         }
@@ -139,7 +139,7 @@ impl SvEgraph {
         let ry = *unsafe { nikaia_std::proven::read(&self.rep, (y) as usize) };
         (*unsafe { nikaia_std::proven::slot(&mut self.neqs, (rx) as usize) }).push(d);
         (*unsafe { nikaia_std::proven::slot(&mut self.neqs, (ry) as usize) }).push(d);
-        self.trail(2, rx, ry, d, 0, 0, 0, 0, String::from(""));
+        self.trail(2, rx, ry, d, 0, 0, 0, 0, vec![]);
         true
     }
     pub fn close(&mut self) -> bool {
@@ -179,9 +179,9 @@ impl SvEgraph {
             prev_r = up_r;
             x = up;
         }
-        { let __nikaia_stored = b0; unsafe { nikaia_std::proven::write(&mut self.pf_parent, (a0) as usize, __nikaia_stored) }; }
-        { let __nikaia_stored = r; unsafe { nikaia_std::proven::write(&mut self.pf_reason, (a0) as usize, __nikaia_stored) }; }
-        let mut ra = *unsafe { nikaia_std::proven::read(&self.rep, (a0) as usize) };
+        { let __nikaia_stored = b0; (self.pf_parent)[nikaia_std::index::at(a0)] = __nikaia_stored; }
+        { let __nikaia_stored = r; (self.pf_reason)[nikaia_std::index::at(a0)] = __nikaia_stored; }
+        let mut ra = *(&self.rep[nikaia_std::index::at(a0)]);
         let mut rb = *(&self.rep[nikaia_std::index::at(b0)]);
         if *unsafe { nikaia_std::proven::read(&self.size, (ra) as usize) } > *unsafe { nikaia_std::proven::read(&self.size, (rb) as usize) } {
             let t = ra;
@@ -207,7 +207,7 @@ impl SvEgraph {
         { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&self.next, (rb) as usize) }; unsafe { nikaia_std::proven::write(&mut self.next, (ra) as usize, __nikaia_stored) }; }
         { let __nikaia_stored = t; unsafe { nikaia_std::proven::write(&mut self.next, (rb) as usize, __nikaia_stored) }; }
         { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&self.size, (ra) as usize) }; let __nikaia_at = (rb) as usize; let __nikaia_stored = *unsafe { nikaia_std::proven::read(&self.size, __nikaia_at) } + __nikaia_stored; unsafe { nikaia_std::proven::write(&mut self.size, __nikaia_at, __nikaia_stored) }; }
-        self.trail(0, ra, rb, a0, uses_len, eqs_len, neqs_len, b0, String::from(""));
+        self.trail(0, ra, rb, a0, uses_len, eqs_len, neqs_len, b0, vec![]);
         if conflict >= 0 {
             self.conflict = conflict;
             return false;
@@ -228,7 +228,7 @@ impl SvEgraph {
         for i in 0..nu {
             let p = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.uses, (ra) as usize), (i) as usize) };
             let key = self.signature(p);
-            let q = nikaia_std::index::or(self.sig.get(nikaia_std::index::as_text(&key)), || -1);
+            let q = nikaia_std::index::or(self.sig.get(&key), || -1);
             if q >= 0 && q != p && self.signature(q) == key {
                 if *(&self.rep[nikaia_std::index::at(q)]) != *unsafe { nikaia_std::proven::read(&self.rep, (p) as usize) } {
                     self.pend_a.push(p);
@@ -236,7 +236,7 @@ impl SvEgraph {
                     self.pend_r.push(-1);
                 }
             } else if q != p {
-                self.trail(1, q, 0, 0, 0, 0, 0, 0, nikaia_std::block::Text::from(key.to_string()));
+                self.trail(1, q, 0, 0, 0, 0, 0, 0, key.copy_owned());
                 self.sig.insert(key, p);
             }
             (*unsafe { nikaia_std::proven::slot(&mut self.uses, (rb) as usize) }).push(p);
@@ -276,8 +276,8 @@ impl SvEgraph {
                 }
             } else if kind == 1 {
                 let q = *(&self.tr_a[nikaia_std::index::at(k)]);
-                let key = nikaia_std::block::Text::from((*(&self.tr_key[nikaia_std::index::at(k)])).to_string());
-                if q >= 0 { self.sig.insert(key, q); } else { self.sig.remove(nikaia_std::index::as_text(&key)); }
+                let key = (*(&self.tr_key[nikaia_std::index::at(k)])).copy_owned();
+                if q >= 0 { self.sig.insert(key, q); } else { self.sig.remove(&key); }
             } else {
                 let ra = *(&self.tr_a[nikaia_std::index::at(k)]);
                 let rb = *(&self.tr_b[nikaia_std::index::at(k)]);
@@ -362,7 +362,7 @@ pub(crate) fn sv_eg_text(xs: &[i64]) -> String {
 }
 
 pub fn sv_egraph_demo() -> String {
-    #[allow(unused_mut)] let mut g = sv_egraph();
+    let mut g = sv_egraph();
     let a = g.add_node(-1, &vec![]);
     let b = g.add_node(-1, &vec![]);
     let c = g.add_node(-1, &vec![]);
@@ -375,7 +375,7 @@ pub fn sv_egraph_demo() -> String {
     g.watch_eq(100, fa, fb);
     g.watch_eq(101, ffa, ffb);
     g.watch_eq(102, gab, gbc);
-    let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut g = g;
+    let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let m0 = g.mark();
     out.push_in(format!("f(a) = f(b) before: {}", g.find(fa) == g.find(fb)), nikaia_std::block::place::Block);
     let ok = g.assert_eq(a, b, 6);

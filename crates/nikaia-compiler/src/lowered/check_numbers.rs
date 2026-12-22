@@ -5,6 +5,9 @@ pub(crate) const U64_HIGHEST: u64 = 18446744073709551615;
 
 pub(crate) fn the_low_end_of(ty: &str) -> &'static str {
     match ty {
+        "i8" => "-128",
+        "i16" => "-32768",
+        "u16" => "0",
         "i32" => "-2147483648",
         "u8" => "0",
         "u32" => "0",
@@ -15,6 +18,9 @@ pub(crate) fn the_low_end_of(ty: &str) -> &'static str {
 
 pub(crate) fn the_high_end_of(ty: &str) -> &'static str {
     match ty {
+        "i8" => "127",
+        "i16" => "32767",
+        "u16" => "65535",
         "i32" => "2147483647",
         "u8" => "255",
         "u32" => "4294967295",
@@ -24,7 +30,8 @@ pub(crate) fn the_high_end_of(ty: &str) -> &'static str {
 }
 
 pub(crate) fn a_number_that_does_not_fit(value: &Integer, beyond: bool, bare: bool, ty: &str, span: Span, why: Option<String>) -> Option<Finding> {
-    if ty != "i32" && ty != "i64" && ty != "u8" && ty != "u32" && ty != "u64" { return None; }
+    let lanes_only = ty == "i8" || ty == "u16" || ty == "i16";
+    if ty != "i32" && ty != "i64" && ty != "u8" && ty != "u32" && ty != "u64" && !lanes_only { return None; }
     if !beyond && integer_fits(value, ty) { return None; }
     let article = an_or_a(ty);
     let written = integer_text(value);
@@ -40,6 +47,7 @@ pub(crate) fn a_number_that_does_not_fit(value: &Integer, beyond: bool, bare: bo
         "i32" => String::from("Use `i64` where the number needs more room."),
         "u8" => String::from("A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte."),
         "u32" => String::from("Use `u64` where the number needs more room."),
+        "i8" | "u16" | "i16" => String::from("Splat a number inside the lanes' range, or choose lanes of a wider type (ADR-377 D7)."),
         "u64" => String::from("A `u64` is the widest number Nikaia has, so the computation has to stay inside it."),
         _ => if !beyond && !value.negative && value.magnitude > 0u64 { String::from("A number this big only fits a `u64`. Write the type: `let x: u64 = …`.") } else { String::from("An `i64` is the widest signed number Nikaia has, so the computation has to stay inside it.") },
     }; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;

@@ -12,12 +12,12 @@
 use std::collections
 
 /// A type by its bare name.
-fn check_core_flow_named(name: ref String) -> Ty {
+fn check_core_flow_named(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: false }
 }
 
 /// The last segment of a path, `ty::base`.
-fn check_core_flow_base(name: ref String) -> String {
+fn check_core_flow_base(name: String) -> String {
 	let parts: Vec[ref String] = name.split("::").collect()
 	if parts.len() == 0 {
 		return name.clone()
@@ -146,7 +146,7 @@ fn check_core_flow_reads_an_element(value: ref Expr) -> bool sync {
 }
 
 /// The type a name is bound to in `parts`, where it is bound.
-fn check_core_flow_part(parts: ref collections::BTreeMap[String, Ty], wanted: ref String) -> Ty? {
+fn check_core_flow_part(parts: ref collections::BTreeMap[String, Ty], wanted: String) -> Ty? {
 	return parts.get(wanted)?.clone()
 }
 
@@ -565,6 +565,46 @@ fn check_core_flow_if[H: CheckHost](
 		check_narrow_proved_from_here(state, world, cond, true)
 	}
 	return branches
+}
+
+/// **A lent copy handed on by an arm beside a value of its own is copied
+/// out** (ADR-294 D9.1, #4393): `tail` of a `tail: Tail` the body only
+/// reads is `&Tail` below, and `if c { Tail::Statement } else { tail }`
+/// met a `Tail` with a `&Tail`. Where every leaf is such a read, the
+/// choice stays the view it was.
+fn check_core_flow_copied_lent_arms(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) sync {
+	let leaves = state.value_leaves(world, expr)
+	let mut lent: Vec[i64] = []
+	let mut a_value = false
+	for leaf in leaves {
+		let named = check_peeled(leaf)
+		if state.flow.lent_copy_reads.contains(node_key(named)) {
+			lent.push(id_of(named) as i64)
+			continue
+		}
+		match named {
+			Expr::LitNull(_) => continue,
+			Expr::Variable(..) => {
+				if state.flow.lent_name_reads.contains(node_key(named))
+					|| state.flow.lent_value_reads.contains_key(node_key(named))
+				{
+					continue
+				}
+			},
+			else => {},
+		}
+		let ty = state.arm_type_of(named) ?? continue
+		if !ty.is_a_view() && !check_core_flow_unknown(ty) {
+			a_value = true
+		}
+	}
+	if a_value {
+		state.facts.copied_views.extend(lent)
+	}
 }
 
 /// The member of several errors an arm's pattern names (ADR-280 D30, D17).
@@ -1231,7 +1271,7 @@ fn check_core_flow_named_key(
 }
 
 /// The declared type of the field `name`.
-fn check_core_flow_field_type(declared: ref Vec[FieldContract], name: ref String) -> Ty? sync {
+fn check_core_flow_field_type(declared: ref Vec[FieldContract], name: String) -> Ty? sync {
 	for field in declared {
 		if field.name == name {
 			return field.ty.clone()
@@ -1248,7 +1288,7 @@ fn check_core_flow_covers_null_field(
 	world: ref CheckWorld,
 	earlier: ref Vec[PatternField],
 	parts: ref Vec[PatternField],
-	at: ref String,
+	at: String,
 	declared: ref Vec[FieldContract],
 ) -> bool sync {
 	let mut null_there = false
@@ -2033,7 +2073,7 @@ fn check_core_flow_arm[H: CheckHost](
 	)
 	// **So does a field matched** (#3325): `match stmt.node` whose arm keeps a
 	// part takes `stmt.node` out of `stmt`, as `let node = stmt.node` would.
-	let place = if name != "" { name.clone() } else { dotted_path(world, value) ?? "" }
+	let place = if name != "" { name } else { dotted_path(world, value) ?? "" }
 	if mut_subject == null && !by_reference && place != "" && !typed.is_a_view() {
 		check_core_flow_subject_taken(state, world, place, typed, parts, arm.body, span)
 	}
@@ -2075,7 +2115,7 @@ fn check_core_flow_arm[H: CheckHost](
 fn check_core_flow_subject_taken(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	subject: ref String,
+	subject: String,
 	typed: ref Ty,
 	parts: ref collections::BTreeMap[String, Ty],
 	body: ref Expr,

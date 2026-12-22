@@ -106,7 +106,7 @@ impl CheckState {
             notes.push(String::from("A `for` binding is the element of this turn, and it changes only if the head says `mut`."));
             help = format!("For a change meant for this turn only, change a copy: `let mut {}_own = {}.clone()`.", name, name);
             if without_mut.over != "" {
-                let list = nikaia_std::block::Text::from(without_mut.over.to_string());
+                let list = &without_mut.over;
                 notes.push(format!("`for mut {} in {}` makes `{}` the element of `{}` itself, and a change to it reaches `{}`.", name, list, name, list, list));
                 help = format!("To change `{}`, write `for mut {} in {}`. For a change meant for this turn only, write `let mut {}_own = {}.clone()`.", list, name, list, name, name);
             }
@@ -132,8 +132,8 @@ impl CheckState {
             help = format!("Write `mut {}` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut {}_own = {}`.", name, name, name);
         }
         self.said_mut.insert(declared);
-        let there = CheckLabel { span: without_mut.at.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: declared_text, main: false };
-        let here = CheckLabel { span: changed_at.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: nikaia_std::block::Text::from(how.to_string()), main: true };
+        let there = CheckLabel { span: without_mut.at, word: nikaia_std::block::Text::from(name.to_string()), text: declared_text, main: false };
+        let here = CheckLabel { span: changed_at, word: nikaia_std::block::Text::from(name.to_string()), text: nikaia_std::block::Text::from(how.to_string()), main: true };
         self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: changed_at, code, message, notes, help: Some(help), labels: vec![there, here], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -260,10 +260,10 @@ impl CheckState {
         let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (key, contract) in world.library.functions.iter() { if contract.public && key.ends_with(AsRef::<str>::as_ref(&suffix)) { keys.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
         if keys.len() != 1 { return; }
-        let key = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keys, (0) as usize) }).to_string());
+        let key = unsafe { nikaia_std::proven::read(&keys, (0) as usize) };
         let parts: Vec<&str> = key.split("::").collect::<Vec<_>>();
         if parts.len() < 2 { return; }
-        let module = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string()); ::core::mem::drop(parts);
+        let module = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }; ::core::mem::drop(parts);
         if !self.std_modules.contains(nikaia_std::index::as_text(&module)) { return; }
         self.findings.push(check_refusal("NK1117", span, format!("`{}` isn't available without its module.", name), vec![format!("`std` has `{}`, and it's reached through its module.", key), String::from("Only a few names are always available; the rest live in a module.")], Some(format!("Write `use std::{}` at the top of the file, and `{}(…)` here.", module, key))));
     }

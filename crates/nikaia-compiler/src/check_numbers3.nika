@@ -45,7 +45,7 @@ impl CheckState {
 		ref mut self,
 		value: ref CheckConstant,
 		bare: bool,
-		ty: ref String,
+		ty: String,
 		span: ref Span,
 		why: String?,
 	) sync {
@@ -300,7 +300,7 @@ impl CheckState {
 			// **The type is written** (D4), and a literal the emitter would
 			// otherwise give an `i64`'s suffix is given this one.
 			if decided != null || typed {
-				let ty = held.clone()
+				let ty = held
 				if sums.contains_key(head_at) {
 					for receiver in sums[head_at]?.clone() ?? [] {
 						self.facts.summed.insert(receiver, ty.clone())

@@ -22,9 +22,9 @@
 //! lowering, a failure that leaves `main`, and what `rustc` says.
 
 use crate::common;
-use nikaia::contracts::{Ledger, LedgerOps};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

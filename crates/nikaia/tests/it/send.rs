@@ -47,12 +47,12 @@ use nikaia_std::block::names::{String, ToText, Vec, format};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use nikaia::check::{self, Finding};
-use nikaia::contracts::order;
-use nikaia::contracts::send::{self, Crossing};
-use nikaia::contracts::ty::TyOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD, ty::Ty};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::order;
+use nikaia::testing::contracts::send::{self, Crossing};
+use nikaia::testing::contracts::ty::{a_named_ty, parse as parse_ty};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, ty::Ty};
+use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -113,22 +113,22 @@ fn describing(crosses: &str) -> String {
 fn refused(source: &str) -> Option<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
-    nikaia::project::check(
+    nikaia::testing::project::check(
         &parsed,
         &own,
         &BTreeSet::new(),
         // A loose file declares no Rust crate, so ADR-rust-boundary-1 D1 has nothing to
         // ask about here, and nothing has gained an error since a committed
         // ledger, which is every build but the one after a change (ADR-308 D11).
-        nikaia::project::Around {
+        nikaia::testing::project::Around {
             foreign: &nikaia_compiler::project_members::project_members_no_foreign(),
-            newly: &nikaia::check::Newly::new(),
+            newly: &nikaia::testing::check::Newly::new(),
             // …and one file is the whole program here, so a `comptime` has
             // nowhere else to call into.
             beside: &[],
             // …and no allowlist, so it reads nothing while it builds
             // (ADR-310 D4).
-            reads: &nikaia::assets::Reads::none(),
+            reads: &nikaia::testing::assets::Reads::none(),
             // …and it is no package's own test program (ADR-403 D1).
             tested: &std::collections::BTreeSet::new(),
             // …and its facts are worked out by the check itself.
@@ -259,7 +259,7 @@ fn a_lock_goes_into_a_task_of_our_own() {
     let library = Ledger::parse(STD).expect("std's shipped ledger parses");
     assert_eq!(
         send::crossing(
-            &Ty::parse("SharedMut[i32]"),
+            &parse_ty("SharedMut[i32]"),
             &own,
             &library,
             send::Destination::Ours
@@ -516,7 +516,7 @@ fn verdict_against_probe(source: &str) -> String {
         .items
         .iter()
         .find_map(|item| match &item.node {
-            nikaia::ast::Item::Fn { body, .. } => Some(body),
+            nikaia::testing::ast::Item::Fn { body, .. } => Some(body),
             _ => None,
         })
         .expect("a function to read");
@@ -670,7 +670,7 @@ fn a_library_type_says_it_may_cross_and_the_overlap_stays() {
     );
     assert_eq!(
         send::crossing(
-            &Ty::named("Args"),
+            &a_named_ty("Args".into()),
             &Ledger::empty(),
             &library,
             send::Destination::Ours
@@ -690,7 +690,7 @@ fn a_library_type_says_it_may_cross_and_the_overlap_stays() {
     .expect("the probe ledger parses");
     assert!(matches!(
         send::crossing(
-            &Ty::named("Args"),
+            &a_named_ty("Args".into()),
             &Ledger::empty(),
             &silent,
             send::Destination::Ours
@@ -716,15 +716,21 @@ fn a_crosses_line_says_may_may_not_or_nothing() {
     };
 
     assert_eq!(
-        answer(&describing("crosses = true\n"), Ty::named("LocalHandle")),
+        answer(
+            &describing("crosses = true\n"),
+            a_named_ty("LocalHandle".into())
+        ),
         Crossing::May,
         "`true` is the claim it may, as it always was"
     );
     assert!(matches!(
-        answer(&describing(""), Ty::named("LocalHandle")),
+        answer(&describing(""), a_named_ty("LocalHandle".into())),
         Crossing::Undecided { .. }
     ));
-    let refused = answer(&describing("crosses = false\n"), Ty::named("LocalHandle"));
+    let refused = answer(
+        &describing("crosses = false\n"),
+        a_named_ty("LocalHandle".into()),
+    );
     assert!(
         matches!(&refused, Crossing::MayNot { part, .. } if part == "LocalHandle"),
         "`false` is the claim it may not, and names the type: {refused:#?}"
@@ -737,7 +743,7 @@ fn a_crosses_line_says_may_may_not_or_nothing() {
     // crossable.
     let wrapped = answer(
         &describing("crosses = false\n"),
-        Ty::parse("LocalHandle[String]"),
+        parse_ty("LocalHandle[String]"),
     );
     assert!(
         matches!(wrapped, Crossing::MayNot { .. }),
@@ -746,7 +752,7 @@ fn a_crosses_line_says_may_may_not_or_nothing() {
     assert!(matches!(
         answer(
             &describing("crosses = true\n"),
-            Ty::parse("LocalHandle[String]")
+            parse_ty("LocalHandle[String]")
         ),
         Crossing::Undecided { .. }
     ));
@@ -958,4 +964,34 @@ fn a_described_call_that_says_it_threads_is_asked_and_a_silent_one_is_not() {
         "{:#?}",
         finding.notes
     );
+}
+
+/// `Ledger::empty()` against std's ledger, into a thread of ours.
+fn crossing_of(text: &str) -> Crossing {
+    let own = Ledger::empty();
+    let library = Ledger::parse(STD).expect("std ships a ledger");
+    send::crossing(&parse_ty(text), &own, &library, send::Destination::Ours)
+}
+
+#[test]
+fn a_library_type_whose_fields_are_rust_is_undecided() {
+    assert!(matches!(crossing_of("Mapped"), Crossing::Undecided { .. }));
+    assert!(matches!(crossing_of("Lines"), Crossing::Undecided { .. }));
+}
+
+#[test]
+fn nothing_but_a_lock_or_a_count_is_refused_at_either_destination() {
+    let own = Ledger::empty();
+    let library = Ledger::parse(STD).expect("std ships a ledger");
+    for into in [send::Destination::Ours, send::Destination::Foreign] {
+        for name in own.types.keys().chain(library.types.keys()) {
+            let answer = send::crossing(&a_named_ty(name.clone()), &own, &library, into);
+            assert!(
+                answer.refused_part().is_none()
+                    || ["Locked", "SharedMut", "Shared", "Pointer", "PointerMut"]
+                        .contains(&nikaia_compiler::check_types::type_last_segment(name).as_str()),
+                "`{name}` into {into:?}: {answer:?}"
+            );
+        }
+    }
 }

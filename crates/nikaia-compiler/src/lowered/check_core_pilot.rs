@@ -52,6 +52,21 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
                     state.expect_type(world, &given.owned(), &Ty::Named { name: String::from("winnow_grammar::Positions"), args: vec![], view: false }, span, "argument", &mut |was, wanted| { format!("The option `positions` is `{}`, but `{}` takes `{}`.", was, key, wanted) });
                     if !grammar_a_stream_entry_named(world, key) { state.findings.push(check_refusal("NK1411", span, format!("`{}` is not a `@stream` entry, and the compiler can't choose `positions:` for a parse of the whole input yet.", key), vec![String::from("`positions:` reaches the copies a stream reads first (ADR-grammar-variants-v1 D4): a whole-input parse renders its error in `std`'s helpers, which take no `winnow_grammar::Positions` yet.")], Some(String::from("Leave `positions:` out here, or call a `@stream` entry.")))); }
                 }
+                if !found && option == "item_cap" {
+                    found = true;
+                    let given = check_core_expr(state, world, host, &c.value, span);
+                    state.expect_type(world, &given.owned(), &Ty::Named { name: String::from("i64"), args: vec![], view: false }, span, "argument", &mut |was, wanted| { format!("The option `item_cap` is `{}`, but `{}` takes `{}`.", was, key, wanted) });
+                    if !grammar_a_stream_entry_named(world, key) { state.findings.push(check_refusal("NK1411", span, format!("`{}` is not a `@stream` entry, and `item_cap:` bounds the items of a stream.", key), vec![String::from("A parse of the whole input holds the whole input; only a `@stream` entry reads it in pieces, and `item_cap:` bounds how much of one item it waits for (ADR-grammar-typed-read-v2 D15).")], Some(String::from("Leave `item_cap:` out here, or call a `@stream` entry.")))); }
+                    match check_core_folded_count(&state, world, &c.value) {
+                        None => { },
+                        Some(cap) => {
+                            if cap < 1 {
+                                let written = written_expression(world.words, &c.value);
+                                state.findings.push(check_refusal("NK1400", span, format!("`item_cap: {}` caps every item of the stream at {} bytes, and an item cap is at least 1.", written, cap), vec![String::from("An item longer than its cap stops the parse, so below 1 every item with a byte in it would.")], Some(format!("Give a cap of at least 1, `{}(input; item_cap: 512 * 1048576)`, or leave the option out for the default of 16 MiB.", key))));
+                            }
+                        },
+                    }
+                }
                 if !found { state.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", key, option), vec![String::from("An entry's options are what its rule declares after its `;`.")], Some(String::from("Name an option the rule declares.")))); }
             }
             let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { world.words.resolve(c.name) == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } });
@@ -334,7 +349,7 @@ pub(crate) fn check_core_instantiate(state: &mut CheckState, world: &CheckWorld<
     state.facts.type_kinds.insert(nikaia_std::block::Text::from(on.to_string()), kind);
     check_reflect_record(state, world, &check_reflect_plain(given));
     if call >= 0 { state.facts.unrolled_calls.insert(call, check_specialised(name, &on)); }
-    state.facts.unrolled.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string())), fields);
+    state.facts.unrolled.insert((nikaia_std::block::Text::from(name.to_string()), on), fields);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -558,7 +573,7 @@ pub(crate) fn check_reflect_kind_of(state: &mut CheckState, world: &CheckWorld<'
     }
     if state.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { return Some(String::from("?")); }
     let kind = check_reflect_named_kind(&state, &ty, &vec![]);
-    state.facts.type_kinds.insert(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::Text::from(kind.to_string()));
+    state.facts.type_kinds.insert(ty, nikaia_std::block::Text::from(kind.to_string()));
     Some(kind)
 }
 
@@ -742,7 +757,7 @@ pub(crate) fn check_reflect_record(state: &mut CheckState, world: &CheckWorld<'_
     if kind == "Struct" {
         let fields: Vec<FieldContract> = nikaia_std::index::or(state.shape_of(&world.here, world, &written), || vec![].into());
         for field in fields.iter() { check_reflect_record(state, world, &check_reflect_plain(&field.ty)); }
-        state.facts.type_fields.insert(nikaia_std::block::Text::from(written.to_string()), fields);
+        state.facts.type_fields.insert(written, fields);
     }
     for part in parts.iter() { check_reflect_record(state, world, part); }
 }
@@ -821,7 +836,7 @@ pub(crate) fn check_reflect_kind_subject(state: &mut CheckState, world: &CheckWo
     if state.is_variant(&ty, "kind") || !check_reflect_a_type(&state, &ty) { return false; }
     if !state.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) {
         let kind = check_reflect_named_kind(&state, &ty, &vec![]);
-        state.facts.type_kinds.insert(nikaia_std::block::Text::from(ty.to_string()), kind);
+        state.facts.type_kinds.insert(ty, kind);
     }
     true
 }

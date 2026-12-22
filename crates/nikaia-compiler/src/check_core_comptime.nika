@@ -157,6 +157,10 @@ fn check_core_comptime_value_below(
 			return check_core_comptime_first_type(n, false)
 		},
 		BuildValue::List(items) => {
+			// **A vector is spelled as itself** (ADR-311 D17).
+			if check_simd_kind(found) == "Fixed" {
+				return rust_constant_type(world.library, found)
+			}
 			let mut element: String? = element_below(world.library, found)
 			if element == null {
 				element = rust_array_type(items)
@@ -236,7 +240,7 @@ fn check_core_comptime_viewed(declared: ref Ty) -> Ty {
 fn check_core_comptime_other(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	bound: ref String,
+	bound: String,
 	narrowed: ref Ty,
 	want: ref Ty,
 	evaluated: ref BuildValue?,
@@ -333,7 +337,7 @@ fn check_core_comptime_turned(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-	field: ref String,
+	field: String,
 ) -> Expr {
 	return match value {
 		Expr::Field { base, name, id } => {
@@ -405,7 +409,7 @@ fn check_core_comptime_all_turned(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	values: ref Vec[Expr],
-	field: ref String,
+	field: String,
 ) -> Vec[Expr] {
 	let mut out: Vec[Expr] = []
 	for value in values {
@@ -521,7 +525,7 @@ fn check_core_comptime_binding[H: CheckHost](
 		}
 		// A fold past the 65 bits has been refused already.
 		if !one.beyond {
-			evaluated = BuildValue::Int(one.value.clone())
+			evaluated = BuildValue::Int(one.value)
 		}
 	} else {
 		if raised == null {
@@ -629,11 +633,17 @@ fn check_core_comptime_binding[H: CheckHost](
 	let mut written: String? = null
 	if evaluated != null {
 		let computed: BuildValue = evaluated?.clone() ?? return Ty::Unknown
+		// **A vector nothing declared is written as the vector it was**
+		// (ADR-311 D17): its lanes alone would be an array.
+		let mut shaped: Ty? = want?.clone()
+		if want == null && check_simd_fixed_within(found) {
+			shaped = found.clone()
+		}
 		written = written_below(
 			state,
 			world,
 			computed,
-			want,
+			shaped,
 			fn(of, variant) { check_walked_payload_of(world, of, variant) },
 			fn(number) { host.float_text(number) },
 		)
@@ -721,6 +731,12 @@ fn check_core_comptime_binding[H: CheckHost](
 	if !open && !declared && shape == 6 {
 		held = check_core_comptime_tuple_parts(held, evaluated)
 	}
+	// **The lanes the build computed bound a lookup's index** (ADR-377 D10,
+	// ADR-311 D17): the most of them, for a byte vector or a list of them.
+	let mut lanes: i64? = null
+	if check_simd_byte_vectors(held) {
+		lanes = check_simd_most_built(evaluated)
+	}
 	let id = state.a_new_binding()
 	if open {
 		state.open_comptimes.insert(id, Span { start: span.start, end: span.end })
@@ -729,7 +745,7 @@ fn check_core_comptime_binding[H: CheckHost](
 	if shape == 1 {
 		let computed = evaluated?.clone() ?? return Ty::Unknown
 		match computed {
-			BuildValue::Int(n) => { constant = n.clone() },
+			BuildValue::Int(n) => { constant = n },
 			else => {},
 		}
 	}
@@ -755,7 +771,7 @@ fn check_core_comptime_binding[H: CheckHost](
 		},
 		empty_list: null,
 		open_number: null,
-		lanes_at_most: null,
+		lanes_at_most: lanes,
 	})
 	return Ty::Tuple([])
 }
@@ -771,7 +787,7 @@ fn check_core_a_block_over_a_grammar[H: CheckHost](
 	host: ref H,
 	block: ref Expr,
 	target: winnow_grammar::Symbol,
-	content: ref String,
+	content: String,
 	span: ref Span,
 ) -> Ty sync {
 	let owner = world.words.resolve(target).clone()
@@ -875,7 +891,7 @@ fn check_core_value_copies[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	name: ref String,
+	name: String,
 	func: ref Expr,
 	args: ref Vec[Expr],
 	span: ref Span,
@@ -998,7 +1014,7 @@ fn check_core_value_copies[H: CheckHost](
 		let (below, written) = value ?? continue
 		values.push((parameter.clone(), below, written))
 		if came_to != null {
-			built.insert(parameter.clone(), came_to ?? continue)
+			built.insert(parameter, came_to ?? continue)
 		}
 	}
 	// **No build-time value for any**: the function as written
@@ -1014,7 +1030,7 @@ fn check_core_value_copies[H: CheckHost](
 /// is the node the emitter writes the call's name at.
 fn check_core_record_copy(
 	mut state: CheckState,
-	name: ref String,
+	name: String,
 	at: i64,
 	values: Vec[(String, String, String)],
 	built: collections::BTreeMap[String, BuildValue],
@@ -1089,7 +1105,7 @@ fn check_core_receiver_value[H: CheckHost](
 
 /// Whether `key` (`Type::method`) names a method of this file with a
 /// `comptime? self`.
-fn check_core_receiver_maybe(world: ref CheckWorld, key: ref String) -> bool {
+fn check_core_receiver_maybe(world: ref CheckWorld, key: String) -> bool {
 	for item in world.here.items {
 		match item.node {
 			Item::Impl { target, methods, .. } => {
@@ -1114,7 +1130,7 @@ fn check_core_receiver_maybe(world: ref CheckWorld, key: ref String) -> bool {
 }
 
 /// The parameters of the function of this file called `name`.
-fn check_core_comptime_fn_args(world: ref CheckWorld, name: ref String) -> Vec[FnArg] {
+fn check_core_comptime_fn_args(world: ref CheckWorld, name: String) -> Vec[FnArg] {
 	for item in world.here.items {
 		match item.node {
 			Item::Fn { name: written, args, .. } => {
@@ -1276,8 +1292,8 @@ fn check_core_a_maybe_comptime_read(
 /// `NK1305`: a `comptime?` parameter where only a build-time value is
 /// allowed (ADR-specialization-1 D1, D3).
 fn check_core_maybe_comptime_refusal(
-	parameter: ref String,
-	place: ref String,
+	parameter: String,
+	place: String,
 	span: ref Span,
 ) -> CheckFinding {
 	return check_refusal(
@@ -1302,7 +1318,7 @@ fn check_core_known_arguments[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	key: ref String,
+	key: String,
 	callee: ref FnContract?,
 	func: ref Expr,
 	args: ref Vec[Expr],
@@ -1311,7 +1327,7 @@ fn check_core_known_arguments[H: CheckHost](
 	let signature: Signature = callee?.signature?.clone() ?? return
 	let symbol: winnow_grammar::Symbol = match func {
 		Expr::Path(path, _) => path.last()?.clone() ?? return,
-		Expr::Variable(written, _) => written.clone(),
+		Expr::Variable(written, _) => written,
 		else => return,
 	}
 	let mut slot: i64 = 0

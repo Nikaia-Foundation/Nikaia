@@ -1,0 +1,113 @@
+// A short copy loop runs over its list's whole width (ADR-prover-checks-v2
+// D11, #4386): `for i in 0..<r { perm[i] = perm[i + 1] }` over an
+// `Array[u8, 16]`, its write and read proved, is written `for i in 0..15`
+// with the turns from `r` on skipped, so the code generator does not turn
+// it into a `memmove` call (fannkuch_bytes at x86-64: 204.7 instructions a
+// permutation as `0..r`, 171.9 so). The loops below run the same turns as
+// written: a rotation, a shift down (`i - 1`), an end included (`0..r`), a
+// `break` and a `continue` in the body. The lowering of the rotation is
+// read back from `nikaia lower`.
+use std::env
+use std::fs
+use std::process
+
+fn shown(xs: ref Array[u8, 16]) -> String {
+	let mut out = String()
+	for x in xs {
+		out.push_str(f"{x} ")
+	}
+	return out
+}
+
+fn rotated(r: i64) -> Array[u8, 16] {
+	let mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	if r < 0 || r > 14 {
+		return perm
+	}
+	let first = perm[0]
+	for i in 0..<r {
+		perm[i] = perm[i + 1]
+	}
+	perm[r] = first
+	return perm
+}
+
+fn shifted_down(r: i64) -> Array[u8, 16] {
+	let mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	if r < 1 || r > 16 {
+		return perm
+	}
+	for i in 1..<r {
+		perm[i] = perm[i - 1]
+	}
+	return perm
+}
+
+fn included(r: i64) -> Array[u8, 16] {
+	let mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	if r < 0 || r > 13 {
+		return perm
+	}
+	for i in 0..r {
+		perm[i] = perm[i + 2]
+	}
+	return perm
+}
+
+fn stopped(r: i64) -> Array[u8, 16] {
+	let mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	if r < 0 || r > 14 {
+		return perm
+	}
+	for i in 0..<r {
+		if i == 2 {
+			continue
+		}
+		perm[i] = perm[i + 1]
+		if perm[i] == 6 {
+			break
+		}
+	}
+	return perm
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	for r in [0, 1, 3, 14] {
+		println(f"rotated {r}: {shown(rotated(r))}")
+	}
+	println(f"shifted down 4: {shown(shifted_down(4))}")
+	println(f"shifted down 16: {shown(shifted_down(16))}")
+	println(f"included 3: {shown(included(3))}")
+	println(f"included 13: {shown(included(13))}")
+	println(f"stopped 4: {shown(stopped(4))}")
+	println(f"stopped 9: {shown(stopped(9))}")
+
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"copied\"\n")
+	let src = tmp.join("src")
+	process::run("mkdir", ["-p", src.path().to_text()])
+	fs::write(
+		"main.nika",
+		src,
+		"fn rotated(r: i64) -> u8 {\n\tlet mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]\n\tif r < 0 || r > 14 {\n\t\treturn 0\n\t}\n\tfor i in 0..<r {\n\t\tperm[i] = perm[i + 1]\n\t}\n\treturn perm[0]\n}\n\nfn main() throws {\n\tprintln(f\"{rotated(3)}\")\n}\n",
+	)
+	let out = process::run(
+		nikaia,
+		["lower", "--no-cache", "-o", f"{tmp.path().to_text()}/main.rs", "src/main.nika"]; dir: tmp.path().to_text(),
+		env: [("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache")],
+	)
+	println(f"exit {out.code}")
+	let rust = fs::read_to_string("main.rs", tmp)
+	for line in rust.lines() {
+		if line.contains("for i in") {
+			println(line.trim())
+		}
+	}
+}

@@ -27,6 +27,10 @@
 //! only refuses (D6); so every growth of a [`List`] or a [`Text`] goes
 //! through `try_reserve` ([`push`], [`reserve`], [`extend`]).
 
+/// A thread's start, which a Kani contract harness sets first
+/// (ADR-proof-kani-v1 D4 amendment 2).
+#[cfg(kani)]
+pub use task_block::kani_thread_start;
 pub use task_block::text::{format, join, repeat, replace, replacen, to_lowercase, to_uppercase};
 pub use task_block::{
     BLOCK, Block, Boxed, Classes, Counting, Entered, Housed, List, Place, Text, Turn, TurnMark,

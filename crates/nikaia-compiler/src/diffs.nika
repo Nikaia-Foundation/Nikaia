@@ -9,7 +9,7 @@
 /// entry it belongs to - named once, however many of its lines changed. A
 /// line that *is* an entry - a whole contract that is new - or a header line
 /// names itself. Blank lines and comments are not changes.
-pub fn changed_lines(ledger: ref String, committed: ref String) -> Vec[String] {
+pub fn changed_lines(ledger: String, committed: String) -> Vec[String] {
 	let mut kept: Vec[String] = []
 	for line in committed.lines() {
 		kept.push(line.clone())
@@ -44,7 +44,7 @@ pub fn changed_lines(ledger: ref String, committed: ref String) -> Vec[String] {
 /// where only the produced one does, with two lines of context around each
 /// run and `…` for what lies between. Two texts too large to compare line by
 /// line are shown whole.
-pub fn differing_lines(expected: ref String, produced: ref String) -> String {
+pub fn differing_lines(expected: String, produced: String) -> String {
 	let mut a: Vec[String] = []
 	for line in expected.lines() {
 		a.push(line.clone())

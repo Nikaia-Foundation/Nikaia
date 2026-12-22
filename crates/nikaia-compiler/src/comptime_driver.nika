@@ -61,7 +61,7 @@ static HEAP: Heap = Heap;
 /// (#1705), and a dynamic library's file there carries no hash: two crates
 /// of one name would each overwrite the other's library. Its dependencies get
 /// the profile a program gives them (`CR_DEPENDENCY_PROFILE`).
-fn cr_bundle_manifest(name: ref String, dependencies: ref Vec[(String, String)]) -> String {
+fn cr_bundle_manifest(name: String, dependencies: ref Vec[(String, String)]) -> String {
 	let mut manifest: String = "# GENERATED. The library build-time code links against (ADR-321 D3).
 
 [workspace]
@@ -139,7 +139,7 @@ pub fn cr_std_tree_profile(names: ref Vec[String]) -> String {
 
 /// A generated manifest without its block for `std`'s tree: what the tree
 /// is resolved from.
-pub fn cr_std_tree_base(text: ref String) -> String {
+pub fn cr_std_tree_base(text: String) -> String {
 	let at = text.find(f"\n{CR_STD_TREE_MARK}") ?? return text.clone()
 	return text.before(at.start).clone()
 }
@@ -147,7 +147,7 @@ pub fn cr_std_tree_base(text: ref String) -> String {
 /// The crates `cargo tree` printed, one per line (`name vX.Y.Z ...`):
 /// each name once, sorted, without `std` itself. A line that does not start
 /// with a package name is passed over.
-fn cr_std_tree_of(printed: ref String) -> Vec[String] {
+fn cr_std_tree_of(printed: String) -> Vec[String] {
 	let mut names: Vec[String] = []
 	for line in printed.lines() {
 		let mut name = String()
@@ -180,8 +180,8 @@ fn cr_std_tree_of(printed: ref String) -> Vec[String] {
 /// and whether the lock is held.
 fn cr_std_tree_key(
 	dir: ref fs::Path,
-	base: ref String,
-	triple: ref String,
+	base: String,
+	triple: String,
 	locked: bool,
 ) -> String {
 	let mut text = f"{triple} {locked}\n{base}\n"
@@ -221,12 +221,12 @@ pub fn cr_std_tree_held(dir: ref fs::Path) -> Vec[String] {
 /// workspace, a lock `--locked` refuses) is no tree; the build then says why.
 pub fn cr_std_tree(
 	manifest: ref fs::Path,
-	base: ref String,
-	triple: ref String,
-	cargo: ref String,
+	base: String,
+	triple: String,
+	cargo: String,
 	config: ref Vec[String],
 	locked: bool,
-	start: ref String,
+	start: String,
 	env: ref Vec[(String, String)],
 	env_remove: ref Vec[String],
 ) -> Vec[String] {
@@ -268,7 +268,7 @@ pub fn cr_std_tree(
 /// `CR_DEPENDENCY_PROFILE`: a sub-build's own code - a parser, the
 /// build-time bundle's allocator - is checked as it was before its
 /// dependencies took the program's profile.
-fn cr_own_profile(name: ref String) -> String {
+fn cr_own_profile(name: String) -> String {
 	return f"
 [profile.dev.package.{name}]
 overflow-checks = true
@@ -279,7 +279,7 @@ debug = 2
 
 /// The sub-program's `main`: the value is computed on a thread of its own, with
 /// a stack that holds `build_time::DEEPEST` calls, and against the budget (D7).
-fn cr_main(value_fn: ref String, dump: ref String, budget: u64, memory: u64) -> String {
+fn cr_main(value_fn: String, dump: String, budget: u64, memory: u64) -> String {
 	return f"
 fn main() {{
 \x20   nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);
@@ -318,12 +318,12 @@ struct CrRow {
 /// `.nika` line (ADR-300 D9): the sub-program has no file of its own, and the
 /// checker turns the byte back into a place in the file it is checking.
 fn cr_with_driver(
-	rust: ref String,
+	rust: String,
 	rows: ref Vec[(i64, i64, i64)],
-	value_fn: ref String,
-	dump: ref String,
-	helpers: ref String,
-	stopped_at: ref String,
+	value_fn: String,
+	dump: String,
+	helpers: String,
+	stopped_at: String,
 	budget: u64,
 	memory: u64,
 ) -> String? {
@@ -406,7 +406,7 @@ fn cr_with_driver(
 	return f"{front}{main}{middle}{table}{back}{helpers}\nextern crate nikaia_bundle;\n"
 }
 
-fn cr_lines(text: ref String) -> i64 {
+fn cr_lines(text: String) -> i64 {
 	let mut count = 0
 	for c in text.scalars {
 		if c == '\n' {

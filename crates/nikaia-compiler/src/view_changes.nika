@@ -239,7 +239,7 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 
 fn vc_index(
 	mut methods: collections::BTreeMap[String, Vec[(bool, String)]],
-	key: ref String,
+	key: String,
 	own: bool,
 ) {
 	if !key.contains("::") {
@@ -341,7 +341,7 @@ fn vc_tails(block: ref Block, mut walk: VcWalk) {
 }
 
 /// The position of the parameter `name`, or `-1`.
-fn vc_param_index(signature: ref Signature, name: ref String) -> i64 {
+fn vc_param_index(signature: ref Signature, name: String) -> i64 {
 	for i in 0..<signature.params.len() {
 		if signature.params[i].0 == name {
 			return i
@@ -351,7 +351,7 @@ fn vc_param_index(signature: ref Signature, name: ref String) -> i64 {
 }
 
 /// Whether `expr` is a place under `name`.
-fn vc_rooted(expr: ref Expr, name: ref String, ask: ref VcAsk) -> bool {
+fn vc_rooted(expr: ref Expr, name: String, ask: ref VcAsk) -> bool {
 	let root = root_of(ask.names, expr) ?? return false
 	return root == name
 }
@@ -373,7 +373,7 @@ fn vc_path_of(expr: ref Expr, ask: ref VcAsk) -> String {
 /// itself, and where `root` is a view still in scope, what that view points
 /// into (#739).
 fn vc_through(
-	root: ref String,
+	root: String,
 	part: String,
 	outer: ref Vec[VcView],
 ) -> (collections::BTreeSet[String], collections::BTreeSet[String]) {
@@ -402,7 +402,7 @@ fn vc_place_written(expr: ref Expr, ask: ref VcAsk) -> String {
 }
 
 /// The last view called `name`, or `-1`.
-fn vc_last_named(views: ref Vec[VcView], name: ref String) -> i64 {
+fn vc_last_named(views: ref Vec[VcView], name: String) -> i64 {
 	let mut i = views.len() - 1
 	while i >= 0 {
 		if views[i].name == name {
@@ -415,7 +415,7 @@ fn vc_last_named(views: ref Vec[VcView], name: ref String) -> i64 {
 
 /// The first view still to be used that may point into `root`, or `-1`. The
 /// list a `for` lends is not one: only changing it is refused.
-fn vc_first_viewing(views: ref Vec[VcView], root: ref String) -> i64 {
+fn vc_first_viewing(views: ref Vec[VcView], root: String) -> i64 {
 	for i in 0..<views.len() {
 		if views[i].used != null && !views[i].looped && views[i].roots.contains(root) {
 			return i
@@ -425,7 +425,7 @@ fn vc_first_viewing(views: ref Vec[VcView], root: ref String) -> i64 {
 }
 
 /// The last such view, or `-1`.
-fn vc_last_viewing(views: ref Vec[VcView], root: ref String) -> i64 {
+fn vc_last_viewing(views: ref Vec[VcView], root: String) -> i64 {
 	let mut i = views.len() - 1
 	while i >= 0 {
 		if views[i].used != null && views[i].roots.contains(root) {
@@ -439,12 +439,12 @@ fn vc_last_viewing(views: ref Vec[VcView], root: ref String) -> i64 {
 /// Whether a view still to be used may read the place `path` under `root`
 /// changes: it points into `root`, and it reads all of it or a part that
 /// holds `path` or lies inside it.
-fn vc_watches(view: ref VcView, root: ref String, path: ref String) -> bool {
+fn vc_watches(view: ref VcView, root: String, path: String) -> bool {
 	return view.used != null && vc_reads_into(view, root, path)
 }
 
 /// Whether a view may read the place `path` under `root`, used later or not.
-fn vc_reads_into(view: ref VcView, root: ref String, path: ref String) -> bool {
+fn vc_reads_into(view: ref VcView, root: String, path: String) -> bool {
 	if !view.roots.contains(root) {
 		return false
 	}
@@ -462,7 +462,7 @@ fn vc_reads_into(view: ref VcView, root: ref String, path: ref String) -> bool {
 }
 
 /// Whether a `for` around the statement lends `root`.
-fn vc_looped_over(views: ref Vec[VcView], root: ref String) -> bool {
+fn vc_looped_over(views: ref Vec[VcView], root: String) -> bool {
 	for view in views {
 		if view.looped && view.roots.contains(root) {
 			return true
@@ -471,7 +471,7 @@ fn vc_looped_over(views: ref Vec[VcView], root: ref String) -> bool {
 	return false
 }
 
-fn vc_any_watches(views: ref Vec[VcView], root: ref String, path: ref String) -> bool {
+fn vc_any_watches(views: ref Vec[VcView], root: String, path: String) -> bool {
 	for view in views {
 		if vc_watches(view, root, path) {
 			return true
@@ -633,7 +633,7 @@ fn vc_variable(expr: ref Expr, ask: ref VcAsk) -> String? {
 /// Whether one of a statement's own expressions is the variable `name`.
 fn vc_names_in_stmt(
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
@@ -655,7 +655,7 @@ fn vc_names_in_stmt(
 
 fn vc_names_in(
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
@@ -693,7 +693,7 @@ fn vc_names_in(
 
 fn vc_mentions_stmt(
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
@@ -714,7 +714,7 @@ fn vc_mentions_stmt(
 /// where a loop's next round uses a view.
 fn vc_first_use(
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Span? {
@@ -730,7 +730,7 @@ fn vc_first_use(
 
 /// Whether every method of that name the ledgers know takes its subject as
 /// its own (`keep self`, ADR-views-v5 D2): neither lent nor written `mut`.
-fn vc_methods_all_take_self(method: ref String, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+fn vc_methods_all_take_self(method: String, ask: ref VcAsk, walk: ref VcWalk) -> bool {
 	let known = walk.methods[method] ?? return false
 	let mut found = false
 	for entry in known {
@@ -757,7 +757,7 @@ fn vc_takes_self(contract: ref FnContract) -> bool {
 
 /// Whether every method of that name the ledgers know changes its subject
 /// (`mutates`), or leaves it (`!mutates`).
-fn vc_methods_all(method: ref String, mutates: bool, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+fn vc_methods_all(method: String, mutates: bool, ask: ref VcAsk, walk: ref VcWalk) -> bool {
 	let known = walk.methods[method] ?? return false
 	for entry in known {
 		if entry.0 {
@@ -777,7 +777,7 @@ fn vc_methods_all(method: ref String, mutates: bool, ask: ref VcAsk, walk: ref V
 
 /// Whether a method of that name the ledgers know keeps its argument
 /// `index`, counted after the subject.
-fn vc_method_keeps(method: ref String, index: i64, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+fn vc_method_keeps(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk) -> bool {
 	let known = walk.methods[method] ?? return false
 	for entry in known {
 		if entry.0 {
@@ -797,7 +797,7 @@ fn vc_method_keeps(method: ref String, index: i64, ask: ref VcAsk, walk: ref VcW
 
 /// Whether a method of that name the ledgers know lends its argument
 /// `index`, counted after the subject, by reference (#1300).
-fn vc_method_lends(method: ref String, index: i64, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+fn vc_method_lends(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk) -> bool {
 	let known = walk.methods[method] ?? return false
 	for entry in known {
 		if entry.0 {
@@ -824,7 +824,7 @@ fn vc_subject_first(contract: ref FnContract) -> bool {
 /// part of it, a method that changes it, or a call that is handed it.
 fn vc_changes(
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	walk: ref VcWalk,
@@ -884,7 +884,7 @@ fn vc_changes(
 
 /// Whether a call may change its argument `index`: the callee declares
 /// that parameter `mut`, or the ledgers do not know the callee.
-fn vc_changes_argument(callee: ref String?, index: i64, ask: ref VcAsk) -> bool {
+fn vc_changes_argument(callee: String?, index: i64, ask: ref VcAsk) -> bool {
 	let name = callee ?? return true
 	let contract = ask.own.functions[name] ?? ask.library.functions[name] ?? return true
 	let signature = contract.signature ?? return true
@@ -898,7 +898,7 @@ fn vc_changes_argument(callee: ref String?, index: i64, ask: ref VcAsk) -> bool 
 /// `search.arena` and `search.proof` are apart, `v` and `v[0]` are not.
 fn vc_reads_path(
 	expr: ref Expr,
-	path: ref String,
+	path: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
@@ -943,7 +943,7 @@ fn vc_reads_path(
 
 fn vc_block_reads_path(
 	block: ref Block,
-	path: ref String,
+	path: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
@@ -976,7 +976,7 @@ fn vc_block_reads_path(
 
 /// Whether a callee the ledgers know declares its parameter `index` `mut`:
 /// the argument is lent `&mut` for the whole call.
-fn vc_lent_mut(callee: ref String?, index: i64, ask: ref VcAsk) -> bool {
+fn vc_lent_mut(callee: String?, index: i64, ask: ref VcAsk) -> bool {
 	let name = callee ?? return false
 	let contract = ask.own.functions[name] ?? ask.library.functions[name] ?? return false
 	let signature = contract.signature ?? return false
@@ -993,8 +993,8 @@ fn vc_lent_mut(callee: ref String?, index: i64, ask: ref VcAsk) -> bool {
 /// refused; one the method takes by value, or a scalar, is read first.
 fn vc_receiver_lent(
 	call: ref VcCall,
-	root: ref String,
-	method: ref String,
+	root: String,
+	method: String,
 	at: ref Span,
 	views: ref Vec[VcView],
 	ask: ref VcAsk,
@@ -1104,7 +1104,7 @@ fn vc_view_beside_mut(
 
 /// Whether a function the ledgers know lends its parameter `index` by
 /// reference.
-fn vc_fn_lends(callee: ref String, index: i64, ask: ref VcAsk) -> bool {
+fn vc_fn_lends(callee: String, index: i64, ask: ref VcAsk) -> bool {
 	match ask.own.functions[callee] {
 		null => {}
 		contract => return lends_in_own(contract ?? return false, index, [ask.library]),
@@ -1252,7 +1252,7 @@ fn vc_changes_in(
 /// The view a `let` binds: the roots it may point into, where it is one.
 fn vc_view_of(
 	at: ref Span,
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
@@ -1469,7 +1469,7 @@ fn vc_loop_view(iter: ref Expr, at: ref Span, ask: ref VcAsk) -> VcView? {
 
 fn vc_place_view(
 	at: ref Span,
-	name: ref String,
+	name: String,
 	place: ref Expr,
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
@@ -1504,7 +1504,7 @@ fn vc_place_view(
 /// into what that view points into; else into nothing the body holds.
 fn vc_field_view(
 	at: ref Span,
-	name: ref String,
+	name: String,
 	place: ref Expr,
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
@@ -1524,7 +1524,7 @@ fn vc_field_view(
 /// (`&mut v[i]`, #959, #962): exclusive, so a read of the place is refused too.
 fn vc_mut_view(
 	at: ref Span,
-	name: ref String,
+	name: String,
 	place: ref Expr,
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
@@ -1541,7 +1541,7 @@ fn vc_mut_view(
 fn vc_reads_expr(
 	expr: ref Expr,
 	view: ref VcView,
-	root: ref String,
+	root: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
@@ -1584,7 +1584,7 @@ fn vc_reads_expr(
 fn vc_reads_stmt(
 	stmt: ref Stmt,
 	view: ref VcView,
-	root: ref String,
+	root: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
@@ -1753,7 +1753,7 @@ fn vc_stores_its_elements(signature: ref Signature, held_at: i64, source_at: i64
 
 /// The way out of `callee` that hands back `param`: `return b`, where the
 /// body is in this unit.
-fn vc_returning(callee: ref String, param: ref String, ask: ref VcAsk) -> String {
+fn vc_returning(callee: String, param: String, ask: ref VcAsk) -> String {
 	for item in ask.items {
 		match item.node {
 			Item::Fn { name, body, .. } => {
@@ -1768,7 +1768,7 @@ fn vc_returning(callee: ref String, param: ref String, ask: ref VcAsk) -> String
 	return f"`{callee}` may hand back what it was given as `{param}`."
 }
 
-fn vc_returns(block: ref Block, param: ref String, ask: ref VcAsk) -> bool {
+fn vc_returns(block: ref Block, param: String, ask: ref VcAsk) -> bool {
 	for stmt in block.stmts {
 		match stmt.node {
 			Stmt::Return(value) => {
@@ -1796,7 +1796,7 @@ fn vc_returns(block: ref Block, param: ref String, ask: ref VcAsk) -> bool {
 fn vc_used_after(
 	block: ref Block,
 	from: i64,
-	name: ref String,
+	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Span? {
@@ -2240,7 +2240,7 @@ fn vc_arm_view(
 /// to (`lent_only`).
 fn vc_got_view(
 	at: ref Span,
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
@@ -2264,7 +2264,7 @@ fn vc_got_view(
 }
 
 /// Whether a statement gives the variable `name` a new value.
-fn vc_assigns_to(stmt: ref Stmt, name: ref String, ask: ref VcAsk) -> bool {
+fn vc_assigns_to(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
 	return match stmt {
 		Stmt::Assign { target, .. } => match target {
 			Expr::Variable(n, _) => ask.names.resolve(n) == name,
@@ -2333,7 +2333,7 @@ fn vc_assign(
 // A `let` of one name: it ends whatever the name viewed before, and binds a
 // view where its value is one, or follows a move of a variable.
 fn vc_let(
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	at: ref Span,
 	mut views: Vec[VcView],
@@ -2477,7 +2477,7 @@ fn vc_let(
 /// The variables a literal bound to `name` takes whole, each with the place
 /// of `name` it lands in: `c.input` for a struct's field, `name` itself for an
 /// element of a tuple or a list.
-fn vc_moved_parts(name: ref String, value: ref Expr, ask: ref VcAsk) -> Vec[(String, String, i64)] {
+fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String, String, i64)] {
 	let mut out: Vec[(String, String, i64)] = []
 	match value {
 		Expr::StructLit { fields, .. } => {
@@ -2541,9 +2541,9 @@ fn vc_literal_moves(value: ref Expr, ask: ref VcAsk) -> Vec[(String, i64, String
 /// to `name`, while a view of `root` is still used: the move hands the text
 /// to a new owner (D6's words). Whether it was refused.
 fn vc_refuse_move(
-	root: ref String,
-	name: ref String,
-	head: ref String,
+	root: String,
+	name: String,
+	head: String,
 	refusal: ref TierRefusal,
 	at: ref Span,
 	views: ref Vec[VcView],
@@ -2626,14 +2626,14 @@ fn vc_part_of(head: ref String) -> String {
 	return words[2].strip_suffix(":") ?? ""
 }
 
-fn vc_label(span: Span, word: ref String, text: String, main: bool) -> CheckLabel {
+fn vc_label(span: Span, word: String, text: String, main: bool) -> CheckLabel {
 	return CheckLabel { span: span, word: word.clone(), text: text, main: main }
 }
 
 /// D6: `root` handed to `callee`, which keeps it, while a view reads it.
 fn vc_refuse_hand_over(
-	root: ref String,
-	callee: ref String,
+	root: String,
+	callee: String,
 	subject: bool,
 	at: ref Span,
 	views: ref Vec[VcView],
@@ -2683,8 +2683,8 @@ fn vc_refuse_hand_over(
 /// D2 of ADR-text-representation-v2: the cut bound to `name` takes the text of `root`
 /// while another view of `root` is still read.
 fn vc_refuse_given_cut(
-	root: ref String,
-	name: ref String,
+	root: String,
+	name: String,
 	at: ref Span,
 	views: ref Vec[VcView],
 	mut walk: VcWalk,
@@ -2727,7 +2727,7 @@ fn vc_refuse_given_cut(
 /// `reading` or `cast`, which holds as long as the pointer it is made of.
 fn vc_pointer_of(
 	at: ref Span,
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
@@ -2808,7 +2808,7 @@ fn vc_pointer_root(expr: ref Expr, ask: ref VcAsk) -> String? {
 
 /// The last pointer still to be used that points into `root`, or `-1`;
 /// with `moved`, only one into a part of it, which a move of `root` ends.
-fn vc_last_pointing(views: ref Vec[VcView], root: ref String, moved: bool) -> i64 {
+fn vc_last_pointing(views: ref Vec[VcView], root: String, moved: bool) -> i64 {
 	let mut i = views.len() - 1
 	while i >= 0 {
 		let view = views[i]
@@ -2825,7 +2825,7 @@ fn vc_last_pointing(views: ref Vec[VcView], root: ref String, moved: bool) -> i6
 
 /// **A move of a place ends a pointer into it** (ADR-pointers-v1 D4):
 /// `let ys = xs`, `Holder { xs: xs }` while a pointer into `xs[0]` is used.
-fn vc_pointer_moved(root: ref String, at: ref Span, views: ref Vec[VcView], mut walk: VcWalk) {
+fn vc_pointer_moved(root: String, at: ref Span, views: ref Vec[VcView], mut walk: VcWalk) {
 	let pointed = vc_last_pointing(views, root, true)
 	if pointed >= 0 {
 		vc_refuse_pointer(root, "moved", at, views[pointed], walk)
@@ -2836,7 +2836,7 @@ fn vc_pointer_moved(root: ref String, at: ref Span, views: ref Vec[VcView], mut 
 /// into** (ADR-pointers-v1 D5): a view of that place still used afterwards
 /// is `NK2305`, as for any change. `name` is the variable written through;
 /// nothing happens where it is no pointer into a place.
-fn vc_written_through(name: ref String, at: ref Span, views: ref Vec[VcView], mut walk: VcWalk) {
+fn vc_written_through(name: String, at: ref Span, views: ref Vec[VcView], mut walk: VcWalk) {
 	let held = vc_last_named(views, name)
 	if held < 0 || !views[held].pointer {
 		return
@@ -2910,7 +2910,7 @@ fn vc_pointer_handed(call: ref VcCall, at: ref Span, views: ref Vec[VcView], mut
 fn vc_pointer_ends(
 	block: ref Block,
 	j: i64,
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	at: ref Span,
 	declared: ref collections::BTreeMap[String, (i64, bool)],
@@ -2992,7 +2992,7 @@ fn vc_ended_after(
 fn vc_pointer_used_after(
 	block: ref Block,
 	from: i64,
-	name: ref String,
+	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Span? {
@@ -3172,7 +3172,7 @@ fn vc_refuse_ended(ended: VcEnded, used: Span, mut walk: VcWalk) {
 /// changed other than through it, or given a new value (ADR-pointers-v1
 /// D4): `NK2306`, at that statement.
 fn vc_refuse_pointer(
-	root: ref String,
+	root: String,
 	verb: String,
 	at: ref Span,
 	view: ref VcView,
@@ -3257,7 +3257,7 @@ fn vc_pointer_carried(
 }
 
 /// The pointer into a place the variable `name` holds, where it holds one.
-fn vc_pointer_named(name: ref String, views: ref Vec[VcView]) -> VcView? {
+fn vc_pointer_named(name: String, views: ref Vec[VcView]) -> VcView? {
 	let held = vc_last_named(views, name)
 	if held < 0 || !views[held].pointer {
 		return null
@@ -3396,7 +3396,7 @@ fn vc_pointer_escapes(
 /// (ADR-pointers-v1 D6): `NK2307`, naming the place and where.
 /// Whether `callee`'s contract keeps its `i`th argument (ADR-pointers-v1
 /// D6): a pointer handed there outlives the call.
-fn vc_callee_keeps(callee: ref String, i: i64, ask: ref VcAsk) -> bool {
+fn vc_callee_keeps(callee: String, i: i64, ask: ref VcAsk) -> bool {
 	let contract = ask.own.functions[callee] ?? ask.library.functions[callee] ?? return false
 	let signature = contract.signature ?? return false
 	return i < signature.params.len() && contract.keeps.contains(signature.params[i].0)
@@ -3404,7 +3404,7 @@ fn vc_callee_keeps(callee: ref String, i: i64, ask: ref VcAsk) -> bool {
 
 fn vc_refuse_escape(
 	how: String,
-	word: ref String,
+	word: String,
 	at: ref Span,
 	view: ref VcView,
 	mut walk: VcWalk,
@@ -3440,7 +3440,7 @@ fn vc_refuse_escape(
 	})
 }
 
-fn vc_refuse(root: ref String, at: ref Span, views: ref Vec[VcView], mut walk: VcWalk) {
+fn vc_refuse(root: String, at: ref Span, views: ref Vec[VcView], mut walk: VcWalk) {
 	let held = vc_last_viewing(views, root)
 	if held < 0 {
 		return
@@ -3450,7 +3450,7 @@ fn vc_refuse(root: ref String, at: ref Span, views: ref Vec[VcView], mut walk: V
 
 /// The last loop around the statement that lends the place `path` under
 /// `root`, or `-1`.
-fn vc_looped_watching(views: ref Vec[VcView], root: ref String, path: ref String) -> i64 {
+fn vc_looped_watching(views: ref Vec[VcView], root: String, path: String) -> i64 {
 	let mut i = views.len() - 1
 	while i >= 0 {
 		if views[i].looped && vc_watches(views[i], root, path) {
@@ -3463,7 +3463,7 @@ fn vc_looped_watching(views: ref Vec[VcView], root: ref String, path: ref String
 
 /// The refusal of a change to `root` while the view `held` reads it.
 fn vc_refuse_by(
-	root: ref String,
+	root: String,
 	at: ref Span,
 	views: ref Vec[VcView],
 	held: i64,
@@ -3525,7 +3525,7 @@ fn vc_refuse_by(
 }
 
 /// A read of `root` while a mutable view of it is still used.
-fn vc_refuse_read(root: ref String, at: ref Span, view: ref VcView, mut walk: VcWalk) {
+fn vc_refuse_read(root: String, at: ref Span, view: ref VcView, mut walk: VcWalk) {
 	// A looped view's name is the list's place as written (`self.pending`),
 	// which the index loop walks (#971).
 	let name = view.name.clone()

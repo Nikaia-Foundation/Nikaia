@@ -43,7 +43,7 @@ pub struct CxJava {
 }
 
 /// A name Java may bind: one of its words gets a `_` after it.
-fn cx_java_name(name: ref String) -> String {
+fn cx_java_name(name: String) -> String {
 	let words: Array[ref String, 53] = [
 		"abstract",
 		"assert",
@@ -108,7 +108,7 @@ fn cx_java_name(name: ref String) -> String {
 }
 
 /// `each_word` as Java spells a method: `eachWord`.
-fn cx_java_camel(name: ref String) -> String {
+fn cx_java_camel(name: String) -> String {
 	let mut out: String = ""
 	let mut up = false
 	let mut first = true
@@ -134,7 +134,7 @@ fn cx_java_camel(name: ref String) -> String {
 }
 
 /// `word-tally` or `each_word` as Java spells a type: `WordTally`, `EachWord`.
-fn cx_java_pascal(name: ref String) -> String {
+fn cx_java_pascal(name: String) -> String {
 	let mut out: String = ""
 	let mut up = true
 	for c in name.scalars {
@@ -153,7 +153,7 @@ fn cx_java_pascal(name: ref String) -> String {
 }
 
 /// The file `nikaia bind java` writes for `package`: `Wordtally.java`.
-fn cx_java_file(package: ref String) -> String {
+fn cx_java_file(package: String) -> String {
 	return f"{cx_java_pascal(package.replace("-", "_"))}.java"
 }
 
@@ -391,7 +391,7 @@ fn cx_java_get(part: ref CxPart, offset: i64, ctx: ref CxCtx) -> String {
 }
 
 /// The write of `value` into a field at `offset` of the segment `s`.
-fn cx_java_set(part: ref CxPart, offset: i64, value: ref String, ctx: ref CxCtx) -> String {
+fn cx_java_set(part: ref CxPart, offset: i64, value: String, ctx: ref CxCtx) -> String {
 	return match part {
 		CxPart::Value(shape) => f"s.set({cx_java_layout(shape)}, {offset}, {value});",
 		CxPart::Choice(_) => f"s.set(JAVA_INT, {offset}, {value}.ordinal());",
@@ -415,7 +415,7 @@ fn cx_java_set(part: ref CxPart, offset: i64, value: ref String, ctx: ref CxCtx)
 }
 
 /// `lines`, each indented by `by` and ended.
-fn cx_java_indent(lines: ref Vec[String], by: ref String) -> String {
+fn cx_java_indent(lines: ref Vec[String], by: String) -> String {
 	let mut out: String = ""
 	for line in lines {
 		out.push_str(f"{by}{line}\n")
@@ -425,12 +425,12 @@ fn cx_java_indent(lines: ref Vec[String], by: ref String) -> String {
 
 /// The call of the method handle `symbol` with `args`, as an expression that
 /// answers the status.
-fn cx_java_invoke(symbol: ref String, args: ref Vec[String]) -> String {
+fn cx_java_invoke(symbol: String, args: ref Vec[String]) -> String {
 	return f"nkCall(() -> (int) {symbol}.invokeExact({args.join(", ")}))"
 }
 
 impl CxJava {
-	fn add_class(ref mut self, owner: ref String, text: String) {
+	fn add_class(ref mut self, owner: String, text: String) {
 		let mut list: Vec[String] = []
 		let before = self.classes[owner]
 		if before != null {
@@ -459,7 +459,7 @@ impl CxJava {
 		words: ref winnow_grammar::InternerContext,
 		ctx: ref CxCtx,
 		entry: ref CxEntry,
-		symbol: ref String,
+		symbol: String,
 		text_out: bool,
 	) {
 		let mut params: Vec[String] = []
@@ -491,8 +491,8 @@ impl CxJava {
 		let mut position = 0
 		while position < entry.arg_names.len() {
 			let name = cx_java_camel(entry.arg_names[position])
-			let param = entry.arg_names[position].clone()
-			let ty = entry.arg_types[position].clone()
+			let param = entry.arg_names[position]
+			let ty = entry.arg_types[position]
 			position += 1
 			let taken = cx_taken(words, ctx.plains, ctx.handles, ctx.records, ty)
 			if taken == null {
@@ -503,7 +503,7 @@ impl CxJava {
 				CxIn::Value(shape) => {
 					params.push(f"{cx_java_scalar(shape)} {name}")
 					layouts.push(cx_java_layout(shape))
-					args.push(name.clone())
+					args.push(name)
 				},
 				CxIn::Run { rust, as_text, .. } => {
 					arena = true
@@ -554,7 +554,7 @@ impl CxJava {
 				},
 				CxIn::Records { record, .. } => {
 					arena = true
-					let record_name = ctx.records[record].name.clone()
+					let record_name = ctx.records[record].name
 					params.push(f"List<{record_name}> {name}")
 					layouts.push("ADDRESS")
 					layouts.push("JAVA_LONG")
@@ -664,7 +664,7 @@ impl CxJava {
 						layouts.push("ADDRESS")
 						layouts.push("JAVA_LONG")
 						layouts.push("ADDRESS")
-						let mut asked = args.clone()
+						let mut asked = args
 						asked.push("out")
 						asked.push("cap")
 						asked.push("written")
@@ -679,11 +679,11 @@ impl CxJava {
 					},
 					CxOut::Records(at) => {
 						arena = true
-						let record = ctx.records[at].name.clone()
+						let record = ctx.records[at].name
 						layouts.push("ADDRESS")
 						layouts.push("JAVA_LONG")
 						layouts.push("ADDRESS")
-						let mut asked = args.clone()
+						let mut asked = args
 						asked.push("out")
 						asked.push("cap")
 						asked.push("written")
@@ -694,7 +694,7 @@ impl CxJava {
 					else => {
 						arena = true
 						layouts.push("ADDRESS")
-						let mut asked = args.clone()
+						let mut asked = args
 						asked.push("out")
 						let (java, layout, back) = cx_java_back(out, ctx)
 						returns = java
@@ -717,7 +717,7 @@ impl CxJava {
 			else => {},
 		}
 		self.handles.push(f"    private static final MethodHandle {symbol} = nkHandle(\"{symbol}\", FunctionDescriptor.of(JAVA_INT{cx_java_after_comma(layouts)}));")
-		let mut lines: Vec[String] = before.clone()
+		let mut lines: Vec[String] = before
 		if raising.len() == 0 {
 			lines.push(call)
 		} else {
@@ -786,8 +786,8 @@ impl CxJava {
 	/// The file `<package>/<Package>.java`.
 	pub fn module(
 		ref self,
-		package: ref String,
-		prefix: ref String,
+		package: String,
+		prefix: String,
 		ctx: ref CxCtx,
 		held: ref Vec[bool],
 	) -> String {
@@ -876,7 +876,7 @@ impl CxJava {
 		let mut at = 0
 		while at < ctx.handles.len() {
 			if held[at] {
-				let ty = ctx.handles[at].name.clone()
+				let ty = ctx.handles[at].name
 				out.push_str(cx_java_handle().replace("@T@", ty).replace("@prefix@", prefix))
 				let own = self.classes[ty]
 				if own != null {
@@ -974,7 +974,7 @@ fn cx_java_after_comma(items: ref Vec[String]) -> String {
 
 /// A member written at the class's level, indented one level deeper for a
 /// nested class.
-fn cx_java_reindent(member: ref String) -> String {
+fn cx_java_reindent(member: String) -> String {
 	let mut out: String = ""
 	for line in member.lines() {
 		if line.is_empty() {
@@ -1055,7 +1055,7 @@ fn cx_java_back(out: ref CxOut, ctx: ref CxCtx) -> (String, String, String) {
 }
 
 /// One exception class.
-fn cx_java_exception(name: ref String, parent: ref String, code: i64, said: ref String) -> String {
+fn cx_java_exception(name: String, parent: String, code: i64, said: String) -> String {
 	return f"    /** {said} */\n    public static final class {name} extends {parent} {{\n        private static final long serialVersionUID = 1L;\n\n        public {name}(String said) {{\n            super({code}, said);\n        }}\n    }}\n\n"
 }
 

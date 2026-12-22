@@ -10,10 +10,9 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
 
-use nikaia::contracts::SignatureOps;
-use nikaia::contracts::SyncOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD, Sync};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync};
+use nikaia::testing::contracts::{contracts_arguments, contracts_sync_from};
+use nikaia::testing::parser::parse_to_ast;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -328,7 +327,7 @@ fn a_key_may_be_given_as_something_it_borrows_as() {
     let library = Ledger::parse(STD).expect("std's ledger parses");
     let own = Ledger::infer(&parsed);
 
-    let findings = nikaia::check::check(&parsed, &own, &library).findings;
+    let findings = nikaia::testing::check::check(&parsed, &own, &library).findings;
     assert!(findings.is_empty(), "{findings:?}");
 }
 
@@ -370,7 +369,7 @@ fn a_detached_lambda_may_not_use_from() {
 
     let mut checked = 0;
     for (name, contract) in &shipped.functions {
-        let Some(parameter) = contract.sync_claim.from() else {
+        let Some(parameter) = contracts_sync_from(&contract.sync_claim) else {
             continue;
         };
         // **The doors over several locks are the compiler's to type**
@@ -382,7 +381,7 @@ fn a_detached_lambda_may_not_use_from() {
         // written there: immediate by construction, never stored and never
         // spawned. The exemption is asked of the mechanism rather than of a
         // copied list, so it cannot grow without the mechanism growing.
-        if nikaia::check::MultiLock::named(name).is_some() {
+        if nikaia::testing::check::MultiLock::named(name).is_some() {
             assert!(
                 contract.signature.is_none(),
                 "`{name}` is typed by the compiler, so a signature here would be a second answer"
@@ -393,15 +392,14 @@ fn a_detached_lambda_may_not_use_from() {
             .signature
             .as_ref()
             .unwrap_or_else(|| panic!("`{name}` says `from({parameter})` and has no signature"));
-        let found = signature
-            .arguments()
+        let found = contracts_arguments(signature)
             .iter()
             .find(|(argument, _)| argument == parameter)
             .unwrap_or_else(|| {
                 panic!("`{name}` says `from({parameter})` and has no parameter `{parameter}`")
             });
         assert!(
-            matches!(found.1, nikaia::contracts::ty::Ty::Fn { .. }),
+            matches!(found.1, nikaia::testing::contracts::ty::Ty::Fn { .. }),
             "`{name}` says `from({parameter})`, and `{parameter}` is `{}` rather than a lambda",
             found.1.text()
         );
@@ -452,7 +450,7 @@ fn the_checker_does_not_depend_on_the_sync_it_helps_infer() {
     );
 
     // Run the checker again, this time against the *finished* ledger.
-    let from_finished = nikaia::check::check(&parsed, &finished, &library);
+    let from_finished = nikaia::testing::check::check(&parsed, &finished, &library);
 
     assert_eq!(
         from_declarations.methods, from_finished.methods,
@@ -623,7 +621,7 @@ fn the_ledger_is_deterministic_and_reads_back() {
     // the record beside it reads back too.
     assert!(!first.contains("inference"), "{first}");
     let derived = Ledger::parse(&ledger(source).render_derived()).expect("the record parses");
-    assert_eq!(derived.inference, nikaia::contracts::INFERENCE);
+    assert_eq!(derived.inference, nikaia::testing::contracts::INFERENCE);
     assert_eq!(read.functions["f"].borrows, ["a"]);
     assert_eq!(read.types["S"].tethered, ["t"]);
 }
@@ -663,8 +661,9 @@ fn a_bound_is_in_the_signature_and_reads_back() {
 /// declaration does.
 #[test]
 fn the_bound_list_carries_every_shape() {
-    let signature = nikaia::contracts::Signature::parse("[H: a::One + b::Two, U](h: $H, u: $U)")
-        .expect("it parses");
+    let signature =
+        nikaia::testing::contracts::signature_of("[H: a::One + b::Two, U](h: $H, u: $U)")
+            .expect("it parses");
     assert_eq!(
         signature.bounds,
         vec![
@@ -680,7 +679,7 @@ fn the_bound_list_carries_every_shape() {
 /// everything below it is the grammar that was always there.
 #[test]
 fn a_signature_with_no_bound_list_is_what_it_was() {
-    let signature = nikaia::contracts::Signature::parse("(path: ?, root: ref Root) -> Mapped")
+    let signature = nikaia::testing::contracts::signature_of("(path: ?, root: ref Root) -> Mapped")
         .expect("it parses");
     assert!(signature.bounds.is_empty());
     assert_eq!(signature.text(), "(path: ?, root: ref Root) -> Mapped");
@@ -781,7 +780,7 @@ fn every_std_module_is_in_the_shipped_ledger() {
 
 // --- Part II 12.1, checked ---------------------------------------------------
 
-use nikaia::contracts::sync;
+use nikaia::testing::contracts::sync;
 
 fn violations(source: &str) -> Vec<sync::Violation> {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -890,7 +889,7 @@ fn a_call_that_cannot_be_resolved_is_not_a_violation() {
 
 // --- ADR-010: where the bytes came from --------------------------------------
 
-use nikaia::contracts::{Provenance, trust};
+use nikaia::testing::contracts::{Provenance, trust};
 
 fn provenance(source: &str) -> trust::Trust {
     provenance_under(source, &[])
@@ -999,7 +998,7 @@ fn a_socket_read_through_a_method_is_untrusted() {
         t.reasons
     );
     let parsed = parse_to_ast(source).expect("the source parses");
-    let rust = nikaia::emit::emit_program(&parsed, Default::default())
+    let rust = nikaia::testing::emit::emit_program(&parsed, Default::default())
         .expect("it lowers")
         .rust;
     assert!(!rust.contains("TrustedMap"), "{rust}");
@@ -1134,7 +1133,7 @@ fn a_call_with_no_root_is_refused_and_told_what_to_write() {
     .expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger parses");
-    let found = nikaia::check::check(&parsed, &own, &library).findings;
+    let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
     let refusal = found
         .iter()
         .find(|f| f.code == "NK1101")
@@ -1156,7 +1155,7 @@ fn another_missing_argument_says_nothing_about_a_root() {
     .expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger parses");
-    let found = nikaia::check::check(&parsed, &own, &library).findings;
+    let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
     let refusal = found
         .iter()
         .find(|f| f.code == "NK1101")
@@ -1171,7 +1170,7 @@ fn another_missing_argument_says_nothing_about_a_root() {
     )
     .expect("the source parses");
     let own = Ledger::infer(&plain);
-    let found = nikaia::check::check(&plain, &own, &library).findings;
+    let found = nikaia::testing::check::check(&plain, &own, &library).findings;
     let refusal = found
         .iter()
         .find(|f| f.code == "NK1101")
@@ -1214,7 +1213,7 @@ fn a_source_is_found_inside_a_nested_block() {
 /// (`crates/nikaia/build.rs`).
 #[test]
 fn the_provenance_chooses_the_map() {
-    use nikaia::emit::{Build, emit_program_with_trust};
+    use nikaia::testing::emit::{Build, emit_program_with_trust};
 
     // **Keyed by a parameter**, which nothing follows (#431): in an untrusted
     // program this map is the keyed one. A map nothing is put into would keep
@@ -1320,7 +1319,7 @@ fn a_sync_function_may_not_pause_inside_a_hole_either() {
 /// `fs::File::len`, a file's size in bytes, which Part III 17.1 names `len`.
 #[test]
 fn the_lengths_are_i64_and_are_all_called_len() {
-    let library = Ledger::parse(nikaia::contracts::STD).expect("std's ledger parses");
+    let library = Ledger::parse(nikaia::testing::contracts::STD).expect("std's ledger parses");
 
     let lengths: Vec<&String> = library
         .functions
@@ -1360,7 +1359,7 @@ fn the_lengths_are_i64_and_are_all_called_len() {
     // And the machine-width type is nowhere in the ledger at all: it left the
     // writable surface, so nothing narrows out of it either.
     assert!(
-        !nikaia::contracts::STD.contains("usize::truncating"),
+        !nikaia::testing::contracts::STD.contains("usize::truncating"),
         "`usize` left the surface a program can write (D1)"
     );
 }
@@ -1377,7 +1376,7 @@ fn the_lengths_are_i64_and_are_all_called_len() {
 /// drift.
 #[test]
 fn a_count_parameter_is_an_i64_and_the_emitter_knows_its_name() {
-    let library = Ledger::parse(nikaia::contracts::STD).expect("std's ledger parses");
+    let library = Ledger::parse(nikaia::testing::contracts::STD).expect("std's ledger parses");
 
     let repeat = library.functions["str::repeat"]
         .signature
@@ -1483,14 +1482,14 @@ fn a_grammar_rules_entry_carries_what_its_actions_reach() {
     );
     assert_eq!(
         entry.touches_a_lock,
-        nikaia::contracts::Lock::No,
+        nikaia::testing::contracts::Lock::No,
         "and they take no lock"
     );
     // **The caller is the point**: the absence used to travel, so the presence
     // has to as well.
     let caller = &own.functions["read"];
     assert!(caller.touches_known && caller.touches.is_empty());
-    assert_eq!(caller.touches_a_lock, nikaia::contracts::Lock::No);
+    assert_eq!(caller.touches_a_lock, nikaia::testing::contracts::Lock::No);
 }
 
 /// **And an action that reaches something says so**, which is the other

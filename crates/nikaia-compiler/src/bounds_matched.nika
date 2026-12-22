@@ -42,7 +42,7 @@ fn bm_class(
 	pattern: ref Pattern,
 ) -> Range? {
 	return match pattern {
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, .. } => {
 			let word = words.resolve(name)
 			if generics.len() > 0 || args.len() > 0 || rules.contains(word) {
 				return null
@@ -100,7 +100,7 @@ fn bm_matched(
 fn bm_bound(
 	words: ref winnow_grammar::InternerContext,
 	rules: ref collections::BTreeSet[String],
-	bound_name: ref String,
+	bound_name: String,
 	what: ref Pattern,
 	mut found: BmMatched,
 ) {
@@ -130,7 +130,7 @@ fn bm_bound(
 		else => {},
 	}
 	match what {
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, .. } => {
 			if generics.is_empty() && rules.contains(words.resolve(name)) {
 				found.rule_binds.insert(bound_name.clone(), words.resolve(name).clone())
 				return

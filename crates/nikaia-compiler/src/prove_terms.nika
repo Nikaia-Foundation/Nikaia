@@ -234,7 +234,7 @@ fn lin_term_in(
 /// The facts of the bounds walk and of the precondition prover (#3068).
 fn min_max_facts(
 	mut arena: logic::TermArena,
-	picked: ref String,
+	picked: String,
 	result: i64,
 	a: i64,
 	b: i64,
@@ -517,7 +517,7 @@ fn property_mark() -> String {
 
 /// **The path a property's name is keyed under** (ADR-381 D1), where `name`
 /// is one: `xs` of `xs.prop@p()`.
-fn property_base(name: ref String) -> String? {
+fn property_base(name: String) -> String? {
 	// `.` and `property_mark()` written as one literal: most names asked are
 	// no property, and the miss then allocates nothing (#2382).
 	// `contains` first (#3768): the walk asks this of every name it holds,
@@ -530,7 +530,7 @@ fn property_base(name: ref String) -> String? {
 }
 
 /// What follows a property's mark: `p()`, `p(n)`, `.m(n)`.
-fn property_called(name: ref String) -> String? {
+fn property_called(name: String) -> String? {
 	let on = property_base(name) ?? return null
 	return (name.strip_prefix(f"{on}.{property_mark()}") ?? return null).clone()
 }
@@ -538,7 +538,7 @@ fn property_called(name: ref String) -> String? {
 /// **Every path a property reads** (ADR-381 D1): its first argument's, or
 /// its receiver's, and each other argument's, so a change to any one drops
 /// it. Nothing where `name` is no property.
-fn property_args(name: ref String) -> Vec[String] {
+fn property_args(name: String) -> Vec[String] {
 	let on = property_base(name) ?? return []
 	let mut paths: Vec[String] = [on.clone()]
 	let called = property_called(name) ?? return paths
@@ -554,7 +554,7 @@ fn property_args(name: ref String) -> Vec[String] {
 
 /// Whether the property `name` reads `path` or a part of it among its
 /// other arguments: `n` of `xs.prop@p(n)`, `t` of `xs.prop@p(t.k)`.
-fn property_reads(name: ref String, path: ref String) -> bool {
+fn property_reads(name: String, path: String) -> bool {
 	let all = property_args(name)
 	for (i, arg) in all.iter().enumerate() {
 		if i > 0 && (arg == path || arg.starts_with(f"{path}.")) {
@@ -568,14 +568,14 @@ fn property_reads(name: ref String, path: ref String) -> bool {
 /// of one argument, whose parameter the call's argument takes the place of.
 /// One with more arguments, or in method form, is known where it stands,
 /// not carried as a precondition or a postcondition.
-fn property_carried(name: ref String) -> bool {
+fn property_carried(name: String) -> bool {
 	let called = property_called(name) ?? return false
 	return !called.starts_with(".") && called.ends_with("()")
 }
 
 /// The other arguments' paths of what follows a property's mark: `n` of
 /// `p(n)`, empty of `p()`.
-fn property_inner(called: ref String) -> String? {
+fn property_inner(called: String) -> String? {
 	let open = called.find("(") ?? return null
 	let tail = called.after(open.start)
 	let inner = tail.strip_prefix("(") ?? return null
@@ -585,7 +585,7 @@ fn property_inner(called: ref String) -> String? {
 /// **A name as the program writes it** (ADR-381 D1): a property's
 /// `xs.prop@p(n)` is the call `p(xs, n)`, `xs.prop@.m(n)` is `xs.m(n)`; any
 /// other name is itself.
-fn property_shown(name: ref String) -> String {
+fn property_shown(name: String) -> String {
 	let on = property_base(name) ?? return name.clone()
 	let called = property_called(name) ?? return name.clone()
 	if called.starts_with(".") {
@@ -848,7 +848,7 @@ fn literal_value(value: u64, negative: bool) -> i64? {
 
 /// No name pinned: for a term read where no `comptime` and no call run
 /// while building can stand.
-fn nothing_pinned(name: ref String) -> i64? {
+fn nothing_pinned(name: String) -> i64? {
 	return null
 }
 

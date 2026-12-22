@@ -234,7 +234,7 @@ pub(crate) fn numbers_pattern(pattern: Pattern, st: &mut NodeNumbersState) -> Pa
             let pat = nikaia_std::boxed::open(pat);
             return Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(numbers_spanned_pattern(pat, st)) };
         },
-        Pattern::Ref { name, generics, args } => { return Pattern::Ref { name, generics, args: numbers_spanned_patterns(args, st) }; },
+        Pattern::Ref { name, generics, args, config } => { return Pattern::Ref { name, generics, args: numbers_spanned_patterns(args, st), config: numbers_config(config, st) }; },
         Pattern::Repeat { pat, rep } => {
             let pat = nikaia_std::boxed::open(pat);
             return Pattern::Repeat { pat: nikaia_std::block::Boxed::new(numbers_spanned_pattern(pat, st)), rep };

@@ -87,6 +87,11 @@ compared. A view that passed the check is a view of the input, as over text;
 nothing is copied. Over a `String` the same elements check nothing, because the
 text was checked when it was made.
 
+*Amended 2026-12-21 (#4412):* an `until(t)` that no label reads never becomes
+text, so it checks nothing: it skips bytes as a literal does. A byte that is not
+UTF-8 in a column the program walks past is no error; read through a label, the
+same column is refused at that byte (D3).
+
 ### D3 — A byte that is not UTF-8 is a parse error at its own offset.
 
 The parse stops there. No enclosing alternative is retried, because none that

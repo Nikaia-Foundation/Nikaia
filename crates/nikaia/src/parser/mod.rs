@@ -301,10 +301,6 @@ where
 
 // --- Public API ---
 
-/// The parameters and the call a named function stands for where a function
-/// value is kept ([`Parsed::kept_function_call`]).
-type KeptCall = (Vec<Symbol>, ast::Expr);
-
 /// Which option of `members[T](...; null: f, unknown: f, name: f)` a pair
 /// sets (ADR-grammar-typed-read-v2 D4).
 /// One entry of a trait's or an impl's body: a method, or an associated type
@@ -339,158 +335,46 @@ enum MembersOption {
     Name,
 }
 
-/// A parsed program together with the interner that produced its identifiers.
-///
-/// Identifiers in the AST are `Symbol` handles, which are only meaningful with
-/// the `InternerContext` they were interned into - so the two travel together.
-///
-/// Note the cost of interning: the derived `Debug` prints identifiers as
-/// `Symbol(3)` rather than their text. Use [`Parsed::text`] when a name needs to
-/// be read.
-#[derive(Debug)]
-pub struct Parsed {
-    pub program: ast::Program,
-    pub interner: InternerContext,
-    /// What this file calls a package, to what the package is called
-    /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D12).
-    ///
-    /// **Here because every consumer holds a `Parsed` and none of them should
-    /// have to know about aliasing.** An alias is a name local to one file, so
-    /// resolving it is not name resolution in ADR-grammar-lowering-v1 D2's sense - it is reading
-    /// the file's own dictionary, and the dictionary is part of what was parsed.
-    /// The alternative was the same lookup at fourteen call sites in three
-    /// modules, where the fifteenth would have been the one that forgot.
-    pub(crate) aliases: std::collections::BTreeMap<String, String>,
-    /// What [`crate::text_tiers`] decided about a `String` field or result
-    /// that is not text of its own below, one line each, for `--tethers`
-    /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D26).
-    pub text_tiers: Vec<String>,
-    /// **The positions [`crate::text_tiers`] made a view**, by the word its
-    /// walk keys them with (`field T f`, `result f`, `param f 0`, `let 12`):
-    /// written `String`, not `ref String`, so `NK1261` passes them by
-    /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D2).
-    pub text_views: std::collections::BTreeSet<String>,
-    /// **The package this file is a part of**, where a build of several
-    /// packages read it as a dependency's (`modules::Unit::package`), and
-    /// `None` for the program's own. What a build-time run needs to write a
-    /// dependency's code as the module the program names it by
-    /// ([ADR-321](../../../docs/specification/adr/adr-321.md) D13).
-    pub package: Option<String>,
-    /// **The directory of the package this file is a part of**, beside
-    /// `package` and `None` with it: where a build-time run reads the ledger
-    /// the package shipped, to compare with the one it derives
-    /// ([ADR-321](../../../docs/specification/adr/adr-321.md) D8).
-    pub package_root: Option<std::path::PathBuf>,
-    /// **What goes into a mixed position from inside an `f"…"` hole**, by the
-    /// hole's place - the byte its `{` stands at: the id of each value and the method it is handed over
-    /// with ([ADR-229](../../../docs/specification/adr/adr-229.md) D1). An
-    /// `f"…"`'s holes are the grammar's ([ADR-309](../../../docs/specification/adr/adr-309.md)),
-    /// and each reader takes a copy of one, so the wrap is applied where the
-    /// copy is taken - [`crate::emit::literal_expressions`] - and every reader
-    /// sees it.
-    pub hole_wraps: std::collections::BTreeMap<u32, Vec<(i64, winnow_grammar::Symbol)>>,
-    /// **The arms [`crate::text_tiers`] took as a view of the name they are**:
-    /// a name still read after its choice, or in a later turn of a loop, by
-    /// their nodes ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D13,
-    /// #712). The checker types each as a view and lends it.
-    pub viewed_arms: std::collections::BTreeSet<i64>,
-    /// **The cuts [`crate::text_tiers`] took as text of their own**, given
-    /// the buffer of a local that dies where they are pushed into a
-    /// parameter's list, by their nodes (ADR-text-representation-v2 D32, #2291).
-    pub given_pushes: std::collections::BTreeSet<i64>,
-    /// **The values of the `let mut`s that grow a view**, which
-    /// [`crate::text_tiers`] made text of their own, by their nodes: each
-    /// local is a buffer of its frame (ADR-text-representation-v2 D32, #3632).
-    pub grown_lets: std::collections::BTreeSet<i64>,
-    /// **The names moved into a literal's position that must hold text of
-    /// its own while a view of them is still used**, by their nodes
-    /// ([ADR-views-v5](../../../../docs/specification/adr/adr-views-v5.md) D9):
-    /// [`crate::view_changes`] refuses each (`NK2305`).
-    pub refused_moves: std::collections::BTreeMap<i64, nikaia_compiler::text_tiers::TierRefusal>,
-    /// **Every hole this file's readers parsed, by its text**: what
-    /// [`Parsed::hole`] answered before. Each analysis walks every literal and
-    /// parses its holes again, which was a fifth of lowering a program with a
-    /// few dozen `f"…"`s - as much as parsing the file. A hole parses to the
-    /// same tree into the same interner every time, so the second answer is
-    /// the first one copied. Only what parsed is kept; a hole that does not is
-    /// said by whoever asks, in their own words, every time.
-    holes: std::sync::Mutex<std::collections::HashMap<(u32, String), ast::Expr>>,
-    /// **The call a named function stands for where a function value is
-    /// kept**, by the function's name and its arity: one tree for the checker
-    /// that types it and the emitter that writes it, so the ids they look the
-    /// call up by agree ([`Parsed::kept_function_call`]).
-    kept_calls: std::sync::Mutex<std::collections::HashMap<(String, usize), KeptCall>>,
-    /// **What this file says to the bounds walks of the package's other
-    /// files** (`bounds_beside`, #1581): read at the first walk that has it
-    /// beside, once the tree is final, and not again for each other file.
-    bounds_beside: std::sync::OnceLock<nikaia_compiler::bounds_frame::BoundsBeside>,
-    /// **The next id this file has not given**
-    /// ([ADR-340](../../../docs/specification/adr/adr-340.md) D1): where the
-    /// parse of the file stopped counting, and where a hole parsed later
-    /// ([`Parsed::hole`]) goes on, so no two nodes of the file share one. A
-    /// lock and not an atomic, because a hole is parsed while the lock is held
-    /// and its nodes take a run of numbers together.
-    next_id: std::sync::Mutex<u32>,
-    /// **The span of each expression the parser made**, keyed by its id's
-    /// number (#107, [ADR-340](../../../docs/specification/adr/adr-340.md)).
-    /// A node the compiler built has none; who reports on it falls back to
-    /// the enclosing statement's span.
-    pub expr_spans: std::collections::BTreeMap<u32, ast::Span>,
-    /// **The conditions a weight stood around**, by their nodes, `true` for
-    /// `@likely` ([ADR-370](../../../docs/specification/adr/adr-370.md) D3,
-    /// `node_numbers.nika`): only the emitter writes them.
-    pub weights: std::collections::BTreeMap<i64, bool>,
-    /// **Every comment of the file, in order**, by the bytes it stands on
-    /// from its `//` or `/*` to its last character
-    /// ([ADR-337](../../../docs/specification/adr/adr-337.md) D2): beside the
-    /// tree and not in it, so nothing that lowers it sees one.
-    pub comments: Vec<ast::Span>,
-    /// **The text this file was parsed from, kept only for the sweep of
-    /// accepted programs** (#705): `None` unless `NIKAIA_DUMP_ACCEPTED` names a
-    /// directory, where [`crate::check::check_against`] writes each source it
-    /// accepts.
-    pub(crate) dumped_source: Option<String>,
-}
+/// **A parsed program together with the interner that produced its
+/// identifiers**: a Nikaia record (`parsed.nika`, #4182, ADR-294 D23), built
+/// here and read under its old path. The methods below parse into it or build
+/// a copy of it; its plain readers are Nikaia's.
+pub use crate::Parsed;
 
 impl Parsed {
-    /// What this file says to the bounds walk of another file of its package
-    /// (`tools/bounds_frame.nika`'s `bounds_beside`), read once.
-    pub fn bounds_beside(&self) -> &nikaia_compiler::bounds_frame::BoundsBeside {
-        self.bounds_beside.get_or_init(|| {
-            nikaia_compiler::bounds_frame::bounds_beside(&self.program, &self.interner)
-        })
-    }
-
-    /// Where the expression `id` was written, if the parser made it.
-    pub fn span_of(&self, id: u32) -> Option<ast::Span> {
-        nikaia_compiler::parsed_tree::parsed_span_of(&self.expr_spans, id)
-    }
-
     /// One hole of a template, parsed into this file's interner
     /// ([`parse_expression`]), once per text **at one site**
-    /// ([`Parsed::holes`]): `site` is the id of the literal the hole is in
+    /// (`Parsed.holes`): `site` is the id of the literal the hole is in
     /// ([`crate::ast::id_of`]), so two templates that write the same hole have
     /// nodes of their own, and every reader of one template reads the same
     /// ones ([ADR-340](../../../docs/specification/adr/adr-340.md) D1, D2).
     pub fn hole(&self, site: u32, text: &str) -> Result<ast::Expr> {
         let key = (site, text.to_text());
-        if let Some(expr) = self.holes.lock().expect("a hole parse panicked").get(&key) {
-            return Ok(expr.clone());
+        if let Some(expr) = self.holes.access(|holes| holes.get(&key).cloned()) {
+            return Ok(expr);
         }
         // **The ids' lock first, then the cache asked again**: two readers of
         // one hole must get the same ids, and the one that parses second would
-        // otherwise parse it with numbers of its own.
-        let mut next = self.next_id.lock().expect("a hole parse panicked");
-        if let Some(expr) = self.holes.lock().expect("a hole parse panicked").get(&key) {
-            return Ok(expr.clone());
-        }
-        let (expr, after) = parse_expression_from(&self.interner, text, *next)?;
-        *next = after;
-        self.holes
-            .lock()
-            .expect("a hole parse panicked")
-            .insert(key, expr.clone());
-        Ok(expr)
+        // otherwise parse it with numbers of its own. The ids are a copy, so
+        // their door builds nothing in their block (ADR-327 D9): the tree
+        // leaves it.
+        let mut parsed = None;
+        self.next_id.update_copied(|next| {
+            if let Some(expr) = self.holes.access(|holes| holes.get(&key).cloned()) {
+                parsed = Some(Ok(expr));
+                return;
+            }
+            parsed = Some(parse_expression_from(&self.interner, text, *next).map(
+                |(expr, after)| {
+                    *next = after;
+                    self.holes.update(|holes| {
+                        holes.insert(key.clone(), expr.clone());
+                    });
+                    expr
+                },
+            ));
+        });
+        parsed.expect("the ids' door runs its block")
     }
 
     /// **An expression read into this file's tree**, with words of its
@@ -498,10 +382,16 @@ impl Parsed {
     /// package states, read again where a literal of the type is checked
     /// (ADR-369 D2).
     pub fn read_expression(&self, text: &str) -> Result<ast::Expr> {
-        let mut next = self.next_id.lock().expect("a hole parse panicked");
-        let (expr, after) = parse_expression_from(&self.interner, text, *next)?;
-        *next = after;
-        Ok(expr)
+        let mut parsed = None;
+        self.next_id.update_copied(|next| {
+            parsed = Some(parse_expression_from(&self.interner, text, *next).map(
+                |(expr, after)| {
+                    *next = after;
+                    expr
+                },
+            ));
+        });
+        parsed.expect("the ids' door runs its block")
     }
 
     /// **The call a named function stands for where a function value is
@@ -523,44 +413,22 @@ impl Parsed {
             matches!(func, ast::Expr::Path(..) | ast::Expr::Variable(..)),
             "a kept function is a name or a path, not {func:?}"
         );
-        let key = (self.kept_function_text(func), arity);
-        let mut built = self.kept_calls.lock().expect("a kept call build panicked");
-        built
-            .entry(key)
-            .or_insert_with(|| {
+        let key = (self.kept_function_text(func), arity as i64);
+        // Built in the cache's block, which keeps it; the copy handed out is
+        // taken by reading, outside the block (ADR-327 D9).
+        self.kept_calls.update(|built| {
+            built.entry(key.clone()).or_insert_with(|| {
                 nikaia_compiler::check_walked::check_walked_kept_call(
                     func,
                     arity as i64,
                     receiver,
                     &mut |text| self.interner.intern_string(text),
                 )
-            })
-            .clone()
-    }
-
-    /// **What a kept function's call is cached by**: the name, or the path
-    /// joined with `::` ([`Parsed::kept_function_call`]).
-    pub fn kept_function_text(&self, func: &ast::Expr) -> String {
-        nikaia_compiler::parsed_tree::parsed_kept_function_text(func, &self.interner)
-    }
-
-    /// Every hole parsed so far, by the site and the text: what the emitter is
-    /// handed once the checker has read the file.
-    pub(crate) fn cached_holes(&self) -> Vec<((u32, String), ast::Expr)> {
-        let holes = self.holes.lock().expect("a hole parse panicked");
-        holes
-            .iter()
-            .map(|(key, expr)| (key.clone(), expr.clone()))
-            .collect()
-    }
-
-    /// Every call built for a function kept as a value, by name and arity.
-    pub(crate) fn cached_kept_calls(&self) -> Vec<((String, usize), KeptCall)> {
-        let built = self.kept_calls.lock().expect("a kept call build panicked");
-        built
-            .iter()
-            .map(|(key, call)| (key.clone(), call.clone()))
-            .collect()
+            });
+        });
+        self.kept_calls
+            .access(|built| built.get(&key).cloned())
+            .expect("the kept call was built under the lock")
     }
 
     /// The same file with only the items `keep` says yes to.
@@ -600,8 +468,8 @@ impl Parsed {
             refused_moves: self.refused_moves.clone(),
             holes: Default::default(),
             kept_calls: Default::default(),
-            bounds_beside: Default::default(),
-            next_id: std::sync::Mutex::new(*self.next_id.lock().expect("a hole parse panicked")),
+            bounds_beside: nikaia_std::lock::Once::new(),
+            next_id: nikaia_std::lock::Crossing::new(self.next_id.get()),
             expr_spans: self.expr_spans.clone(),
             weights: self.weights.clone(),
             comments: self.comments.clone(),
@@ -635,24 +503,6 @@ impl Parsed {
             &self.program.items,
             vec,
         ))
-    }
-
-    /// Resolve an identifier back to its text.
-    pub fn text(&self, sym: Symbol) -> &str {
-        self.interner.resolve(sym)
-    }
-
-    /// A qualified name with this file's aliases resolved: `h::Request` is
-    /// `http::Request` where the file wrote `use http as h`.
-    ///
-    /// Only the **head** segment, because only a package is aliased. A name with
-    /// no `::` in it, or one whose head is not an alias, comes back untouched -
-    /// which is every name in a program that writes no alias, so this costs such
-    /// a program one failed lookup.
-    pub fn unaliased(&self, name: &str) -> String {
-        // In Nikaia (`tools/text_tiers.nika`, #125), which the tier pass
-        // reads the dictionary with as well.
-        nikaia_compiler::text_tiers::unaliased_in(&self.aliases, name)
     }
 }
 
@@ -964,8 +814,8 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         refused_moves: std::collections::BTreeMap::new(),
         holes: Default::default(),
         kept_calls: Default::default(),
-        bounds_beside: Default::default(),
-        next_id: std::sync::Mutex::new(after_ids),
+        bounds_beside: nikaia_std::lock::Once::new(),
+        next_id: nikaia_std::lock::Crossing::new(after_ids),
         expr_spans,
         weights,
         comments,
@@ -2840,11 +2690,13 @@ grammar! {
         // arguments are the built-ins; every other name is a rule.
         rule g_ref -> Spanned<Pattern> @=
             name:G_BUILTIN generics:generic_type_args? args:g_args? -> {
+                let (args, config) = args.unwrap_or_default();
                 Spanned::new(
                     Pattern::Ref {
                         name,
                         generics: generics.unwrap_or_default(),
-                        args: args.unwrap_or_default(),
+                        args,
+                        config,
                     },
                     Span::from(_span),
                 )
@@ -2862,7 +2714,7 @@ grammar! {
             }
           | name:G_PLAIN_BUILTIN -> {
                 Spanned::new(
-                    Pattern::Ref { name, generics: Vec::new(), args: Vec::new() },
+                    Pattern::Ref { name, generics: Vec::new(), args: Vec::new(), config: Vec::new() },
                     Span::from(_span),
                 )
             }
@@ -2875,7 +2727,12 @@ grammar! {
             }
           | name:NAME generics:generic_type_args? -> {
                 Spanned::new(
-                    Pattern::Ref { name, generics: generics.unwrap_or_default(), args: Vec::new() },
+                    Pattern::Ref {
+                        name,
+                        generics: generics.unwrap_or_default(),
+                        args: Vec::new(),
+                        config: Vec::new(),
+                    },
                     Span::from(_span),
                 )
             }
@@ -2900,12 +2757,15 @@ grammar! {
             -> { () }
 
         // A trailing comma is accepted, as in every other list: `nikaia fmt`
-        // writes one where it puts the arguments one per line.
-        rule g_args -> Vec<Spanned<Pattern>> =
-            "(" head:g_choice tail:g_arg_tail* ","? ")" -> {
+        // writes one where it puts the arguments one per line. After a `;`
+        // the options: `until(t; max: n)` and `until(t; keep: n)` are the
+        // built-in's (ADR-grammar-until-bound-v1); the check refuses them
+        // anywhere else.
+        rule g_args -> (Vec<Spanned<Pattern>>, Vec<ConfigArg>) =
+            "(" head:g_choice tail:g_arg_tail* ","? config:config_args? ")" -> {
                 let mut args = vec![head];
                 args.extend(tail);
-                args
+                (args, config.unwrap_or_default())
             }
 
         rule g_arg_tail -> Spanned<Pattern> = "," p:g_choice -> { p }
@@ -4816,7 +4676,8 @@ grammar! {
           | path:pattern_path "(" parts:match_part_list ")" -> {
                 MatchPattern::Tuple { path, parts }
             }
-          | path:pattern_path "{" fields:pattern_fields rest:named_rest? "}" -> {
+          // A trailing comma, as `fmt` writes a pattern broken over lines.
+          | path:pattern_path "{" fields:pattern_fields rest:named_rest? ","? "}" -> {
                 MatchPattern::Named { path, fields, rest: rest.is_some() }
             }
           // `Point { .. }` - every field, none of them named.

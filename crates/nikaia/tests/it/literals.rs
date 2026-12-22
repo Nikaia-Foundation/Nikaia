@@ -9,10 +9,10 @@
 //! `tests/language/src/literals.nika`.
 
 use crate::common;
-use nikaia::ast::{Expr, Item, MatchPattern, Stmt};
-use nikaia::contracts::LedgerOps;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::ast::{Expr, Item, MatchPattern, Stmt};
+use nikaia::testing::contracts::LedgerOps;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -339,17 +339,22 @@ fn a_position_that_infers_the_type_is_left_alone() {
 // ---------------------------------------------------------------------------
 
 /// Every finding the checker has about a source.
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 /// The `NK1184` a source raises, where it raises one.
-fn refused(source: &str) -> Option<nikaia::check::Finding> {
+fn refused(source: &str) -> Option<nikaia::testing::check::Finding> {
     findings(source).into_iter().find(|f| f.code == "NK1184")
 }
 
@@ -547,10 +552,10 @@ fn a_map_or_a_set_in_a_hole_is_refused_too() {
 }
 
 /// The one `NK1201` a source raises, and that it is the only refusal.
-fn no_text_form(source: &str) -> nikaia::check::Finding {
+fn no_text_form(source: &str) -> nikaia::testing::check::Finding {
     let found: Vec<_> = findings(source)
         .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
+        .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
         .collect();
     assert_eq!(found.len(), 1, "{found:#?}");
     assert_eq!(found[0].code, "NK1201", "{found:#?}");
@@ -647,7 +652,7 @@ fn an_enum_in_a_hole_is_refused() {
 fn printed(purpose: &str, source: &str) -> String {
     let errors: Vec<_> = findings(source)
         .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
+        .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
         .collect();
     assert!(errors.is_empty(), "{purpose}: {errors:#?}");
     let rust = emit(source);
@@ -704,8 +709,8 @@ fn an_error_a_number_a_bool_a_char_and_text_in_a_hole_run() {
 /// the emitter builds the format string from them (D5).
 #[test]
 fn the_tree_holds_the_parts_of_an_interpolation() {
-    use nikaia::ast::{Expr, FPart, Item, Stmt};
-    let parsed = nikaia::parser::parse_to_ast(
+    use nikaia::testing::ast::{Expr, FPart, Item, Stmt};
+    let parsed = nikaia::testing::parser::parse_to_ast(
         "fn main() throws { let n = 3\nprintln(f\"a {n:>4} b {g(\"x\")} {{c}}\") }",
     )
     .expect("it parses");
@@ -759,9 +764,9 @@ fn the_tree_holds_the_parts_of_an_interpolation() {
 #[test]
 fn a_broken_hole_is_refused_by_the_parser() {
     let said = |source: &str| {
-        let refused = nikaia::parser::parse_to_ast(source).expect_err("a parse error");
-        let finding = nikaia::diagnostics::refused_finding(&refused).expect("a finding");
-        nikaia::diagnostics::render_finding(finding, "app.nika", source)
+        let refused = nikaia::testing::parser::parse_to_ast(source).expect_err("a parse error");
+        let finding = nikaia::testing::diagnostics::refused_finding(&refused).expect("a finding");
+        nikaia::testing::diagnostics::render_finding(finding, "app.nika", source)
     };
     let escaped = said("fn main() throws { println(f\"{g(\\\"a\\\")}\") }");
     assert!(escaped.contains("plain quotes"), "{escaped}");
@@ -812,7 +817,7 @@ fn a_non_ascii_character_in_an_if_arm_into_a_byte_is_refused() {
 fn codes(source: &str) -> Vec<String> {
     findings(source)
         .into_iter()
-        .filter(|f| f.severity != nikaia::check::Severity::Warning)
+        .filter(|f| f.severity != nikaia::testing::check::Severity::Warning)
         .map(|f| f.code)
         .collect()
 }
@@ -844,7 +849,7 @@ fn a_high_byte_escape_is_only_a_byte() {
         let found = findings(source);
         let refused: Vec<_> = found
             .iter()
-            .filter(|f| f.severity != nikaia::check::Severity::Warning)
+            .filter(|f| f.severity != nikaia::testing::check::Severity::Warning)
             .collect();
         assert_eq!(refused.len(), 1, "{found:#?}");
         assert_eq!(refused[0].code, "NK1212", "{found:#?}");
@@ -877,7 +882,7 @@ fn a_character_binding_is_typed_by_its_uses() {
     let found = findings(both);
     let refused: Vec<_> = found
         .iter()
-        .filter(|f| f.severity != nikaia::check::Severity::Warning)
+        .filter(|f| f.severity != nikaia::testing::check::Severity::Warning)
         .collect();
     assert_eq!(refused.len(), 1, "{found:#?}");
     assert_eq!(refused[0].code, "NK1200", "{found:#?}");

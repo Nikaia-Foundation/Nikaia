@@ -1,0 +1,31 @@
+// A `let mut` byte vector keeps the bound of its lanes where its first
+// value and every value assigned to it are proved, its own bound assumed:
+// a vector permuted by lookups of itself stays below 16 through a loop, so
+// it indexes a second `lookup` with no mask (ADR-377 D10, #4299).
+use std::simd
+
+fn shown(v: simd::Fixed[u8, 16]) -> String sync {
+    let mut out: Vec[String] = []
+    for i in 0..<16 {
+        out.push(f"{v.lane(i)}")
+    }
+    return out.join(" ")
+}
+
+fn main() throws {
+    let turn: simd::Fixed[u8, 16] = simd::Fixed::from([1, 2, 3, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    let table: simd::Fixed[u8, 16] = simd::Fixed::from([100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115])
+    let mut order: simd::Fixed[u8, 16] = simd::Fixed::from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    let mut round = 0
+    while round < 3 {
+        // Read before the assignment below: the bound holds on every turn.
+        println(f"{round}: {shown(table.lookup(order))}")
+        order = order.lookup(turn)
+        round += 1
+    }
+    // A smaller vector assigned keeps the bound too, and a `let` of the
+    // `let mut` one rests on it.
+    order = simd::splat(3)
+    let copied = order
+    println(f"last: {shown(table.lookup(copied))}")
+}

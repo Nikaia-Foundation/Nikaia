@@ -388,7 +388,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
             _ => { },
         }
     }
-    let mut left: collections::BTreeMap<String, String> = outer.copy_owned();
+    let mut left: collections::BTreeMap<String, String> = outer;
     for (name, origin) in state.iter() { if !declared.contains(nikaia_std::index::as_text(&name)) && !left.contains_key(nikaia_std::index::as_text(&name)) { left.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); } }
     for (name, origin) in escaped.iter() { if !left.contains_key(nikaia_std::index::as_text(&name)) { left.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); } }
     let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

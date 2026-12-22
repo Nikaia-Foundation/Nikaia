@@ -25,8 +25,8 @@ fn check_function_shape_member(bound: String) -> String? {
 fn check_function_walks_the_fields_of(
 	here: ref ParsedView,
 	body: ref Block,
-	parameter: ref String,
-	shape: ref String,
+	parameter: String,
+	shape: String,
 ) -> bool {
 	for expr in visited_in_block(body) {
 		match expr {
@@ -51,7 +51,7 @@ fn check_function_walks_the_fields_of(
 fn check_function_reflects_on(
 	here: ref ParsedView,
 	body: ref Block,
-	parameter: ref String,
+	parameter: String,
 ) -> bool {
 	let mut called: collections::BTreeSet[u32] = collections::BTreeSet()
 	for expr in visited_in_block(body) {
@@ -85,7 +85,7 @@ fn check_function_reflects_on(
 
 /// **The kinds a kind test may name** (ADR-type-kinds-v1 D11): those without
 /// parts, whose arm only narrows a value.
-fn check_function_test_case(case: ref String) -> bool {
+fn check_function_test_case(case: String) -> bool {
 	return [
 		"",
 		"I64",
@@ -108,7 +108,7 @@ fn check_function_test_case(case: ref String) -> bool {
 fn check_function_kind_tests_in(
 	here: ref ParsedView,
 	body: ref Block,
-	parameter: ref String,
+	parameter: String,
 ) -> collections::BTreeSet[u32] {
 	let mut tested: collections::BTreeSet[u32] = collections::BTreeSet()
 	for expr in visited_in_block(body) {
@@ -148,7 +148,7 @@ fn check_function_kind_tests_in(
 fn check_function_tests_text_or_bytes(
 	here: ref ParsedView,
 	body: ref Block,
-	parameter: ref String,
+	parameter: String,
 ) -> bool {
 	let tested = check_function_kind_tests_in(here, body, parameter)
 	for expr in visited_in_block(body) {
@@ -181,7 +181,7 @@ fn check_function_tests_text_or_bytes(
 fn check_function_tests_kind_of(
 	here: ref ParsedView,
 	body: ref Block,
-	parameter: ref String,
+	parameter: String,
 ) -> bool {
 	return check_function_kind_tests_in(here, body, parameter).len() > 0
 }
@@ -271,7 +271,7 @@ fn check_function_field_walks(
 							walked = parameter.clone()
 							continue
 						}
-						walks.insert(f"$test {file.text(called)}", parameter.clone())
+						walks.insert(f"$test {file.text(called)}", parameter)
 					}
 				}
 				let parameter = walked ?? continue
@@ -489,7 +489,7 @@ fn lone_texts_of(
 }
 
 /// A text method that answers no view of its receiver and keeps none.
-fn lone_reads_only(method: ref String) -> bool {
+fn lone_reads_only(method: String) -> bool {
 	for one in LONE_READS {
 		if one == method {
 			return true
@@ -542,7 +542,7 @@ fn grown_only_text_of(
 }
 
 /// A method that changes text in place and that no list, set or map has.
-fn changes_only_text(method: ref String) -> bool {
+fn changes_only_text(method: String) -> bool {
 	return method == "push_str"
 		|| method == "insert_str"
 		|| method == "make_ascii_uppercase"
@@ -717,7 +717,7 @@ fn check_function_kept_names(
 }
 
 /// The positions of the parameters a function keeps (D23).
-fn check_function_kept_params(world: ref CheckWorld, key: ref String) -> Vec[i64] {
+fn check_function_kept_params(world: ref CheckWorld, key: String) -> Vec[i64] {
 	let contract = world.own.functions.get(key) ?? return []
 	let signature = contract.signature ?? return []
 	let mut out: Vec[i64] = []
@@ -733,7 +733,7 @@ fn check_function_kept_params(world: ref CheckWorld, key: ref String) -> Vec[i64
 
 /// The positions of the parameters a function's result is `from` (D8, D10,
 /// D16): inferred into the contract's `borrows`, or written.
-fn check_function_from_params(world: ref CheckWorld, key: ref String) -> Vec[i64] {
+fn check_function_from_params(world: ref CheckWorld, key: String) -> Vec[i64] {
 	let contract = world.own.functions.get(key) ?? return []
 	let signature = contract.signature ?? return []
 	let written = written_from_of(world, key)
@@ -805,7 +805,7 @@ fn given_cut_source(value: ref Expr, words: ref winnow_grammar::InternerContext)
 /// **A trim's result is a cut of its receiver** (ADR-text-representation-v2 D32): the
 /// text methods of `VIEWS` that hand back one piece of it, never null; so are
 /// the cuts at a `text::Pos` (ADR-text-positions-v3 D3).
-fn a_trim(method: ref String) -> bool {
+fn a_trim(method: String) -> bool {
 	return method == "trim"
 		|| method == "trim_start"
 		|| method == "trim_end"
@@ -990,14 +990,14 @@ fn check_function_grammar[H: CheckHost](
 		for option in rule.config {
 			// **A build option's name is the compiler's** (ADR-grammar-variants-v1
 			// D5): an option of the grammar called so could not be told from
-			// it at the call.
+			// it at the call; `item_cap:` bounds a stream's items (ADR-grammar-typed-read-v2 D15).
 			let option_name = world.words.resolve(option.name).clone()
-			if option_name == "positions" || option_name == "words" {
+			if option_name == "positions" || option_name == "words" || option_name == "item_cap" {
 				state.findings.push(check_refusal(
 					"NK1410",
 					option.default_span,
 					f"The rule `{world.words.resolve(rule.name)}` declares an option `{option_name}`, which is the name of a build option of every entry.",
-					[f"`{option_name}:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10), so a call could not say which of the two it sets."],
+					[f"`{option_name}:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10, ADR-grammar-typed-read-v2 D15), so a call could not say which of the two it sets."],
 					"Give the option another name.",
 				))
 			}
@@ -1077,7 +1077,7 @@ fn check_function_changed_bindings(
 	mut state: CheckState,
 	bound: ref Vec[CheckLocal],
 	changed_from: i64,
-	key: ref String,
+	key: String,
 ) sync {
 	for local in bound {
 		let mut changed = false
@@ -1270,17 +1270,17 @@ fn check_function_is_branching(expr: ref Expr) -> bool {
 	}
 }
 
-fn check_function_lends(world: ref CheckWorld, key: ref String, at: i64) -> bool {
+fn check_function_lends(world: ref CheckWorld, key: String, at: i64) -> bool {
 	let contract = world.own.functions.get(key) ?? return false
 	return lends_in_own(contract, at, [world.library])
 }
 
-fn check_function_keeps(world: ref CheckWorld, key: ref String) -> Vec[String] {
+fn check_function_keeps(world: ref CheckWorld, key: String) -> Vec[String] {
 	let contract = world.own.functions.get(key) ?? return []
 	return contract.keeps.clone()
 }
 
-fn check_function_options_lowered(world: ref CheckWorld, key: ref String) -> Vec[ConfigContract] {
+fn check_function_options_lowered(world: ref CheckWorld, key: String) -> Vec[ConfigContract] {
 	let contract = world.own.functions.get(key) ?? return []
 	return lowered_options(contract)
 }
@@ -1298,7 +1298,7 @@ fn check_function_frame[H: CheckHost](
 	config: ref Vec[ConfigParam],
 	spread: winnow_grammar::Symbol?,
 	target: String?,
-	key: ref String,
+	key: String,
 	parameters: ref collections::BTreeSet[String],
 ) -> Vec[CheckLocal] sync {
 	let mut frame: Vec[CheckLocal] = []
@@ -2329,7 +2329,7 @@ fn check_function_walks_through(
 				for arg in args {
 					let written = file.text(arg.ty.name)
 					if arg.ty.generics.len() == 0 && typed.contains_key(written) {
-						typed.insert(file.text(arg.name).clone(), written.clone())
+						typed.insert(file.text(arg.name).clone(), written)
 					}
 				}
 				let mut through: String? = null
@@ -2356,7 +2356,7 @@ fn check_function_walks_through(
 					}
 				}
 				let parameter = through ?? continue
-				walks.insert(own.clone(), parameter)
+				walks.insert(own, parameter)
 				added = true
 			},
 			else => {},
@@ -2413,7 +2413,7 @@ fn check_function_methods_through(
 								for arg in args {
 									let written = file.text(arg.ty.name)
 									if arg.ty.generics.len() == 0 && typed.contains_key(written) {
-										typed.insert(file.text(arg.name).clone(), written.clone())
+										typed.insert(file.text(arg.name).clone(), written)
 									}
 								}
 								through = check_function_handed_to_a_walk(
@@ -2452,7 +2452,7 @@ fn check_function_methods_through(
 /// Box[U]` is `item` holding `U`. Empty where this file does not declare it.
 fn check_function_fields_of_parameters(
 	file: ref ParsedView,
-	owner: ref String,
+	owner: String,
 	target: ref Type,
 ) -> collections::BTreeMap[String, String] {
 	let mut held: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -2577,7 +2577,7 @@ pub fn check_function_public_shape_walks(
 fn check_function_shape_reason(
 	file: ref ParsedView,
 	body: ref Block,
-	parameter: ref String,
+	parameter: String,
 	walks: ref collections::BTreeMap[String, String],
 ) -> (String, u32) {
 	let tested = check_function_kind_tests_in(file, body, parameter)

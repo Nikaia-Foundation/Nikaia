@@ -182,7 +182,7 @@ impl CheckComparable {
 
 	fn copying_named(
 		ref self,
-		name: ref String,
+		name: String,
 		args: ref Vec[Ty],
 		bounds: ref collections::BTreeMap[String, Vec[String]],
 		mut seen: collections::BTreeSet[String],
@@ -244,7 +244,7 @@ impl CheckComparable {
 	/// Whether the program or a library wrote `impl <trait_name> for <name>`
 	/// for a language trait, unless the program declares a trait of that name
 	/// (ADR-traits-order-v1).
-	pub fn implements(ref self, trait_name: ref String, name: ref String) -> bool {
+	pub fn implements(ref self, trait_name: String, name: String) -> bool {
 		if self.own.traits.contains_key(trait_name) {
 			return false
 		}
@@ -299,7 +299,7 @@ impl CheckComparable {
 
 	fn named(
 		ref self,
-		name: ref String,
+		name: String,
 		args: ref Vec[Ty],
 		how: CompareStrength,
 		mut seen: collections::BTreeSet[String],
@@ -479,7 +479,7 @@ impl CheckComparable {
 	/// name where its arguments do not fit what the program declares: std's
 	/// `Seen[i64]`, which `SharedMut.get()` hands back, beside a program's
 	/// own `struct Seen` (#3712).
-	fn container(ref self, name: ref String, args: ref Vec[Ty]) -> bool {
+	fn container(ref self, name: String, args: ref Vec[Ty]) -> bool {
 		if !COMPARE_CONTAINERS.contains(name) {
 			return false
 		}
@@ -495,7 +495,7 @@ impl CheckComparable {
 		return declared != args.len()
 	}
 
-	fn hash_parts_named(ref self, name: ref String, args: ref Vec[Ty]) -> Vec[Ty] {
+	fn hash_parts_named(ref self, name: String, args: ref Vec[Ty]) -> Vec[Ty] {
 		if COMPARE_UNORDERED.contains(name) || name == "f32" || name == "f64" {
 			return []
 		}
@@ -535,7 +535,7 @@ impl CheckComparable {
 	}
 
 	/// Every type a declared `enum`'s variants hold, or a library one's.
-	fn payloads_of(ref self, name: ref String) -> Vec[Ty] {
+	fn payloads_of(ref self, name: String) -> Vec[Ty] {
 		let held = self.payloads.get(name)
 		if held != null {
 			return (held ?? return []).clone()
@@ -587,7 +587,7 @@ fn compare_refusal(
 /// `compare_refusal` is, of one side and only where its type is known.
 fn compare_order_refusal(
 	asking: ref CheckComparable,
-	op: ref String,
+	op: String,
 	left: ref Ty,
 	right: ref Ty,
 	span: ref Span,
@@ -690,7 +690,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		target: ref Expr,
 		into: ref Ty,
-		written: ref String,
+		written: String,
 		span: ref Span,
 	) {
 		let hull = match into {
@@ -718,9 +718,9 @@ impl CheckState {
 	/// by declaring it nor inside a `catch`.
 	fn a_failing_cleanup_refusal(
 		ref self,
-		name: ref String,
+		name: String,
 		ty: ref Ty,
-		owner: ref String,
+		owner: String,
 		span: ref Span,
 	) -> CheckFinding? {
 		if self.flow.throwing || self.flow.caught || self.current == null {
@@ -795,7 +795,7 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		body: ref Expr,
-		name: ref String,
+		name: String,
 		ty: ref Ty,
 	) -> bool {
 		for path in check_gives_back_parts(body, name, world.words) {
@@ -834,7 +834,7 @@ impl CheckState {
 /// keeps `v`, so the arm binds it as the value, not as `ref v`.
 fn compare_wrapped_by_the_tiers(
 	body: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	for expr in visited_in_expr(body) {
@@ -862,7 +862,7 @@ fn compare_wrapped_by_the_tiers(
 }
 
 /// The last segment of a path: `fs::File` is `File`.
-fn compare_base(name: ref String) -> String {
+fn compare_base(name: String) -> String {
 	let parts = name.split("::")
 	let mut last: String = name.clone()
 	for part in parts {
@@ -872,7 +872,7 @@ fn compare_base(name: ref String) -> String {
 }
 
 /// Whether `path` is `name` or a part of it (`inside` is `name.`).
-fn compare_path_within(path: ref String, name: ref String, inside: ref String) -> bool {
+fn compare_path_within(path: String, name: String, inside: String) -> bool {
 	return path == name || path.starts_with(inside)
 }
 
@@ -882,7 +882,7 @@ fn compare_path_within(path: ref String, name: ref String, inside: ref String) -
 fn compare_standard_bounds(
 	asking: ref CheckComparable,
 	parameters: ref collections::BTreeMap[String, Vec[String]],
-	key: ref String,
+	key: String,
 	wanted: ref collections::BTreeMap[String, Vec[String]],
 	bound: ref collections::BTreeMap[String, Ty],
 	span: ref Span,
@@ -1067,7 +1067,7 @@ fn compare_keys_that_do_not_hash(
 /// The `NK1260` of one key: `what` is the map or set, `key` its key type.
 fn compare_unhashed_refusal(
 	asking: ref CheckComparable,
-	what: ref String,
+	what: String,
 	key: ref Ty,
 	span: ref Span,
 ) -> CheckFinding {

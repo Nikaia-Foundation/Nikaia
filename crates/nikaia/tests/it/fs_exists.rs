@@ -6,21 +6,26 @@
 //! call with no root is `NK1101`, and `--trust` lists an `Anywhere`.
 
 use crate::common;
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 /// Lowered at `how`, compiled, and run in a directory holding `tree/`.
@@ -126,10 +131,13 @@ fn the_trust_report_lists_an_exists_anywhere() {
                   \x20   let there = fs::exists(\"a\", fs::Root::Anywhere)\n\
                   }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    let t = nikaia::contracts::trust::analyse(&parsed, &library);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    let t = nikaia::testing::contracts::trust::analyse(&parsed, &library);
     assert_eq!(t.roots.len(), 1, "{:#?}", t.roots);
     assert_eq!(t.roots[0].entry, "fs::exists");
-    assert_eq!(t.roots[0].wrote, nikaia::contracts::trust::Wrote::Anywhere);
+    assert_eq!(
+        t.roots[0].wrote,
+        nikaia::testing::contracts::trust::Wrote::Anywhere
+    );
 }

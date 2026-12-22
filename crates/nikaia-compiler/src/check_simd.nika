@@ -32,7 +32,7 @@ fn check_simd_kind(ty: ref Ty) -> String sync {
 }
 
 /// The bits of a lane of type `name`: 8 to 64, 0 for a type that is no lane.
-fn check_simd_bits_of(name: ref String) -> i64 sync {
+fn check_simd_bits_of(name: String) -> i64 sync {
 	return match name {
 		"u8" => 8, "i8" => 8, "u16" => 16, "i16" => 16, "u32" => 32, "i32" => 32,
 		"u64" => 64, "i64" => 64,
@@ -41,7 +41,7 @@ fn check_simd_bits_of(name: ref String) -> i64 sync {
 }
 
 /// **A float lane** (D9): `f32` or `f64`.
-fn check_simd_float(name: ref String) -> bool sync {
+fn check_simd_float(name: String) -> bool sync {
 	return name == "f32" || name == "f64"
 }
 
@@ -54,7 +54,7 @@ fn check_simd_float_vector(ty: ref Ty) -> bool sync {
 
 /// The bits of any lane of type `name`, integer or float: 8 to 64, 0 for a
 /// type that is no lane.
-fn check_simd_lane_bits(name: ref String) -> i64 sync {
+fn check_simd_lane_bits(name: String) -> i64 sync {
 	return match name {
 		"f32" => 32, "f64" => 64,
 		else => check_simd_bits_of(name),
@@ -111,7 +111,7 @@ fn check_simd_bytes(ty: ref Ty) -> i64 sync {
 }
 
 /// `simd::Fixed[lane, count]`.
-fn check_simd_fixed(lane: ref String, count: i64) -> Ty sync {
+fn check_simd_fixed(lane: String, count: i64) -> Ty sync {
 	return Ty::Named {
 		name: "simd::Fixed",
 		args: [Ty::Named { name: lane.clone(), args: [], view: false }, Ty::Count(count)],
@@ -120,7 +120,7 @@ fn check_simd_fixed(lane: ref String, count: i64) -> Ty sync {
 }
 
 /// **The lane twice as wide**, signed where it was; `""` past 64 bits.
-fn check_simd_wider(lane: ref String) -> String sync {
+fn check_simd_wider(lane: String) -> String sync {
 	return match lane {
 		"u8" => "u16",
 		"i8" => "i16",
@@ -133,7 +133,7 @@ fn check_simd_wider(lane: ref String) -> String sync {
 }
 
 /// **The lane half as wide**, signed where it was; `""` below 8 bits.
-fn check_simd_narrower(lane: ref String) -> String sync {
+fn check_simd_narrower(lane: String) -> String sync {
 	return match lane {
 		"u16" => "u8",
 		"i16" => "i8",
@@ -149,7 +149,7 @@ fn check_simd_narrower(lane: ref String) -> String sync {
 /// the receiver's: `dot_pairs` (`u8` by `i8` into `i16`, `i16` by `i16`
 /// into `i32`, half the lanes), `widen` and `narrow_saturating`. Nothing for
 /// any other method.
-fn check_simd_method_result(on: ref Ty, method: ref String) -> Ty? sync {
+fn check_simd_method_result(on: ref Ty, method: String) -> Ty? sync {
 	if check_simd_kind(on) != "Fixed" {
 		return null
 	}
@@ -225,7 +225,7 @@ fn check_simd_constant_indices(world: ref CheckWorld, of: ref Expr) -> Vec[i64]?
 /// **A buffer `simd::load` reads or `simd::store` writes** (ADR-377 D3,
 /// D14): a `Vec[u8]` or an `Array[u8, M]` for both, a `Bytes` for a load,
 /// owned or a view.
-fn check_simd_a_buffer(key: ref String, ty: ref Ty) -> bool sync {
+fn check_simd_a_buffer(key: String, ty: ref Ty) -> bool sync {
 	let load = key == "simd::load"
 	if !load && key != "simd::store" && key != "simd::store_be" {
 		return false
@@ -257,6 +257,20 @@ fn check_simd_a_call(world: ref CheckWorld, value: ref Expr) -> bool sync {
 		Expr::Path(parts, _) => parts.len() > 1 && world.words.resolve(parts[0]) == "simd",
 		else => false,
 	}
+}
+
+/// **The path a call names**, its parts joined by `::` (`simd::splat`);
+/// empty where the callee is no path.
+fn check_simd_path(world: ref CheckWorld, func: ref Expr) -> String sync {
+	let parts = match func {
+		Expr::Path(parts, _) => parts,
+		else => return String(),
+	}
+	let mut written: Vec[String] = []
+	for part in parts {
+		written.push(world.words.resolve(part).clone())
+	}
+	return written.join("::")
 }
 
 /// **The type a constructor of `std::simd` takes where it stands** (D3):
@@ -299,7 +313,7 @@ fn check_simd_element(declared: ref Ty?) -> Ty? sync {
 /// **The vector a constructor makes** (D3): the type it is written down as,
 /// or for `simd::Fixed::from([…])` a `Fixed` of as many lanes as the list
 /// holds, whose lane type the use decides.
-fn check_simd_made(wanted: ref Ty?, name: ref String, args: ref Vec[Expr]) -> Ty sync {
+fn check_simd_made(wanted: ref Ty?, name: String, args: ref Vec[Expr]) -> Ty sync {
 	let given: Ty = wanted?.clone() ?? Ty::Unknown
 	if !check_simd_kind(given).is_empty() {
 		return given
@@ -444,7 +458,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		on: ref Ty,
-		method: ref String,
+		method: String,
 		args: ref Vec[Expr],
 		span: ref Span,
 	) sync {
@@ -490,7 +504,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		on: ref Ty,
-		method: ref String,
+		method: String,
 		args: ref Vec[Expr],
 		span: ref Span,
 	) sync {
@@ -526,7 +540,8 @@ impl CheckState {
 		if method != "lookup" {
 			return
 		}
-		let most: i64? = self.lanes_at_most(world, args[0])
+		let mut resting: Vec[i64] = []
+		let most: i64? = self.lanes_at_most_resting(world, args[0], resting)
 		let help: String = f"Write `lookup_or_zero`, which answers 0 for an index of {count} or more, or bound the index with `& simd::splat({count - 1})`."
 		let note: String = f"Each lane of the index picks a byte of the table, from 0 to {count - 1}; the checker proves it from a `simd::Fixed::from([…])` of constants, `& simd::splat(c)`, `.min(simd::splat(c))`, a `simd::select` of two proved vectors, a lookup from a proved table, or an element of a `let` list of these (ADR-377 D10)."
 		if most == null {
@@ -548,6 +563,22 @@ impl CheckState {
 				[note],
 				help,
 			))
+			return
+		}
+		// **A bound that rests on a `let mut` vector holds where every change
+		// of it keeps the bound** (#4299): said where its block ends.
+		if resting.len() > 0 {
+			self.flow.lanes_pending.push(CheckLanesPending {
+				bindings: resting,
+				refusal: check_refusal(
+					"NK1298",
+					span,
+					f"A lookup's index is not proved below the {count} lanes of a `{on.shown()}`.",
+					[note],
+					help,
+				),
+				lane_read: -1,
+			})
 		}
 	}
 
@@ -589,36 +620,69 @@ impl CheckState {
 	/// constants, `x & simd::splat(c)` and `x.min(simd::splat(c))` (at most
 	/// `c`), a `simd::select` of two such, a lookup from such a table, an
 	/// element of a list of such, and a name a `let` bound to one. Nothing
-	/// where it says none of these.
-	fn lanes_at_most(ref self, world: ref CheckWorld, value: ref Expr) -> i64? sync {
+	/// where it says none of these. The `let mut` bindings whose assumed bound
+	/// (`lanes_of_a_mut`, #4299) the answer rests on are pushed to `resting`:
+	/// only those of the operands it took.
+	fn lanes_at_most_resting(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		mut resting: Vec[i64],
+	) -> i64? sync {
 		return match value {
-			Expr::Call { func, args, .. } => self.lanes_at_most_made(world, func, args),
+			Expr::Call { func, args, .. } => self.lanes_at_most_made(world, func, args, resting),
 			Expr::Binary { op, lhs, rhs, .. } => if op == BinaryOp::BitAnd {
-				check_simd_least(self.lanes_at_most(world, lhs), self.lanes_at_most(world, rhs))
+				self.lanes_at_most_least(world, lhs, rhs, resting)
 			} else {
 				null
 			},
 			Expr::MethodCall { receiver, method, args, .. } => {
 				let name = world.words.resolve(method)
 				if name == "min" && args.len() == 1 {
-					check_simd_least(
-						self.lanes_at_most(world, receiver),
-						self.lanes_at_most(world, args[0]),
-					)
+					self.lanes_at_most_least(world, receiver, args[0], resting)
 				} else if (name == "lookup" || name == "lookup_or_zero") && args.len() == 1 {
-					self.lanes_at_most(world, receiver)
+					self.lanes_at_most_resting(world, receiver, resting)
 				} else {
 					null
 				}
 			},
-			Expr::Index { base, .. } => self.lanes_at_most(world, base),
-			Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items),
+			Expr::Index { base, .. } => self.lanes_at_most_resting(world, base, resting),
+			Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items, resting),
 			Expr::Variable(name, _) => {
 				let local: CheckLocal = self.binding(world.words.resolve(name)) ?? return null
+				if local.written_mut && local.lanes_at_most != null {
+					resting.push(local.id)
+				}
+				match self.flow.lanes_rests.get(local.id) {
+					null => {},
+					rests => resting.extend(rests.clone()),
+				}
 				local.lanes_at_most
 			},
 			else => null,
 		}
+	}
+
+	/// The smaller bound of `a` and `b` where both are known, else the one
+	/// that is, resting on what the one taken rests on.
+	fn lanes_at_most_least(
+		ref self,
+		world: ref CheckWorld,
+		a: ref Expr,
+		b: ref Expr,
+		mut resting: Vec[i64],
+	) -> i64? sync {
+		let mut on_a: Vec[i64] = []
+		let mut on_b: Vec[i64] = []
+		let left: i64? = self.lanes_at_most_resting(world, a, on_a)
+		let right: i64? = self.lanes_at_most_resting(world, b, on_b)
+		let least = check_simd_least(left, right) ?? return null
+		if right != null && (right ?? 0) == least {
+			resting.extend(on_b)
+		} else {
+			resting.extend(on_a)
+		}
+		return least
 	}
 
 	/// `simd::Fixed::from([…])`, `simd::splat(c)` and `simd::select(m, a, b)`:
@@ -628,6 +692,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		func: ref Expr,
 		args: ref Vec[Expr],
+		mut resting: Vec[i64],
 	) -> i64? sync {
 		let parts = match func {
 			Expr::Path(parts, _) => parts,
@@ -640,7 +705,7 @@ impl CheckState {
 		let path = written.join("::")
 		if path == "simd::Fixed::from" && args.len() == 1 {
 			return match args[0] {
-				Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items),
+				Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items, resting),
 				else => null,
 			}
 		}
@@ -648,29 +713,392 @@ impl CheckState {
 			return check_simd_constant(args[0])
 		}
 		if path == "simd::select" && args.len() == 3 {
-			let a: i64 = self.lanes_at_most(world, args[1]) ?? return null
-			let b: i64 = self.lanes_at_most(world, args[2]) ?? return null
+			let a: i64 = self.lanes_at_most_resting(world, args[1], resting) ?? return null
+			match self.lanes_below_a_split(world, args[0], args[2], resting) {
+				null => {},
+				below => return if a > below { a } else { below },
+			}
+			let b: i64 = self.lanes_at_most_resting(world, args[2], resting) ?? return null
 			return if a > b { a } else { b }
 		}
 		return null
 	}
 
+	/// **`simd::select(v.ge(simd::splat(c)), p, v)` keeps `v` only below `c`**
+	/// (D10, #4462): where `v` is a `let` of `x.wrapping_sub(y)`, its lanes
+	/// lie in `0..=x`'s bound or at or above `y`'s wrapped bound
+	/// (`lanes_split`), and a `c` at or below the upper part leaves the
+	/// select only lanes of the lower part, each below `c`. The most of
+	/// `v`'s lanes it keeps, resting on what `v`'s parts rest on; nothing
+	/// where the mask, `v` or `c` is not of this form, or `c` is above the
+	/// upper part's least.
+	fn lanes_below_a_split(
+		ref self,
+		world: ref CheckWorld,
+		mask: ref Expr,
+		kept: ref Expr,
+		mut resting: Vec[i64],
+	) -> i64? sync {
+		let local: CheckLocal = match kept {
+			Expr::Variable(name, _) => self.binding(world.words.resolve(name)) ?? return null,
+			else => return null,
+		}
+		let split: (i64, i64) = self.flow.lanes_split.get(local.id) ?? return null
+		let at: i64 = match mask {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				if world.words.resolve(method) != "ge" || args.len() != 1 {
+					return null
+				}
+				let compared: CheckLocal = match receiver {
+					Expr::Variable(name, _) => self.binding(world.words.resolve(name))
+						?? return null,
+					else => return null,
+				}
+				if compared.id != local.id {
+					return null
+				}
+				self.lanes_splat_of(world, args[0]) ?? return null
+			},
+			else => return null,
+		}
+		if at > split.1 {
+			return null
+		}
+		match self.flow.lanes_rests.get(local.id) {
+			null => {},
+			rests => resting.extend(rests.clone()),
+		}
+		return if at - 1 < split.0 { at - 1 } else { split.0 }
+	}
+
+	/// **The one value every lane of a `simd::splat(c)` holds**, written
+	/// there or through a `let` bound to it (`lanes_bound`); nothing else.
+	fn lanes_splat_of(ref self, world: ref CheckWorld, value: ref Expr) -> i64? sync {
+		return match value {
+			Expr::Call { func, args, .. } => if args.len() == 1
+				&& check_simd_path(world, func) == "simd::splat" {
+				check_simd_constant(args[0])
+			} else {
+				null
+			},
+			Expr::Variable(name, _) => {
+				let local: CheckLocal = self.binding(world.words.resolve(name)) ?? return null
+				self.flow.lanes_splat.get(local.id)
+			},
+			else => null,
+		}
+	}
+
+	/// **What a `let` (not `let mut`) of an unsigned byte, `u16` or `u32`
+	/// vector says of its lanes beyond their most** (D10, #4462): a
+	/// `simd::splat(c)` holds `c` in every lane (`lanes_splat`), and
+	/// `x.wrapping_sub(y)` of two proved vectors holds `0..=x` where it did
+	/// not wrap and `2^bits - y..` where it did (`lanes_split`).
+	fn lanes_bound(ref mut self, world: ref CheckWorld, value: ref Expr, id: i64, ty: ref Ty) sync {
+		if check_simd_kind(ty) != "Fixed" {
+			return
+		}
+		let lane = check_simd_lane_of(ty)
+		let span: i64 = match lane {
+			"u8" => 256,
+			"u16" => 65536,
+			"u32" => 4294967296,
+			else => return,
+		}
+		match self.lanes_splat_of(world, value) {
+			null => {},
+			found => {
+				self.flow.lanes_splat.insert(id, found)
+				return
+			},
+		}
+		match value {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				if world.words.resolve(method) != "wrapping_sub" || args.len() != 1 {
+					return
+				}
+				let mut resting: Vec[i64] = []
+				let top: i64 = self.lanes_at_most_resting(world, receiver, resting) ?? return
+				let taken: i64 = self.lanes_at_most_resting(world, args[0], resting) ?? return
+				if top >= span || taken >= span {
+					return
+				}
+				self.flow.lanes_split.insert(id, (top, span - taken))
+				if resting.len() > 0 {
+					let mut rests: Vec[i64] = self.flow.lanes_rests.get(id)?.clone() ?? []
+					for other in resting {
+						if !rests.contains(other) {
+							rests.push(other)
+						}
+					}
+					self.flow.lanes_rests.insert(id, rests)
+				}
+			},
+			else => {},
+		}
+	}
+
 	/// The most of every item's lanes, each a constant or a vector this
 	/// proves; nothing where one is not.
-	fn lanes_at_most_all(ref self, world: ref CheckWorld, items: ref Vec[Expr]) -> i64? sync {
+	fn lanes_at_most_all(
+		ref self,
+		world: ref CheckWorld,
+		items: ref Vec[Expr],
+		mut resting: Vec[i64],
+	) -> i64? sync {
 		if items.len() == 0 {
 			return null
 		}
 		let mut most = 0
 		for item in items {
 			let one: i64 = check_simd_constant(item)
-				?? (self.lanes_at_most(world, item) ?? return null)
+				?? (self.lanes_at_most_resting(world, item, resting) ?? return null)
 			if one > most {
 				most = one
 			}
 		}
 		return most
 	}
+
+	/// **A `let mut` byte vector's bound** (D10, #4299): the most of its
+	/// first value and of every value the rest of `block` assigns to it,
+	/// each read with the binding's own bound assumed, so a vector permuted
+	/// by a lookup of itself keeps it through a loop; the other `let mut`
+	/// vectors an assigned value rests on are what the binding rests on too
+	/// (`first = flip.lookup(first)`, #4417). Nothing where one of
+	/// them is not proved or a change is no plain assignment. What this finds
+	/// is the bound assumed; each change is held to it again where the walk
+	/// meets it (`lanes_assigned`), and `lanes_settled` takes it back where
+	/// one does not keep it.
+	fn lanes_of_a_mut(
+		ref mut self,
+		world: ref CheckWorld,
+		block: ref Block,
+		at: i64,
+		name: String,
+	) sync {
+		if self.scope.len() == 0 {
+			return
+		}
+		let frame = self.scope.len() - 1
+		let mut slot = self.scope[frame].len()
+		while slot > 0 {
+			slot = slot - 1
+			if self.scope[frame][slot].name == name {
+				break
+			}
+		}
+		if slot >= self.scope[frame].len() || self.scope[frame][slot].name != name {
+			return
+		}
+		let first: i64 = self.scope[frame][slot].lanes_at_most ?? return
+		let mut assigned: Vec[ref Expr] = []
+		let mut next = at + 1
+		while next < block.stmts.len() as i64 {
+			if !check_simd_assigned_into(world, block.stmts[next].node, name, assigned) {
+				self.scope[frame][slot].lanes_at_most = null
+				return
+			}
+			next += 1
+		}
+		let id = self.scope[frame][slot].id
+		let mut most = first
+		let mut round = 0
+		while round < 8 {
+			self.scope[frame][slot].lanes_at_most = most
+			let mut grown = most
+			// The other `let mut` vectors an assigned value's bound rests on
+			// (`first = flip.lookup(first)`): the binding rests on them too,
+			// so a lookup by it is refused where one of them loses its bound.
+			let mut others: Vec[i64] = []
+			for value in assigned {
+				let mut resting: Vec[i64] = []
+				let one: i64? = self.lanes_at_most_resting(world, value, resting)
+				if one == null {
+					self.scope[frame][slot].lanes_at_most = null
+					return
+				}
+				if (one ?? 0) > grown {
+					grown = one ?? 0
+				}
+				for other in resting {
+					if other != id && !others.contains(other) {
+						others.push(other)
+					}
+				}
+			}
+			if grown == most {
+				if others.len() > 0 {
+					let mut rests: Vec[i64] = self.flow.lanes_rests.get(id)?.clone() ?? []
+					for other in others {
+						if !rests.contains(other) {
+							rests.push(other)
+						}
+					}
+					self.flow.lanes_rests.insert(id, rests)
+				}
+				return
+			}
+			most = grown
+			round += 1
+		}
+		self.scope[frame][slot].lanes_at_most = null
+	}
+
+	/// **An assignment to a `let mut` byte vector keeps its bound** (D10,
+	/// #4299) where it is plain, its value is proved within the bound with
+	/// the binding's own assumed, and on no other `let mut` vector's: then
+	/// the change it made, the last of the binding's since `from` in
+	/// `changes_bound`, is kept. Any other change of the binding breaks the
+	/// bound where its block ends (`lanes_settled`).
+	fn lanes_assigned(
+		ref mut self,
+		world: ref CheckWorld,
+		target: ref Expr,
+		op: ref BinaryOp?,
+		value: ref Expr,
+		from: i64,
+	) sync {
+		if op != null {
+			return
+		}
+		let name: String = match target {
+			Expr::Variable(found, _) => world.words.resolve(found).clone(),
+			else => return,
+		}
+		let local: CheckLocal = self.binding(name) ?? return
+		if !local.written_mut {
+			return
+		}
+		let most: i64 = local.lanes_at_most ?? return
+		let mut resting: Vec[i64] = []
+		let one: i64 = self.lanes_at_most_resting(world, value, resting) ?? return
+		if one > most {
+			return
+		}
+		let own: Vec[i64] = self.flow.lanes_rests.get(local.id)?.clone() ?? []
+		for id in resting {
+			if id != local.id && !own.contains(id) {
+				return
+			}
+		}
+		let mut at = self.flow.changes_bound.len() as i64
+		while at > from {
+			at = at - 1
+			if self.flow.changes_bound[at].1 == local.id {
+				self.flow.lanes_kept.insert(at)
+				return
+			}
+		}
+	}
+
+	/// **Where a block ends, its `let mut` vectors' bounds are settled**
+	/// (D10, #4299): one changed in a way `lanes_assigned` did not keep had
+	/// no bound, so the lookups that rested on it are refused as unproved
+	/// (`NK1298`) and its lane reads lose their bound.
+	fn lanes_settled(ref mut self) sync {
+		if self.scope.len() == 0 || self.flow.lanes_pending.len() == 0 {
+			return
+		}
+		let frame = self.scope.len() - 1
+		let mut broken: Vec[i64] = []
+		for local in self.scope[frame] {
+			if !local.written_mut || local.lanes_at_most == null {
+				continue
+			}
+			let mut at = 0
+			while at < self.flow.changes_bound.len() {
+				if self.flow.changes_bound[at].1 == local.id
+					&& !self.flow.lanes_kept.contains(at as i64) {
+					broken.push(local.id)
+					break
+				}
+				at += 1
+			}
+		}
+		if broken.len() == 0 {
+			return
+		}
+		let mut kept: Vec[CheckLanesPending] = []
+		for pending in self.flow.lanes_pending {
+			if !pending.bindings.iter().any(fn(id) { broken.contains(id) }) {
+				kept.push(pending.clone())
+				continue
+			}
+			if pending.lane_read >= 0 {
+				self.facts.simd_lanes.remove(pending.lane_read)
+			}
+			let refusal: CheckFinding = pending.refusal?.clone() ?? continue
+			if !self.findings.iter().any(fn(said) {
+				said.code == refusal.code && said.span == refusal.span
+			}) {
+				self.findings.push(refusal)
+			}
+		}
+		self.flow.lanes_pending = kept
+	}
+
+	/// **A lane read of a vector proved at most `c` is a number from 0 to
+	/// `c`** (D10, #4299), for the bounds walk: `t[v.lane(0) as i64]` of a
+	/// table of `c + 1` entries needs no check. Unsigned lanes only, whose
+	/// least is 0.
+	fn a_lane_read(
+		ref mut self,
+		world: ref CheckWorld,
+		on: ref Ty,
+		method: String,
+		expr: ref Expr,
+		receiver: ref Expr,
+	) sync {
+		if method != "lane" || check_simd_kind(on) != "Fixed" {
+			return
+		}
+		let lane = check_simd_lane_of(on)
+		if lane != "u8" && lane != "u16" && lane != "u32" && lane != "u64" {
+			return
+		}
+		let mut resting: Vec[i64] = []
+		let most: i64 = self.lanes_at_most_resting(world, receiver, resting) ?? return
+		let node = id_of(expr) as i64
+		self.facts.simd_lanes.insert(node, most)
+		if resting.len() > 0 {
+			self.flow.lanes_pending.push(CheckLanesPending {
+				bindings: resting,
+				refusal: null,
+				lane_read: node,
+			})
+		}
+	}
+}
+
+/// **The values the statement assigns to `name`**, in it and in every block
+/// it holds, pushed to `out`; false where it changes `name` by `op=`
+/// (`lanes_of_a_mut`, #4299).
+fn check_simd_assigned_into(
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	name: String,
+	mut out: Vec[ref Expr],
+) -> bool sync {
+	match stmt {
+		Stmt::Assign { target, op, value } => {
+			if check_core_is_the_name(world, target, name) {
+				if op != null {
+					return false
+				}
+				out.push(value)
+			}
+		},
+		else => {},
+	}
+	for block in check_visit_stmt_blocks(stmt) {
+		for inner in block.stmts {
+			if !check_simd_assigned_into(world, inner.node, name, out) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 /// **A constant lane**: the literal written, at least 0, or nothing.
@@ -682,6 +1110,59 @@ fn check_simd_constant(value: ref Expr) -> i64? sync {
 			null
 		} else {
 			value as i64
+		},
+		else => null,
+	}
+}
+
+/// Whether a `simd::Fixed` stands in `ty`, alone or as what a list, an
+/// `Array` or a `&[T]` holds (ADR-311 D17).
+fn check_simd_fixed_within(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => if check_simd_kind(ty) == "Fixed" {
+			true
+		} else if !view && (name == "Vec" || name == "List" || name == "Array") && args.len() > 0 {
+			check_simd_fixed_within(args[0])
+		} else {
+			false
+		},
+		Ty::Pointed { item, slice, .. } => slice && check_simd_fixed_within(item),
+		else => false,
+	}
+}
+
+/// Whether `ty` is a byte vector, or a list, an `Array` or a `&[T]` of them
+/// at any depth: what a lookup takes its index from (ADR-377 D10).
+fn check_simd_byte_vectors(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => if check_simd_kind(ty) == "Fixed" {
+			check_simd_lane_of(ty) == "u8"
+		} else if !view && (name == "Vec" || name == "List" || name == "Array") && args.len() > 0 {
+			check_simd_byte_vectors(args[0])
+		} else {
+			false
+		},
+		Ty::Pointed { item, slice, .. } => slice && check_simd_byte_vectors(item),
+		else => false,
+	}
+}
+
+/// **The most of the lanes a build computed** (ADR-311 D17): every number
+/// of the value, at any depth; nothing where one is not a number at least 0
+/// or there is none.
+fn check_simd_most_built(value: ref BuildValue?) -> i64? sync {
+	let built = value ?? return null
+	return match built {
+		BuildValue::Int(n) => if n.negative { null } else { integer_as_count(n) },
+		BuildValue::List(items) => {
+			let mut most: i64? = null
+			for item in items {
+				let one: i64 = check_simd_most_built(item) ?? return null
+				if most == null || one > (most ?? 0) {
+					most = one
+				}
+			}
+			most
 		},
 		else => null,
 	}
@@ -713,7 +1194,7 @@ fn check_simd_shuffle_names(two: bool, lanes: i64) -> String sync {
 
 /// **The methods only integer lanes have** (D3, D4): not offered on float
 /// lanes (D9); a shuffle moves bits and is offered on both (D16).
-fn check_simd_integer_only(method: ref String) -> bool sync {
+fn check_simd_integer_only(method: String) -> bool sync {
 	return match method {
 		"wrapping_add" => true,
 		"wrapping_sub" => true,
@@ -726,7 +1207,7 @@ fn check_simd_integer_only(method: ref String) -> bool sync {
 }
 
 /// **The methods only float lanes have** (D9).
-fn check_simd_float_only(method: ref String) -> bool sync {
+fn check_simd_float_only(method: String) -> bool sync {
 	return method == "sqrt" || method == "abs" || method == "sum"
 }
 
@@ -738,7 +1219,7 @@ impl CheckState {
 	fn a_lane_method_not_offered(
 		ref mut self,
 		on: ref Ty,
-		method: ref String,
+		method: String,
 		span: ref Span,
 	) sync {
 		let kind = check_simd_kind(on)
@@ -782,7 +1263,7 @@ impl CheckState {
 /// from 2 to 64.
 fn simd_written(
 	names: ref winnow_grammar::InternerContext,
-	name: ref String,
+	name: String,
 	ty: ref Type,
 	span: ref Span,
 	mut out: Vec[Finding],

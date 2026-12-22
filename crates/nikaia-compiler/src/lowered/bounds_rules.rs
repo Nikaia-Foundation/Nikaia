@@ -2133,7 +2133,7 @@ pub(crate) fn rules_seed_place(owner: &str, context: &BoundsContext, phase: &str
         }
     }
     let short = nikaia_std::block::Text::from(hash::sha256_base85n(&text.bytes().collect::<Vec<_>>()));
-    let digest = nikaia_std::index::or((hash::base85n_hex(&short)).map(|x0| nikaia_std::block::Text::from(x0)), || nikaia_std::block::Text::from(short.to_string()).into());
+    let digest = nikaia_std::index::or((hash::base85n_hex(&short)).map(|x0| nikaia_std::block::Text::from(x0)), || short.into());
     format!("{}/rules/{}/{}", owner, phase, digest)
 }
 

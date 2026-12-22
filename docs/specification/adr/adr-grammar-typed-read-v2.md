@@ -1,7 +1,7 @@
 # ADR-grammar-typed-read-v2: A Grammar Entry May Take a Type, and the Compiler Builds a Parser per Type; `members[S]` Fills a Struct by the Compiler's Rules, So a Typed Read Is a Grammar and Not a Library Walk
 
 **Status:** Accepted
-**Date:** November 20, 2026 (the consolidation, #904; the decisions themselves October 30 to November 18, 2026); D7 rewritten November 22, 2026 (owner, #2426); D7 over a stream November 28, 2026 (owner, #2834, ADR-stream-buffers-v1); D7's copy of an item December 2, 2026 (owner, #2852); D7's text an action makes December 5, 2026 (owner)
+**Date:** November 20, 2026 (the consolidation, #904; the decisions themselves October 30 to November 18, 2026); D7 rewritten November 22, 2026 (owner, #2426); D7 over a stream November 28, 2026 (owner, #2834, ADR-stream-buffers-v1); D7's copy of an item December 2, 2026 (owner, #2852); D7's text an action makes December 5, 2026 (owner); D15 (`item_cap:`) December 21, 2026 (#4527)
 **Answers:** how an official package offers a typed read, `json::read[T](text)`,
 so that it is a parser specialised for `T` built from the package's grammar,
 rather than a library function that walks `T::fields` and needs a way to build
@@ -340,6 +340,42 @@ specialise on the known keys. Descriptors read while running (Go, Kotlin): a
 walk of the type at every read. Every kind match exhaustive: each format would
 carry arms for `Fn` and `Opaque` that only refuse. SQL as a generic entry:
 there is no text to parse while running.
+
+### D15 — A call of a `@stream` entry takes `item_cap:`, the most bytes one item may span while it is read; 16 MiB where the call gives none.
+
+```nika
+for line in Vcf::lines(io::Stream::stdin(); item_cap: 512 * 1048576) {
+    ...
+}
+```
+
+A stream entry reads its input in blocks and keeps only what the item being
+parsed still needs (D7, ADR-stream-buffers-v1). How far past the start of an
+item it waits for more input is bounded, so that memory does not grow with an
+input that never ends an item; an item longer than the bound stops the parse
+with an error at its offset. The bound is the program's (ADR-289 D13, *the
+limits are the program's*): 16 MiB by default, as before, and a call names
+another with the option `item_cap: i64` after the `;`, beside `positions:`
+(ADR-grammar-variants-v1). It is the same bound as `io::byte_lines(line_cap:)`
+(ADR-byte-lines-v1 D2) for the items of a grammar: the 300 MiB samples line of
+a large VCF cohort is read with a cap above it.
+
+A constant cap below 1 is refused (`NK1400`): every item with a byte in it
+would be over it. A cap known only at run time is taken as the call begins,
+and one below 1 stops the program there. The option is refused at an entry
+that is not `@stream` (`NK1411`): a parse of the whole input holds it all, so
+there is no item to bound. A rule option may not be called `item_cap`
+(`NK1410`, as `positions` and `words`, ADR-grammar-variants-v1 D5). The error
+past the cap names the option: "... (give the call a larger `item_cap:`)".
+
+Decided by the vcf-real lane, 2026-12-21, under ADR-289 D13 and
+ADR-byte-lines-v1 D2 ([#4527](https://github.com/Nikaia-Foundation/Nikaia/issues/4527)).
+
+**Rejected.** Reading on after a too-long item, as `io::LineTooLong` does
+(ADR-byte-lines-v1 D3): a grammar has no line to skip to, so where the next
+item begins is a question of its own. A cap that grows without bound: memory
+that grows with a malformed input. A cap on the grammar rather than the call:
+one grammar serves inputs of different sizes, and the limit is the program's.
 
 ## 5. Consequences
 

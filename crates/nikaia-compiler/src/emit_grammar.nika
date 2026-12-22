@@ -60,7 +60,7 @@ fn emit_grammar_plain_bytes(world: ref EmitWorld, ty: ref Type) -> bool {
 
 /// **A `text::Match` a rule hands back is a view of the input** (ADR-text-positions-v3
 /// D7): its lifetime is the input's, `'a`, which the backend's head declares.
-fn emit_grammar_input_lifetime(written: ref String) -> String {
+fn emit_grammar_input_lifetime(written: String) -> String {
 	let mut out = String()
 	let mut rest = written
 	while true {
@@ -114,7 +114,7 @@ fn emit_default_ws() -> String {
 /// to a step), and so is this function: it reaches the state through
 /// `cx_mut()`, and fails with `from_stream`, since the engine's `from_input`,
 /// which leaves the error empty in the fast pass, takes the held context only.
-fn emit_same_line_function(name: ref String, stream: bool) -> String {
+fn emit_same_line_function(name: String, stream: bool) -> String {
 	let mut out: Vec[String] = []
 	out.push("#[allow(non_snake_case, dead_code)]\n")
 	if stream {
@@ -172,7 +172,7 @@ fn emit_writes_a_built_in(
 			arity,
 		),
 		Pattern::Group(pat) => emit_writes_a_built_in(world, walk, pat.node, called, arity),
-		Pattern::Ref { name, generics, args } => (emit_text(
+		Pattern::Ref { name, generics, args, .. } => (emit_text(
 			world,
 			name,
 		) == called && generics.len() == 0 && args.len() == arity && !walk.grammar_rules.contains(called))
@@ -463,7 +463,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		name: ref String,
+		name: String,
 		rule: ref GrammarRule,
 	) sync throws {
 		let rule_name = emit_text(world, rule.name)
@@ -502,7 +502,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		name: ref String,
+		name: String,
 		rule: ref GrammarRule,
 	) sync throws {
 		let rule_name = emit_text(world, rule.name)
@@ -595,8 +595,8 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		book: ref String,
-		rule: ref String,
+		book: String,
+		rule: String,
 		spec: FoldSpec,
 	) sync throws {
 		let function = emit_fold_options(book, rule)
@@ -920,12 +920,12 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		rule: ref GrammarRule,
-		renamed: ref String,
+		renamed: String,
 		bytes: bool,
 		positions: bool,
 		emitting: bool,
 		emitters: ref Vec[String],
-		grammar_name: ref String,
+		grammar_name: String,
 	) sync throws {
 		match rule.frame {
 			frame => out.push(f"        {frame_attribute(frame)}\n"),
@@ -1179,7 +1179,7 @@ impl EmitState {
 	}
 
 	/// The engine's mark of a `@stream` entry, blocking or awaited too.
-	fn emit_stream_header(ref self, walk: ref EmitWalk, mut out: EmitOut, rule_name: ref String) {
+	fn emit_stream_header(ref self, walk: ref EmitWalk, mut out: EmitOut, rule_name: String) {
 		// **Walked over a `net::Stream`, the entry is awaited too** (#3431,
 		// decision B′): `async` adds `parse_<rule>_reader_each_async` beside
 		// the blocking entries, and a rule no such walk reads expands as
@@ -1215,9 +1215,9 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		rule: ref GrammarRule,
-		rule_name: ref String,
-		taken: ref String,
-		label: ref String,
+		rule_name: String,
+		taken: String,
+		label: String,
 		emitting: bool,
 		emitters: ref Vec[String],
 	) sync throws {
@@ -1470,7 +1470,7 @@ fn stream_one_emitting_fold(
 
 /// **Whether the item of an emitting entry reads a label** (#3197): in a
 /// value handed to a rule, a bound or a guard, through the patterns around.
-fn stream_label_used(world: ref EmitWorld, pattern: ref Pattern, label: ref String) -> bool {
+fn stream_label_used(world: ref EmitWorld, pattern: ref Pattern, label: String) -> bool {
 	return match pattern {
 		Pattern::Call { args, config, .. } => args.iter().any(fn(arg) {
 			emit_mentions(world, arg, label)
@@ -1505,7 +1505,7 @@ fn stream_label_type(
 	world: ref EmitWorld,
 	walk: ref EmitWalk,
 	pattern: ref Pattern,
-	label: ref String,
+	label: String,
 ) -> String? {
 	match pattern {
 		Pattern::Bind { name, pat } => {
@@ -1567,7 +1567,7 @@ fn stream_item_rule(world: ref EmitWorld, pattern: ref Pattern) -> String? {
 /// each item, owned, through the walk's channel, and answers `Break` once the
 /// walk dropped its end. An entry whose items are emitted (`emit_stream_rule`)
 /// shows it `Option<Item>`, and only a `Some` is an item.
-fn emit_stream_each(item: ref String, emitting: bool, batched: bool) -> String {
+fn emit_stream_each(item: String, emitting: bool, batched: bool) -> String {
 	let mut send = "match __wg_tx.send(Ok(__wg_one.clone())) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) }"
 	if batched {
 		send = "{ __wg_batch.push(Ok(__wg_one.clone())); if __wg_batch.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut __wg_batch, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"
@@ -1579,14 +1579,14 @@ fn emit_stream_each(item: ref String, emitting: bool, batched: bool) -> String {
 /// batched one of `emit_stream_each`, over the batch the reader shares
 /// (`emit_stream_refilled_start`), which sends what it holds before each
 /// read.
-fn emit_stream_each_refilled(item: ref String, emitting: bool) -> String {
+fn emit_stream_each_refilled(item: String, emitting: bool) -> String {
 	let send = "{ let mut __wg_held = __wg_batch.borrow_mut(); __wg_held.push(Ok(__wg_one.clone())); if __wg_held.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"
 	return emit_stream_each_sending(item, emitting, send)
 }
 
 /// The closure around `send`, which hands `__wg_one` on: an entry whose items
 /// are emitted shows it `Option<Item>`, and only a `Some` is an item.
-fn emit_stream_each_sending(item: ref String, emitting: bool, send: ref String) -> String {
+fn emit_stream_each_sending(item: String, emitting: bool, send: String) -> String {
 	if emitting {
 		return f"|__wg_item: &::std::option::Option<{item}>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => {send}, ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}"
 	}
@@ -1599,7 +1599,7 @@ fn emit_stream_each_sending(item: ref String, emitting: bool, send: ref String) 
 /// in `grammar.rs` hand it, so a grammar that writes `same_line` (and so
 /// declares `state LineBreaks`) parses there too. One that does not ignores
 /// it. `words` is the expression of the caller's table, or empty for none.
-fn emit_grammar_context(words: ref String) -> String {
+fn emit_grammar_context(words: String) -> String {
 	if words.is_empty() {
 		return "winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks())"
 	}
@@ -1621,7 +1621,7 @@ fn emit_stream_batched_start() -> String {
 /// **The end of a batched walk's thread** (`emit_stream_batched_start`): the
 /// error after the items before it, the last batch, and the flattening
 /// iterator. `rendered` is the failure rendered against the input.
-fn emit_stream_batched_end(rendered: ref String) -> String {
+fn emit_stream_batched_end(rendered: String) -> String {
 	return f"if let Err(__wg_error) = __wg_parsed {{ __wg_batch.push(Err(nikaia_std::grammar::ParseError::of({rendered}))); }} if !__wg_batch.is_empty() {{ let _ = __wg_tx.send(__wg_batch); }} }}); __wg_rx.into_iter().flatten()"
 }
 
@@ -1641,7 +1641,7 @@ fn emit_stream_refilled_start() -> String {
 
 /// **The end of a walk over an `io::Stream`** (`emit_stream_refilled_start`):
 /// the batch taken back from the reader, then the end of a batched walk.
-fn emit_stream_refilled_end(rendered: ref String) -> String {
+fn emit_stream_refilled_end(rendered: String) -> String {
 	return f"let mut __wg_batch = __wg_batch.into_inner(); {emit_stream_batched_end(rendered)}"
 }
 
@@ -1687,7 +1687,7 @@ impl EmitState {
 	/// **Whether a `@stream` entry's items view the input** (ADR-views-v5 D5,
 	/// #2708): its item type, named `item` (with or without its package in
 	/// front), holds a view or is tethered to the input.
-	fn emit_stream_item_views(ref self, item: ref String) -> bool {
+	fn emit_stream_item_views(ref self, item: String) -> bool {
 		let bare = (item.split("::").last() ?? "").clone()
 		return self.borrowing.contains(item)
 			|| self.tethered.contains(item)
@@ -1704,8 +1704,8 @@ impl EmitState {
 	fn emit_stream_thread_refused(
 		ref self,
 		walk: ref EmitWalk,
-		entry: ref String,
-		item: ref String,
+		entry: String,
+		item: String,
 		at: i64?,
 	) sync throws {
 		let used = if walk.stream_use == "" {
@@ -1734,25 +1734,25 @@ fn emit_stream_over(text: bool) -> (String, String) {
 
 /// The function beside grammar `book` another package walks its `@stream`
 /// entry `rule` with; `emit_call_grammar` in `emit_core_calls.nika` calls it.
-fn emit_stream_walk_name(book: ref String, rule: ref String) -> String {
+fn emit_stream_walk_name(book: String, rule: String) -> String {
 	return f"__nikaia_walk_{book}__{rule}"
 }
 
 /// The function beside grammar `book` a `for` over its `@stream` entry
 /// `rule` runs its body in, as the parser's `each` (#2708).
-fn emit_stream_each_name(book: ref String, rule: ref String) -> String {
+fn emit_stream_each_name(book: String, rule: String) -> String {
 	return f"__nikaia_each_{book}__{rule}"
 }
 
 /// The function beside grammar `book` that reads its `@stream` entry `rule`
 /// from a `std::io::Read`; `features_reader_root` in `project_features.nika`
 /// reads the same prefix and the `__` between the two names.
-fn emit_stream_reader_name(book: ref String, rule: ref String) -> String {
+fn emit_stream_reader_name(book: String, rule: String) -> String {
 	return f"__nikaia_reader_{book}__{rule}"
 }
 
 /// The module a grammar `book` with readers is written in (`emit_grammar`).
-fn emit_stream_grammar_module(book: ref String) -> String {
+fn emit_stream_grammar_module(book: String) -> String {
 	return f"__nikaia_grammar_{book}"
 }
 
@@ -1841,7 +1841,7 @@ fn stream_fold(world: ref EmitWorld, pattern: ref Pattern) -> StreamFold? {
 				}
 			}
 		},
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, .. } => {
 			if emit_text(world, name) == "list"
 				&& generics.len() == 0
 				&& args.len() == 2
@@ -1955,7 +1955,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		host: ref H,
 		ty: ref Type,
-		value: ref String,
+		value: String,
 		from_either: bool,
 	) -> String sync throws {
 		// **A field both kinds flow into takes either, per value** (ADR-text-representation-v2
@@ -2066,11 +2066,16 @@ impl EmitState {
 				for i in 0..<fields.len() {
 					out.push(f"let mut f{i}: {slots[i]} = None; ")
 				}
-				out.push("for piece in pieces { ")
+				out.push("for (__wg_at, piece) in pieces { ")
 				// Each field's check ends in `;`: two `if`s on one line with
 				// nothing between read to clippy as a lost `else` (#2602).
+				// **A double points at its key** (#2625): the error is
+				// moved to the offset where the second key began, and what
+				// the parse recorded further on (the list's end) is dropped,
+				// since a cut error competes with it and the further wins.
+				let twice = "::winnow_grammar::Ctx::cx_mut(&mut input.state).furthest = None; return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::from_parse_error({ let mut e = ::winnow_grammar::error::ParseError::from_stream(input).with_message(::nikaia_std::grammar::member_error("
 				for i in 0..<fields.len() {
-					out.push(f"if let Some(v) = piece.{i} {{ if f{i}.is_some() {{ {fail}::nikaia_std::grammar::member_error({names[i]}, \"is given twice\")))); }} f{i} = Some(v); }}; ")
+					out.push(f"if let Some(v) = piece.{i} {{ if f{i}.is_some() {{ {twice}{names[i]}, \"is given twice\").to_string()); e.offset = __wg_at; e.found = None; e }}))); }} f{i} = Some(v); }}; ")
 				}
 				out.push("} ")
 				let defaults = self.field_defaults(world, owner)
@@ -2104,26 +2109,28 @@ impl EmitState {
 				}
 				out.push(f"{escaped_name(owner)} {{ {built_fields.join(", ")} }} }}\n")
 				// The members, or none.
-				out.push(f"\n        rule {rule}_all{params} -> Vec<{piece}> =\n")
+				// Each member with the offset its key began at.
+				let placed = f"(usize, {piece})"
+				out.push(f"\n        rule {rule}_all{params} -> Vec<{placed}> =\n")
 				out.push(f"          first:{rule}_one{passed} rest:{rule}_more{passed}*\n")
 				out.push("            -> { let mut all = vec![first]; all.extend(rest); all }\n")
 				out.push("        | \"\"\n")
 				out.push("            -> { Vec::new() }\n")
-				out.push(f"\n        rule {rule}_more{params} -> {piece} =\n")
+				out.push(f"\n        rule {rule}_more{params} -> {placed} =\n")
 				out.push("          ")
 				self.emit_members_part(world, walk, out, host, sep, "__wg_sep")
 				out.push(f" p:{rule}_one{passed}\n")
 				out.push("            -> { p }\n")
 				// One member: the key, then the value its field takes.
-				out.push(f"\n        rule {rule}_one{params} -> {piece} =\n")
+				out.push(f"\n        rule {rule}_one{params} -> {placed} =\n")
 				out.push("          k:")
 				self.emit_members_part(world, walk, out, host, key, "__wg_key")
 				let mut index = f"::nikaia_std::grammar::member_index(&k, &[{read.join(", ")}])"
 				if read.len() != fields.len() {
 					index = f"[{slot_of.join("usize, ")}usize][{index}]"
 				}
-				out.push(f" => p:{rule}_value(i = {index})\n")
-				out.push(f"            -> {{ match p {{ Some(p) => p, None => {fail}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n")
+				out.push(f" @ __wg_at => p:{rule}_value(i = {index})\n")
+				out.push(f"            -> {{ match p {{ Some(p) => (__wg_at.start, p), None => {fail}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n")
 				out.push(f"\n        rule {rule}_value(i: usize) -> {self.rust_option()}<{piece}> =\n")
 				let mut separator = "  "
 				for i in 0..<fields.len() {
@@ -2171,7 +2178,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		part: ref Spanned[Pattern],
-		prefix: ref String,
+		prefix: String,
 	) sync throws {
 		let held = self.members_held(world, walk, host, part, prefix)
 		if held.len() > 0 {
@@ -2214,7 +2221,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		host: ref H,
 		part: ref Spanned[Pattern],
-		prefix: ref String,
+		prefix: String,
 	) -> Vec[MembersHeld] sync throws {
 		let mut held: Vec[MembersHeld] = []
 		match part.node {
@@ -2350,7 +2357,7 @@ impl EmitState {
 }
 
 /// Where the option `wanted` stands in a `par_fold`'s config, or -1.
-fn emit_named_option(world: ref EmitWorld, spec: ref FoldSpec, wanted: ref String) -> i64 {
+fn emit_named_option(world: ref EmitWorld, spec: ref FoldSpec, wanted: String) -> i64 {
 	for i in 0..<spec.config.len() {
 		if emit_text(world, spec.config[i].name) == wanted {
 			return i

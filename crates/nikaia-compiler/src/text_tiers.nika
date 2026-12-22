@@ -452,6 +452,45 @@ pub fn tier_beside_fields(files: ref Vec[ParsedView]) -> collections::BTreeMap[S
 						out.insert(file.text(name), held)
 					}
 				},
+				// **A published enum's variants, each by `Enum::Variant`**
+				// (#4500): a positional part by its place, `0`, `1`, ..., a
+				// named one by its name, so that a binding of a match over a
+				// lent value of an enum another file declares is lent too.
+				Item::Enum { name, variants, is_public, is_extern } => {
+					if is_public && !is_extern {
+						for variant in variants {
+							let mut held: Vec[FieldContract] = []
+							match variant.fields {
+								VariantFields::Tuple(parts) => {
+									let mut at = 0
+									for part in parts {
+										held.push(FieldContract {
+											name: f"{at}",
+											ty: written_ty(file.words, file.aliases, part),
+											public: true,
+											default: "",
+											attributes: [],
+										})
+										at += 1
+									}
+								},
+								VariantFields::Named(named) => {
+									for field in named {
+										held.push(FieldContract {
+											name: file.text(field.name),
+											ty: written_ty(file.words, file.aliases, field.ty),
+											public: true,
+											default: "",
+											attributes: [],
+										})
+									}
+								},
+								else => {},
+							}
+							out.insert(f"{file.text(name)}::{file.text(variant.name)}", held)
+						}
+					}
+				},
 				else => {},
 			}
 		}
@@ -527,7 +566,7 @@ pub struct TierAdopted {
 /// spelled out.
 pub fn unaliased_in(
 	aliases: ref collections::BTreeMap[String, String],
-	name: ref String,
+	name: String,
 ) -> String {
 	if aliases.len() == 0 {
 		return name.clone()
@@ -689,7 +728,17 @@ fn declared_of(
 										f"{owner}::{names.resolve(variant.name)}",
 										names.resolve(field.name).clone(),
 									)
-									declared.variant_fields.insert(key, field.ty.clone())
+									declared.variant_fields.insert(key.clone(), field.ty.clone())
+									// **A named variant's field is a position as a
+									// struct's is** (D12, #4412): a field of `E::V`.
+									declared.fields.insert(
+										key,
+										FieldDecl {
+											ty: field.ty.clone(),
+											published: is_public,
+											beside: beside_calls.contains(f".{names.resolve(field.name)}"),
+										},
+									)
 								}
 							}
 							else => {}
@@ -863,7 +912,7 @@ fn own_name(
 	return names.resolve(symbol).clone()
 }
 
-fn tier_key(target: ref String?, own: ref String) -> String {
+fn tier_key(target: String?, own: String) -> String {
 	let owner = target ?? return own.clone()
 	return f"{owner}::{own}"
 }
@@ -891,18 +940,18 @@ fn a_keep_position(owner: ref TextOwner, declared: ref TextDeclared) -> bool {
 	}
 }
 
-fn demoted_for_keeping(word: ref String, flows: ref Flows, declared: ref TextDeclared) -> bool {
+fn demoted_for_keeping(word: String, flows: ref Flows, declared: ref TextDeclared) -> bool {
 	let position = flows.known[word] ?? return false
 	return a_keep_position(position.owner, declared)
 }
 
-fn field_published(of: ref String, field: ref String, declared: ref TextDeclared) -> bool {
+fn field_published(of: String, field: String, declared: ref TextDeclared) -> bool {
 	let key = (of.clone(), field.clone())
 	let found = declared.fields[key] ?? return false
 	return found.published
 }
 
-fn fn_published(key: ref String, declared: ref TextDeclared) -> bool {
+fn fn_published(key: String, declared: ref TextDeclared) -> bool {
 	let found = declared.fns[key] ?? return false
 	return found.published
 }
@@ -1234,6 +1283,10 @@ struct TierWalk {
 	/// type's result owns its text - `-> String` without `from` (ADR-views-v5
 	/// D14, #1263) - so its last value is kept there.
 	closure_owns: bool,
+	/// What the `return`s of the lambda walked now hand back (#4323): a
+	/// lambda's `return` is its own, so `fn(k) { return own(k) }` makes what
+	/// `fn(k) { own(k) }` makes.
+	lambda_back: Kinds,
 	/// The parameter of each lambda walked as the code of a method of a
 	/// declared list (`t.sort_by_key(fn(s) { first(s) })`, #3004), with that
 	/// list: the lambda takes its elements, as a `for` binding does.
@@ -1301,7 +1354,7 @@ fn close_tier_scope(mut walk: TierWalk) {
 	walk.frames.pop()
 }
 
-fn tier_local(name: ref String, walk: ref TierWalk) -> TierLocal? {
+fn tier_local(name: String, walk: ref TierWalk) -> TierLocal? {
 	let stack = walk.locals[name] ?? return null
 	if stack.len() == 0 {
 		return null
@@ -1309,7 +1362,7 @@ fn tier_local(name: ref String, walk: ref TierWalk) -> TierLocal? {
 	return stack[stack.len() - 1].clone()
 }
 
-fn set_tier_local(name: ref String, local: TierLocal, mut walk: TierWalk) {
+fn set_tier_local(name: String, local: TierLocal, mut walk: TierWalk) {
 	let mut stack = walk.locals[name]?.clone() ?? return
 	if stack.len() == 0 {
 		return
@@ -1381,7 +1434,7 @@ fn plain_local(kinds: Kinds) -> TierLocal {
 	}
 }
 
-fn tier_at(word: ref String, mut walk: TierWalk) -> Tier {
+fn tier_at(word: String, mut walk: TierWalk) -> Tier {
 	if !walk.reads.tiers.contains(word) {
 		walk.reads.tiers.insert(word.clone())
 	}
@@ -1389,7 +1442,7 @@ fn tier_at(word: ref String, mut walk: TierWalk) -> Tier {
 	return found.clone()
 }
 
-fn mixed_at(word: ref String, mut walk: TierWalk) -> bool {
+fn mixed_at(word: String, mut walk: TierWalk) -> bool {
 	return mixed(tier_at(word, walk))
 }
 
@@ -1517,7 +1570,7 @@ fn tuple_text_words(
 }
 
 /// A tuple's part as a field name writes it, `t.1`, or -1.
-fn tier_part_index(field: ref String) -> i64 {
+fn tier_part_index(field: String) -> i64 {
 	if field.is_empty() {
 		return -1
 	}
@@ -2024,7 +2077,7 @@ fn holds_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool 
 }
 
 /// Record that values of these kinds go into the position of this word.
-fn flow_word(word: ref String, kinds: ref Kinds, mut walk: TierWalk) {
+fn flow_word(word: String, kinds: ref Kinds, mut walk: TierWalk) {
 	let before = walk.flows.positions[word]?.clone() ?? no_kinds()
 	walk.flows.positions.insert(word.clone(), kinds_joined(before, kinds))
 }
@@ -2095,7 +2148,12 @@ fn tier_return(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 		},
 		else => {},
 	}
+	// **A `return` an arm is written as hands its value back** as a
+	// `return` statement does (#4500): `E::V(name) => return name` over a
+	// lent subject lends `name`, as `E::V(name) => { return name }` does.
+	walk.tail_back = true
 	let kinds = tier_expr(value, ask, walk)
+	walk.tail_back = false
 	flow_result(value, kinds, ask, walk)
 }
 
@@ -2200,7 +2258,7 @@ fn element_text_word(
 /// **A `??` with a side that reads its own position back** (#1405): `n.a ??
 /// m.a` put into the field `a` both read. Whether a side of it, through
 /// nested `??`, is the position `to` itself.
-fn reads_back(value: ref Expr, to: ref String, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+fn reads_back(value: ref Expr, to: String, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 	match value {
 		Expr::Coalesce { value: first, fallback, .. } => {
 			return reads_back(first, to, ask, walk) || reads_back(fallback, to, ask, walk)
@@ -2221,7 +2279,7 @@ fn reads_back(value: ref Expr, to: ref String, ask: ref TierAsk, mut walk: TierW
 /// nor a declared place, whose kinds the walk has counted already.
 fn coalesce_beside(
 	value: ref Expr,
-	to: ref String,
+	to: String,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> Kinds? {
@@ -2431,7 +2489,7 @@ fn any_still(given: ref Vec[Kinds]) -> bool {
 }
 
 /// Whether `std` declares a method of this name on any type.
-fn std_has_method(method: ref String, ask: ref TierAsk) -> bool {
+fn std_has_method(method: String, ask: ref TierAsk) -> bool {
 	return method_keys(ask.methods, method).len() > 0
 }
 
@@ -2448,7 +2506,7 @@ fn kept_args(args: ref Vec[Expr], given: ref Vec[Kinds], ask: ref TierAsk, mut w
 }
 
 fn flow_payload(
-	callee: ref String,
+	callee: String,
 	args: ref Vec[Expr],
 	given: ref Vec[Kinds],
 	ask: ref TierAsk,
@@ -2937,8 +2995,125 @@ fn bind_payload_name(
 	}
 }
 
+/// **A text payload a variant's pattern binds over a lent subject is a field
+/// of a view** (Part II, #4500): `E::V(name)` over `claim: ref E`, or over a
+/// place a `ref` parameter lends, binds `name` to the caller's text, so
+/// handed back it is a view of it, as `return h.name` of `h: ref Holder` is.
+/// Marked as `Some(a)` over a lent place is (`bind_payload_name`, #808).
+fn bind_lent_payloads(
+	pattern: ref MatchPattern,
+	scrutinee: ref Expr,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) {
+	match pattern {
+		MatchPattern::Tuple { path, parts } => {
+			if path.is_empty() || joined_segments(path, ask.names) == "Some" {
+				return
+			}
+			let written = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			if !lent_root(scrutinee, ask, walk) {
+				return
+			}
+			let mut at = 0
+			for part in parts {
+				if pattern_is_rest(part) {
+					return
+				}
+				let text = payload_text(written, f"{at}", at, ask, walk) ?? return
+				lend_a_payload(part, text, ask, walk)
+				at += 1
+			}
+		}
+		MatchPattern::Named { path, fields, .. } => {
+			if !lent_root(scrutinee, ask, walk) {
+				return
+			}
+			let owner = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			for field in fields {
+				let text = payload_text(owner, ask.names.resolve(field.name).clone(), -1, ask, walk)
+					?? continue
+				lend_a_payload(field.pat, text, ask, walk)
+			}
+		}
+		else => {}
+	}
+}
+
+/// **Whether a variant's part holds text of its own**, `String`, neither a
+/// view nor nullable: `null` where the variant has no such part. A part of
+/// this file's enum by its position (`at`, `-1` for a named one, then by
+/// `field`); one of an enum another file publishes as that file writes it
+/// (`tier_beside_fields`).
+fn payload_text(
+	variant: String,
+	field: String,
+	at: i64,
+	ask: ref TierAsk,
+	walk: ref TierWalk,
+) -> bool? {
+	if at >= 0 {
+		if walk.declared.variants.contains_key(variant) {
+			let parts = walk.declared.variants[variant] ?? return null
+			if at >= parts.len() {
+				return null
+			}
+			let ty = parts[at]
+			return plain_string(ask.names, ty) && !ty.is_nullable && !ty.is_view
+		}
+	} else {
+		let key = (variant.clone(), field.clone())
+		if walk.declared.variant_fields.contains_key(key) {
+			let ty = walk.declared.variant_fields[key] ?? return null
+			return plain_string(ask.names, ty) && !ty.is_nullable && !ty.is_view
+		}
+	}
+	let held = ask.beside[variant] ?? return null
+	for one in held {
+		if one.name == field {
+			return match one.ty {
+				Ty::Named { name, args, view } => name == "String" && args.len() == 0 && !view,
+				else => false,
+			}
+		}
+	}
+	return null
+}
+
+/// One name a lent variant's pattern binds to text of its own (`text`): lent.
+fn lend_a_payload(part: ref MatchPattern, text: bool, ask: ref TierAsk, mut walk: TierWalk) {
+	if !text {
+		return
+	}
+	let name = match part {
+		MatchPattern::Path(named) => {
+			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
+				return
+			}
+			ask.names.resolve(named[0]).clone()
+		}
+		else => return,
+	}
+	// A name this arm bound already is marked; one no other binder bound (a
+	// named variant's text field) is bound here, as `bind_payload_name`
+	// binds `Some(a)`, never an outer name of the same word.
+	let mut bound_here = false
+	if walk.frames.len() > 0 {
+		bound_here = walk.frames[walk.frames.len() - 1].contains(name)
+	}
+	if bound_here {
+		let mut local = tier_local(name, walk) ?? return
+		local.lent = true
+		set_tier_local(name, local, walk)
+		return
+	}
+	let mut fresh = plain_local(owned_kinds())
+	fresh.lent = true
+	bind_tier_local(name, fresh, walk)
+}
+
 /// `E::V` as the enum's name and the variant's.
-fn variant_named(callee: ref String) -> (String, String) {
+fn variant_named(callee: String) -> (String, String) {
 	let variant = last_segment(callee)
 	let of = (callee.strip_suffix(f"::{variant}") ?? "").clone()
 	return (of, variant)
@@ -2947,7 +3122,7 @@ fn variant_named(callee: ref String) -> (String, String) {
 /// **A variant named where it is not called** - handed on as a function -
 /// is built where this walk does not see it: its payload holds text of its
 /// own (#680).
-fn variant_handed_on(written: ref String, ask: ref TierAsk, mut walk: TierWalk) {
+fn variant_handed_on(written: String, ask: ref TierAsk, mut walk: TierWalk) {
 	let parts = walk.declared.variants[written]?.clone() ?? return
 	let (of, variant) = variant_named(written)
 	let mut at = 0
@@ -2965,7 +3140,7 @@ fn variant_handed_on(written: ref String, ask: ref TierAsk, mut walk: TierWalk) 
 }
 
 /// A name that begins with a capital is a type's, or one of its variants'.
-fn names_a_type(name: ref String) -> bool {
+fn names_a_type(name: String) -> bool {
 	let first = name.scalars.next() ?? return false
 	return first >= 'A' && first <= 'Z'
 }
@@ -3610,7 +3785,7 @@ fn called_result(func: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> Declar
 
 fn method_result(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> Declaring? {
@@ -3632,7 +3807,7 @@ fn method_result(
 /// by that name.
 fn program_method_keys(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> Vec[String] {
@@ -3814,14 +3989,14 @@ fn place_of(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring? 
 	}
 }
 
-fn declared_local(name: ref String, walk: ref TierWalk) -> Declaring? {
+fn declared_local(name: String, walk: ref TierWalk) -> Declaring? {
 	let local = tier_local(name, walk) ?? return null
 	return local.declared?.clone()
 }
 
 fn field_place(
 	base: ref Expr,
-	field: ref String,
+	field: String,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> Declaring? {
@@ -4072,6 +4247,9 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 			let kinds = tier_expr(given, ask, walk)
 			walk.tail_back = false
 			walk.handed_back = before
+			if walk.result == null {
+				walk.lambda_back = kinds_joined(walk.lambda_back, kinds)
+			}
 			flow_result(given, kinds, ask, walk)
 		}
 		// **An emitted item is handed back to the walk** (ADR-grammar-typed-read-v2
@@ -4455,7 +4633,7 @@ fn tier_assign(
 }
 
 /// Whether a position the walk saw is a struct's field.
-fn a_field_word(word: ref String, walk: ref TierWalk) -> bool {
+fn a_field_word(word: String, walk: ref TierWalk) -> bool {
 	let position = walk.flows.known[word] ?? return false
 	return match position.owner {
 		TextOwner::Field(_, _) => true,
@@ -4624,7 +4802,7 @@ fn a_never_call(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> bool {
 }
 
 /// Whether a value is a parameter written `ref` of the type parameter `of`.
-fn a_lent_parameter_of(value: ref Expr, of: ref String, ask: ref TierAsk, walk: ref TierWalk) -> bool {
+fn a_lent_parameter_of(value: ref Expr, of: String, ask: ref TierAsk, walk: ref TierWalk) -> bool {
 	let name = match value {
 		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
 		else => return false,
@@ -4779,7 +4957,7 @@ fn lent_through_code(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> E
 
 /// A parameter named other than to be read: by its word, or the word of the
 /// parameter a name was bound to.
-fn count_use(name: ref String, mut walk: TierWalk) {
+fn count_use(name: String, mut walk: TierWalk) {
 	let local = tier_local(name, walk) ?? return
 	let mut word: String = ""
 	if local.declared != null {
@@ -4920,7 +5098,7 @@ fn lendable_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 // what its callers hand it.
 
 /// The depth of the scope that binds `name`, and -1 for none.
-fn tie_depth(name: ref String, walk: ref TierWalk) -> i64 {
+fn tie_depth(name: String, walk: ref TierWalk) -> i64 {
 	let mut at = walk.frames.len() - 1
 	while at >= 0 {
 		if walk.frames[at].contains(name) {
@@ -5001,7 +5179,7 @@ fn ties_of(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Vec[TextTie
 /// back: those its arguments carry, and each text parameter given a local's
 /// text that does not last.
 fn call_ties(
-	callee: ref String,
+	callee: String,
 	args: ref Vec[Expr],
 	ask: ref TierAsk,
 	mut walk: TierWalk,
@@ -5301,7 +5479,7 @@ fn list_place(base: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring
 /// **A list the body made, declared with its type** (#1275, ADR-tether-v1 D23): an
 /// element of it handed back is a view of a local, and the list moves into the
 /// caller's keep (`untethered_returns` in `buffers.nika`), as text does.
-fn made_list_local(name: ref String, walk: ref TierWalk) -> bool {
+fn made_list_local(name: String, walk: ref TierWalk) -> bool {
 	let local = tier_local(name, walk) ?? return false
 	if local.made && local.text_items && local.declared == null {
 		return true
@@ -5457,7 +5635,7 @@ fn result_plain_text(ask: ref TierAsk, walk: ref TierWalk) -> bool {
 }
 
 /// A name bound to a list parameter declared `ref`.
-fn lent_list_parameter(name: ref String, walk: ref TierWalk) -> bool {
+fn lent_list_parameter(name: String, walk: ref TierWalk) -> bool {
 	let local = tier_local(name, walk) ?? return false
 	let declared = local.declared ?? return false
 	return match declared.owner {
@@ -5557,7 +5735,7 @@ fn lent_nullable_element(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) 
 /// A parameter written with no mark, of a function that is not a trait's,
 /// which the body neither changes nor keeps (ADR-views-v5 D2, D12), as
 /// `lendable_parameter` asks a `String` one.
-fn lent_by_default(name: ref String, walk: ref TierWalk) -> bool {
+fn lent_by_default(name: String, walk: ref TierWalk) -> bool {
 	let local = tier_local(name, walk) ?? return false
 	let declared = local.declared ?? return false
 	let (key, at) = match declared.owner {
@@ -5626,13 +5804,13 @@ fn lent_root(base: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 /// **A struct a `for` binds out of a list the function only borrows**
 /// (`lent_walked_list`, ADR-views-v5 D5, #2478): its fields are read through
 /// that list, as those of `ns[0]` are.
-fn lent_walked(name: ref String, walk: ref TierWalk) -> bool {
+fn lent_walked(name: String, walk: ref TierWalk) -> bool {
 	let local = tier_local(name, walk) ?? return false
 	return local.lent_walk != null && local.of != null && local.declared == null
 }
 
 /// A name bound to the borrowed subject or to a `ref` parameter of a struct.
-fn lent_parameter(name: ref String, walk: ref TierWalk) -> bool {
+fn lent_parameter(name: String, walk: ref TierWalk) -> bool {
 	let local = tier_local(name, walk) ?? return false
 	if name == "self" {
 		return walk.lent_self && local.declared == null
@@ -5883,7 +6061,7 @@ fn called_struct(func: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> String
 /// names none: `s.bytes[a..<b].text()` is `Bytes::text`, a view (#659).
 fn field_struct_or_bytes(
 	base: ref Expr,
-	field: ref String,
+	field: String,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> String? {
@@ -5915,7 +6093,7 @@ fn cut_bytes(base: ref Expr, index: ref Expr, ask: ref TierAsk, mut walk: TierWa
 /// struct of the program's or a type of `std` (`http1::Head`).
 fn field_struct(
 	base: ref Expr,
-	field: ref String,
+	field: String,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> String? {
@@ -5932,7 +6110,7 @@ fn field_struct(
 
 /// **A field of a struct another file of the package declares**, by the
 /// type that file publishes it with (#956): no position of this walk.
-fn beside_field(base: ref Expr, field: ref String, ask: ref TierAsk, mut walk: TierWalk) -> Ty? {
+fn beside_field(base: ref Expr, field: String, ask: ref TierAsk, mut walk: TierWalk) -> Ty? {
 	let owner = tier_struct_of(base, ask, walk) ?? return null
 	if walk.declared.types.contains(owner) {
 		return null
@@ -5951,7 +6129,7 @@ fn beside_field(base: ref Expr, field: ref String, ask: ref TierAsk, mut walk: T
 /// file publishes it (`beside_field`). Neither a view nor nullable.
 fn beside_text(
 	base: ref Expr,
-	field: ref String,
+	field: String,
 	list: bool,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
@@ -5979,7 +6157,7 @@ fn beside_text(
 /// The struct such a field holds, where its type is one plain name.
 fn beside_struct(
 	base: ref Expr,
-	field: ref String,
+	field: String,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> String? {
@@ -6002,7 +6180,7 @@ fn beside_struct(
 /// a tuple's parts are kept by one: a `String` looked up alone is lent.
 fn kept_beside(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	args: ref Vec[Expr],
 	ask: ref TierAsk,
 	mut walk: TierWalk,
@@ -6076,7 +6254,7 @@ fn kept_beside_parts(value: ref Expr, ty: ref Ty, ask: ref TierAsk, mut walk: Ti
 }
 
 /// A method that finds an element by one equal to its argument.
-fn looks_up(method: ref String) -> bool {
+fn looks_up(method: String) -> bool {
 	return method == "remove" || method == "contains" || method == "contains_key" || method == "get"
 }
 
@@ -6112,7 +6290,7 @@ fn kept_in_lookup(
 	}
 }
 
-fn struct_of_local(name: ref String, walk: ref TierWalk) -> String? {
+fn struct_of_local(name: String, walk: ref TierWalk) -> String? {
 	let local = tier_local(name, walk) ?? return null
 	return local.of?.clone()
 }
@@ -6142,7 +6320,7 @@ fn a_text_or_maybe(names: ref winnow_grammar::InternerContext, ty: ref Type) -> 
 /// parameter's position. The emitter wraps an argument to a mixed parameter
 /// itself (`Emitter::either_param`), in a hole as anywhere else.
 fn flow_args(
-	key: ref String,
+	key: String,
 	args: ref Vec[Expr],
 	given: ref Vec[Kinds],
 	ask: ref TierAsk,
@@ -6649,7 +6827,7 @@ fn late_type_variables(ty: ref Ty, mut out: Vec[String]) {
 }
 
 /// The serial of the binding a name reads here, and -1 for none.
-fn late_serial(name: ref String, late: ref TierLate) -> i64 {
+fn late_serial(name: String, late: ref TierLate) -> i64 {
 	let held = late.bound[name] ?? return -1
 	if held.len() == 0 {
 		return -1
@@ -6658,7 +6836,7 @@ fn late_serial(name: ref String, late: ref TierLate) -> i64 {
 }
 
 /// The loops around the binding a name reads here.
-fn late_loops(name: ref String, late: ref TierLate) -> i64 {
+fn late_loops(name: String, late: ref TierLate) -> i64 {
 	let held = late.bound[name] ?? return 0
 	if held.len() == 0 {
 		return 0
@@ -6668,7 +6846,7 @@ fn late_loops(name: ref String, late: ref TierLate) -> i64 {
 
 /// A read of a name: every arm that named the same binding before is read
 /// after its choice.
-fn late_read(name: ref String, mut late: TierLate) {
+fn late_read(name: String, mut late: TierLate) {
 	let serial = late_serial(name, late)
 	if serial < 0 {
 		return
@@ -6693,7 +6871,7 @@ fn late_read(name: ref String, mut late: TierLate) {
 }
 
 /// A name assigned anew: what an arm took of the old value is not read again.
-fn late_written(name: ref String, mut late: TierLate) {
+fn late_written(name: String, mut late: TierLate) {
 	let serial = late_serial(name, late)
 	let mut kept: Vec[TierLateArm] = []
 	for arm in late.pending {
@@ -7137,7 +7315,7 @@ fn late_argument(arg: ref Expr, ask: ref TierAsk, mut late: TierLate) {
 /// buffer.
 fn late_pushed_cut(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	args: ref Vec[Expr],
 	beside: ref collections::BTreeSet[String],
 	ask: ref TierAsk,
@@ -7318,7 +7496,7 @@ fn late_holds_text(ty: ref Type, declared: ref TextDeclared, ask: ref TierAsk, d
 }
 
 /// A binding as the late walk tells it apart: its name and serial.
-fn late_key(name: ref String, late: ref TierLate) -> String? {
+fn late_key(name: String, late: ref TierLate) -> String? {
 	let serial = late_serial(name, late)
 	if serial < 0 {
 		return null
@@ -7466,9 +7644,9 @@ fn late_alias(value: ref Expr, ask: ref TierAsk, late: ref TierLate) -> String? 
 /// The binding just made of `name` views `sources`, and takes over the views
 /// of the binding `alias` it was moved out of.
 fn late_viewing(
-	name: ref String,
+	name: String,
 	sources: ref Vec[String],
-	alias: ref String?,
+	alias: String?,
 	mut late: TierLate,
 ) {
 	let serial = late_serial(name, late)
@@ -7506,7 +7684,7 @@ fn late_moved_into(
 
 /// `let p = Parser { input: text, .. }`: the names `p` took into a text
 /// field, remembered for the views made out of `p` later (#948).
-fn late_holding(name: ref String, value: ref Expr, ask: ref TierAsk, mut late: TierLate) {
+fn late_holding(name: String, value: ref Expr, ask: ref TierAsk, mut late: TierLate) {
 	if late.leaving > 0 {
 		return
 	}
@@ -7557,7 +7735,7 @@ fn late_made(value: ref Expr) -> ref Expr {
 /// own the text it took: the view would outlive the method's hold on `p`.
 /// The name moved into `p` is a view of it, as one a view of lived at the
 /// move.
-fn late_held_view(name: ref String, value: ref Expr, ask: ref TierAsk, mut late: TierLate) {
+fn late_held_view(name: String, value: ref Expr, ask: ref TierAsk, mut late: TierLate) {
 	if late.leaving > 0 {
 		return
 	}
@@ -7628,7 +7806,7 @@ fn late_lendable(value: ref Expr, ask: ref TierAsk, mut late: TierLate) {
 }
 
 /// The names a `let`'s literal lends, kept by the binding (#2631).
-fn late_literal_parts(name: ref String, value: ref Expr, ask: ref TierAsk, mut late: TierLate) {
+fn late_literal_parts(name: String, value: ref Expr, ask: ref TierAsk, mut late: TierLate) {
 	let mut parts: Vec[i64] = []
 	late_literal_nodes(value, ask, late, parts)
 	if parts.is_empty() {
@@ -7673,7 +7851,7 @@ fn late_literal_node(part: ref Expr, ask: ref TierAsk, late: ref TierLate, mut o
 /// its text** (`process::run`'s `args: Vec[String]`, #2631) gives up the
 /// names the literal was built of: they are moved into it.
 fn late_kept_literals(
-	callee: ref String,
+	callee: String,
 	args: ref Vec[Expr],
 	ask: ref TierAsk,
 	mut late: TierLate,
@@ -8032,6 +8210,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 				if some_from != null {
 					bound = true
 				}
+				bind_lent_payloads(arm.pattern, value, ask, walk)
 				if arm.guard != null {
 					let guard = arm.guard ?? continue
 					tier_expr(guard, ask, walk)
@@ -8078,8 +8257,10 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			walk.result = null
 			let walks = walk.local_walks
 			walk.local_walks = false
+			let back = walk.lambda_back.clone()
 			// `closure_owns` is read by `tier_block` of the body.
 			tier_block(body, ask, walk)
+			walk.lambda_back = back
 			walk.local_walks = walks
 			walk.result = held
 			owned_kinds()
@@ -8207,7 +8388,7 @@ fn a_range(index: ref Expr) -> bool {
 
 /// A name that is no local: a `comptime` text is still text (ADR-views-v5
 /// D15, #1254), anything else owned.
-fn name_kinds(name: ref String, walk: ref TierWalk) -> Kinds {
+fn name_kinds(name: String, walk: ref TierWalk) -> Kinds {
 	if walk.declared.comptime_texts.contains(name) {
 		return still_kinds()
 	}
@@ -8229,7 +8410,7 @@ fn tier_lent_view(expr: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> bool 
 	return local.from != null && !local.made
 }
 
-fn kinds_of_local(name: ref String, walk: ref TierWalk) -> Kinds {
+fn kinds_of_local(name: String, walk: ref TierWalk) -> Kinds {
 	let local = tier_local(name, walk) ?? return name_kinds(name, walk)
 	return local.kinds.clone()
 }
@@ -8296,7 +8477,7 @@ fn a_cut(value: ref Expr, ask: ref TierAsk) -> bool {
 /// A field of a struct literal: what goes into it is a flow the emitter wraps
 /// itself where the field is mixed (ADR-text-representation-v2 D14).
 fn tier_struct_field(
-	owner: ref String,
+	owner: String,
 	field: ref FieldInit,
 	back: bool,
 	ask: ref TierAsk,
@@ -8538,7 +8719,7 @@ fn from_named_positions(func: ref Expr, ask: ref TierAsk, walk: ref TierWalk) ->
 /// there** (#1269): each item going into text of its own, `[b]` handed to
 /// `args: Vec[String]` with `b` a view of static text, is kept.
 fn std_container_args(
-	callee: ref String,
+	callee: String,
 	args: ref Vec[Expr],
 	ask: ref TierAsk,
 	mut walk: TierWalk,
@@ -8634,7 +8815,7 @@ fn std_option_lists(
 /// (`std_container_args`). A `let` filled with literals and handed to
 /// `parameters: collections::HashMap[String, db::Value]` keeps its keys.
 fn own_option_containers(
-	callee: ref String,
+	callee: String,
 	config: ref Vec[ConfigArg],
 	ask: ref TierAsk,
 	mut walk: TierWalk,
@@ -8665,7 +8846,7 @@ fn own_option_containers(
 }
 
 /// The options a function of this program's declares, none where it is unknown.
-fn declared_options(callee: ref String, walk: ref TierWalk) -> Vec[(String, Type)] {
+fn declared_options(callee: String, walk: ref TierWalk) -> Vec[(String, Type)] {
 	let function = walk.declared.fns[callee] ?? return []
 	return function.options.clone()
 }
@@ -8673,7 +8854,7 @@ fn declared_options(callee: ref String, walk: ref TierWalk) -> Vec[(String, Type
 /// The options handed to a method (`own_option_containers`); their declared
 /// types are read where one method of this program's has the name.
 fn own_method_options(
-	method: ref String,
+	method: String,
 	config: ref Vec[ConfigArg],
 	ask: ref TierAsk,
 	mut walk: TierWalk,
@@ -8846,7 +9027,7 @@ fn owned_literal_lets(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 }
 
 /// The parameters a function of `std` declares, none where it is unknown.
-fn std_params(callee: ref String, ask: ref TierAsk) -> Vec[(String, Ty)] {
+fn std_params(callee: String, ask: ref TierAsk) -> Vec[(String, Ty)] {
 	let contract = ask.library.functions[callee] ?? return []
 	let signature = contract.signature ?? return []
 	return signature.params.clone()
@@ -8894,7 +9075,7 @@ fn parsed_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 
 fn method_kinds(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	args: ref Vec[Expr],
 	ask: ref TierAsk,
 	mut walk: TierWalk,
@@ -9249,7 +9430,7 @@ fn read_off_a_call(value: ref Expr, ask: ref TierAsk) -> bool {
 
 /// Whether `std` declares this method on the receiver's type: `self.head.path()`
 /// on an `http1::Head` is `std`'s, whatever `path` the program declares too.
-fn std_declares(method: ref String, of: ref String?, ask: ref TierAsk) -> bool {
+fn std_declares(method: String, of: String?, ask: ref TierAsk) -> bool {
 	let receiver = of ?? return false
 	let own = f"{last_segment(receiver)}::{method}"
 	let within = f"::{own}"
@@ -9270,7 +9451,7 @@ fn std_declares(method: ref String, of: ref String?, ask: ref TierAsk) -> bool {
 /// entry of the receiver's own type answers, so the receiver's type must be
 /// known: `host.text()` on a `host: ref H` of the program's, or `ty.text()`
 /// on a type of another module, is not `Bytes::text` (#663).
-fn std_method_views(method: ref String, of: ref String?, ask: ref TierAsk) -> bool {
+fn std_method_views(method: String, of: String?, ask: ref TierAsk) -> bool {
 	let receiver = of ?? return false
 	let own = f"{last_segment(receiver)}::{method}"
 	let within = f"::{own}"
@@ -9303,8 +9484,8 @@ fn std_method_views(method: ref String, of: ref String?, ask: ref TierAsk) -> bo
 /// receiver's own type where that is known) keeps that parameter and takes
 /// it by value. A method `std` does not declare keeps none.
 fn std_kept_arguments(
-	method: ref String,
-	of: ref String?,
+	method: String,
+	of: String?,
 	count: i64,
 	ask: ref TierAsk,
 ) -> Vec[bool] {
@@ -9351,13 +9532,13 @@ fn std_kept_arguments(
 
 // Methods of text whose result is two views of it, in a tuple or an option of
 // one: each part bound by a `let (a, b)` is that view.
-fn cuts_in_two(method: ref String) -> bool {
+fn cuts_in_two(method: String) -> bool {
 	return method == "split_at" || method == "split_once" || method == "rsplit_once"
 }
 
 fn put_into_container(
 	place: ref Declaring,
-	method: ref String,
+	method: String,
 	args: ref Vec[Expr],
 	given: ref Vec[Kinds],
 	ask: ref TierAsk,
@@ -9442,6 +9623,55 @@ fn put_into_container(
 	)
 	if method == "extend" && args.len() == 1 {
 		extended_from(place, args[0], ask, walk)
+		// **Items of a walk going into a mixed list are handed over each**
+		// (ADR-text-representation-v2 D16, #4323), as a `collect` into it
+		// hands them: `out.extend(xs.iter().map(fn(k) { k.clone() }))` beside
+		// a `push` of static text puts text of its own into `EitherText`. So
+		// does a copy of a list this walk does not link (`known.clone()` of a
+		// `ref Vec[String]`, #4345), which `extend` takes item by item
+		// (ADR-collections-v4 D4).
+		if plain_string(ask.names, ty.generics[0])
+			&& (walks_items(args[0], ask) || a_list_copy(args[0], ask)) {
+			let word = seen(place.owner, [0], walk)
+			if walk.in_hole && walk.hole_text < 0 {
+				walk.flows.unwrappable.insert(word)
+			} else if mixed_at(word, walk) {
+				hand_value_over(args[0], Hand::Items, walk)
+			}
+		}
+	}
+}
+
+/// Whether a value is a walk of items (a `Seq`), not a list: what `iter`,
+/// `map` and their kin hand back, which `either_items` takes.
+fn walks_items(value: ref Expr, ask: ref TierAsk) -> bool {
+	return match value {
+		Expr::MethodCall { method, .. } => {
+			let name = ask.names.resolve(method)
+			name == "iter"
+				|| name == "into_iter"
+				|| name == "map"
+				|| name == "filter_map"
+				|| name == "filter"
+				|| name == "cloned"
+				|| name == "rev"
+				|| name == "skip"
+				|| name == "take"
+				|| name == "step_by"
+				|| name == "chain"
+				|| name == "flat_map"
+		}
+		else => false,
+	}
+}
+
+/// Whether a value is a copy of a list, `xs.clone()`: what `extend` takes
+/// item by item (ADR-collections-v4 D4), as it takes a walk.
+fn a_list_copy(value: ref Expr, ask: ref TierAsk) -> bool {
+	return match value {
+		Expr::MethodCall { method, args, .. } => args.len() == 0
+			&& ask.names.resolve(method) == "clone",
+		else => false,
 	}
 }
 
@@ -9523,7 +9753,10 @@ fn mapped(
 	for param in params {
 		bind_tier_local(ask.names.resolve(param).clone(), plain_local(received.clone()), walk)
 	}
-	let made = tier_block(body, ask, walk)
+	let back = walk.lambda_back.clone()
+	walk.lambda_back = no_kinds()
+	let made = kinds_joined(tier_block(body, ask, walk), walk.lambda_back)
+	walk.lambda_back = back
 	close_tier_scope(walk)
 	walk.local_walks = walks
 	walk.result = held
@@ -9531,7 +9764,7 @@ fn mapped(
 }
 
 /// What a function of this program hands back.
-fn result_kinds(key: ref String, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
+fn result_kinds(key: String, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 	let function = walk.declared.fns[key] ?? return owned_kinds()
 	let result = function.result?.clone() ?? return owned_kinds()
 	return kinds_of(TextOwner::Returned(key.clone()), result, [], ask, walk)
@@ -9602,7 +9835,7 @@ fn tier_scalar_name(receiver: ref Expr, ask: ref TierAsk, mut walk: TierWalk) ->
 /// by the file beside that publishes it.
 fn tier_scalar_field(
 	base: ref Expr,
-	field: ref String,
+	field: String,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> bool {
@@ -9662,7 +9895,7 @@ fn viewed(received: ref Kinds) -> Kinds {
 }
 
 /// What a function of `std` hands back, off its ledger entry.
-fn std_result(callee: ref String, ask: ref TierAsk) -> Kinds {
+fn std_result(callee: String, ask: ref TierAsk) -> Kinds {
 	let contract = ask.library.functions[callee] ?? return owned_kinds()
 	let signature = contract.signature ?? return owned_kinds()
 	let result = signature.result ?? return owned_kinds()
@@ -10090,7 +10323,7 @@ fn own_stream_items(ret_type: ref Type?, ask: ref TierAsk, mut walk: TierWalk) {
 }
 
 fn flow_pattern_result(
-	key: ref String,
+	key: String,
 	ret_type: ref Type?,
 	kinds: ref Kinds,
 	ask: ref TierAsk,
@@ -10114,7 +10347,7 @@ fn walk_action(action: ref Block?, ask: ref TierAsk, mut walk: TierWalk) {
 }
 
 fn bind_grammar_pattern(
-	gname: ref String,
+	gname: String,
 	rules: ref collections::BTreeSet[String],
 	pattern: ref Pattern,
 	ask: ref TierAsk,
@@ -10160,7 +10393,7 @@ fn bind_grammar_pattern(
 /// `called_struct` names a call's (#1026): its fields then read as their
 /// positions, not as text of the label's own.
 fn grammar_bound_struct(
-	gname: ref String,
+	gname: String,
 	rules: ref collections::BTreeSet[String],
 	pattern: ref Pattern,
 	ask: ref TierAsk,
@@ -10193,7 +10426,7 @@ fn grammar_bound_struct(
 /// the primitives that capture text a view of the input the parse was given,
 /// and anything else no text.
 fn grammar_pattern_kinds(
-	gname: ref String,
+	gname: String,
 	rules: ref collections::BTreeSet[String],
 	pattern: ref Pattern,
 	ask: ref TierAsk,
@@ -10214,7 +10447,7 @@ fn grammar_pattern_kinds(
 		),
 		Pattern::Group(pat) => grammar_pattern_kinds(gname, rules, pat.node, ask, walk),
 		Pattern::Choice(parts) => grammar_choice_kinds(gname, rules, parts, ask, walk),
-		Pattern::Ref { name, generics, args } => grammar_reference_kinds(
+		Pattern::Ref { name, generics, args, .. } => grammar_reference_kinds(
 			gname,
 			rules,
 			ask.names.resolve(name),
@@ -10232,14 +10465,14 @@ fn grammar_pattern_kinds(
 // `digit+` is the text the digits stand in; any other repetition a list of
 // what it repeats.
 fn grammar_repeat_kinds(
-	gname: ref String,
+	gname: String,
 	rules: ref collections::BTreeSet[String],
 	pat: ref Pattern,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> Kinds {
 	match pat {
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, .. } => {
 			let called = ask.names.resolve(name)
 			if generics.len() == 0
 				&& args.len() == 0
@@ -10254,7 +10487,7 @@ fn grammar_repeat_kinds(
 }
 
 fn grammar_choice_kinds(
-	gname: ref String,
+	gname: String,
 	rules: ref collections::BTreeSet[String],
 	parts: ref Vec[Spanned[Pattern]],
 	ask: ref TierAsk,
@@ -10268,9 +10501,9 @@ fn grammar_choice_kinds(
 }
 
 fn grammar_reference_kinds(
-	gname: ref String,
+	gname: String,
 	rules: ref collections::BTreeSet[String],
-	called: ref String,
+	called: String,
 	generics: i64,
 	args: ref Vec[Spanned[Pattern]],
 	ask: ref TierAsk,
@@ -10850,7 +11083,7 @@ fn lent_parameters(
 }
 
 /// Whether a parameter is written `ref String`.
-fn a_view_parameter(word: ref String, flows: ref Flows, declared: ref TextDeclared) -> bool {
+fn a_view_parameter(word: String, flows: ref Flows, declared: ref TextDeclared) -> bool {
 	let position = flows.known[word] ?? return false
 	if position.path.len() > 0 {
 		return false
@@ -10866,7 +11099,7 @@ fn a_view_parameter(word: ref String, flows: ref Flows, declared: ref TextDeclar
 
 /// A published field: what it holds is published as text of its own.
 fn fixed_by_publishing_field(
-	word: ref String,
+	word: String,
 	flows: ref Flows,
 	declared: ref TextDeclared,
 ) -> bool {
@@ -10878,7 +11111,7 @@ fn fixed_by_publishing_field(
 }
 
 /// A parameter's own text, not an element of it.
-fn a_parameter_itself(word: ref String, flows: ref Flows) -> bool {
+fn a_parameter_itself(word: String, flows: ref Flows) -> bool {
 	let position = flows.known[word] ?? return false
 	let a_parameter = match position.owner {
 		TextOwner::Param(_, _) => true,
@@ -10893,7 +11126,7 @@ fn a_parameter_itself(word: ref String, flows: ref Flows) -> bool {
 /// `v` holding a view of `s`. So `s` is handed over, and a later read of it
 /// is refused as one after a move is.
 fn outlived_by_a_keeper(
-	key: ref String,
+	key: String,
 	at: i64,
 	args: ref Vec[Expr],
 	ask: ref TierAsk,
@@ -10944,7 +11177,7 @@ fn tier_kept_into(flows: ref Flows) -> collections::BTreeSet[(String, i64)] {
 /// too, the function keeps it there as well. The callee's places are read,
 /// so a change to them walks this unit again.
 fn kept_through_a_call(
-	key: ref String,
+	key: String,
 	at: i64,
 	args: ref Vec[Expr],
 	ask: ref TierAsk,
@@ -11136,7 +11369,7 @@ fn param_arm_tail(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) {
 }
 
 /// Whether a parameter is declared `String?`.
-fn a_nullable_parameter(word: ref String, flows: ref Flows, declared: ref TextDeclared) -> bool {
+fn a_nullable_parameter(word: String, flows: ref Flows, declared: ref TextDeclared) -> bool {
 	let position = flows.known[word] ?? return false
 	return match position.owner {
 		TextOwner::Param(key, at) => {
@@ -11147,7 +11380,7 @@ fn a_nullable_parameter(word: ref String, flows: ref Flows, declared: ref TextDe
 	}
 }
 
-fn a_published_parameter(word: ref String, flows: ref Flows, declared: ref TextDeclared) -> bool {
+fn a_published_parameter(word: String, flows: ref Flows, declared: ref TextDeclared) -> bool {
 	let position = flows.known[word] ?? return false
 	let a_parameter = match position.owner {
 		TextOwner::Param(_, _) => true,
@@ -11157,7 +11390,7 @@ fn a_published_parameter(word: ref String, flows: ref Flows, declared: ref TextD
 }
 
 fn joins_kinds(
-	word: ref String,
+	word: String,
 	both: ref Kinds,
 	mut positions: collections::BTreeMap[String, Kinds],
 ) -> bool {
@@ -11177,7 +11410,7 @@ fn joins_kinds(
 /// a field or result something this walk cannot see holds - a trait's
 /// signature, a grammar rule's, a field or function another file of the
 /// package names (`tier_beside_calls`).
-fn fixed_by_publishing(word: ref String, flows: ref Flows, declared: ref TextDeclared) -> bool {
+fn fixed_by_publishing(word: String, flows: ref Flows, declared: ref TextDeclared) -> bool {
 	let position = flows.known[word] ?? return false
 	if !position_published(position.owner, declared) {
 		return false
@@ -11203,7 +11436,7 @@ fn fixed_by_publishing(word: ref String, flows: ref Flows, declared: ref TextDec
 /// **A published result its own package decides** (ADR-text-representation-v2
 /// D22, D24, #3162): one `fixed_by_publishing` leaves free, which a
 /// parameter handed back through it is decided with.
-fn a_free_published_result(word: ref String, flows: ref Flows, declared: ref TextDeclared) -> bool {
+fn a_free_published_result(word: String, flows: ref Flows, declared: ref TextDeclared) -> bool {
 	let position = flows.known[word] ?? return false
 	let published = match position.owner {
 		TextOwner::Returned(_) => position_published(position.owner, declared),
@@ -11213,7 +11446,7 @@ fn a_free_published_result(word: ref String, flows: ref Flows, declared: ref Tex
 }
 
 /// Whether a position is published, whatever it is.
-fn a_published_position(word: ref String, flows: ref Flows, declared: ref TextDeclared) -> bool {
+fn a_published_position(word: String, flows: ref Flows, declared: ref TextDeclared) -> bool {
 	let position = flows.known[word] ?? return false
 	return position_published(position.owner, declared)
 }
@@ -11278,6 +11511,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		stmt: Span { start: 0, end: 0 },
 		tuple_items: collections::BTreeMap(),
 		closure_owns: false,
+		lambda_back: no_kinds(),
 		lambda_lists: collections::BTreeMap(),
 		local_walks: false,
 		last_walks: collections::BTreeMap(),
@@ -11721,8 +11955,8 @@ fn tw_fn_name(item: ref Item, words: ref winnow_grammar::InternerContext) -> Str
 fn tw_mark_field(
 	mut item: Item,
 	words: ref winnow_grammar::InternerContext,
-	of: ref String,
-	field: ref String,
+	of: String,
+	field: String,
 	path: ref Vec[i64],
 	tier: Tier,
 ) {
@@ -11733,6 +11967,34 @@ fn tw_mark_field(
 			}
 			let j = fields.iter().position(fn(f) { words.resolve(f.name) == field }) ?? return
 			let mut declared = fields.get(j) ?? return
+			tw_mark(declared.ty, path, 0, tier)
+		},
+		// A named variant's field, a field of `E::V` (#4412).
+		Item::Enum { name, variants, .. } => {
+			let enum_name = words.resolve(name)
+			for mut v in variants {
+				if f"{enum_name}::{words.resolve(v.name)}" != of {
+					continue
+				}
+				tw_mark_named(v.fields, words, field, path, tier)
+			}
+		},
+		else => {},
+	}
+}
+
+/// A named variant's field `field`.
+fn tw_mark_named(
+	mut fields: VariantFields,
+	words: ref winnow_grammar::InternerContext,
+	field: String,
+	path: ref Vec[i64],
+	tier: Tier,
+) {
+	match fields {
+		VariantFields::Named(named) => {
+			let j = named.iter().position(fn(f) { words.resolve(f.name) == field }) ?? return
+			let mut declared = named.get(j) ?? return
 			tw_mark(declared.ty, path, 0, tier)
 		},
 		else => {},
@@ -11759,8 +12021,8 @@ fn tw_mark_fn(mut item: Item, returned: bool, at: i64, path: ref Vec[i64], tier:
 fn tw_mark_callable(
 	mut item: Item,
 	words: ref winnow_grammar::InternerContext,
-	target: ref String?,
-	own: ref String,
+	target: String?,
+	own: String,
 	returned: bool,
 	at: i64,
 	path: ref Vec[i64],
@@ -11801,8 +12063,8 @@ fn tw_mark_rule(mut item: Item, j: i64, path: ref Vec[i64], tier: Tier) {
 fn tw_mark_variant(
 	mut item: Item,
 	words: ref winnow_grammar::InternerContext,
-	of: ref String,
-	variant: ref String,
+	of: String,
+	variant: String,
 	at: i64,
 	path: ref Vec[i64],
 	tier: Tier,
@@ -12137,11 +12399,12 @@ fn sf_slice_fields(
 	}
 	sf_join(filled, package.filled)
 	sf_join(pieces, package.pieces)
+	let owned_items = sf_owned_items(program, words)
 	for mut item in program.items {
 		match item.node {
 			Item::Struct { name, fields, is_extern, .. } => {
-				if !is_extern {
-					let of = words.resolve(name).clone()
+				let of = words.resolve(name).clone()
+				if !is_extern && !owned_items.contains(of) {
 					for mut field in fields {
 						let key = f"{of}.{words.resolve(field.name)}"
 						let run = sf_a_run(field.ty, words) && (filled.get(key) ?? false)
@@ -12151,8 +12414,229 @@ fn sf_slice_fields(
 					}
 				}
 			},
+			Item::Enum { name, variants, is_public, is_extern } => {
+				let of = words.resolve(name).clone()
+				if !is_extern && !is_public && !owned_items.contains(of) {
+					for mut variant in variants {
+						sf_variant_views(of, variant, words, pieces)
+					}
+				}
+			},
+			Item::Grammar(def) => {
+				if !def.public {
+					let viewed = sf_view_rules(def, words)
+					for mut rule in def.rules {
+						if viewed.contains(words.resolve(rule.name)) && rule.ret_type != null {
+							let mut ty = rule.ret_type ?? continue
+							ty.is_view = true
+						}
+					}
+				}
+			},
 			else => {},
 		}
+	}
+}
+
+/// **A `Bytes` in a variant is a view where only pieces go in** (#4526,
+/// ADR-text-representation-v2 D12 read for `Bytes`): a payload every call of
+/// the variant hands a piece (`sf_a_piece`, or a label `bytes(…)` binds in a
+/// rule's action), and a named field every literal of the variant fills with
+/// one, is written `ref Bytes`. A variant named anywhere but as the callee of
+/// a call (`.map(Col::Ref)`) is built where this pass does not see it, and
+/// keeps its bytes.
+fn sf_variant_views(
+	of: String,
+	mut variant: EnumVariant,
+	words: ref winnow_grammar::InternerContext,
+	pieces: ref collections::BTreeMap[String, bool],
+) {
+	let short = words.resolve(variant.name).clone()
+	let handed_on = !(pieces.get(f"{short}#*") ?? true)
+	match variant.fields {
+		VariantFields::Tuple(parts) => {
+			let mut at = 0
+			for mut part in parts {
+				if !handed_on
+					&& sf_a_buffer(part, words)
+					&& (pieces.get(f"{short}#{at}") ?? false) {
+						part.is_view = true
+					}
+				at += 1
+			}
+		},
+		VariantFields::Named(named) => {
+			for mut field in named {
+				let field_name = words.resolve(field.name)
+				let every = pieces.get(f"{of}::{short}.{field_name}")
+					?? pieces.get(f"{short}.{field_name}")
+					?? false
+				if sf_a_buffer(field.ty, words) && every {
+					field.ty.is_view = true
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// **The items of a stream a Rust reader may read keep their bytes**
+/// (ADR-grammar-typed-read-v2 D7, as `own_stream_items` holds their text):
+/// the item type of a stream entry of a `pub grammar` that takes no values.
+fn sf_owned_items(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Grammar(def) => {
+				if def.public {
+					for rule in def.rules {
+						if rule.stream && rule.args.len() == 0 && rule.config.len() == 0 {
+							match rule.ret_type {
+								null => {},
+								ty => {
+									out.insert(words.resolve(ty.name).clone())
+								},
+							}
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// **A rule declared `-> Bytes` that only ever hands back a view hands back
+/// `ref Bytes`** (#4526): every alternative's action ends in a label that
+/// `sf_rule_labels` counts as a piece, or, without an action, its pattern is
+/// one. The largest such set, so rules that call each other are decided
+/// together.
+fn sf_view_rules(
+	def: ref GrammarDef,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut viewed: collections::BTreeSet[String] = collections::BTreeSet()
+	for rule in def.rules {
+		let name = words.resolve(rule.name).clone()
+		rules.insert(name.clone())
+		match rule.ret_type {
+			null => {},
+			ty => {
+				if sf_a_buffer(ty, words) {
+					viewed.insert(name)
+				}
+			},
+		}
+	}
+	while true {
+		let mut dropped: Vec[String] = []
+		for rule in def.rules {
+			let name = words.resolve(rule.name).clone()
+			if viewed.contains(name) && !sf_rule_views(rule, words, rules, viewed) {
+				dropped.push(name)
+			}
+		}
+		if dropped.is_empty() {
+			break
+		}
+		for name in dropped {
+			viewed.remove(name)
+		}
+	}
+	return viewed
+}
+
+fn sf_rule_views(
+	rule: ref GrammarRule,
+	words: ref winnow_grammar::InternerContext,
+	rules: ref collections::BTreeSet[String],
+	viewed: ref collections::BTreeSet[String],
+) -> bool {
+	for alt in rule.alts {
+		if alt.action == null {
+			if !sf_a_bytes_view(alt.pattern.node, words, rules, viewed) {
+				return false
+			}
+			continue
+		}
+		let block = alt.action?.clone() ?? return false
+		if block.stmts.is_empty() {
+			return false
+		}
+		let labels = sf_rule_labels(alt.pattern.node, words, rules, viewed)
+		let last = match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Expr(value) => value,
+			else => return false,
+		}
+		if !sf_a_piece(last, words, labels) {
+			return false
+		}
+	}
+	return true
+}
+
+/// A pattern whose value is a view of the input's bytes: `bytes(…)`, or a
+/// rule this pass makes hand back `ref Bytes`, bare, labelled or grouped.
+fn sf_a_bytes_view(
+	pattern: ref Pattern,
+	words: ref winnow_grammar::InternerContext,
+	rules: ref collections::BTreeSet[String],
+	viewed: ref collections::BTreeSet[String],
+) -> bool {
+	return match pattern {
+		Pattern::Group(pat) => sf_a_bytes_view(pat.node, words, rules, viewed),
+		Pattern::Bind { pat, .. } => sf_a_bytes_view(pat.node, words, rules, viewed),
+		Pattern::Ref { name, generics, .. } => {
+			let called = words.resolve(name)
+			generics.is_empty()
+				&& ((called == "bytes" && !rules.contains(called)) || viewed.contains(called))
+		},
+		Pattern::Call { name, generics, .. } => {
+			generics.is_empty() && viewed.contains(words.resolve(name))
+		},
+		else => false,
+	}
+}
+
+/// The labels of an alternative that hold a view of the input's bytes
+/// (`sf_a_bytes_view`): those of its sequence, not of a repetition or a
+/// choice, which bind a list or maybe nothing.
+fn sf_rule_labels(
+	pattern: ref Pattern,
+	words: ref winnow_grammar::InternerContext,
+	rules: ref collections::BTreeSet[String],
+	viewed: ref collections::BTreeSet[String],
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	sf_rule_labels_into(pattern, words, rules, viewed, out)
+	return out
+}
+
+fn sf_rule_labels_into(
+	pattern: ref Pattern,
+	words: ref winnow_grammar::InternerContext,
+	rules: ref collections::BTreeSet[String],
+	viewed: ref collections::BTreeSet[String],
+	mut out: Vec[String],
+) {
+	match pattern {
+		Pattern::Seq(parts) => {
+			for part in parts {
+				sf_rule_labels_into(part.node, words, rules, viewed, out)
+			}
+		},
+		Pattern::Group(pat) => sf_rule_labels_into(pat.node, words, rules, viewed, out),
+		Pattern::Bind { name, pat } => {
+			if sf_a_bytes_view(pat.node, words, rules, viewed) {
+				out.push(words.resolve(name).clone())
+			}
+		},
+		else => {},
 	}
 }
 
@@ -12218,6 +12702,26 @@ fn sf_item(
 				sf_item(method.node, words, filled, pieces)
 			}
 		},
+		// **A label `bytes(…)` binds is a piece of the input** (#4526), as a
+		// lent `Bytes` parameter is a piece of the caller's.
+		Item::Grammar(def) => {
+			let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
+			for rule in def.rules {
+				rules.insert(words.resolve(rule.name).clone())
+			}
+			let viewed = sf_view_rules(def, words)
+			for rule in def.rules {
+				for alt in rule.alts {
+					match alt.action {
+						null => {},
+						block => {
+							let labels = sf_rule_labels(alt.pattern.node, words, rules, viewed)
+							sf_body(block, words, labels, filled, pieces)
+						},
+					}
+				}
+			}
+		},
 		else => {},
 	}
 }
@@ -12250,6 +12754,8 @@ fn sf_body(
 	mut filled: collections::BTreeMap[String, bool],
 	mut pieces: collections::BTreeMap[String, bool],
 ) {
+	let mut callees: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut named: Vec[ref Expr] = []
 	for expr in visited_in_block(body) {
 		match expr {
 			Expr::StructLit { name, fields, .. } => {
@@ -12270,8 +12776,44 @@ fn sf_body(
 					filled.insert(key, before && place)
 				}
 			},
+			// **What each call hands each argument** (#4526), keyed by the
+			// callee's last name and the place, `Ref#0`: read for a variant's
+			// payload, which takes its bytes as a field does.
+			Expr::Call { func, args, .. } => {
+				let called = sf_last_name(func, words) ?? continue
+				callees.insert(node_key(func))
+				let mut at = 0
+				for arg in args {
+					let key = f"{called}#{at}"
+					let before = pieces.get(key) ?? true
+					pieces.insert(key, before && sf_a_piece(arg, words, lent))
+					at += 1
+				}
+			},
+			Expr::Path(_, _) => named.push(expr),
+			Expr::Variable(_, _) => named.push(expr),
 			else => {},
 		}
+	}
+	// A name not called is handed on (`.map(Col::Ref)`): what it is given
+	// is not seen here.
+	for expr in named {
+		if !callees.contains(node_key(expr)) {
+			let called = sf_last_name(expr, words) ?? continue
+			pieces.insert(f"{called}#*", false)
+		}
+	}
+}
+
+/// The last name a callee is written with: `Ref` of `Col::Ref` and of `Ref`.
+fn sf_last_name(func: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+	return match func {
+		Expr::Path(segments, _) => {
+			let last = segments.last() ?? return null
+			words.resolve(last).clone()
+		},
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => null,
 	}
 }
 
@@ -12631,7 +13173,7 @@ fn hb_trait_from(
 	mut item: Item,
 	words: ref winnow_grammar::InternerContext,
 	plain: ref collections::BTreeSet[String],
-	owner: ref String,
+	owner: String,
 	mut made: collections::BTreeSet[String],
 	sources: ref Vec[i64],
 ) {
@@ -12805,6 +13347,12 @@ fn hb_fn(
 			// A lent parameter it names is lent as the view it hands out, as
 			// where the source is inferred: `fn rest(b: Bytes) -> Bytes from
 			// b` reads `b` as `ref Bytes` (D15).
+			// **Not where every way out is built here** (D16, #4493): a struct
+			// or list literal holds the views the `from` names, and is a value
+			// of its own, as where the source is inferred.
+			if ret_from.len() > 0 && hb_every_way_out_built(body) {
+				return
+			}
 			if ret_from.len() > 0 {
 				for (at, arg) in args.iter().enumerate() {
 					if ret_from.iter().any(fn(source) {
@@ -13054,7 +13602,7 @@ fn hb_text_field_roots(
 /// plain text (`fields` true), then those into a copied scalar field.
 fn hb_stored_fields(
 	args: ref Vec[FnArg],
-	result: ref String,
+	result: String,
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
 	fields: ref collections::BTreeMap[String, bool],
@@ -13212,7 +13760,7 @@ fn hb_walked_binding(
 /// binding itself or a field read off it, as `hb_only_field_reads` asks of
 /// a parameter.
 fn hb_binding_only_read(
-	binding: ref String,
+	binding: String,
 	visited: ref Vec[ref Expr],
 	reads: ref Vec[ref Expr],
 	words: ref winnow_grammar::InternerContext,
@@ -13301,7 +13849,7 @@ fn hb_copied_scalar(t: ref Type, words: ref winnow_grammar::InternerContext) -> 
 /// to a method stays as written, since lending it would refuse that use;
 /// `also` holds the names read in place besides (a list measured, #1343).
 fn hb_only_field_reads(
-	root: ref String,
+	root: String,
 	visited: ref Vec[ref Expr],
 	reads: ref Vec[ref Expr],
 	also: ref collections::BTreeSet[i64],
@@ -13463,7 +14011,7 @@ fn hb_lists_of_views(decided: ref Vec[(TextPosition, Tier)]) -> collections::BTr
 /// The same for the walk, from the tiers it has so far: the parameters of
 /// `key` whose element, or element of an element, is a view.
 fn walk_lists_of_views(
-	key: ref String,
+	key: String,
 	count: i64,
 	mut walk: TierWalk,
 ) -> collections::BTreeSet[String] {
@@ -13837,7 +14385,7 @@ fn hb_root_within(
 /// it; `null` otherwise.
 fn hb_let_value(
 	body: ref Block,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> ref Expr? {
 	let mut found: ref Expr? = null
@@ -13955,6 +14503,29 @@ fn hb_ways_out(body: ref Block) -> Vec[ref Expr] {
 		stmt => out.extend(hb_tail(stmt.node)),
 	}
 	return out
+}
+
+/// **Whether every value `body` hands back is built there** (ADR-views-v5
+/// D16, #4493): a struct, list or tuple literal, which holds views of a
+/// parameter and is not one itself. A body with no way out is not.
+fn hb_every_way_out_built(body: ref Block) -> bool {
+	let ways = hb_ways_out(body)
+	if ways.is_empty() {
+		return false
+	}
+	for way in ways {
+		let built = match way {
+			Expr::StructLit { .. } => true,
+			Expr::ListLit { .. } => true,
+			Expr::ListRepeat { .. } => true,
+			Expr::Tuple(_, _) => true,
+			else => false,
+		}
+		if !built {
+			return false
+		}
+	}
+	return true
 }
 
 /// The value the last statement hands back, where it is an expression.

@@ -11,8 +11,11 @@ comptime U64_HIGHEST: u64 = 18446744073709551615
 
 /// The lowest number of each integer type `NK1116` measures against, as its
 /// note writes it.
-fn the_low_end_of(ty: ref String) -> String {
+fn the_low_end_of(ty: String) -> String {
 	return match ty {
+		"i8" => "-128",
+		"i16" => "-32768",
+		"u16" => "0",
 		"i32" => "-2147483648",
 		"u8" => "0",
 		"u32" => "0",
@@ -22,8 +25,11 @@ fn the_low_end_of(ty: ref String) -> String {
 }
 
 /// The highest, likewise.
-fn the_high_end_of(ty: ref String) -> String {
+fn the_high_end_of(ty: String) -> String {
 	return match ty {
+		"i8" => "127",
+		"i16" => "32767",
+		"u16" => "65535",
 		"i32" => "2147483647",
 		"u8" => "255",
 		"u32" => "4294967295",
@@ -41,11 +47,14 @@ fn a_number_that_does_not_fit(
 	value: ref Integer,
 	beyond: bool,
 	bare: bool,
-	ty: ref String,
+	ty: String,
 	span: Span,
 	why: String?,
 ) -> Finding? {
-	if ty != "i32" && ty != "i64" && ty != "u8" && ty != "u32" && ty != "u64" {
+	// `i8`, `u16` and `i16` are lane types only (ADR-377 D7, #4372): a
+	// number splatted into such lanes is measured against them.
+	let lanes_only = ty == "i8" || ty == "u16" || ty == "i16"
+	if ty != "i32" && ty != "i64" && ty != "u8" && ty != "u32" && ty != "u64" && !lanes_only {
 		return null
 	}
 	if !beyond && integer_fits(value, ty) {
@@ -78,6 +87,7 @@ fn a_number_that_does_not_fit(
 		"i32" => "Use `i64` where the number needs more room.",
 		"u8" => "A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.",
 		"u32" => "Use `u64` where the number needs more room.",
+		"i8" | "u16" | "i16" => "Splat a number inside the lanes' range, or choose lanes of a wider type (ADR-377 D7).",
 		"u64" => "A `u64` is the widest number Nikaia has, so the computation has to stay inside it.",
 		else => if !beyond && !value.negative && value.magnitude > 0 {
 			"A number this big only fits a `u64`. Write the type: `let x: u64 = …`."

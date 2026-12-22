@@ -6,13 +6,16 @@
 //! the answer being the cautious one wherever the body is not simply read.
 
 use crate::common;
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::Path;
 
 /// The ledger of a package that is `source` alone.
-fn ledger_of(purpose: &str, source: &str) -> (std::path::PathBuf, nikaia::contracts::Ledger) {
+fn ledger_of(
+    purpose: &str,
+    source: &str,
+) -> (std::path::PathBuf, nikaia::testing::contracts::Ledger) {
     let dir = common::scratch_dir(&format!("map-ledger-{purpose}"));
     std::fs::create_dir_all(dir.join("src")).expect("src");
     std::fs::write(
@@ -21,17 +24,19 @@ fn ledger_of(purpose: &str, source: &str) -> (std::path::PathBuf, nikaia::contra
     )
     .expect("a manifest");
     std::fs::write(dir.join("src/main.nika"), source).expect("a source");
-    let program =
-        nikaia::comptime_run::defaults_compiled_in(Some(&common::build_time_dir()), || {
-            let manifest = nikaia::manifest::Manifest::read(&dir.join("nikaia.toml"))?;
-            let dependencies = nikaia::project::packages_of(&manifest, &dir, false)?;
-            nikaia::modules::Program::read_with(&dir.join("src/main.nika"), &dependencies)
-        })
-        .expect("the package reads");
+    let program = nikaia::testing::comptime_run::defaults_compiled_in(
+        Some(&common::build_time_dir()),
+        || {
+            let manifest = nikaia::testing::manifest::Manifest::read(&dir.join("nikaia.toml"))?;
+            let dependencies = nikaia::testing::project::packages_of(&manifest, &dir, false)?;
+            nikaia::testing::modules::Program::read_with(&dir.join("src/main.nika"), &dependencies)
+        },
+    )
+    .expect("the package reads");
     (dir, program.contracts)
 }
 
-fn maps_of(ledger: &nikaia::contracts::Ledger, function: &str) -> Vec<String> {
+fn maps_of(ledger: &nikaia::testing::contracts::Ledger, function: &str) -> Vec<String> {
     ledger
         .functions
         .get(function)
@@ -209,7 +214,8 @@ fn the_lines_are_written_sorted_and_read_back() {
     assert_eq!(text, ledger.render(), "the same bytes twice");
     let path = dir.join("nikaia.contracts");
     std::fs::write(&path, &text).expect("write the ledger");
-    let read = nikaia::contracts::Ledger::read_beside(&path).expect("the ledger reads back");
+    let read =
+        nikaia::testing::contracts::Ledger::read_beside(&path).expect("the ledger reads back");
     assert_eq!(maps_of(&read, "count_in"), ["t.counts: from(word)"]);
     assert_eq!(maps_of(&read, "tally_new"), ["<result>.counts: from()"]);
     done(&dir);

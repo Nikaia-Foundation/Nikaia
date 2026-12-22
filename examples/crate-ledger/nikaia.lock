@@ -433,6 +433,7 @@ dependencies = [
  "rustls-native-certs",
  "sha256-ni",
  "shared-bytes",
+ "single-lock",
  "sockets",
  "stand-in",
  "task-block",
@@ -778,6 +779,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[dependencies]]
+name = "single-lock"
+version = "0.1.0"
+
+[[dependencies]]
 name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1121,7 +1126,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=43ff9cd#43ff9cdcd13817af0f193a7543ab8002b4113533"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "paste",
  "winnow-grammar-macros",
@@ -1131,7 +1136,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-macros"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=43ff9cd#43ff9cdcd13817af0f193a7543ab8002b4113533"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1142,7 +1147,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-model"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=43ff9cd#43ff9cdcd13817af0f193a7543ab8002b4113533"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1152,7 +1157,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-rt"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=43ff9cd#43ff9cdcd13817af0f193a7543ab8002b4113533"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "ahash",
  "lasso",

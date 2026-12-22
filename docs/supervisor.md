@@ -291,6 +291,23 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   and whenever another lane needs a fix from it, with `--handover DIR` run
   before (the pinned lane's compiler-wide checks, above), and tells the
   red session so. The red session integrates a handed-over ref as any other.
+* **The solver session integrates its own sub-lanes; two queues with two
+  priorities** (owner, 2026-12-21). The solver lane's sub-lanes (`sat-search`,
+  `bv`, the former `sat-core`) do not go to the red lane: the solver session
+  merges their refs `queue/<sub-lane>` into `queue/solver` and resolves their
+  conflicts there, so the sub-lanes see each other's work without waiting for
+  `develop`. The red lane gets two refs from the solver lane:
+  * **`queue/solver-fixes`, high priority**: the compiler and `std` fixes
+    (and the solver lane's workflow documents) that block the solver lane,
+    each a small commit on `develop`'s head. The red lane lands it like
+    `queue/priority`, first, in the next round.
+  * **`queue/solver`, low priority**: the solver's own work
+    (`packages/logic`, its tests, its research notes). The solver works
+    against its pin and does not wait for it, so the red lane lands it when
+    convenient, when no other ref waits for the round, at least once a day.
+  The red lane takes neither `queue/sat-core`, `queue/sat-search` nor
+  `queue/bv`; they are listed by `--queue-list` but belong to the solver
+  session.
 * **Builders commit, the driver checks and lands** (owner, 2026-10-31;
   straight to `develop` from 2026-12-01 to 2026-12-14, since then through
   the queue above). A
@@ -847,6 +864,13 @@ own driver run:
 * **Bug lane, `docs/briefs/bugs/`**: `ready` defects (kind 3 of `CLAUDE.md`,
   *A missing form stops the work*). A brief with a `Blocks:` line goes before
   the lane's own picks. Its own `NK` block, no version raise (`--no-bump`).
+* **Second bug lane, `docs/briefs/bugs-2/`** (owner, 2026-12-22): the `ready`
+  defects labelled `bugs-2`, beside the bug lane: the prover's walk and the
+  books, Kani, `throws`/`catch`, tasks, `comptime`, `use ... as`, `lower-std`
+  and its caches, the driver, `fmt` and the tools. Views, ownership, lending
+  and copying, and the lowering of text and lists stay the bug lane's. The
+  label says whose an issue is; the driver files each `Found:` as `bugs`, so
+  the session relabels its topics. No version raise (`--no-bump`).
 * **Improvement lane, `docs/briefs/improve/`** (owner, 2026-11-15): the
   issues labelled `improve`, which the supervisor files by hand from the
   reports' `Issue:`, `Needs:` and `Friction:` when a point recurs or is worth
@@ -945,6 +969,11 @@ own driver run:
   callgrind (`docs/measuring.md`) and won back in the compiler, `std` or
   `speed.nika`. Other `performance` issues are not this lane's (owner,
   2026-12-13: "nicht 1brc, sondern reverse complement").
+* **Fannkuch lane, `docs/briefs/fannkuch/`** (owner, 2026-12-20): the issues
+  labelled `fannkuch`, which make `benches/game/fannkuch-redux` count less
+  than every entry it is measured against (safe `speed.nika` against Rust #4,
+  `speed-unsafe.nika` against Rust #6, both against C #6 and C++ #6), at
+  `x86-64` and `x86-64-v3`, won back in the compiler, `std` or the program.
 * **1BRC lane, `docs/briefs/1brc/`** (owner, 2026-12-13): the issues
   labelled `1brc`: `examples/1brc.nika` closer to `fast.nika` and
   `fast-unsafe.nika`, and the performance page's 1BRC comparisons. It starts
@@ -989,6 +1018,10 @@ own driver run:
   whose blockers are closed to `ready`, closes duplicates and issues whose
   work is done, prepares or takes the decisions that hold issues back
   (*Language decisions*), and does small items that are done quickly.
+* **Quick lane, `docs/briefs/quick/`** (owner, 2026-12-21): the issues
+  labelled `quick`: `ready` issues that no other lane holds, that wait long,
+  need no decision and have a short *To build*. Its session picks them from
+  the free `ready` issues, oldest first, and sets the label.
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
   one of them first.

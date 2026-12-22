@@ -211,8 +211,8 @@ impl CheckState {
 
 	fn a_name_written_in_a_hole(
 		ref mut self,
-		written: ref String,
-		shown: ref String,
+		written: String,
+		shown: String,
 		span: ref Span,
 	) sync {
 		self.findings.push(CheckFinding {

@@ -775,23 +775,39 @@ D6 says. No wrong answer, no `unknown`, no disagreement.
 | family | files | ours | overflow | z3 | cvc5 | ours is | why |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
 | QF_AX storecomm | 46 | 46 (0.0 s) | 0 | 46 (0.0 s) | | level | |
-| QF_AX storeinv | 38 | 32 (3.6 s) | 0 | 38 (0.0 s) | | behind | rounds |
-| QF_AX swap | 261 | 206 (5.0 s) | 0 | 261 (0.0 s) | | behind | rounds |
+| QF_AX storeinv | 38 | 38 (0.2 s) | 0 | 38 (0.0 s) | | level | |
+| QF_AX swap | 261 | 261 (0.3 s) | 0 | 261 (0.0 s) | | level | |
 | QF_AX read5 | 1 | 1 (0.0 s) | 0 | 1 (0.0 s) | | level | |
 | QF_ALIA ios | 24 | 24 (0.0 s) | 0 | 24 (0.0 s) | | level | |
 | QF_ALIA piVC | 5 | 5 (0.0 s) | 0 | 5 (0.0 s) | | level | |
 | QF_ALIA read2, stack | 2 | 2 (0.1 s) | 0 | 2 (0.0 s) | | level | |
-| **QF_AX** | 346 | 285 (4.1 s) | 0 | 346 (0.0 s) | | behind | rounds |
+| **QF_AX** | 346 | 346 (0.2 s) | 0 | 346 (0.0 s) | | level | |
 | **QF_ALIA** | 31 | 31 (0.0 s) | 0 | 31 (0.0 s) | | level | |
 
-Behind on the two families whose answer needs many lemmas: 60 of the 61
-files past the limit are `unsat` (swap and storeinv, the arrays proved equal
-after a chain of swaps or stores), one is a `sat` swap file. Each run of the
-lemma loop is a new search over everything found so far, as D4's rounds for
-EUF, and the run is answered only after the last round: `unsat-storeinv_t3_np_nf_ai_00009_001`
-is proved alone in 22 s with 19 625 cases, z3 takes 0.02 s. Ours is right on
-every file it answers; a search that keeps its state between rounds is the
-open step. The peak is ours 153 MiB (a swap file), z3 35 MiB.
+The QF_AX rows are of the run after #4387's "the proof check replays the
+other steps of a QF_AX swap certificate in what the step names, so the last
+two files finish" (the same command, ours only, z3's column from the first
+run). Every file answers inside the limit; the slowest are the `unsat` swap
+files (the arrays proved equal after a chain of swaps), whose time is in the
+check of the certificate, which replays each congruence clause against the
+closure of its negated equalities (ADR-solver-euf-v1 D7), not in the search.
+The lemma rounds are still each a new search; what was slow was the check,
+which builds the closure once and undoes each clause's merges in a hashed
+table, and the making of the lemmas, which finds a `select` by a map instead
+of a walk over every application: `unsat-swap_t1_np_nf_ai_00005_005` went
+from 50 s to 1.0 s, `sat-swap_invalid_t1_np_sf_ai_00008_005` from past the
+limit to 6.2 s. Since #4367 the index keeps the last clause's negated
+equalities on a stack, takes off what the next clause does not name and
+closes only what it adds. Since #4387 a clause stops at the first added
+equality after which one of its equalities holds, adds first those it took
+off last, so the stack stays near the next clause's, and a merge appends the
+pending applications to one queue instead of returning a vector per join;
+the e-graph of the search keys its signatures by numbers, not strings.
+`unsat-swap_t1_np_nf_ai_00009_006` went from 11.5 s (before #4367) to 2.0 s,
+`00010_001` from about 16 s to 7.8 s, `00010_009` from near the limit to
+6.6 s. Ours is
+right on every file it answers. The peak is
+ours 158 MiB (a swap file), z3 35 MiB.
 
 **QF_BV, 2026-12-21** (0.0.1797 plus the bit-vector lane at `queue/bv`
 7b23372b, #3898's "the solver decides bit-vectors (QF_BV) by bit-blasting",

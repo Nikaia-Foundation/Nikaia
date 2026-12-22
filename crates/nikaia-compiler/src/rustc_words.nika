@@ -12,7 +12,7 @@
 
 /// A message in this language: every name this compiler substituted on the
 /// way out, put back.
-pub fn in_this_language(message: ref String) -> String {
+pub fn in_this_language(message: String) -> String {
 	let mut out = shared_names(message)
 	// **The lock's two shapes are one written name** (ADR-281), so they go
 	// back like every other substitution.
@@ -61,7 +61,7 @@ pub fn in_this_language(message: ref String) -> String {
 /// Cargo's tooling, or a remedy that is a shape this compiler emitted. **A
 /// note is suppressed for naming something unreachable, never for sounding
 /// foreign**: *"prefix it with an underscore"* works in Nikaia, and stays.
-fn is_rust_internal(note: ref String) -> bool {
+fn is_rust_internal(note: String) -> bool {
 	for internal in ["#[deny(", "#[warn(", "#[allow(", "#[forbid(", "Cargo.toml", "cargo add", "RUST_BACKTRACE", "rustc --explain", "consider using the type `u32`", "consider using the type `u64`", "consider using the type `usize`", "consider calling `.as_ref()`", "consider calling `.as_mut()`", "you can `clone` the value and consume it"] {
 		if note.contains(internal) {
 			return true
@@ -72,7 +72,7 @@ fn is_rust_internal(note: ref String) -> bool {
 
 /// The type an `expected … found …` names on both sides, where both are the
 /// same: a message naming one thing twice cannot be about the program.
-fn both_sides_the_same(message: ref String) -> String? {
+fn both_sides_the_same(message: String) -> String? {
 	let expected = backticked_after(message, "expected ") ?? return null
 	let found = backticked_after(message, "found ") ?? return null
 	if expected == found {
@@ -82,7 +82,7 @@ fn both_sides_the_same(message: ref String) -> String? {
 }
 
 // What stands between the first pair of backticks after `word`.
-fn backticked_after(message: ref String, word: ref String) -> String? {
+fn backticked_after(message: String, word: String) -> String? {
 	let c: Vec[scalar] = message.scalars.collect()
 	let w: Vec[scalar] = word.scalars.collect()
 	let at = find_text(c, 0, word)
@@ -104,7 +104,7 @@ fn backticked_after(message: ref String, word: ref String) -> String? {
 // (ADR-056 D1). The brackets are matched rather than searched for, so a
 // nested type comes through whole, and the inner one is substituted by the
 // same pass over it.
-fn shared_names(message: ref String) -> String {
+fn shared_names(message: String) -> String {
 	let c: Vec[scalar] = message.scalars.collect()
 	let mut out: String = ""
 	let mut last = ' '
@@ -156,7 +156,7 @@ fn closing_angle(c: ref Array[scalar], from: i64) -> i64 {
 }
 
 // Whether `word` stands in `c` at `at`.
-fn begins_at(c: ref Array[scalar], at: i64, word: ref String) -> bool {
+fn begins_at(c: ref Array[scalar], at: i64, word: String) -> bool {
 	let w: Vec[scalar] = word.scalars.collect()
 	if at + w.len() > c.len() {
 		return false
@@ -170,7 +170,7 @@ fn begins_at(c: ref Array[scalar], at: i64, word: ref String) -> bool {
 }
 
 // `text` with every `from` written `to`, left to right.
-fn replaced(text: ref String, from: ref String, to: ref String) -> String {
+fn replaced(text: String, from: String, to: String) -> String {
 	let c: Vec[scalar] = text.scalars.collect()
 	let f: Vec[scalar] = from.scalars.collect()
 	let mut out: String = ""
@@ -193,7 +193,7 @@ fn replaced(text: ref String, from: ref String, to: ref String) -> String {
 /// A message as a sentence: its first letter capital, and a full stop where
 /// it does not already end in one - or in a `?`, a `!`, a `:`, a closing
 /// bracket after either, or an indented line that a list ends with.
-pub fn said(text: ref String) -> String {
+pub fn said(text: String) -> String {
 	let c: Vec[scalar] = text.trim_end().scalars.collect()
 	if c.len() == 0 {
 		return ""
@@ -220,7 +220,7 @@ pub fn said(text: ref String) -> String {
 }
 
 /// `error[NK1102]`, or the level alone for a message that has no code.
-fn headed(level: ref String, code: ref String) -> String {
+fn headed(level: String, code: String) -> String {
 	if code.is_empty() {
 		return level.clone()
 	}
@@ -231,7 +231,7 @@ fn headed(level: ref String, code: ref String) -> String {
 /// it is, both in characters and the column 1-based. A whole word only at an
 /// edge that is a word character: `}` or a space has no word to be part of.
 /// Where it is not there, the column asked and one character.
-fn word_in(line: ref String, column: i64, word: ref String) -> (i64, i64) {
+fn word_in(line: String, column: i64, word: String) -> (i64, i64) {
 	let c: Vec[scalar] = line.scalars.collect()
 	let w: Vec[scalar] = word.scalars.collect()
 	if w.len() == 0 {

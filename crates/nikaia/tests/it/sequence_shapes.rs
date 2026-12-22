@@ -14,32 +14,37 @@
 //! What the programs compute is in `tests/language/src/sequence_shapes.nika`,
 //! run at both settings of `user-pool`; every refusal is asked of the
 //! checker here.
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 
-use nikaia::contracts::ty::Ty;
-use nikaia::contracts::ty::TyOps;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::ty::Ty;
+use nikaia::testing::contracts::ty::parse as parse_ty;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn lowered(source: &str, how: Build) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
     emit_program(&parsed, how).expect("the source lowers").rust
 }
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
-        .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
-        .collect()
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
+    .into_iter()
+    .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
+    .collect()
 }
 
 fn codes(source: &str) -> Vec<&'static str> {
@@ -57,13 +62,13 @@ fn the_shape_words_round_trip() {
         "Seq[i64] sync ends sized replays",
         "Seq[String] pauses throws",
     ] {
-        let parsed = Ty::parse(written);
+        let parsed = parse_ty(written);
         assert!(matches!(parsed, Ty::Seq { .. }), "`{written}`: {parsed:?}");
         assert_eq!(parsed.text(), written, "it writes itself back");
     }
     // In any order among the step's words, and written back in one.
     assert_eq!(
-        Ty::parse("Seq[$T] sized sync ends").text(),
+        parse_ty("Seq[$T] sized sync ends").text(),
         "Seq[$T] sync ends sized"
     );
 }
@@ -71,10 +76,10 @@ fn the_shape_words_round_trip() {
 /// **In a position that asks for a word, a sequence without it does not fit.**
 #[test]
 fn a_demand_is_met_only_by_a_sequence_that_has_the_word() {
-    let wants = Ty::parse("Seq[$T] ends");
-    assert!(Ty::parse("Seq[$T] sync ends sized").fits(&wants));
-    assert!(!Ty::parse("Seq[$T] sync sized").fits(&wants));
-    assert!(Ty::parse("Seq[$T] sync").fits(&Ty::parse("Seq[$T]")));
+    let wants = parse_ty("Seq[$T] ends");
+    assert!(parse_ty("Seq[$T] sync ends sized").fits(&wants));
+    assert!(!parse_ty("Seq[$T] sync sized").fits(&wants));
+    assert!(parse_ty("Seq[$T] sync").fits(&parse_ty("Seq[$T]")));
 }
 
 // --- D3: a range is a value ------------------------------------------------

@@ -149,7 +149,7 @@ fn proofs_shelf_empty() -> ProofsShelf {
 }
 
 /// **The entry `book` holds for `key`**, its own or the one beneath it.
-fn proofs_book_entry(book: ref ProofsBook, key: ref String) -> ProofsEntry? {
+fn proofs_book_entry(book: ref ProofsBook, key: String) -> ProofsEntry? {
 	let own = book.entries.get(key)
 	if own != null || book.dropped.contains(key) {
 		return own?.clone()
@@ -158,7 +158,7 @@ fn proofs_book_entry(book: ref ProofsBook, key: ref String) -> ProofsEntry? {
 }
 
 /// Whether `book` holds an entry for `key`, its own or beneath it.
-fn proofs_book_holds(book: ref ProofsBook, key: ref String) -> bool {
+fn proofs_book_holds(book: ref ProofsBook, key: String) -> bool {
 	if book.entries.contains_key(key) {
 		return true
 	}
@@ -166,7 +166,7 @@ fn proofs_book_holds(book: ref ProofsBook, key: ref String) -> bool {
 }
 
 /// Whether the entry `book` holds for `key` is `entry`.
-fn proofs_book_holds_entry(book: ref ProofsBook, key: ref String, entry: ref ProofsEntry) -> bool {
+fn proofs_book_holds_entry(book: ref ProofsBook, key: String, entry: ref ProofsEntry) -> bool {
 	let own = book.entries.get(key)
 	if own != null {
 		return (own ?? return false) == entry
@@ -179,12 +179,12 @@ fn proofs_book_holds_entry(book: ref ProofsBook, key: ref String, entry: ref Pro
 }
 
 /// Whether `book` holds an invariant at `place`, its own or beneath it.
-fn proofs_book_holds_invariant(book: ref ProofsBook, place: ref String) -> bool {
+fn proofs_book_holds_invariant(book: ref ProofsBook, place: String) -> bool {
 	return book.invariants.contains_key(place) || book.beneath.invariants.contains_key(place)
 }
 
 /// Whether `book` holds the trace `trace`, its own or beneath it.
-fn proofs_book_holds_trace(book: ref ProofsBook, trace: ref String) -> bool {
+fn proofs_book_holds_trace(book: ref ProofsBook, trace: String) -> bool {
 	return book.traces.contains(trace) || book.beneath.traces.contains(trace)
 }
 
@@ -236,7 +236,7 @@ fn proofs_nowhere() -> ProofsWhere {
 }
 
 /// `path`, whose text is `source`.
-pub fn proofs_where(path: ref fs::Path, source: ref String) -> ProofsWhere {
+pub fn proofs_where(path: ref fs::Path, source: String) -> ProofsWhere {
 	let mut breaks: Vec[i64] = []
 	let mut at = 0
 	for b in source.bytes() {
@@ -475,14 +475,14 @@ fn proofs_write_term(arena: ref logic::TermArena, id: i64, mut out: String) {
 	}
 }
 
-fn proofs_write_two(tag: ref String, arena: ref logic::TermArena, a: i64, b: i64, mut out: String) {
+fn proofs_write_two(tag: String, arena: ref logic::TermArena, a: i64, b: i64, mut out: String) {
 	out.push_str(tag)
 	proofs_write_term(arena, a, out)
 	proofs_write_term(arena, b, out)
 }
 
 fn proofs_write_all(
-	tag: ref String,
+	tag: String,
 	arena: ref logic::TermArena,
 	parts: ref Vec[i64],
 	mut out: String,
@@ -498,7 +498,7 @@ fn proofs_write_all(
 /// What a question written so came to, if the open book still holds the
 /// entry it came from; the key is marked asked, as a lookup would. Read in
 /// place: only the answer is copied out (#2696).
-fn proofs_known(mut t: ProofsThread, written: ref String, mark: bool) -> (ProofsAsked, String)? {
+fn proofs_known(mut t: ProofsThread, written: String, mark: bool) -> (ProofsAsked, String)? {
 	let held = t.known.get(written) ?? return null
 	let mut book = t.book ?? return null
 	if !proofs_book_holds_entry(book, held.key, held.entry) {
@@ -837,7 +837,7 @@ fn proofs_ask_as(
 /// [`proofs_ask_normal`] asks it, without its normal form, which only a
 /// read or a search needs. False, with nothing done, where the thread
 /// holds no key for `written` or the book now holds an entry for it.
-fn proofs_unrecorded(mut t: ProofsThread, written: ref String, walk: bool) -> bool {
+fn proofs_unrecorded(mut t: ProofsThread, written: String, walk: bool) -> bool {
 	let key = t.unrecorded.get(written)?.clone() ?? return false
 	let mut locked = false
 	{
@@ -861,7 +861,7 @@ fn proofs_unrecorded(mut t: ProofsThread, written: ref String, walk: bool) -> bo
 /// then only not proved.
 fn proofs_unsearched(
 	mut t: ProofsThread,
-	key: ref String,
+	key: String,
 	walk: bool,
 	locked: bool,
 	search: bool,
@@ -898,9 +898,9 @@ fn proofs_normal(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) ->
 /// `normal` its normal form and `key` the key of that.
 fn proofs_ask_normal(
 	mut t: ProofsThread,
-	written: ref String,
+	written: String,
 	normal: ref logic::LgNormal,
-	key: ref String,
+	key: String,
 	walk: bool,
 	search: bool,
 ) -> ProofsAsked {
@@ -1055,7 +1055,7 @@ fn proofs_cheap(
 fn proofs_answered(
 	t: ref ProofsThread,
 	normal: ref logic::LgNormal,
-	key: ref String,
+	key: String,
 ) -> ProofsAsked? {
 	let held = t.answered.get(key) ?? return null
 	return proofs_again(normal, held)
@@ -1066,7 +1066,7 @@ fn proofs_answered(
 /// `PROOFS_ANSWERED` answers the thread starts over.
 fn proofs_remember(
 	mut t: ProofsThread,
-	key: ref String,
+	key: String,
 	asked: ref ProofsAsked,
 	entry: ref ProofsEntry?,
 ) {
@@ -1129,7 +1129,7 @@ fn proofs_read(normal: ref logic::LgNormal, entry: ref ProofsEntry) -> ProofsAsk
 
 /// **The key of a question** (ADR-270 D19 as amended on #2941): the SHA-256
 /// of its normal form's text, in Base85N, at most 40 characters.
-pub fn proofs_key(text: ref String) -> String {
+pub fn proofs_key(text: String) -> String {
 	return hash::sha256_base85n(text.bytes().collect())
 }
 
@@ -1189,7 +1189,7 @@ pub fn proofs_model_text(model: ref logic::LgModel) -> String {
 }
 
 /// `proofs_model_text` read back, or nothing for text it did not write.
-pub fn proofs_model_of(text: ref String) -> logic::LgModel? {
+pub fn proofs_model_of(text: String) -> logic::LgModel? {
 	let mut values: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	if text == "-" {
 		return logic::LgModel { values: values }
@@ -1307,7 +1307,7 @@ pub struct ProofsSearch {
 /// file is searched again, and a hit gives what the search would: the same
 /// answer, entry and count of searched questions. Off where `CI` or
 /// `NIKAIA_NO_CACHE` is set, so that CI and its measurements search each.
-fn proofs_search(normal: ref logic::LgNormal, key: ref String) -> ProofsSearch {
+fn proofs_search(normal: ref logic::LgNormal, key: String) -> ProofsSearch {
 	let path = proofs_cached_path(key) ?? return proofs_solve(normal)
 	let held = fs::read_to_string(path, fs::Root::Anywhere) catch { null }
 	if held != null {
@@ -1345,7 +1345,7 @@ pub comptime PROOFS_CACHED_FORMAT: ref String = "# nikaia.proofs.cached 1"
 /// else `$XDG_CACHE_HOME/nikaia`, else `$HOME/.cache/nikaia` (ADR-021 D12),
 /// then `proofs/`, the key's first two hex digits and the key in hex. None
 /// where `CI` or `NIKAIA_NO_CACHE` is set or no directory is known.
-fn proofs_cached_path(key: ref String) -> fs::Path? {
+fn proofs_cached_path(key: String) -> fs::Path? {
 	if env::var("CI") != null || env::var("NIKAIA_NO_CACHE") != null {
 		return null
 	}
@@ -1366,7 +1366,7 @@ fn proofs_cached_path(key: ref String) -> fs::Path? {
 }
 
 /// The entry a file of the user cache holds, or none where it does not read.
-fn proofs_cached_entry(text: ref String) -> ProofsEntry? {
+fn proofs_cached_entry(text: String) -> ProofsEntry? {
 	let (first, rest) = text.split_once("\n") ?? return null
 	if first != PROOFS_CACHED_FORMAT {
 		return null
@@ -1377,7 +1377,7 @@ fn proofs_cached_entry(text: ref String) -> ProofsEntry? {
 
 /// **An entry from its kind and body**, as `nikaia.proofs` writes them; none
 /// for a log of the untrimmed format (#2939) or a kind it does not know.
-fn proofs_entry_of(kind: ref String, body: ref String) -> ProofsEntry? {
+fn proofs_entry_of(kind: String, body: String) -> ProofsEntry? {
 	if kind == "proved" && logic::sv_log_untrimmed(body) {
 		return null
 	}
@@ -1516,7 +1516,7 @@ pub fn proofs_invariants_here(t: ref ProofsThread) -> collections::BTreeMap[i64,
 pub fn proofs_record_at(
 	mut t: ProofsThread,
 	used: ref collections::BTreeMap[i64, String],
-	kind: ref String,
+	kind: String,
 ) {
 	let path = t.at.file?.clone() ?? return
 	let source = t.at.source.clone()
@@ -1671,7 +1671,7 @@ pub fn proofs_recorded(t: ref ProofsThread) -> String {
 /// it), and the record names those (`r 2`): else nothing is marked and the
 /// answer is `false`, and the file is checked again, which asks them
 /// (ADR-270 D4).
-pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: ref String) -> bool {
+pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: String) -> bool {
 	let mut book = t.book ?? return true
 	let mut asked: Vec[String] = []
 	let mut used: Vec[String] = []
@@ -1836,7 +1836,7 @@ pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 }
 
 /// `line:column` of byte `at` of `source`, both from 1.
-pub fn proofs_place_of(at: i64, source: ref String) -> String {
+pub fn proofs_place_of(at: i64, source: String) -> String {
 	let limit = at.min(source.bytes.len())
 	let mut line = 1
 	let mut start = 0
@@ -1855,7 +1855,7 @@ pub fn proofs_place_of(at: i64, source: ref String) -> String {
 }
 
 /// `proofs_place_of` read back.
-pub fn proofs_byte_of(place: ref String, source: ref String) -> i64? {
+pub fn proofs_byte_of(place: String, source: String) -> i64? {
 	let parts: Vec[ref String] = place.split(":").collect()
 	if parts.len() != 2 {
 		return null
@@ -1957,7 +1957,7 @@ pub fn proofs_book_read(root: ref fs::Path) -> ProofsBook {
 
 /// Whether a line of the book `text` points to a side file (`proved @`)
 /// that `long`, the side files by name, does not hold.
-fn proofs_long_lost(text: ref String, long: ref collections::BTreeMap[String, String]) -> bool {
+fn proofs_long_lost(text: String, long: ref collections::BTreeMap[String, String]) -> bool {
 	for line in text.lines() {
 		let key = line.strip_suffix(" proved @") ?? continue
 		if !long.contains_key(hash::base85n_hex(key) ?? "") {

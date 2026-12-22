@@ -10,11 +10,11 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use nikaia::bounds::BoundsChecks;
-use nikaia::check::CodeOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::bounds::BoundsChecks;
+use nikaia::testing::check::CodeOps;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 /// An index the prover cannot show in range, vouched for by the program.
 const PICK: &str = "use std::cli\n\
@@ -34,10 +34,10 @@ fn codes(source: &str) -> Vec<&'static str> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
+        .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
         .map(|f| f.code_str())
         .collect()
 }
@@ -176,7 +176,7 @@ fn an_assume_in_std_is_refused() {
         "pub fn f(i: i64) -> i64 {\n    unsafe { assume(i > 0) }\n    return i\n}\n",
     )
     .expect("write the module");
-    let refused = nikaia::sysroot::lower_std_module(&path);
+    let refused = nikaia::testing::sysroot::lower_std_module(&path);
     std::fs::remove_dir_all(&dir).ok();
     let error = format!(
         "{:#}",
@@ -262,7 +262,7 @@ const SUMS: &str = "fn f(a: i64, b: i64, n: i64) -> i64 {\n\
 fn the_arithmetic_of_a_believed_claim_has_no_check() {
     let parsed = parse_to_ast(SUMS).expect("the source parses");
     let believed = Build {
-        overflow: nikaia::bounds::OverflowChecks::Removed,
+        overflow: nikaia::testing::bounds::OverflowChecks::Removed,
         ..Build::default()
     };
     let rust = emit_program(&parsed, believed).expect("it lowers").rust;

@@ -10,7 +10,7 @@
 use std::collections
 
 /// A named type with no arguments.
-fn pattern_named(name: ref String, view: bool) -> Ty sync {
+fn pattern_named(name: String, view: bool) -> Ty sync {
 	return Ty::Named { name: name.clone(), args: [], view: view }
 }
 
@@ -34,7 +34,7 @@ fn list_of_known(item: Ty) -> Ty sync {
 /// generics, and an empty one for any other pattern.
 fn bare_reference(pattern: ref Pattern, world: ref CheckWorld) -> String sync {
 	return match pattern {
-		Pattern::Ref { name, generics, args } => if generics.len() == 0 && args.len() == 0 {
+		Pattern::Ref { name, generics, args, .. } => if generics.len() == 0 && args.len() == 0 {
 			world.words.resolve(name).clone()
 		} else {
 			""
@@ -87,7 +87,7 @@ fn grammar_a_stream_entry(
 
 /// **Whether `key`, `G::rule`, names a `@stream` entry of this file or one
 /// beside it** (#2853): the entries an `io::Stream` is handed to.
-fn grammar_a_stream_entry_named(world: ref CheckWorld, key: ref String) -> bool sync {
+fn grammar_a_stream_entry_named(world: ref CheckWorld, key: String) -> bool sync {
 	let parts: Vec[String] = key.split("::").map(fn(p) { p.clone() }).collect()
 	if parts.len() != 2 {
 		return false
@@ -105,8 +105,8 @@ fn grammar_a_stream_entry_named(world: ref CheckWorld, key: ref String) -> bool 
 
 fn grammar_a_stream_entry_in(
 	view: ref ParsedView,
-	book: ref String,
-	rule: ref String,
+	book: String,
+	rule: String,
 ) -> bool sync {
 	for item in view.items {
 		match item.node {
@@ -134,7 +134,7 @@ fn grammar_a_text_call(
 	rules: ref collections::BTreeSet[String],
 ) -> bool sync {
 	return match pattern {
-		Pattern::Ref { name, generics, args } => generics.len() == 0
+		Pattern::Ref { name, generics, args, .. } => generics.len() == 0
 			&& args.len() >= 1
 			&& (world.words.resolve(name) == "text" || world.words.resolve(name) == "bytes")
 			&& !rules.contains(world.words.resolve(name)),
@@ -149,7 +149,7 @@ fn grammar_a_span_call(
 	rules: ref collections::BTreeSet[String],
 ) -> bool sync {
 	return match pattern {
-		Pattern::Ref { name, generics, args } => generics.len() == 0
+		Pattern::Ref { name, generics, args, .. } => generics.len() == 0
 			&& args.len() == 1
 			&& world.words.resolve(name) == "span"
 			&& !rules.contains(world.words.resolve(name)),
@@ -222,7 +222,7 @@ fn grammar_built_ins() -> Vec[String] sync {
 }
 
 /// Whether `called` is a built-in of Part II 10.8.
-fn a_grammar_built_in(called: ref String) -> bool sync {
+fn a_grammar_built_in(called: String) -> bool sync {
 	return grammar_built_ins().contains(called)
 }
 
@@ -302,7 +302,7 @@ fn grammar_stream_refused(
 }
 
 fn grammar_stream_refusal(
-	entry: ref String,
+	entry: String,
 	span: ref Span,
 	why: String,
 	help: String,
@@ -355,7 +355,7 @@ fn grammar_stream_paths(
 			}
 			return 0
 		},
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, .. } => {
 			let called = world.words.resolve(name).clone()
 			if called == "list"
 				&& !rules.contains(called)
@@ -416,7 +416,7 @@ impl CheckState {
 			Pattern::Repeat { pat, rep } => self.repeat_type(world, pat.node, rep, rules),
 			Pattern::Group(pat) => self.pattern_type(world, pat.node, rules),
 			Pattern::Choice(alternatives) => self.choice_type(world, alternatives, rules),
-			Pattern::Ref { name, generics, args } => self.reference_type(
+			Pattern::Ref { name, generics, args, .. } => self.reference_type(
 				world,
 				name,
 				generics,
@@ -635,7 +635,7 @@ fn grammar_position_written(
 	rules: ref collections::BTreeSet[String],
 ) -> String sync {
 	return match pattern {
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, .. } => {
 			let called = world.words.resolve(name).clone()
 			let built_in = !rules.contains(called) && generics.len() == 0
 			if built_in
@@ -669,7 +669,7 @@ fn grammar_position_in_any(
 
 /// The first `span(p)` or `here` the grammar `named` writes in this file or
 /// beside it, or an empty text.
-fn grammar_position_of(world: ref CheckWorld, named: ref String) -> String sync {
+fn grammar_position_of(world: ref CheckWorld, named: String) -> String sync {
 	let found = grammar_position_in_view(world, world.here, named)
 	if found != "" {
 		return found
@@ -686,7 +686,7 @@ fn grammar_position_of(world: ref CheckWorld, named: ref String) -> String sync 
 fn grammar_position_in_view(
 	world: ref CheckWorld,
 	view: ref ParsedView,
-	named: ref String,
+	named: String,
 ) -> String sync {
 	for item in view.items {
 		match item.node {
@@ -720,8 +720,8 @@ fn grammar_position_in_view(
 /// grammar `named` is handed the second kind.
 fn grammar_positions_over_both(
 	world: ref CheckWorld,
-	key: ref String,
-	named: ref String,
+	key: String,
+	named: String,
 	span: ref Span,
 ) -> CheckFinding? {
 	let written = grammar_position_of(world, named)
@@ -944,7 +944,7 @@ impl CheckState {
 							"Give one of them another name, or name one `null` so it is not read.",
 						))
 					} else {
-						seen.insert(wire.clone(), field.clone())
+						seen.insert(wire.clone(), field)
 					}
 				},
 				null => {
@@ -1083,7 +1083,8 @@ impl CheckState {
 			Pattern::Bind { name, pat } => {
 				let mut out = scope.clone()
 				match pat.node {
-					Pattern::Ref { args, .. } if grammar_a_text_call(world, pat.node, rules) => {
+					Pattern::Ref { name: called, args, config, .. } if grammar_a_text_call(world, pat.node, rules) => {
+						self.grammar_until_bound(world, host, called, config, scope, pat.span)
 						for arg in args {
 							out = self.grammar_values(world, host, gram, arg, rules, out)
 						}
@@ -1133,17 +1134,19 @@ impl CheckState {
 			},
 			// an unbound `text(..)` hands on what its pattern binds, as a
 			// bound one does (#1039)
-			Pattern::Ref { args, .. } if grammar_a_text_call(world, pattern.node, rules) => {
+			Pattern::Ref { name, args, config, .. } if grammar_a_text_call(world, pattern.node, rules) => {
+				self.grammar_until_bound(world, host, name, config, scope, pattern.span)
 				let mut out = scope
 				for arg in args {
 					out = self.grammar_values(world, host, gram, arg, rules, out)
 				}
 				return out
 			},
-			Pattern::Ref { name, generics, args } => {
+			Pattern::Ref { name, generics, args, config } => {
 				for arg in args {
 					self.grammar_values(world, host, gram, arg, rules, scope.clone())
 				}
+				self.grammar_until_bound(world, host, name, config, scope, pattern.span)
 				// **A rule that takes values is called with them**: `Block`
 				// alone, where `Block(n: i64)` was declared, has none to give.
 				let called = world.words.resolve(name).clone()
@@ -1271,6 +1274,91 @@ impl CheckState {
 	/// runs it as a closure below the alternative, whose action reads the
 	/// labels after it, so a label handed to a parameter that keeps it is
 	/// `NK2105`, as it is inside a lambda.
+	/// **A field's bound is written where the field is**
+	/// (ADR-grammar-until-bound-v1): `until(t; max: n)` does not match when
+	/// more than `n` bytes come before `t`, `until(t; keep: n)` yields the
+	/// first `n` and drops the rest up to `t`. Only `until` takes one, one of
+	/// the two, as an `i64` known when the grammar is compiled, so a rule's
+	/// memory is a number the compiler can read.
+	fn grammar_until_bound[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		name: winnow_grammar::Symbol,
+		config: ref Vec[ConfigArg],
+		scope: ref Vec[CheckLocal],
+		span: ref Span,
+	) sync {
+		if config.len() == 0 {
+			return
+		}
+		let called = world.words.resolve(name).clone()
+		if called != "until" {
+			let option = world.words.resolve(config[0].name).clone()
+			self.findings.push(check_refusal(
+				"NK1109",
+				span,
+				f"`{called}` has no option called `{option}`.",
+				["Of the built-ins only `until` takes an option after its `;`: `max:` or `keep:` (ADR-grammar-until-bound-v1)."],
+				f"Leave `; {option}: …` out of `{called}(…)`.",
+			))
+			return
+		}
+		if config.len() > 1 {
+			self.findings.push(check_refusal(
+				"NK1109",
+				span,
+				"`until` takes one bound, `max:` or `keep:`, not both.",
+				["`max:` refuses a longer field, `keep:` cuts it: a field is one or the other (ADR-grammar-until-bound-v1)."],
+				"Keep the one bound the field needs.",
+			))
+			return
+		}
+		let option = world.words.resolve(config[0].name).clone()
+		if option != "max" && option != "keep" {
+			self.findings.push(check_refusal(
+				"NK1109",
+				span,
+				f"`until` has no option called `{option}`.",
+				["`until(t; max: n)` refuses a field longer than `n` bytes, `until(t; keep: n)` keeps its first `n` (ADR-grammar-until-bound-v1)."],
+				"Write `max:` or `keep:`.",
+			))
+			return
+		}
+		self.grammar_fixed(
+			world,
+			host,
+			config[0].value,
+			pattern_named("i64", false),
+			scope,
+			span,
+			f"`{option}:`",
+			f"`{option}:` counts bytes: write an `i64`, such as `4096`.",
+		)
+		let written = written_expression(world.words, config[0].value)
+		match check_core_folded_count(self, world, config[0].value) {
+			null => self.findings.push(check_refusal(
+				"NK1400",
+				span,
+				f"`{option}: {written}` is not known when the grammar is compiled.",
+				["A field's bound is a constant, so the memory of the rule that reads it is a number the compiler knows (ADR-grammar-until-bound-v1)."],
+				f"Write a number or a `const`, as in `until(t; {option}: 4096)`.",
+			)),
+			bound => {
+				let least = if option == "keep" { 1 } else { 0 }
+				if bound < least {
+					self.findings.push(check_refusal(
+						"NK1400",
+						span,
+						f"`{option}: {written}` is {bound} bytes, and `{option}:` is at least {least}.",
+						["`max:` bounds a field at 0 bytes or more; `keep:` keeps at least 1, as a field kept with nothing of it is a field skipped (ADR-grammar-until-bound-v1)."],
+						f"Give `{option}:` at least {least}.",
+					))
+				}
+			},
+		}
+	}
+
 	fn grammar_fixed[H: CheckHost](
 		ref mut self,
 		world: ref CheckWorld,
@@ -1279,7 +1367,7 @@ impl CheckState {
 		want: Ty,
 		scope: ref Vec[CheckLocal],
 		span: ref Span,
-		what: ref String,
+		what: String,
 		help: String,
 	) sync {
 		self.scope.push(scope.clone())
@@ -1343,7 +1431,7 @@ impl CheckState {
 		lent: bool,
 		scope: ref Vec[CheckLocal],
 		span: ref Span,
-		what: ref String,
+		what: String,
 	) sync {
 		self.scope.push(scope.clone())
 		let mut found = check_core_expr(self, world, host, value, span)
@@ -1453,7 +1541,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		host: ref H,
-		key: ref String,
+		key: String,
 		span: ref Span,
 	) -> CheckFinding? sync {
 		let parts: Vec[String] = key.split("::").map(fn(p) { p.clone() }).collect()
@@ -1485,8 +1573,8 @@ impl CheckState {
 		world: ref CheckWorld,
 		host: ref H,
 		gram: ref GrammarDef,
-		book: ref String,
-		entry: ref String,
+		book: String,
+		entry: String,
 		span: ref Span,
 	) -> CheckFinding? sync {
 		let mut results: collections::BTreeMap[String, Ty] = collections::BTreeMap()
@@ -1599,11 +1687,11 @@ fn grammar_ty_views(ty: ref Ty, borrowing: ref collections::BTreeSet[String]) ->
 }
 
 fn grammar_viewing_label_refusal(
-	label: ref String,
+	label: String,
 	ty: ref Ty,
-	book: ref String,
-	entry: ref String,
-	called: ref String,
+	book: String,
+	entry: String,
+	called: String,
 	span: ref Span,
 ) -> CheckFinding sync {
 	let notes: Vec[String] = [
@@ -1707,7 +1795,7 @@ fn grammar_streamed_rules(
 fn grammar_reached_from(
 	world: ref CheckWorld,
 	gram: ref GrammarDef,
-	start: ref String,
+	start: String,
 	rules: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] sync {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1767,7 +1855,7 @@ fn grammar_rule_emits(rule: ref GrammarRule) -> bool sync {
 fn grammar_entry_emits(
 	world: ref CheckWorld,
 	gram: ref GrammarDef,
-	entry: ref String,
+	entry: String,
 	rules: ref collections::BTreeSet[String],
 ) -> bool sync {
 	let reached = grammar_reached_from(world, gram, entry, rules)
@@ -1809,7 +1897,7 @@ fn grammar_can_fail(world: ref CheckWorld, pattern: ref Pattern) -> bool sync {
 }
 
 /// The text a pattern is written as, for a message: its first characters.
-fn grammar_undo_said(world: ref CheckWorld, rule: ref String, what: ref String) -> String sync {
+fn grammar_undo_said(world: ref CheckWorld, rule: String, what: String) -> String sync {
 	return f"{what} in rule `{rule}`"
 }
 
@@ -1822,9 +1910,9 @@ fn grammar_undo_said(world: ref CheckWorld, rule: ref String, what: ref String) 
 fn grammar_undo_in(
 	world: ref CheckWorld,
 	pattern: ref Pattern,
-	target: ref String,
+	target: String,
 	failing: bool,
-	rule: ref String,
+	rule: String,
 ) -> GrammarUndo sync {
 	match pattern {
 		Pattern::Seq(parts) => {
@@ -2001,7 +2089,7 @@ fn grammar_undo_in(
 fn grammar_undo_repeated(
 	world: ref CheckWorld,
 	inner: GrammarUndo,
-	rule: ref String,
+	rule: String,
 ) -> GrammarUndo sync {
 	return match inner {
 		GrammarUndo::Passed(out) => if out {
@@ -2022,7 +2110,7 @@ fn grammar_undo_repeated(
 fn grammar_undone_from(
 	world: ref CheckWorld,
 	gram: ref GrammarDef,
-	target: ref String,
+	target: String,
 	failing: bool,
 	streamed: ref collections::BTreeMap[String, Ty],
 	mut seen: collections::BTreeSet[String],
@@ -2117,7 +2205,7 @@ fn grammar_always_matches(
 		Pattern::Literal(text) => text.is_empty(),
 		Pattern::Repeat { rep, .. } => grammar_repeat_may_run_no_time(rep),
 		Pattern::Cut => true,
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, .. } => {
 			let called = world.words.resolve(name)
 			generics.len() == 0
 				&& !rules.contains(called)
@@ -2177,8 +2265,9 @@ fn grammar_elements(pattern: ref Pattern) -> Vec[Pattern] sync {
 /// nothing but their spelling decides what they match. A literal by its
 /// text, a reference by its name with no types and its arguments alike, a
 /// repetition by its kind and what it repeats, a cut; a rule handed values
-/// or types, a guard, a counted repetition, a fold, `members` and `match` are
-/// never alike another.
+/// or types, an `until` with a bound (ADR-grammar-until-bound-v1: `max:`
+/// fails where the same `until` without it matches), a guard, a counted
+/// repetition, a fold, `members` and `match` are never alike another.
 fn grammar_alike(world: ref CheckWorld, first: ref Pattern, second: ref Pattern) -> bool sync {
 	let a = grammar_element(first)
 	let b = grammar_element(second)
@@ -2188,7 +2277,8 @@ fn grammar_alike(world: ref CheckWorld, first: ref Pattern, second: ref Pattern)
 			Pattern::Cut => true,
 			else => false,
 		},
-		Pattern::Ref { name, generics, args } => generics.len() == 0
+		Pattern::Ref { name, generics, args, config } => generics.len() == 0
+			&& config.len() == 0
 			&& grammar_ref_alike(world, world.words.resolve(name), args, b),
 		Pattern::Repeat { pat, rep } => grammar_repeat_alike(world, pat.node, rep, b),
 		Pattern::Seq(parts) => match b {
@@ -2204,7 +2294,7 @@ fn grammar_alike(world: ref CheckWorld, first: ref Pattern, second: ref Pattern)
 	}
 }
 
-fn grammar_literal_alike(text: ref String, other: ref Pattern) -> bool sync {
+fn grammar_literal_alike(text: String, other: ref Pattern) -> bool sync {
 	return match other {
 		Pattern::Literal(written) => text == written,
 		else => false,
@@ -2213,12 +2303,13 @@ fn grammar_literal_alike(text: ref String, other: ref Pattern) -> bool sync {
 
 fn grammar_ref_alike(
 	world: ref CheckWorld,
-	called: ref String,
+	called: String,
 	args: ref Vec[Spanned[Pattern]],
 	other: ref Pattern,
 ) -> bool sync {
 	return match other {
-		Pattern::Ref { name, generics, args: given } => generics.len() == 0
+		Pattern::Ref { name, generics, args: given, config } => generics.len() == 0
+			&& config.len() == 0
 			&& world.words.resolve(name) == called
 			&& grammar_all_alike(world, args, given),
 		else => false,
@@ -2324,7 +2415,7 @@ fn grammar_written(world: ref CheckWorld, pattern: ref Pattern) -> String sync {
 		Pattern::Choice(parts) => grammar_written_list(world, parts, " | "),
 		Pattern::Bind { name, pat } => f"{world.words.resolve(name)}:{grammar_written_atom(world, pat.node)}",
 		Pattern::Literal(text) => grammar_quoted(text),
-		Pattern::Ref { name, generics, args } => grammar_written_ref(
+		Pattern::Ref { name, generics, args, .. } => grammar_written_ref(
 			world,
 			world.words.resolve(name),
 			generics.len() > 0,
@@ -2354,7 +2445,7 @@ fn grammar_written_atom(world: ref CheckWorld, pattern: ref Pattern) -> String s
 fn grammar_written_list(
 	world: ref CheckWorld,
 	parts: ref Vec[Spanned[Pattern]],
-	between: ref String,
+	between: String,
 ) -> String sync {
 	let mut said: Vec[String] = []
 	for part in parts {
@@ -2365,7 +2456,7 @@ fn grammar_written_list(
 
 fn grammar_written_ref(
 	world: ref CheckWorld,
-	called: ref String,
+	called: String,
 	typed: bool,
 	args: ref Vec[Spanned[Pattern]],
 ) -> String sync {
@@ -2391,7 +2482,7 @@ fn grammar_repeat_written(rep: ref Repeat) -> String sync {
 }
 
 /// A literal in quotes, its quote, backslash and control characters escaped.
-fn grammar_quoted(text: ref String) -> String sync {
+fn grammar_quoted(text: String) -> String sync {
 	let escaped = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace(
 		"\t",
 		"\\t",
@@ -2409,7 +2500,7 @@ fn grammar_quoted(text: ref String) -> String sync {
 fn grammar_never_tried_in(
 	world: ref CheckWorld,
 	rules: ref collections::BTreeSet[String],
-	place: ref String,
+	place: String,
 	alts: ref Vec[Spanned[Pattern]],
 	fails: ref Vec[bool],
 	mut out: Vec[CheckFinding],
@@ -2460,7 +2551,7 @@ fn grammar_never_tried_in(
 fn grammar_never_tried_inside(
 	world: ref CheckWorld,
 	rules: ref collections::BTreeSet[String],
-	rule: ref String,
+	rule: String,
 	pattern: ref Pattern,
 	mut out: Vec[CheckFinding],
 ) sync {
