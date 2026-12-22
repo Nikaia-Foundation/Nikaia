@@ -1,6 +1,6 @@
 # ADR-registry-1: Nikaia Packages Have a Registry of Their Own — a Git Index Whose Versions Arrive by Pull Request, a Canonical Archive Hashed With SHA-256, and Mirrors Anyone Can Run; crates.io Carries No Nikaia Package
 
-**Status:** Open
+**Status:** Accepted (owner, December 22, 2026: D5 and D13 as rewritten that day; [#1429](https://github.com/Nikaia-Foundation/Nikaia/issues/1429))
 **Date:** November 8, 2026
 **Answers:** whether a Nikaia package keeps being published to crates.io under
 the `nikaia_` prefix with its `.nika` sources ([ADR-286](adr-286.md) D23-D27),
@@ -11,7 +11,7 @@ account cannot poison the ecosystem
 **Supersedes / Related:**
 [ADR-286](adr-286.md) D23-D27 — a published package is the crate
 `nikaia_<name>` on crates.io, resolved and fetched by Cargo, with a stub
-manifest; this record replaces them if it is accepted, and §6 of ADR-286 left
+manifest; this record replaces them, and §6 of ADR-286 left
 the question open ("Reversible: the compiler reads a directory");
 [ADR-286](adr-286.md) D15, D19-D21 — a package is depended on by path, is its
 own crate, a type's identity is the package's directory, a transitive package
