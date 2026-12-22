@@ -282,8 +282,14 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_lookup_key_lent(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, on: &Ty, args: &[Expr], found: &[Ty]) {
-        if !is_a_lookup(key) || !world.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return; }
+        let halving = key == "Vec::binary_search";
+        if !(halving || is_a_lookup(key)) || !world.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return; }
         if args.len() != 1 || found.len() != 1 { return; }
+        if (halving || key.ends_with("::contains")) && check_reads_list_of_runs(on) && self.a_key_read_as_it_is(world, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) {
+            self.facts.runs_in_lists.insert(node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) }));
+            return;
+        }
+        if halving { return; }
         let given = unsafe { nikaia_std::proven::read(&args, (0) as usize) };
         let ty = unsafe { nikaia_std::proven::read(&found, (0) as usize) };
         let a_list = key.starts_with("Vec::") || key.starts_with("Array::");
@@ -295,6 +301,10 @@ impl CheckState {
         }
         let copied = (self.a_lent_let(world, given) || self.a_lent_name(world, given)) && a_ledger_copies(&unviewed_type(ty), &vec![world.library]);
         if ty.is_a_view() && !copied || a_string || self.facts.bytes_cuts.contains(&(id_of(given) as i64)) { return; }
+        let a_choice = self.a_text_bytes_choice(world, given);
+        if a_choice { for leaf in self.value_leaves(world, given) { self.facts.lent_reads.remove(&node_key(leaf)); } }
+        let a_run = a_choice || self.a_text_bytes_view(world, given);
+        if !a_list && (a_run || moves(ty) && self.a_lent_parameter(world, given)) { return; }
         if moves(ty) && !copied && (self.a_lent_name(world, given) || self.a_lent_let(world, given) || check_reads_got_past_a_jump(self, world, given)) { return; }
         let mut a_number = matches!(given, Expr::LitInt { .. } | Expr::LitFloat(_, _));
         match given {
@@ -387,6 +397,21 @@ impl CheckState {
         let checked = check_numeric(&from_name) && check_numeric(&into_name) && !always_fits;
         let at = operand;
         if !checked { let added = self.flow.widening_casts.insert(at); } else if from_a_float { self.facts.narrowing_casts.insert(at, FactNarrowing::FromFloat); } else { self.facts.narrowing_casts.insert(at, FactNarrowing::Integer); }
+    }
+}
+
+pub(crate) fn check_reads_list_of_runs(on: &Ty) -> bool {
+    let item: Ty = match on {
+        Ty::Named { name, args, .. } => { if (name == "Vec" || name == ARRAY) && args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return false; } },
+        Ty::Pointed { item, slice, .. } => {
+            let item = nikaia_std::boxed::open(item); let slice = *slice;
+            if slice { item.clone() } else { return check_reads_list_of_runs(item); }
+        },
+        _ => return false,
+    };
+    match item {
+        Ty::Named { ref name, .. } => name == "Bytes" || name == "Vec",
+        _ => false,
     }
 }
 

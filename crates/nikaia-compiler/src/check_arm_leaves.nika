@@ -839,6 +839,22 @@ impl CheckState {
 		}
 	}
 
+	/// Whether every value the `if` or `match` `value` comes to is a text's
+	/// own bytes (#3776): the choice is a view as each of them is.
+	fn a_text_bytes_choice(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let chosen = match value {
+			Expr::If { .. } => true,
+			Expr::Match { .. } => true,
+			else => false,
+		}
+		if !chosen {
+			return false
+		}
+		let leaves = self.value_leaves(world, value)
+		return leaves.len() > 0
+			&& leaves.iter().all(fn(leaf) { self.a_text_bytes_view(world, leaf) })
+	}
+
 	/// Whether `name` is bound by a `let` to a text's own bytes (ADR-320 D11).
 	fn a_text_bytes_name(ref self, name: String) -> bool sync {
 		let local = self.binding(name) ?? return false
@@ -1067,9 +1083,12 @@ impl CheckState {
 		found: ref Ty,
 		index: ref Expr,
 	) -> bool sync {
-		// A cut of a `Bytes` is a `&[u8]` below already (#1345).
+		// A cut of a `Bytes` is a `&[u8]` below already (#1345), and so are a
+		// text's `.bytes` and a name a `let` bound to them (#3776).
 		if found.is_a_view()
 			|| self.a_lent_let(world, index)
+			|| self.a_text_bytes_view(world, index)
+			|| self.a_text_bytes_choice(world, index)
 			|| self.facts.bytes_cuts.contains(node_key(index)) {
 			return true
 		}
