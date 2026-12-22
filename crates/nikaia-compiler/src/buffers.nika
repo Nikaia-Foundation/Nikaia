@@ -2988,9 +2988,7 @@ fn overwrites_by_key(
 }
 
 fn shed(root: String, mut walk: BufferWalk) {
-	let mut paths: Vec[Vec[(i64, bool)]] = walk.sheds[root]?.clone() ?? []
-	paths.push(walk.path.clone())
-	walk.sheds.insert(root.clone(), paths)
+	walk.sheds.entry(root.clone()).or_insert([]).push(walk.path.clone())
 }
 
 /// **Whether `value` reads a whole file as text** (#2859): a call of
