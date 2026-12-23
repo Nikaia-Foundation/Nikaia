@@ -1,0 +1,31 @@
+// ADR-347 D1: an enum of exactly one variant is matched and built by its
+// type's name wherever an expression stands: in an `f"…"` hole, in a
+// `comptime`, in an `async(race)` arm, in a grammar's action, in an option's
+// default and in a field's.
+use std::process
+
+enum Meters { Value(i64) }
+
+comptime FOUR: i64 = match process::Exit::Code(4) { process::Exit(c) => c }
+
+struct Road {
+	long: Meters = Meters(8),
+}
+
+grammar G {
+	entry rule code -> i64 = n:dec[i64](digit+) -> {
+		match Meters(n) { Meters(c) => c }
+	}
+}
+
+fn main() throws {
+	let m = Meters(5)
+	println(f"{match m { Meters(v) => v }} {FOUR}")
+	comptime SIX = match process::Exit::Code(6) { process::Exit(c) => c }
+	let raced = async(race) {
+		match m { Meters(v) => v + 2 }
+		match m { Meters(v) => v + 2 }
+	}
+	let road = Road {}
+	println(f"{SIX} {raced} {match road.long { Meters(v) => v }} {G::code("41")}")
+}
