@@ -31,8 +31,8 @@ pub trait SysrootPackageHost {
 	fn render_finding(
 		ref self,
 		finding: ref CheckFinding,
-		path: ref String,
-		source: ref String,
+		path: String,
+		source: String,
 	) -> String sync
 }
 
@@ -324,7 +324,7 @@ pub fn sysroot_package_assemble(
 	let mut files: Vec[(String, String)] = []
 	let mut has_grammar = false
 	for at in 0..<names.len() {
-		let name = names[at].clone()
+		let name = names[at]
 		// **One preamble for the package**: a `use std::…` is the file's
 		// import of a `std` module, and one namespace imports it once.
 		let mut body: String = ""
@@ -353,7 +353,7 @@ pub fn sysroot_package_assemble(
 		}
 		let block_names = match false {
 			true => "",
-			false => "    #[allow(unused_imports)]\n    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};\n",
+			false => "    #[allow(unused_imports)]\n    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};\n",
 		}
 		let stem = name.trim_end_matches(".nika")
 		// **One module per file** (#667 step 4): the file's items see the
@@ -513,7 +513,7 @@ fn sysroot_package_tests(
 ) -> String {
 	let mut calls: String = ""
 	for at in 1..<package.len() {
-		let path = package[at].0.clone()
+		let path = package[at].0
 		let stem = path.strip_prefix(f"{SYSROOT_COMPILER_FILES}/") ?? continue
 		let stem = stem.strip_suffix(".rs") ?? continue
 		if package[at].1.contains(f"fn {stem}_nikaia_tests()") {

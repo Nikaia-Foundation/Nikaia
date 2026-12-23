@@ -517,7 +517,7 @@ impl EmitState {
     }
     pub(crate) fn map_key(&self, index: &Expr, written: bool) -> Option<FactKeyForm> {
         let form = match self.facts.map_keys.get(&(node_key(index), written)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
-        Some(form.clone())
+        Some(form)
     }
     pub(crate) fn stays_the_callers(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, place: &Expr) -> bool {
         match place {

@@ -1202,7 +1202,7 @@ fn project_members_sources_that_moved[H: ProjectMembersForeignHost](
 	if ledger.sources.is_empty() {
 		return []
 	}
-	let crate_root = host.crate_root(root, name.clone()) ?? return []
+	let crate_root = host.crate_root(root, name) ?? return []
 	let mut out: Vec[String] = []
 	for (file, recorded) in ledger.sources {
 		// **A file that cannot be read is not a file that moved.** A

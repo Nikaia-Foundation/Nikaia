@@ -629,7 +629,7 @@ impl EmitState {
 		for part in parts {
 			match part {
 				FPart::Text(written) => {
-					let piece = written.replace("{{", "{").replace("}}", "}")
+					let piece = written.replace(f"{{{{", f"{{").replace(f"}}}}", f"}}")
 					if piece != "" {
 						pieces.push(f"\"{piece}\"")
 					}

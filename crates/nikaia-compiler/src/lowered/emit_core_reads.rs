@@ -260,7 +260,7 @@ impl EmitState {
         };
         let callee = match call_callee_name(world.words, world.aliases, call) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let borrows = contract.borrows.copy_owned();
+        let borrows = &contract.borrows;
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

@@ -35,8 +35,8 @@ use std::text
 // One line of the head with a colon in it: what is before the first one, and
 // what is after it, blanks and all.
 pub struct Field {
-    pub name: ref String,
-    pub value: ref String,
+    pub name: String,
+    pub value: String,
 }
 
 // What a line of the head turned out to be.
@@ -56,15 +56,15 @@ pub struct Written {
 // its blanks taken off.
 pub struct Header {
     pub name: String,
-    pub value: ref String,
+    pub value: String,
 }
 
 // What the head says, or why it is refused: `refused` is the message a server
 // sends back, and empty where the head is one this answers.
 pub struct Read {
-    pub refused: ref String,
-    pub method: ref String,
-    pub target: ref String,
+    pub refused: String,
+    pub method: String,
+    pub target: String,
     pub length: i64,
     pub keep_alive: bool,
     pub headers: Vec[Header],

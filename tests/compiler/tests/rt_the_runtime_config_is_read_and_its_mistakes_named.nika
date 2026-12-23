@@ -41,7 +41,7 @@ fn main() throws {
 	fs::write(
 		"cores.nika",
 		tmp,
-		"use std::task\n\nfn one() -> i64 {\n\treturn 1\n}\n\nfn main() throws {\n\tlet p = (async one(), async one())\n\tif p.0 + p.1 != 2 {\n\t\tprintln(\"lost a task\")\n\t}\n\tprintln(f\"cores {task::cores()}\")\n}\n",
+		f"use std::task\n\nfn one() -> i64 {{\n\treturn 1\n}}\n\nfn main() throws {{\n\tlet p = (async one(), async one())\n\tif p.0 + p.1 != 2 {{\n\t\tprintln(\"lost a task\")\n\t}}\n\tprintln(f\"cores {{task::cores()}}\")\n}}\n",
 	)
 	let bad = [
 		"io_workers = 2\n",

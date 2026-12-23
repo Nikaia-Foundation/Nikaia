@@ -223,7 +223,7 @@ impl EmitState {
                 types.push(nikaia_std::block::Text::from(nikaia_std::index::or(ty.strip_prefix('&'), || "").to_string()));
                 passing.push(String::from("&{}"));
             } else {
-                let mut owned = nikaia_std::block::Text::from(ty.to_string());
+                let mut owned = ty;
                 while owned.starts_with("&mut ") { owned = nikaia_std::block::Text::from(nikaia_std::index::or(owned.strip_prefix("&mut "), || "").to_string()); }
                 types.push(owned);
                 passing.push(String::from("{}"));

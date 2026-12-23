@@ -427,7 +427,7 @@ pub(crate) fn manifest_libraries(items: &[ManifestItem]) -> Result<collections::
                 return Err(nikaia_std::error::throwing(Refused::Because(format!("`[library.{}]` takes `pkg-config` and nothing else, not `{}`: the compiler forms the linker's arguments itself (Part III 13.4).", name, key)), &"manifest_libraries"));
             }
         }
-        let found_by = match manifest_word_at(items, "library", &nikaia_std::block::Text::from(name.to_string()), "pkg-config") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("`[library.{}]` needs `pkg-config = \"<name>\"`: a library is found only through `pkg-config` (Part III 13.4).", name)), &"manifest_libraries")) };
+        let found_by = match manifest_word_at(items, "library", &name, "pkg-config") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("`[library.{}]` needs `pkg-config = \"<name>\"`: a library is found only through `pkg-config` (Part III 13.4).", name)), &"manifest_libraries")) };
         out.insert(name, found_by);
     }
     Ok(out)
@@ -462,13 +462,13 @@ pub(crate) fn manifest_dependencies(items: &[ManifestItem]) -> Result<collection
     let mut out: collections::BTreeMap<String, ManifestDependency> = collections::BTreeMap::new();
     for value in items.iter() {
         if value.section != "dependencies" || value.name.is_empty() || !value.key.is_empty() { continue; }
-        let kind = manifest_text_at(items, "dependencies", &nikaia_std::block::Text::from(value.name.to_string()), "type");
-        let path = manifest_word_at(items, "dependencies", &nikaia_std::block::Text::from(value.name.to_string()), "path");
+        let kind = manifest_text_at(items, "dependencies", &value.name, "type");
+        let path = manifest_word_at(items, "dependencies", &value.name, "path");
         let typed = kind.is_some();
         let has_path = path.is_some();
-        let has_git = value.table && manifest_text_at(items, "dependencies", &nikaia_std::block::Text::from(value.name.to_string()), "git").is_some();
+        let has_git = value.table && manifest_text_at(items, "dependencies", &value.name, "git").is_some();
         let shape = dependency(&value.name, typed, nikaia_std::index::or(kind.as_deref(), || ""), has_path, has_git)?;
-        let lowered = manifest_word_at(items, "dependencies", &nikaia_std::block::Text::from(value.name.to_string()), "crate");
+        let lowered = manifest_word_at(items, "dependencies", &value.name, "crate");
         if lowered.is_some() && !has_path { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` says `crate`, which only a Nikaia package named by `path` can: it names the Cargo crate that package's Nikaia is already lowered into. Add its `path`, or remove `crate`.", value.name)), &"manifest_dependencies")); }
         let cargo: Option<String> = match shape {
             DependencyShape::Nikaia => Some(manifest_by_version(items, value)?),
@@ -521,7 +521,7 @@ pub(crate) fn manifest_git(items: &[ManifestItem], value: &ManifestItem) -> Resu
         let word = nikaia_std::block::Text::from(key.replace('-', "_"));
         return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` is a Nikaia package by `git`, and its key is the name a `use` line writes, so it has to be an identifier. Write `{}`.", key, word)), &"manifest_git"));
     }
-    let url = match manifest_word_at(items, "dependencies", &nikaia_std::block::Text::from(key.to_string()), "git") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.", key)), &"manifest_git")) };
+    let url = match manifest_word_at(items, "dependencies", &key, "git") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.", key)), &"manifest_git")) };
     let form = format!("`{} = {{ git = \"{}\", rev = \"<the commit, 40 hex digits>\" }}`", key, url);
     for item in items.iter() {
         if item.section != "dependencies" || item.name != key || item.key.is_empty() { continue; }
@@ -531,9 +531,9 @@ pub(crate) fn manifest_git(items: &[ManifestItem], value: &ManifestItem) -> Resu
             return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has a key `{}`, which a Nikaia package by `git` doesn't take. Its keys are: {}.", key, item.key, expected)), &"manifest_git"));
         }
     }
-    let rev = match manifest_word_at(items, "dependencies", &nikaia_std::block::Text::from(key.to_string()), "rev") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write {}.", key, form)), &"manifest_git")) };
+    let rev = match manifest_word_at(items, "dependencies", &key, "rev") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write {}.", key, form)), &"manifest_git")) };
     if !manifest_a_commit(&rev) { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has `rev = \"{}\"`, which isn't a whole commit: a Nikaia package by `git` is pinned to all 40 hexadecimal digits of one. Write {}.", key, rev, form)), &"manifest_git")); }
-    let said = manifest_word_at(items, "dependencies", &nikaia_std::block::Text::from(key.to_string()), "subdir");
+    let said = manifest_word_at(items, "dependencies", &key, "subdir");
     let subdir = match said {
         None => String::from(""),
         Some(ref written) => manifest_git_subdir(&key, written)?,

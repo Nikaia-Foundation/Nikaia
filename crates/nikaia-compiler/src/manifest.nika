@@ -813,7 +813,7 @@ fn manifest_libraries(items: ref Vec[ManifestItem]) -> collections::BTreeMap[Str
 					throw Refused::Because(f"`[library.{name}]` takes `pkg-config` and nothing else, not `{key}`: the compiler forms the linker's arguments itself (Part III 13.4).")
 				}
 		}
-		let found_by = manifest_word_at(items, "library", name.clone(), "pkg-config")
+		let found_by = manifest_word_at(items, "library", name, "pkg-config")
 			?? throw Refused::Because(f"`[library.{name}]` needs `pkg-config = \"<name>\"`: a library is found only through `pkg-config` (Part III 13.4).")
 		out.insert(name, found_by)
 	}
@@ -874,14 +874,14 @@ fn manifest_dependencies(items: ref Vec[ManifestItem]) -> collections::BTreeMap[
 		if value.section != "dependencies" || value.name.is_empty() || !value.key.is_empty() {
 			continue
 		}
-		let kind = manifest_text_at(items, "dependencies", value.name.clone(), "type")
-		let path = manifest_word_at(items, "dependencies", value.name.clone(), "path")
+		let kind = manifest_text_at(items, "dependencies", value.name, "type")
+		let path = manifest_word_at(items, "dependencies", value.name, "path")
 		let typed = kind != null
 		let has_path = path != null
 		let has_git = value.table
-			&& manifest_text_at(items, "dependencies", value.name.clone(), "git") != null
+			&& manifest_text_at(items, "dependencies", value.name, "git") != null
 		let shape = dependency(value.name, typed, kind ?? "", has_path, has_git)
-		let lowered = manifest_word_at(items, "dependencies", value.name.clone(), "crate")
+		let lowered = manifest_word_at(items, "dependencies", value.name, "crate")
 		if lowered != null && !has_path {
 			throw Refused::Because(f"Dependency `{value.name}` says `crate`, which only a Nikaia package named by `path` can: it names the Cargo crate that package's Nikaia is already lowered into. Add its `path`, or remove `crate`.")
 		}
@@ -972,7 +972,7 @@ fn manifest_git(items: ref Vec[ManifestItem], value: ref ManifestItem) -> Manife
 		let word = key.replace("-", "_")
 		throw Refused::Because(f"Dependency `{key}` is a Nikaia package by `git`, and its key is the name a `use` line writes, so it has to be an identifier. Write `{word}`.")
 	}
-	let url = manifest_word_at(items, "dependencies", key.clone(), "git")
+	let url = manifest_word_at(items, "dependencies", key, "git")
 		?? throw Refused::Because(f"Dependency `{key}` has a `git` that isn't text: write the repository as `git = \"https://…\"`.")
 	let form = f"`{key} = {{ git = \"{url}\", rev = \"<the commit, 40 hex digits>\" }}`"
 	for item in items {
@@ -987,12 +987,12 @@ fn manifest_git(items: ref Vec[ManifestItem], value: ref ManifestItem) -> Manife
 			throw Refused::Because(f"Dependency `{key}` has a key `{item.key}`, which a Nikaia package by `git` doesn't take. Its keys are: {expected}.")
 		}
 	}
-	let rev = manifest_word_at(items, "dependencies", key.clone(), "rev")
+	let rev = manifest_word_at(items, "dependencies", key, "rev")
 		?? throw Refused::Because(f"Dependency `{key}` says no `rev`: a Nikaia package by `git` is pinned to a commit. Write {form}.")
 	if !manifest_a_commit(rev) {
 		throw Refused::Because(f"Dependency `{key}` has `rev = \"{rev}\"`, which isn't a whole commit: a Nikaia package by `git` is pinned to all 40 hexadecimal digits of one. Write {form}.")
 	}
-	let said = manifest_word_at(items, "dependencies", key.clone(), "subdir")
+	let said = manifest_word_at(items, "dependencies", key, "subdir")
 	let subdir = match said {
 		null => "",
 		written => manifest_git_subdir(key, written),

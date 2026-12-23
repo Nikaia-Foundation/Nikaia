@@ -793,7 +793,7 @@ impl EmitState {
 	/// map's keys are owned (ADR-collections-v4 D12).
 	fn map_key(ref self, index: ref Expr, written: bool) -> FactKeyForm? {
 		let form = self.facts.map_keys.get((node_key(index), written)) ?? return null
-		return form.clone()
+		return form
 	}
 
 	/// Whether `place` is a `mut` parameter of `function`, or a field of one: a

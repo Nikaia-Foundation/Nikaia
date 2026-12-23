@@ -748,7 +748,7 @@ impl EmitState {
 		let contract = self.own_contracts.functions.get(function) ?? return false
 		let signature = contract.signature?.clone() ?? return false
 		for at in 0..<signature.params.len() {
-			let param = signature.params[at].clone()
+			let param = signature.params[at]
 			if param.0 != name {
 				continue
 			}
@@ -786,7 +786,7 @@ impl EmitState {
 			if stripped != null {
 				inside = (stripped ?? "").clone()
 			} else {
-				inside = joined.clone()
+				inside = joined
 			}
 		}
 		let mut fields: Vec[String] = []

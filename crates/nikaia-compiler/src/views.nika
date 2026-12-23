@@ -419,7 +419,7 @@ fn in_source_order(found: Vec[Stored]) -> Vec[Stored] {
 fn finding(stored: ref Stored) -> Finding {
 	let param = stored.param.clone()
 	let written = stored.ty.clone()
-	let function = stored.function.clone()
+	let function = stored.function
 	let where_it_goes = match stored.into {
 		Destination::Field { owner, field, .. } => f"`{owner}.{field}`",
 		Destination::ParamField { owner, field, .. } => f"`{owner}.{field}`",
@@ -956,9 +956,9 @@ fn one_answer(
 	for (span, into) in here.found {
 		if covered_by_the_subject(signed.names_a_buffer, into)
 			|| (one_carrier && a_param_field(into)) {
-				reached.push((span.clone(), into.clone()))
+				reached.push((span, into.clone()))
 			} else {
-				unreached.push((span.clone(), into.clone()))
+				unreached.push((span, into.clone()))
 			}
 	}
 	let carried = unreached.len() == 0
@@ -976,7 +976,7 @@ fn one_answer(
 			}
 	}
 	out.push(Stored {
-		span: candidates[best].0.clone(),
+		span: candidates[best].0,
 		param: signed.param,
 		ty: signed.ty,
 		function: signed.function,
@@ -3347,7 +3347,7 @@ fn rsrc_derived(
 		} else if !a_field && param.starts_with("~^") {
 			out.insert(rsrc_bare_held(entry))
 		} else {
-			out.insert(entry.clone())
+			out.insert(entry)
 		}
 	}
 	return out
@@ -5161,7 +5161,7 @@ fn rsrc_function(
 				?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none() }
 			let changed = before.reach.len() != reach.len()
 			known.insert(
-				key.clone(),
+				key,
 				ResultSrcKnown { declared: true, params: params, reach: reach.clone() },
 			)
 			if report {
@@ -5821,11 +5821,11 @@ fn places_of(
 						// (#2417): `walk(mut n: Node, mut out: Vec[Event])`
 						// pushing `n.raw` into `out` points into what `n`
 						// views, as a taken one does.
-						sources.push(named.clone())
+						sources.push(named)
 					} else if !arg.mutable && arg.ty.code == null && (rsrc_plain_text(asked, arg.ty)
 							|| arg.ty.is_view) && (arg.ty.is_view
 									|| rsrc_lent(asked, own_contract, position)) {
-										sources.push(named.clone())
+										sources.push(named)
 									} else if !arg.mutable && rsrc_text_list(unit,
 										asked,
 										arg.ty) && rsrc_lent(asked,
@@ -5834,13 +5834,13 @@ fn places_of(
 												// **A lent list of text, or of structs that hold it** (ADR-views-v5
 												// D32, #2478): a part of an element a `for` walks of it, pushed
 												// into the place, points into the caller's list.
-												sources.push(named.clone())
+												sources.push(named)
 											} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && rsrc_views_inside(arg.ty) {
 												// **A list of views handed over** (ADR-tether-v1 D27,
 												// #2924): `v: Vec[ref String]` the caller built of its
 												// text, pushed into the place, points into the caller's
 												// text as a lent one does.
-												sources.push(named.clone())
+												sources.push(named)
 											} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && !rsrc_lent(asked,
 												own_contract,
 												position) && rsrc_type_holds_view(asked,
@@ -5849,7 +5849,7 @@ fn places_of(
 														// `Node` the function takes, whose parts are pushed
 														// into the place, points into what the caller's
 														// value viewed.
-														sources.push(named.clone())
+														sources.push(named)
 													}
 				position += 1
 			}

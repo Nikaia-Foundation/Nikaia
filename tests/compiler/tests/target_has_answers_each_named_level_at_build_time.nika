@@ -22,7 +22,7 @@ fn toolchain() -> String throws {
 }
 
 /// The value the lowering wrote for the `comptime` `name` in `rust`.
-fn answer(rust: ref String, name: String) -> String {
+fn answer(rust: String, name: String) -> String {
 	let start = f"const {name}: bool = "
 	for line in rust.lines() {
 		if line.starts_with(start) {

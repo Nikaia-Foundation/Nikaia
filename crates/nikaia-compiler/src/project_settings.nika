@@ -511,7 +511,7 @@ comptime PROJECT_SETTINGS_KANI_VAR: ref String = "NIKAIA_KANI"
 /// (`crate::sysroot::native_cpu`).
 pub trait ProjectSettingsHost {
 	/// The variable `name`, where it is set and is text.
-	fn env_var(ref self, name: ref String) -> String? sync
+	fn env_var(ref self, name: String) -> String? sync
 	/// The CPU `rustc` finds on this machine for `triple`.
 	fn native_cpu(ref self, triple: String) -> String sync throws
 	/// Whether `to` became a hard link to `from`.
@@ -822,7 +822,7 @@ pub fn project_settings_cpu_rustflags[H: ProjectSettingsHost](
 	let mut extra = target_rustflags(triple)
 	if words.cpu != null {
 		extra.push("-C")
-		extra.push(f"target-cpu={project_settings_cpu_key(words, triple.clone(), host)}")
+		extra.push(f"target-cpu={project_settings_cpu_key(words, triple, host)}")
 	}
 	if extra.is_empty() {
 		return null

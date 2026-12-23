@@ -2873,6 +2873,7 @@ fn check_core_stmt_let[H: CheckHost](
 		state.a_map_read_assigned(world, bound, value, span)
 	}
 	let read_through_a_jump = jumped && !copied_read && !copied_word
+	let mut named_lent = false
 	let got_a_view = got
 		&& !a_copy_by_value(bound)
 		&& !copies_as_a_view(bound)
@@ -2893,6 +2894,7 @@ fn check_core_stmt_let[H: CheckHost](
 				&& check_core_stmt_a_place(state, value)
 				&& state.takes_away(world, found) {
 				check_core_stmt_lent_names(state, world, names)
+				named_lent = true
 			}
 		} else if mutable && ty == null && names.len() == 1 && shape.len() == 0 && check_core_stmt_a_named(bound) && !a_copy_by_value(bound) || viewed_struct_field {
 			check_core_stmt_mut_view_of_an_element(
@@ -3052,6 +3054,10 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A `let` over a clone of a field or an element** (`NK1350`, #1988).
 	if !mutable && ty == null && names.len() == 1 && shape.len() == 0 {
 		state.a_let_of_a_place_clone(world, id, local.name, value, local.ty, span)
+	}
+	// **A name bound again is the new `let`'s**: lent only where this one is.
+	if !named_lent && !state.facts.lent_lets.contains(span.start as i64) {
+		state.a_lent_let_rebound(local.name)
 	}
 	state.bind_local(local)
 	// **A mutable view is the `&mut` already** (#975): handed to a `mut`
@@ -4458,7 +4464,7 @@ fn check_core_stmt_the_later_read_named(
 	}
 	let mut site = later.at.clone()
 	if later.node >= 0 {
-		site = (world.here.spans.get(later.node as u32) ?? later.at).clone()
+		site = world.here.spans.get(later.node as u32) ?? later.at
 	}
 	let read: String = if later.round {
 		f"`{list}` is walked again in the next round of the loop around (marked)"
@@ -6502,6 +6508,7 @@ fn check_core_block[H: CheckHost](
 	state.a_text_without_room(world, block)
 	state.copies_of_a_run(world, block)
 	state.a_collect_only_reread(world, block)
+	state.lent_lets_end()
 	state.lanes_settled()
 	state.scope.pop()
 	return tail

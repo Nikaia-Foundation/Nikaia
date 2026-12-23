@@ -608,6 +608,28 @@ impl CheckState {
 		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone() }
 	}
 
+	/// **The lent names of the innermost frame end with it**: `lent_lets` knows
+	/// a name by its frame's depth, and the next block at that depth may bind
+	/// the same name to a value of its own.
+	fn lent_lets_end(ref mut self) sync {
+		if self.lent_lets.is_empty() || self.scope.is_empty() {
+			return
+		}
+		let frame = self.scope.len() - 1
+		for local in self.scope[frame] {
+			self.lent_lets.remove((local.name.clone(), frame as i64))
+		}
+	}
+
+	/// A `let` that lends nothing binds `name` in the innermost frame: an
+	/// earlier `let` of the name there, over a place, is no longer what it is.
+	fn a_lent_let_rebound(ref mut self, name: String) sync {
+		if self.lent_lets.is_empty() || self.scope.is_empty() {
+			return
+		}
+		self.lent_lets.remove((name.clone(), self.scope.len() as i64 - 1))
+	}
+
 	/// Whether a name is only **lent** to this body: a `let` over a place or a
 	/// part of a tuple taken apart out of one (#465), or a binding that is a view.
 	fn lent_here(ref self, name: String) -> bool sync {
@@ -1957,7 +1979,7 @@ impl CheckState {
 	) sync {
 		let found = self.flow.read_index[(one.left, one.span.start as i64)]
 		if found != null {
-			let at: i64 = (found ?? return).clone()
+			let at: i64 = found
 			let read = self.reads_on_paths[at].clone()
 			self.hands_over_path(
 				world,
@@ -1976,7 +1998,7 @@ impl CheckState {
 		}
 		let given = self.flow.read_index[(one.fallback, one.span.start as i64)]
 		if given != null {
-			let at: i64 = (given ?? return).clone()
+			let at: i64 = given
 			let read = self.reads_on_paths[at].clone()
 			self.hands_over_path(
 				world,
@@ -2095,6 +2117,36 @@ impl CheckState {
 			span: at,
 			edit: clone_deleted(world, expr, receiver),
 		})
+	}
+
+	/// Whether `value` is a clone held to the body's end (`a_clone_seen`).
+	fn a_held_clone(ref self, value: ref Expr) -> bool {
+		if self.flow.clones.is_empty() {
+			return false
+		}
+		let node = id_of(value) as i64
+		return self.flow.clones.iter().any(fn(held) { held.node == node })
+	}
+
+	/// **A clone made to be changed is no last use** (#4360): `muts(u.clone())`
+	/// into a `mut` parameter, or `u.clone().grow()`, changes the copy. With
+	/// the copy deleted the change is `u`'s, which a `let` without `mut`
+	/// refuses (`NK1139`), so `NK1350` is silent.
+	fn a_clone_to_change(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		let receiver = match value {
+			Expr::MethodCall { receiver, .. } => receiver,
+			else => return,
+		}
+		let name = match receiver {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+			else => return,
+		}
+		let local = self.binding(name) ?? return
+		if local.without_mut == null {
+			return
+		}
+		let node = id_of(value) as i64
+		self.flow.clones.retain(fn(held) { held.node != node })
 	}
 
 	/// **A clone handed to a parameter that only lends** (ADR-views-v5 D1,
@@ -2605,10 +2657,12 @@ impl CheckState {
 			}
 		}
 		let binding: i64? = id
+		let path = dotted_path(world, receiver) ?? ""
 		self.flow.place_clones.push(CheckPlaceClone {
 			name: name.clone(),
 			binding: binding,
 			root: root,
+			path: path,
 			whole: whole,
 			seq: self.read_seq,
 			reads: self.reads_on_paths.len() as i64,
@@ -2706,7 +2760,9 @@ impl CheckState {
 				let mut each = one.reads
 				while each < self.reads_on_paths.len() as i64 {
 					if (self.reads_on_paths[each].binding ?? -2) == owner
-						&& self.reads_on_paths[each].path == one.root {
+						&& (self.reads_on_paths[each].path == one.root
+							|| path_within(self.reads_on_paths[each].path, one.path)
+							|| path_within(one.path, self.reads_on_paths[each].path)) {
 							needed = true
 						}
 					each += 1

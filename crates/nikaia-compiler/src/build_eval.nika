@@ -48,16 +48,16 @@ pub struct BtRead {
 pub trait BtHost {
 	/// What a name outside a build-time body is worth: a `comptime` already
 	/// evaluated, or a `let` whose value folded.
-	fn known(ref self, name: ref String) -> BuildValue? sync
+	fn known(ref self, name: String) -> BuildValue? sync
 	/// The entry `rule` of the grammar `which`, declared in file `at`, run on
 	/// `input`; `result` is what the rule hands back.
 	fn run_grammar(
 		ref self,
 		at: i64,
-		which: ref String,
-		rule: ref String,
+		which: String,
+		rule: String,
 		result: ref Ty,
-		input: ref String,
+		input: String,
 	) -> BtRan sync
 	fn read(ref self, path: String) -> BtRead sync
 }

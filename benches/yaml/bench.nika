@@ -518,7 +518,7 @@ fn main() throws {
 		print(history_rows(repo, work, mb, rows, dry))
 		return
 	}
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	must(f"mkdir -p {work}/bin {work}/inputs {work}/out", "mkdir")
 	must("command -v valgrind", "bench.nika needs valgrind (callgrind):")
 	println(f"compiler: {nikaia}")
@@ -588,7 +588,7 @@ fn main() throws {
 	println("|---|---:|")
 	for group in [events, load, typed] {
 		for p in group {
-			println(f"| {p.name} | {tokens(repo, nikaia, p.source.clone())} |")
+			println(f"| {p.name} | {tokens(repo, nikaia, p.source)} |")
 		}
 	}
 }

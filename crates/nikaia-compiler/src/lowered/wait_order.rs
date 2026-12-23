@@ -728,9 +728,9 @@ pub(crate) fn wait_order_edges(walk: &WaitOrderWalk) -> Vec<WaitOrderEdge> {
         if task.node != "" { edges.push(WaitOrderEdge { from: nikaia_std::block::Text::from(task.node.to_string()), to: nikaia_std::block::Text::from(wait.node.to_string()), task: wait.task, wait: unsafe { nikaia_std::proven::sub::<i64>(at, 1) }, who: nikaia_std::block::Text::from(task.name.to_string()), label: nikaia_std::block::Text::from(wait.label.to_string()), span: wait.span, held: String::from(""), race: wait.race, arm: wait.arm }); }
         let mut id: i64 = 0;
         while ((id) as usize) < walk.ends.len() {
-            let end = (*unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }).clone();
-            let owed = wait_order_owed(&end);
-            if owed != "" && !wait_order_exempt(&end, &wait.node) && wait_order_held(walk, wait.task, id, here) { edges.push(WaitOrderEdge { from: owed, to: nikaia_std::block::Text::from(wait.node.to_string()), task: wait.task, wait: unsafe { nikaia_std::proven::sub::<i64>(at, 1) }, who: nikaia_std::block::Text::from(task.name.to_string()), label: nikaia_std::block::Text::from(wait.label.to_string()), span: wait.span, held: nikaia_std::block::Text::from(end.name.to_string()), race: wait.race, arm: wait.arm }); }
+            let end = unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) };
+            let owed = wait_order_owed(end);
+            if owed != "" && !wait_order_exempt(end, &wait.node) && wait_order_held(walk, wait.task, id, here) { edges.push(WaitOrderEdge { from: owed, to: nikaia_std::block::Text::from(wait.node.to_string()), task: wait.task, wait: unsafe { nikaia_std::proven::sub::<i64>(at, 1) }, who: nikaia_std::block::Text::from(task.name.to_string()), label: nikaia_std::block::Text::from(wait.label.to_string()), span: wait.span, held: nikaia_std::block::Text::from(end.name.to_string()), race: wait.race, arm: wait.arm }); }
             id = unsafe { nikaia_std::proven::add::<i64>(id, 1) };
         }
     }
@@ -768,7 +768,7 @@ pub(crate) fn wait_order_held(walk: &WaitOrderWalk, task: i64, id: i64, here: i6
     let mut stops: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut at: i64 = 0;
     while ((at) as usize) < walk.events.len() {
-        let event = (*unsafe { nikaia_std::proven::read(&walk.events, (at) as usize) }).clone();
+        let event = unsafe { nikaia_std::proven::read(&walk.events, (at) as usize) };
         if event.task == task {
             match event.step {
                 WaitOrderStep::Bind => { if event.end == id && since == -2 { since = at; } },
@@ -921,7 +921,7 @@ pub(crate) fn wait_order_report_race(state: &mut CheckState, edges: &[WaitOrderE
             labels.push(CheckLabel { span: edge.span, word: String::from(""), text: format!("waits on {}", edge.label), main: false });
         }
     }
-    labels.push(CheckLabel { span: at.clone(), word: String::from(""), text: String::from("no arm has an order"), main: true });
+    labels.push(CheckLabel { span: at, word: String::from(""), text: String::from("no arm has an order"), main: true });
     state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: at, code: String::from("NK2722"), message: String::from("No arm of this race can wait without closing a circle of waits: each arm waits on what a task owes only after it waits on this one."), notes: vec![String::from("A race waits on all its arms at once and hangs only if every arm does; it is accepted when one arm, the first in written order that can, keeps an order of the waits (ADR-wait-order-v1 D6).")], help: Some(String::from("Let one arm wait on what is owed before this task's other waits: drop an end before the race, or send before you wait.")), labels, edit: None });
 }
 

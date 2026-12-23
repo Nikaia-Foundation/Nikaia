@@ -291,6 +291,7 @@ fn check_walked_written(value: ref Expr, words: ref winnow_grammar::InternerCont
 /// modules it brings into scope, `std`'s modules, and the handles and
 /// functions its `extern` blocks declare.
 fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
+	state.flow.copied_from = world.here.copied_from?.clone() ?? ""
 	for item in world.here.items {
 		match item.node {
 			Item::Grammar(def) => {

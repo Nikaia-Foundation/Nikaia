@@ -72,7 +72,7 @@ pub(crate) fn panics_of_graph(graph: &PanicsGraph, own: &Ledger) -> collections:
                 None => None,
             }, || Panics::Unknown);
             if before == Panics::Yes { continue; }
-            let mut after: Panics = before.clone();
+            let mut after: Panics = before;
             for callee in reach.calls.iter() {
                 let theirs: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, callee) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -129,7 +129,7 @@ pub(crate) fn panics_of_unit(unit: &[String], graph: &PanicsGraph, stored: &coll
                 None => None,
             }, || Panics::Unknown);
             if before == Panics::Yes { continue; }
-            let mut after: Panics = before.clone();
+            let mut after: Panics = before;
             for callee in reach.calls.iter() {
                 let theirs: Panics = nikaia_std::index::or(match *nikaia_std::index::get(&answers, callee) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),

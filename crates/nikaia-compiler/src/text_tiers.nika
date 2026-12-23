@@ -1448,7 +1448,7 @@ fn tier_at(word: String, mut walk: TierWalk) -> Tier {
 		walk.reads.tiers.insert(word.clone())
 	}
 	let found = walk.tiers[word] ?? return Tier::Owned
-	return found.clone()
+	return found
 }
 
 fn mixed_at(word: String, mut walk: TierWalk) -> bool {
@@ -1703,10 +1703,10 @@ fn flow_tuple_parts(
 			for item in items {
 				let mut path = going.path.clone()
 				path.push(at)
-				let mut given = text.clone()
+				let mut given = text
 				if parts.len() == items.len()
 					&& !tuple_part_holds_text(ask.names, ty.generics[at]) {
-						given = parts[at].clone()
+						given = parts[at]
 					}
 				given = lent_back_in_part(going, ty.generics[at], path, item, given, ask, walk)
 				flow_value(
@@ -1751,7 +1751,7 @@ fn flow_tuple_parts(
 	link(
 		Declaring { owner: from.owner.clone(), ty: from.ty.clone() },
 		from.path.clone(),
-		Declaring { owner: going.owner.clone(), ty: ty.clone() },
+		Declaring { owner: going.owner.clone(), ty: ty },
 		going.path.clone(),
 		ask,
 		walk,
@@ -2261,7 +2261,7 @@ fn element_text_word(
 		return null
 	}
 	let found = source_of(base, ask, walk) ?? return null
-	let ty = found.ty.clone()
+	let ty = found.ty
 	if !a_container(ask.names, ty) {
 		return null
 	}
@@ -2383,7 +2383,7 @@ fn element_word(iter: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> String?
 		else => {}
 	}
 	let found = inner_list(iter, ask, walk) ?? return null
-	let ty = found.at.ty.clone()
+	let ty = found.at.ty
 	if !a_container(ask.names, ty) || a_map(ask.names, ty) || ty.generics.len() == 0 {
 		return null
 	}
@@ -3733,7 +3733,7 @@ fn kinds_beside_lent_items(
 	if !a_container(ask.names, result) || a_map(ask.names, result) || result.generics.len() == 0 {
 		return kinds.clone()
 	}
-	let element = result.generics[0].clone()
+	let element = result.generics[0]
 	if !plain_string(ask.names, element) || element.is_nullable {
 		return kinds.clone()
 	}
@@ -3981,7 +3981,7 @@ fn method_result(
 	let key = keys[0].clone()
 	let function = walk.declared.fns[key] ?? return null
 	let result = function.result ?? return null
-	return Declaring { owner: TextOwner::Returned(key.clone()), ty: result.clone() }
+	return Declaring { owner: TextOwner::Returned(key), ty: result.clone() }
 }
 
 /// **The program's methods a call of `method` on this receiver may be**
@@ -4377,7 +4377,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 			open_tier_scope(walk)
 			let mut at = 0
 			for binding in bindings {
-				let mut local = plain_local(kinds.clone())
+				let mut local = plain_local(kinds)
 				if bindings.len() == 1 {
 					local.from = from?.clone()
 					local.of = walked?.clone()
@@ -4641,7 +4641,7 @@ fn tier_let(
 		let unkept = bound.view
 			&& (unkept_root(value, ask, walk) || views_a_temporary(value, ask, walk))
 		for name in names {
-			let mut local = plain_local(bound.clone())
+			let mut local = plain_local(bound)
 			local.unkept = unkept
 			bind_tier_local(ask.names.resolve(name).clone(), local, walk)
 		}
@@ -5272,7 +5272,7 @@ fn lendable_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 	if at < function.keeps.len() && function.keeps[at] {
 		return null
 	}
-	let ty = function.params[at].clone()
+	let ty = function.params[at]
 	if !plain_string(ask.names, ty) || ty.is_view {
 		return null
 	}
@@ -5392,7 +5392,7 @@ fn call_ties(
 				let local = tier_local(name, walk)
 				if local != null {
 					let found: TierLocal = local ?? plain_local(no_kinds())
-					let kinds = found.kinds.clone()
+					let kinds = found.kinds
 					let depth = tie_depth(name, walk)
 					if depth >= 0 && !lasting_tier(tier_of_kinds(kinds)) {
 						let word = seen(TextOwner::Param(callee.clone(), at), no_path(), walk)
@@ -6881,22 +6881,22 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
 	let mut arms: collections::BTreeSet[i64] = collections::BTreeSet()
 	for node in late.found {
 		if !late.kept_parts.contains(node) {
-			arms.insert(node.clone())
+			arms.insert(node)
 		}
 	}
 	let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
 	for node in late.lent {
 		if !late.kept_parts.contains(node) {
-			lent.insert(node.clone())
+			lent.insert(node)
 		}
 	}
 	let mut moved: collections::BTreeMap[i64, (String, String)] = collections::BTreeMap()
 	let mut held: collections::BTreeSet[i64] = collections::BTreeSet()
 	for (node, position) in late.moved {
 		if arms.contains(node) {
-			moved.insert(node.clone(), position.clone())
+			moved.insert(node, position.clone())
 			if late.held_moves.contains(node) {
-				held.insert(node.clone())
+				held.insert(node)
 			}
 		}
 	}
@@ -7539,7 +7539,7 @@ fn late_pushed_cut(
 	let key = f"{word} {serial}"
 	let mut pushed = late.cut_pushes.remove(key) ?? []
 	pushed.push(node_key(args[0]))
-	late.cut_pushes.insert(key.clone(), pushed)
+	late.cut_pushes.insert(key, pushed)
 	let loops = late_loops(word, late)
 	if late.loops > loops
 		|| beside.contains(f"{word} {serial}")
@@ -8606,7 +8606,7 @@ fn tier_lent_view(expr: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> bool 
 
 fn kinds_of_local(name: String, walk: ref TierWalk) -> Kinds {
 	let local = tier_local(name, walk) ?? return name_kinds(name, walk)
-	return local.kinds.clone()
+	return local.kinds
 }
 
 fn items_kinds(items: ref Vec[Expr], ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
@@ -9534,7 +9534,7 @@ fn elements_by_name(receiver: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, m
 		if function.params.len() != 1 {
 			continue
 		}
-		let param = function.params[0].clone()
+		let param = function.params[0]
 		if plain_string(ask.names, param) || !holds_text(ask.names, param) {
 			continue
 		}
@@ -9860,7 +9860,7 @@ fn put_into_container(
 	// place** is a view of it where it goes into a list (ADR-views-v5 D5,
 	// #2478). The element itself goes in as it did, refused where it is a
 	// view of text a list of literals or a library's list holds.
-	let part = args[args.len() - 1].clone()
+	let part = args[args.len() - 1]
 	let a_field = match part {
 		Expr::Field { base, .. } => walked_part(base, ask, walk),
 		else => false,
@@ -10265,23 +10265,23 @@ fn merge_flows(mut into: Flows, from: ref Flows) {
 		}
 	}
 	for (at, kept) in from.literal_lets {
-		into.literal_lets.entry(at.clone()).or_insert(collections::BTreeSet()).extend(kept.clone())
+		into.literal_lets.entry(at).or_insert(collections::BTreeSet()).extend(kept.clone())
 	}
 	into.owned_lets.extend(from.owned_lets.clone())
 	for (at, hand) in from.wraps {
-		into.wraps.insert(at.clone(), hand.clone())
+		into.wraps.insert(at, hand)
 	}
 	into.param_into.extend(from.param_into.clone())
 	into.handed_beyond.extend(from.handed_beyond.clone())
 	for (at, wraps) in from.hole_wraps {
-		into.hole_wraps.entry(at.clone()).or_insert([]).extend(wraps.clone())
+		into.hole_wraps.entry(at).or_insert([]).extend(wraps.clone())
 	}
 	into.links.extend(from.links.clone())
 	into.unwrappable.extend(from.unwrappable.clone())
 	into.viewed.extend(from.viewed.clone())
 	into.still_into.extend(from.still_into.clone())
 	for (at, target) in from.adopted {
-		into.adopted.insert(at.clone(), target.clone())
+		into.adopted.insert(at, target.clone())
 	}
 	into.demoted.extend(from.demoted.clone())
 	into.in_maps.extend(from.in_maps.clone())
@@ -10316,7 +10316,7 @@ fn merge_flows(mut into: Flows, from: ref Flows) {
 		into.arm_uses.insert(word.clone(), before + count)
 	}
 	for (node, word) in from.param_arm_into {
-		into.param_arm_into.insert(node.clone(), word.clone())
+		into.param_arm_into.insert(node, word.clone())
 	}
 	for (word, forced) in from.forced {
 		if !into.forced.contains_key(word) {
@@ -10404,12 +10404,12 @@ fn changed_nodes(
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	for node in a {
 		if !b.contains(node) {
-			out.insert(node.clone())
+			out.insert(node)
 		}
 	}
 	for node in b {
 		if !a.contains(node) {
-			out.insert(node.clone())
+			out.insert(node)
 		}
 	}
 	return out
@@ -10422,17 +10422,17 @@ fn changed_adopted(
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	for (at, target) in a {
 		if !b.contains_key(at) {
-			out.insert(at.clone())
+			out.insert(at)
 			continue
 		}
 		let other = b[at] ?? continue
 		if owner_word(target.owner) != owner_word(other.owner) {
-			out.insert(at.clone())
+			out.insert(at)
 		}
 	}
 	for (at, _) in b {
 		if !a.contains_key(at) {
-			out.insert(at.clone())
+			out.insert(at)
 		}
 	}
 	return out
@@ -11555,7 +11555,7 @@ fn viewed_param_arms(
 		let named = flows.uses[word] ?? 0
 		let arms = counts[word] ?? 0
 		if named == arms {
-			out.insert(at.clone())
+			out.insert(at)
 		}
 	}
 	return out
@@ -11578,7 +11578,7 @@ fn a_keeping_target(function: ref FnDecl, at: i64, ask: ref TierAsk) -> bool {
 	if at < function.keeps.len() && function.keeps[at] {
 		return false
 	}
-	let ty = function.params[at].clone()
+	let ty = function.params[at]
 	return plain_string(ask.names, ty) && !ty.is_nullable && !ty.is_view
 }
 
@@ -11777,7 +11777,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 	let found = late_arms(program, walk.declared, ask)
 	for cut in found.cuts {
 		if !found.args.contains(cut) {
-			walk.late_cuts.insert(cut.clone())
+			walk.late_cuts.insert(cut)
 		}
 	}
 	walk.late = found.arms
@@ -11832,7 +11832,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 			}
 		let tiers_moved = changed_tier_words(next, walk.tiers)
 		let mut keeping_moved = changed_words(keeping, walk.keeping)
-		keeping_moved.extend(keepers_moved.clone())
+		keeping_moved.extend(keepers_moved)
 		let arms_moved = changed_nodes(arms, walk.param_arms)
 		let adopted_moved = changed_adopted(walk.flows.adopted, walk.adopted)
 		let mut v = 0
@@ -11855,7 +11855,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 	let mut tiers: Vec[(TextPosition, Tier)] = []
 	for (word, tier) in walk.tiers {
 		let position = walk.flows.known[word]?.clone() ?? continue
-		tiers.push((position, tier.clone()))
+		tiers.push((position, tier))
 	}
 	// **A name bound to a literal and kept where text of its own is wanted is
 	// declared `String`** (ADR-text-representation-v2 D17).
@@ -11864,7 +11864,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 	for (at, kept) in walk.flows.literal_lets {
 		for word in kept {
 			if !walk.tiers.contains_key(word) {
-				lets.insert(at.clone())
+				lets.insert(at)
 				break
 			}
 		}
@@ -11872,7 +11872,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 	let mut adopted: collections::BTreeMap[i64, TierAdopted] = collections::BTreeMap()
 	for (at, target) in walk.flows.adopted {
 		adopted.insert(
-			at.clone(),
+			at,
 			TierAdopted { owner: target.owner.clone(), ty: target.ty.clone() },
 		)
 	}
@@ -11894,7 +11894,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 				continue
 			}
 			refused_moves.insert(
-				node.clone(),
+				node,
 				TierRefusal {
 					position: moved.1.clone(),
 					forced: walk.flows.forced[moved.0]?.clone(),

@@ -671,7 +671,7 @@ pub(crate) fn pointed_at(viewed: &str) -> Option<Ty> {
         inner = cut(&rest, 1, 1);
     }
     if !mutable && !slice { return None; }
-    if !slice { inner = nikaia_std::block::Text::from(rest.to_string()); }
+    if !slice { inner = rest; }
     let item = parse(&inner);
     if absent { return Some(Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item))), slice, mutable }); }
     Some(Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice, mutable })

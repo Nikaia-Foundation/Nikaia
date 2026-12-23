@@ -182,10 +182,14 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
         placed_at: Option<i64>,
     ) -> Option<String> {
         let unit = &without_foreign(self.units[at as usize], contracts);
+        // A library's copied function reaches what the library does there
+        // (ADR-specialization-1 D9), as the package itself is lowered for it.
+        let mut build = self.build;
+        build.every_item_public |= self.units.iter().any(|unit| unit.copied_from.is_some());
         let body = crate::emit::emit_module_body_at(
             unit,
             &self.those(beside),
-            self.build,
+            build,
             self.provenance,
             contracts,
             &crate::contracts::Ledger::blank(),

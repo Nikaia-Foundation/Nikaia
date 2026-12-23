@@ -362,7 +362,7 @@ impl EmitState {
 				types.push((ty.strip_prefix("&") ?? "").clone())
 				passing.push("&{}")
 			} else {
-				let mut owned = ty.clone()
+				let mut owned = ty
 				while owned.starts_with("&mut ") {
 					owned = (owned.strip_prefix("&mut ") ?? "").clone()
 				}

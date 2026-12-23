@@ -1648,7 +1648,7 @@ impl EmitState {
 				if !either_first.is_empty() {
 					declared.insert(0, "'e")
 				}
-				walk.either_prelude = either_first.clone()
+				walk.either_prelude = either_first
 
 				// Kap 7.1: `throws` becomes a `Result` over the failure channel.
 				let mut returned: String = ""
@@ -1867,7 +1867,7 @@ impl EmitState {
 				let a_copy = walk.specialising != null
 					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone()))
 				let weighed = self.facts.weighed_of(key)
-				let mut clauses: Vec[String] = projected_bounds.clone()
+				let mut clauses: Vec[String] = projected_bounds
 				if !a_copy {
 					for each in weighed {
 						clauses.push(f"{each}: nikaia_std::block::DeepSize")
@@ -2167,7 +2167,7 @@ impl EmitState {
 					out.push(
 						f"{{ nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
 					)
-					let mut handed = signed.clone()
+					let mut handed = signed
 					handed.push("__here: &nikaia_std::block::Block")
 					// The twin's name is this compiler's too (#4640).
 					out.push("#[allow(non_snake_case)]\n")

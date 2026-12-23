@@ -78,5 +78,5 @@ fn main() throws {
     let mut m: collections::HashMap[String, Entry] = collections::HashMap()
     m["a"] = Entry { n: 6, s: "x" }
     println(mapped(m))
-    println(owned(v.clone()))
+    println(owned(v))
 }

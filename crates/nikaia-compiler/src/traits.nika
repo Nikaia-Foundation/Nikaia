@@ -295,7 +295,7 @@ fn language_trait(
 	}
 	if !given {
 		let missing: Vec[String] = [wanted.clone()]
-		found.push(incomplete(trait_name, target, missing, span.clone()))
+		found.push(incomplete(trait_name, target, missing, span))
 	}
 	// **The bridge to the standard library's trait is not asynchronous**
 	// (ADR-traits-order-v1 D1): a body that can pause cannot answer `==` or `<`, nor
@@ -340,7 +340,7 @@ fn iterator_trait(
 			let notes: Vec[String] = ["Each of `replays`, `ends`, `sized` and `resumes` is one claim about the whole sequence, said once (ADR-iterator-v2 D3, D9)."]
 			found.push(refusal(
 				"NK1130",
-				span.clone(),
+				span,
 				f"`{word}` stands twice after `impl Iterator for {target}`.",
 				notes,
 				f"Write `{word}` once.",
@@ -444,7 +444,7 @@ fn iterator_trait(
 		missing.push("len")
 	}
 	if !missing.is_empty() {
-		found.push(incomplete("Iterator", target, missing, span.clone()))
+		found.push(incomplete("Iterator", target, missing, span))
 	}
 	if given.contains("next") {
 		for one in resumed_unthrown(own, target, words, span) {
@@ -489,7 +489,7 @@ fn resumed_unthrown(
 		let notes: Vec[String] = ["`resumes` names errors after which the sequence can be asked again, and this `next` throws none (ADR-iterator-v2 D9)."]
 		found.push(refusal(
 			"NK1130",
-			span.clone(),
+			span,
 			f"`impl Iterator for {target}` says `resumes`, but `{key}` cannot throw.",
 			notes,
 			"Leave `resumes(…)` out.",
@@ -502,7 +502,7 @@ fn resumed_unthrown(
 			let notes: Vec[String] = [f"`{key}` can throw `{listed}`; `resumes` names one of these types or a variant of it (ADR-iterator-v2 D9)."]
 			found.push(refusal(
 				"NK1130",
-				span.clone(),
+				span,
 				f"`resumes({name})` after `impl Iterator for {target}` names an error `{key}` cannot throw.",
 				notes,
 				f"Leave `{name}` out of `resumes(…)`, or name an error `next` throws.",
@@ -707,7 +707,7 @@ fn pausing_against(
 		let notes: Vec[String] = ["`sync` in a trait promises that every implementation never pauses. (The opposite is fine: a body that never pauses can implement a method that may.)"]
 		found.push(refusal(
 			"NK1129",
-			span.clone(),
+			span,
 			f"`{target}::{method}` can pause, but `{trait_name}` declares `{method}` as `sync`.",
 			notes,
 			f"Remove `sync` from `{trait_name}`'s `{method}`, or take out what pauses in the body, such as a file read, a sleep or a `.join()`.",
@@ -886,7 +886,7 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 				if first != null {
 					refused.push(implemented_twice(written, first ?? "", item.span))
 				} else {
-					seen.insert(short, written.clone())
+					seen.insert(short, written)
 				}
 				// What each slot of the head is declared to be (ADR-295 D20).
 				let mut slots: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
@@ -1521,7 +1521,7 @@ fn projections_declared(
 			))
 		} else {
 			let first = declaring[0].clone()
-			let second = declaring[1].clone()
+			let second = declaring[1]
 			refused.push(check_refusal(
 				"NK1402",
 				span,

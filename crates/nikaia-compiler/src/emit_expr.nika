@@ -972,7 +972,7 @@ impl EmitState {
 				let name = if package != null {
 					f"{emit_text(world, package ?? target)}::{target_text}"
 				} else {
-					target_text.clone()
+					target_text
 				}
 				self.emit_core_template(
 					world,

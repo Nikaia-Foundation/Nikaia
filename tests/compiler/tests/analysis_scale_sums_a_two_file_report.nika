@@ -23,7 +23,7 @@ fn toolchain(repo: String) -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     fs::write("a.nika", tmp, "fn a() {\n}\n\nfn b() {\n}\n")
     fs::write("b.nika", tmp, "fn c() {\n}\n")
     fs::write("c.nika", tmp, "fn d(\n")
@@ -33,7 +33,7 @@ fn main() throws {
     for words in runs {
         let mut argv: Vec[String] = ["run", f"{repo}/scripts/analysis_scale.nika", "--"]
         for w in words { argv.push(w.clone()) }
-        let out = process::command(nikaia.clone(), argv).dir(tmp.path().to_text()).run()
+        let out = process::command(nikaia, argv).dir(tmp.path().to_text()).run()
         println(f"exit {out.code}")
         print(out.stdout.replace(tmp.path().to_text(), "T"))
     }

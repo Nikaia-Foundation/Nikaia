@@ -180,14 +180,14 @@ pub(crate) fn worst_of(worst: Crossing, answer: Crossing) -> Crossing {
 
 pub(crate) fn name_the_field(field: &str, answer: Crossing) -> Crossing {
     match answer {
-        Crossing::MayNot { ref part, ref at, why } => field_named_at(field, part, (at).as_deref(), &why),
+        Crossing::MayNot { ref part, ref at, why } => field_named_at(field, part, (at).as_deref(), why),
         _ => answer,
     }
 }
 
-pub(crate) fn field_named_at(field: &str, part: &str, at: Option<&str>, why: &Refusal) -> Crossing {
-    let already = match at { Some(__nikaia_value) => __nikaia_value, None => return Crossing::MayNot { part: nikaia_std::block::Text::from(part.to_string()), at: Some(nikaia_std::block::Text::from(field.to_string())), why: why.clone() } };
-    Crossing::MayNot { part: nikaia_std::block::Text::from(part.to_string()), at: Some(nikaia_std::block::Text::from(already.to_string())), why: why.clone() }
+pub(crate) fn field_named_at(field: &str, part: &str, at: Option<&str>, why: Refusal) -> Crossing {
+    let already = match at { Some(__nikaia_value) => __nikaia_value, None => return Crossing::MayNot { part: nikaia_std::block::Text::from(part.to_string()), at: Some(nikaia_std::block::Text::from(field.to_string())), why } };
+    Crossing::MayNot { part: nikaia_std::block::Text::from(part.to_string()), at: Some(nikaia_std::block::Text::from(already.to_string())), why }
 }
 
 pub(crate) fn ledger_type(name: &str, own: &Ledger, library: &Ledger) -> Option<TypeContract> {

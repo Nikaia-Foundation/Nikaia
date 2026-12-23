@@ -1336,13 +1336,14 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     for arm in arms.iter() { if check_core_flow_a_null_pattern(&arm.pattern) { null_arm = true; } }
     if null_arm { typed = check_core_flow_inside(&typed); }
     let lendable = state.an_owned_place(world, value, &typed);
-    let mut_subject: Option<String> = state.a_mut_parameter_place(world, value);
+    let mut_subject: Option<String> = state.a_place_matched_in_place(world, value);
+    let a_changed_view = mut_subject.is_some() && state.a_mut_parameter_place(world, value).is_none();
     let a_variable = matches!(value, Expr::Variable(_, _));
     let in_place_binding = if a_variable { check_core_flow_bound_in_place(&state, world, value) } else { -1 };
     let in_place_name = in_place_binding >= 0;
     let a_lent_parameter = a_variable && !typed.is_a_view() && moves_away(&typed) && (state.a_lent_parameter(world, value) || check_core_flow_bound_out_of_a_lent(&state, world, value));
-    let through_the_reference = mut_subject.is_some() && a_variable || in_place_name || a_lent_parameter;
-    let through_a_view = check_core_flow_through_a_view(&state, world, value);
+    let through_the_reference = mut_subject.is_some() && a_variable && !a_changed_view || in_place_name || a_lent_parameter;
+    let through_a_view = !a_changed_view && check_core_flow_through_a_view(&state, world, value);
     let viewed_text = check_core_flow_viewed_text(&typed) && !check_core_flow_a_parameter(&state, world, value);
     let text = (check_core_flow_owned_text(&typed) || viewed_text) && !shapes_has_a_null_arm(arms) && check_core_flow_text_arms(arms);
     let a_lent_copy = null_arm && !state.takes_away(world, &typed) && check_core_flow_a_struct(&state, world, &typed);
@@ -1365,7 +1366,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         },
         _ => { },
     }
-    let lent_name = check_core_flow_a_lent_name(&state, world, value) || state.a_lent_let(world, value);
+    let lent_name = !a_changed_view && (check_core_flow_a_lent_name(&state, world, value) || state.a_lent_let(world, value));
     if lent_name && !typed.is_a_view() && state.takes_away(world, &typed) { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
     let a_named_type = matches!(typed, Ty::Named { .. } | Ty::Nullable(_));
     if a_lent_parameter && a_named_type { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }

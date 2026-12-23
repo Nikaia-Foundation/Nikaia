@@ -553,7 +553,7 @@ impl Slots {
     pub fn note(&mut self, function: &str, value: &str, ty: Ty, internal: bool, position: bool) {
         let key = slot(function, value);
         self.id(&key);
-        if !self.handles.contains_key(nikaia_std::index::as_text(&key)) { self.handles.insert(nikaia_std::block::Text::from(key.to_string()), Handle { function: nikaia_std::block::Text::from(function.to_string()), value: nikaia_std::block::Text::from(value.to_string()), ty, internal, position }); }
+        if !self.handles.contains_key(nikaia_std::index::as_text(&key)) { self.handles.insert(key, Handle { function: nikaia_std::block::Text::from(function.to_string()), value: nikaia_std::block::Text::from(value.to_string()), ty, internal, position }); }
     }
     pub fn force(&mut self, function: &str, value: &str, why: String, fallback: Option<Fallback>) {
         let key = slot(function, value);
@@ -1456,7 +1456,7 @@ pub(crate) fn struct_field(owner: &str, literal: i64, field: &FieldInit, asked: 
         walk.slots.note(FIELDS, &key, ty, true, false);
         walk.slots.join(&slot(&walk.function, &named), &slot(FIELDS, &key));
         let mut stored = false;
-        if field.value.is_none() { stored = walk.moves.stored_fields.contains(&(literal, nikaia_std::block::Text::from(field_name.to_string()))); } else { stored = walk.moves.stored.contains(&node_key(&value)); }
+        if field.value.is_none() { stored = walk.moves.stored_fields.contains(&(literal, field_name)); } else { stored = walk.moves.stored.contains(&node_key(&value)); }
         if stored { walk.slots.duplicates(&walk.function, &named, format!("stored in `{}`, which holds a handle of its own", key)); }
     } else {
         let declared = declared_field_type(owner, &field_name, asked);
@@ -1623,10 +1623,7 @@ pub(crate) fn a_handle_handed_on(called: &SharingCall, described: Option<&Descri
     }
     let known = match described { Some(__nikaia_value) => __nikaia_value, None => return };
     if at >= known.params.len() as i64 {
-        let callee = nikaia_std::index::or(match called.callee.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "the callee".into());
+        let callee = nikaia_std::index::or(called.callee.as_deref(), || "the callee");
         walk.slots.force(&function, handle, format!("`{}` takes it in a position no contract describes", callee), Some(Fallback::UncoveredArgument));
         return;
     }

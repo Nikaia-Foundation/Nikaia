@@ -412,7 +412,7 @@ impl EmitState {
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
         for at in 0..signature.params.len() as i64 {
-            let param = (*unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }).clone();
+            let param = unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) };
             if param.0 != name { continue; }
             let is_code = matches!(param.1, Ty::Fn { .. });
             if !is_code || nikaia_std::list::contains(&contract.keeps, &name) { continue; }
@@ -429,7 +429,7 @@ impl EmitState {
             for at in 1..pieces.len() as i64 { rest.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
             let joined = nikaia_std::block::Text::from(rest.join(" { "));
             let stripped = joined.strip_suffix(" }");
-            if stripped.is_some() { inside = nikaia_std::block::Text::from(nikaia_std::index::or(stripped, || "").to_string()); } else { inside = nikaia_std::block::Text::from(joined.to_string()); }
+            if stripped.is_some() { inside = nikaia_std::block::Text::from(nikaia_std::index::or(stripped, || "").to_string()); } else { inside = joined; }
         } ::core::mem::drop(pieces);
         let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for part in top_level_parts(&inside) {

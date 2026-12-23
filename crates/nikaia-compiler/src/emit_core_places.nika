@@ -1405,7 +1405,7 @@ impl EmitState {
 						if self.facts.kept_fn_fields.contains((node_key(node), plain.clone()))
 							|| self.facts.stored_handle_fields.contains((
 								node_key(node),
-								plain.clone(),
+								plain,
 							)) {
 								put = f"{written}.clone()"
 							}

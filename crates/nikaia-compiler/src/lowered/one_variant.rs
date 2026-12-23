@@ -69,7 +69,7 @@ pub(crate) fn ov_key(aliases: &collections::BTreeMap<String, String>, path: &[St
     if path.len() == 1 { return ov_own_key(unsafe { nikaia_std::proven::read(&path, (0) as usize) }); }
     let joined = unaliased_in(aliases, &nikaia_std::block::Text::from(path.join("::")));
     match joined.strip_prefix("std::") {
-        None => nikaia_std::block::Text::from(joined.to_string()),
+        None => joined,
         Some(rest) => nikaia_std::block::Text::from(rest.to_string()),
     }
 }
