@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 }
 
 fn build(nikaia: String, tmp: ref fs::Root, label: String) throws {
-	let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text())
+	let out = process::command(nikaia, ["build"]).dir(tmp.path().to_text()).run()
 	println(f"-- {label}")
 	for line in f"{out.stdout}{out.stderr}".lines() {
 		if line.starts_with("warning[NK1208]")
@@ -38,7 +38,7 @@ fn build(nikaia: String, tmp: ref fs::Root, label: String) throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"mixcol\"\nversion = \"0.1.0\"\n")
 	let common = "pub struct Ev { pub text: String }\npub fn trimmed(raw: String) -> Ev { return Ev { text: raw.trim() } }\npub fn label(raw: String, loud: bool) -> String {\n    if loud { return f\"{raw}!\" }\n    return raw.trim()\n}\n"
 	let owned = "pub fn owned(raw: String) -> Ev { return Ev { text: f\"{raw}?\" } }\n"

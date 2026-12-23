@@ -204,7 +204,7 @@ fn warnings_count(
 	if tree == "lower-std" {
 		let mut out = report.clone()
 		if out == "" {
-			let ran = process::run(exe, ["lower-std", "--sysroot", "crates", "--findings"])
+			let ran = process::command(exe, ["lower-std", "--sysroot", "crates", "--findings"]).run()
 			if ran.code != 0 {
 				eprintln(ran.stderr.trim_end())
 				eprintln(f"lower-std --findings: exit {ran.code}")
@@ -218,14 +218,14 @@ fn warnings_count(
 		let package = tree.strip_prefix("package ") ?? ""
 		if !path::is_below(package) { return Counted { sites: [], covers: [] } }
 		let covers = warnings_package_files(package, warnings_project(given))
-		let ran = process::run(exe, ["check", given.clone()])
+		let ran = process::command(exe, ["check", given.clone()]).run()
 		return Counted {
 			sites: warnings_of_check(ran.stdout + "\n" + ran.stderr, cwd, covers),
 			covers: covers,
 		}
 	}
 	let covers: Vec[String] = [given.clone()]
-	let ran = process::run(exe, ["check", given.clone()])
+	let ran = process::command(exe, ["check", given.clone()]).run()
 	return Counted {
 		sites: warnings_of_check(ran.stdout + "\n" + ran.stderr, cwd, covers),
 		covers: covers,
@@ -297,7 +297,7 @@ fn main() throws {
 		process::exit(2)
 	}
 	if all {
-		for line in process::run("git", ["ls-files", "*.nika"]).stdout.lines() {
+		for line in process::command("git", ["ls-files", "*.nika"]).run().stdout.lines() {
 			paths.push(line.clone())
 		}
 	}

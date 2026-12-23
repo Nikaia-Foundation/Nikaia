@@ -14,11 +14,11 @@ fn toolchain() -> String throws {
 fn main() throws {
     let nikaia = toolchain()
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "fn main() throws {\n    println(f\"from main: {greeting()} {twice(2)}\")\n}\n")
     fs::write("src/more.nika", tmp, "pub fn greeting() -> String { return \"hello\" }\npub fn twice(n: i64) -> i64 { return n * 2 }\npub fn thrice(n: i64) -> i64 { return n * 3 }\npub struct Pair { pub a: i64, pub b: i64 }\n")
-    let out = process::run(nikaia, ["run"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, ["run"]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
     println(f"exit {out.code}")
     print(out.stdout)
 }

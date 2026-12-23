@@ -24,7 +24,7 @@ fn main() throws {
         for word in w {
             args.push(word.clone())
         }
-        let ran = process::run(nikaia, args; dir: tmp.path().to_text())
+        let ran = process::command(nikaia, args).dir(tmp.path().to_text()).run()
         for line in ran.stderr.lines() {
             if line.starts_with("error: `") {
                 println(f"{ran.code}: {line}")

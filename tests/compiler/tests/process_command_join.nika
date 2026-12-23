@@ -1,0 +1,81 @@
+// ADR-process-command-v1 D2, D4 (#4274): `pipe`, `and` and `or` join two
+// commands without a shell. A pipe fails where any part does (a shell's
+// `pipefail`), a part ended by the next one closing its input aside; its
+// captured standard error is each part's in their order; `and` / `or`
+// answer as the last command that ran, its output after the earlier ones';
+// `within` covers every part.
+use std::fs
+use std::process
+use std::time
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let at = tmp.path().to_text()
+    fs::write("b.txt", tmp, "")
+    fs::write("a.txt", tmp, "")
+
+    let three = process::command("printf", ["b\\na\\nc\\n"])
+        .pipe(process::command("sort", []))
+        .pipe(process::command("head", ["-2"]))
+        .text()
+    println(f"three parts: {three.lines().join(" ")}")
+
+    let middle = process::command("printf", ["x\\n"])
+        .pipe(process::command("false", []))
+        .pipe(process::command("cat", []))
+        .run()
+    println(f"a failing middle part: ok {middle.ok}, code {middle.code}, stdout empty {middle.stdout.is_empty()}")
+
+    let closed = process::command("yes", []).pipe(process::command("head", ["-1"])).run()
+    println(f"a part ended by the next one closing its input: ok {closed.ok}, stdout {closed.stdout.trim_end()}")
+
+    let errors = process::command("cat", ["/nonexistent/one"])
+        .pipe(process::command("cat", ["/nonexistent/two"]))
+        .run()
+    let first = errors.stderr.lines().next() ?? ""
+    println(f"captured stderr in the parts' order: the first names one {first.contains("one")}, {errors.stderr.lines().count()} lines, code {errors.code}")
+
+    let quiet = process::command("cat", ["/nonexistent/one"])
+        .pipe(process::command("sort", []))
+        .stderr(process::Stream::Discarded)
+        .run()
+    println(f"a stream of the whole: stderr empty {quiet.stderr.is_empty()}, ok {quiet.ok}")
+
+    let listed = process::command("ls", []).pipe(process::command("sort", ["-r"])).dir(at).text()
+    println(f"a directory of the whole: {listed.lines().join(" ")}")
+
+    let both = process::command("echo", ["one"]).and(process::command("echo", ["two"])).run()
+    println(f"and after a success: ok {both.ok}, {both.stdout.lines().join(" ")}")
+    let stopped = process::command("false", []).and(process::command("echo", ["never"])).run()
+    println(f"and after a failure: ok {stopped.ok}, code {stopped.code}, stdout empty {stopped.stdout.is_empty()}")
+    let fallback = process::command("false", []).or(process::command("echo", ["fallback"])).run()
+    println(f"or after a failure: ok {fallback.ok}, {fallback.stdout.trim_end()}")
+    let skipped = process::command("true", []).or(process::command("echo", ["never"])).run()
+    println(f"or after a success: ok {skipped.ok}, stdout empty {skipped.stdout.is_empty()}")
+
+    let late = process::command("sleep", ["5"])
+        .pipe(process::command("cat", []))
+        .within(300.millis())
+        .run()
+    println(f"a deadline over a pipe: timed out {late.timed_out}, ok {late.ok}, within a second {late.elapsed < 1.seconds()}")
+
+    let fed = process::command("cat", [])
+        .pipe(process::command("tr", ["a-z", "A-Z"]))
+        .stdin(process::Input::Text("given\n"))
+        .text()
+    println(f"an input of the whole: {fed.trim_end()}")
+
+    let named = process::command("false", []).pipe(process::command("cat", [])).text() catch {
+        println(f"text of a failing pipe: {error.message()}")
+        ""
+    }
+    println(f"after it: {named.is_empty()}")
+
+    let mut piped = process::command("echo", ["spawned"]).pipe(process::command("tr", ["a-z", "A-Z"])).spawn()
+    let piped_out = piped.wait()
+    println(f"a spawned pipe: ok {piped_out.ok}, {piped_out.stdout.trim_end()}, an id {piped.id() > 0}")
+    let mut long = process::command("sleep", ["5"]).and(process::command("echo", ["never"])).spawn()
+    long.kill()
+    let ended = long.wait()
+    println(f"a spawned and, killed: ok {ended.ok}, code {ended.code}, stdout empty {ended.stdout.is_empty()}, within a second {ended.elapsed < 1.seconds()}")
+}

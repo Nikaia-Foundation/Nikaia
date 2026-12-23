@@ -63,11 +63,10 @@ fn watch(
 	vars: Vec[(String, String)],
 ) throws {
 	fs::write("mode", at, mode + "\n")
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["run", script, "--", "--watch", "lane", "--max", "3"]; dir: dir,
-		env: vars,
-	)
+		["run", script, "--", "--watch", "lane", "--max", "3"],
+	).dir(dir).envs(vars).run()
 	println(f"== {name} (exit {out.code})")
 	println(masked(out.stdout))
 	println("-- lane/drive.log")
@@ -83,7 +82,7 @@ fn main() throws {
 	let dir = at.path().to_text()
 	fs::create_dir("target/fast", at; recursive: true)
 	fs::write("target/fast/nikaia", at, stub())
-	process::run("chmod", ["+x", f"{dir}/target/fast/nikaia"])
+	process::command("chmod", ["+x", f"{dir}/target/fast/nikaia"]).run()
 	let quick = [("NIKAIA_DRIVE_WATCH_SECONDS", "3"), ("NIKAIA_DRIVE_WATCH_CHECK", "1")]
 	// A dry run: started detached, the watch ends with its DRY-RUN line. The
 	// lane has no directory yet, as on a fresh container: the watch makes it.
@@ -96,7 +95,7 @@ fn main() throws {
 	watch(nikaia.clone(), script.clone(), dir.clone(), at, "a second watch", "run", quick.clone())
 	// The driver's whole session (dash's own `kill` takes `-PID` for an option).
 	let pid = fs::read_to_string("lane/driver.pid", at).trim().clone()
-	process::run("kill", ["-KILL", "--", f"-{pid}"])
+	process::command("kill", ["-KILL", "--", f"-{pid}"]).run()
 	// A driver gone without a line is started again once; gone again within
 	// 10 minutes, the watch ends with DRIVER GONE and the log's tail.
 	watch(

@@ -27,7 +27,7 @@ fn shown(tmp: ref fs::Root, text: String) -> String throws {
 
 fn main() throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/index/src", f"{tmp.path().to_text()}/divide/src", f"{tmp.path().to_text()}/call/src", f"{tmp.path().to_text()}/over/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/index/src", f"{tmp.path().to_text()}/divide/src", f"{tmp.path().to_text()}/call/src", f"{tmp.path().to_text()}/over/src"]).run()
 	let toml = "[package]\nname = \"p\"\nversion = \"0.1.0\"\n"
 	fs::write("index/nikaia.toml", tmp, toml)
 	fs::write("divide/nikaia.toml", tmp, toml)
@@ -38,7 +38,7 @@ fn main() throws {
 		tmp,
 		"fn main() throws {\n\tlet xs = [1, 2, 3]\n\tlet i = 5\n\tprintln(\"before\")\n\tprintln(f\"{xs[i]}\")\n}\n",
 	)
-	let out = process::run(toolchain(), ["run", "--refuted-claims=warn"]; dir: f"{tmp.path().to_text()}/index")
+	let out = process::command(toolchain(), ["run", "--refuted-claims=warn"]).dir(f"{tmp.path().to_text()}/index").run()
 	println(shown(tmp, f"{out.stdout}{out.stderr}"))
 	println(f"exit {out.code}")
 	fs::write(
@@ -46,7 +46,7 @@ fn main() throws {
 		tmp,
 		"fn share(d: i64) -> i64 {\n\tif d == 0 {\n\t\treturn 10 / d\n\t}\n\treturn 1\n}\n\nfn main() throws {\n\tprintln(\"before\")\n\tprintln(f\"{share(0)}\")\n}\n",
 	)
-	let again = process::run(toolchain(), ["run", "--refuted-claims=warn"]; dir: f"{tmp.path().to_text()}/divide")
+	let again = process::command(toolchain(), ["run", "--refuted-claims=warn"]).dir(f"{tmp.path().to_text()}/divide").run()
 	println(shown(tmp, f"{again.stdout}{again.stderr}"))
 	println(f"exit {again.code}")
 	fs::write(
@@ -54,7 +54,7 @@ fn main() throws {
 		tmp,
 		"fn f(d: i64) -> i64 {\n\treturn 10 / d\n}\n\nfn main() throws {\n\tprintln(\"before\")\n\tprintln(f\"{f(0)}\")\n}\n",
 	)
-	let call = process::run(toolchain(), ["run", "--refuted-claims=warn"]; dir: f"{tmp.path().to_text()}/call")
+	let call = process::command(toolchain(), ["run", "--refuted-claims=warn"]).dir(f"{tmp.path().to_text()}/call").run()
 	println(shown(tmp, f"{call.stdout}{call.stderr}"))
 	println(f"exit {call.code}")
 	fs::write(
@@ -62,7 +62,7 @@ fn main() throws {
 		tmp,
 		"fn add(a: i32) -> i32 {\n\treturn a + 1000\n}\n\nfn main() throws {\n\tprintln(\"before\")\n\tprintln(f\"{add(2147483000)}\")\n}\n",
 	)
-	let over = process::run(toolchain(), ["run", "--refuted-claims=warn"]; dir: f"{tmp.path().to_text()}/over")
+	let over = process::command(toolchain(), ["run", "--refuted-claims=warn"]).dir(f"{tmp.path().to_text()}/over").run()
 	println(shown(tmp, f"{over.stdout}{over.stderr}"))
 	println(f"exit {over.code}")
 }

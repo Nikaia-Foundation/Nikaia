@@ -11,8 +11,8 @@ fn main() throws {
     let tmp = fs::scratch()
     let sub = tmp.join("sub")
     fs::write("a.txt", tmp, "hi")
-    let out = process::run("cat", ["a.txt"]; dir: tmp.path().to_text())
+    let out = process::command("cat", ["a.txt"]).dir(tmp.path().to_text()).run()
     println(fs::read_to_string("a.txt", tmp))
     put(tmp, "b")
-    let one = process::run("mktemp", []).stdout.trim().clone()
+    let one = process::command("mktemp", []).run().stdout.trim().clone()
 }

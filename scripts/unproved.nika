@@ -218,7 +218,7 @@ fn unproved_walk(exe: String, dir: String) -> Census? throws {
 		println(f"{dir}: {file} reads as an option")
 		return null
 	}
-	let out = process::run(exe, ["check", file, "--unproved-checks=error"]; dir: dir.clone())
+	let out = process::command(exe, ["check", file, "--unproved-checks=error"]).dir(dir).run()
 	let census = unproved_census(f"{out.stdout}\n{out.stderr}")
 	if census.other != "" {
 		println(f"{dir}: does not check: {census.other}")

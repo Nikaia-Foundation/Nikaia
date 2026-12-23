@@ -21,7 +21,7 @@ fn said(nikaia: String, tmp: ref fs::Root, label: String, flags: Vec[String]) th
     let mut args = ["check"]
     args.extend(flags)
     args.push("p.nika")
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
     println(f"-- {label}")
     for line in out.stdout.lines() {
         println(line.replace(tmp.path().to_text(), "TMP"))

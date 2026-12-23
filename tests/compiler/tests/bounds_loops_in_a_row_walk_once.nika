@@ -26,7 +26,7 @@ fn walks(nikaia: String, at: fs::Root, loops: i64) -> i64 throws {
 	fs::write(name, at, source)
 	let dir = at.path().to_text()
 	let log = f"{dir}/work{loops}.log"
-	let out = process::run(nikaia, ["check", name]; dir: dir, env: [("NIKAIA_WORK_LOG", log)])
+	let out = process::command(nikaia, ["check", name]).dir(dir).env("NIKAIA_WORK_LOG", log).run()
 	if out.code != 0 {
 		println(out.stderr.trim())
 	}

@@ -43,7 +43,7 @@ pub struct ParamSink {
 	pub index: i64,
 	/// `markup`, `program` or `path`.
 	pub kind: String,
-	/// The sink as the message names it: the program `process::run` runs.
+	/// The sink as the message names it: the program `process::command` runs.
 	pub sink: String,
 	/// For a path, its operation: `read`, `write`, `remove` or `anywhere`.
 	pub operation: String,

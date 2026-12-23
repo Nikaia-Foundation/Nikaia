@@ -18,17 +18,17 @@ fn main() throws {
     let nikaia = toolchain()
     let file = f"{tmp.path().to_text()}/main.nika"
     fs::write("main.nika", tmp, "fn main() throws {\n    let xs = [3, 1, 2]\n    let s = \"a b c\"\n    println(xs.iter().collect().len())\n    let w = s.split(\" \")\n        .collect()\n        .len()\n    println(w)\n    for p in s.split(\" \").collect() {\n        println(p)\n    }\n    for x in xs.iter().rev().collect() {\n        println(x)\n    }\n}\n")
-    let before = process::run(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"])
-    let dry = process::run(nikaia, ["fix", "--dry-run", f"{tmp.path().to_text()}/main.nika"])
+    let before = process::command(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"]).run()
+    let dry = process::command(nikaia, ["fix", "--dry-run", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"dry run: {dry.stdout}{dry.stderr}".replace(tmp.path().to_text(), "TMP"))
     let same = fs::read_to_string("main.nika", tmp) == "fn main() throws {\n    let xs = [3, 1, 2]\n    let s = \"a b c\"\n    println(xs.iter().collect().len())\n    let w = s.split(\" \")\n        .collect()\n        .len()\n    println(w)\n    for p in s.split(\" \").collect() {\n        println(p)\n    }\n    for x in xs.iter().rev().collect() {\n        println(x)\n    }\n}\n"
     println(f"unchanged after the dry run: {same}")
-    let fixed = process::run(nikaia, ["fix", f"{tmp.path().to_text()}/main.nika"])
+    let fixed = process::command(nikaia, ["fix", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("main.nika", tmp))
-    let checked = process::run(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"])
+    let checked = process::command(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
-    let after = process::run(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"])
+    let after = process::command(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"]).run()
     println(f"same output: {after.stdout == before.stdout}")
     print(after.stdout)
 }

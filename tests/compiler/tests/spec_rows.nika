@@ -20,7 +20,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
 	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
 	return out.stdout.trim().clone()
 }
@@ -29,18 +29,17 @@ fn rows(dir: String, args: Vec[String]) throws {
 	println(f"== spec_rows {args.join(" ")}")
 	let mut all: Vec[String] = ["run", f"{root()}/scripts/spec_rows.nika", "--"]
 	all.extend(args)
-	let out = process::run(toolchain(), all; dir: dir)
+	let out = process::command(toolchain(), all).dir(dir).run()
 	print(out.stdout)
 	print(out.stderr)
 	println(f"exit {out.code}")
 }
 
 fn merges(dir: String, a: String, b: String) throws {
-	let out = process::run(
+	let out = process::command(
 		"git",
-		["merge-tree", "--write-tree", "--name-only", "--no-messages", a.clone(), b.clone()];
-		dir: dir,
-	)
+		["merge-tree", "--write-tree", "--name-only", "--no-messages", a.clone(), b.clone()],
+	).dir(dir).run()
 	let files = out.stdout.trim().split("\n").skip(1).collect()
 	println(f"{a} with {b}: {if out.ok { "merges" } else { f"clash in {files.join(" ")}" }}")
 }

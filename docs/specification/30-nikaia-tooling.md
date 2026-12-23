@@ -83,7 +83,7 @@ The manifest carries what the **compiler** must know. How the program behaves on
 
 `reentrancy-check` is a build option. It changes what the compiler emits and is a cache-key dimension like `target`. `refuted-claims` is one too ([ADR-269](adr/adr-269.md) D8): at `error`, the default, a claim the compiler shows false with values (`NK1207`, 14.2) refuses the program, and so does an index or an arithmetic operation it shows fails for a value the program reaches; at `warn` the program builds, each such claim a warning and a check where it is reached. `--refuted-claims` overrides it for a single build. It is the bypass for the day a better prover refutes what an older one built, and for that emergency only: a claim newly refuted in code is fixed in that code ([ADR-359](adr/adr-359.md) D9). `unproved-claims` is a cache-key dimension as well ([ADR-380](adr/adr-380.md) D2): at `error`, the default, an `assert` the compiler does not prove refuses the program (`NK1300`, 14.2), and so does an index reached by data from outside the program that it does not prove in bounds (`NK1302`, [ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D8), or a divisor or an overflow it does not prove safe (`NK1303`, D7); at `warn` the program builds, each such claim a warning and a check where it is reached. `--unproved-claims` overrides it for a single build. `unproved-checks` is a cache-key dimension as well ([ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D5): at `allow` an index, an overflow or a division the compiler does not prove builds with its check; at `warn`, the default, it builds so too, and each index a rule over a `pub` field of a `pub` type would prove, which another package may write, is a warning naming the field (`NK1316`, 14.2; [ADR-prover-found-facts-v1](adr/adr-prover-found-facts-v1.md) D3); at `error` each such site, every one `nikaia check --bounds` reports as checked, refuses the program (`NK1313`, or `NK1316` where the proof would rest on such a field, 14.2) with the walk's reason and the guard that proves it where the value arrives. `--unproved-checks` overrides it for a single build. It applies to the package built; its dependencies, `std` and the toolchain are built at `allow` (D27). `raw-sinks` is a cache-key dimension too ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D3): at `warn`, the default, data from outside the program at a raw sink that no `[allow]` key admits and the compiler does not prove is a warning (`NK1308`, 14.2) and a check where it is reached; at `error` it refuses the program. `--raw-sinks` overrides it for a single build. `task-view` is a cache-key dimension too ([ADR-tasks-view-v1](adr/adr-tasks-view-v1.md) D1), of the program and of the compiled `std`: at `no`, the default, nothing is emitted for it and the program is the one built without the key; at `yes` each task keeps a record and each pause writes its place before it (D2, D3), and the program answers `SIGQUIT` with the dump of Part II 12.9 (D4, D5). A word other than `yes` or `no` fails the build. `cleanup-deadline` is runtime configuration. It changes what a running program waits for; the compiler does not read it.
 
-**`[allow]`** names the raw sinks a package passes data from outside the program to without a proof ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D4, D5): `untrusted-shell` (no sink yet: kept for a shell library, D9), `untrusted-sql` (`db::raw`), `untrusted-markup` (`html::Raw`), `untrusted-program` (an outside `program` of `process::run`, D10), `untrusted-option` (an argument of `process::run` whose start is outside and not proved by `process::is_operand`, D18), and for a path from outside at a file operation (D15) `untrusted-paths-read`, `untrusted-paths-write` (a write, a create, the target of a copy or a rename), `untrusted-paths-remove` (a remove, the source of a rename) and `untrusted-paths-anywhere` (every operation). A key is `= true`; a path key may instead list the sources it admits, `untrusted-paths-read = ["args"]`, out of `args`, `stdin`, `env`, `request`, `file`, `process` and `network`, and another word there is a manifest error. A key admits every such call of the package's own code, with no check. `--allow=KEY` (a path key also `--allow=KEY=SOURCE`) admits one key for a single build and may be given more than once. A dependency's keys hold in a program only where the program's manifest repeats them under `[allow.packages.NAME]`, or `--allow=NAME:KEY` gives them; otherwise the dependency's call is refused, `NK1309`. `--trust` lists every call a key admits, with its place and its key. One key stands only under `[allow.packages.NAME]` or as `--allow=NAME:unsafe-pointers`: `unsafe-pointers = true` admits that dependency's operations on raw pointers (15.1, [ADR-pointers-v1](adr/adr-pointers-v1.md) D10), which are otherwise `NK1309`; a package's own pointer code needs no key.
+**`[allow]`** names the raw sinks a package passes data from outside the program to without a proof ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D4, D5): `untrusted-shell` (no sink yet: kept for a shell library, D9), `untrusted-sql` (`db::raw`), `untrusted-markup` (`html::Raw`), `untrusted-program` (an outside `program` of `process::command`, D10), `untrusted-option` (an argument of `process::command` whose start is outside and not proved by `process::is_operand`, D18), and for a path from outside at a file operation (D15) `untrusted-paths-read`, `untrusted-paths-write` (a write, a create, the target of a copy or a rename), `untrusted-paths-remove` (a remove, the source of a rename) and `untrusted-paths-anywhere` (every operation). A key is `= true`; a path key may instead list the sources it admits, `untrusted-paths-read = ["args"]`, out of `args`, `stdin`, `env`, `request`, `file`, `process` and `network`, and another word there is a manifest error. A key admits every such call of the package's own code, with no check. `--allow=KEY` (a path key also `--allow=KEY=SOURCE`) admits one key for a single build and may be given more than once. A dependency's keys hold in a program only where the program's manifest repeats them under `[allow.packages.NAME]`, or `--allow=NAME:KEY` gives them; otherwise the dependency's call is refused, `NK1309`. `--trust` lists every call a key admits, with its place and its key. One key stands only under `[allow.packages.NAME]` or as `--allow=NAME:unsafe-pointers`: `unsafe-pointers = true` admits that dependency's operations on raw pointers (15.1, [ADR-pointers-v1](adr/adr-pointers-v1.md) D10), which are otherwise `NK1309`; a package's own pointer code needs no key.
 
 **`[features]`** names the parts of a rust-library a Rust user may choose ([ADR-393](adr/adr-393.md)). Each feature lists roots: a module, standing for all its `pub` items, or one `pub` item by its path; `default` lists features. Every item a root reaches is in its feature, and a `pub` item no feature reaches is the core, always present; without `[features]` everything `pub` is core. The compiler derives the rest and records it in the ledger: an item several features reach is written under `#[cfg(any(…))]`, a feature that reaches all of another's roots implies it, and a dependency that only a feature's items use is `optional` and listed `dep:<name>` in each feature that reaches it. The source holds no condition. A feature only adds items. A root names a `@stream` entry of a `pub grammar` by its path, `<package>::<Grammar>::<rule>`, or all of a grammar's such entries as `<package>::<Grammar>`; the feature adds the entry's reader, `<Grammar>::<rule>_reader(r)`, which takes `impl std::io::Read + Send + 'static` and returns an iterator of `Result<Item, ParseError>`. Without such a feature the crate holds no reader. A rust-library build compiles the core alone, each feature alone and all features together; a combination that does not build is `NK1345` on the feature's root. A root that names nothing or an item that is not `pub` is `NK1344`, `[features]` in a program is `NK1346`, and a list that names an undeclared feature or a name Cargo does not accept is `NK1347`. `nikaia bind` takes a set of features (13.2); a C library is built whole.
 
@@ -321,7 +321,7 @@ extern(library: "sqlite3") {
 pkg-config = "sqlite3"
 ```
 
-**Every library a block names has a `[library.<name>]` entry, and `pkg-config` is required in it**; a block naming a library without an entry, or an entry no block names, is `NK1226`. The compiler finds the library through the machine's `pkg-config`, with arguments it forms itself, and links it into every program that uses the package; the program's author writes nothing for it. A library `pkg-config` does not find, or a machine without `pkg-config`, refuses the build with `NK1224`. Only `-l`, `-L`, `-pthread`, and on macOS `-framework` and `-F`, reach the linker from `pkg-config`'s output; any other flag is `NK1225`. A block without `library` links nothing of its own: its functions are the C library's every program has.
+**Every library a block names has a `[library.<name>]` entry, and `pkg-config` is required in it**; a block naming a library without an entry, or an entry no block names, is `NK1226`. The compiler finds the library through the machine's `pkg-config`, with arguments it forms itself, and links it into every program that uses the package; the program's author writes nothing for it. A library `pkg-config` does not find, or a machine without `pkg-config`, refuses the build with `NK1224`. Only `-l`, `-L`, `-pthread`, and on macOS `-framework` and `-F`, reach the linker from `pkg-config`'s output; any other flag is `NK1225`. A program on a `*-linux-gnu` target links the library statically when `pkg-config --static --libs` finds the archive (`lib<name>.a`) of everything it names; where one is missing the whole program links dynamically and the build warns (`NK1266`), and `[build] link = "dynamic"` chooses that link without the warning ([ADR-static-link-v1](adr/adr-static-link-v1.md) D2, D3). A block without `library` links nothing of its own: its functions are the C library's every program has.
 
 **A package brings no C sources.** Nothing in a build compiles C.
 
@@ -600,13 +600,15 @@ Each test runs at the `user-pool` its runtime configuration names (13.3b). `nika
 
 **A list that grows in a loop, and a `bool` a loop raises, is a flag** ([ADR-prover-loops-v1](adr/adr-prover-loops-v1.md) D15). A `let mut` `bool` the loop sets only to `true`, and the `len()` of a list the loop only `push`es to, one element at a time, on paths the condition and the body do not rebind, is unchanged or has been raised since the loop was reached; what held on every path that raised it - the loop's condition and the branches taken, of a branch's condition the parts a whole number reads where some other part is a call (`i < args.len() as i64 && wanted(i)` says `i < args.len()`; an `||` says neither part) - is kept as `x == x@ || F`, with the names the loop changes taken out of `F` through the direction each moves in (at most 2 such names and 8 facts; beyond that only the facts that read none are kept). So after `while i < n { if i < args.len() as i64 { at.push(i) }; i += 1 }` from an empty `at`, `at.len() > 0` gives `args.len() > 0`, and a call's precondition `n >= 1` handed `args.len()` is proved: a precondition is asked through the loops before the call, as an `assert` is. Without the guard, or with `i` falling from a parameter, it stays unproved. A whole number handed to `push` stays one the prover reads. `--asserts` names such an invariant's origin *flag facts*. The bounds walk asks the same guess: where a goal past the loop was left open and what held there reads such a flag (`if at.len() == 0 { return 0 }` before `args[0]`), the loop's invariant is sought for it, though the goal reads no name the loop changes, and walked only where its candidates could prove that goal; so `args[0]` there is written without its check, and `nikaia.proofs` names the invariant's origin *flag facts*.
 
+**A rule over every element is a claim the prover proves** ([ADR-prover-list-rules-v1](adr/adr-prover-list-rules-v1.md)). `xs.all fn(x) { P(x) }` over a list, `(lo..<hi).all fn(i) { P(i) }` over a range and `any` beside them are `std` methods that return a `bool`; `xs.all fn(x) { P(x) }` means `(0..<xs.len()).all fn(i) { P(xs[i]) }`. Written in an `assert`, a `requires` or an `ensures`, such a rule is only ever a claim to prove, never a fact taken on trust: unproved, it is reported open. The prover reads it where the bound index is used only as an index or in a linear comparison with terms that do not depend on it, and no `all` or `any` under it depends on it (the array property fragment, which is decidable). Two elements at two bound indices compared, arithmetic on the bound index and an `any` under an `all` that depends on it are left open with a Found line. A claim a loop stands before gets the rule over the visited prefix as a candidate invariant, checked like every other one, so nobody writes it. A list filled only by pushes, each proved to keep the rule where it is pushed, has the rule found; `pop` and truncation keep it, any other write drops it unless the written value is proved to keep it. A proved `all` gives `P(k)` at every `xs[k]` the query reads; a proved `any` gives a fresh index where `P` holds. A `bool` function whose body is one `return xs.all fn(x) { … }` publishes `result == xs.all …`, as every such function does; a `for` loop in its body is not read as a rule. A certificate that uses a rule has two more steps, instantiate at an index and generalise over a fresh name, and is exported as Alethe with `forall_inst` and a subproof over that name.
+
 **The prover's logic is a package a program may ask too** ([ADR-270](adr/adr-270.md) D24-D26). Its terms, queries, answers and `verify` are public; its solvers are not. It is not part of `std`: a package depends on it at a version, and may call it while it is built, as any Nikaia dependency that only computes. A question asked while a program is built is not an entry of `nikaia.proofs`: it gets the reference solver's answer under a budget counted in work, the same on every machine, and `unknown` proves nothing.
 
 **A claim about parameters is the caller's** (ADR-269 D5). An `assert` at the top of a function that names only its parameters - its options among them (Part I 5.1) - and that the body cannot prove, is the function's precondition: the body assumes it, a call that proves it - with an option's default where it leaves the option out - costs nothing, and a call that does not carries the check, so that a failure names the caller. `divide` below asks each caller to show `b != 0`. [ADR-269](adr/adr-269.md) D14-D21 generalise this, within a package and across packages, and it is built: a claim is **carried back to the entry** - a `let` is substituted, a parameter changed before the claim included, a branch becomes an implication, a guard weakens it - and where it then reads only the parameters it is a precondition, `path → claim`: `let y = x - 1` and `if mode == 1 { assert(y > 0) }` make `mode == 1 → x - 1 > 0`. **A call is carried back too**: a callee's precondition the body cannot show, with the arguments in place of the parameters, is the function's own, as an `assert` of it at the call would be - so the caller that passes the value is the one told, and the calls in between need no check. A call that can come back to the function, directly or through others, is not carried back. A loop, a lambda, a `match` arm or a call's result stops it, and the claim stays a check. A computed precondition is proved at each call or checked in the body, and a call that breaks it is told the condition and the `assert` it came from. **A claim about the value returned, shown at every exit, is a postcondition**, and a caller knows it of the result: after `let c = clamp(n)`, `clamp`'s `result >= 0` holds of `c`. So does a call inside a `let`'s value: `let e = 10 + clamp(n)` knows `clamp`'s postconditions of its result. **A `sync` function whose body is one `return e`**, with `e` a whole number the prover reads, ensures `result == e`, published with `from = ["return"]` ([ADR-prover-stated-facts-v1](adr/adr-prover-stated-facts-v1.md) D3): `text::digit_value` ensures `result == c - 48`, a `scalar` standing for its code. **Inside its package, a call's result is also known by what its callee's body returns**, where a claim needs it ([ADR-359](adr/adr-359.md) D1-D3, D14): a body without a loop that changes a name it reads, a `match` or a call that can come back to it - of a function, or of a method that is no trait's - gives for each exit that returns a whole number the prover reads the path to it and the value returned, over the parameters and the lengths of its list parameters; an exit it cannot read gives no fact, and the others keep theirs. A claim that what is known leaves open, an `assert` or a callee's precondition at a call, is asked once more with it, and the summaries it pulls in are followed through their own names. It is observed, not promised: the ledger writes it as `inferred`, a caller in another package does not see it, and a change to it is not warned of. So `example(2)` over `fn example(a: i64) -> i64 { let whole = 10 + a; return positive(whole) }` is 12, and `assert(4 / example(2) > 10)` is refused, the note naming the value of each call it read. Where only the body of a function in another package the build reads from a path would decide a claim, the claim stays as it is and a hint, `NK1263`, names the fact and the `assert` on the result that would promise it. **A call whose arguments are all values the build knows is run while the program is built**, where a claim that what is known leaves open reads its result ([ADR-359](adr/adr-359.md) D11-D13): compiled and run as a `comptime` is (Part II 10.2), its body `sync` with an empty touch set, under the same budget; its value is a fact, so `assert(fib(10) == 54)` is refused. A call that cannot be run - not `sync`, touching anything, outside this build or over the budget - leaves the claim a check; one that stops is told as a check that fails every time it is reached (`NK1207`). **The ledger publishes both** - `requires`, `ensures`, and the `assert` each came from - so a caller in another package proves the one and relies on the other; a guard is only observed and is not published. **A function with a precondition has one body** ([ADR-269](adr/adr-269.md) D20): every call proves the precondition, or checks it where it stands - with its arguments in place, or bound to the parameters first where the prover does not read one - a call in another file or package as one in the same file. A function with a precondition taken as a value is refused (`NK2711`), and so is one a caller outside Nikaia reaches, a `pub extern fn` (`NK2710`). A method of a trait's implementation has no precondition. **A contract changed in the breaking direction** - a precondition stronger, a postcondition weaker than the committed ledger's, decided by the solver - warns its author (`NK1208`) until the ledger is committed.
 
 **A claim about data from outside the program is refused** (`NK1202`, ADR-269 D6; standard input and files are such data unless the manifest's `[trust]` names them, [ADR-365](adr/adr-365.md), [ADR-trust-v1](adr/adr-trust-v1.md)): it is not a defect when such data is wrong, so it is checked where it arrives, with a guard the program handles (ADR-010); after the guard, the claim is proved. **`main`'s parameters are such data, and the check is made for them** (Part I 5.5, [ADR-cli-v1](adr/adr-cli-v1.md) D3, D4): `main`'s preconditions are derived as any function's are, carried back to its entry, and are checked after the words the program was started with are read and before the body runs; a breach ends the program with exit status 2 (A.2). `--asserts` reports each as a precondition of `main` checked where the words arrive. **An index reached by data from outside the program is refused unless it is proved** (`NK1302`, [ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D6, D7): a list, string or slice index whose value depends on such data, followed through every call whose body the compiler reads. The refusal stands at the call where the outside value enters, or at the index when both are in one function; it names the source and a value that breaks the index, and the help writes the guard to put where the value arrives, a `return if` or a `match`, not an `assert`. An index with no outside data behind it keeps `NK1207` and `NK1300` as before. `unproved-claims = "warn"` makes it a warning and a check where the index is reached (13.3).
 
-**Data from outside the program at a raw sink is proved, or admitted by `[allow]`** (`NK1308`, [ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D2-D6). The raw sinks are `db::raw`, `html::Raw`, a path under `fs::Root::Anywhere` or `Dir("/")`, the directory of a `Dir` root (D11) the `program` of `process::run` and the start of each of its arguments (D18); each states its precondition where its module is described (17). The parts of the sink's text are each hole of an f-string and each operand of `+` on `String` where the text is built in the function, a value built out of sight being one part, followed through every call whose body the compiler reads, as for `NK1302`. A part passes when it is not outside data, when its type is a whole number, a float, a `bool` or an `enum`, or when the compiler proves the precondition from a guard where the value arrives. A `pub` function's parameter at a sink is outside data; a guard in the body or an `assert` of the precondition, published as `requires`, passes it. A path's part passes after `path::is_component(part)` or `path::is_below(part)` where it is joined to a part that is not outside data (D14); alone under `Anywhere` it does not, being relative to the working directory. Any other part is reported at the sink, unless the package's `[allow]` names the sink's key, for a path the key of its operation and source (13.3, D15); the message names the part, its source and the sink, and the help writes the escaping form (a parameter, an argument list, a root the program chose, `html::escape`), the guard and the `[allow]` line. At `raw-sinks = "warn"`, the default, it is a warning and a check at the call that throws the sink's error, `io::IoError::Outside` for a path (13.3); at `error` it refuses the program.
+**Data from outside the program at a raw sink is proved, or admitted by `[allow]`** (`NK1308`, [ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D2-D6). The raw sinks are `db::raw`, `html::Raw`, a path under `fs::Root::Anywhere` or `Dir("/")`, the directory of a `Dir` root (D11) the `program` of `process::command` and the start of each of its arguments (D18); each states its precondition where its module is described (17). The parts of the sink's text are each hole of an f-string and each operand of `+` on `String` where the text is built in the function, a value built out of sight being one part, followed through every call whose body the compiler reads, as for `NK1302`. A part passes when it is not outside data, when its type is a whole number, a float, a `bool` or an `enum`, or when the compiler proves the precondition from a guard where the value arrives. A `pub` function's parameter at a sink is outside data; a guard in the body or an `assert` of the precondition, published as `requires`, passes it. A path's part passes after `path::is_component(part)` or `path::is_below(part)` where it is joined to a part that is not outside data (D14); alone under `Anywhere` it does not, being relative to the working directory. Any other part is reported at the sink, unless the package's `[allow]` names the sink's key, for a path the key of its operation and source (13.3, D15); the message names the part, its source and the sink, and the help writes the escaping form (a parameter, an argument list, a root the program chose, `html::escape`), the guard and the `[allow]` line. At `raw-sinks = "warn"`, the default, it is a warning and a check at the call that throws the sink's error, `io::IoError::Outside` for a path (13.3); at `error` it refuses the program.
 
 **A claim the program vouches for is `unsafe { assume(claim) }`** ([ADR-376](adr/adr-376.md)). Written only inside `unsafe` (`NK1294`) and never in `std` (`NK1295`), it is read as an `assert`'s claim is, may speak of data from outside the program, and is a fact from where it stands. In a build with `proven-bounds-checks:keep` and `proven-overflow-checks:keep` it is checked as an `assert` is; in a build with either at `remove` it is not checked, and a false claim is undefined behaviour. `nikaia check --asserts` lists every `assume`, and `--bounds` and `--asserts` name a check or claim proved only with an `assume`'s fact as *proved from an assume*, with its line ([ADR-381](adr/adr-381.md) D6).
 
@@ -1444,7 +1446,7 @@ stop the program. `time::sleep` pauses, and gives the thread up while it does.
 **`http` — a package, not a module of `std`**
 An HTTP/1.1 server: `GET` and `POST`, bodies by `Content-Length`, connections kept alive between requests. Chunked bodies, TLS, HTTP/2 and a client are not built. `http` is not part of `std`: it is a package reached by path, `http = { path = "../http" }`.
 
-`http::listen` stands on `net::serve`: each connection is a task, on one thread at `user-pool = 1` and on the pool at more. A panic in a handler ends its connection with `500` where the response has not begun, and the server goes on.
+`http::listen` stands on `net::serve`: each connection is a task, on one thread at `user-pool = 1` and on the pool at more. A panic in a handler ends its connection with `500` where the response has not begun, and the server goes on. `http::serve(listener, handler; …)` does the same on a listener the program bound with `net::listen`: it can read the address first (port `0`), and a client it starts after the bind is never refused for coming too early ([ADR-326](adr/adr-326.md) D10).
 
 ```nika
 use http
@@ -1981,7 +1983,7 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
   value untrusted (D4). A program started with more rights than its caller (setuid, setgid, file
   capabilities: `AT_SECURE` on Linux, `issetugid()` on macOS and the BSDs) ends before `main` with
   exit status 1 unless its manifest declares the environment untrusted (D3); the question is asked by the crate `crates/unsafe/privileged-start` ([ADR-218](adr/adr-218.md) D1), which holds its `unsafe`. `std` does not change the environment of the running program (no
-  `set_var`): a child gets another one through `process::run`'s `env:`, `env_clear:` and `env_remove:`
+  `set_var`): a child gets another one through `process::Command`'s `.env`, `.env_clear()` and `.env_remove`
   ([ADR-243](adr/adr-243.md) D5).
   **The values may be secrets** (tokens, passwords, keys): do not print, log or send the list as it
   is. A job runner that sets variables from a stranger's input controls the program before `main`
@@ -2048,27 +2050,37 @@ error[NK2202]: `bytes_of` is `sync`, and `fs::metadata` can pause on `wasm32-unk
 **A target without an operating system** is one more column of this section. `user-pool` is one on it. `fs`, `net`, `process`, threads and memory mapping do not exist on it, and neither does the `http` package, which is built on `net`. Everything the language itself is carries over: `async`, a free task as a coroutine, the four doors, `Cleanup`, `Seen`, grammars, `comptime` and Chapter 16's assembly. The emitted Rust is `no_std`, the executor is the target's with interrupts as wakers, an interrupt handler is a `fn() sync` that touches no lock, a lock is a critical section the length of its block, and a build may forbid allocation after start.
 
 * **`std::process`**: starting another program and waiting for it
-  ([ADR-243](adr/adr-243.md)). `process::run(program, args; dir: …)` runs it to
-  the end and hands back its exit `code`, whether it was `ok`, its
-  `stdout` and `stderr` as text, and what the run cost: `elapsed`, the
-  `Duration` from its start to its end on the monotonic clock; `user_time`
-  and `system_time`, the processor time it used; and `max_rss_kib`, the most
-  memory it held resident in KiB, an `i64?` that is `null` where the platform
-  does not report it. Each figure is that one program's
-  ([ADR-368](adr/adr-368.md)), as the operating system reports it; on Linux
-  `max_rss_kib` is never below the most memory the caller had held resident
-  before it started the program. A non-zero exit is an answer and not a
-  failure; what throws `io::IoError` is a program that cannot be started, or
-  output that is not UTF-8. The wait gives the thread up, so other tasks run
-  while the program does.
+  ([ADR-process-command-v1](adr/adr-process-command-v1.md), which keeps
+  [ADR-243](adr/adr-243.md)'s rules). **A command is a value**
+  (D1): `process::command(program, args)` makes a `process::Command`, each
+  link returns a new one and changes nothing in place, so a half-built command
+  is kept, passed and reused, and building it runs nothing. Only an ending
+  starts a process (D3): `.run()` runs it to the end and hands back its exit
+  `code`, whether it was `ok`, its `stdout` and `stderr` as text, and what the
+  run cost: `elapsed`, the `Duration` from its start to its end on the
+  monotonic clock; `user_time` and `system_time`, the processor time it used;
+  and `max_rss_kib`, the most memory it held resident in KiB, an `i64?` that
+  is `null` where the platform does not report it. Each figure is that one
+  program's ([ADR-368](adr/adr-368.md)), as the operating system reports it;
+  on Linux `max_rss_kib` is never below the most memory the caller had held
+  resident before it started the program. A non-zero exit is an answer and
+  not a failure; what throws `io::IoError` is a program that cannot be
+  started, or output that is not UTF-8. `.text()` hands back its standard
+  output where it exited with `0`, and throws `process::ProcessError` naming
+  the program, its code and its captured standard error otherwise. The wait
+  gives the thread up, so other tasks run while the program does. A call of
+  `process::run` or `process::spawn`, the functions this replaced, is refused
+  with the edit to the chain, `NK2732` (D6).
   **The child's environment** (ADR-243 D5-D8) is the caller's, changed by
-  three options in a fixed order: `env_clear: bool = false` starts it empty
-  instead; then each name in `env_remove: Vec[String] = []` is taken out,
-  which after `env_clear` does nothing; then each pair in `env: Vec[(String,
-  String)] = []` is set in the order written, a later pair replacing an
-  earlier one of the same name, and a name both removed and set is set. Names
-  are compared as the platform does: byte for byte on Unix, without regard to
-  case on Windows. **The program is a raw sink**
+  links in a fixed order, whatever order they are written in: `.env_clear()`
+  starts it empty instead; then each name of `.env_remove(name)` is taken
+  out, which after `env_clear` does nothing; then each `.env(name, value)` is
+  set in the order written, a later one replacing an earlier one of the same
+  name, and a name both removed and set is set. `.envs(pairs)` and
+  `.env_removes(names)` are the same as their link once per entry, in the
+  list's order. Names are compared as the platform does: byte for byte on
+  Unix, without regard to case on Windows. `.dir(path)` is the directory it
+  starts in. **The program is a raw sink**
   ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D10): a `program` from outside the
   program is refused, `NK1308`, unless `[allow] untrusted-program` admits it; a
   literal, a constant and a value of the operator's environment pass, and the
@@ -2086,55 +2098,72 @@ error[NK2202]: `bytes_of` is `sync`, and `fs::metadata` can pause on `wasm32-unk
   written in the list literal, or a list bound or handed on whose elements
   are not in sight (each element then asked), is checked where it runs, in a
   function that `throws` or under a `catch` that guards the call: one that
-  `process::is_operand` refuses makes `run` start nothing and throw
-  `io::IoError::Other` naming it (D7). A `program` with no path separator is looked up on the
+  `process::is_operand` refuses makes the ending start nothing and throw
+  `io::IoError::Other` naming it (D7). Each step of a joined command is
+  checked so (ADR-process-command-v1 D5). A `program` with no path separator is looked up on the
   **caller's** `PATH` as it is at the call, never on the child's, and started
   by the full name found. A name that is empty or holds `=` or a NUL, or a
   value that holds a NUL, is invalid: every entry is checked before anything
-  starts, and `run` then starts nothing and throws `io::IoError::Other`
+  starts, and the ending then starts nothing and throws `io::IoError::Other`
   naming every invalid entry; a literal one is refused while building
   (`NK1286`). `env_clear` only decides which variables the child sees: it
   runs as the same user with the same rights and reach, and it is not a
   sandbox; a program that needs a variable to start (`SystemRoot` on
   Windows) does not get it back.
-  **A deadline** (ADR-243 D9): `within: time::Duration? = null` bounds the
-  run. At the deadline the program and everything it started are killed and
-  `run` hands back its `Output` with `timed_out` `true`, `code` `-1` and `ok`
-  `false`; `stdout` and `stderr` hold what was written until then. Without
-  `within`, `timed_out` is `false`. On Unix such a program runs in a process
-  group of its own, which `SIGKILL` ends as a whole; a program that leaves the
-  group is not reached, and a terminal's interrupt does not reach the group.
-  On Windows the program itself is killed.
-  **Its streams** (ADR-243 D10): three options after `within`, in this
-  order. `stdin: process::Input = process::Input::Closed` is what the program
-  reads: `Closed`, an input at its end at once; `Inherited`, the caller's own
-  standard input; or `Text(s)`, which `run` writes while it reads the output,
-  so a program that writes before it reads does not block, and then closes; a
-  program that ends before it has read all of `s` is no failure.
-  `stdout: process::Stream = process::Stream::Captured` and `stderr:
-  process::Stream = process::Stream::Captured` each say where that stream
-  goes: `Captured` into `Output` as text, or `Inherited`, the caller's own
-  stream, which the program writes as it runs; an inherited stream is `""` in
-  `Output`. `within` bounds a run with inherited streams too. A stream may
-  also be `Discarded`, the null device, or `File(path)`, a file created or
-  truncated before the program starts (ADR-243 D11); either is `""` in
-  `Output`. A file that cannot be opened starts nothing and throws the
-  `io::IoError` naming its path. The path is read from the caller's working
-  directory, not from `dir`, and it is a raw sink like every path the program
-  opens for writing ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D11): one from
-  outside is refused, `NK1308`, unless `[allow] untrusted-paths-write` admits
-  it.
-  **A program started and not waited for** (ADR-243 D11):
-  `process::spawn(program, args)` starts it and hands back a
-  `process::Child` at once. It takes `run`'s options but `within` (`dir`,
-  `env`, `env_remove`, `env_clear`, `stdin`, `stdout`, `stderr`), with the
-  same defaults and rules, so the same call starts the same child.
+  **A deadline** (ADR-243 D9): `.within(span)` bounds the run, every step of
+  a joined command. At the deadline the program and everything it started are
+  killed and `run` hands back its `Output` with `timed_out` `true`, `code`
+  `-1` and `ok` `false`; `stdout` and `stderr` hold what was written until
+  then. Without `within`, `timed_out` is `false`. On Unix such a program runs
+  in a process group of its own, which `SIGKILL` ends as a whole; a program
+  that leaves the group is not reached, and a terminal's interrupt does not
+  reach the group. On Windows the program itself is killed. `.group(true)`
+  starts it in a process group of its own without a deadline.
+  **Its streams** (ADR-243 D10, ADR-process-command-v1 D2): `.stdin(input)`
+  is what the program reads: `process::Input::Closed` (the default), an input
+  at its end at once; `Inherited`, the caller's own standard input; `File(path)`,
+  the file opened for reading before the start; or `Text(s)`, which the
+  ending writes while it reads the output, so a program that writes before it
+  reads does not block, and then closes; a program that ends before it has
+  read all of `s` is no failure. `.stdout(stream)` and `.stderr(stream)` each
+  say where that stream goes: `process::Stream::Captured` (the default) into
+  `Output` as text, or `Inherited`, the caller's own stream, which the program
+  writes as it runs; an inherited stream is `""` in `Output`. `within` bounds
+  a run with inherited streams too. A stream may also be `Discarded`, the
+  null device; `File(path)`, a file created or truncated before the program
+  starts (ADR-243 D11); `Append(path)`, a file written at its end; either is
+  `""` in `Output`; `Tee(path)`, captured and written to the file; or
+  `IntoStdout` / `IntoStderr`, where the other stream goes. A stream sent
+  into itself is refused while building, `NK2730`. A file that cannot be
+  opened starts nothing and throws the `io::IoError` naming its path. The
+  path is read from the caller's working directory, not from `dir`, and it is
+  a raw sink like every path the program opens
+  ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D11): one from outside is
+  refused, `NK1308`, unless `[allow] untrusted-paths-write` admits it.
+  **Joined commands** (ADR-process-command-v1 D4): `.pipe(next)` makes this
+  command's standard output `next`'s standard input, both running at once;
+  `.and(next)` runs `next` after this one only if it succeeded, `.or(next)`
+  only if it failed. A pipe fails when any step fails: `ok` is true only when
+  every step exited with `0`, and `code` is the code of the last step that did
+  not; a step that ends because the next one stopped reading is no failure.
+  Its captured standard error is each step's in the order of the steps, its
+  standard output the last step's. `and` and `or` answer as the last command
+  that ran, its captured output after that of the commands before it. No
+  step runs a shell.
+  **A program started and not waited for** (ADR-243 D11, ADR-process-command-v1
+  D3): `.spawn()` starts it and hands back a `process::Child` at once, with
+  the same links and rules, so the same command starts the same child; a
+  spawned command with a deadline is refused while building, `NK2731`.
+  A joined command spawned is one `Child` over every step, each in a process
+  group of its own: `wait()` answers as its `run` does, `kill()` ends every
+  step, and a step not yet started then starts no more.
   `child.id()` is its process id, an `i64`; `try_wait()` its exit code once it
-  has ended, `kill()` ends it, `wait()` waits and hands back its `Output`, its
-  captured streams read lossily. A spawned program outlives the caller:
-  neither dropping the `Child` nor the caller's end stops it. Its captured
-  streams are read only while the caller runs, so one that should outlive it
-  takes `Discarded`, `File` or `Inherited` streams.
+  has ended, `kill()` ends it (as a group where it was started with
+  `.group(true)`), `wait()` waits and hands back its `Output`, its captured
+  streams read lossily, and `wait(within: d)` waits at most `d`. A spawned
+  program outlives the caller: neither dropping the `Child` nor the caller's
+  end stops it. Its captured streams are read only while the caller runs, so
+  one that should outlive it takes `Discarded`, `File` or `Inherited` streams.
   `process::exit(code)` throws `process::Exit(code)`, a fatal error
   (Part I 7.1), with `code` an `i64` from `0` to `255`; it never returns a
   value, and a function that calls it says `throws`
@@ -2145,7 +2174,7 @@ error[NK2202]: `bytes_of` is `sync`, and `fs::metadata` can pause on `wasm32-unk
   `NK1116`.
   **No shell** ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D9): `std` runs no
   shell, on any platform. A call to `process::shell` is refused, `NK1314`, and
-  the help writes the command as `process::run(program, args)`.
+  the help writes the command as `process::command(program, args).run()`.
 * **`std::time`**: a span of time and a clock. `5.seconds()` (also `hours`,
   `minutes`, `millis`) is a `time::Duration` ([ADR-150](adr/adr-150.md)), and
   `time::sleep(d)` waits it out. `time::now()` reads a monotonic clock as a
@@ -2242,7 +2271,7 @@ A panic depends on where it happens and on the `target`:
 
 **How the program ends.** `main` ends by returning, by an error that leaves it, or by a panic. An error that leaves it is `process::Exit(code)` (17.1) or another error, which is exit status `1` (Part I 7.1). Returning and an error take one path: the values `main` and every frame below it hold die in order and their cleanups run (Part I 6.4); the tasks nobody joined run to their end and the parked cleanups run, both bounded by `cleanup-deadline`; then the process ends, with `0` after a return, `code` after `Exit` and `1` after another error. **Before `main` runs**, a word that does not fit its parameters or breaks one of `main`'s preconditions ends the program with **exit status 2**, one line on standard error and the short usage; nothing of the body has run and no cleanup is owed (Part I 5.5). Built with `skip-free-at-exit:on` (13.3), the values that die after `main`'s last statement are not freed; they still die in order and their cleanups run, and nothing else on this path changes ([ADR-348](adr/adr-348.md)). The panic hook does not run for an error. A task does not end the program: an `Exit` that arrives in one ends the task and goes to whoever joins it (Part I 8.2). A **detached** task's error is printed on standard error in the long form; if it is fatal, its code replaces the status `main` ends with, after `main` has ended and before the drain, the first such error counting. The drain and `cleanup-deadline` are unchanged ([ADR-346](adr/adr-346.md) D6).
 
-**One end that is not a panic and is not success either.** A `cleanup-deadline` that expires ends the program with **exit status 70** (`EX_SOFTWARE`) and a message naming every resource whose cleanup was cut off, delivered on the panic path: standard error and the panic hook. No build option and no runtime configuration turns that into a `0`. `cleanup-deadline = "0"` does not drain and therefore never expires.
+**One end that is not a panic and is not success either.** A `cleanup-deadline` that expires ends the program with **exit status 70** (`EX_SOFTWARE`) and a message naming every resource whose cleanup was cut off, delivered on the panic path: standard error and the panic hook. An error `main` ended with is printed before it. No build option and no runtime configuration turns that into a `0`. `cleanup-deadline = "0"` does not drain and therefore never expires.
 
 The `target` decides independently: on `wasm32-unknown` a panic is a **trap** and the
 module is done, whatever `user-pool` says. A build with `artifact = "c-library"` unwinds instead (15.1): every entry point catches the panic and returns `E_PANICKED`, and the library is poisoned until `shutdown` and `init` have run. A library built for `wasm32-unknown` traps too, since that target's `std` aborts; its generated `.js` keeps the same contract over the trap (15.3, [ADR-284](adr/adr-284.md) D35): the panic hook has written the message and site into the library's last error, the call throws `E_PANICKED` with that text, every later call throws it too, and `shutdown` then `init` instantiate the module again with fresh memory.
@@ -2521,6 +2550,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1263` | (**hint**) a claim that the result summary of a function in another package, read from a path, would decide: the fact it would give and the `assert` on the result that would make it part of that function's contract ([ADR-359](adr/adr-359.md) D4). |
 | `NK1264` | an impl of a trait from another package keeps a parameter the trait method's column does not: the trait method, the parameter, the statement that keeps it, and that only the trait's package widens the column ([ADR-277](adr/adr-277.md) D17). |
 | `NK1265` | (a warning) the `keeps` column of a `pub` trait method changed, in either direction: the parameter and the impl that changed it, until the ledger is committed ([ADR-277](adr/adr-277.md) D17). |
+| `NK1266` | (a warning) a C library a package names has no static archive on this machine, so the whole program links dynamically: the package, the library and the archive not found; `[build] link = "dynamic"` chooses that link and silences it ([ADR-static-link-v1](adr/adr-static-link-v1.md) D2, D3). |
 | `NK1273` | a parameter of `main` that no word can be: a type other than `int`, a fixed-width integer, `f64`, `bool`, `String`, one of these behind `?`, or a last subject parameter of `Vec[T]` of one of them; a required subject after a subject of type `T?`; any parameter of `main` on a target with no command line (Part I 5.5, [ADR-cli-v1](adr/adr-cli-v1.md) D2). |
 | `NK1274` | an option of `main` named `help`, which the command line keeps for the help (Part I 5.5). |
 | `NK1280` | a `[v; n]` whose `v` is not a value that copies, a `String` or a `Vec`: the help writes `(0..<n).map(fn(_i) { v.clone() }).collect()` ([ADR-362](adr/adr-362.md) D3). |
@@ -2529,7 +2559,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1283` | a tuple pattern whose shape is not the value's: `let (a, b) = (1, 2, 3)`, `let (a, b) = Row { … }`, `for (a, b) in rows` over a list of structs. A value is refused where it is certainly no tuple of that width (a tuple of another, one of the program's structs or enums, a number, a `bool`, a `scalar`, a `String`), at each level of a nested pattern; one whose type is not known is not. |
 | `NK1284` | a field of type `text::Pos`; the help names `text::Cursor` ([ADR-text-positions-v3](adr/adr-text-positions-v3.md) D6). |
 | `NK1285` | a `forward` or `back` on a position with no unit or with more than one ([ADR-text-positions-v3](adr/adr-text-positions-v3.md) D4). |
-| `NK1286` | an environment entry written as a literal in a `process::run` call that no platform accepts: an empty name, `=` or a NUL in a name, a NUL in a value ([ADR-243](adr/adr-243.md) D7). |
+| `NK1286` | an environment entry written as a literal at a `process::Command` calink (`env`, `env_remove`, `envs`, `env_removes`) that no platform accepts: an empty name, `=` or a NUL in a name, a NUL in a value ([ADR-243](adr/adr-243.md) D7). |
 | `NK1287` | a `bytes::ByteSet` the build proves empty ([ADR-375](adr/adr-375.md) D2). |
 | `NK1288` | a struct's rule, the `assert` after its fields, whose claim reads anything but its fields, paths, methods that change nothing, `comptime` values and literals ([ADR-369](adr/adr-369.md) D1). |
 | `NK1293` | `@inline` given anything but nothing, `always` or `never` (Part I, 5.6). |
@@ -2547,13 +2577,13 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1305` | a value that may be a run-time value - the loop variable of an `@unroll(up_to: N)`, a `comptime?` parameter in the function as written - where only a build-time value is allowed (D1, D3); also a `raw::static_bytes(b, n)` whose byte or length the build does not know, or whose length is below 1 ([ADR-pointers-v1](adr/adr-pointers-v1.md) D17). |
 | `NK1306` | `mut` on a `for` binding that cannot be changed in place: a map's key (a `mut` in front of the whole head of a map, `for mut (k, v) in m`), a set's element, the element a lending adapter hands (`v.iter().enumerate()`). The message gives the reason, each in its own sentence: the key decides where the entry stands; the adapter hands read-only views. The help: take the entry out and insert it again after the loop, change a map's values in place with `mut` on the value alone (`for (k, mut v) in m`), or, for an adapter, the index loop ([ADR-views-v5](adr/adr-views-v5.md) D27, Part I, 3.3). |
 | `NK1307` | (code to be reserved) `mut` in front of one name inside a lambda's tuple parameter, `fn((a, mut b)) { … }`, labelled at the `mut`. The form is not supported yet, and the message says so: refused now, possible later, not refused on purpose; in a `let` or a `for` it marks that name alone ([ADR-views-v5](adr/adr-views-v5.md) D24, section 6, #1133). The help writes what works today: `mut` in front of the whole pattern, which marks every name. |
-| `NK1308` | a part from outside the program at a raw sink (`db::raw`, `html::Raw`, the `program` of `process::run`, a path under `fs::Root::Anywhere` or `Dir("/")`, a `Dir` root built from outside) that the compiler does not prove meets the sink's precondition and no `[allow]` key admits; a warning at `raw-sinks = "warn"`, the default. The message names the source and the sink; for a path the help names the three ways, a root the program chose, the guard `path::is_component` or `path::is_below`, and the manifest key of the operation and source ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D2-D4, D6, D11, D14, D15). |
+| `NK1308` | a part from outside the program at a raw sink (`db::raw`, `html::Raw`, the `program` of `process::command`, a path under `fs::Root::Anywhere` or `Dir("/")`, a `Dir` root built from outside) that the compiler does not prove meets the sink's precondition and no `[allow]` key admits; a warning at `raw-sinks = "warn"`, the default. The message names the source and the sink; for a path the help names the three ways, a root the program chose, the guard `path::is_component` or `path::is_below`, and the manifest key of the operation and source ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D2-D4, D6, D11, D14, D15). |
 | `NK1309` | a dependency's call that its own `[allow]` admits and the program's `[allow.packages.NAME]` does not; the message names the line (D5). The same code refuses a dependency's first operation on a raw pointer where the program's `[allow.packages.NAME]` does not say `unsafe-pointers = true` (15.1, [ADR-pointers-v1](adr/adr-pointers-v1.md) D10). |
 | `NK1310` | a `match` in a grammar rule's pattern on a value not known while building (Part II 10.8). |
 | `NK1311` | two fields of a struct read by `members[S]` that have one name in the input. |
 | `NK1312` | a field `members[S]`'s `name:` leaves unread that has no default and is not a `T?`. |
 | `NK1313` | an index, an overflow or a division the compiler does not prove, in a package built at `unproved-checks = "error"`; the walk's reason is a note, and the help writes the guard where the value arrives, after which the check is proved ([ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D5). |
-| `NK1314` | a call to `process::shell`: `std` runs no shell, and the help writes the command with `process::run` ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D9). |
+| `NK1314` | a call to `process::shell`: `std` runs no shell, and the help writes the command with `process::command` ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D9). |
 | `NK1316` | an index a rule over a `pub` field of a `pub` type would prove, in a library, where another package may write the field; a warning at `unproved-checks = "warn"`, an error at `"error"`. The message names the field, a note the guard where the value arrives, and the help the three ways out: the guard, a handling of the case, or the field narrowed from `pub` ([ADR-prover-found-facts-v1](adr/adr-prover-found-facts-v1.md) D3, [ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D5). |
 | `NK1320` | `meta::Field`, a reflected field's type, standing anywhere but as a parameter's type (Part II 10.3). |
 | `NK1330` | a call of a grammar's entry without `words:` whose result can hold a `winnow_grammar::Symbol`, in a field, an element, a variant, a tuple or behind `?`, at any depth, where its grammar interns (reaches `ident` or `intern(p)`): the symbols would point into a table nobody can reach after the call. The label is at the call; the help writes `words: table` with a table made by `winnow_grammar::InternerContext()`. An entry that interns only on the way, its result holding no symbol, is called without it ([ADR-grammar-input-v1](adr/adr-grammar-input-v1.md) D11). |
@@ -2625,7 +2655,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK2121` | a deferred handle (`async(deferred)`) that is neither started nor cancelled on some path, or started twice, and `start()` on a handle that is not deferred (Part I, 8.1.2; [ADR-async-v7](adr/adr-async-v7.md) D12). |
 | `NK2122` | a child handle (`async(handle)`) that leaves its group: returned past it, or stored in a value that outlives it (Part I, 8.1.2); the help writes `async(detached)`. `NK2123`, `NK2124` and `NK2125` are **retired** and not reused: the forms they warned on, `spawn fn { … }` with `std::task::spawn`, `overlap { … }` and `task::scope`, are removed ([ADR-async-v7](adr/adr-async-v7.md) D33, D39). |
 | `NK2126` | (**warning**) a `select` block, which `async(race) { … }` replaces (Part II, 12.4; [ADR-async-v7](adr/adr-async-v7.md) D44): with the edit to `async(race) { … }`, each arm's call a statement of its own line, where every arm is a call whose value the block gives or drops, none where an arm binds its value for a body of its own; `nikaia fix --only NK2126` makes the edits. |
-| `NK2127` | (**warning**) a task `NK2104` does not check because a call in it, or in a statement of its window, has touches nothing describes - in `std`, the functions [ADR-touch-kinds-v1](adr/adr-touch-kinds-v1.md) D6 leaves without a line, such as `process::run` and `mem::usage`; at the task, naming the call ([ADR-async-v7](adr/adr-async-v7.md) D46). |
+| `NK2127` | (**warning**) a task `NK2104` does not check because a call in it, or in a statement of its window, has touches nothing describes - in `std`, the functions [ADR-touch-kinds-v1](adr/adr-touch-kinds-v1.md) D6 leaves without a line, such as `process::Command::run` and `mem::usage`; at the task, naming the call ([ADR-async-v7](adr/adr-async-v7.md) D46). |
 | `NK2128` | (**warning**) a pair `NK2104` accepts because its order cannot change the meaning, on a kind the manifest's `[races]` table sets to `warn`: at the task, naming the resource and both places ([ADR-races-v1](adr/adr-races-v1.md) D7). |
 | `NK2129` | is reserved. |
 | `NK2130` | a step other than `map` or `for_each` on a walk made with `race:`, or `map` or `for_each` after another step there: a race keeps one end, so nothing is left to combine (Part II, 12.6; [ADR-async-v7](adr/adr-async-v7.md) D48); the help names `map` for the winner's value. |
@@ -2712,6 +2742,9 @@ The `Send` rules that parallel code needs, decided the same way at every number 
 | `NK2720` | tasks that can wait on each other in a circle: at each wait point (`recv`, `for` over a receiver, `send`, `join`, the end of a group, `answer.wait()`, the use of an `async e` value) the ends the task still holds owe data, room, a reply or a task's end, and the edges from what is owed to what is waited on close a cycle (Part II 12.5, [ADR-wait-order-v1](adr/adr-wait-order-v1.md) D1, D2); the message names each wait and the end held across it, a label marks each wait, and the help names the ways out that apply (D8). |
 | `NK2721` | a channel whose value type holds a `Sender`, a `Receiver` or a join handle, itself or in a part, refused at the `bounded` call: an end reaches a task at its start, as a capture, an argument or a field, and one that came through a channel would leave the task that received it owing a wait point it cannot know; the filling end `channel::Reply` may travel ([ADR-wait-order-v1](adr/adr-wait-order-v1.md) D7). |
 | `NK2722` | an `async(race)` none of whose arms keeps the waits free of a cycle; a label marks each arm's wait (D6). |
+| `NK2730` | a stream of a `process::Command` sent into itself, `.stdout(process::Stream::IntoStdout)` or `.stderr(process::Stream::IntoStderr)`: it would go nowhere ([ADR-process-command-v1](adr/adr-process-command-v1.md) D2). |
+| `NK2731` | a `spawn` of a command whose chain sets a deadline with `within`: a spawned child is ended with `kill` (D3). |
+| `NK2732` | a call of `process::run` or `process::spawn`, the two functions `process::command` replaced; the help writes the edit to the chain (D6). A command the program computes is refused by its ending when it runs. |
 
 Every NK code the compiler emits has a reproduction test and a worked example in the relevant chapter.
 

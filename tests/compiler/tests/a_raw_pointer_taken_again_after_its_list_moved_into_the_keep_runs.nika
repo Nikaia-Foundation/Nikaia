@@ -1,0 +1,22 @@
+// The compiler moves `xs` into the keep after its last change, the write
+// through `p`, since the view `w` is handed back (ADR-tether-v1 D23); a new
+// pointer `q` taken after that move points into the kept buffer and runs
+// (ADR-pointers-v1 D4, #3868).
+use std::raw
+
+fn cut(n: i64) -> ref Array[i64] {
+	let mut xs: Vec[i64] = [1, 2, 3]
+	xs.push(n)
+	let p = unsafe { raw::address_mut(xs[0]) }
+	unsafe { p.write(7) }
+	let w = xs[0..<2]
+	let q = unsafe { raw::address(xs[1]) }
+	let v = unsafe { q.read() }
+	println(f"{v} {w[0]}") catch {}
+	return w
+}
+
+fn main() throws {
+	let w = cut(4)
+	println(f"{w[0]} {w[1]} {w.len()}")
+}

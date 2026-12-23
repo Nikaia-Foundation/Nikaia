@@ -35,10 +35,10 @@ fn main() throws {
         tmp,
         "fn same[T: Eq](a: T, b: T) {\n    assert(a == b)\n}\n\nfn main() {\n    same(1, 2)\n}\n",
     )
-    let out = process::run(
+    let out = process::command(
         "sh",
-        ["-c", "\"$0\" run --unproved-claims=warn same.nika", toolchain()]; dir: tmp.path().to_text(),
-    )
+        ["-c", "\"$0\" run --unproved-claims=warn same.nika", toolchain()],
+    ).dir(tmp.path().to_text()).run()
     println(f"exit {out.code}")
     print(out.stdout)
     println(stops(out.stderr))

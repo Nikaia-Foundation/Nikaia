@@ -20,17 +20,16 @@ fn main() throws {
 	let nikaia = toolchain()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"caught\"\n")
 	let src = tmp.join("src")
-	process::run("mkdir", ["-p", src.path().to_text()])
+	process::command("mkdir", ["-p", src.path().to_text()]).run()
 	fs::write(
 		"main.nika",
 		src,
 		"struct Failed {\n\toffset: i64,\n}\n\nimpl Error for Failed {\n\tfn message(ref self) -> String {\n\t\treturn \"failed\"\n\t}\n}\n\nfn first(xs: ref Vec[i64]) -> i64 throws {\n\tif xs.len() == 0 {\n\t\tthrow Failed { offset: 0 }\n\t}\n\treturn xs[0]\n}\n\nfn total(xs: ref Vec[i64]) -> i64 {\n\tlet mut sum = 0\n\tlet mut i = 0\n\twhile i < xs.len() {\n\t\tsum = sum + xs[i]\n\t\ti = i + 1\n\t}\n\tlet at = first(xs) catch { error.offset }\n\treturn sum + at\n}\n\nfn main() throws {\n\tprintln(f\"{total([1, 2, 3])}\")\n}\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["lower", "--no-cache", "-o", f"{tmp.path().to_text()}/main.rs", "src/main.nika"]; dir: tmp.path().to_text(),
-		env: [("NIKAIA_PROVER_COUNTS", "1"), ("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache")],
-	)
+		["lower", "--no-cache", "-o", f"{tmp.path().to_text()}/main.rs", "src/main.nika"],
+	).dir(tmp.path().to_text()).env("NIKAIA_PROVER_COUNTS", "1").env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").run()
 	println(f"exit {out.code}")
 	for line in out.stderr.lines() {
 		if line.contains("NK") {

@@ -28,10 +28,10 @@ fn put(tree: fs::Root, file: String, text: String) throws {
 }
 
 fn run(base: String, nikaia: String, tree: String) throws {
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["run", "pub-callers.nika", "--", "--root", tree]; dir: base,
-	)
+		["run", "pub-callers.nika", "--", "--root", tree],
+	).dir(base).run()
 	println(out.stdout.trim())
 	if !out.stderr.trim().is_empty() { println(out.stderr.trim()) }
 	println(f"exit {out.code}")

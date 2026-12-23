@@ -1,0 +1,31 @@
+// A walk and a fold over `par_iter()` run on one pool of `task::cores()`
+// threads, `user-pool` in the runtime configuration (ADR-372 D1,
+// ADR-threads-v3 D2, #4552). The walk's pool used to ask the machine for its
+// size itself: it read the affinity mask and the cgroup quota a second time,
+// started a thread for every core whatever `user-pool` said, and a fold then
+// started a second pool of the right size beside it. The child counts the
+// threads of its process (/proc/self/task) around a walk and a fold after it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::fs\nuse std::task\n\nfn threads() -> i64 throws {\n\treturn fs::read_dir(\".\", fs::Root::Dir(\"/proc/self/task\")).len()\n}\n\nfn main() throws {\n\tlet xs: Vec[i64] = [1, 2, 3, 4, 5, 6, 7, 8]\n\tlet before = threads()\n\tlet doubled: Vec[i64] = xs.par_iter().map(fn(x) { x * 2 }).collect()\n\tlet walked = threads()\n\tlet sum = xs.par_iter().fold(fn() { 0 }, fn(a, x) { a + x }, fn(a, b) { a + b })\n\tlet folded = threads()\n\tlet cores = task::cores()\n\tprintln(f\"cores {cores}: {doubled[7]} {sum}, the walk started {walked - before}, the fold {folded - walked}\")\n}\n",
+	)
+	for pool in ["2", "3", "9"] {
+		fs::write("runtime.toml", tmp, f"user-pool = {pool}\n")
+		let out = process::command(toolchain(), ["run", "child.nika"]).dir(tmp.path().to_text()).envs([("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")]).run()
+		println(f"user-pool {pool}, exit {out.code}: {out.stdout.trim()}")
+		if out.code != 0 { eprintln(out.stderr) }
+	}
+}

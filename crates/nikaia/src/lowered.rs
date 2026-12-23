@@ -106,4 +106,4 @@ pub use nikaia_compiler as compiler;
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "a72c6254add7da5ff1a572e30a03e0e4aae0c609418827dbcdf8c9a170554999";
+pub const LOWERED_DIGEST: &str = "0f8e51115eb734aa58841cdba6bafaa6ed0de1942db472cab907915e7dc22443";

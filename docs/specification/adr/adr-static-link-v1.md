@@ -128,7 +128,7 @@ program depending on such a lookup is built with D3.
 * The program file is larger by the part of the C library it uses.
 * **What it costs:** a `pkg-config --static` call and a file lookup per
   library per build; the NSS limit of D5.
-* The build: D1, D3 and D4 are built; D2 is the build issue's.
+* The build: D1 to D4 are built.
 
 ## 6. What this does not decide
 

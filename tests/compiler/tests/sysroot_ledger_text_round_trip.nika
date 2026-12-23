@@ -15,10 +15,10 @@ fn toolchain() -> String throws {
 }
 
 fn main() throws {
-	let ran = process::run(
+	let ran = process::command(
 		toolchain(),
 		["test", "--std", "--filter", "a_kept_ledger_reads_back_as_it_was_written"],
-	)
+	).run()
 	println(f"exit {ran.code}")
 	for line in ran.stdout.lines() {
 		if line.contains("a_kept_ledger") {

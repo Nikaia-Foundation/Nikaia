@@ -23,7 +23,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
 	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
 	return out.stdout.trim().clone()
 }
@@ -32,7 +32,7 @@ fn clash(dir: String, args: Vec[String]) throws {
 	println(f"== queue_clash {args.join(" ")}")
 	let mut all: Vec[String] = ["run", f"{root()}/scripts/queue_clash.nika", "--"]
 	all.extend(args)
-	let out = process::run(toolchain(), all; dir: dir)
+	let out = process::command(toolchain(), all).dir(dir).run()
 	print(out.stdout)
 	print(out.stderr)
 	println(f"exit {out.code}")

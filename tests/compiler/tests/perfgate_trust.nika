@@ -19,7 +19,7 @@ fn root() -> String throws {
 }
 
 fn sh(script: String) -> String throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"])
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).run()
 	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
 	return out.stdout.trim().clone()
 }
@@ -41,11 +41,10 @@ fn main() throws {
 		fs::Root::Anywhere,
 		"nikaia brc prog.nika trust=args,files\nnikaia plain prog.nika\nnikaia both prog.nika logic trust=stdin\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["run", f"{fake}/scripts/perfgate.nika", "--", "--baseline", "perf.baseline", "--work", "w"]; dir: fake.clone(),
-		env: [("PERFGATE_METHOD", "callgrind"), ("PERFGATE_MACHINE", "x86_64")],
-	)
+		["run", f"{fake}/scripts/perfgate.nika", "--", "--baseline", "perf.baseline", "--work", "w"],
+	).dir(fake).env("PERFGATE_METHOD", "callgrind").env("PERFGATE_MACHINE", "x86_64").run()
 	println(out.stdout.trim().replace(fake, "REPO"))
 	println(f"exit {out.code}")
 	for name in ["brc", "plain", "both"] {

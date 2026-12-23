@@ -53,10 +53,10 @@ fn main() throws {
 	let manifest = f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {{ path = \"{tmp}/lib\" }}\n"
 	// The library reads `table[self.at]` by `Slot`'s rule and `self.slots[3]`
 	// by `Ring`'s.
-	let lowered = process::run(
+	let lowered = process::command(
 		nikaia,
-		["lower", "--checks", "proven-bounds-checks:remove", "src/lib.nika"]; dir: f"{tmp}/lib",
-	)
+		["lower", "--checks", "proven-bounds-checks:remove", "src/lib.nika"],
+	).dir(f"{tmp}/lib").run()
 	let rust = fs::read_to_string("lib/src/lib.rs", scratch) catch {
 		f"not lowered: {lowered.stderr}"
 	}
@@ -69,13 +69,13 @@ fn main() throws {
 		scratch,
 		consumer("    if 0 <= n && n <= 4 { s.at = n }\n    s.mark = n + 100\n    let t = lib::Slot { at: 4, mark: n }\n    s = t with { at: 2 }\n    r.slots.sort()"),
 	)
-	shown(tmp.clone(), "kept", process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp}/app"))
+	shown(tmp.clone(), "kept", process::command(nikaia, ["check", "src/main.nika"]).dir(f"{tmp}/app").run())
 	// Shown false.
 	fs::write("app/src/main.nika", scratch, consumer("    s.at = 9"))
 	shown(
 		tmp.clone(),
 		"a write shown false",
-		process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp}/app"),
+		process::command(nikaia, ["check", "src/main.nika"]).dir(f"{tmp}/app").run(),
 	)
 	// Not proved: checked when the program runs, with the index checks the
 	// library proved by the rule removed.
@@ -88,15 +88,14 @@ fn main() throws {
 		("a write that keeps it", "    s.at = n + 2"),
 	] {
 		fs::write("app/src/main.nika", scratch, consumer(body))
-		shown(tmp.clone(), label, process::run(
+		shown(tmp.clone(), label, process::command(
 			nikaia,
 			[
 				"run",
 				"--checks",
 				"proven-bounds-checks:remove",
 				"src/main.nika",
-			]; dir: f"{tmp}/app",
-			env: [("RUST_BACKTRACE", "0")],
-		))
+			],
+		).dir(f"{tmp}/app").env("RUST_BACKTRACE", "0").run())
 	}
 }

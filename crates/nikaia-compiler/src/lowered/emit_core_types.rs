@@ -40,7 +40,7 @@ impl EmitState {
             Some(ref given) => format!("{} {}", guard, given),
         })
     }
-    pub(crate) fn pointer_for(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, callee: &str, ty: &Type) -> Option<EmitPointer> {
+    pub(crate) fn pointer_for(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, callee: &str, ty: &Type) -> Option<EmitPointer> {
         let name = world.words.resolve(ty.name);
         if self.opaque_handles.contains_key(nikaia_std::index::as_text(&name)) && !ty.is_view && !ty.is_slice {
             let release = nikaia_std::index::or(self.opaque_handles.get(nikaia_std::index::as_text(&name)), || "");
@@ -49,9 +49,9 @@ impl EmitState {
         if self.writes_a_run(world, ty) { return Some(EmitPointer::Run { mutable: ty.is_mut }); }
         emit_pointer_for(ty)
     }
-    pub fn emit_core_ty(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes) -> String { self.emit_core_ty_counted(world, walk, crossings, overlaps, ty, &lifetimes, &Count::Atomic) }
+    pub fn emit_core_ty(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes) -> String { self.emit_core_ty_counted(world, walk, crossings, overlaps, ty, &lifetimes, &Count::Atomic) }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_ty_counted(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
+    pub(crate) fn emit_core_ty_counted(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
         let written = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
         let mut name = if written == "int" { String::from("i64") } else { written };
         if name.contains('.') && ty.generics.is_empty() && !ty.is_tuple && (*ty.code).is_none() {
@@ -64,7 +64,7 @@ impl EmitState {
         self.emit_core_ty_named(world, walk, crossings, overlaps, ty, &name, &lifetimes, &count)
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_code_part(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
+    pub(crate) fn emit_code_part(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
         let inside = walk.in_parameter;
         walk.in_parameter = false;
         if ty.is_mut && !ty.is_view && !ty.is_slice {
@@ -80,7 +80,7 @@ impl EmitState {
         written
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_ty_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, name: &str, lifetimes: &EmitLifetimes, count: &Count) -> String {
+    pub(crate) fn emit_core_ty_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, name: &str, lifetimes: &EmitLifetimes, count: &Count) -> String {
         let mut out: String = String::from("");
         if code_lends_unmarked(world.words, ty) { return self.emit_core_ty_named(world, walk, crossings, overlaps, &code_as_read(world.words, ty), name, &lifetimes, &count); }
         if (*ty.code).is_none() && (ty.is_tuple || !ty.generics.is_empty()) && walk.in_parameter {
@@ -276,7 +276,7 @@ impl EmitState {
         }
         out
     }
-    pub(crate) fn emit_core_tether_wrapper(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type) -> String {
+    pub(crate) fn emit_core_tether_wrapper(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type) -> String {
         let any = self.emit_core_ty(world, walk, crossings, overlaps, ty, &EmitLifetimes::Named);
         let long = self.emit_core_ty(world, walk, crossings, overlaps, ty, &EmitLifetimes::Long);
         let shortened = self.emit_core_ty(world, walk, crossings, overlaps, ty, &EmitLifetimes::Shortened);

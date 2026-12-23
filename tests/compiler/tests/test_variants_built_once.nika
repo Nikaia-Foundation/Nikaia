@@ -24,12 +24,12 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let real = process::run("sh", ["-c", "echo ${CARGO:-$(command -v cargo)}"]).stdout.trim().clone()
-	let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/p/tests", f"{tmp.path().to_text()}/bin"])
+	let real = process::command("sh", ["-c", "echo ${CARGO:-$(command -v cargo)}"]).run().stdout.trim().clone()
+	let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/p/tests", f"{tmp.path().to_text()}/bin"]).run()
 	let shim = tmp.join("bin/cargo")
 	fs::write("bin/cargo", tmp, SHIM)
-	process::run("chmod", ["+x", shim.path().to_text()])
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"twice\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, PROGRAM)
@@ -42,8 +42,8 @@ fn main() throws {
 			fs::write("src/main.nika", p, PROGRAM.replace("x * 2", "x + x"))
 		}
 		fs::write("cargo.log", tmp, "")
-		let ran = process::run(nikaia, ["test"]; dir: p.path().to_text(), env: env.clone())
-		let compiled = process::run("sh", ["-c", f"grep -c 'Compiling twice ' {log}"]).stdout.trim().clone()
+		let ran = process::command(nikaia, ["test"]).dir(p.path().to_text()).envs(env.clone()).run()
+		let compiled = process::command("sh", ["-c", f"grep -c 'Compiling twice ' {log}"]).run().stdout.trim().clone()
 		println(f"{step}: {ran.code}, builds compiled: {compiled}")
 	}
 }

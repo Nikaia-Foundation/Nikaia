@@ -18,17 +18,17 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"handed\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "fn main() throws {\n    let w = W { n: 1 }\n    println(f\"{kept(w, [1, 2])} {lost(w, [3, 4])}\")\n}\n")
     fs::write("src/w.nika", tmp, "pub struct W {\n    pub n: i64,\n}\n\nimpl W {\n    pub fn touch(ref self, mut out: Vec[i64], args: Vec[i64]) {\n        out.push(args.len() + self.n)\n    }\n\n    pub fn grow(ref self, mut args: Vec[i64]) {\n        args.clear()\n        args.push(self.n)\n    }\n}\n")
     fs::write("src/user.nika", tmp, "pub fn kept(w: W, args: Vec[i64]) -> i64 {\n    if args.len() != 2 {\n        return 0\n    }\n    let mut out: Vec[i64] = []\n    w.touch(out, args)\n    return args[1]\n}\n\npub fn lost(w: W, mut args: Vec[i64]) -> i64 {\n    if args.len() != 2 {\n        return 0\n    }\n    w.grow(args)\n    return args[0]\n}\n")
-    let out = process::run(nikaia, ["check", "--bounds", "src/main.nika"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["check", "--bounds", "src/main.nika"]).dir(tmp.path().to_text()).run()
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.contains("args[") || line.contains("derived") || line.starts_with("---") {
             println(line.trim())
         }
     }
-    let ran = process::run(nikaia, ["run", "src/main.nika"]; dir: tmp.path().to_text())
+    let ran = process::command(nikaia, ["run", "src/main.nika"]).dir(tmp.path().to_text()).run()
     print(ran.stdout)
 }

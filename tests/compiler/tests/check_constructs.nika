@@ -23,7 +23,7 @@ fn main() throws {
 		tmp,
 		"fn main() throws {\n\tlet x = 1\n\tmatch x {\n\t\t1 => println(\"a\")\n\t\telse => {}\n\t}\n}\n",
 	)
-	let out = process::run(nikaia, ["check", "--constructs", "a.nika"]; dir: tmp.path().to_text())
+	let out = process::command(nikaia, ["check", "--constructs", "a.nika"]).dir(tmp.path().to_text()).run()
 	print(out.stdout)
 	print(out.stderr.replace(tmp.path().to_text(), "TMP"))
 }

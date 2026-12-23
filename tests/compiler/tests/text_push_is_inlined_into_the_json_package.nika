@@ -17,18 +17,18 @@ fn toolchain() -> String throws {
 }
 
 fn main() throws {
-    let repo = process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+    let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
     fs::write("p/nikaia.toml", tmp, f"[package]\nname = \"game\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n\n[dependencies]\njson = {{ path = \"{repo}/packages/json\" }}\n")
     fs::write("p/src/main.nika", tmp, "use std::io\nuse json\n\nfn main() throws {\n\tlet text = io::read_to_string() catch {\n\t\teprintln(f\"cannot read standard input: {error}\")\n\t\treturn\n\t}\n\tlet value = json::parse(text) catch {\n\t\teprintln(f\"standard input is not JSON: {error}\")\n\t\treturn\n\t}\n\tprintln(json::to_string(value))\n}\n")
     fs::write("in.json", tmp, "{ \"name\" : \"a\\tb\\u00e9\\\"c\", \"list\": [1, 2.5, -3e2, true, null], \"€\": {} }\n")
-    let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: f"{tmp.path().to_text()}/p")
+    let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(f"{tmp.path().to_text()}/p").run()
     if built.code != 0 {
         println(built.stdout)
     }
-    let ran = process::run("sh", ["-c", f"{tmp.path().to_text()}/p/target/nikaia/bin/game < {tmp.path().to_text()}/in.json"])
+    let ran = process::command("sh", ["-c", f"{tmp.path().to_text()}/p/target/nikaia/bin/game < {tmp.path().to_text()}/in.json"]).run()
     print(ran.stdout)
-    let symbols = process::run("sh", ["-c", f"nm -C {tmp.path().to_text()}/p/target/nikaia/bin/game | grep -c 'task_block::text::Text>::push$'"])
+    let symbols = process::command("sh", ["-c", f"nm -C {tmp.path().to_text()}/p/target/nikaia/bin/game | grep -c 'task_block::text::Text>::push$'"]).run()
     println(f"out-of-line Text::push: {symbols.stdout.trim()}")
 }

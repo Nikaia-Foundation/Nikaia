@@ -1,6 +1,6 @@
 // Moves a test program from `mktemp` and `fs::Root::Anywhere` to the root it
-// owns (ADR-raw-sinks-1 D12, D13; #2301): `let tmp = process::run("mktemp",
-// ["-d"])...` becomes `let tmp = fs::scratch()`, `f"{tmp}/X"` opened under
+// owns (ADR-raw-sinks-1 D12, D13; #2301): `let tmp = process::command("mktemp",
+// ["-d"]).run()...` becomes `let tmp = fs::scratch()`, `f"{tmp}/X"` opened under
 // `fs::Root::Anywhere` becomes `"X"` opened under `tmp`, `let p = f"{tmp}/X"`
 // becomes `let p = tmp.join("X")`, and where the directory is wanted as text
 // (an argument, a hole of an `f"…"`, `dir:`) it is `tmp.path().to_text()`
@@ -108,7 +108,7 @@ fn joined_root(line: String, r: String) -> (String, String) {
 // The directory removed by hand: `nikaia test` removes a scratch root.
 fn removes(line: String, r: String) -> bool {
     let t = line.trim()
-    return t == f"process::run(\"rm\", [\"-rf\", {r}])" || t == f"process::run(\"rm\", [\"-rf\", {r}.clone()])"
+    return t == f"process::command(\"rm\", [\"-rf\", {r}]).run()" || t == f"process::command(\"rm\", [\"-rf\", {r}.clone()]).run()"
 }
 
 // `R` and `R.clone()` in code, outside strings and comments, where text is
@@ -568,7 +568,7 @@ fn lookups(file: String, lines: ref Vec[String]) -> (Vec[String], bool) {
             let mut j = k + 1
             while j < end {
                 let t = lines[j].trim()
-                if t.starts_with("let exe = process::run(") {
+                if t.starts_with("let exe = process::command(") {
                     while j < end && !lines[j].trim().ends_with(".stdout.trim().clone()") {
                         j += 1
                     }
