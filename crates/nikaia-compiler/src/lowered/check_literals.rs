@@ -238,7 +238,7 @@ pub(crate) fn check_literals_owned_list(state: &mut CheckState, world: &CheckWor
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let element = (&result.generics[0]);
+    let element = match result.generics.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if !check_literals_crosses_by_value(world, element) {
         let written = written_type(world.words, element);
         state.findings.push(check_refusal("NK1409", &declared.span, format!("`{}` hands back a list of `{}`, which C's memory can't hold.", declaration, written), vec![format!("A list C hands back is C's bytes read as its elements, so its element crosses the boundary by value: a number, `bool`, `scalar` or a `pub extern struct` (ADR-c-boundary-v2 D16, Part III 15.1). A `{}` read out of C's bytes would not be this language's value.", written)], Some(format!("Hand back a list of the bytes, `Vec[u8]?`, and build the `{}` values from them after the call.", written))));

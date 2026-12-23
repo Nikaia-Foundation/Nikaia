@@ -89,9 +89,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if ungrown > 0 {
 		refused.push(f"{ungrown} growth{project_check_plural(ungrown)} of a list in C's memory its declaration doesn't allow")
 	}
-	let crossings = project_check_count(findings, "NK25") -
-		lost -
-		ungrown -
+	let crossings = project_check_count(findings, "NK25").saturating_sub(lost).saturating_sub(ungrown) -
 		reaching -
 		undescribed -
 		stale -
@@ -231,14 +229,12 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if locks > 0 {
 		refused.push(f"{locks} mistake{project_check_plural(locks)} with a lock")
 	}
-	let others = findings.iter().filter(fn(f) { f.severity == CheckSeverity::Error }).count() -
+	let others = findings.iter().filter(fn(f) { f.severity == CheckSeverity::Error }).count().saturating_sub(lost).saturating_sub(ungrown) -
 		locks -
 		rules -
 		refuted -
 		types -
 		crossings -
-		lost -
-		ungrown -
 		reaching -
 		undescribed -
 		stale -

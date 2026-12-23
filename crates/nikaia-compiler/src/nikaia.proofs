@@ -1042,6 +1042,7 @@ trace %e.GjE#QeuEP#9HUnZQ@_Qrv~f7+ubtKb(tgA2(R
 %gzKuqR:[TjJDd6WN)mHz(!?po%9I{+L0t#R%[xP proved R(h0,h14,h22,c1:1:2:1,c0:1:3:1)
 %h4vjcIX1Re9z5yI:}7)c*pMTxP9r*]_i:^_1PU/ proved R(h21)
 %hB+0q_ETd.{:E[yUpWq@@XtpO$q=:9l!tO:g[sm proved R(h0,h28,c1:1:0:1)
+%hELvnvXDZnr:.Nf}YFc(GU$E7Nd3Zy$z+SOkwn# unknown fourier-motzkin-3+sv-1
 %hMex:i{~YqNMK/MGKvI/W9f_??t@u^[m2iaXcPN proved R(h15,h18,h24,h25,c1:1:0:1,c4:1:2:1,c3:1:5:1)
 %hQh?-TB`FpYBWwlC`t+gJUd@C_tC*W7eX%Pj7t4 proved R(h10,h15,h16,h20,c2:1:1:1,c3:1:4:1,c5:1:0:1)
 %hVTrXm%RKS#`0?Pv`WYC{`M4+R5l}UNKQb:D=q8 proved R(h6,h48,c1:1:0:1)
@@ -4460,7 +4461,6 @@ trace +[CNx]6X5+DJduGL?FcQxZlYVT3`SIx4uoE%gTS}
 +]%LD!-(/!iZJ+l0JED!)e)QSzUnRvW(}bA:n(y8 proved R(h0,h6,h16,c0:1:1:1,c2:1:3:1)
 +]*.{7oGv)Xkqb]4ou%n@$u^!C$}9(PcRFi3F~Et proved R(h29,h31,c0:1:1:1)
 +]5b=[eo5LO:=*vgnYH!Ck+F.V!A~-ZUbrb6pyy% refuted d-1,1,1,0,0
-+]9ais7Dx8L%qwd^Y]H2TR43?Ef~gmXj$^nT#^kP unknown fourier-motzkin-3+sv-1
 +]A*m*3rD`qBt%:D@Cn.(T#jNn_yx0_fDKX3hcAT refuted d-4611686018427387906,0,0,0,0,0
 +]cmQ.Uee1!`3+FZpZrqUPD~(^DR3cXP$f0(h3Y0 refuted ndef#0=0,v0=0,v1=1,v2=1,v3=-1,v4=0,v5=0,v6=1
 +]o9%t@b#s1U(D/gd}K/`/pi{Gn#?Ft^geFPa3*. proved R(h0,h25,h33,h38,c0:1:2:1,c4:1:3:1,c1:1:5:1)
@@ -27108,7 +27108,6 @@ H{H(ttPgUfEE$gK/89nHzKs^c@6oagDbJ25/23XJ proved R(h10,h28,c0:1:1:1)
 H{H8H7DQz@*136Hm9_Wi1PAm`4vWxHN#MM?HhQAK proved R(h0,h5,c0:1:1:1)
 H{Rk_u0_ipXXbys)6X?m5txj+l#}K@ANw(AD?#_q proved S0[R(h35)|R(h5,h15,h36,c0:1:1:1,c2:1:3:1)]
 H{[nvdLz]3q_6_O?K)z).lyN`xl*z8f~^Qk3Ix~0 proved R(h33,h45,c0:1:1:1)
-H}(+Un17G-=LhZqnS3cer+?_TFn1nqaC(!ZqHNnv unknown fourier-motzkin-3+sv-1
 H}7t6SAstaq[dG?o-jPU)yJ$AC*-wbjrBUNDXkF_ proved R(h0,h11,c0:1:1:1)
 H}K60lPj68OZSgBxRTI2UR@2[.RQ86:=VaI@nJ8z proved R(h1,h15,c1:1:0:1)
 H}ZEOF!7yn}:b}_VE1m4n)N:^r%lYlLU#s4o]:6c proved R(h1,h38,c1:1:0:1)
@@ -33606,6 +33605,7 @@ PB0T#[VKT8!CG_ICg$?)fk%!-Eu4/sc.-vMJ=IMX proved R(h7,h21,h27,c2:1:0:1,c1:1:3:1)
 PBBIpu.5GJXMeU@iRg00-x@7CcEg~6CbZZd^eGfn refuted d0,1,1,0,1,1,1,-1
 PBV{)*=K0p)n*{OC4hDSZ{bG6*}baHt@.w/6p_2w proved R(h16,h61,c0:1:1:1)
 PBZLLR.%T:/X_HH[8nwMQ(#STAY%U(Sk0!NtrvOo proved R(h4,h30,c1:1:0:1)
+PB^0cGVhN_O#:}kp-J.m6Y1`FnBJAEj+Zf1H4L{u unknown fourier-motzkin-3+sv-1
 PB_n(I1Th)IF7b/TEntZ-ud0DK:IRB_+ga!X=@66 proved R(h5,h47,c1:1:0:1)
 PBg4PLxZ]x%42BD2T9Cku{tOJwfUI4Kaz6sFvJ`H proved R(h1,h27,c1:1:0:1)
 PBnto+N(5mlh:5K7/n)x8_ek=B%{(dh(.RB:J-yD proved R(h6,h43,c0:1:1:1)
@@ -35688,7 +35688,6 @@ RUrEVo_L_iur+ooBLmj9s%Qw93n9t`q5-wFE3:7H refuted b4.8
 RUww!EcOK+aCv2S9{2sUDjo@vH%84n71*^U1ki9X proved st:F1.56.70/l0.l57.l71/1.1.1/1,l/0.28.35.36
 RV+UsNwkmTy8!k2Xa.cQMCV%FHGTK}0kR`#Ti*e: proved R(h21,h23,c0:1:1:1)
 RV5#/T8OGjtCpyFnn_9vDO~_o!zfXD0zQAW{goZM refuted b8.e7
-trace RV:kjaP=G_CSK9G4}Q-Z)b!xd?UDQXrncZ=:]y}N
 RV=jXk`zg30bK]@`L@)SLszA9qXcN~ru%oZ^kFad proved S0[R(h4,h20,c1:1:0:1)|R(h34,h21,c0:1:1:1)]
 RV?Mi`adQg+/L%-Z=!L.W?#+xCAB}ByTw8M?%uI1 proved R(h36,h44,c0:1:1:1)
 RVBBLf^tXz-Pfpcn4y#Hzk!y`2c*$Tc8ZPE=?Ki. proved R(h2,h19,h22,c2:1:0:1,c3:1:1:1)
@@ -36742,6 +36741,7 @@ SfVk@YNU@rI5A7oz[-G}92x.HcSU7a+dSS$B?x+I proved R(h18,h36,h41,c0:1:1:1,c2:1:3:1)
 SfYY0)G5`79Iw-EhL*3?}YGFs9E`tREDY+bm[Hqz proved R(h10,h11,c0:1:1:1)
 SfastIRZq1[(:$]clNvmR)EjkM-6il9]sY3+%wUs proved R(h20,h44,c0:1:1:1)
 Sfk1`ljft#UfvJQ(*~/S43hd)!B}{0*#AH7s0@Bs proved R(h10,h14,h33,c2:1:0:1,c1:1:3:1)
+trace SfphcS(Qv1dgJ!@!.wfkT4!njU(ewG8:ITIei.cC
 Sg!4an1No4.y/*$}Q?l]}lCOy48ccGrfK7fdUqj{ refuted d0,2265720152,-1
 Sg#Y)5~4uAsVc]ebU^)x.TFJyGhaJ!tqBFYMvHzO refuted b12.150
 trace Sg-p_*Qd!zfL(4:6AIADeL240@B]5vuCOZWzlUEM
@@ -64682,7 +64682,6 @@ sz2nVF-{Rsy`zws1yR:idMNj1VuKJaSa~aN_!s-6 proved R(h1,h39,c0:1:1:1)
 sz_ANT5#O:7.mT*?d?}}ykmZi[6VbMXI(bdC^HB= refuted d0,0,0,0,0,0,2
 szhzGVeT/j-:SRL4{D-UtB1rT[CHs2lY~)`F=]So proved R(h6,h38,c0:1:1:1)
 szl!r[gUY0=U?4dhdiWE3IWQ^):mF8GS-8_I%V(_ proved S14[R(h43,h86,c1:1:0:1)|R(h42,h87,c0:1:1:1)]
-sztg%UFl0Hm^v8o+Lbt/lJZJ~k}mUg*xa3pL%y}W refuted b4.0
 sz{oDMqAq@wL4V^4L4y3JODwZ_I3UJAMtPwF#f2_ proved R(h30,h40,c0:1:1:1)
 s{%wc@1/-pWpCPEj#dZ6g=^ML5HJwY/KNmg:Gn{W proved R(h52,h61,c1:1:0:1)
 trace s{1Gt0to)xfvqznaU(9[Bo`KJC*uDKDIFPkbO6k/
