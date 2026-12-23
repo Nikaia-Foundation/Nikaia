@@ -9148,17 +9148,15 @@ fn bounding_held_only(
 	name: String,
 	before: ref Vec[i64],
 ) {
-	let flag_name = f"{name}.null#"
-	let flag = walk.arena.var(flag_name)
-	let zero = walk.arena.int(0)
-	let absent = walk.arena.gt(flag, zero)
-	let mut stood: collections::BTreeSet[i64] = collections::BTreeSet()
-	for fact in before {
-		stood.insert(fact)
+	// Most calls state nothing of their result.
+	if facts.facts == before {
+		return
 	}
+	let flag_name = f"{name}.null#"
+	let mut absent: i64 = -1
 	let mut kept: Vec[i64] = []
 	for fact in facts.facts {
-		if stood.contains(fact) || !walk.arena.mentions(fact, name) {
+		if !walk.arena.mentions(fact, name) || before.contains(fact) {
 			kept.push(fact)
 			continue
 		}
@@ -9171,6 +9169,11 @@ fn bounding_held_only(
 			}
 		}
 		if ties {
+			if absent < 0 {
+				let flag = walk.arena.var(flag_name)
+				let zero = walk.arena.int(0)
+				absent = walk.arena.gt(flag, zero)
+			}
 			kept.push(walk.arena.or([absent, fact]))
 		} else {
 			kept.push(fact)
@@ -14483,7 +14486,8 @@ fn bounding_let(
 	}
 	// Of a call's nullable result, what follows holds only where it holds a
 	// value (#3446).
-	let held_before = facts.facts.clone()
+	let held_only = bounding_nullable_call(value, ty, context, words)
+	let held_before: Vec[i64] = if held_only { facts.facts.clone() } else { [] }
 	// **What a rule between list fields says of the value** (ADR-369 D4):
 	// a method's result inside a list, an element of a list of positions.
 	rules_result_facts(walk, facts, name, value, context, words)
@@ -14508,7 +14512,7 @@ fn bounding_let(
 	}
 	rules_element_facts(walk, facts, name, value, words)
 	rules_ascending_facts(walk, facts, name, value, context, program, words, ask)
-	if bounding_nullable_call(value, ty, context, words) {
+	if held_only {
 		bounding_held_only(walk, facts, name, held_before)
 	}
 	if whole {

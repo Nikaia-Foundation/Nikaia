@@ -7255,13 +7255,14 @@ fn check_core_view_list_rebound(
 			Stmt::For { iter, .. } => own_text && check_core_is_the_name(world, iter, name),
 			else => false,
 		}
-		if walks || check_core_list_only_lent(state, world, block.stmts[later].node, name) {
+		if walks {
 			later += 1
 			continue
 		}
 		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 		names_in_statement(block.stmts[later].node, world.words, read)
-		if read.contains(name) {
+		if read.contains(name)
+			&& !check_core_list_only_lent(state, world, block.stmts[later].node, name) {
 			for one in read {
 				together.insert(one.clone())
 			}
