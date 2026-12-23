@@ -63,6 +63,16 @@ fn end(pid: String) throws {
 	if process::is_operand(pid) { process::command("kill", [pid]).run() }
 }
 
+// Exit 101 is a build of drive.nika that failed, or a panic: its own words,
+// which the expected output does not hold, say which.
+fn said_why(code: i64, stderr: String) {
+	if code != 101 { return }
+	let lines: Vec[String] = stderr.trim().split("\n").collect()
+	for i in 0..<lines.len() {
+		if i + 40 >= lines.len() { println(lines[i]) catch {} }
+	}
+}
+
 fn main() throws {
 	let repo = root()
 	let nikaia = toolchain(repo)
@@ -81,7 +91,9 @@ fn main() throws {
 		"tmp/nikaia-scratch-1-0-7",
 		"tmp/other",
 	]
-	for path in paths { process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{path}/inner"]).run() }
+	for path in paths {
+		process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{path}/inner"]).run()
+	}
 	let env: Vec[(String, String)] = [
 		("TMPDIR", f"{tmp.path().to_text()}/tmp"),
 		("HOME", tmp.path().to_text()),
@@ -93,6 +105,7 @@ fn main() throws {
 		["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"],
 	).dir(tmp.path().to_text()).envs(env.clone()).run()
 	println(f"exit {out.code}")
+	said_why(out.code, out.stderr.clone())
 	println(out.stdout.trim())
 	for path in paths {
 		let there = fs::exists(f"{path}", tmp)
@@ -120,6 +133,7 @@ fn main() throws {
 		["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"],
 	).dir(tmp.path().to_text()).envs(env.clone()).run()
 	end(pid)
+	said_why(busy.code, busy.stderr.clone())
 	println(busy.stdout.trim())
 	let kept = fs::exists("target/debug", tmp)
 	println(f"target/debug with a cargo running: {kept}")
@@ -143,6 +157,7 @@ fn main() throws {
 			"target/ledger-target/fast",
 		],
 	).dir(tmp.path().to_text()).envs(env.clone()).run()
+	said_why(step.code, step.stderr.clone())
 	println(step.stdout.trim())
 	println(f"incremental: {fs::exists("target/ledger-target/fast/incremental", tmp)}, scratch of a dead process: {fs::exists("tmp/nikaia-scratch-999999999-1-7", tmp)}, of a live one: {fs::exists("tmp/nikaia-scratch-1-0-7", tmp)}")
 	process::command(
@@ -196,6 +211,7 @@ fn main() throws {
 			],
 		).dir(repo).envs(faked).env_remove("NIKAIA_SUITE_DIR").run()
 		println(f"== {free} MB free (exit {dry.code})")
+		said_why(dry.code, dry.stderr.clone())
 		// The driver's log (#3069), then its standard output (the WAKE line).
 		let log = fs::read_to_string("drive.log", mine) catch { "" }
 		for line in (log + dry.stdout).trim().split("\n") {
