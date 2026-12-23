@@ -2,8 +2,8 @@
 # ratchet: `nikaia run scripts/unproved.nika -- --check` fails when a count grows,
 # `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
 # Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
-index 999
-overflow 1006
+index 986
+overflow 1005
 division 3
 pub-field 0
 file bounds_body.nika 0 13 0 0
@@ -37,10 +37,10 @@ file check_consts.nika 1 0 0 0
 file check_copies.nika 0 10 1 0
 file check_core_args.nika 15 4 0 0
 file check_core_call.nika 1 1 0 0
-file check_core_call_on.nika 7 4 0 0
+file check_core_call_on.nika 1 4 0 0
 file check_core_comptime.nika 3 0 0 0
 file check_core_expr.nika 4 7 0 0
-file check_core_flow.nika 14 6 0 0
+file check_core_flow.nika 12 6 0 0
 file check_core_leaves.nika 1 0 0 0
 file check_core_method.nika 1 0 0 0
 file check_core_ops.nika 2 2 0 0
@@ -71,10 +71,9 @@ file check_program.nika 2 0 0 0
 file check_reads.nika 1 1 0 0
 file check_references.nika 1 1 0 0
 file check_room_ahead.nika 2 1 0 0
-file check_scope.nika 2 0 0 0
 file check_simd.nika 0 9 0 0
 file check_state.nika 0 3 0 0
-file check_takes.nika 25 2 0 0
+file check_takes.nika 22 2 0 0
 file check_texts.nika 2 0 0 0
 file check_values.nika 0 4 0 0
 file check_visit.nika 1 0 0 0
@@ -83,7 +82,7 @@ file check_walks.nika 3 2 0 0
 file check_widen.nika 2 1 0 0
 file check_words.nika 2 1 0 0
 file comptime_driver.nika 1 9 0 0
-file comptime_tree.nika 12 2 0 0
+file comptime_tree.nika 11 2 0 0
 file constructs.nika 1 5 0 0
 file copy_run.nika 15 8 0 0
 file crossing.nika 2 0 0 0
@@ -140,7 +139,7 @@ file modules.nika 16 9 0 0
 file named_steps.nika 5 0 0 0
 file node_numbers.nika 0 1 0 0
 file order.nika 2 6 0 0
-file package_plan.nika 3 2 0 0
+file package_plan.nika 4 1 0 0
 file panics.nika 0 1 0 0
 file parse_errors.nika 9 7 0 0
 file parse_findings.nika 2 6 0 0

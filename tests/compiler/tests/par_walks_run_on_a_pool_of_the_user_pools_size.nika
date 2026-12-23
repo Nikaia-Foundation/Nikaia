@@ -24,11 +24,7 @@ fn main() throws {
 	)
 	for pool in ["2", "3", "9"] {
 		fs::write("runtime.toml", tmp, f"user-pool = {pool}\n")
-		let out = process::run(
-			toolchain(),
-			["run", "child.nika"]; dir: tmp.path().to_text(),
-			env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")],
-		)
+		let out = process::command(toolchain(), ["run", "child.nika"]).dir(tmp.path().to_text()).envs([("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")]).run()
 		println(f"user-pool {pool}, exit {out.code}: {out.stdout.trim()}")
 		if out.code != 0 { eprintln(out.stderr) }
 	}

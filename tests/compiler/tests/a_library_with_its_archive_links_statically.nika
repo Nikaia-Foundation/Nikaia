@@ -22,14 +22,14 @@ fn main() throws {
 	fs::write("src/main.nika", tmp, body)
 	for table in ["", "\n[build]\nlink = \"dynamic\"\n"] {
 		fs::write("nikaia.toml", tmp, manifest + table)
-		let built = process::run(toolchain(), ["build"]; dir: dir)
+		let built = process::command(toolchain(), ["build"]).dir(dir).run()
 		println(f"built: {built.ok}, warned: {built.stderr.contains("NK1266")}")
 		if !built.ok {
 			println(built.stderr)
 		}
-		print(process::run(f"{dir}/target/nikaia/bin/zipped", []; dir: dir).stdout)
+		print(process::command(f"{dir}/target/nikaia/bin/zipped", []).dir(dir).run().stdout)
 	}
 	fs::write("nikaia.toml", tmp, manifest)
-	let ran = process::run(toolchain(), ["run"]; dir: dir)
+	let ran = process::command(toolchain(), ["run"]).dir(dir).run()
 	print(f"run\n{ran.stdout}{ran.stderr}")
 }
