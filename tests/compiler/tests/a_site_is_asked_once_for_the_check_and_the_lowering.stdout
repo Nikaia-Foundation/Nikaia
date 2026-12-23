@@ -1,8 +1,13 @@
 built: 0
 built again: 0
-bounds in src/main.nika: 0 indexes, 0 proved; 2 operations, 1 proved - proven checks: indexes remove, operations remove
-     3  b + 1  proved
-     4  a + b  checked: a parameter no precondition bounds, of a function no body of the package calls: an `assert` at the top of the function makes it one (ADR-269 D5)
+bounds in src/main.nika: 0 indexes, 0 proved; 7 operations, 6 proved - proven checks: indexes remove, operations remove
+     2  a + b + c + d + e + f + g  proved
+     2  a + b + c + d + e + f      proved
+     2  a + b + c + d + e          proved
+     2  a + b + c + d              proved
+     2  a + b + c                  proved
+     2  a + b                      proved
+     6  9223372036854775804 + x    checked: a parameter no precondition bounds, of a function no body of the package calls: an `assert` at the top of the function makes it one (ADR-269 D5)
 Checked src/main.nika
 the report of the adopted walks: true
-what the book left, searched once: 1, proved: 0, normal forms lost: 0
+what the book left, searched once: 2, proved: 0, normal forms lost: 0
