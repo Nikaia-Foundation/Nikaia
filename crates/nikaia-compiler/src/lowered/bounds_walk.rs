@@ -6467,7 +6467,8 @@ pub(crate) fn bounding_past_from<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
     let row = bounding_past_rest(walk, block, here.at, facts, bound, context, program, words, &mut &mut *ask);
     if walk.past_trial == 0 { return bounding_past_stands(walk, block, here, row, facts, bound, context, program, words, &mut &mut *ask); }
     let mut kept = here;
-    let changed = bounding_loop_changed(&(&block.stmts[nikaia_std::index::at(kept.at)]).node, context, words);
+    if kept.at < 0 || kept.at >= block.stmts.len() as i64 { return row.leaves; }
+    let changed = bounding_loop_changed(&unsafe { nikaia_std::proven::read(&block.stmts, (kept.at) as usize) }.node, context, words);
     let wanted = bounding_past_wanted(&walk, &kept, &changed);
     if !wanted.is_empty() {
         if walk.trial_settled.contains(&kept.start) { kept.skipped = true; } else {
@@ -6561,7 +6562,8 @@ pub(crate) fn bounding_past_note<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_past_stands<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, block: &Block, here: BoundsPassed, row: BoundsRow, facts: &mut BoundsFacts, bound: &mut Vec<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) -> bool {
-    let changed = bounding_loop_changed(&(&block.stmts[nikaia_std::index::at(here.at)]).node, context, words);
+    if here.at < 0 || here.at >= block.stmts.len() as i64 { return row.leaves; }
+    let changed = bounding_loop_changed(&unsafe { nikaia_std::proven::read(&block.stmts, (here.at) as usize) }.node, context, words);
     let wanted = bounding_past_wanted(&walk, &here, &changed);
     if !wanted.is_empty() {
         let end = bounding_mark(&walk, &facts, &bound);
@@ -6595,12 +6597,12 @@ pub(crate) fn bounding_past_row<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     let mut stood = mark;
     loop {
         let here = match rest.passed.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if here.inner != rest.before {
+        if here.inner != rest.before || here.at >= block.stmts.len() as i64 {
             bounding_back(walk, facts, bound, &stood);
             return bounding_stmts(walk, block, at + 1, facts, bound, context, program, words, &mut &mut *ask);
         }
         if here.skipped {
-            if !bounding_past_trial(block, here.at + 1) {
+            if !bounding_past_trial(block, unsafe { nikaia_std::proven::add::<i64>(here.at, 1) }) {
                 bounding_back(walk, facts, bound, &here.past);
                 return bounding_past_from(walk, block, here, facts, bound, context, program, words, &mut &mut *ask);
             }

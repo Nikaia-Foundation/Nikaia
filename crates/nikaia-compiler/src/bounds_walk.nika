@@ -11123,6 +11123,9 @@ fn bounding_past_from(
 		)
 	}
 	let mut kept = here
+	if kept.at < 0 || kept.at >= block.stmts.len() {
+		return row.leaves
+	}
 	let changed = bounding_loop_changed(block.stmts[kept.at].node, context, words)
 	let wanted = bounding_past_wanted(walk, kept, changed)
 	if !wanted.is_empty() {
@@ -11336,6 +11339,9 @@ fn bounding_past_stands(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> bool {
+	if here.at < 0 || here.at >= block.stmts.len() {
+		return row.leaves
+	}
 	let changed = bounding_loop_changed(block.stmts[here.at].node, context, words)
 	let wanted = bounding_past_wanted(walk, here, changed)
 	if !wanted.is_empty() {
@@ -11438,7 +11444,7 @@ fn bounding_past_row(
 	let mut stood = mark
 	while true {
 		let here = rest.passed.pop() ?? break
-		if here.inner != rest.before {
+		if here.inner != rest.before || here.at >= block.stmts.len() {
 			bounding_back(walk, facts, bound, stood)
 			return bounding_stmts(walk, block, at + 1, facts, bound, context, program, words, ask)
 		}
