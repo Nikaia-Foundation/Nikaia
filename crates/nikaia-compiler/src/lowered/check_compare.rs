@@ -368,26 +368,28 @@ impl CheckState {
     }
     pub(crate) fn parts_lent(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr, parts: &collections::BTreeMap<String, Ty>, from: i64, changed_from: i64) -> collections::BTreeSet<String> {
         let mut lent: collections::BTreeSet<String> = collections::BTreeSet::new();
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |ty| { self.takes_away(world, ty) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return lent; }
+        let ways = check_gives_back_ways(body);
         for (name, ty) in parts.iter() {
             if !self.takes_away(world, ty) { continue; }
             let mut taken = false;
             let mut at: i64 = 0;
             for handed in self.handed.iter() {
                 if at >= from && compare_path_within(&handed.path, name, &format!("{}.", name)) { taken = true; }
-                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                at = at + 1;
             }
             at = changed_from;
             while at < self.changed.len() as i64 {
                 if *(&self.changed[nikaia_std::index::at(at)]) == *name { taken = true; }
-                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                at = at + 1;
             }
-            if taken || check_gives_back(body, name, world.words) || self.gives_back_a_moving_field(world, body, name, ty) || compare_wrapped_by_the_tiers(body, name, world.words) { continue; }
+            if taken || check_gives_back(&ways, name, world.words) || self.gives_back_a_moving_field(world, &ways, name, ty) || compare_wrapped_by_the_tiers(body, name, world.words) { continue; }
             lent.insert(nikaia_std::block::Text::from(name.to_string()));
         }
         lent
     }
-    pub(crate) fn gives_back_a_moving_field(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr, name: &str, ty: &Ty) -> bool {
-        for path in check_gives_back_parts(body, name, world.words) {
+    pub(crate) fn gives_back_a_moving_field(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ways: &[&Expr], name: &str, ty: &Ty) -> bool {
+        for path in check_gives_back_parts(ways, name, world.words) {
             let mut at: Ty = ty.clone();
             let mut known = true;
             for field in path.iter() {

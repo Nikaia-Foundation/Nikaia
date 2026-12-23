@@ -284,11 +284,60 @@ impl CheckState {
     }
 }
 
-pub(crate) fn check_gives_back(body: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool { check_gives_back_tail(body, name, words) || check_gives_back_returns(body, name, words) }
+pub(crate) fn check_gives_back_ways(body: &Expr) -> Vec<&Expr> {
+    let mut ways: Vec<&Expr> = vec![body];
+    for inner in visited_in_expr(body) {
+        match inner {
+            Expr::Return(value, _) => {
+                let value = nikaia_std::boxed::open(value);
+                let given = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
+                ways.push(given);
+            },
+            Expr::Throw(value, _) => { let value = nikaia_std::boxed::open(value); ways.push(value); },
+            Expr::Block(block, _) => { check_gives_back_returns_into(block, &mut ways); },
+            Expr::AsyncGroup(block, _, _, _, _) => { check_gives_back_returns_into(block, &mut ways); },
+            Expr::Unsafe(block, _) => { check_gives_back_returns_into(block, &mut ways); },
+            Expr::TryCatch { handler, .. } => { check_gives_back_returns_into(handler, &mut ways); },
+            Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { check_gives_back_returns_into(&arm.body, &mut ways); } },
+            Expr::If { then_branch, else_branch, .. } => {
+                check_gives_back_returns_into(then_branch, &mut ways);
+                let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => continue };
+                check_gives_back_returns_into(other, &mut ways);
+            },
+            _ => { },
+        }
+    }
+    ways
+}
 
-pub(crate) fn check_gives_back_parts(body: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> Vec<Vec<String>> {
+pub(crate) fn check_gives_back_returns_into<'a>(block: &'a Block, ways: &mut Vec<&'a Expr>) {
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Return(value) => {
+                let given = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
+                ways.push(given);
+            },
+            Stmt::For { body, .. } => { check_gives_back_returns_into(body, ways); },
+            Stmt::While { body, .. } => { check_gives_back_returns_into(body, ways); },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn check_gives_back(ways: &[&Expr], name: &str, words: &winnow_grammar::InternerContext) -> bool {
+    for way in ways.iter() {
+        let way = *way;
+        if check_gives_back_tail(way, name, words) { return true; }
+    }
+    false
+}
+
+pub(crate) fn check_gives_back_parts(ways: &[&Expr], name: &str, words: &winnow_grammar::InternerContext) -> Vec<Vec<String>> {
     let mut found: Vec<Vec<String>> = vec![];
-    check_gives_back_parts_into(body, name, words, &mut found);
+    for way in ways.iter() {
+        let way = *way;
+        check_gives_back_parts_into(way, name, words, &mut found);
+    }
     found
 }
 
@@ -356,53 +405,6 @@ pub(crate) fn check_gives_back_block_tail(block: &Block, name: &str, words: &win
         Stmt::Expr(inner) => check_gives_back_tail(inner, name, words),
         _ => false,
     }
-}
-
-pub(crate) fn check_gives_back_block_returns(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
-    for stmt in block.stmts.iter() {
-        let found = match &stmt.node {
-            Stmt::Return(value) => {
-                if value.is_some() {
-                    let inner = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    check_gives_back_tail(inner, name, words) || check_gives_back_returns(inner, name, words)
-                } else { false }
-            },
-            Stmt::For { iter, body, .. } => check_gives_back_returns(iter, name, words) || check_gives_back_block_returns(body, name, words),
-            Stmt::While { cond, body } => check_gives_back_returns(cond, name, words) || check_gives_back_block_returns(body, name, words),
-            Stmt::Let { value, .. } => check_gives_back_returns(value, name, words),
-            Stmt::Comptime { value, .. } => check_gives_back_returns(value, name, words),
-            Stmt::Assign { value, .. } => check_gives_back_returns(value, name, words),
-            Stmt::Expr(value) => check_gives_back_returns(value, name, words),
-            _ => false,
-        };
-        if found { return true; }
-    }
-    false
-}
-
-pub(crate) fn check_gives_back_returns(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool {
-    let mut found = false;
-    for inner in visited_in_expr(expr) {
-        match inner {
-            Expr::Return(value, _) => {
-                let value = nikaia_std::boxed::open(value);
-                if value.is_some() && check_gives_back_tail(match value { Some(__nikaia_value) => __nikaia_value, None => return false }, name, words) { found = true; }
-            },
-            Expr::Throw(value, _) => {
-                let value = nikaia_std::boxed::open(value);
-                if check_gives_back_is_name(value, name, words) { found = true; }
-            },
-            Expr::Block(block, _) => { if check_gives_back_block_returns(block, name, words) { found = true; } },
-            Expr::AsyncGroup(block, _, _, _, _) => { if check_gives_back_block_returns(block, name, words) { found = true; } },
-            Expr::Unsafe(block, _) => { if check_gives_back_block_returns(block, name, words) { found = true; } },
-            Expr::If { then_branch, else_branch, .. } => {
-                if check_gives_back_block_returns(then_branch, name, words) { found = true; }
-                if else_branch.is_some() && check_gives_back_block_returns(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false }, name, words) { found = true; }
-            },
-            _ => { },
-        }
-    }
-    found
 }
 
 impl CheckState {
