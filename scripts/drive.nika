@@ -2082,9 +2082,9 @@ fn drive_proved_report(dir: String) throws {
 
 // The short checks on a merge of `origin/develop` before it is pushed (owner,
 // 2026-11-08): the compiler built from the merged tree (the lowered `.rs` of
-// both sides meet rustc here), then the tests named after the scripts changed
-// on either side since BASE and the tests changed themselves (a deleted file
-// names nothing: `--diff-filter=d`), then drive_watch_tests. Only a compiler
+// both sides meet rustc here), then drive_watch_tests on the files changed on
+// either side since BASE (a deleted file names nothing: `--diff-filter=d`).
+// Only a compiler
 // that does not build ends the round; every other red step is added to the
 // answer and the round goes on (drive_reds_said). Red: the output, else "".
 fn drive_merge_check(base: String, merge: String) -> String throws {
@@ -2101,26 +2101,36 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 		let p = line.trim().clone()
 		if p != "" { paths.push(p) }
 	}
-	let mut reds: Vec[(String, String)] = []
-	let near = drive_local_tests(paths)
-	if near != "" { reds.push(("nikaia test of the changed scripts and areas", drive_tail(near, 200))) }
-	for red in drive_watch_tests(paths) { reds.push(red) }
-	let mut names: Vec[String] = []
+	return drive_reds_said(drive_watch_tests(paths))
+}
+
+// The tests of tests/compiler a round runs for PATHS, as the filters of one
+// `nikaia test` (four runs before 2026-12-23, which built and ran the tests
+// their filters shared once each): those named after the changed scripts and
+// of the areas touched (drive_local_filters), `lowered_digest_names_its_set`,
+// where the prover's files are touched (drive_prover_touched) every test with
+// a `.bounds` file, and the changed tests themselves.
+fn drive_round_filters(paths: Vec[String]) -> Vec[String] throws {
+	let mut filters = drive_local_filters(paths)
+	let mut more: Vec[String] = ["lowered_digest_names_its_set"]
+	if drive_prover_touched(paths) {
+		let listed = process::command("ls", ["tests/compiler/tests"]).run().stdout
+		for file in listed.split("\n") {
+			let f = file.trim().clone()
+			if f.ends_with(".bounds") { more.push(f.split(".").collect()[0].clone()) }
+		}
+	}
 	for p in paths {
 		if !p.starts_with("tests/compiler/tests/") { continue }
 		// A known defect (`tests/known/`) is no test of the suite: it fails on purpose.
 		if p.split("/").count() != 4 { continue }
 		let file = p.split("/").collect()[3].clone()
-		let name = file.split(".").collect()[0].clone()
-		if name != "" && !names.contains(name.clone()) { names.push(name) }
+		more.push(file.split(".").collect()[0].clone())
 	}
-	if names.len() == 0 { return drive_reds_said(reds) }
-	let mut args: String = ""
-	for n in names { args = args + f" --filter '{n}'" }
-	drive_log(f"LOCAL tests {names.join(" ")}")
-	let changed = drive_tests_run(args)
-	if changed != "" { reds.push(("nikaia test of the changed tests", drive_tail(changed, 200))) }
-	return drive_reds_said(reds)
+	for name in more {
+		if name != "" && !filters.contains(name) { filters.push(name) }
+	}
+	return filters
 }
 
 // The red steps of a round of short checks as one text: one alone as its
@@ -2175,12 +2185,14 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // What CI checks on develop, run before the push (owner, 2026-12-20: develop
 // went red seven times in two days for gates this check did not run; the
 // six watched tests of 2026-12-05 missed the range spelling guard and
-// witness_door, nothing ran the ratchets). Every short check runs: every
+// witness_door, nothing ran the ratchets). Every short check runs, the
+// quickest step first, then the one most often red: the output digests of the
+// perf gate's compile rows (below), the compiler's tests the batch names
+// (drive_round_filters), every
 // test of `it` but the heavy ones CI deals to shards of their own
 // (drive_heavy_tests; about 8 minutes on four cores), the unit tests of
 // crate nikaia (`--lib`, as CI's it-0 shard runs them; they went red on
-// 902781a9 and no short check ran them), `nikaia test --std`,
-// the compiler test `lowered_digest_names_its_set`, the ledger refresh's
+// 902781a9 and no short check ran them), `nikaia test --std`, the ledger refresh's
 // verdict (drive_ledgers_refresh_on: a failed refresh is red), where the
 // batch can change the prover's work (drive_work_touched) CI's
 // `ledgers.nika -- --check` and the work gate on the work it logged (#2897,
@@ -2188,7 +2200,7 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // `crates/`, the ratchet of std's unproved checks (#4102,
 // `scripts/unproved.nika -- --check`, about 4 minutes). More go by PATHS
 // (owner, 2026-12-06): the prover's files (drive_prover_touched) run every
-// compiler test with a `.bounds` file, guide/ the page examples, and the
+// compiler test with a `.bounds` file (drive_round_filters), guide/ the page examples, and the
 // compiler, std's runtime or a Cargo manifest or lock (drive_perf_touched)
 // count `brc.nikaia`, `check.gate` and `check.chain` with
 // scripts/perfgate.nika (the rows that went red on the ARM runner;
@@ -2204,6 +2216,26 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // each red step's command with the end of its output, none when green.
 fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	let mut reds: Vec[(String, String)] = []
+	let exe = drive_exe()
+	drive_log("LOCAL perfgate --digests")
+	let digests = process::command(
+		"sh",
+		["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"],
+	).run()
+	if !digests.ok {
+		reds.push((
+			"nikaia run scripts/perfgate.nika -- --digests",
+			drive_tail(digests.stdout + digests.stderr, 60),
+		))
+	}
+	let filters = drive_round_filters(paths)
+	let mut tests: String = ""
+	for f in filters { tests = tests + f" --filter '{f}'" }
+	drive_log(f"LOCAL tests {filters.join(" ")}")
+	let ran = drive_tests_run(tests)
+	if ran != "" {
+		reds.push(("nikaia test of the changed tests, scripts and areas", drive_tail(ran, 400)))
+	}
 	let mut skips: String = ""
 	let heavy = drive_heavy_tests()
 	for name in heavy { skips = skips + f" --skip '{name}'" }
@@ -2216,13 +2248,9 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	drive_log("LOCAL unit tests of nikaia")
 	let unit = process::command("sh", ["-c", "cargo test -q --profile fast -p nikaia --lib 2>&1"]).run()
 	if !unit.ok { reds.push(("cargo test -p nikaia --lib", drive_tail(unit.stdout + unit.stderr, 60))) }
-	let exe = drive_exe()
 	drive_log("LOCAL nikaia test --std")
 	let std = process::command("sh", ["-c", f"'{exe}' test --std 2>&1"]).run()
 	if !std.ok { reds.push(("nikaia test --std", drive_tail(std.stdout + std.stderr, 60))) }
-	drive_log("LOCAL tests lowered_digest_names_its_set")
-	let digest = drive_tests_run(" --filter 'lowered_digest_names_its_set'")
-	if digest != "" { reds.push(("nikaia test --filter lowered_digest_names_its_set", drive_tail(digest, 60))) }
 	// `--check` answers nothing new for a directory whose refresh failed, and
 	// the work gate needs the log of a green check.
 	let refreshed = !fs::exists(drive_ledgers_failed(), drive_here())
@@ -2266,29 +2294,11 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 		let unproved = process::command("sh", ["-c", f"'{exe}' run scripts/unproved.nika -- --check 2>&1"]).run()
 		if !unproved.ok { reds.push(("nikaia run scripts/unproved.nika -- --check", drive_tail(unproved.stdout + unproved.stderr, 60))) }
 	}
-	if drive_prover_touched(paths) {
-		let mut args: String = ""
-		let mut count = 0
-		let listed = process::command("ls", ["tests/compiler/tests"]).run().stdout
-		for file in listed.split("\n") {
-			let f = file.trim().clone()
-			if !f.ends_with(".bounds") { continue }
-			let name = f.split(".").collect()[0].clone()
-			args = args + f" --filter '{name}'"
-			count = count + 1
-		}
-		drive_log(f"LOCAL tests with a .bounds file ({count})")
-		let bounds = drive_tests_run(args)
-		if bounds != "" { reds.push(("nikaia test of the tests with a .bounds file", drive_tail(bounds, 120))) }
-	}
 	if drive_guide_touched(paths) {
 		drive_log("LOCAL page examples")
 		let pages = process::command("sh", ["-c", f"PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1"]).run()
 		if !pages.ok { reds.push(("nikaia test --project tests/page-examples", drive_tail(pages.stdout + pages.stderr, 60))) }
 	}
-	drive_log("LOCAL perfgate --digests")
-	let digests = process::command("sh", ["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"]).run()
-	if !digests.ok { reds.push(("nikaia run scripts/perfgate.nika -- --digests", drive_tail(digests.stdout + digests.stderr, 60))) }
 	if drive_perf_touched(paths) {
 		drive_log("LOCAL perfgate brc.nikaia,check.gate,check.chain")
 		let perf = process::command(
@@ -5067,14 +5077,20 @@ fn drive_area_filters(paths: Vec[String]) -> Vec[String] throws {
 	return out
 }
 
-// Before a suite goes to CI: the tests named after the changed scripts and
-// those of the areas the change touches (scripts/area-tests.txt), run here
-// (a minute instead of a CI round). Red: their output, else "".
-fn drive_local_tests(paths: Vec[String]) -> String throws {
+// drive_named_filters and drive_area_filters of PATHS, each once.
+fn drive_local_filters(paths: Vec[String]) -> Vec[String] throws {
 	let mut filters = drive_named_filters(paths)
 	for f in drive_area_filters(paths) {
 		if !filters.contains(f) { filters.push(f) }
 	}
+	return filters
+}
+
+// Before a suite goes to CI: the tests named after the changed scripts and
+// those of the areas the change touches (scripts/area-tests.txt), run here
+// (a minute instead of a CI round). Red: their output, else "".
+fn drive_local_tests(paths: Vec[String]) -> String throws {
+	let filters = drive_local_filters(paths)
 	if filters.len() == 0 { return "" }
 	let mut args: String = ""
 	for f in filters { args = args + f" --filter '{f}'" }
