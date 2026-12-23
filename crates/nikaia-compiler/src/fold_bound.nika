@@ -2302,7 +2302,7 @@ fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> u64? {
 		return null
 	}
 	// The most steps the counter has room for: `k * most + start <= room`.
-	let most = (room - start) / k
+	let most = room.wrapping_sub(start) / k
 	// `steps <= (L - 1) / w <= most` exactly while `L <= (most + 1) * w`.
 	return most.checked_add(1)?.checked_mul(width.max(1))
 }

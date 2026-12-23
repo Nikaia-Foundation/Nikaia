@@ -79,14 +79,14 @@ pub fn bounds_package_plan(
 	}
 	// Largest first, as the proofs (#4474): a large file late in file
 	// order would otherwise start last and run alone at the end.
-	finding.sort_by_key(fn(at) { 0 - sizes[at] })
+	finding.sort_by_key(fn(at) { (0 as i64).wrapping_sub(sizes[at]) })
 	let mut proved: Vec[i64] = []
 	for at in 0..<n {
 		if proving[at] {
 			proved.push(at)
 		}
 	}
-	proved.sort_by_key(fn(at) { 0 - sizes[at] })
+	proved.sort_by_key(fn(at) { (0 as i64).wrapping_sub(sizes[at]) })
 	BoundsPlan { proving, finding, proved }
 }
 

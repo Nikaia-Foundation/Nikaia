@@ -287,6 +287,7 @@ impl CheckState {
             if is_text_type(&ty) || a_copy_by_value(&unviewed_type(&ty)) { return false; }
             let a_name = matches!(peeled, Expr::Variable(_, _));
             if a_name {
+                if self.facts.copied_views.contains(&node_key(peeled)) { return false; }
                 if !ty.is_a_view() && !bound_views.contains(&node_key(leaf)) && !self.a_view_name(world, peeled) { return false; }
                 views += 1;
             } else if check_arm_is_a_place(peeled) || ty.is_a_view() { return false; } else { made.push(node_key(leaf)); }

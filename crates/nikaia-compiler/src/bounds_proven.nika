@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "27.0"
+pub comptime WALK_VERSION: ref String = "27.1"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -1004,14 +1004,27 @@ fn bp_context(
 		opened,
 		words,
 	)
+	// The types a call's receiver has, and the file's own.
+	let mut types: collections::BTreeSet[String] = collections::BTreeSet()
+	for (_, ty) in facts.std_receivers {
+		types.insert(ty.clone())
+	}
+	for item in program.items {
+		match item.node {
+			Item::Impl { target, .. } => {
+				types.insert(words.resolve(target.name).clone())
+			},
+			else => {},
+		}
+	}
 	let mut context = BoundsContext {
 		lengths: facts.std_lengths.clone(),
 		sized: facts.sized_lengths.clone(),
 		char_codes: facts.char_codes.clone(),
-		ensured: bm_ensured(ledgers, read),
-		required: bm_required(ledgers, read),
-		each: bm_each(ledgers, read),
-		collected: bm_collected(ledgers, read),
+		ensured: bm_ensured(ledgers, types, read),
+		required: bm_required(ledgers, types, read),
+		each: bm_each(ledgers, types, read),
+		collected: bm_collected(ledgers, types, read),
 		std_receivers: facts.std_receivers.clone(),
 		wide_calls: facts.wide_calls.clone(),
 		simd_loads: facts.simd_loads.clone(),

@@ -497,6 +497,11 @@ impl CheckState {
 				else => false,
 			}
 			if a_name {
+				// One that copies is already copied out beside a value of its
+				// own (#4393), so every arm is a value and stays one.
+				if self.facts.copied_views.contains(node_key(peeled)) {
+					return false
+				}
 				// A name is a view below where it is one or the `match`
 				// binds it over one, though its type here may be the value's.
 				if !ty.is_a_view()

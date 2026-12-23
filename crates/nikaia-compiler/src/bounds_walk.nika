@@ -3514,6 +3514,17 @@ fn bounding_nearest(
 			first[v] = j + 1
 		}
 	}
+	// **A name many facts define is defined by none of them**: of the lists of
+	// one length each is `f0.len() == fk.len()`, and `f0.len()` reached, all
+	// of them cost nothing and filled the 48 places before the goal's index
+	// was bounded. One definition is as near as the name, and each beside it
+	// makes all of them one further.
+	let mut defined = [0; count_names]
+	for v in lone {
+		if v >= 0 {
+			defined[v] += 1
+		}
+	}
 	let mut reached = [false; count_names]
 	// `open` is a heap of the ways reached and not taken yet, keyed
 	// `bounding_open_key`: the nearest, of one distance the newest, first,
@@ -3563,7 +3574,9 @@ fn bounding_nearest(
 		while place > 0 {
 			let k = reads[place - 1]
 			place = next[place - 1]
-			let step = if k < held && (lone[2 * k] == v || lone[2 * k + 1] == v) { 0 } else {
+			let step = if k < held && (lone[2 * k] == v || lone[2 * k + 1] == v) {
+				defined[v] - 1
+			} else {
 				through
 			}
 			if near[k] < 0 || step < near[k] {
@@ -3598,7 +3611,7 @@ fn bounding_nearest(
 					continue
 				}
 				let step = if k < held && (lone[2 * k] == v || lone[2 * k + 1] == v) {
-					near[best]
+					near[best] + defined[v] - 1
 				} else {
 					through
 				}
@@ -5185,7 +5198,7 @@ fn bounding_unnamed_old(
 			continue
 		}
 		let length = length_of(f"unnamed#{walk.codes}")
-		walk.codes += 1
+		walk.codes = walk.codes.wrapping_add(1)
 		let u = walk.arena.var(length)
 		walk.typed.insert(length.clone(), "i64")
 		let zero = walk.arena.int(0)
