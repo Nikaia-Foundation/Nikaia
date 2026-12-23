@@ -320,7 +320,11 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     the changed scripts and the changed tests, and the tests of the areas the
     change touches by `scripts/area-tests.txt` (#4112; `pre-push.nika`'s
     `area-tests` runs the same list before each commit). When a red run on
-    `develop` shows an area the list lacks, the red lane adds its line;
+    `develop` shows an area the list lacks, the red lane adds its line; A round
+    runs every step and names each red one (only a compiler that does not
+    build ends it), so QA gets the defects of a batch together;
+    `drive.nika --merge-check BASE` runs the same round on HEAD and pushes
+    nothing;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
     passed; that `develop` is merged in first when HEAD lacks it, and its
     changes are short-checked. Pending, or red from another lane's push:
