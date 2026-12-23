@@ -1210,6 +1210,14 @@ of `word`'s eight bytes, lowest first, continued from `crc`, with no inversion b
 level, not for the machine that builds; at run time it answers the same. A `comptime` result that
 reads it is kept per CPU level ([ADR-371](adr/adr-371.md) D6).
 
+`hint::here(value)` says that `value` is computed by this point of the program: the code generator
+may not move its computation after it ([ADR-hint-here-v1](adr/adr-hint-here-v1.md)). It changes no
+value, returns nothing and is never needed for a program's meaning; it is for a hot loop where a count
+of instructions shows the gain. The value must fit one register of the target: an integer, a float, a
+`bool`, or a `simd` vector of at most 16 bytes, 32 on x86-64 from `x86-64-v3`. Anything else, a text, a
+list, a struct, a tuple, is refused with `NK1420`; for a pair, call it once for each of the two. On
+`wasm32` it compiles to nothing, and the width is checked all the same.
+
 ### 16.1. Why not a core construct
 
 The core language has no `asm` block and no register constraints. Each backend DSL defines the
@@ -2661,6 +2669,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1401` | a `net::IpAddr`'s `mask(bits)` whose width is a constant no address takes: below 0, above 128, or above 32 where the address is written as `net::IpAddr::V4(…)`; the help names the widths that are ([ADR-ip-address-v1](adr/adr-ip-address-v1.md) D2, Part III's `std::net`). |
 | `NK1410` | a grammar rule that declares an option named `positions`, `words` or `item_cap`, the names of the build options every entry takes at a call; the help asks for another name ([ADR-grammar-variants-v1](adr/adr-grammar-variants-v1.md) D5). |
 | `NK1411` | `positions:` at a call of an entry that is not `@stream`, whose whole-input parse cannot choose it yet ([ADR-grammar-variants-v1](adr/adr-grammar-variants-v1.md) D4), or `item_cap:` there, which bounds the items of a stream ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D15). |
+| `NK1420` | a `hint::here(value)` whose value one register of the target does not hold: a text, a list, a struct, a tuple, or a `simd::Fixed` wider than the target's vector register; the help names the bytes that register holds and asks for one value of it ([ADR-hint-here-v1](adr/adr-hint-here-v1.md) D3, Chapter 16). |
 
 **`NK21xx`: Running at once, and capture.**
 

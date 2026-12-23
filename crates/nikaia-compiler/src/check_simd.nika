@@ -8,7 +8,8 @@
 // for a shift by a count that is not a constant within the lane), a shuffle's
 // constant indices (`NK1298`), the methods one kind of lane has and the other
 // not (`NK1171`, D9), and the types of the operations that change the lane's
-// width.
+// width. The register `hint::here`'s value must fit (`NK1420`,
+// ADR-hint-here-v1 D3) is asked here too.
 
 use std::collections
 
@@ -1288,6 +1289,48 @@ impl CheckState {
 			))
 		}
 	}
+}
+
+/// **The bytes one vector register of the build's target holds**
+/// (ADR-hint-here-v1 D3): 32 at a level of x86-64 with AVX2, 16 elsewhere.
+/// `native` is known by the features `rustc` named (`sysroot_native_cpu`).
+fn check_simd_register(level: String, arch: String) -> i64 sync {
+	let named = level == "x86-64-v3" || level == "x86-64-v4"
+	let wide = named || level.contains("target_feature=\"avx2\"")
+	return if arch == "x86_64" && wide { 32 } else { 16 }
+}
+
+/// **`NK1420`: `hint::here` of a value one register does not hold**
+/// (ADR-hint-here-v1 D3): it takes a number, a `bool` and a vector of at most
+/// the target's register, which a `Lanes` always is (ADR-377 D1). A type the
+/// checker does not know is left to the lowered call, which takes the same
+/// ones.
+fn check_simd_one_register(
+	mut state: CheckState,
+	level: String,
+	arch: String,
+	found: ref Ty,
+	span: ref Span,
+) sync {
+	let holds = check_simd_register(level, arch)
+	let value = unviewed_type(found)
+	let bytes = check_simd_bytes(value)
+	let fits = match value {
+		Ty::Unknown | Ty::OpenInteger | Ty::Never => true,
+		Ty::Named { name, args, .. } => bytes != 0 && bytes <= holds
+			|| args.len() == 0 && (a_number_name(name) || name == "bool"),
+		else => false,
+	}
+	if fits {
+		return
+	}
+	state.findings.push(check_refusal(
+		"NK1420",
+		span,
+		f"`hint::here` takes a number, a `bool` or a vector of one register, and this is a `{value.text()}`.",
+		[f"It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds {holds} bytes (ADR-hint-here-v1 D3)."],
+		f"Hand it one integer, float, `bool` or `simd::Fixed` of at most {holds} bytes: for a pair, call `hint::here` once for each of the two.",
+	))
 }
 
 /// **`NK1297`: a vector written with a lane type or a count it cannot

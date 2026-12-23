@@ -857,6 +857,29 @@ impl CheckState {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_register(level: &str, arch: &str) -> i64 {
+    let named = level == "x86-64-v3" || level == "x86-64-v4";
+    let wide = named || level.contains("target_feature=\"avx2\"");
+    if arch == "x86_64" && wide { 32 } else { 16 }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_one_register(state: &mut CheckState, level: &str, arch: &str, found: &Ty, span: &Span) {
+    let holds = check_simd_register(level, arch);
+    let value = unviewed_type(found);
+    let bytes = check_simd_bytes(&value);
+    let fits = match value {
+        Ty::Unknown | Ty::OpenInteger | Ty::Never => true,
+        Ty::Named { ref name, ref args, .. } => bytes != 0 && bytes <= holds || args.is_empty() && (a_number_name(name) || name == "bool"),
+        _ => false,
+    };
+    if fits { return; }
+    state.findings.push(check_refusal("NK1420", span, format!("`hint::here` takes a number, a `bool` or a vector of one register, and this is a `{}`.", value.text()), vec![format!("It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds {} bytes (ADR-hint-here-v1 D3).", holds)], Some(format!("Hand it one integer, float, `bool` or `simd::Fixed` of at most {} bytes: for a pair, call `hint::here` once for each of the two.", holds))));
+}
+
 pub(crate) fn simd_written(names: &winnow_grammar::InternerContext, name: &str, ty: &Type, span: &Span, out: &mut Vec<Finding>) {
     if name != "simd::Fixed" && name != "simd::Lanes" && name != "simd::Mask" { return; }
     let help: String = String::from("Write a lane type of `u8`, `i8`, `u16`, `i16`, `u32`, `i32`, `u64`, `i64`, `f32` or `f64`, and a `Fixed`'s count as a literal power of two from 2 to 64: `simd::Fixed[u8, 16]`.");
