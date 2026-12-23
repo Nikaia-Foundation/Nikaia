@@ -76,7 +76,7 @@ impl CheckState {
         match &stmt.node {
             Stmt::For { bindings, mutable, mut_names, iter, handler, .. } => {
                 let mutable = *mutable;
-                if mutable || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match mut_names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { one }) { __nikaia_found = true; break; } } __nikaia_found } } }) || handler.is_some() { return; }
+                if mutable || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mut_names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { one }) { __nikaia_found = true; break; } } __nikaia_found } } }) || handler.is_some() { return; }
                 let name = nikaia_std::block::Text::from(world.words.resolve(*(&bindings[0])).to_string());
                 let direct = named_walk_is(world, iter, list) || named_walk_iter_of(world, iter, list);
                 if direct && bindings.len() != 1 { return; }
@@ -392,7 +392,7 @@ pub(crate) fn named_walk_rebound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
     let mut next = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     while next < count {
         let again = match &unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node {
-            Stmt::Let { names, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(*one) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Stmt::Let { names, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(*one) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }),
             Stmt::Comptime { name: one, .. } => { let one = *one; world.words.resolve(one) == name },
             _ => false,
         };
@@ -495,8 +495,8 @@ pub(crate) fn named_walk_look_at<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_
                 _ => { },
             }
         },
-        Expr::StructLit { fields, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { field.value.is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { look.refused = true; } },
-        Expr::With { fields, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { field.value.is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { look.refused = true; } },
+        Expr::StructLit { fields, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { field.value.is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { look.refused = true; } },
+        Expr::With { fields, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { field.value.is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { look.refused = true; } },
         Expr::Closure { mutable, .. } => { if !mutable.is_empty() { look.refused = true; } },
         Expr::Return(_, _) => { look.refused = true; },
         Expr::Break(_) => { look.refused = true; },

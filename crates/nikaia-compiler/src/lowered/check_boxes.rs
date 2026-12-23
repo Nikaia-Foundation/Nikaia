@@ -402,7 +402,7 @@ impl CheckState {
         for name in self.boxes_bound_whole(world, pattern) {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             if guarded.contains(nikaia_std::index::as_text(&name)) || lent.contains(nikaia_std::index::as_text(&name)) || self.facts.changed_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) || self.facts.copied_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) || self.facts.cloned_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) { continue; }
-            let local = match self.binding(&nikaia_std::block::Text::from(name.to_string())) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if local.lent || self.narrowing.in_place_refs.contains(&local.id) || self.narrowing.lent_part_refs.contains(&local.id) || self.narrowing.got_refs.contains(&local.id) || self.narrowing.option_refs.contains(&local.id) { continue; }
             let mut kept: Vec<i64> = vec![];
             for (id, arg) in self.facts.boxes_moved_in.iter() {
@@ -485,7 +485,7 @@ impl CheckState {
             },
             MatchPattern::Or(alternatives) => {
                 if alternatives.is_empty() { return out; }
-                for name in self.boxes_bound_whole(world, unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }) { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match alternatives.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |one| { nikaia_std::list::contains(&self.boxes_bound_whole(world, one), &name) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { out.push(nikaia_std::block::Text::from(name.to_string())); } }
+                for name in self.boxes_bound_whole(world, unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }) { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match alternatives.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |one| { nikaia_std::list::contains(&self.boxes_bound_whole(world, one), &name) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { out.push(nikaia_std::block::Text::from(name.to_string())); } }
             },
             _ => { },
         }
