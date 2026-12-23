@@ -46,6 +46,7 @@ use nikaia_compiler::check_state::{CheckState, CheckWorld};
 use nikaia_compiler::check_walked;
 use nikaia_compiler::check_widen::{self};
 use nikaia_compiler::ty::MethodIndex;
+use nikaia_compiler::ty::Ty;
 
 /// A finding's code as the `&'static str` the compiler's tables and its tests
 /// compare: each code is kept once for the life of the process.
