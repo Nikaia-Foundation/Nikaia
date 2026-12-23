@@ -1,0 +1,3 @@
+/home/user/Nikaia/docs/briefs/bugs/issue-3786.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3785.md
+docs/briefs/bugs/qa/qa-task.md
