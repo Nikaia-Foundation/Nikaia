@@ -1003,6 +1003,12 @@ own driver run:
   concept, task" (#983) is closed; its steps are the lane). They run in the
   order of their dependencies; the session sets a `blocked` step to `ready`
   once what it waits for is closed.
+* **HTTP lane, `docs/briefs/http/`** (owner, 2026-12-22): the issues labelled
+  `http`: the build of ADR-service-v1, ADR-function-reflection-v1,
+  ADR-http-v1 with its layers, server and body records, and the reading and
+  changing statements of ADR-database-v2 D23-D26. They run in the order of
+  their dependencies; the session sets a `blocked` step to `ready` once what
+  it waits for is closed.
 * **Website lane, `docs/briefs/website/`** (owner, 2026-12-06): the issues
   labelled `website`: the pages of `website/` and `guide/`, the site build
   (`scripts/site-build.sh` and the generated files it fetches), and that a

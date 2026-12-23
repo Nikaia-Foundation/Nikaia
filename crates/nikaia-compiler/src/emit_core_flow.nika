@@ -1928,7 +1928,7 @@ impl EmitState {
 		// (ADR-351 D4): its channel varies with the caller, so it is the box,
 		// opened by the type each arm names.
 		// **A call reaching an entry `X(within)` fails in two of `std`'s
-		// ways** (ADR-326 D8, ADR-external-waits-v1 D2): `io::ReadFailed`
+		// ways** (ADR-net-serve-v1 D13, ADR-external-waits-v1 D2): `io::ReadFailed`
 		// crosses in the box, opened by the type each arm names, as
 		// `join(within:)`'s `Late` does. Where the function's own sum holds
 		// both, it is opened as that sum, which `From<ReadFailed>` reaches,
@@ -2916,8 +2916,8 @@ impl EmitState {
 		return false
 	}
 
-	/// Whether a `catch` guards a call reaching an entry `X(within)` (ADR-326
-	/// D8, ADR-external-waits-v1 D4).
+	/// Whether a `catch` guards a call reaching an entry `X(within)` (ADR-net-serve-v1
+	/// D13, ADR-external-waits-v1 D4).
 	fn emit_catch_is_a_timed_read(ref self, guarded: ref Expr) -> bool {
 		return match guarded {
 			Expr::MethodCall { receiver, .. } => {

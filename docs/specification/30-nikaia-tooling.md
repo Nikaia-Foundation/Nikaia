@@ -303,7 +303,7 @@ io-method = "auto"
 cleanup-deadline = "30s"
 ```
 
-The file has these four keys and no other. No key sets how many tasks run at once: admission decides (Part II, Chapter 12). Any other key fails, as under `[build]`. *Decided, not built yet:* two keys for the `http` package's file bodies (17.1), `send-file` (`auto` by default, pinnable to `never` or to a size) and `static-cache` (`0` disables it) ([ADR-289](adr/adr-289.md) D24, D29). The file is read from the working directory. `NIKAIA_RUNTIME_CONFIG` names a file outright. Without a file, the defaults above apply.
+The file has these four keys and no other. No key sets how many tasks run at once: admission decides (Part II, Chapter 12). Any other key fails, as under `[build]`. *Decided, not built yet:* two keys for the `http` package's file bodies (17.1), `send-file` (`auto` by default, pinnable to `never` or to a size) and `static-cache` (`0` disables it) ([ADR-http-body-v1](adr/adr-http-body-v1.md) D3, D8). The file is read from the working directory. `NIKAIA_RUNTIME_CONFIG` names a file outright. Without a file, the defaults above apply.
 
 A build option is not runtime configuration: `target` changes what the program means and stays in `nikaia.toml`. `user-pool` changes no verdict and no byte a program prints, only how many threads share its work. *Note (2026-12-01): the build option `user-parallelism` that stood beside `target` here is removed by [ADR-threads-v3](adr/adr-threads-v3.md).*
 
@@ -445,7 +445,7 @@ error[NK2401]: a change in `longest` broke its caller `report`
 | `impl."A for T"` | table | an `impl`, in the ledger of the package that wrote it; for a generic trait the key carries the arguments as written, `impl."Map[K, V] for collections::BTreeMap[K, V]"`, and a type has at most one key per trait (`NK1398`). Whether `T` implements `A` is the union over every ledger a program reads plus its own; no ledger claims completeness. A consumer reads it under both spellings, the package's and the qualified one. An extra spelling can only make the check fail **open** (C.4); it never removes `NK1164`. |
 | `crosses` | type | a value of this type **may cross a thread** (`true`), **may not** (`false`, which the crossing refusals `NK25xx` fire on), or nothing was recorded (absent). Written by `nikaia describe` from a foreign type's fields — `false` for an `Rc` or a raw pointer, `true` where every field is plainly sendable, nothing where it cannot tell — or by hand, and never inferred. It answers only for a type whose parts this compiler cannot walk; a Nikaia `struct` records its `fields` and the check walks those. Absence means *nobody said*, which is not permission: the compiler does not put such a value on a thread of its own choosing |
 | `constant` | type | how a value of a `std` type whose parts this compiler cannot walk is written while the program is built: a constructor and the parts it takes, `constant = "time::Duration::new(secs: u64, nanos: u32)"`. The constructor is a `std` entry that is not `pub`. A build-time value of the type is held as its parts and crosses as the constructor over them (Part II 10.2). **Absent means a value of the type does not cross** (`NK1167`) |
-| `touches` | fn, type | which resources it reaches and whether it reads or writes them: `["file(path) write", "stdout write"]`; `file('a.txt') write` where the body names the resource with a literal, which a caller then reaches whatever it passes. The resources are a closed list: `file(path)`, `stdin` (every read is a write), `stdout`, `stderr`, `args`, `lock` or `lock(p)`, `socket`, `clock` (every read is a read), `env` (every read is a read), and `channel(p)`, `handle(p)` and `process(p)`, named by the parameter that holds the value, as `lock(p)`; a word outside the list reaches everything ([ADR-touch-kinds-v1](adr/adr-touch-kinds-v1.md) D1). The access is `read`, `write`, or `line` for `stdout` and `stderr`: a write of whole lines only (`println`, `eprintln`), which meets no other `line` of the same stream ([ADR-races-v1](adr/adr-races-v1.md) D1). **Absent means it touches everything**, so a function nobody has described orders against everything and stays where it was written |
+| `touches` | fn, type | which resources it reaches and whether it reads or writes them: `["file(path) write", "stdout write"]`; `file('a.txt') write` where the body names the resource with a literal, which a caller then reaches whatever it passes. The resources are a closed list: `file(path)`, `stdin` (every read is a write), `stdout`, `stderr`, `args`, `lock` or `lock(p)`, `socket`, `clock` (every read is a read), `env` (every read is a read), and `channel(p)`, `handle(p)`, `process(p)` and `database(p)`, named by the parameter that holds the value, as `lock(p)`; a word outside the list reaches everything ([ADR-touch-kinds-v2](adr/adr-touch-kinds-v2.md) D1). The access is `read`, `write`, or `line` for `stdout` and `stderr`: a write of whole lines only (`println`, `eprintln`), which meets no other `line` of the same stream ([ADR-races-v1](adr/adr-races-v1.md) D1). **Absent means it touches everything**, so a function nobody has described orders against everything and stays where it was written |
 | `locks` | fn | whether the body may **acquire a lock** anywhere it reaches; this decides whether a call may appear inside an open lock. Propagated over the same call graph as `sync`. `locks = "?"` is *this compiler could not tell*, which reads as `true`. **An absent entry means it touches a lock**, the one inverted key in this file (below). The key says *a lock*, never which lock, so it never answers an ordering question; that is `touches`'s |
 | `panics` | fn | whether the function **can panic** ([ADR-async-v7](adr/adr-async-v7.md) D35): `panics = true` where it can, `panics = false` where it was shown that it cannot. Inferred over the call graph as `throws` is: a `panic`, an `assume`, a run-time check the compiler did not prove (an index into a list, a `+`, `-`, `*`, `-x` or shift that may leave its type, a `/` or `%` whose divisor is not a constant other than `0` and `-1`), a call to a function that can panic and a call nothing describes are its sites; a check the compiler proved is none, whatever the build drops, and the body of `async e` and of a `spawn` is the task's, not the function's. **Absent means nobody could tell (`?`), which reads as `true`**: no guarantee is given that was not shown. An `async` form whose task can panic throws `task::Crashed` (Part I 8.1.2) |
 | `sharing` | fn | which of its `Shared` positions are one allocation, and which reference count each of those classes gets: `["counts \| <result>: plain", "hits: atomic"]`. `counts` and the result are **the same allocation**, so they have the same count whichever side of the call decides it. The count is `atomic` unless the compiler proved that nothing crosses a thread with the class; `word` is the atomic count where the class is a `SharedMut` of a word-sized value whose crossing was proved and no `access_all`/`update_all` holds it, and its lock is a compare-and-swap (ADR-281). **Absent means the function has no `Shared` position** |
@@ -1472,7 +1472,8 @@ where it is returned: `http::Response { status: 400, content_type: "text/plain",
 required" }`. `http::Response::text(body)` is a 200 in plain text, and `http::Response::not_found()`
 a 404. The limits are options after the `;` with defaults, and a program names only what it
 changes: `body_cap`, `head_cap`, `head_timeout`, `body_bytes_per_second`, `idle_timeout` and
-`connections` ([ADR-289](adr/adr-289.md) D13, [ADR-326](adr/adr-326.md) D6-D9).
+`connections` ([ADR-http-server-v1](adr/adr-http-server-v1.md) D2, D5-D7,
+[ADR-net-serve-v1](adr/adr-net-serve-v1.md) D13).
 
 **Timers.** The whole head of a request arrives within `head_timeout` (10 s), counted from the
 accept for a connection's first request and from the first byte for a later one. A body keeps
@@ -1483,37 +1484,81 @@ either the server answers `408` and closes. Between requests a connection waits 
 after its upgrade, is that protocol's.
 `examples/hello-http/` is a server built this way.
 
-**Decided, not built yet** ([ADR-289](adr/adr-289.md) D14, D17-D19, D22-D29): what follows, to the
-end of this module's description, except the last paragraph on the request's views. A server is
-`http::Server` over a tree of routes, a handler per method and path, and a handler that needs nothing
-names nothing:
+**Decided, not built yet** ([ADR-service-v1](adr/adr-service-v1.md),
+[ADR-http-v1](adr/adr-http-v1.md), [ADR-http-layers-v1](adr/adr-http-layers-v1.md),
+[ADR-http-body-v1](adr/adr-http-body-v1.md)): what follows, to the end of this module's description,
+except the last paragraph on the request's views. A server is given a **service**, an ordinary struct,
+and offers its `pub` functions:
 
 ```nika
-comptime ROUTES = http::Routes()
-    .get("/")            fn { "Hello World" }                   // names none, takes none
-    .get("/hello?name")  fn(name: String = "world") { "Hello, " + name }
-    .get("/fortunes")    fn(request: http::Request) { render(request) }
+pub struct Orders { db: shop::Db }
+
+impl Orders {
+    pub fn get(self, id: i64) -> Order throws { … }                       // GET /orders/{id}
+    pub fn list(self, caller: User) -> Vec[Order] throws { … }            // GET /orders
+    pub fn create(self, customer: i64, items: Vec[Item]) -> Order throws { … }  // POST /orders
+    @service::Allow(Right::CancelOrder)
+    pub fn cancel(self, id: i64) -> Order throws { … }                    // POST /orders/{id}/cancel
+    @service::Internal
+    pub fn rebuild_index(self) throws { … }                               // not offered
+}
 
 fn main() throws {
-    http::Server(ROUTES).listen("127.0.0.1:8080")
+    http::Server(Orders { db }; caller: User)
+        .get("/health") fn { "ok" }
+        .listen(":8080")
 }
 ```
 
-What a handler returns is what answers the request:
+**The URL follows from the names, the method from what the function does.** The struct's name is the
+first segment, words joined by `-`:
 
-| returns | becomes |
-| :--- | :--- |
-| `String` | 200, `text/plain; charset=utf-8` |
-| `html::Raw` | 200, `text/html; charset=utf-8` |
-| `Bytes` | 200, `application/octet-stream` |
-| `Response` | itself |
-| `T throws` | the value on success; on failure **500 with a generic body**, the error logged |
+| Function | Request | Success |
+| :--- | :--- | :--- |
+| `list(…)` | `GET /orders` | 200 |
+| `get(id)` | `GET /orders/{id}` | 200 |
+| `create(…)` | `POST /orders` | 201 |
+| `update(id, …)` | `PATCH /orders/{id}` | 200 |
+| `delete(id)` | `DELETE /orders/{id}` | 200 |
+| another, with `id` | `/orders/{id}/cancel` | 200 |
+| another, without `id` | `/orders/open-orders` | 200 |
 
-**A handler gets only what its signature declares** ([ADR-332](adr/adr-332.md)). The method is
-the call - `.get`, `.post`, `.put`, `.patch`, `.delete`, and `.route(methods, path)` for several -
-and the path, a `comptime` parameter (`fn get[F: Fn](self, comptime path: String, handler: F)`,
-Part I 4.6), names the values it carries; a path that does not read is refused at the string in the
-call:
+A function without a result answers 204. The last two rows are GET where the function only reads and
+POST where it changes something; the compiler works that out from the function's touch set (13.5). A
+`get` or `list` that changes something is refused while the program is built. One that may write on
+the side, an access log or a usage counter, says so: `@service::Incidental` on the function that
+writes, or `@service::Read` on the one that is offered.
+
+`id` comes from the path. The other parameters come from the query for GET and DELETE, and from the
+body for POST and PATCH: a single struct is the body, several are members of it. A default makes a
+parameter optional.
+
+**Who may call.** `caller:` names the type of who is asking, and then every function needs a valid
+caller; `@service::Public` opens one function to everybody. A parameter of that type is filled by the
+server. `@service::Allow(right)` asks the caller's `may(right)` before the function runs, in every
+protocol. A right to one object, "their own order", is ordinary code in the function. Without
+`caller:` the whole service is open.
+
+An error answers as `application/problem+json`: 400 for a value that does not convert, 401 without a
+valid caller, 403 without the right, 404 for not found, 415 for a format the server does not name, 422
+for what the service refuses, 500 for a failure, without a text and with the error logged.
+
+**The exception is a route at the server.** It takes a function of the service, which is then reached
+there instead of by its derived URL, or a handler of its own:
+
+```nika
+http::Server(Orders { db }; caller: User)
+    .delete("/orders/{id}", Orders::cancel)
+    .get("/orders/{id}/label?copies") fn(id: i64, copies: i64 = 1, user: User) -> Bytes throws { … }
+    .get("/files/{path...}")          fn(path: fs::Path, agent: Header[http::USER_AGENT]?) -> http::File { … }
+    .post("/newsletter")              fn(data: Body[Address], key: Header["X-Api-Key"]) { … data.value … }
+    .listen(":8080")
+```
+
+**A handler gets only what its signature declares.** The method is the call - `.get`, `.post`, `.put`,
+`.patch`, `.delete`, and `.route(methods, path)` for several - and the path, a `comptime` parameter
+(`fn get[F: Fn](self, comptime path: String, handler: F)`, Part I 4.6), names the values it carries; a
+path that does not read is refused at the string in the call:
 
 | In the path | Means |
 | :--- | :--- |
@@ -1529,22 +1574,29 @@ does not name, are refused while the program is built. The raw path is split at 
 segment is decoded; a `.` or `..` segment or a `%2F` in a rest answers `400`, and nothing is
 normalised. A literal segment wins over a partial one, a partial one over `{name}`, `{name}` over
 `{name...}`; two routes as specific as each other are refused while the program is built, whatever
-their parameters' types. There are no optional segments.
+their parameters' types, and so is a route that meets a derived one. There are no optional segments.
+
+What a handler returns is what answers the request:
+
+| returns | becomes |
+| :--- | :--- |
+| `String` | 200, `text/plain; charset=utf-8` |
+| `html::Raw` | 200, `text/html; charset=utf-8` |
+| `Bytes` | 200, `application/octet-stream` |
+| `Response` | itself |
+| nothing | 204 |
+| any other type | 200, in the format the request accepts |
+| `T throws` | the value on success; an error as above |
 
 Every other input is a type implementing `http::Extract`, whose `extract` declares its own inputs
-as typed parameters:
+as typed parameters. The caller's type is found the same way:
 
 ```nika
-impl http::Extract for Session {
-    fn extract(cookie: Cookie["session"]) -> Session throws http::Reject {
+impl http::Extract for User {
+    fn extract(cookie: Cookie["session"]) -> User throws {
         return sessions::load(cookie.value) ?? throw http::Reject(401)
     }
 }
-
-comptime ORDERS = http::Routes()
-    .get("/orders/{id}?expand") fn(id: i64, expand: bool = false, session: Session) -> Order { … }
-    .post("/orders")            fn(data: Body[NewOrder], key: Header["X-Api-Key"]) -> Order { … data.value … }
-    .get("/files/{path...}")    fn(path: fs::Path, agent: Header[http::USER_AGENT]?) -> http::File { … }
 ```
 
 `Header[name]` and `Cookie[name]` take the name on the wire as a value parameter (Part I 4.6);
@@ -1554,33 +1606,14 @@ the program is built. Only `http`'s own extractors read the raw request; a faile
 the one a body is read in and `Accept` the one a result is written in, among the server's
 `formats`, and another answers `415`. A format that cannot express `T` is refused while the program
 is built. A wrapper is read with `.value`. An input no parameter declares is not reachable; a
-handler that needs the raw request declares `request: http::Request`. The path, every parameter and
-every extractor's inputs are read while the program is built, through `F::params` (Part II 10.3),
-and an API description is made from them.
+handler that needs the raw request declares `request: http::Request`. Shared values reach a handler as
+`State[T]`, filled from the server's `state:`, which holds one value per type; a service keeps what it
+shares in its fields. The service's functions, the paths, every parameter and every extractor's inputs
+are read while the program is built (Part II 10.3), and an API description is made from them.
 
-**A tree of routes is a `comptime` value** ([ADR-334](adr/adr-334.md)). Handlers capture nothing;
-shared state is the extractor `State[T]`, filled from what the server is given:
-
-```nika
-pub comptime ROUTES = http::Routes()
-    .get("/{id}") fn(id: i64, db: State[Db]) -> Order { … }
-
-comptime APP = http::Routes()
-    .mount("/api/v1/orders", orders::ROUTES)
-    .mount("/admin", admin::ROUTES; formats: [json::Format])
-
-http::Server(APP; formats: [json::Format, form::Format], state: [db]).listen(":8080")
-```
-
-Trees are built from others across files and packages, under conditions the build decides; a
-group's `formats` replace the server's below it. `state` holds one value per type; a `State[T]`
-nothing is given for, and two values of one type, are refused while the program is built. The
-whole tree is checked then - conflicts, formats, state - its API description is a constant, and
-its matcher is built from it.
-
-**Work around routes is a layer** ([ADR-335](adr/adr-335.md)): a value declared on a tree,
-`.layer(http::Compress())`, whose kind implements `http::Layer` with any of three phases.
-`before(…typed inputs…) -> R throws Reject` runs before the handler and may refuse or answer itself;
+**Work around the answer is a layer** ([ADR-http-layers-v1](adr/adr-http-layers-v1.md)): a value given to
+the server, `.layer(http::Compress())`, whose kind implements `http::Layer` with any of three phases.
+`before(…typed inputs…) -> R throws` runs before the handler and may refuse or answer itself;
 `after(r: R, response) -> Response` changes the response; `observe(exchange)` reads method, path,
 status, time and sizes after the response is sent. The handler runs at most once, and only the
 runtime starts or cancels it: no layer calls, skips or repeats it. `before`s run in written order,
@@ -1589,9 +1622,9 @@ at once only where neither depends on the other's result and their effects stand
 `after` either lets the response pass or turns it into a `500`, as its layer declares, and after a
 stream's first byte a failure ends the connection. `observe` cannot change a response; what waits
 for it is bounded, and past the bound an observation is dropped and counted. A timeout, a body's
-size limit and a panic's `500` are `std`'s layers. An outer tree's layers wrap an inner one's. Two
-`after`s writing one header, and a layer whose inputs a route cannot give, are refused while the
-program is built.
+size limit and a panic's `500` are `std`'s layers. A server's layers wrap everything it answers, and
+the first one written is the outermost. Two `after`s writing one header, and a layer whose inputs a
+request cannot give, are refused while the program is built.
 
 A status code, a header or a body of the handler's own is a `Response`, built where it is
 returned: `http::Response { status: 400, body: "id is required" }`, with headers a field like the others.
@@ -1607,11 +1640,10 @@ use http
 
 fn main() throws {
     let page = fs::map("index.html", fs::Root::Dir("site"))
-    http::Server(ROUTES; state: [page]).listen("127.0.0.1:8080")
+    http::Server(; state: [page])
+        .get("/") fn(page: State[fs::Mapped]) { page.value }
+        .listen("127.0.0.1:8080")
 }
-
-comptime ROUTES = http::Routes()
-    .get("/") fn(page: State[fs::Mapped]) { page.value }
 ```
 
 **A response may be a file the program never read:** `http::File("index.html", fs::Root::Dir("site"))` is a body whose
@@ -1975,7 +2007,7 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
   `env::vars("")` lists all of them, and says so. It sees what `env::var` sees: a variable that is empty
   or not Unicode is left out, never a panic, so the list holds no name `env::var` calls null. All five are
   `sync` and touch `env read`, so a read of the environment conflicts only with a change to it
-  (13.5, [ADR-touch-kinds-v1](adr/adr-touch-kinds-v1.md) D4). A variable's value is the operator's, trusted, with no marker at the call
+  (13.5, [ADR-touch-kinds-v2](adr/adr-touch-kinds-v2.md) D4). A variable's value is the operator's, trusted, with no marker at the call
   ([ADR-397](adr/adr-397.md) D1), except where a stranger is known to choose it: a name a CGI host
   fills (`HTTP_*`, `QUERY_STRING`, `REMOTE_ADDR` and RFC 3875's other meta-variables), a name the
   compiler does not know while building, and an `env::vars` prefix such a name can start with are
@@ -1998,7 +2030,7 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
   tries each address it gives in turn ([ADR-net-syscalls-v1](adr/adr-net-syscalls-v1.md)).
   **What comes off a socket is `untrusted`.**
   `net::serve(at) fn(conn) { … }` accepts connections and runs each in a task of
-  its own; every protocol, `http` among them, stands on it ([ADR-326](adr/adr-326.md)).
+  its own; every protocol, `http` among them, stands on it ([ADR-net-serve-v1](adr/adr-net-serve-v1.md)).
   No number of connections is configured: a strategy, `net::Admission`, decides
   beside the hot path how many are open, from what the runtime counts; `std`
   provides an adaptive one and a package may provide another. At the system's
@@ -2210,7 +2242,7 @@ comptime APP = asset("schema.sql")            // the schema, read while building
 
 fn query_data() throws {
     // Transparently starts the required sidecar (thread or worker). The
-    // connection is typed by the schema it was opened for (ADR-database-v1), so a
+    // connection is typed by the schema it was opened for (ADR-database-v2), so a
     // statement checked against another schema is refused at `execute`.
     let db = sqlite::open("app.db"; schema: APP)
 
@@ -2266,7 +2298,7 @@ A panic depends on where it happens and on the `target`:
 
 | Where | Panic Behavior | Consequence |
 | :--- | :--- | :--- |
-| **a task** | **The task ends** | At every number of workers ([ADR-326](adr/adr-326.md) D4). Its cleanups run, and the program goes on. A value a lock held for it is poisoned and never read (Part I 6.3). |
+| **a task** | **The task ends** | At every number of workers ([ADR-net-serve-v1](adr/adr-net-serve-v1.md) D12). Its cleanups run, and the program goes on. A value a lock held for it is poisoned and never read (Part I 6.3). |
 | **`main`** | **The program ends** | The stack unwinds and the cleanups run. |
 
 **How the program ends.** `main` ends by returning, by an error that leaves it, or by a panic. An error that leaves it is `process::Exit(code)` (17.1) or another error, which is exit status `1` (Part I 7.1). Returning and an error take one path: the values `main` and every frame below it hold die in order and their cleanups run (Part I 6.4); the tasks nobody joined run to their end and the parked cleanups run, both bounded by `cleanup-deadline`; then the process ends, with `0` after a return, `code` after `Exit` and `1` after another error. **Before `main` runs**, a word that does not fit its parameters or breaks one of `main`'s preconditions ends the program with **exit status 2**, one line on standard error and the short usage; nothing of the body has run and no cleanup is owed (Part I 5.5). Built with `skip-free-at-exit:on` (13.3), the values that die after `main`'s last statement are not freed; they still die in order and their cleanups run, and nothing else on this path changes ([ADR-348](adr/adr-348.md)). The panic hook does not run for an error. A task does not end the program: an `Exit` that arrives in one ends the task and goes to whoever joins it (Part I 8.2). A **detached** task's error is printed on standard error in the long form; if it is fatal, its code replaces the status `main` ends with, after `main` has ended and before the drain, the first such error counting. The drain and `cleanup-deadline` are unchanged ([ADR-346](adr/adr-346.md) D6).
@@ -2286,7 +2318,7 @@ prints anything. An overflow, an index out of
 bounds and a written `panic()` all read
 `src/main.nika:2: the program stopped: attempt to multiply with overflow`, and
 never name a generated file. In a task the sentence is `a task stopped:`, because the
-program goes on (ADR-326 D4). A location the table does not know, such as a panic
+program goes on (ADR-net-serve-v1 D12). A location the table does not know, such as a panic
 inside `std`'s own Rust or a foreign crate's, is left in the words of whoever
 wrote it.
 
@@ -2516,7 +2548,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1229` | a supervisor's child captures a `mut` binding, or a value an attempt would keep, hand on or use up; the next attempt would not start fresh, and the help names building the value inside the child's function, or `.clone()` there (Part II, 12.8). |
 | `NK1230` | a value where a parameter list holds a type, or a type where it holds a value: `schema(user)` for `fn schema[T](T)` (the help writes `schema(User)`), or `hand(User)` for `fn hand[T](x: T)` (Part II, 10.3). The same code refuses a struct or enum of the program named as a value where it has no constructor (`let c = Conn`). |
 | `NK1231` | a `meta::Type` that would reach the running program: kept in a value of it, or handed to code that runs then; it carries types, which exist only while the program is built. |
-| `NK1232` | is **retired** and not reused: a function type's kind is `Fn(F)` ([ADR-332](adr/adr-332.md) D1). |
+| `NK1232` | is **retired** and not reused: a function type's kind is `Fn(F)` ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D1). |
 | `NK1233` | (**warning**) a call names a function's type arguments in brackets, `id[i64](3)`, where a value argument's type could have said the type (not where the brackets alone say it, `json::read[Contact](bytes)`, [ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D11); the form is allowed while its uses are collected, and the help asks for the use case at [#514](https://github.com/Nikaia-Foundation/Nikaia/issues/514). |
 | `NK1234` | a struct literal leaves out a field that has no default (Part I, 4.1). The same code refuses a struct pattern that leaves out a field and does not end with `..`, `Point { x: px }` over a `Point` with a `y`, at any depth of the pattern (Part I, 3.4). |
 | `NK1235` | an attribute names a struct that `@meta::Attribute` does not mark, or stands before a declaration the mark does not name; also `.attribute(X)` where `X` is no attribute (Part II, 10.3), and `@inline` or `@cold` before anything but a function or a method with a body: a trait's method declares none (Part I, 5.6), `@cold` with arguments, and `@text` before anything but a grammar or with arguments (Part II, 10.8). |
@@ -2637,7 +2669,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK2101` | a task takes ownership of a variable still used afterwards (Part I, 8.3). Raised only where the type is known and a move takes it away: a number, a `bool`, a `scalar` and a view are copied, so the name keeps working; a handle on a `Shared[T]` is duplicated, the exemption Part I 8.3 states; nothing is claimed about a type nothing describes (C.4). An assignment between the task and the later use clears it. |
 | `NK2102` | is **retired** and not reused: a task may pause at every setting (Part I, 8.1.2), a `par_iter()` lambda of `map`, `filter` or `for_each` too (Part II, 12.6). |
 | `NK2103` | a lambda after `async` names an argument, and a task is handed nothing (Part I, 8.1.2): `async` starts a body, it does not call it. |
-| `NK2104` | a task and what runs beside it meet on a resource, and the message names it: an `async` task and a statement of its window, the tasks of one call's arguments or one operation's operands and what the main line computes beside them, or two runs of a `par_iter()` lambda (Part I, 8.1.2; Part II, 12.6); the touch sets decide whether they are independent. The same code refuses a binding the window changes while a task names it, naming the binding. A lock, a channel's end, a task handle and a child process are named by the binding that holds them, so two sends on two senders meet on nothing and two on one sender meet; standard input is a write, the clock and the environment are reads ([ADR-touch-kinds-v1](adr/adr-touch-kinds-v1.md) D1-D5). Tasks of a `limit: 1` form are not checked against each other. A pause touches nothing, so a task that waits is checked like any other: whether a call pauses is its missing `sync` line, never its touch set ([ADR-async-v7](adr/adr-async-v7.md) D46). A task this compiler cannot account for is not refused (C.4), and draws `NK2127`. Where the order cannot change the meaning, the pair is accepted ([ADR-races-v1](adr/adr-races-v1.md) D1-D4): whole lines from `println` or `eprintln` on one stream; a file both sides write only with `line` on a handle opened with `append: true`; `update` calls on one `SharedMut` whose bodies are each `v += k` or `v -= k` with `k` not reading the value, each the same of `v = max(v, k)` and `v = min(v, k)`, or each `v.insert(x)`; and `update` and `set` on a value made with `SharedMut::any_order(v)`. `print`, `eprint`, any other write, and a `get` or `access` beside an update still meet. The manifest's `[races]` table (13.3) sets per kind - `stdout`, `stderr`, `files`, `shared` - whether those pairs are accepted (`allow`, the default), warned (`warn`, `NK2128`) or refused again here (`deny`, the marker included); `nikaia build --races` lists every pair and what was decided. |
+| `NK2104` | a task and what runs beside it meet on a resource, and the message names it: an `async` task and a statement of its window, the tasks of one call's arguments or one operation's operands and what the main line computes beside them, or two runs of a `par_iter()` lambda (Part I, 8.1.2; Part II, 12.6); the touch sets decide whether they are independent. The same code refuses a binding the window changes while a task names it, naming the binding. A lock, a channel's end, a task handle and a child process are named by the binding that holds them, so two sends on two senders meet on nothing and two on one sender meet; standard input is a write, the clock and the environment are reads ([ADR-touch-kinds-v2](adr/adr-touch-kinds-v2.md) D1-D5). Tasks of a `limit: 1` form are not checked against each other. A pause touches nothing, so a task that waits is checked like any other: whether a call pauses is its missing `sync` line, never its touch set ([ADR-async-v7](adr/adr-async-v7.md) D46). A task this compiler cannot account for is not refused (C.4), and draws `NK2127`. Where the order cannot change the meaning, the pair is accepted ([ADR-races-v1](adr/adr-races-v1.md) D1-D4): whole lines from `println` or `eprintln` on one stream; a file both sides write only with `line` on a handle opened with `append: true`; `update` calls on one `SharedMut` whose bodies are each `v += k` or `v -= k` with `k` not reading the value, each the same of `v = max(v, k)` and `v = min(v, k)`, or each `v.insert(x)`; and `update` and `set` on a value made with `SharedMut::any_order(v)`. `print`, `eprint`, any other write, and a `get` or `access` beside an update still meet. The manifest's `[races]` table (13.3) sets per kind - `stdout`, `stderr`, `files`, `shared` - whether those pairs are accepted (`allow`, the default), warned (`warn`, `NK2128`) or refused again here (`deny`, the marker included); `nikaia build --races` lists every pair and what was decided. |
 | `NK2105` | data used after it was handed to something that keeps it: an argument the callee keeps, the receiver of a method that takes `self` (a task handle after its `join()` or `cancel()`, [ADR-async-v7](adr/adr-async-v7.md) D12), a key or a value written into a container, a field or an element of a literal, a `let` that renames it, an assignment. Inside a loop or a lambda the hand-over itself counts; a second use in the same statement, and a use of the part handed over or of the whole it was part of, count too. |
 | `NK2106` | a part of a value that is only lent here — a lent parameter, a `for` binding over a list, a `let` over a place — handed to something that keeps it: the owner still has it. |
 | `NK2107` | a lambda handed to a `par_iter()` walk changes a name bound outside it — an assignment, or a method that changes what it is called on: every core would write it at once (Part II, 12.6). An `async` task that changes a name bound outside it is the same refusal, whatever runs beside it: it runs at once with everything after its start ([ADR-async-v7](adr/adr-async-v7.md) D7). Asked at every number of workers; the way out is a `map` and a `collect`, a task that produces a value (`let n = async count()`), or a `SharedMut` changed through `update`. |
@@ -2655,7 +2687,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK2121` | a deferred handle (`async(deferred)`) that is neither started nor cancelled on some path, or started twice, and `start()` on a handle that is not deferred (Part I, 8.1.2; [ADR-async-v7](adr/adr-async-v7.md) D12). |
 | `NK2122` | a child handle (`async(handle)`) that leaves its group: returned past it, or stored in a value that outlives it (Part I, 8.1.2); the help writes `async(detached)`. `NK2123`, `NK2124` and `NK2125` are **retired** and not reused: the forms they warned on, `spawn fn { … }` with `std::task::spawn`, `overlap { … }` and `task::scope`, are removed ([ADR-async-v7](adr/adr-async-v7.md) D33, D39). |
 | `NK2126` | (**warning**) a `select` block, which `async(race) { … }` replaces (Part II, 12.4; [ADR-async-v7](adr/adr-async-v7.md) D44): with the edit to `async(race) { … }`, each arm's call a statement of its own line, where every arm is a call whose value the block gives or drops, none where an arm binds its value for a body of its own; `nikaia fix --only NK2126` makes the edits. |
-| `NK2127` | (**warning**) a task `NK2104` does not check because a call in it, or in a statement of its window, has touches nothing describes - in `std`, the functions [ADR-touch-kinds-v1](adr/adr-touch-kinds-v1.md) D6 leaves without a line, such as `process::Command::run` and `mem::usage`; at the task, naming the call ([ADR-async-v7](adr/adr-async-v7.md) D46). |
+| `NK2127` | (**warning**) a task `NK2104` does not check because a call in it, or in a statement of its window, has touches nothing describes - in `std`, the functions [ADR-touch-kinds-v2](adr/adr-touch-kinds-v2.md) D6 leaves without a line, such as `process::run` and `mem::usage`; at the task, naming the call ([ADR-async-v7](adr/adr-async-v7.md) D46). |
 | `NK2128` | (**warning**) a pair `NK2104` accepts because its order cannot change the meaning, on a kind the manifest's `[races]` table sets to `warn`: at the task, naming the resource and both places ([ADR-races-v1](adr/adr-races-v1.md) D7). |
 | `NK2129` | is reserved. |
 | `NK2130` | a step other than `map` or `for_each` on a walk made with `race:`, or `map` or `for_each` after another step there: a race keeps one end, so nothing is left to combine (Part II, 12.6; [ADR-async-v7](adr/adr-async-v7.md) D48); the help names `map` for the winner's value. |

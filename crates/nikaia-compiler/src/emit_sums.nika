@@ -598,7 +598,7 @@ impl EmitState {
 			if escalated && handed {
 				out.push(f"impl{decl} From<nikaia_std::supervisor::Stopped> for {name}{params} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {name}{params} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n")
 			}
-			// A connection's `read(within:)` fails one of two ways (ADR-326 D8).
+			// A connection's `read(within:)` fails one of two ways (ADR-net-serve-v1 D13).
 			let mut io_failed = false
 			for member in members {
 				if member == "io::IoError" {

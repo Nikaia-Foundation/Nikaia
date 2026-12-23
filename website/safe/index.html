@@ -178,7 +178,7 @@ untrusted-program = true</code></pre></div>
         <span class="safe-chip safe-chip-run">Specified, not built yet</span>
         <h3>SQL checked against the schema</h3>
         <p>In the specification a database statement is SQL that the driver's grammar checks against the schema while the program is built, and the rows it returns are matched to the program's struct by name. <code>std::db</code> is not built yet.</p>
-        <a class="safe-more" href="{{ "/docs/specification/adr/adr-database-v1.html" | relative_url }}">ADR-database-v1 →</a>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-database-v2.html" | relative_url }}">ADR-database-v2 →</a>
       </div>
       <div class="safe-tile safe-tile-b">
         <span class="safe-chip safe-chip-build">Checked while the program runs</span>
@@ -288,13 +288,13 @@ untrusted-program = true</code></pre></div>
         <span class="safe-chip safe-chip-build">Checked while the program runs</span>
         <h3>A request whose handler fails</h3>
         <p><code>net::serve</code> runs each connection in a task of its own, so a client that sends nothing holds up only its own connection. The HTTP server answers <code>500</code> to a request whose handler panics and goes on serving the others.</p>
-        <a class="safe-more" href="{{ "/docs/specification/adr/adr-326.html" | relative_url }}">ADR-326 →</a>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-net-serve-v1.html" | relative_url }}">ADR-net-serve-v1 →</a>
       </div>
       <div class="safe-tile safe-tile-a">
         <span class="safe-chip safe-chip-build">Checked while the program runs</span>
         <h3>Clients that send slowly</h3>
         <p>The HTTP server gives a request's head ten seconds from its first byte, however the client splits it, and asks a body to arrive at 500 bytes a second once two seconds have passed. A client that falls behind gets 408 and its connection closes. Between requests a connection stays open for 75 seconds, and a quiet one is closed after that. Each limit is an option of <code>http::listen</code>, and each read waits with <code>read(within:)</code>, so no task waits on a timer.</p>
-        <a class="safe-more" href="{{ "/docs/specification/adr/adr-326.html" | relative_url }}">ADR-326, D6-D9 →</a>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-http-server-v1.html" | relative_url }}">ADR-http-server-v1, D5-D7 →</a>
       </div>
     </div>
   </div>

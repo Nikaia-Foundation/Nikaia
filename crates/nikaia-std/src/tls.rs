@@ -1,6 +1,6 @@
 //! **TLS for `net`, on `rustls`** ([ADR-303](../../../docs/specification/adr/adr-303.md)
-//! D2: TLS is never ours; [ADR-289](../../../docs/specification/adr/adr-289.md)
-//! D34).
+//! D2: TLS is never ours; [ADR-net-serve-v1](../../../docs/specification/adr/adr-net-serve-v1.md)
+//! D7).
 //!
 //! `net::Tls` is what `tls:` takes: a server's certificate and key read from
 //! PEM files (`Tls::files`), or a client's trust in one certificate besides
@@ -28,7 +28,7 @@ use crate::rt::{Interest, io as readiness};
 /// How much one `read` hands back at most, as a plain socket's read does.
 const CHUNK: usize = 64 * 1024;
 
-/// **What `tls:` takes** (ADR-289 D34): a server's certificate and key, or a
+/// **What `tls:` takes** (ADR-net-serve-v1 D7): a server's certificate and key, or a
 /// client's trust. Cloning it shares the config, which `rustls` reads and
 /// never changes.
 #[derive(Clone)]

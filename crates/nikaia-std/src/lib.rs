@@ -430,7 +430,7 @@ pub mod prelude {
     // decides what the prelude is, this is how a name reaches a program.
     pub use crate::foreign::CStr;
     pub use crate::fs;
-    // **The socket `std` lends** (ADR-289 D6). Here for `fs`'s reason: a module
+    // **The socket `std` lends** (ADR-net-serve-v1 D1). Here for `fs`'s reason: a module
     // a program reaches through its prefix has to be in scope in the generated
     // file, and nothing a program writes says where it comes from.
     #[cfg(feature = "async-io")]
@@ -473,8 +473,8 @@ pub mod prelude {
     // **What an `impl Hash`'s `hash` feeds** (ADR-010 D12): any hasher of the
     // standard library's, behind the `mut` reference the parameter lowers to.
     pub type Hasher<'a> = dyn std::hash::Hasher + 'a;
-    // **HTTP/1.1's text half** ([ADR-289](../../../docs/specification/adr/adr-289.md)
-    // D5), which the `http` package calls. **Not named `http`**: a program
+    // **HTTP/1.1's text half** ([ADR-http-v1](../../../docs/specification/adr/adr-http-v1.md)
+    // D1), which the `http` package calls. **Not named `http`**: a program
     // reaches a *package* by that word, and a `std` module of the same name
     // would make `http::Response` mean two things.
     // `hash::crc32c` (ADR-371 D5).

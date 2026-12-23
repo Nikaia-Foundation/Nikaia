@@ -188,7 +188,7 @@ struct LockDoors {
 	named: Vec[Touch],
 	other: bool,
 	/// The parameters that hold a channel's end, a task handle or a child
-	/// process (ADR-touch-kinds-v1 D5), by the `std` type whose methods
+	/// process (ADR-touch-kinds-v2 D5), by the `std` type whose methods
 	/// reach it (`channel::Receiver`).
 	bound: collections::BTreeMap[String, String],
 	/// Each method call on one of `bound`, which reaches what that type's
@@ -199,7 +199,7 @@ struct LockDoors {
 }
 
 /// A method called on a parameter that holds a channel's end, a task
-/// handle or a child process (ADR-touch-kinds-v1 D5): `rx.recv()` on
+/// handle or a child process (ADR-touch-kinds-v2 D5): `rx.recv()` on
 /// `rx: channel::Receiver[T]`.
 struct BoundCall {
 	param: String,
@@ -657,7 +657,7 @@ fn touch_connect(
 ///
 /// It grows when a function needs it and never before - ADR-288 D11's rule,
 /// which is the same rule the rest of the ledger lives under; a new word comes
-/// by a new version of ADR-touch-kinds-v1, whose D1 is this table. What is
+/// by a new version of ADR-touch-kinds-v2, whose D1 is this table. What is
 /// here is what `std`'s own entries reach:
 ///
 /// | kind | the resource | who asked |
@@ -671,7 +671,7 @@ fn touch_connect(
 /// | `env` | the environment variables, **read** only | `env::var`, `env::vars`, `env::pairs`, `env::temp_dir`, `env::current_exe` |
 ///
 /// **`stdin` is a write**, and the reason is worth leaving here rather than
-/// being rediscovered (ADR-touch-kinds-v1 D2). `write` in a touch set means *it
+/// being rediscovered (ADR-touch-kinds-v2 D2). `write` in a touch set means *it
 /// changes the resource*, and reading a stream consumes it: two
 /// `io::read_to_string()` calls do not both get the bytes, so the read/read
 /// rule that lets two file reads overlap would be exactly wrong.
@@ -711,7 +711,7 @@ fn touch_connect(
 /// | `socket` | **a** socket, never which one | `net::listen`, `accept`, `read`, `write`, `close` |
 ///
 /// **`socket` joined the list the day `std` had one**
-/// ([ADR-289](../../../docs/specification/adr/adr-289.md) D6), under the same
+/// ([ADR-net-serve-v1](../../../docs/specification/adr/adr-net-serve-v1.md) D1), under the same
 /// rule `lock` joined it under: a word waits until a program can ask for it.
 /// [ADR-292](../../../docs/specification/adr/adr-292.md) D3 named it in the
 /// same breath as a file - *a file, a socket, `stdout` and a `Locked` value are
@@ -732,7 +732,7 @@ fn touch_connect(
 /// | `process(p)` | the child process that parameter holds | `Child::id` reads, `Child::try_wait`, `wait`, `kill` write |
 ///
 /// **`channel`, `handle` and `process` name their parameter as `lock` does**
-/// (ADR-touch-kinds-v1 D5): `channel(self) write` in `std`'s entry is
+/// (ADR-touch-kinds-v2 D5): `channel(self) write` in `std`'s entry is
 /// `channel(tx)` at a call on `tx`, and a function that calls `rx.recv()` on
 /// its parameter `rx` reaches `channel(rx)`, which a call hands on by its
 /// binding. So two sends on two senders meet on nothing, two on one sender
@@ -943,7 +943,7 @@ fn methods_resolved(
 			reach.calls.insert(callee.clone())
 		} else if covered_by_bound_calls(callee, library.functions[callee], doors) {
 			// What it reaches of its `self` is a bound call's, by the
-			// parameter (ADR-touch-kinds-v1 D5); the rest is its own.
+			// parameter (ADR-touch-kinds-v2 D5); the rest is its own.
 			for touch in library.functions[callee]?.touches ?? [] {
 				if !of_self(touch) && !holds_touch(reach.outside, touch) {
 					reach.outside.push(touch.clone())
@@ -967,7 +967,7 @@ fn methods_resolved(
 }
 
 // Whether `touch` names the value a method is called on, by a kind a binding
-// names other than a lock's (ADR-touch-kinds-v1 D5): `channel(self)`.
+// names other than a lock's (ADR-touch-kinds-v2 D5): `channel(self)`.
 fn of_self(touch: ref Touch) -> bool {
 	let parameter = touch.parameter?.clone() ?? return false
 	return parameter == "self" && named_by_binding(touch.kind) && touch.kind != "lock"
@@ -1007,7 +1007,7 @@ fn covered_by_bound_calls(
 }
 
 // The parameters a call may hand on by their binding: the locks, and the
-// channels, handles and children (ADR-288 D23, ADR-touch-kinds-v1 D5).
+// channels, handles and children (ADR-288 D23, ADR-touch-kinds-v2 D5).
 fn handed_on(doors: ref LockDoors) -> collections::BTreeSet[String] {
 	let mut out = doors.locks.clone()
 	for (name, _) in doors.bound {
@@ -1094,7 +1094,7 @@ fn lock_doors(
 		} else if ty != "SharedMut" && ty != "Locked" {
 			doors.values.insert(name.clone())
 		}
-		// A channel's end, a handle or a child (ADR-touch-kinds-v1 D5), where
+		// A channel's end, a handle or a child (ADR-touch-kinds-v2 D5), where
 		// the program declares no type of that name itself.
 		let owner = bound_owner(ty) ?? continue
 		if !arg.ty.is_nullable && (ty.contains("::") || !own.types.contains_key(ty)) {
