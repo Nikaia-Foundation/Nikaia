@@ -449,9 +449,10 @@ checker resolved to a `std` entry (`String::clone`, `str::clone`,
 That `.to_owned()` is not written by a program is
 [ADR-text-representation-v2](adr-text-representation-v2.md) D8's.
 
-#### D35 — `collect()` builds a list, or what the `let`, field or result it goes into declares.
+#### D35 — `collect()` builds a list, or what the `let`, field, assigned place or result it goes into declares.
 
-Where nothing declares anything, a `Vec`. Where a `let`, a struct field or a
+Where nothing declares anything, a `Vec`. Where a `let`, a struct field, the
+place an assignment writes (`self.seen = xs.iter().collect()`, #1173) or a
 function's result declares a map the items fit as pairs, a set they fit, or
 `String` from characters or pieces of text, that is what it builds, with no
 list in between; below, the turbofish is left off. What the items do not fit
