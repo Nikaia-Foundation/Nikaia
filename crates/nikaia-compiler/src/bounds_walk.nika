@@ -11333,18 +11333,28 @@ fn bounding_loop_walk(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
 	match stmt {
-		Stmt::For { bindings, iter, body, .. } => bounding_for_stmt(
-			walk,
-			bindings,
-			iter,
-			body,
-			facts,
-			invariant,
-			context,
-			program,
-			words,
-			ask,
-		),
+		Stmt::For { bindings, iter, body, mutable, mut_names, .. } => {
+			// **What `for mut x in xs` writes through `x`** goes before the
+			// loop: nothing else reads `xs` while it runs.
+			if mutable || mut_names.contains(true) {
+				let mut each = nothing_changed()
+				changed_each(iter, words, each)
+				bounding_after_change(walk, facts, each)
+				rules_elements_lost(walk, each)
+			}
+			bounding_for_stmt(
+				walk,
+				bindings,
+				iter,
+				body,
+				facts,
+				invariant,
+				context,
+				program,
+				words,
+				ask,
+			)
+		},
 		Stmt::While { cond, body } => bounding_while_stmt(
 			walk,
 			cond,
@@ -16388,6 +16398,15 @@ fn bounding_expr(
 			bounding_after_change(walk, facts, changed)
 			bounding_match_join(walk, facts, changed, ends, bound, ask)
 		},
+		// **A value read as a whole is handed on**: whoever takes it reads the
+		// rules of its type as holding (`rules_handed_whole`). A field read
+		// off it is not the whole.
+		Expr::Variable(name, _) => rules_handed_whole(walk, words.resolve(name), facts, ask),
+		Expr::Field { base, .. } => {
+			if bounding_variable(base, words) == null {
+				bounding_expr(walk, base, facts, context, program, words, ask)
+			}
+		},
 		// Not entered: a lambda or a task may run at any later moment.
 		Expr::Closure { .. } => {},
 		Expr::Spawn { .. } => {},
@@ -16520,12 +16539,15 @@ fn bounding_expr(
 			let handing = !context.wide_calls.contains_key(node_key(func))
 			if walk.checking && (loaded == 0 || stored) {
 				let mut handed: Vec[String] = []
+				let mut hands: Vec[i64] = []
 				for at in 0..<args.len() {
 					if hands_on(callee, at) && handing {
+						hands.push(at)
 						handed.push(path_of(args[at], words) ?? continue)
 					}
 				}
-				let changed = rules_changed_by(frame, null, frame_handed(args, words), handed)
+				let mut changed = rules_changed_by(frame, null, frame_handed(args, words), handed)
+				changed_elements_handed(frame, args, hands, words, changed)
 				rules_at_call(
 					walk,
 					expr,
@@ -16557,10 +16579,10 @@ fn bounding_expr(
 				return
 			}
 			for at in 0..<args.len() {
-				let handed = path_of(args[at], words) ?? continue
 				// A load reads its bytes and changes nothing.
 				if hands_on(callee, at) && handing && loaded == 0 {
-					bounding_forget(walk, facts, handed)
+					bounding_forget_aliases(walk, facts, args[at], words)
+					bounding_forget(walk, facts, path_of(args[at], words) ?? continue)
 				}
 			}
 		},
@@ -17078,7 +17100,13 @@ fn bounding_method_call(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
-	bounding_expr(walk, receiver, facts, context, program, words, ask)
+	// A method of the value's own type is asked for its rules where it is
+	// called (`rules_at_call`, `rules_pair_call`).
+	let on = bounding_variable(receiver, words)
+	let typed = context.std_receivers.get(node_key(call))?.clone() ?? ""
+	if on == null || typed.is_empty() || (walk.rule_roots.get(on ?? "") ?? "") != typed {
+		bounding_expr(walk, receiver, facts, context, program, words, ask)
+	}
 	for arg in args {
 		bounding_expr(walk, arg, facts, context, program, words, ask)
 	}
@@ -17097,6 +17125,7 @@ fn bounding_method_call(
 	rules_pair_call(walk, facts, receiver_path, method, args, context, program, words, ask)
 	if walk.checking {
 		let mut handed: Vec[String] = []
+		let mut hands: Vec[i64] = []
 		if context.around.changing_receivers.contains(method) {
 			// An inner list (`t.col[c]`) is part of its list (ADR-prover-found-facts-v1 D7).
 			handed.push(path_of(receiver, words) ?? rules_inner_of(receiver, words) ?? "self")
@@ -17104,11 +17133,13 @@ fn bounding_method_call(
 		if context.around.changing_methods.contains(method) {
 			for at in 0..<args.len() {
 				if changes_argument(context.around, method, at) {
+					hands.push(at)
 					handed.push(path_of(args[at], words) ?? continue)
 				}
 			}
 		}
-		let changed = rules_changed_by(frame, receiver_path, frame_handed(args, words), handed)
+		let mut changed = rules_changed_by(frame, receiver_path, frame_handed(args, words), handed)
+		changed_elements_handed(frame, args, hands, words, changed)
 		rules_at_call(
 			walk,
 			call,
@@ -17786,7 +17817,6 @@ fn bounding_children(
 				}
 			}
 		},
-		Expr::Field { base, .. } => bounding_expr(walk, base, facts, context, program, words, ask),
 		Expr::SafeField { base, .. } => bounding_expr(
 			walk,
 			base,
@@ -17932,7 +17962,10 @@ fn changed_in_block(
 				changed_in_expr(target, context, words, out)
 				changed_in_expr(value, context, words, out)
 			},
-			Stmt::For { iter, body, .. } => {
+			Stmt::For { iter, body, mutable, mut_names, .. } => {
+				if mutable || mut_names.contains(true) {
+					changed_each(iter, words, out)
+				}
 				changed_in_expr(iter, context, words, out)
 				changed_in_block(body, context, words, out)
 			},
@@ -17945,6 +17978,43 @@ fn changed_in_block(
 			Stmt::Expr(value) => changed_in_expr(value, context, words, out),
 			Stmt::Return(value) => changed_in_maybe(value, context, words, out),
 			else => {},
+		}
+	}
+}
+
+/// **What `for mut x in iter` may write through `x`**: each element of the
+/// list `iter` is, or of the inner lists of the one it is read out of.
+fn changed_each(
+	iter: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut out: BoundsChanged,
+) {
+	let path = path_of(iter, words)
+	if path != null {
+		out.elements.insert(f"{path ?? ""}|*|")
+	} else {
+		bounding_element_changed(iter, words, out)
+	}
+}
+
+/// What a call changes of a list it is handed one element of (`fill(t.occ[i])`,
+/// #781): the element, as `list|at|`. By `frame` where the callee has one,
+/// else of each place `hands` names.
+fn changed_elements_handed(
+	frame: ref BoundsChanged?,
+	args: ref Vec[Expr],
+	hands: ref Vec[i64],
+	words: ref winnow_grammar::InternerContext,
+	mut out: BoundsChanged,
+) {
+	for (at, arg) in args.iter().enumerate() {
+		let written = if frame == null {
+			hands.iter().any(fn(k) { k == at })
+		} else {
+			frame_writes(frame ?? continue, f"#{at}")
+		}
+		if written && path_of(arg, words) == null {
+			bounding_element_changed(arg, words, out)
 		}
 	}
 }
@@ -18126,6 +18196,9 @@ fn changed_by(
 			let callee = callee_params(func, context.around, words)
 			let simd = context.simd_loads.contains_key(node_key(func))
 			for at in 0..<args.len() {
+				if hands_on(callee, at) && !simd {
+					bounding_element_changed(args[at], words, out)
+				}
 				let handed = path_of(args[at], words) ?? continue
 				// A vector's store changes its buffer's bytes, never its length
 				// (ADR-377 D14).

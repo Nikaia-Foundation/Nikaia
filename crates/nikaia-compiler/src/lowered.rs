@@ -3259,7 +3259,7 @@ pub mod bounds_derived {
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
-    pub use super::{FieldsSeen, BoundsBeside, bounds_beside, bounds_tests_changed};
+    pub use super::{FieldsSeen, BoundsBeside, bounds_beside};
 }
 pub mod bounds_interval {
     #[allow(unused_imports)]

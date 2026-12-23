@@ -537,8 +537,8 @@ fn read_let(
 	if is_list_literal(value)
 		|| is_empty_map(value, words)
 		|| returning_call(value, words, seen) {
-			seen.shape.roots.insert(name.clone())
-		}
+		seen.shape.roots.insert(name.clone())
+	}
 	read_seed(name, mutable, ty, value, words, seen)
 }
 
@@ -803,6 +803,12 @@ fn look_statement_here(
 		Look::Lost => match stmt {
 			// `xs = …` replaces the list, `xs.f = …` changes it, and
 			// `xs[i] op= v` writes a value the walk does not compute.
+			// `for mut x in xs { x = v }` writes each element.
+			Stmt::For { iter, mutable, mut_names, .. } => {
+				if mutable || mut_names.contains(true) {
+					lose(iter, words, seen)
+				}
+			},
 			Stmt::Assign { target, op, .. } => {
 				if op != null || !is_index(target) {
 					lose(target, words, seen)
