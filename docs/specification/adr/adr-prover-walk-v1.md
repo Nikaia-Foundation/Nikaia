@@ -231,6 +231,12 @@ asked, how many and whether the goal follows with them (`budget`). Those
 questions go to the solver itself, outside the walk's answers and the book,
 so tracing changes no proof.
 
+*Amended 2026-12-23 (#4737):* a point keeps up to 1024 facts. A type of forty
+lists has forty rules, given again at each call and each loop, and past 256
+the lengths a later read needs had gone. And an equation of two names, both
+reached, is as near as the later of them: it brings in no further name, and it
+is what joins two lists the walk has given new names.
+
 The cost of a question stays bounded by 48 facts; selecting them is linear in
 the facts held. A slower walk slows every `lower-std` ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D12), so the build is
 measured against the binary before it: `check --bounds` of the slowest tool

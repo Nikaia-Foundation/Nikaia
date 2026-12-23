@@ -780,7 +780,7 @@ fn most_facts_again() -> i64 {
 /// How many facts a point keeps (ADR-prover-walk-v1 D7): the newest; each question
 /// takes from them the facts nearest its goal (`bounding_nearest`).
 fn most_held() -> i64 {
-	return 256
+	return 1024
 }
 
 /// How deep a call to an expression function is followed into another: far
@@ -3531,6 +3531,16 @@ fn bounding_nearest(
 		}
 	}
 	let mut reached = [false; count_names]
+	// **An equation of two names, both reached, is as near as the later of
+	// them** (#4737): it brings in no further name, and it is what joins two
+	// (`a#1 == b#1`, once `a == a#1 + 1` and `b == b#1 + 1` are taken).
+	// Counted by its ways alone, it stood behind the lengths of every other
+	// list `a#1` is as long as. `left[k]` is how many of its names are not
+	// reached.
+	let mut left: Vec[i64] = []
+	for k in 0..<ways {
+		left.push(starts[k + 1] - starts[k])
+	}
 	// `open` is a heap of the ways reached and not taken yet, keyed
 	// `bounding_open_key`: the nearest, of one distance the newest, first,
 	// as a scan over every way in order would take it. A key a nearer one
@@ -3580,7 +3590,15 @@ fn bounding_nearest(
 		while place > 0 && place <= next.len() && place <= reads.len() {
 			let k = reads[place - 1]
 			place = next[place - 1]
-			let step = if k < held && bounding_is_lone(lone, k, v) {
+			if k < 0 || k >= left.len() || k >= near.len() {
+				continue
+			}
+			if left[k] > 0 {
+				left[k] -= 1
+			}
+			let step = if k < held && left[k] == 0 && bounding_is_tie(lone, k) {
+				0
+			} else if k < held && bounding_is_lone(lone, k, v) {
 				let beside = defined.get(v) ?? 1
 				if beside > 0 { beside - 1 } else { 0 }
 			} else {
@@ -3618,10 +3636,18 @@ fn bounding_nearest(
 			while place > 0 && place <= next.len() && place <= reads.len() {
 				let k = reads[place - 1]
 				place = next[place - 1]
+				if k < 0 || k >= left.len() || k >= near.len() || k >= taken.len() {
+					continue
+				}
+				if left[k] > 0 {
+					left[k] -= 1
+				}
 				if taken[k] {
 					continue
 				}
-				let step = if k < held && bounding_is_lone(lone, k, v) {
+				let step = if k < held && left[k] == 0 && bounding_is_tie(lone, k) {
+					near[best]
+				} else if k < held && bounding_is_lone(lone, k, v) {
 					let beside = defined.get(v) ?? 1
 					near[best].saturating_add(if beside > 0 { beside - 1 } else { 0 })
 				} else {
@@ -3660,6 +3686,14 @@ fn bounding_is_lone(lone: ref Vec[i64], k: i64, v: i64) -> bool {
 		return false
 	}
 	return lone[2 * k] == v || lone[2 * k + 1] == v
+}
+
+/// Whether the fact `k` is an equation of two names, each alone on its side.
+fn bounding_is_tie(lone: ref Vec[i64], k: i64) -> bool {
+	if k < 0 || k >= lone.len() / 2 {
+		return false
+	}
+	return lone[2 * k] >= 0 && lone[2 * k + 1] >= 0
 }
 
 /// The number of the variable `t` is, where it is a name alone; else -1.
@@ -13403,8 +13437,11 @@ fn bounding_entry_value(mut walk: BoundsWalk, mut facts: BoundsFacts, name: Stri
 /// **The relations of `pairs` at each head of a turn** (#1634): `n - n@
 /// <= m - m@` for each `(n, m)`, with fresh names for the values where the
 /// loop is reached (`bounding_entry_value`); none that reads `skip`, the
-/// name that counts the turns, whose own facts already say it. At most
-/// eight, so a loop of many counters does not swell the facts.
+/// name that counts the turns, whose own facts already say it. Names that
+/// move alike are each stated beside one of them alone
+/// (`bounding_pairs_apart`), so eighteen lists a loop fills together take
+/// 34 relations, not 306; at most `most_paired()`, so a loop of many
+/// counters does not swell the facts.
 fn bounding_pair_bounds(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
@@ -13413,8 +13450,8 @@ fn bounding_pair_bounds(
 ) -> Vec[i64] {
 	let mut out: Vec[i64] = []
 	let mut entered: collections::BTreeMap[String, i64] = collections::BTreeMap()
-	for (n, m) in pairs {
-		if out.len() >= 8 || n == skip || m == skip {
+	for (n, m) in bounding_pairs_apart(pairs, skip) {
+		if out.len() >= most_paired() {
 			continue
 		}
 		if !entered.contains_key(n) {
@@ -13432,6 +13469,59 @@ fn bounding_pair_bounds(
 		let n_moved = walk.arena.sub(n_now, n_then)
 		let m_moved = walk.arena.sub(m_now, m_then)
 		out.push(walk.arena.le(n_moved, m_moved))
+	}
+	return out
+}
+
+/// How many relations of two counters a loop's head states.
+fn most_paired() -> i64 {
+	return 64
+}
+
+/// **`pairs` without those two others say** (#4737): of the names each of
+/// which moves as every other (`(n, m)` and `(m, n)` both stand), the first
+/// is their middle, and `(n, m)` goes where the middle stands both ways
+/// beside `n` and beside `m`. A pair that reads `skip` goes too, and `skip`
+/// is no middle: what stood beside it alone would be lost with it.
+fn bounding_pairs_apart(
+	all: ref Vec[(String, String)],
+	skip: String,
+) -> Vec[(String, String)] {
+	let mut pairs: Vec[(String, String)] = []
+	for (n, m) in all {
+		if n != skip && m != skip {
+			pairs.push((n.clone(), m.clone()))
+		}
+	}
+	let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+	for (n, m) in pairs {
+		held.insert(f"{n}|{m}")
+	}
+	let mut middle: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (n, m) in pairs {
+		if !held.contains(f"{m}|{n}") {
+			continue
+		}
+		if !middle.contains_key(n) {
+			middle.insert(n.clone(), n.clone())
+		}
+		if !middle.contains_key(m) {
+			let of = middle.get(n)?.clone() ?? n.clone()
+			middle.insert(m.clone(), of)
+		}
+	}
+	let mut out: Vec[(String, String)] = []
+	for (n, m) in pairs {
+		let c = middle.get(n)?.clone() ?? n.clone()
+		let said = c != n
+			&& c != m
+			&& held.contains(f"{n}|{c}")
+			&& held.contains(f"{c}|{n}")
+			&& held.contains(f"{c}|{m}")
+			&& held.contains(f"{m}|{c}")
+		if !said {
+			out.push((n.clone(), m.clone()))
+		}
 	}
 	return out
 }
@@ -15866,6 +15956,23 @@ fn bounding_built(
 			let fact = walk.arena.equal(len, copied)
 			bounding_push(walk, facts, fact)
 		},
+		// **A list handed on by its name is as long under the new one**
+		// (#4742): `ys = xs`, `self.a = xs`. Only of a length some fact
+		// speaks of: of any other it says nothing.
+		Expr::Variable(n, _) => {
+			let from = words.resolve(n).clone()
+			if path_within(from, name) || path_within(name, from) {
+				return
+			}
+			let moved = length_of(from)
+			if !facts.facts.iter().any(fn(f) { walk.arena.mentions(f, moved) }) {
+				return
+			}
+			let len = walk.arena.var(length_of(name))
+			let given = walk.arena.var(moved)
+			let fact = walk.arena.equal(len, given)
+			bounding_push(walk, facts, fact)
+		},
 		// Each list field of a literal, as its value is built; a field given
 		// a whole-number literal holds it (#1634: `Tally { seen: 0 }` starts
 		// a counter a loop then raises).
@@ -16273,13 +16380,21 @@ fn bounding_expr(
 			ask,
 		),
 		Expr::If { cond, then_branch, else_branch, .. } => {
-			bounding_expr(walk, cond, facts, context, program, words, ask)
-			let mut then_facts = facts.clone()
-			bounding_assume(walk, then_facts, cond, context, program, words)
-			bounding_block(walk, then_branch, then_facts, context, program, words, ask)
-			let mut changed = bounding_changed(then_branch, context, words)
-			bounding_else(walk, else_branch, cond, facts, changed, context, program, words, ask)
-			bounding_after_change(walk, facts, changed)
+			// **An `if` that is a value keeps what both its ends hold**, as
+			// one that is a statement does (#4755): `let r = if c {
+			// self.grow() } else { self.keep() }` left nothing of what
+			// either branch changed.
+			bounding_if_leaves(
+				walk,
+				cond,
+				then_branch,
+				else_branch,
+				facts,
+				context,
+				program,
+				words,
+				ask,
+			)
 		},
 		Expr::Block(block, _) => bounding_inner_block(
 			walk,
@@ -16663,26 +16778,6 @@ fn bounding_maybe_expr(
 ) {
 	let present = expr ?? return
 	bounding_expr(walk, present, facts, context, program, words, ask)
-}
-
-/// An `else` branch, walked with the condition false; what it changes is
-/// added to `changed`.
-fn bounding_else(
-	mut walk: BoundsWalk,
-	else_branch: ref Block?,
-	cond: ref Expr,
-	facts: ref BoundsFacts,
-	mut changed: BoundsChanged,
-	context: ref BoundsContext,
-	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-) {
-	let block = else_branch ?? return
-	let mut else_facts = facts.clone()
-	bounding_assume_not(walk, else_facts, cond, context, program, words)
-	bounding_block(walk, block, else_facts, context, program, words, ask)
-	bounding_extend(changed, bounding_changed(block, context, words))
 }
 
 /// **What holds past an `if` both of whose branches go on, of what they
