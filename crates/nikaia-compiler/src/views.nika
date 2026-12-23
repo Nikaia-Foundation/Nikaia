@@ -1301,7 +1301,7 @@ fn local_vec_handed_back(
 							allowed += 1
 						}
 					if config.len() == 0 {
-						allowed += read_by_a_method_call(
+						let lent = read_by_a_method_call(
 							unit,
 							asked,
 							here,
@@ -1310,6 +1310,7 @@ fn local_vec_handed_back(
 							args,
 							name,
 						)
+						allowed = allowed.checked_add(lent) ?? return -1
 					}
 				},
 				// **An argument of a function that does not keep it** is read
@@ -1320,13 +1321,14 @@ fn local_vec_handed_back(
 						else => "",
 					}
 					if config.len() == 0 && hands_no_view_on(asked, callee) {
-						allowed += read_by_a_free_call(
+						let lent = read_by_a_free_call(
 							asked.names,
 							func,
 							args,
 							name,
 							unit.read_by_free,
 						)
+						allowed = allowed.checked_add(lent) ?? return -1
 					}
 				},
 				else => {},

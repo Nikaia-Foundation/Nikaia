@@ -351,7 +351,8 @@ impl CheckState {
 			let mut starts: Vec[i64] = []
 			let mut r = 0
 			for arm in arms {
-				let ty = rows[r][p].clone()
+				let row = rows.get(r) ?? return null
+				let ty = row.get(p)?.clone() ?? return null
 				r += 1
 				starts.push(column.len())
 				let mut written = false
@@ -380,14 +381,16 @@ impl CheckState {
 				any = true
 				let part = met ?? Ty::Unknown
 				for i in 0..<rows.len() {
-					rows[i][p] = part.clone()
+					tuple_part_set(rows[i], p, part)
 				}
 				continue
 			}
 			let deeper = self.tuples_meet_at_null(world, column) ?? continue
 			any = true
 			for i in 0..<rows.len() {
-				rows[i][p] = deeper[starts[i]].clone()
+				let start = starts.get(i) ?? return null
+				let part = deeper.get(start) ?? return null
+				tuple_part_set(rows[i], p, part)
 			}
 		}
 		if !any {
@@ -599,4 +602,11 @@ fn arms_that_disagree(arms: ref Vec[CheckArm], is_if: bool, span: ref Span) -> C
 		[f"What is not known is not checked, so the value of a `{word}` whose arms disagree is refused rather than left to the language below."],
 		f"Make the arms of the {article} the same type.",
 	)
+}
+
+/// Writes `part` at `p` of the tuple's parts `row`.
+fn tuple_part_set(mut row: Vec[Ty], p: i64, part: ref Ty) sync {
+	if p >= 0 && p < row.len() {
+		row[p] = part.clone()
+	}
 }
