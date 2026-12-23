@@ -1,0 +1,21 @@
+// Known defect: a counter between literals has no type where a method is called on it (#4163)
+// A method call on the binding of a range, or a list, written in literals
+// into the `for` needs its type (ADR-285 D21, D27), which the literals carry:
+// rustc refused `i.wrapping_mul(2)` on an `{integer}` (NK1343).
+fn main() throws {
+	for i in 0..<3 {
+		println(f"{i.wrapping_mul(2)}")
+	}
+	for i in 1 + 1..4 {
+		println(f"{i.wrapping_mul(2)}")
+	}
+	for i in -2..<0 {
+		println(f"{i.wrapping_mul(2)}")
+	}
+	for x in [7, 8] {
+		println(f"{x.wrapping_mul(2)}")
+	}
+	for i in 2147483646..2147483648 {
+		println(f"{i.wrapping_mul(2)}")
+	}
+}

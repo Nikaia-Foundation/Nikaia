@@ -1,0 +1,7 @@
+for i in 0i64..20i64
+for i in -2i64..=2i64
+for i in 1i64 + 1i64..2i64 * 5i64
+for i in 0u8..9u8
+for i in 0i64..4i64
+for i in 0..5
+20 5 8 9 2 5
