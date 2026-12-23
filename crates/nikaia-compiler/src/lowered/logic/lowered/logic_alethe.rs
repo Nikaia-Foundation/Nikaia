@@ -370,6 +370,7 @@ pub(crate) fn lg_walk(shown: &LgShown, held: &LgHolding, w: &mut LgWalked, ex: &
 
 #[inline(always)]
 pub(crate) fn lg_walk_or(shown: &LgShown, parts: &[LgShown], held: &LgHolding, w: &mut LgWalked, ex: &mut LgExporting) -> Vec<LgItem> {
+    if parts.len() == 1 { return lg_walk(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, held, w, ex); }
     let at = w.indexed.ors.len() as i64;
     let empty: Vec<Vec<LgItem>> = vec![];
     w.indexed.ors.push(empty);
@@ -378,7 +379,6 @@ pub(crate) fn lg_walk_or(shown: &LgShown, parts: &[LgShown], held: &LgHolding, w
     w.or_held.push(LgHolding { step: nikaia_std::block::Text::from(held.step.to_string()), lits: held.lits.copy_owned() });
     w.or_term.push(nikaia_std::block::Text::from(shown.term.to_string()));
     w.or_parts.push(part_terms);
-    if parts.len() == 1 { return lg_walk(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, held, w, ex); }
     let mut alternatives: Vec<Vec<LgItem>> = vec![];
     alternatives.reserve(parts.iter().size_hint().0); for part in parts.iter() { alternatives.push(lg_walk(part, &LgHolding { step: String::from(""), lits: vec![lg_negation(&part.term)] }, w, ex)); }
     for alternative in alternatives.iter() {
