@@ -142,6 +142,9 @@ Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, 
 * A shell started in the background by `process::command(..).run()` must redirect all of its output before any open that blocks, as in `( exec > fifo; … ) </dev/null >/dev/null 2>&1 &`, or run waits for ever on the pipe it still holds. (issue-3433)
 * `nikaia test` feeds `.stdin` all at once; input with pauses goes through a FIFO opened with `io::Stream::file`, which uses the same reader path as `stdin()`. (issue-3433)
 * A `.asserts` pin of a precondition proof needs a caller whose list has an unknown length (e.g. filled from `cli::args()`), or "derived from the callers" proves it and the test pins nothing. (issue-3430)
+* **`scripts/warnings.nika` with no path counts 0 files and prints green**: give it the batch's `.nika` files. (qa http)
+* **`lowered_digest_names_its_set` is a program in `tests/compiler`**: run it with `nikaia test --project tests/compiler --filter`, not with `cargo test`. (qa http)
+* **`nikaia test --project packages/logic` or `packages/logic-sound` writes the test functions into checked-in ledgers** (`nikaia.contracts`, `nikaia.proofs`, `nikaia.lock`): restore those files before the commit. (qa http)
 
 ### Probes
 
@@ -274,6 +277,7 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
 * A local is put into a keep (`put_viewed`) only when a view of it leaves the function, e.g. `let v = parse(text); return v`; a plain user program with a map lookup never gets a keep frame. (issue-1073)
 * The emitter's `walk.kept_names` maps each kept name to its `let`'s start, and `emit_stmt_block_plain` restores it at the end of each block; a new binder that shadows a name needs no special handling, because the checker's `declared`/`bound_at` facts resolve each use. (issue-1073)
 * `CheckFacts.declared` and `bound_at` (#1396) are filled on every build, so the emitter can resolve a variable use to its binding's span through them. (issue-1073)
+* **An `assert` on a call that reaches `Vec::sort_by_key` draws NK1194** (it has no `touches` line in `std.contracts`): bind the result with `let` first. (qa http)
 
 ### Lowering and lower-std
 
@@ -411,6 +415,7 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * A pausing task with no borrowed arguments is emitted as `nikaia_std::task::moved(...)` and polled on a pool thread, where the starter's thread-locals (the task record `CURRENT`) are not set: anything per task travels in `Polled` (`task/moved.rs`). (issue-3748)
 * A new `[build]` key is edited along: `manifest` -> `project_settings` (words, cache key, env) -> `project_drive` (`PROJECT_DRIVE_RAN_VARS` and its array size, else NK1157) -> `emit_host`/`EmitWalk` -> `project.rs` `std_features` and `runtime_dependencies`. (issue-3748)
 * **A read-only `self` of a small copy is taken by value** (supervisor decision 2026-12-16, #3939, one rule since #3995): in a type's own `impl` (no trait), on a copy of at most 16 bytes (`CheckState::copy_layout`), the checker's `lent_by_value` (`check_copies.nika`) records the method in `facts.by_value_self` and the body reads `self` as an owned copy; `emit_function.nika` writes `self`. Not where the result holds a view (`copy_holds_a_view`), nor a result that does not copy on a copy that holds views, nor with a `mut` parameter `from self`. There is no `__lent` twin any more. (issue-3939, issue-3995)
+* **`packages/logic` is lowered into the compiler**: a change under `packages/logic/src` needs the `lower-std` cycle too. (qa http)
 
 ### Function values
 
