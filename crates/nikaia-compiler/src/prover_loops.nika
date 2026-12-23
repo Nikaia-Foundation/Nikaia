@@ -1041,6 +1041,20 @@ fn loop_forget(mut arena: logic::TermArena, mut path: LoopPath, name: String) {
 	path.caps.remove(name)
 }
 
+/// The names the expressions of a statement assign before it is done, which
+/// a way out in the middle of it may find changed: a `let` and an assignment
+/// have not bound theirs yet.
+fn loop_changed_inside(
+	stmt: ref Stmt,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	return match stmt {
+		Stmt::Let { value, .. } => assigned_in_expr(value, words),
+		Stmt::Assign { value, .. } => assigned_in_expr(value, words),
+		else => assigned_in_statement(stmt, words),
+	}
+}
+
 /// **The statements of a block, on each live path** (ADR-prover-loops-v1 D1): the paths
 /// still running after it; each that left is in `ends`. Nothing where a
 /// statement leaves in a way this does not follow.
@@ -1102,12 +1116,32 @@ fn loop_block(
 			lengths = moved
 			moved = []
 		}
+		// **A way out inside an expression** (`a.push(f(x) ?? return null)`): what
+		// leaves the function never reaches past the loop, so the turn goes on
+		// where it does not; a `break` or a `continue` there is an end of its own.
+		let breaks = leaves_the_turn(stmt.node, throwing, holes_of, LeaveWays::Breaks)
+		let continues = leaves_the_turn(stmt.node, throwing, holes_of, LeaveWays::Continues)
+		let changing = loop_changed_inside(stmt.node, words)
 		for path in live {
 			let mut p = path.clone()
 			let mut ended: String = ""
 			let mut keep = true
 			for name in moved {
 				loop_forget(arena, p, name)
+			}
+			if breaks || continues {
+				let mut left = p.clone()
+				for name in changing {
+					if left.values.contains_key(name) {
+						loop_forget(arena, left, name)
+					}
+				}
+				if breaks {
+					ends.push(LoopEnd { kind: "break", path: left.clone() })
+				}
+				if continues {
+					ends.push(LoopEnd { kind: "turn", path: left })
+				}
 			}
 			let from = next.len()
 			match stmt.node {
@@ -1121,9 +1155,6 @@ fn loop_block(
 					ended = "return"
 				},
 				Stmt::Let { names, ty, value, .. } => {
-					if leaves_stmt(stmt.node, throwing, holes_of, true) {
-						return null
-					}
 					for n in assigned_in_statement(stmt.node, words) {
 						if p.values.contains_key(n) {
 							loop_forget(arena, p, n)
@@ -1165,9 +1196,6 @@ fn loop_block(
 					}
 				},
 				Stmt::Assign { target, op, value } => {
-					if leaves_stmt(stmt.node, throwing, holes_of, true) {
-						return null
-					}
 					// **A followed field is written by its path** (`p.hi += 1`,
 					// `self.at = i`), as a name is.
 					let name = match target {
@@ -1250,9 +1278,6 @@ fn loop_block(
 					if handled {
 						keep = false
 					} else {
-						if leaves_stmt(stmt.node, throwing, holes_of, true) {
-							return null
-						}
 						for n in assigned_in_statement(stmt.node, words) {
 							if p.values.contains_key(n) {
 								loop_forget(arena, p, n)
@@ -1261,13 +1286,8 @@ fn loop_block(
 					}
 				},
 				Stmt::While { cond, body } => {
-					// The condition leaves the outer turn; the body's own
-					// ends are followed by the inner walk, its `return`s
-					// pushed to `ends` (#3690), and checked only where it is
-					// not followed.
-					if leaves_within(cond, throwing, holes_of, true, false) {
-						return null
-					}
+					// The body's own ends are followed by the inner walk, its
+					// `return`s pushed to `ends` (#3690).
 					let none: Vec[winnow_grammar::Symbol] = []
 					if loop_inner_while(
 						arena,
@@ -1293,9 +1313,6 @@ fn loop_block(
 					) {
 						keep = false
 					} else {
-						if leaves_stmt(stmt.node, throwing, holes_of, true) {
-							return null
-						}
 						for n in assigned_in_statement(stmt.node, words) {
 							if p.values.contains_key(n) {
 								loop_forget(arena, p, n)
@@ -1307,9 +1324,6 @@ fn loop_block(
 					}
 				},
 				Stmt::For { bindings, iter, body, handler, .. } => {
-					if leaves_within(iter, throwing, holes_of, true, false) {
-						return null
-					}
 					if handler == null
 						&& loop_inner_while(
 							arena,
@@ -1335,9 +1349,6 @@ fn loop_block(
 						) {
 							keep = false
 						} else {
-							if leaves_stmt(stmt.node, throwing, holes_of, true) {
-								return null
-							}
 							for n in assigned_in_statement(stmt.node, words) {
 								if p.values.contains_key(n) {
 									loop_forget(arena, p, n)
@@ -1349,9 +1360,6 @@ fn loop_block(
 						}
 				},
 				else => {
-					if leaves_stmt(stmt.node, throwing, holes_of, true) {
-						return null
-					}
 					for n in assigned_in_statement(stmt.node, words) {
 						if p.values.contains_key(n) {
 							loop_forget(arena, p, n)
@@ -1769,6 +1777,13 @@ fn loop_expr_stmt(
 ) -> bool? {
 	match expr {
 		Expr::If { cond, then_branch, else_branch, .. } => {
+			// What the condition itself changes is no value of before it.
+			let mut path = path.clone()
+			for name in assigned_in_expr(cond, words) {
+				if path.values.contains_key(name) {
+					loop_forget(arena, path, name)
+				}
+			}
 			let c = loop_read(arena, cond, path, ints, pinned, words, true)
 			let mut yes = path.clone()
 			let mut no = path.clone()

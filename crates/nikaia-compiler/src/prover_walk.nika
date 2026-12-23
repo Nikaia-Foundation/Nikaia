@@ -15263,7 +15263,7 @@ fn prover_calls_may_fail(
 				prover_call_fails(walk, call, scope, at, program, words, own, library, unaliased)
 			},
 			holes_of,
-			false,
+			LeaveWays::NoContinue,
 			false,
 		) {
 			return true

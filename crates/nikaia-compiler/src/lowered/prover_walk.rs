@@ -6102,7 +6102,7 @@ pub(crate) fn prover_calls_may_fail(walk: &ProverWalk, stmt: &Stmt, scope: &Prov
     }
     for e in own_level.iter() {
         let e = *e;
-        if leaves_within(e, &mut |call| { prover_call_fails(walk, call, scope, at, program, words, own, library, &mut *unaliased) }, &mut *holes_of, false, false) { return true; }
+        if leaves_within(e, &mut |call| { prover_call_fails(walk, call, scope, at, program, words, own, library, &mut *unaliased) }, &mut *holes_of, &LeaveWays::NoContinue, false) { return true; }
     }
     false
 }
