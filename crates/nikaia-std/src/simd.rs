@@ -494,20 +494,13 @@ fn bytes_of<T: Lane, const N: usize>(lanes: &[T; N]) -> [u8; 16] {
 }
 
 /// The bytes back as the 16 lanes they were, copied whole as `bytes_of`
-/// copies them.
+/// copies them. A compare's mask too: with each of its bytes tested, LLVM
+/// read a select by it as arithmetic on lanes, four instructions where the
+/// register's own blend is one, and fannkuch-redux counted 25 % more (#4534).
 #[inline(always)]
 fn lanes_of<T: Lane, const N: usize>(bytes: [u8; 16]) -> [T; N] {
     let sixteen = T::from_bytes16(bytes);
     (&sixteen[..]).try_into().expect("16 lanes")
-}
-
-/// The lanes of a compare `byte_blocks::compare16` made, whose bytes are
-/// 0 or 255: each lane tested, not read back with `from_le`. LLVM sees
-/// through this one to the compare's own mask; through `from_le` the hash
-/// table's probe cost 3 more instructions a row of the brc benchmark.
-#[inline(always)]
-fn mask_of<T: Lane, const N: usize>(bytes: [u8; 16]) -> [T; N] {
-    std::array::from_fn(|i| if bytes[i] != 0 { T::ONES } else { T::default() })
 }
 
 /// Each lane of `a` with the lane of `b` beside it by `op`, in one
@@ -546,7 +539,7 @@ macro_rules! compare {
             #[inline(always)]
             pub fn $name(self, other: Self) -> Mask<T, N> {
                 if let Some(signed) = const { one_register::<T, N>() } {
-                    return Mask(mask_of(byte_blocks::compare16(
+                    return Mask(lanes_of(byte_blocks::compare16(
                         &bytes_of(&self.0),
                         &bytes_of(&other.0),
                         byte_blocks::Order::$order,
