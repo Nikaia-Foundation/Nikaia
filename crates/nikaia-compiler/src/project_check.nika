@@ -231,20 +231,13 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if locks > 0 {
 		refused.push(f"{locks} mistake{project_check_plural(locks)} with a lock")
 	}
+	// Every `NK25xx` line above is a part of the one family, taken off whole.
 	let others = findings.iter().filter(fn(f) { f.severity == CheckSeverity::Error }).count() -
 		locks -
 		rules -
 		refuted -
 		types -
-		crossings -
-		lost -
-		ungrown -
-		reaching -
-		undescribed -
-		stale -
-		unfollowed -
-		clashing -
-		published -
+		project_check_count(findings, "NK25") -
 		aliases -
 		changed_under -
 		tethered -

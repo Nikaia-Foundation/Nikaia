@@ -596,6 +596,9 @@ fn check_literals_owned_list(
 		return false
 	}
 	let result = declared.node.ret_type?.clone() ?? return false
+	if result.generics.is_empty() {
+		return false
+	}
 	let element = result.generics[0]
 	if !check_literals_crosses_by_value(world, element) {
 		let written = written_type(world.words, element)
