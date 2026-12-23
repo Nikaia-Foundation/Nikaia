@@ -3557,7 +3557,7 @@ fn emit_kani_harness(
 				}
 			},
 			null => {
-				let ty = main_written_type(arg.ty, world.words)
+				let ty = main_written_type(args[at].ty, world.words)
 				return f"// not harnessed: {name}: argument {ty} has no Arbitrary\n"
 			},
 		}
