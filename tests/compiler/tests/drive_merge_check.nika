@@ -45,7 +45,7 @@ fn main() throws {
 		let out = process::command(
 			toolchain(),
 			["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
-		).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo.clone()).run()
+		).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
 		for line in out.stdout.split("\n") {
 			if line.starts_with("MERGE ") || line.starts_with("LOCAL ") { continue }
 			println(line)
