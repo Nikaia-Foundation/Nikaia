@@ -21,7 +21,7 @@ pub struct SvQuery {
     pub columns: u32,
     pub reals: Vec<u32>,
     pub xors: Vec<SvXor>,
-    pub(crate) apps: Vec<SvApp>,
+    pub apps: Vec<SvApp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

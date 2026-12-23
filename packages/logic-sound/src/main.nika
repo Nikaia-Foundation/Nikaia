@@ -372,6 +372,8 @@ test "the learn rule's claim holds on an accepted step" {
 }
 
 // x <= 2 and x >= 3: the clause not x <= 2 or not x >= 3.
+// Where a rule sorts by a key it runs a function handed in, of which nothing
+// is declared (ADR-288 D15): such a claim is computed first, then asserted.
 test "the farkas rule's claim holds on an accepted step" {
 	let bounds = logic::sv_check_test_bounds()
 	let got = sv_sound_test_bounds_got()
