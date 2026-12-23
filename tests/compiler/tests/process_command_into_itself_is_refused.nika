@@ -1,0 +1,10 @@
+// ADR-process-command-v1 D2 (#4274): a stream of a command sent into itself
+// goes nowhere, NK2730; so does a deadline on a spawned command, NK2731 (D3).
+use std::process
+use std::time
+
+fn main() throws {
+    let out = process::command("echo", ["x"]).stdout(process::Stream::IntoStdout).run()
+    let err = process::command("echo", ["x"]).stderr(process::Stream::IntoStderr).run()
+    let child = process::command("sleep", ["1"]).within(5.seconds()).dir(".").spawn()
+}

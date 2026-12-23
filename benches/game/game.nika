@@ -432,7 +432,7 @@ fn json_game(input: String) -> Game {
 }
 
 fn root() -> String throws {
-	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	return process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 }
 
 fn toolchain(repo: String) -> String throws {
@@ -450,7 +450,7 @@ fn toolchain(repo: String) -> String throws {
 // as an option, so the run-time check of `raw-sinks = "warn"` refused it
 // (ADR-raw-sinks-1).
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", f"set -e\n{script}"])
+	return process::command("sh", ["-c", f"set -e\n{script}"]).run()
 }
 
 fn must(script: String, what: String) throws {
@@ -651,10 +651,10 @@ fn per(n: i64, units: i64, places: i64) -> String {
 // The length of `source` in tokens (`scripts/tokens.nika`).
 fn tokens(repo: String, nikaia: String, source: String) -> String throws {
 	if source.is_empty() { return "" }
-	let r = process::run(
+	let r = process::command(
 		nikaia,
-		["run", "scripts/tokens.nika", "--", source]; dir: repo,
-	)
+		["run", "scripts/tokens.nika", "--", source],
+	).dir(repo).run()
 	let fields: Vec[String] = r.stdout.trim().split_whitespace().collect()
 	return fields[0].clone()
 }

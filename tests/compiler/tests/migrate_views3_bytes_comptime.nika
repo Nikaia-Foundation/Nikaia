@@ -16,9 +16,9 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     fs::write("a.nika", tmp, "fn size(b: ref Bytes) -> i64 {\n    return b.len()\n}\n\nfn tail(b: ref Bytes) -> ref Bytes {\n    return b[1..]\n}\n\ncomptime NAME: ref String = \"nikaia\"\n\nfn main() throws {\n    let text: String = \"abc\"\n    println(size(text.bytes))\n    let t = tail(text.bytes)\n    println(t.len())\n    println(size(tail(text.bytes)))\n    println(NAME)\n    println(NAME.bytes.len())\n    let names: Vec[String] = [NAME]\n    println(names.len())\n}\n")
-    let out = process::run(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/a.nika"])
+    let out = process::command(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/a.nika"]).run()
     print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("a.nika", tmp))
-    let ran = process::run(nikaia, ["run", f"{tmp.path().to_text()}/a.nika"])
+    let ran = process::command(nikaia, ["run", f"{tmp.path().to_text()}/a.nika"]).run()
     print(f"run:\n{ran.stdout}{ran.stderr}".replace(tmp.path().to_text(), "TMP"))
 }

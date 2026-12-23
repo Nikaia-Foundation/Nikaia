@@ -14,7 +14,7 @@ fn toolchain() -> String throws {
 
 fn check(nikaia: String, tmp: ref fs::Root, file: String) throws {
     println(f"-- check {file}")
-    let out = process::run(nikaia, ["check", file]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["check", file]).dir(tmp.path().to_text()).run()
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.starts_with("error") || line.trim().starts_with("-->") || line.starts_with("Checked") {
             println(line.replace(tmp.path().to_text(), "TMP"))
@@ -25,7 +25,7 @@ fn check(nikaia: String, tmp: ref fs::Root, file: String) throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"doubling\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "pub fn double(x: i64) -> i64 {\n    return x * 2\n}\n\nfn main() throws {\n    println(double(1))\n}\n")
     fs::write("tests/a_bang.nika", tmp, "fn main() {\n    println!(\"hi\")\n}\n")

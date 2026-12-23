@@ -49,6 +49,15 @@ impl Book {
         Book(book)
     }
 
+    /// The book `root`'s `nikaia.proofs` holds, read for a consumer's build
+    /// of the package (D23, #4231): what it writes keeps what the file held.
+    pub fn read_held(root: &Path) -> Book {
+        let mut book = block_on(answers::proofs_book_read_held(root));
+        book.locked = LOCKED.load(std::sync::atomic::Ordering::Relaxed);
+        book.search_unproved = SEARCH_UNPROVED.load(std::sync::atomic::Ordering::Relaxed);
+        Book(book)
+    }
+
     /// Write the file and its long certificates under `root`, where they
     /// changed, whole or not at all, as the ledger beside it
     /// (`project::write_ledger`).

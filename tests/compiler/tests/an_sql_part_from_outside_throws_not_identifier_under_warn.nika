@@ -26,7 +26,7 @@ fn main() throws {
     fs::write("nikaia.toml", scratch, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[dependencies]\ndb = {{ path = \"{repo}/packages/db\" }}\n")
     let program = "use db\nuse std::cli\n\nfn shown(at: i64, given: String) throws {\n    let name = cli::args().nth(at) ?? given\n    let made = db::raw(f\"SELECT * FROM {name}\") catch {\n        println(f\"caught: {error}\")\n        return\n    }\n    println(made.text())\n}\n\nfn main() throws {\n    shown(1, \"x;\\nDROP\")\n    shown(2, \"users\")\n}\n"
     fs::write("src/main.nika", scratch, program)
-    let out = process::run(nikaia, ["run", "src/main.nika"]; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, ["run", "src/main.nika"]).dir(tmp).env("RUST_BACKTRACE", "0").run()
     println(f"exit {out.code}")
     print(out.stdout)
     for line in out.stderr.lines() {

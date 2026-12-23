@@ -354,12 +354,21 @@ pub fn tier_beside_calls(files: ref Vec[ParsedView]) -> collections::BTreeSet[St
 		declared.push(own)
 		called.push(names)
 	}
+	// **How many files call or name each name** (#4384): a declared name is
+	// called beside its file when another file names it, so when more files
+	// than its own name it, or one does and that is not its own. Counted
+	// once, so the cross check does not scan every file per name.
+	let mut naming: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for names in called.iter() {
+		for name in names {
+			naming.entry(name.clone()).and_modify(fn(n) { n = n.wrapping_add(1) }).or_insert(1)
+		}
+	}
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	for (at, own) in declared.iter().enumerate() {
+	for (own, names) in declared.iter().zip(called.iter()) {
 		for name in own {
-			if called.iter().enumerate().any(fn(other) {
-				other.0 != at && other.1.contains(name)
-			}) {
+			let count = naming.get(name) ?? 0
+			if count > 1 || (count == 1 && !names.contains(name)) {
 				out.insert(name.clone())
 			}
 		}
@@ -7848,7 +7857,7 @@ fn late_literal_node(part: ref Expr, ask: ref TierAsk, late: ref TierLate, mut o
 }
 
 /// **A binding of a literal handed whole to a `std` parameter that keeps
-/// its text** (`process::run`'s `args: Vec[String]`, #2631) gives up the
+/// its text** (`process::command`'s `args: Vec[String]`, #2631) gives up the
 /// names the literal was built of: they are moved into it.
 fn late_kept_literals(
 	callee: String,
@@ -8747,7 +8756,7 @@ fn std_container_args(
 			if a_followed(ask.names, found.ty) && holds_text(ask.names, found.ty) {
 				demote_inside(found.owner, found.ty, [], ask, walk)
 				// **A container handed whole to a `std` parameter that owns
-				// its text is never both kinds** (#2916): `process::run`'s
+				// its text is never both kinds** (#2916): `process::command`'s
 				// `Vec[String]` is `List<Text>` below, so a view pushed into
 				// the list is refused (`NK1102`) and static text is built
 				// into text of its own, as for one lent whole (`lent_whole`),
@@ -8767,7 +8776,7 @@ fn std_container_args(
 /// **A call's options are walked as its arguments are** (#2655): a variant
 /// or a struct written out in an option keeps its parts, so a name bound to
 /// a literal and put there is text of its own, as it is in `E::T(text)`
-/// handed to a parameter; `process::run(..; stdin: process::Input::Text(t))`
+/// handed to a parameter; `process::command(..).stdin(process::Input::Text(t))`
 /// left `t` a view the checker then refused (NK1106).
 fn option_values(config: ref Vec[ConfigArg], ask: ref TierAsk, mut walk: TierWalk) {
 	for option in config {
@@ -8926,7 +8935,7 @@ fn program_option_texts(
 /// **A list literal a `let` binds, handed whole to `std` where it is a list
 /// of text of its own, is declared as that list** (#1592), as one handed to
 /// this program's function is (#1501): `let e = [("A", "0"), ("B", f"{x}")]`
-/// handed to `process::run`'s `env: Vec[(String, String)]` builds its
+/// handed to `process::Command`'s `envs: Vec[(String, String)]` builds its
 /// literals' text there, as the same list written at the call does (#1269),
 /// and so does a copy of it, `env: e.clone()` (#1759).
 fn std_whole_list(value: ref Expr, want: ref Ty, ask: ref TierAsk, mut walk: TierWalk) {
@@ -9154,6 +9163,7 @@ fn method_kinds(
 			}
 			at += 1
 		}
+		std_method_lists(method, of, args, ask, walk)
 	}
 	// **Into a container that declares its element `String`**.
 	let place = place_of(receiver, ask, walk)
@@ -9528,6 +9538,47 @@ fn std_kept_arguments(
 		return []
 	}
 	return kept
+}
+
+/// **A list a `let` binds, handed whole to a method of `std` that keeps a
+/// list of text of its own**, is declared as that list (`std_whole_list`),
+/// as one handed to a function's parameter (`std_container_args`) or option
+/// (`std_option_lists`) is: `.envs(pairs)` of a `process::Command` with
+/// `pairs` (or `pairs.clone()`) a list of text literals, as `process::command`'s
+/// `env: pairs` took it (ADR-process-command-v1 D2).
+fn std_method_lists(
+	method: String,
+	of: String?,
+	args: ref Vec[Expr],
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) {
+	let bucket = ask.methods.keys[method] ?? return
+	let mut own = String()
+	let mut within = String()
+	if of != null {
+		own = f"{last_segment(of ?? "")}::{method}"
+		within = f"::{own}"
+	}
+	for key in bucket {
+		if own != "" && key != own && !key.ends_with(ref within) {
+			continue
+		}
+		let contract = ask.library.functions[key] ?? continue
+		let signature = contract.signature ?? continue
+		if !signature.takes_a_receiver() {
+			continue
+		}
+		let mut at = 0
+		for arg in args {
+			let param = at + 1
+			at += 1
+			if param >= signature.params.len() || !contract.keeps.contains(signature.params[param].0) {
+				continue
+			}
+			std_whole_list(arg, signature.params[param].1, ask, walk)
+		}
+	}
 }
 
 // Methods of text whose result is two views of it, in a tuple or an option of

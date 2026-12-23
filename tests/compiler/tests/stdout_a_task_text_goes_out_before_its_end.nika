@@ -22,10 +22,10 @@ fn main() throws {
 	for threads in ["2", "1"] {
 		fs::write("runtime.toml", tmp, f"user-pool = {threads}\n")
 		let env = [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml"), ("RAYON_NUM_THREADS", threads.clone())]
-		let ordered = process::run(toolchain(), ["run", "ordered.nika"]; dir: tmp.path().to_text(), env: env.clone())
+		let ordered = process::command(toolchain(), ["run", "ordered.nika"]).dir(tmp.path().to_text()).envs(env.clone()).run()
 		println(f"{threads} threads, exit {ordered.code}:")
 		print(ordered.stdout)
-		let walk = process::run(toolchain(), ["run", "walk.nika"]; dir: tmp.path().to_text(), env: env)
+		let walk = process::command(toolchain(), ["run", "walk.nika"]).dir(tmp.path().to_text()).envs(env).run()
 		print(walk.stdout)
 	}
 }

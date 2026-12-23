@@ -768,7 +768,9 @@ impl CheckState {
 			null => {},
 			rests => resting.extend(rests.clone()),
 		}
-		return if at - 1 < split.0 { at - 1 } else { split.0 }
+		// A lane bound is never negative: a `c` of 0 keeps no lane.
+		let below = if at > 0 { at - 1 } else { -1 }
+		return if below < split.0 { below } else { split.0 }
 	}
 
 	/// **The one value every lane of a `simd::splat(c)` holds**, written
@@ -987,7 +989,8 @@ impl CheckState {
 		let mut at = self.flow.changes_bound.len() as i64
 		while at > from && at > 0 {
 			at = at - 1
-			if self.flow.changes_bound[at].1 == local.id {
+			let change = self.flow.changes_bound.get(at) ?? return
+			if change.1 == local.id {
 				self.flow.lanes_kept.insert(at)
 				return
 			}

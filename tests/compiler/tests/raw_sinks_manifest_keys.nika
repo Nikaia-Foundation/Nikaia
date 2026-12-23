@@ -15,14 +15,14 @@ fn toolchain() -> String throws {
 
 fn build(nikaia: String, manifest: String, flags: Vec[String]) throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n{manifest}")
     fs::write("src/main.nika", tmp, "fn main() throws { println(\"hi\") }\n")
     let mut args: Vec[String] = ["run"]
     for flag in flags {
         args.push(flag.clone())
     }
-    let out = process::run(nikaia.clone(), args; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia.clone(), args).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
     println(f"exit {out.code}: {out.stdout.trim()}")
     if !out.ok {
         println(out.stderr.trim().replace(tmp.path().to_text(), "TMP"))

@@ -33,7 +33,7 @@ use std::process
 use std::text
 
 fn sh(script: String) -> process::Output throws {
-	return process::run("bash", ["-c", f"\n{script}"])
+	return process::command("bash", ["-c", f"\n{script}"]).run()
 }
 
 fn must(script: String, what: String) throws {
@@ -197,7 +197,7 @@ fn main() throws {
 		only.push(a)
 	}
 	only.remove(0)
-	let repo = process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 	let nikaia = env::var("NIKAIA") ?? f"{repo}/target/fast/nikaia"
 	let work = f"{repo}/target/map-measure"
 	let brc = f"{repo}/target/brc-bench/measurements-1000000.txt"

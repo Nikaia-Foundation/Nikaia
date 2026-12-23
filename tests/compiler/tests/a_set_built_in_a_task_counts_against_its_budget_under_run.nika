@@ -35,7 +35,7 @@ fn main() throws {
 	let kinds: Vec[(String, String, String)] = [("HashSet[i64]", "HashSet", "insert(i)"), ("BTreeSet[i64]", "BTreeSet", "insert(i)"), ("HashMap[i64, i64]", "HashMap", "insert(i, i)"), ("BTreeMap[i64, i64]", "BTreeMap", "insert(i, i)")]
 	for (kind, made, insert) in kinds {
 		fs::write("hold.nika", tmp, program(kind, made, insert))
-		let out = process::run(toolchain(), ["run", "hold.nika"]; dir: tmp.path().to_text())
+		let out = process::command(toolchain(), ["run", "hold.nika"]).dir(tmp.path().to_text()).run()
 		println(f"{kind}: {out.stdout.trim()}")
 		if !out.ok {
 			println(out.stderr)

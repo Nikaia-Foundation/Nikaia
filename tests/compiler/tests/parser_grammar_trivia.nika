@@ -21,7 +21,7 @@ fn root() -> String throws {
 fn read(nikaia: String, tmp: ref fs::Root, piece: String, source: String) -> String throws {
 	fs::write("case.txt", tmp, source)
 	let args: Vec[String] = ["grammars", "--piece", piece.clone(), "case.txt"]
-	let out = process::run(nikaia, args; dir: tmp.path().to_text())
+	let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
 	return if out.code == 0 { out.stdout.trim_end().clone() } else { out.stderr }
 }
 

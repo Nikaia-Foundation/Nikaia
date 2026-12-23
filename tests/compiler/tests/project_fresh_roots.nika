@@ -20,28 +20,28 @@ fn toolchain() -> String throws {
 
 /// How many times Cargo was started since the last call, and the log emptied.
 fn calls(log: String) -> String throws {
-	let counted = process::run(
+	let counted = process::command(
 		"sh",
 		["-c", f"cat {log} 2>/dev/null | wc -l; rm -f {log}"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	return counted
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let real = process::run(
+	let real = process::command(
 		"sh",
 		["-c", "echo ${CARGO:-$(command -v cargo)}"],
-	).stdout.trim().clone()
-	let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
-	process::run(
+	).run().stdout.trim().clone()
+	let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+	process::command(
 		"mkdir",
 		["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/bin"],
-	)
+	).run()
 	let shim = tmp.join("bin/cargo")
 	fs::write("bin/cargo", tmp, SHIM)
-	process::run("chmod", ["+x", shim.path().to_text()])
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
 	let log = f"{tmp.path().to_text()}/cargo.log"
 	let env = [
 		("RUST_BACKTRACE", "0"),
@@ -64,21 +64,21 @@ fn main() throws {
 		p,
 		"fn main() throws {\n\tprintln(\"one\")\n}\n",
 	)
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"build: {first.code}, Cargo started: {calls(log)}")
-	let second = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let second = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"build again: {second.code}, Cargo started: {calls(log)}")
 	// A file outside the project, the sysroot and the target directory,
 	// named in the record with its length, time and digest as they are.
 	fs::write("outside.txt", tmp, "outside\n")
-	let named = process::run(
+	let named = process::command(
 		"sh",
 		["-c", f"f={tmp.path().to_text()}/outside.txt; echo \"$(stat -c %s $f):$(date -r $f +%s%N):$(sha256sum $f | cut -d' ' -f1):$f\" >> {p.path().to_text()}/target/nikaia/build/cargo-fresh"],
-	)
+	).run()
 	println(f"record names a path outside the roots: {named.code}")
-	let third = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let third = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"build with that record: {third.code}, Cargo started: {calls(log)}")
-	let fourth = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env)
+	let fourth = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env).run()
 	println(f"build after the new record: {fourth.code}, Cargo started: {calls(log)}")
 }
 

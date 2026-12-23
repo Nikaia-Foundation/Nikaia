@@ -112,6 +112,8 @@ pub fn sv_ask_cheap(
 ) -> SvDriven sync {
 	let fm = lg_check(arena, facts, goal, budget)
 	match fm {
+		// A disjunction left to split: the fast paths take none.
+		LgAnswer::Unknown { why: LgUnknown::TooManyCases } => return SvDriven::Answer(fm),
 		LgAnswer::Unknown { .. } => {},
 		else => return SvDriven::Answer(fm),
 	}

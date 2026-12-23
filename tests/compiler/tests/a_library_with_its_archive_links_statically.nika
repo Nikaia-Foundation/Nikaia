@@ -1,0 +1,35 @@
+// ADR-static-link-v1 D2 (#4581): a program naming a C library whose static
+// archive is there (`zlib`, `libz.a`) is one static program, with no warning:
+// it maps no shared library while it runs. `[build] link = "dynamic"` links
+// the same program against the shared ones (D3), and `nikaia run` does too
+// (D4).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	let body = "use std::fs\n\nextern(library: \"z\") {\n\tfn zlibCompileFlags() -> u64\n}\n\nfn main() throws {\n\tlet flags = unsafe { zlibCompileFlags() }\n\tprintln(f\"zlib answers: {flags != 0}\")\n\tlet maps = fs::read_to_string(\"/proc/self/maps\", fs::Root::Anywhere)\n\tlet c = maps.contains(\"libc.so\")\n\tlet z = maps.contains(\"libz.so\")\n\tprintln(f\"maps libc.so: {c}, libz.so: {z}\")\n}\n"
+	let manifest = "[package]\nname = \"zipped\"\nversion = \"0.1.0\"\n\n[library.z]\npkg-config = \"zlib\"\n"
+	fs::create_dir("src", tmp)
+	fs::write("src/main.nika", tmp, body)
+	for table in ["", "\n[build]\nlink = \"dynamic\"\n"] {
+		fs::write("nikaia.toml", tmp, manifest + table)
+		let built = process::command(toolchain(), ["build"]).dir(dir).run()
+		println(f"built: {built.ok}, warned: {built.stderr.contains("NK1266")}")
+		if !built.ok {
+			println(built.stderr)
+		}
+		print(process::command(f"{dir}/target/nikaia/bin/zipped", []).dir(dir).run().stdout)
+	}
+	fs::write("nikaia.toml", tmp, manifest)
+	let ran = process::command(toolchain(), ["run"]).dir(dir).run()
+	print(f"run\n{ran.stdout}{ran.stderr}")
+}

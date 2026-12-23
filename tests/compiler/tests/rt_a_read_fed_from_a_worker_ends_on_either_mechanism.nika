@@ -34,10 +34,10 @@ fn main() throws {
 				tmp,
 				f"io-method = \"{method}\"\nuser-pool = {pool}\n",
 			)
-			let out = process::run(
+			let out = process::command(
 				toolchain(),
-				["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")],
-			)
+				["run", "child.nika"],
+			).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml").run()
 			println(f"{method}, user-pool {pool}: {out.stdout.trim()}")
 		}
 	}

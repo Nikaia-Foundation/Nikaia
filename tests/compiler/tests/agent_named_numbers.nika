@@ -21,7 +21,7 @@ fn main() throws {
     let nikaia = toolchain()
     let tmp = fs::scratch()
     let text = "## #2939 Build proofs-book results [open]\n\nNeeds #2941, waits for #2960.\nIt&#39;s a#1 (#12) and #7, again #2941 and ##33.\n"
-    process::run("sh", ["-c", f"printf '%s' \"$1\" > named.txt", "sh", text]; dir: tmp.path().to_text())
-    let out = process::run("sh", ["-c", f"{nikaia} run {repo}/scripts/agent.nika -- --named named.txt 2>/dev/null"]; dir: tmp.path().to_text())
+    process::command("sh", ["-c", f"printf '%s' \"$1\" > named.txt", "sh", text]).dir(tmp.path().to_text()).run()
+    let out = process::command("sh", ["-c", f"{nikaia} run {repo}/scripts/agent.nika -- --named named.txt 2>/dev/null"]).dir(tmp.path().to_text()).run()
     println(out.stdout.trim())
 }

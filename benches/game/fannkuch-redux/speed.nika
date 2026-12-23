@@ -9,7 +9,8 @@
 // where the first already ended. The next permutation is C gcc #6's too: its counts are the lanes of a third
 // vector, the level to turn is the first lane of a comparison, one lookup
 // turns the prefix below it, and two selections reset the counts, with no
-// loop. The sign of the checksum needs no flag: each permutation's flips less
+// loop; and, as there, it is worked out before the flips, so its chain runs
+// beside the flip loop and its mispredicted exit, not after them (#4551). The sign of the checksum needs no flag: each permutation's flips less
 // the sum so far alternate it. The tables of turns are computed by a loop
 // while the program is built, so their lanes, and with them the
 // permutation's, are known below 16, and a flip's indices are proved below
@@ -146,9 +147,16 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 	let mut alternating = 0
 	let mut most = 0
 	while true {
+		// The next permutation first, the flips of this one after (C #6).
+		let current = perm
+		let i = digits.lt(rank).first() ?? 0
+		let level: simd::Fixed[i8, 16] = simd::splat(i)
+		digits = simd::select(rank.lt(level), zero, digits)
+			.wrapping_add(simd::select(rank.eq(level), one, zero))
+		perm = perm.lookup(TURN[i])
 		let mut flips = 0
-		if perm.lane(0) != 0 {
-			let mut flip = perm
+		if current.lane(0) != 0 {
+			let mut flip = current
 			// The first item in every lane, k: the flip's indices are k - i
 			// up to lane k and i above it, where k - i wrapped has its top
 			// bit set, which the selection reads with no comparison
@@ -156,7 +164,7 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 			// indices need no mask; the next first item is the lookup of the first.
 			// Two flips a turn: where the first ended at item 0 (`half`), the
 			// second changed nothing and is not counted.
-			let mut first = perm.lookup(origin)
+			let mut first = current.lookup(origin)
 			while true {
 				let back = first.wrapping_sub(ramp)
 				let at = simd::select(back.ge(above), ramp, back)
@@ -186,11 +194,6 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 			let checksum = if b * size % 2 == 0 { from_first } else { -from_first }
 			return Counts { checksum: checksum, flips: most }
 		}
-		let i = digits.lt(rank).first() ?? 0
-		let level: simd::Fixed[i8, 16] = simd::splat(i)
-		digits = simd::select(rank.lt(level), zero, digits)
-			.wrapping_add(simd::select(rank.eq(level), one, zero))
-		perm = perm.lookup(TURN[i])
 	}
 }
 

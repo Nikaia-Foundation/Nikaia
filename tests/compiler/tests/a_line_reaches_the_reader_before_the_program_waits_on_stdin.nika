@@ -22,7 +22,7 @@ fn main() throws {
 	}
 	let tmp = fs::scratch()
 	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nmkfifo q a\nBUFFER_CHILD=ask \"$@\" < a > q &\nexec 3> a\nexec 4< q\nif read -t 20 -r line <&4; then echo \"read $line\"; else echo \"read nothing\"; fi\necho yes >&3\nexec 3>&-\ncat <&4\nwait\n"
-	let out = process::run("bash", ["-c", script]; dir: tmp.path().to_text())
+	let out = process::command("bash", ["-c", script]).dir(tmp.path().to_text()).run()
 	print(out.stdout)
 	print(out.stderr)
 }

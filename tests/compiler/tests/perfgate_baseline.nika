@@ -19,9 +19,14 @@
 // neither counted nor given a `count` line on `perf-aarch64`, and a build
 // line of a third basis never runs. `--digests` runs only the `compile`
 // rows, uncounted and with no build line, and is red where an output's
-// digest differs from the recorded one. A counted command does not see the
-// environment the gate was started in (`PERFGATE_STRAY`): its size would be
-// counted with the program.
+// digest differs from the recorded one. A `compile` row is held to its
+// instructions per token of the files its `reads` line names (#4588): where
+// the source and the count grow alike the row stays green (`count over 2%`),
+// as where the source alone shrinks (`rate over 2%`); where the count grows
+// more than the source it is red, a ledger's `#` lines are no tokens,
+// and a compile row without a `reads` line is an error. A counted command does not
+// see the environment the gate was started in (`PERFGATE_STRAY`): its size
+// would be counted with the program.
 use std::env
 use std::fs
 use std::process
@@ -37,7 +42,7 @@ fn root() -> String throws {
 }
 
 fn sh(script: String) -> String throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"])
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).run()
 	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
 	return out.stdout.trim().clone()
 }
@@ -67,19 +72,23 @@ fn gate(
 	}
 	let perf = if counter { f"{work}/perf" } else { f"{work}/noperf" }
 	let machine = if counter { "aarch64" } else { "x86_64" }
-	let out = process::run(
-		nikaia,
-		args; dir: work.clone(),
-		env: [
-			("PERFGATE_VALGRIND", f"{work}/valgrind"),
-			("PERFGATE_PERF", perf),
-			("PERFGATE_MACHINE", f"{machine}"),
-			("PERFGATE_STRAY", "stray"),
-		],
-	)
+	let out = process::command(nikaia, args)
+		.dir(work.clone())
+		.env("PERFGATE_VALGRIND", f"{work}/valgrind")
+		.env("PERFGATE_PERF", perf)
+		.env("PERFGATE_MACHINE", f"{machine}")
+		.env("PERFGATE_STRAY", "stray")
+		.run()
 	println(f"== {name}")
 	println(out.stdout.trim().replace(f"{work}/w", "WORK"))
+	// A gate that printed nothing died before judging a row: say why.
+	if out.stdout.trim().is_empty() { println(out.stderr) }
 	println(f"exit {out.code}")
+}
+
+// The digest the gate records of a program that prints TEXT and a newline.
+fn digest_of(text: String) -> String throws {
+	return sh(f"echo {text} | sha256sum | cut -c1-16")
 }
 
 fn counts(work: String, a: String, b: String, c: String) throws {
@@ -130,8 +139,10 @@ exec \"$@\"
 	fs::write(
 		f"{work}/perf.baseline",
 		fs::Root::Anywhere,
-		f"# a stand-in baseline\nbuild touch {{work}}/built\non nobasis build false\nrow a compile 1000 2 - echo one$PERFGATE_STRAY\nrow b.nikaia run 0 1 - echo two\non callgrind-x86_64 row b.rust run 0 1.5 - echo three\n",
+		f"# a stand-in baseline\nbuild touch {{work}}/built\non nobasis build false\nrow a compile 1000 2 - echo one$PERFGATE_STRAY\nreads a {{work}}/a.nika {{work}}/std.contracts\nrow b.nikaia run 0 1 - echo two\non callgrind-x86_64 row b.rust run 0 1.5 - echo three\n",
 	)
+	// 100 tokens: 60 of the program, 40 of the ledger, its comment none.
+	sh(f"cd {work}/w; yes x | head -60 > a.nika; yes y | head -40 > std.contracts; echo '# not a token' >> std.contracts")
 	counts(work, "1010", "500", "400")
 	gate(nikaia, repo, work, "not recorded", [], false)
 	gate(nikaia, repo, work, "bless", ["--bless"], false)
@@ -152,16 +163,71 @@ exec \"$@\"
 	gate(nikaia, repo, work, "counter: over", [], true)
 	// The row line's count, callgrind's, far over the counter's: within the
 	// `count` line, so not stale.
-	sh(f"cd {work}; sed -i 's/^row a compile 1010 /row a compile 2000 /' perf.baseline")
+	sh(f"cd {work}; sed -i 's|^row a compile 1010/|row a compile 2000/|' perf.baseline")
 	counts(work, "1000", "460", "400")
 	gate(nikaia, repo, work, "counter: higher row line", [], true)
-	sh(f"cd {work}; sed -i 's/^row a compile 2000 /row a compile 1010 /' perf.baseline")
+	sh(f"cd {work}; sed -i 's|^row a compile 2000/|row a compile 1010/|' perf.baseline")
 	counts(work, "1010", "500", "400")
 	gate(nikaia, repo, work, "callgrind after the counter's bless", [], false)
 	sh(f"cd {work}; sed -i 's/echo one/echo uno/' perf.baseline")
 	counts(work, "1000", "500", "400")
 	gate(nikaia, repo, work, "another output", [], false)
 	gate(nikaia, repo, work, "digests: another output", ["--digests"], false)
+	sh(f"cd {work}; sed -i 's/echo uno/echo one/' perf.baseline")
+	// The ledger grows by 10 tokens: the same rate at a tenth more
+	// instructions, and a rate over the tolerance above that.
+	sh(f"cd {work}/w; yes z | head -10 >> std.contracts")
+	counts(work, "1111", "500", "400")
+	gate(nikaia, repo, work, "the source grew", ["--only", "a"], false)
+	counts(work, "1135", "500", "400")
+	gate(nikaia, repo, work, "the source grew, slower per token", ["--only", "a"], false)
+	sh(f"cd {work}/w; yes y | head -30 > std.contracts")
+	counts(work, "1010", "500", "400")
+	gate(nikaia, repo, work, "the source shrank", ["--only", "a"], false)
+	counts(work, "1031", "500", "400")
+	gate(nikaia, repo, work, "the source shrank, slower", ["--only", "a"], false)
+	sh(f"cd {work}; sed 's/^reads .*//' perf.baseline > bare; mv bare perf.baseline")
+	gate(nikaia, repo, work, "no reads line", ["--only", "a"], false)
 	sh(f"cd {work}; sed -i 's/^build .*/build false/' perf.baseline")
 	gate(nikaia, repo, work, "a build fails", [], false)
+	// `for a` keeps a build line to the rows of `a`, `nikaia c` is built for a
+	// row that runs `{work}/bin/c`: counting `b` alone runs neither, nor the
+	// failing one; counting `a` runs `for a`'s; a base without a row is named.
+	fs::write(
+		f"{work}/perf.baseline",
+		fs::Root::Anywhere,
+		f"for a build touch {{work}}/for-a\nfor c build false\nnikaia c no/such.nika\nrow a run 1010 1 {digest_of("one")} echo one\nrow b.nikaia run 500 1 {digest_of("two")} echo two\nrow c run 1 1 - {{work}}/bin/c \n",
+	)
+	counts(work, "1010", "500", "400")
+	gate(nikaia, repo, work, "only b: nothing built", ["--only", "b."], false)
+	println(sh(f"ls {work}/w | grep for- || echo no for-a"))
+	gate(nikaia, repo, work, "only a, b: for a built", ["--only", "a,b."], false)
+	println(sh(f"ls {work}/w | grep for- || echo no for-a"))
+	gate(nikaia, repo, work, "only c: its build runs", ["--only", "c"], false)
+	sh(f"cd {work}; sed -i 's/^for a /for z /' perf.baseline")
+	gate(nikaia, repo, work, "for a base without a row", ["--only", "b."], false)
+	// `--running` leaves the `compiler` line out, which fails here. A row more
+	// than 1 % below its limit is judged as it is; one nearer, over it, with
+	// another output or not recorded is counted again without the flag, and
+	// that run decides: here it fails at the `compiler` line, then, with one
+	// that sets a lower count, finds the row green.
+	fs::write(
+		f"{work}/perf.baseline",
+		fs::Root::Anywhere,
+		f"compiler false\nrow a run 1000 2 {digest_of("one")} echo one\nrow b.nikaia run 500 2 {digest_of("two")} echo two\n",
+	)
+	counts(work, "1010", "500", "400")
+	gate(nikaia, repo, work, "running: below the limit", ["--running"], false)
+	counts(work, "1011", "500", "400")
+	gate(nikaia, repo, work, "running: near the limit", ["--running"], false)
+	sh(f"cd {work}; sed -i 's|^compiler .*|compiler echo 1000 > {{work}}/counts/a|' perf.baseline")
+	counts(work, "1030", "500", "400")
+	gate(nikaia, repo, work, "running: over, the release build is not", ["--running"], false)
+	sh(f"cd {work}; sed -i 's|^compiler .*|compiler echo 1031 > {{work}}/counts/a|' perf.baseline")
+	counts(work, "1015", "500", "400")
+	gate(nikaia, repo, work, "running: near, the release build is over", ["--running"], false)
+	sh(f"cd {work}; sed -i 's|^compiler .*|compiler true|; s/echo one/echo uno/; s/^row b.nikaia run 500/row b.nikaia run 0/' perf.baseline")
+	counts(work, "1000", "500", "400")
+	gate(nikaia, repo, work, "running: another output, and one not recorded", ["--running"], false)
+	gate(nikaia, repo, work, "running: no bless", ["--running", "--bless"], false)
 }

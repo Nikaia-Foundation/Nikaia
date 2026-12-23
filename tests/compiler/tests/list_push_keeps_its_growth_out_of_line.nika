@@ -21,15 +21,15 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
     fs::write("p/nikaia.toml", tmp, "[package]\nname = \"game\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n")
     fs::write("p/src/main.nika", tmp, "fn fill(lines: Vec[String]) -> i64 {\n\tlet mut letters = []\n\tfor line in lines {\n\t\tfor b in line.bytes {\n\t\t\tletters.push(b)\n\t\t}\n\t}\n\tlet mut sum = 0\n\tfor b in letters {\n\t\tsum += b as i64\n\t}\n\treturn sum * 1000000 + letters.len() as i64\n}\n\nfn main() throws {\n\tlet mut lines = []\n\tlet mut i = 0\n\twhile i < 300 {\n\t\tlet mut s = String()\n\t\tlet mut j = 0\n\t\twhile j < 60 {\n\t\t\ts.push_str(\"ACGT\")\n\t\t\tj += 4\n\t\t}\n\t\tlines.push(s)\n\t\ti += 1\n\t}\n\tprintln(lines.len())\n\tprintln(fill(lines))\n}\n")
-    let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: f"{tmp.path().to_text()}/p")
+    let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(f"{tmp.path().to_text()}/p").run()
     if built.code != 0 {
         println(built.stdout)
     }
-    let ran = process::run(f"{tmp.path().to_text()}/p/target/nikaia/bin/game", [])
+    let ran = process::command(f"{tmp.path().to_text()}/p/target/nikaia/bin/game", []).run()
     print(ran.stdout)
-    let symbols = process::run("sh", ["-c", f"nm -C {tmp.path().to_text()}/p/target/nikaia/bin/game | grep -c 'task_block::list::grown_here::<u8>$'"])
+    let symbols = process::command("sh", ["-c", f"nm -C {tmp.path().to_text()}/p/target/nikaia/bin/game | grep -c 'task_block::list::grown_here::<u8>$'"]).run()
     println(f"out-of-line growth of a byte list: {symbols.stdout.trim()}")
 }

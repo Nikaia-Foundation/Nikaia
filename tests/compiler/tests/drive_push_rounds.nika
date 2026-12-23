@@ -23,7 +23,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -50,7 +50,7 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, rejects: 
     let work = setup(tmp, name.replace(" ", "-").replace(",", ""), rejects)
     if tries > 0 { sh(work, f"mkdir -p target; echo {tries} > target/push-tries") }
     let ours = sh(work.clone(), "git rev-parse HEAD")
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--push-merges", ours.clone(), "true", "true", "true", check]; dir: work.clone())
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--push-merges", ours.clone(), "true", "true", "true", check]).dir(work).run()
     let head = sh(work.clone(), "git rev-parse HEAD").bytes[0..<8].text().clone()
     println(f"== {name}")
     println(out.stdout.trim().replace(head, "SHA").replace(ours.bytes[0..<8].text(), "OURS"))

@@ -78,7 +78,7 @@ fn main() throws {
 
 fn compared(nikaia: String, tmp: ref fs::Root, source: String) -> String throws {
 	fs::write("case.nika", tmp, source)
-	let out = process::run(nikaia, ["grammars", "case.nika"]; dir: tmp.path().to_text())
+	let out = process::command(nikaia, ["grammars", "case.nika"]).dir(tmp.path().to_text()).run()
 	if out.stdout.starts_with("1 files with the same tree") {
 		return "the same tree"
 	}

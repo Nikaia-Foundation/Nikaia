@@ -32,7 +32,7 @@ fn main() throws {
 				args.push(f"{dir}/{name}")
 			}
 		}
-		let out = process::run(nikaia, args; dir: repo)
+		let out = process::command(nikaia, args).dir(repo).run()
 		// How many files there are is no matter of the grammars.
 		for line in out.stdout.lines() {
 			let at = line.find(" refused by both, ") ?? {

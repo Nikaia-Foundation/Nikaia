@@ -18,17 +18,17 @@ fn main() throws {
     let nikaia = toolchain()
     let file = f"{tmp.path().to_text()}/main.nika"
     fs::write("main.nika", tmp, "struct P { x: i64, y: i64 }\n\nfn take(s: String) -> i64 {\n    let mut held: Vec[String] = []\n    held.push(s)\n    return held[0].bytes.len() as i64\n}\n\nfn make() -> String {\n    let mut g = String()\n    g.push_str(\"abc\")\n    return g\n}\n\nfn main() throws {\n    let p = P { x: 1, y: 2 }\n    let q = p.clone()\n    println(q.x + p.y)\n    let s = make()\n    println(take(s.clone()))\n    let xs = [1, 2, 3]\n    for x in xs.clone() {\n        println(x)\n    }\n    println(xs.len())\n    let t = make()\n    println(take(t.clone()))\n    println(t)\n}\n")
-    let before = process::run(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"])
-    let dry = process::run(nikaia, ["fix", "--dry-run", f"{tmp.path().to_text()}/main.nika"])
+    let before = process::command(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"]).run()
+    let dry = process::command(nikaia, ["fix", "--dry-run", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"dry run: {dry.stdout}{dry.stderr}".replace(tmp.path().to_text(), "TMP"))
     let same = fs::read_to_string("main.nika", tmp) == "struct P { x: i64, y: i64 }\n\nfn take(s: String) -> i64 {\n    let mut held: Vec[String] = []\n    held.push(s)\n    return held[0].bytes.len() as i64\n}\n\nfn make() -> String {\n    let mut g = String()\n    g.push_str(\"abc\")\n    return g\n}\n\nfn main() throws {\n    let p = P { x: 1, y: 2 }\n    let q = p.clone()\n    println(q.x + p.y)\n    let s = make()\n    println(take(s.clone()))\n    let xs = [1, 2, 3]\n    for x in xs.clone() {\n        println(x)\n    }\n    println(xs.len())\n    let t = make()\n    println(take(t.clone()))\n    println(t)\n}\n"
     println(f"unchanged after the dry run: {same}")
-    let fixed = process::run(nikaia, ["fix", f"{tmp.path().to_text()}/main.nika"])
+    let fixed = process::command(nikaia, ["fix", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("main.nika", tmp))
-    let checked = process::run(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"])
+    let checked = process::command(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
-    let after = process::run(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"])
+    let after = process::command(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"]).run()
     println(f"same output: {after.stdout == before.stdout}")
     print(after.stdout)
 }

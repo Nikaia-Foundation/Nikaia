@@ -23,7 +23,7 @@ fn library() -> String {
 fn said(nikaia: String, label: String, app_allow: String, flags: Vec[String]) throws {
     let root = fs::scratch()
     let tmp = f"{root.path().display()}"
-    process::run("mkdir", ["-p", f"{tmp}/lib/src", f"{tmp}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp}/lib/src", f"{tmp}/app/src"]).run()
     fs::write("lib/nikaia.toml", root, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
     fs::write("lib/src/main.nika", root, library())
     fs::write("app/nikaia.toml", root, f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {{ path = \"../lib\" }}\n{app_allow}")
@@ -34,7 +34,7 @@ fn said(nikaia: String, label: String, app_allow: String, flags: Vec[String]) th
         args.push(flag.clone())
     }
     args.push("src/main.nika")
-    let out = process::run(nikaia, args; dir: f"{tmp}/app", env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, args).dir(f"{tmp}/app").env("RUST_BACKTRACE", "0").run()
     println(f"exit {out.code}")
     let mut listing = false
     for line in f"{out.stdout}{out.stderr}".lines() {
@@ -55,10 +55,10 @@ fn main() throws {
     // The library's own check builds without a key.
     let root = fs::scratch()
     let tmp = f"{root.path().display()}"
-    process::run("mkdir", ["-p", f"{tmp}/src"])
+    process::command("mkdir", ["-p", f"{tmp}/src"]).run()
     fs::write("nikaia.toml", root, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", root, library())
-    let own = process::run(nikaia, ["check", "src/main.nika"]; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    let own = process::command(nikaia, ["check", "src/main.nika"]).dir(tmp).env("RUST_BACKTRACE", "0").run()
     println(f"-- the library alone\nexit {own.code}")
     said(nikaia, "the application admits nothing", "", none)
     said(nikaia, "[allow.packages.lib]", "\n[allow.packages.lib]\nunsafe-pointers = true\n", none)

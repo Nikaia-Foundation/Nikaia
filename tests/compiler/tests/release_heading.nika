@@ -18,7 +18,7 @@ fn toolchain(repo: String) -> String throws {
 fn release(nikaia: String, repo: String, args: Vec[String]) -> String throws {
     let mut all: Vec[String] = ["run", "scripts/release.nika", "--"]
     for a in args { all.push(a.clone()) }
-    return process::run(nikaia, all; dir: repo).stdout
+    return process::command(nikaia, all).dir(repo).run().stdout
 }
 
 fn main() throws {

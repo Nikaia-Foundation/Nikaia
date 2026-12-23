@@ -1016,7 +1016,16 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     }
     check_core_call_names(state, world, func, name, args, span);
     if name == "io::byte_lines" || name == "io::byte_lines(within)" { check_core_a_line_cap(state, world, config, span); }
-    if name == "raw::address" || name == "raw::address_mut" || name == "raw::from_address" { state.a_pointer_operation_outside_unsafe(name, span); }
+    if name == "raw::address" || name == "raw::address_mut" || name == "raw::from_address" {
+        state.a_pointer_operation_outside_unsafe(name, span);
+        if name != "raw::from_address" {
+            let called = match func {
+                Expr::Index { base: path, .. } => { let path = nikaia_std::boxed::open(path); id_of(path) },
+                _ => id_of(func),
+            };
+            state.facts.raw_calls.insert(called as i64, nikaia_std::block::Text::from(name.to_string()));
+        }
+    }
     if name == "raw::alloc" || name == "raw::alloc_in" || name == "raw::free" {
         state.a_pointer_operation_outside_unsafe(name, span);
         let called = match func {
@@ -1079,7 +1088,6 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     state.flow.paused_args = vec![];
     if have {
         state.an_exit_code_out_of_range(&key, args, span);
-        state.an_environment_entry_invalid(world, host, &key, config, span);
         state.a_byte_set_written_empty(world, &key, args, span);
     }
     let declared_here = have && world.own.functions.contains_key(nikaia_std::index::as_text(&key));

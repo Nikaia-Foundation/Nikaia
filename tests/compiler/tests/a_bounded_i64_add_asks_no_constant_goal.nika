@@ -20,13 +20,13 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"dumped\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", tmp, "fn step(n: i64, m: i64) -> i64 sync {\n\tif n > 0 && n < 10 && m >= -5 && m <= 5 {\n\t\tassert(n + 1 > 1)\n\t\tassert(n - m < 20)\n\t\tassert(n * 2 + m < 30)\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(step(3, 1))\n}\n")
-	let built = process::run(nikaia, ["build", "--no-cache"]; dir: tmp.path().to_text(), env: [("NIKAIA_DUMP_QUERIES", f"{tmp.path().to_text()}/dump")])
+	let built = process::command(nikaia, ["build", "--no-cache"]).dir(tmp.path().to_text()).env("NIKAIA_DUMP_QUERIES", f"{tmp.path().to_text()}/dump").run()
 	println(f"built: {built.stderr.contains("error") == false}")
 	// Each question's goal is its last `assert`: count those that are a
 	// constant.
-	let shown = process::run("sh", ["-c", "n=0; c=0; for f in dump/*.smt2; do n=$((n+1)); if grep -qE '^\\(assert \\(not (true|false)\\)\\)$' $f; then c=$((c+1)); fi; done; echo \"questions: $([ $n -gt 0 ] && echo some)\"; echo \"with a constant goal: $c\""]; dir: tmp.path().to_text())
+	let shown = process::command("sh", ["-c", "n=0; c=0; for f in dump/*.smt2; do n=$((n+1)); if grep -qE '^\\(assert \\(not (true|false)\\)\\)$' $f; then c=$((c+1)); fi; done; echo \"questions: $([ $n -gt 0 ] && echo some)\"; echo \"with a constant goal: $c\""]).dir(tmp.path().to_text()).run()
 	print(shown.stdout)
 }

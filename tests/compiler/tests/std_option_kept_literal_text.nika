@@ -6,9 +6,9 @@ use std::process
 
 fn main() throws {
 	let text: String = "a"
-	let out = process::run("cat", []; stdin: process::Input::Text(text))
+	let out = process::command("cat", []).stdin(process::Input::Text(text)).run()
 	println(out.stdout)
 	let path: String = "/dev/null"
-	let gone = process::run("echo", ["b"]; stdout: process::Stream::File(path))
+	let gone = process::command("echo", ["b"]).stdout(process::Stream::File(path)).run()
 	println(f"code {gone.code}")
 }

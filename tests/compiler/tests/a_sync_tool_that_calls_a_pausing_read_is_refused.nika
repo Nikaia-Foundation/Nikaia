@@ -27,11 +27,11 @@ fn main() throws {
     let nikaia = toolchain()
     let source = "use std::fs\n\npub fn size(p: String) -> i64 sync throws {\n    return fs::read_to_string(p, fs::Root::Anywhere).bytes.len()\n}\n\npub fn count(p: String) -> i64 sync throws {\n    return fs::walk(p, fs::Root::Anywhere).len()\n}\n"
     fs::write("p.nika", tmp, f"{source}\nfn main() throws {{\n    println(f\"{{size(\"p.nika\")}} {{count(\".\")}}\")\n}}\n")
-    said("a program", process::run(nikaia, ["check", "p.nika"]; dir: tmp.path().to_text()), tmp)
+    said("a program", process::command(nikaia, ["check", "p.nika"]).dir(tmp.path().to_text()).run(), tmp)
     // A sysroot of one tools file: `lower-std` checks it as it checks the
     // toolchain's own.
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/root/nikaia-compiler/src", f"{tmp.path().to_text()}/root/nikaia-std/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/root/nikaia-compiler/src", f"{tmp.path().to_text()}/root/nikaia-std/src"]).run()
     fs::write("root/nikaia-compiler/src/probe.nika", tmp, source)
     fs::write("root/nikaia-compiler/src/nikaia.toml", tmp, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
-    said("a tools file", process::run(nikaia, ["lower-std", "--sysroot", f"{tmp.path().to_text()}/root"]; dir: tmp.path().to_text()), tmp)
+    said("a tools file", process::command(nikaia, ["lower-std", "--sysroot", f"{tmp.path().to_text()}/root"]).dir(tmp.path().to_text()).run(), tmp)
 }

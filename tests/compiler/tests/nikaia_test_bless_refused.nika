@@ -12,7 +12,7 @@ fn toolchain() -> String throws {
 }
 
 fn run_test(nikaia: String, tmp: ref fs::Root, label: String, args: Vec[String]) throws {
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
     println(f"-- {label}: exit {out.code}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.starts_with("program ") || line.starts_with("test result") {
@@ -28,7 +28,7 @@ fn made(tmp: ref fs::Root, name: String) throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"refusing\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "fn main() {}\n")
     fs::write("tests/typed.nika", tmp, "fn main() throws {\n    let x: i64 = \"text\"\n    print(x)\n}\n")

@@ -18,10 +18,10 @@ fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    process::run("git", ["init", "-q", tmp.path().to_text()])
+    process::command("git", ["init", "-q", tmp.path().to_text()]).run()
     fs::write("a.txt", tmp, "x\n")
     fs::write("X.md", tmp, "# Brief\n")
     fs::write("X.md.report.md", tmp, "Result: done\nFiles: a.txt\nCommit: a subject\nBody: A paragraph for the body.\nChangelog: none\nAttribution:\nCo-Authored-By: Test <t@example.com>\nClaude-Session: https://example.com/s\n")
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", "--dry-run", f"{tmp.path().to_text()}/X.md.report.md"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", "--dry-run", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).run()
     println(out.stdout.trim())
 }

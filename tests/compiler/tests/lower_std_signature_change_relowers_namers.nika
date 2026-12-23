@@ -18,7 +18,7 @@ fn toolchain() -> String throws {
 // Lowers the sysroot in `tmp` with `salt` and prints how many files came
 // from the cache.
 fn lower(nikaia: String, tmp: ref fs::Root, salt: String, what: String) throws {
-    let out = process::run(nikaia, ["lower-std", "--sysroot", f"{tmp.path().to_text()}/crates"]; dir: tmp.path().to_text(), env: [("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"), ("NIKAIA_LOWER_CACHE_SALT", salt)])
+    let out = process::command(nikaia, ["lower-std", "--sysroot", f"{tmp.path().to_text()}/crates"]).dir(tmp.path().to_text()).env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").env("NIKAIA_LOWER_CACHE_SALT", salt).run()
     for line in out.stderr.lines() {
         if line.contains(" files from the cache") || line.contains(": unchanged") {
             let parts: Vec[String] = line.split(": ").collect()
@@ -33,7 +33,7 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     let dir = tmp.join("crates/nikaia-compiler/src")
-    process::run("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"])
+    process::command("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"]).run()
     fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
     fs::write("a.nika", dir, "pub fn a_one() -> i64 sync {\n    return 1\n}\n")
     fs::write("b.nika", dir, "pub fn b_two() -> i64 sync {\n    return a_one() + 1\n}\n")
@@ -47,8 +47,8 @@ fn main() throws {
     lower(nikaia, tmp, "named", "a_one signature")
     fs::write("a.nika", dir, "pub fn a_one() -> i32 sync {\n    let x = 1\n    return x\n}\n\npub fn a_three() -> i64 sync {\n    return 3\n}\n")
     lower(nikaia, tmp, "named", "a_one ledger")
-    let cached = process::run("sh", ["-c", f"cat {dir.path().to_text()}/lowered.rs {dir.path().to_text()}/lowered/*.rs"]).stdout.clone()
+    let cached = process::command("sh", ["-c", f"cat {dir.path().to_text()}/lowered.rs {dir.path().to_text()}/lowered/*.rs"]).run().stdout.clone()
     lower(nikaia, tmp, "cold-again", "fresh salt")
-    let cold = process::run("sh", ["-c", f"cat {dir.path().to_text()}/lowered.rs {dir.path().to_text()}/lowered/*.rs"]).stdout.clone()
+    let cold = process::command("sh", ["-c", f"cat {dir.path().to_text()}/lowered.rs {dir.path().to_text()}/lowered/*.rs"]).run().stdout.clone()
     println(f"cached lowering is the cold one: {cached == cold}")
 }

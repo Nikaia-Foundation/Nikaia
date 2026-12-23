@@ -1,0 +1,6 @@
+first: ran (exit 0)
+first kept its sources: true
+second ran the old runtime: false
+second names the added file: true
+third ran the old runtime: false
+third failed: true

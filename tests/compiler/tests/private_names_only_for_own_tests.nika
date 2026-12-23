@@ -14,7 +14,7 @@ fn toolchain() -> String throws {
 
 fn checked(nikaia: String, dir: String, command: String, file: String) throws {
     let args = if command == "test" { ["test", "--filter", file.clone()] } else { [command.clone(), file.clone()] }
-    let out = process::run(nikaia, args; dir: dir)
+    let out = process::command(nikaia, args).dir(dir).run()
     let refused = f"{out.stdout}{out.stderr}".contains("NK1110")
     println(f"{command} {file}: exit {out.code}, NK1110 {refused}")
 }
@@ -22,7 +22,7 @@ fn checked(nikaia: String, dir: String, command: String, file: String) throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/pk/src", f"{tmp.path().to_text()}/pk/tests", f"{tmp.path().to_text()}/user/src", f"{tmp.path().to_text()}/user/tests"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/pk/src", f"{tmp.path().to_text()}/pk/tests", f"{tmp.path().to_text()}/user/src", f"{tmp.path().to_text()}/user/tests"]).run()
     fs::write("pk/nikaia.toml", tmp, "[package]\nname = \"pk\"\nversion = \"0.1.0\"\n")
     fs::write("pk/src/lib.nika", tmp, "pub fn shown() -> i64 {\n    return secret() + 1\n}\n\nfn secret() -> i64 {\n    return 2\n}\n")
     let calls = "use pk\n\nfn main() throws {\n    println(f\"{pk::secret()}\")\n}\n"

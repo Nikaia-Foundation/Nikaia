@@ -22,17 +22,17 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
 	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
 	return out.stdout.trim().clone()
 }
 
 // The check's lines and the run's exit code.
 fn steps(nikaia: String, work: ref fs::Root) -> String throws {
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["run", "scripts/pre-push.nika", "--", "--only", "area-tests"]; dir: work.path().to_text(),
-	)
+		["run", "scripts/pre-push.nika", "--", "--only", "area-tests"],
+	).dir(work.path().to_text()).run()
 	let mut lines = String()
 	for line in out.stdout.lines() {
 		if line.starts_with("area-tests ") || line.starts_with("fix each ") {

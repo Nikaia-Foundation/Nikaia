@@ -1,0 +1,204 @@
+// packages/logic/src/sv_meaning.nika
+//
+// **What an entry of the checker means** (ADR-270 D30, #4262 item 1): the
+// truth of a row, an atom, a literal, a clause, a bound and an XOR under an
+// assignment `a` of the columns, one `BigInt` per column. The rules'
+// soundness claims (`sv_sound.nika`) are stated with these: where a rule
+// accepts a step, every assignment under which its premises hold makes the
+// entry it derives hold. They are written plainly, not fast, and are never on
+// the checker's path. The assignment is over the integers; a column past the
+// end of `a` reads as 0.
+
+use std::bigint
+
+/// The value of column `c` under `a`; 0 where `a` gives it none.
+pub fn sv_column_value(c: u32, a: ref Vec[bigint::BigInt]) -> bigint::BigInt sync {
+	let at = c as i64
+	if at >= a.len() {
+		return bigint::BigInt::of(0)
+	}
+	return a[at].clone()
+}
+
+/// `Σ ks[i]·a[cols[i]] + constant`, over unbounded integers.
+pub fn sv_row_value(row: ref SvRow, a: ref Vec[bigint::BigInt]) -> bigint::BigInt sync {
+	let mut sum = bigint::BigInt::of(row.constant)
+	let mut i = 0
+	while i < row.cols.len() && i < row.ks.len() {
+		let k = bigint::BigInt::of(row.ks[i])
+		sum = sum.add(k.mul(sv_column_value(row.cols[i], a)))
+		i += 1
+	}
+	return sum
+}
+
+/// Whether `row REL 0` holds under `a`.
+fn sv_row_holds(row: ref SvRow, rel: SvRel, a: ref Vec[bigint::BigInt]) -> bool {
+	let s = sv_row_value(row, a).sign()
+	return match rel {
+		SvRel::Le => s <= 0,
+		SvRel::Lt => s < 0,
+		SvRel::Eq => s == 0,
+	}
+}
+
+/// Whether `atom` holds under `a`.
+fn sv_atom_holds(atom: ref SvAtom, a: ref Vec[bigint::BigInt]) -> bool {
+	return sv_row_holds(atom.row, atom.rel, a)
+}
+
+/// Whether literal `l` (atom `l / 2`, negated where `l` is odd) holds under
+/// `a`; a literal naming no atom of `atoms` holds nowhere.
+pub fn sv_lit_holds(atoms: ref Vec[SvAtom], l: u32, a: ref Vec[bigint::BigInt]) -> bool sync {
+	let at = (l / 2) as i64
+	if at >= atoms.len() {
+		return false
+	}
+	let holds = sv_atom_holds(atoms[at], a)
+	return if l % 2 == 1 { !holds } else { holds }
+}
+
+/// Whether the clause `lits` holds under `a`: some literal of it holds.
+pub fn sv_clause_holds(
+	atoms: ref Vec[SvAtom],
+	lits: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool sync {
+	for l in lits {
+		if sv_lit_holds(atoms, l, a) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether the bound `b` holds under `a`.
+pub fn sv_bound_holds(b: ref SvBound, a: ref Vec[bigint::BigInt]) -> bool sync {
+	return sv_row_holds(b.row, b.rel, a)
+}
+
+/// Whether the XOR over the atoms `vars` with parity `odd` holds under `a`:
+/// the number of its true atoms is odd exactly where `odd`. An atom outside
+/// `atoms` makes it hold nowhere.
+pub fn sv_xor_holds(
+	atoms: ref Vec[SvAtom],
+	vars: ref Vec[u32],
+	odd: bool,
+	a: ref Vec[bigint::BigInt],
+) -> bool sync {
+	let mut parity = false
+	for v in vars {
+		let at = v as i64
+		if at >= atoms.len() {
+			return false
+		}
+		if sv_atom_holds(atoms[at], a) {
+			parity = !parity
+		}
+	}
+	return parity == odd
+}
+
+/// Whether the polynomial `p` over 0/1 atoms is 0 modulo `m` under `a`, `m`
+/// 0 for exactly 0 (ADR-solver-proof-rules-v1 D4); a monomial is 1 where all
+/// its atoms hold. An atom outside `atoms` makes it hold nowhere.
+pub fn sv_poly_holds(
+	atoms: ref Vec[SvAtom],
+	p: ref SvPoly,
+	m: ref bigint::BigInt,
+	a: ref Vec[bigint::BigInt],
+) -> bool sync {
+	let mut sum = bigint::BigInt::of(0)
+	let mut i = 0
+	while i < p.monos.len() && i < p.coefs.len() {
+		let mut one = true
+		for v in p.monos[i] {
+			let at = v as i64
+			if at >= atoms.len() {
+				return false
+			}
+			if !sv_atom_holds(atoms[at], a) {
+				one = false
+			}
+		}
+		if one {
+			sum = sum.add(p.coefs[i])
+		}
+		i += 1
+	}
+	if m.sign() == 0 {
+		return sum.sign() == 0
+	}
+	let r = sum.rem(m) ?? return false
+	return r.sign() == 0
+}
+
+/// Whether the entry `e` holds under `a`; a deleted entry says nothing and
+/// holds everywhere.
+pub fn sv_entry_holds(
+	atoms: ref Vec[SvAtom],
+	e: ref SvEntry,
+	a: ref Vec[bigint::BigInt],
+) -> bool sync {
+	return match e {
+		SvEntry::Clause(lits) => sv_clause_holds(atoms, lits, a),
+		SvEntry::Bound(b) => sv_bound_holds(b, a),
+		SvEntry::Xor(vars, odd) => sv_xor_holds(atoms, vars, odd, a),
+		SvEntry::Poly(p, m) => sv_poly_holds(atoms, p, m, a),
+		SvEntry::Gone => true,
+	}
+}
+
+// --- Tests ---
+
+fn sv_meaning_test_truth(b: bool) -> String {
+	return if b { "T" } else { "F" }
+}
+
+// Each truth value of the atoms of `sv_check_test_units` (`x0 - 2 <= 0`,
+// `-x0 + 3 <= 0`, `2·x0 - 3 < 0`, `-x0 + x1 = 0`) under one assignment.
+fn sv_meaning_test_line(name: String, a: ref Vec[bigint::BigInt]) -> String {
+	let query = sv_check_test_units(
+		[
+			sv_check_test_le([1], -2),
+			sv_check_test_le([-1], 3),
+			sv_check_test_lt([2], -3),
+			sv_check_test_eq([-1, 1], 0),
+		],
+		2,
+	)
+	let atoms = query.atoms
+	let mut out = f"{name}: atoms"
+	for atom in atoms {
+		out = out + " " + sv_meaning_test_truth(sv_atom_holds(atom, a))
+	}
+	out = out + ", lits"
+	for l in [sv_check_test_pos(0), sv_check_test_neg(0), sv_check_test_neg(1)] {
+		out = out + " " + sv_meaning_test_truth(sv_lit_holds(atoms, l, a))
+	}
+	let c0 = sv_clause_holds(atoms, query.clauses[0], a)
+	let c1 = sv_clause_holds(atoms, [sv_check_test_pos(1), sv_check_test_pos(2)], a)
+	let c2 = sv_clause_holds(atoms, [], a)
+	out = out + f", clauses {sv_meaning_test_truth(c0)} {sv_meaning_test_truth(c1)}"
+	out = out + f" {sv_meaning_test_truth(c2)}"
+	let b = SvBound { row: sv_check_test_row([1, 1], -3), rel: SvRel::Le }
+	out = out + f", bound {sv_meaning_test_truth(sv_bound_holds(b, a))}"
+	let x0 = sv_xor_holds(atoms, [0, 3], false, a)
+	let x1 = sv_xor_holds(atoms, [0, 1, 3], true, a)
+	out = out + f", xors {sv_meaning_test_truth(x0)} {sv_meaning_test_truth(x1)}"
+	let gone = sv_entry_holds(atoms, SvEntry::Gone, a)
+	return out + f", gone {sv_meaning_test_truth(gone)}\n"
+}
+
+test "an entry's truth under an assignment" {
+	let mut out = ""
+	out = out
+		+ sv_meaning_test_line("x0 = 1, x1 = 1", [bigint::BigInt::of(1), bigint::BigInt::of(1)])
+	out = out
+		+ sv_meaning_test_line("x0 = 3, x1 = 0", [bigint::BigInt::of(3), bigint::BigInt::of(0)])
+	let expected = [
+		"x0 = 1, x1 = 1: atoms T F T T, lits T F T, clauses T T F, bound T, xors T F, gone T",
+		"x0 = 3, x1 = 0: atoms F T F F, lits F T F, clauses F T F, bound T, xors T T, gone T",
+	]
+	assert(out == expected.join("\n") + "\n")
+}

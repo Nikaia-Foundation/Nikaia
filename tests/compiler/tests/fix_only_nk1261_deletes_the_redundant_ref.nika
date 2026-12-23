@@ -23,10 +23,10 @@ fn main() throws {
 		tmp,
 		"fn first(s: ref String, t: ref String?) -> bool {\n\treturn s.is_empty() && t == null\n}\n\nstruct Held {\n\tname: ref String,\n}\n\nfn main() throws {\n\tlet x: ref String = \"a\"\n\tprintln(f\"{first(x, null)}\")\n}\n",
 	)
-	let fixed = process::run(nikaia, ["fix", "--only", "NK1261", file.clone()])
+	let fixed = process::command(nikaia, ["fix", "--only", "NK1261", file.clone()]).run()
 	print(f"{fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
 	print(fs::read_to_string("main.nika", tmp))
-	let checked = process::run(nikaia, ["check", file])
+	let checked = process::command(nikaia, ["check", file]).run()
 	for line in checked.stderr.lines() {
 		if line.starts_with("warning") {
 			println(line)

@@ -373,10 +373,19 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub package: Option<&'a7 CheckPackage>,
     pub raw_sinks_warn: bool,
     pub races: Vec<String>,
+    pub callees: collections::BTreeMap<String, CheckCallee>,
 }
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CheckCallee {
+    pub file: i64,
+    pub item: i64,
+    pub method: i64,
+    pub bounded: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

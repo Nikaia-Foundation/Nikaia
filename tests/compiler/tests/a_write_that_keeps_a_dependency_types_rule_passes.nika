@@ -41,11 +41,10 @@ fn main() throws {
 		scratch,
 		"use level\n\nfn set(mut l: level::Level, x: i64) {\n    if 0 <= x && x <= 10 {\n        l.v = x\n    }\n}\n\nfn put(mut l: level::Level, x: i64) {\n    l.v = x\n}\n\nfn main() {\n    let mut l = level::level()\n    set(l, 7)\n    put(l, 4)\n    l.v = 3\n}\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["check", "src/main.nika"]; dir: f"{tmp}/app",
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["check", "src/main.nika"],
+	).dir(f"{tmp}/app").env("RUST_BACKTRACE", "0").run()
 	println(f"exit {out.code}")
 	for line in f"{out.stdout}{out.stderr}".lines() {
 		if line.contains("NK") || line.contains(" --> ") {
