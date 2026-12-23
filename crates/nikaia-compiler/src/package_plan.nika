@@ -49,6 +49,12 @@ pub fn bounds_free_functions(
 	out
 }
 
+/// The key that sorts the file `at` with the larger `sizes` first.
+fn bounds_larger_first(sizes: ref Vec[i64], at: i64) -> i64 {
+	let size = sizes.get(at) ?? return 0
+	return if size > 0 { 0 - size } else { 0 }
+}
+
 /// **The plan** (#4040): of each file its candidates offered to the others
 /// (`bounds_offered`), what it names (`BoundsBeside`), its free functions
 /// (`bounds_free_functions`) and its size in items; `worth` are the files
@@ -79,14 +85,14 @@ pub fn bounds_package_plan(
 	}
 	// Largest first, as the proofs (#4474): a large file late in file
 	// order would otherwise start last and run alone at the end.
-	finding.sort_by_key(fn(at) { 0 - sizes[at] })
+	finding.sort_by_key(fn(at) { bounds_larger_first(sizes, at) })
 	let mut proved: Vec[i64] = []
 	for at in 0..<n {
 		if proving[at] {
 			proved.push(at)
 		}
 	}
-	proved.sort_by_key(fn(at) { 0 - sizes[at] })
+	proved.sort_by_key(fn(at) { bounds_larger_first(sizes, at) })
 	BoundsPlan { proving, finding, proved }
 }
 

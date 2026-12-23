@@ -854,15 +854,24 @@ fn fb_no_given() -> collections::BTreeMap[String, FbGiven] {
 	return collections::BTreeMap()
 }
 
+/// How far `lo` lies below zero, 0 where it does not.
+fn fb_below_zero(lo: i64) -> u64? {
+	if lo >= 0 {
+		return 0
+	}
+	let short = lo.checked_add(1)?.checked_neg() ?? return null
+	if short < 0 {
+		return null
+	}
+	return (short as u64).checked_add(1)
+}
+
 /// The most a value in `range` is away from zero, `max(|lo|, |hi|)`; none
 /// where a side is open.
 fn fb_magnitude(range: ref Range) -> u64? {
 	let lo = range.lo ?? return null
 	let hi = range.hi ?? return null
-	let mut low: u64 = 0
-	if lo < 0 {
-		low = ((-(lo + 1)) as u64) + 1
-	}
+	let low = fb_below_zero(lo) ?? return null
 	let mut high: u64 = 0
 	if hi > 0 {
 		high = hi as u64
@@ -876,7 +885,8 @@ fn fb_holds(range: ref Range, ty: String) -> bool {
 	let room = fb_range(ty) ?? return false
 	let lo = range.lo ?? return false
 	let hi = range.hi ?? return false
-	if lo < 0 && ((-(lo + 1)) as u64) + 1 > room.below {
+	let below = fb_below_zero(lo) ?? return false
+	if below > room.below {
 		return false
 	}
 	if hi > 0 && hi as u64 > room.above {
@@ -2289,9 +2299,9 @@ fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> u64? {
 		return null
 	}
 	// The most steps the counter has room for: `k * most + start <= room`.
-	let most = (room - start) / k
+	let most = (room.checked_sub(start) ?? return null) / k
 	// `steps <= (L - 1) / w <= most` exactly while `L <= (most + 1) * w`.
-	return (most + 1).checked_mul(width.max(1))
+	return most.checked_add(1)?.checked_mul(width.max(1))
 }
 
 /// The counters of one fold that D3 proves, and those D4 proves below an input
@@ -2481,11 +2491,7 @@ pub fn fb_fold_counters[H: FbHost](
 			continue
 		}
 		let lowered = step.lowered.contains(field) || init.lowered.contains(field)
-		let mut pieces: u64 = 1
-		if spec.parallel {
-			pieces = 0
-		}
-		let start = k0 * pieces
+		let start: u64 = if spec.parallel { 0 } else { k0 }
 		// A bound past `u64` fits no type for every length (D3), and may
 		// still fit below some length (D4).
 		let bound = k.checked_mul(steps)?.checked_add(start)

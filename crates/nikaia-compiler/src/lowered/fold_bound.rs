@@ -590,11 +590,20 @@ pub struct FbGiven {
 
 pub(crate) fn fb_no_given() -> collections::BTreeMap<String, FbGiven> { collections::BTreeMap::new() }
 
+pub(crate) fn fb_below_zero(lo: i64) -> Option<u64> {
+    if lo >= 0 { return Some(0); }
+    let short = match match lo.checked_add(1).as_ref() {
+        Some(__nikaia_it) => __nikaia_it.checked_neg(),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if short < 0 { return None; }
+    (short as u64).checked_add(1u64)
+}
+
 pub(crate) fn fb_magnitude(range: &Range) -> Option<u64> {
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let mut low: u64 = 0u64;
-    if lo < 0 { low = -(unsafe { nikaia_std::proven::add::<i64>(lo, 1) }) as u64 + 1u64; }
+    let low = match fb_below_zero(lo) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut high: u64 = 0u64;
     if hi > 0 { high = hi as u64; }
     Some(low.max(high))
@@ -604,7 +613,8 @@ pub(crate) fn fb_holds(range: &Range, ty: &str) -> bool {
     let room = match fb_range(ty) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return false };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if lo < 0 && -(unsafe { nikaia_std::proven::add::<i64>(lo, 1) }) as u64 + 1u64 > room.below { return false; }
+    let below = match fb_below_zero(lo) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if below > room.below { return false; }
     if hi > 0 && (hi as u64) > room.above { return false; }
     true
 }
@@ -1550,8 +1560,11 @@ pub(crate) fn fb_nothing_proved() -> FbProved { FbProved { sites: vec![], below:
 
 pub(crate) fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> Option<u64> {
     if k == 0u64 || start > room { return None; }
-    let most = (room - start) / k;
-    (most + 1u64).checked_mul(width.max(1u64))
+    let most = (match room.checked_sub(start) { Some(__nikaia_value) => __nikaia_value, None => return None }) / k;
+    match most.checked_add(1u64).as_ref() {
+        Some(__nikaia_it) => __nikaia_it.checked_mul(width.max(1u64)),
+        None => None,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1701,9 +1714,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         if !alone { continue; }
         if !fb_invariant_checked(host, k, k0, spec.merge.is_some()) { continue; }
         let lowered = step.lowered.contains(nikaia_std::index::as_text(&field)) || init.lowered.contains(nikaia_std::index::as_text(&field));
-        let mut pieces: u64 = 1u64;
-        if spec.parallel { pieces = 0; }
-        let start = k0 * pieces;
+        let start: u64 = if spec.parallel { 0u64 } else { k0 };
         let bound = match k.checked_mul(steps).as_ref() {
             Some(__nikaia_it) => __nikaia_it.checked_add(start),
             None => None,

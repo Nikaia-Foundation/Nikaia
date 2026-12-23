@@ -30,21 +30,26 @@ pub fn bounds_free_functions(program: &Program, words: &winnow_grammar::Interner
     out
 }
 
+pub(crate) fn bounds_larger_first(sizes: &[i64], at: i64) -> i64 {
+    let size = match sizes.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+    if size > 0 { unsafe { nikaia_std::proven::sub::<i64>(0, size) } } else { 0 }
+}
+
 pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], free: &[Vec<String>], worth: &[i64], sizes: &[i64]) -> BoundsPlan {
     let n = besides.len() as i64;
     let mut proving: Vec<bool> = vec![];
-    for at in 0..n { proving.push(worth.contains(&at) || derived_asks(offered, *unsafe { nikaia_std::proven::read(&besides, (at) as usize) }, at)); }
+    for at in 0..n { proving.push(worth.contains(&at) || derived_asks(offered, *(&besides[(at) as usize]), at)); }
     let mut finding: Vec<i64> = vec![];
-    if n > 1 { for at in 0..n { if *unsafe { nikaia_std::proven::read(&proving, (at) as usize) } || bounds_package_said(free, besides, at) { finding.push(at); } } }
-    finding.sort_by_key(|&at| { 0 - *(&sizes[nikaia_std::index::at(at)]) });
+    if n > 1 { for at in 0..n { if *(&proving[(at) as usize]) || bounds_package_said(free, besides, at) { finding.push(at); } } }
+    finding.sort_by_key(|&at| { bounds_larger_first(sizes, at) });
     let mut proved: Vec<i64> = vec![];
-    for at in 0..n { if *unsafe { nikaia_std::proven::read(&proving, (at) as usize) } { proved.push(at); } }
-    proved.sort_by_key(|&at| { 0 - *(&sizes[nikaia_std::index::at(at)]) });
+    for at in 0..n { if *(&proving[(at) as usize]) { proved.push(at); } }
+    proved.sort_by_key(|&at| { bounds_larger_first(sizes, at) });
     BoundsPlan { proving, finding, proved }
 }
 
 pub(crate) fn bounds_package_said(free: &[Vec<String>], besides: &[&BoundsBeside], at: i64) -> bool {
-    for name in (*(&free[(at) as usize])).iter() { for other in 0..besides.len() as i64 { if other != at && (unsafe { nikaia_std::proven::read(&besides, (other) as usize) }.called.contains(nikaia_std::index::as_text(&name)) || unsafe { nikaia_std::proven::read(&besides, (other) as usize) }.names.contains(nikaia_std::index::as_text(&name))) { return true; } } }
+    for name in (*(&free[nikaia_std::index::at(at)])).iter() { for other in 0..besides.len() as i64 { if other != at && (unsafe { nikaia_std::proven::read(&besides, (other) as usize) }.called.contains(nikaia_std::index::as_text(&name)) || unsafe { nikaia_std::proven::read(&besides, (other) as usize) }.names.contains(nikaia_std::index::as_text(&name))) { return true; } } }
     false
 }
 

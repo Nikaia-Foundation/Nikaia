@@ -682,10 +682,10 @@ pub(crate) struct LgNow<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed> 
     pub(crate) downs: Vec<i64>,
     pub(crate) reads: i64,
 }
-impl<__S0: nikaia_std::hash::Seed> PartialEq for LgNow<__S0> {
+impl<__S0: nikaia_std::hash::Seed> ::core::cmp::PartialEq for LgNow<__S0> {
     fn eq(&self, other: &Self) -> bool { self.in_now == other.in_now && self.count == other.count && self.forms == other.forms && self.occ == other.occ && self.present == other.present && self.ups == other.ups && self.downs == other.downs && self.reads == other.reads }
 }
-impl<__S0: nikaia_std::hash::Seed> Eq for LgNow<__S0> {}
+impl<__S0: nikaia_std::hash::Seed> ::core::cmp::Eq for LgNow<__S0> {}
 
 pub(crate) fn lg_now<__S0: nikaia_std::hash::Seed>() -> LgNow<__S0> { LgNow { in_now: vec![], count: 0, forms: collections::HashMap::default(), occ: vec![], present: vec![], ups: vec![], downs: vec![], reads: 0 } }
 

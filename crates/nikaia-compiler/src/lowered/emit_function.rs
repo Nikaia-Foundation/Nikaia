@@ -229,7 +229,8 @@ impl EmitState {
     }
     pub(crate) fn emit_fn_lowered_as_a_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str, receiver: i64, at: i64, arg: &FnArg) -> bool {
         if self.carries_a_view(world, &arg.ty) { return true; }
-        self.emit_fn_changes(key, &emit_text(world, arg.name)) || self.emit_fn_lends(world, key, at + receiver)
+        let place = match at.checked_add(receiver) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        self.emit_fn_changes(key, &emit_text(world, arg.name)) || self.emit_fn_lends(world, key, place)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

@@ -1540,10 +1540,11 @@ fn check_core_list_literal[H: CheckHost](
 	let mut open_integers = false
 	let mut k = 0
 	for item in items {
+		let first = founds.get(k) ?? break
 		let found: Ty = if met_at_null {
-			founds[k].clone()
+			first.clone()
 		} else {
-			check_core_args_declared_nulls(item, founds[k], declared)
+			check_core_args_declared_nulls(item, first, declared)
 		}
 		k += 1
 		// **A number beside text, where neither has a type yet** (Part III C.1).

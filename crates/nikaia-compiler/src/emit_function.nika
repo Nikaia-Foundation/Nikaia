@@ -456,8 +456,9 @@ impl EmitState {
 		if self.carries_a_view(world, arg.ty) {
 			return true
 		}
+		let place = at.checked_add(receiver) ?? return false
 		return self.emit_fn_changes(key, emit_text(world, arg.name))
-			|| self.emit_fn_lends(world, key, at + receiver)
+			|| self.emit_fn_lends(world, key, place)
 	}
 
 	/// A type written at one position, with the count the ledger gives it and

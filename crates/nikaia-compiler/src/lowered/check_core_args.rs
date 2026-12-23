@@ -820,7 +820,8 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     let mut open_integers = false;
     let mut k: i64 = 0;
     for item in items.iter() {
-        let found: Ty = if met_at_null { (*unsafe { nikaia_std::proven::read(&founds, (k) as usize) }).clone() } else { check_core_args_declared_nulls(item, unsafe { nikaia_std::proven::read(&founds, (k) as usize) }, (declared).as_ref()) };
+        let first = match founds.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
+        let found: Ty = if met_at_null { first.clone() } else { check_core_args_declared_nulls(item, &first, (declared).as_ref()) };
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         let shape = element_kind(item, &found);
         if shape.is_some() {

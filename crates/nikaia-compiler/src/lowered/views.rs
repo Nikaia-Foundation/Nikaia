@@ -722,7 +722,10 @@ pub(crate) fn local_vec_handed_back(unit: &Unit, asked: &Asked<'_, '_, '_>, here
                 Expr::MethodCall { receiver, method, args, config, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                     if a_variable_named(asked.names, receiver, name) && a_reading_method(asked.names.resolve(method)) { allowed += 1; }
-                    if config.is_empty() { allowed += read_by_a_method_call(unit, asked, here, receiver, method, args, name); }
+                    if config.is_empty() {
+                        let lent = read_by_a_method_call(unit, asked, here, receiver, method, args, name);
+                        allowed = match allowed.checked_add(lent) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+                    }
                 },
                 Expr::Call { func, args, config, .. } => {
                     let func = nikaia_std::boxed::open(func);
@@ -730,7 +733,10 @@ pub(crate) fn local_vec_handed_back(unit: &Unit, asked: &Asked<'_, '_, '_>, here
                         Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(asked.names.resolve(n).to_string()) },
                         _ => String::from(""),
                     };
-                    if config.is_empty() && hands_no_view_on(asked, &callee) { allowed += read_by_a_free_call(asked.names, func, args, name, &unit.read_by_free); }
+                    if config.is_empty() && hands_no_view_on(asked, &callee) {
+                        let lent = read_by_a_free_call(asked.names, func, args, name, &unit.read_by_free);
+                        allowed = match allowed.checked_add(lent) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+                    }
                 },
                 _ => { },
             }

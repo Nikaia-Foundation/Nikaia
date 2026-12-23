@@ -496,6 +496,11 @@ impl CheckState {
 				Expr::Variable(_, _) => true,
 				else => false,
 			}
+			// **A lent copy beside a value is copied out already** (#4393,
+			// `check_core_flow_copied_lent_arms`): every arm is a value.
+			if self.facts.copied_views.contains(node_key(peeled)) {
+				return false
+			}
 			if a_name {
 				// A name is a view below where it is one or the `match`
 				// binds it over one, though its type here may be the value's.
