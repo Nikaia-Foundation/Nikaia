@@ -2766,7 +2766,7 @@ fn drive_handover(dir: String) -> bool throws {
 		let ran = process::command(
 			"sh",
 			["-c", f"cd '{wt}/tests/compiler' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --filter solver_ --filter prover_ --filter lowered_digest_names_its_set 2>&1"],
-		)
+		).run()
 		if !ran.ok {
 			let mut names: Vec[String] = []
 			for line in ran.stdout.lines() {
