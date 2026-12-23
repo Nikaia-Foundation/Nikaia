@@ -74,10 +74,10 @@ impl CxPython {
             }
         }
         let mut position: i64 = 0;
-        while ((position) as usize) < entry.arg_names.len() {
+        while position < entry.arg_names.len() as i64 {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let name = cx_python_name(unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) });
-            let ty = (&entry.arg_types[(position) as usize]);
+            let ty = (&entry.arg_types[nikaia_std::index::at(position)]);
             position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
             def_params.push(nikaia_std::block::Text::from(name.to_string()));
             let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, ty);
@@ -270,8 +270,8 @@ impl CxPython {
         lines.extend(after);
         let mut streams: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         position = 0;
-        while ((position) as usize) < entry.arg_names.len() {
-            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, (&entry.arg_types[(position) as usize]));
+        while position < entry.arg_names.len() as i64 {
+            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, (&entry.arg_types[nikaia_std::index::at(position)]));
             if taken.is_some() {
                 let kind_taken = match taken { Some(__nikaia_value) => __nikaia_value, None => continue };
                 match kind_taken {

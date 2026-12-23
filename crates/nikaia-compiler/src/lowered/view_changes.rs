@@ -566,12 +566,12 @@ pub(crate) fn vc_receiver_lent(call: &VcCall, root: &str, method: &str, at: &Spa
     for index in 0..call.roots.len() as i64 {
         let mut reads = call.receiver_read.contains(&index);
         if !reads {
-            let name = match (&call.names[(index) as usize]).as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let name = match (&call.names[nikaia_std::index::at(index)]).as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let v = vc_last_named(views, name);
             reads = v >= 0 && vc_reads_into(unsafe { nikaia_std::proven::read(&views, (v) as usize) }, root, &call.path);
         }
         if !reads || !vc_method_lends(method, index, ask, &walk) { continue; }
-        let shown = (&call.paths[(index) as usize]);
+        let shown = (&call.paths[nikaia_std::index::at(index)]);
         let help = if shown == "" { format!("Hand `{}` a copy of what it reads, with `.clone()`.", method) } else { format!("Hand `{}` a copy: `{}.clone()`.", method, shown) };
         let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` changes `{}` and is handed a view into it", method, root), true)];
         walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, method), notes: vec![format!("`{}` changes `{}`, which it is called on, for the whole call, so no argument it borrows reads `{}`.", method, root, root)], help: Some(help), warning: false, labels });
@@ -590,7 +590,7 @@ pub(crate) fn vc_view_beside_mut(call: &VcCall, at: &Span, views: &[VcView], ask
             if j == i || !vc_fn_lends(callee, j, ask) { continue; }
             let named = match unsafe { nikaia_std::proven::read(&call.lent_args, (j) as usize) } {
                 Expr::Coalesce { value: left, .. } => { let left = nikaia_std::boxed::open(left); vc_variable(left, ask) },
-                _ => match (&call.names[(j) as usize]) {
+                _ => match (&call.names[nikaia_std::index::at(j)]) {
                     None => None,
                     Some(name) => Some(nikaia_std::block::Text::from(name.to_string())),
                 },

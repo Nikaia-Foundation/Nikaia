@@ -267,7 +267,7 @@ impl EmitState {
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         if signature.takes_a_receiver() { return Ok(()); }
         for i in 0..args.len() as i64 {
-            if ((i) as usize) >= signature.params.len() || !nikaia_std::list::contains(&borrows, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) { continue; }
+            if i >= signature.params.len() as i64 || !nikaia_std::list::contains(&borrows, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) { continue; }
             let arg = unsafe { nikaia_std::proven::read(&args, (i) as usize) };
             let made = match arg {
                 Expr::Call { .. } => true,
@@ -356,7 +356,7 @@ impl EmitState {
         }
         Ok(())
     }
-    pub(crate) fn emit_core_a_made_struct(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, at: &Expr) -> bool {
+    pub(crate) fn emit_core_a_made_struct(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, at: &Expr) -> bool {
         let receiver = match at {
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); receiver },
             _ => return false,
@@ -692,7 +692,7 @@ impl EmitState {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&scope.function)) { Some(__nikaia_value) => __nikaia_value, None => return true };
         let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
         let mut at: i64 = 0;
-        while ((at) as usize) < signature.params.len() {
+        while at < signature.params.len() as i64 {
             if unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0 == name {
                 return match &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1 {
                     Ty::Named { name: n, args, .. } => !(args.is_empty() && n == "Bytes") || keeps_its_bytes(c, at),

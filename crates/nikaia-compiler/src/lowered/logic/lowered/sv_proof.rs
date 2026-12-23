@@ -10,17 +10,17 @@ pub enum SvRel {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvAtom {
-    pub(crate) row: SvRow,
-    pub(crate) rel: SvRel,
+    pub row: SvRow,
+    pub rel: SvRel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvQuery {
-    pub(crate) atoms: Vec<SvAtom>,
-    pub(crate) clauses: Vec<Vec<u32>>,
-    pub(crate) columns: u32,
-    pub(crate) reals: Vec<u32>,
-    pub(crate) xors: Vec<SvXor>,
+    pub atoms: Vec<SvAtom>,
+    pub clauses: Vec<Vec<u32>>,
+    pub columns: u32,
+    pub reals: Vec<u32>,
+    pub xors: Vec<SvXor>,
     pub(crate) apps: Vec<SvApp>,
 }
 
@@ -427,7 +427,7 @@ impl SvAssumes {
             if *(&self.memoed[nikaia_std::index::at(entry)]) {
                 let mut q: i64 = 0;
                 while ((q) as usize) < (*(&self.memo[nikaia_std::index::at(entry)])).len() {
-                    let l = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.memo, (entry) as usize), (q) as usize) };
+                    let l = *(&unsafe { nikaia_std::proven::read(&self.memo, (entry) as usize) }[(q) as usize]);
                     if self.keeps(l, check) { lits.push(l); }
                     q = unsafe { nikaia_std::proven::add::<i64>(q, 1) };
                 }

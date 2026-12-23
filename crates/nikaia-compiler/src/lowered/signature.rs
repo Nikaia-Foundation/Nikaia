@@ -124,7 +124,7 @@ pub fn sends(bounds: &str) -> Vec<String> {
 pub(crate) fn unreferenced(ty: &str) -> String {
     let c: Vec<scalar> = nikaia_std::list::scalars(ty.chars());
     let mut from: i64 = 0;
-    while ((from) as usize) < c.len() && (*unsafe { nikaia_std::proven::read(&c, (from) as usize) } == '&' || *unsafe { nikaia_std::proven::read(&c, (from) as usize) } == ' ') { from = unsafe { nikaia_std::proven::add::<i64>(from, 1) }; }
+    while from < c.len() as i64 && (*unsafe { nikaia_std::proven::read(&c, (from) as usize) } == '&' || *unsafe { nikaia_std::proven::read(&c, (from) as usize) } == ' ') { from = unsafe { nikaia_std::proven::add::<i64>(from, 1) }; }
     let rest = slice(&c, from, c.len() as i64);
     let trimmed = rest.trim();
     if trimmed.starts_with("mut ") {

@@ -38,12 +38,12 @@ pub(crate) enum LgSearched {
     Unknown(LgUnknown),
 }
 
-pub(crate) fn lg_or_holds(indexed: &LgIndexed, n: i64, values: &collections::BTreeMap<String, i64>) -> bool {
+pub(crate) fn lg_or_kept(indexed: &LgIndexed, n: i64, values: &collections::BTreeMap<String, i64>) -> bool {
     for alternative in (*(&indexed.ors[nikaia_std::index::at(n)])).iter() {
         let mut holds = true;
         for item in alternative.iter() {
             let item = *item;
-            let one = if item.atom { lg_atom_holds((&indexed.atoms[nikaia_std::index::at(item.n)]), values) } else { lg_or_holds(indexed, item.n, values) };
+            let one = if item.atom { lg_atom_kept((&indexed.atoms[nikaia_std::index::at(item.n)]), values) } else { lg_or_kept(indexed, item.n, values) };
             if !one {
                 holds = false;
                 break;
@@ -55,7 +55,7 @@ pub(crate) fn lg_or_holds(indexed: &LgIndexed, n: i64, values: &collections::BTr
 }
 
 #[inline(always)]
-pub(crate) fn lg_atom_holds(atom: &LgLin, values: &collections::BTreeMap<String, i64>) -> bool {
+pub(crate) fn lg_atom_kept(atom: &LgLin, values: &collections::BTreeMap<String, i64>) -> bool {
     let mut sum = atom.constant;
     for (name, k) in atom.terms.iter() {
         let k = *k;
@@ -112,7 +112,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
                 let mut broken: i64 = 0;
                 open.reserve(state.open_ors.iter().size_hint().0); for one in state.open_ors.iter() {
                     let one = *one;
-                    let holds = lg_or_holds(indexed, one, values);
+                    let holds = lg_or_kept(indexed, one, values);
                     open.push(!holds);
                     if !holds { broken = unsafe { nikaia_std::proven::add::<i64>(broken, 1) }; }
                 }

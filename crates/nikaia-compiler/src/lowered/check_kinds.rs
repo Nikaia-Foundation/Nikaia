@@ -210,7 +210,7 @@ impl CheckState {
     pub(crate) fn a_length_that_fits_its_buffer(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, written: &str, wanted: &[(String, Ty)], given: &[Expr], found: &[Ty], span: &Span) {
         if !self.foreign_names.contains(nikaia_std::index::as_text(&written)) { return; }
         let mut at: i64 = 0;
-        while ((at) as usize) < wanted.len() {
+        while at < wanted.len() as i64 {
             self.a_buffer_and_its_count(world, written, wanted, given, found, at, span);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }

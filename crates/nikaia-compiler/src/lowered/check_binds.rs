@@ -63,12 +63,12 @@ impl CheckState {
         for index in 0..names.len() as i64 {
             let bound = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (index) as usize) }).to_string());
             self.nameable(&bound, span, "a `let`");
-            self.a_tuple_part_is_lent(lent, &bound, (&parts[(index) as usize]), at, frame);
+            self.a_tuple_part_is_lent(lent, &bound, (&parts[nikaia_std::index::at(index)]), at, frame);
             let mut ty = (*unsafe { nikaia_std::proven::read(&parts, (index) as usize) }).clone();
             if self.facts.copied_tuple_parts.contains(&(at, nikaia_std::block::Text::from(bound.to_string()))) { ty = ty.owned(); } else if lent && bound != "_" && !a_copy_by_value(&ty) { ty = ty.as_a_view(); }
             let id = self.a_new_binding();
             let mut local = CheckLocal::free(nikaia_std::block::Text::from(bound.to_string()), ty, id);
-            let changeable = mutable && (mut_names.is_empty() || *(&mut_names[(index) as usize]));
+            let changeable = mutable && (mut_names.is_empty() || *(&mut_names[nikaia_std::index::at(index)]));
             local.written_mut = changeable;
             if index == empty_name { local.empty_list = Some(at); }
             if !changeable && shape.is_empty() && check_reference_nullable(&local.ty) && self.leaves_hand_on_lent_names(world, value, index) { local.lent = true; }
@@ -260,7 +260,8 @@ pub(crate) fn binds_tuple_parts(found: &Ty, count: i64) -> Vec<Ty> {
 // this was written - see `contracts::sync`.
 pub(crate) fn binds_a_receiver_parameter(signature: &Signature, name: &str) -> bool {
     if !signature.takes_a_receiver() || signature.params.is_empty() { return false; }
-    match &unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1 {
+    let receiver = &match signature.params.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match &receiver.1 {
         Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| {
             match arg {
                 Ty::Var { name: held, .. } => held == name,

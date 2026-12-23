@@ -1078,7 +1078,7 @@ pub fn proofs_ask_again_from(t: &mut ProofsThread, before: &ProofsSoFar) {
 pub fn proofs_recorded(t: &ProofsThread) -> String {
     let mut out: String = String::from("");
     let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
-    out.push_str("r 3\n");
+    if !book.locked || book.searched == 0 { out.push_str("r 3\n"); }
     for key in book.asked.iter() {
         let digest = match proofs_book_entry_digest(book, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("a {} {}\n", digest, key)); };

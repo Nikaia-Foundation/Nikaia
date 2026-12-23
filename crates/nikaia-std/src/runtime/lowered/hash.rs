@@ -339,7 +339,7 @@ pub fn sha256(data: &[u8]) -> Vec<u8> {
     let bits = (n as u64).wrapping_mul(8u64);
     for i in 0..8 { tail.push((unsafe { nikaia_std::proven::shr::<u64>(bits, (nikaia_std::proven::sub::<u64>(56u64, nikaia_std::proven::mul::<u64>(8u64, i as u64))) as u32) } & 255u64) as u8); }
     let mut off: i64 = 0;
-    while ((unsafe { nikaia_std::proven::add::<i64>(off, 64) }) as usize) <= tail.len() {
+    while unsafe { nikaia_std::proven::add::<i64>(off, 64) } <= tail.len() as i64 {
         sha256_compress(&mut h, &tail, off, hardware);
         off = unsafe { nikaia_std::proven::add::<i64>(off, 64) };
     }

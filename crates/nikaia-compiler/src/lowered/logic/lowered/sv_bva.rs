@@ -138,7 +138,7 @@ impl SvBva {
             let mut extras: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut groups: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut k: i64 = 0;
-            while ((k) as usize) < rests.len() {
+            while k < rests.len() as i64 {
                 let c = unsafe { nikaia_std::proven::read(&rests, (k) as usize) }.c;
                 let mut least = SV_TRUE;
                 let mut fewest: i64 = 0;

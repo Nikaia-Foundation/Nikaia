@@ -379,8 +379,8 @@ impl CxNode {
         }
         let mut exported: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut at: i64 = 0;
-        while ((at) as usize) < ctx.handles.len() {
-            if *(&held[(at) as usize]) { exported.push_in(at, nikaia_std::block::place::Block); }
+        while at < ctx.handles.len() as i64 {
+            if *(&held[nikaia_std::index::at(at)]) { exported.push_in(at, nikaia_std::block::place::Block); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let mut state_fields: String = String::from("    int none;\n");

@@ -150,7 +150,7 @@ impl CheckState {
                 #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 let mut index: i64 = 0;
-                while ((index) as usize) < parts.len() {
+                while index < parts.len() as i64 {
                     let letter = check_exprs_part_name(index);
                     holes.push_in(format!("`{{{}}}`", letter), nikaia_std::block::place::Block);
                     names.push_in(letter, nikaia_std::block::place::Block);

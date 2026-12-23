@@ -682,7 +682,7 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
     let mut vars: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut free: Vec<i64> = vec![];
     let mut c: i64 = 0;
-    while ((c) as usize) < cnf.names.len() {
+    while c < cnf.names.len() as i64 {
         let n = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&cnf.names, (c) as usize) }).to_string());
         if n.starts_with("quot#") { free.push(c); } else if !n.starts_with("def#") { vars.push_in(c, nikaia_std::block::place::Block); }
         c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };

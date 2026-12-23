@@ -67,11 +67,11 @@ pub(crate) fn opening_of_an_unclosed_comment(source: &str) -> i64 {
     let c: Vec<scalar> = nikaia_std::list::scalars(source.chars());
     let mut open: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut at: i64 = 0;
-    while ((at) as usize) < c.len() {
+    while at < c.len() as i64 {
         if open.is_empty() {
             if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '"' {
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-                while ((at) as usize) < c.len() {
+                while at < c.len() as i64 {
                     if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '\\' { at = unsafe { nikaia_std::proven::add::<i64>(at, 2) }; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '"' {
                         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                         break;
@@ -79,17 +79,17 @@ pub(crate) fn opening_of_an_unclosed_comment(source: &str) -> i64 {
                 }
                 continue;
             }
-            if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '/' && ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == '/' {
-                while ((at) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } != '\n' { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+            if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '/' && unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == '/' {
+                while at < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } != '\n' { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
                 continue;
             }
         }
-        if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '/' && ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == '*' {
+        if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '/' && unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == '*' {
             open.push_in(at, nikaia_std::block::place::Block);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
             continue;
         }
-        if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '*' && ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == '/' && !open.is_empty() {
+        if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '*' && unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == '/' && !open.is_empty() {
             open.pop();
             at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
             continue;

@@ -97,7 +97,7 @@ pub(crate) fn sv_unit_column(r: &SvRow, uses: &[i64]) -> Option<u32> {
 pub(crate) fn sv_substitute(held: &mut Vec<SvHeld>, lo: i64, hi: i64, x: u32, s: i64, book: &mut SvBook) -> bool {
     let mut rows: Vec<i64> = vec![];
     let mut i: i64 = 0;
-    while ((i) as usize) < held.len() {
+    while i < held.len() as i64 {
         if i != lo && i != hi && sv_row_coef(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, x) != 0 { rows.push(i); }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
@@ -222,7 +222,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
         square_over.push_in(false, nikaia_std::block::place::Block);
     }
     let mut r: i64 = 0;
-    while ((r) as usize) < held.len() {
+    while r < held.len() as i64 {
         let mut t: i64 = 0;
         while ((t) as usize) < unsafe { nikaia_std::proven::read(&held, (r) as usize) }.row.cols.len() {
             let p = *(&place[nikaia_std::index::at(*(&unsafe { nikaia_std::proven::read(&held, (r) as usize) }.row.cols[(t) as usize]) as i64)]);
@@ -326,7 +326,7 @@ pub(crate) fn sv_occ_new(held: &[SvHeld]) -> SvOcc {
     let mut occ = SvOcc { size: 1, by_own: vec![], by_opp: vec![], own: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), opposite: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), uses: vec![], rows_of: vec![], cost: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), partner: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), queue: collections::BTreeSet::new(), pending: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), pended: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), dirty: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), dirtied: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), clash: false };
     sv_occ_grow(&mut occ, held.len() as i64);
     let mut i: i64 = 0;
-    while ((i) as usize) < held.len() {
+    while i < held.len() as i64 {
         sv_occ_enter(&mut occ, held, i);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
@@ -350,10 +350,10 @@ pub(crate) fn sv_occ_grow(occ: &mut SvOcc, n: i64) {
     occ.by_own.resize(nikaia_std::count::of(occ.size), vec![]);
     occ.by_opp.resize(nikaia_std::count::of(occ.size), vec![]);
     let mut i: i64 = 0;
-    while ((i) as usize) < occ.own.len() {
+    while i < occ.own.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&occ.own, (i) as usize) } >= 0 {
             occ.by_own[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&occ.own, (i) as usize) } % occ.size)].push(i);
-            occ.by_opp[nikaia_std::index::at(*(&occ.opposite[(i) as usize]) % occ.size)].push(i);
+            occ.by_opp[nikaia_std::index::at(*(&occ.opposite[nikaia_std::index::at(i)]) % occ.size)].push(i);
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
@@ -370,7 +370,7 @@ pub(crate) fn sv_occ_pend(occ: &mut SvOcc, i: i64) {
 pub(crate) fn sv_occ_pend_bucket(occ: &mut SvOcc, b: i64, i: i64) {
     let mut k: i64 = 0;
     while ((k) as usize) < (*(&occ.by_opp[nikaia_std::index::at(b)])).len() {
-        let a = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&occ.by_opp, (b) as usize), (k) as usize) };
+        let a = *(&unsafe { nikaia_std::proven::read(&occ.by_opp, (b) as usize) }[(k) as usize]);
         if a < i { sv_occ_pend(occ, a); }
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
@@ -421,8 +421,8 @@ pub(crate) fn sv_occ_leave(occ: &mut SvOcc, held: &[SvHeld], i: i64) {
     }
     let b = *unsafe { nikaia_std::proven::read(&occ.own, (i) as usize) } % occ.size;
     let mut k: i64 = 0;
-    while ((k) as usize) < (*(&occ.by_own[nikaia_std::index::at(b)])).len() {
-        if *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&occ.by_own, (b) as usize), (k) as usize) } == i {
+    while k < (*(&occ.by_own[nikaia_std::index::at(b)])).len() as i64 {
+        if *(&unsafe { nikaia_std::proven::read(&occ.by_own, (b) as usize) }[nikaia_std::index::at(k)]) == i {
             (*unsafe { nikaia_std::proven::slot(&mut occ.by_own, (b) as usize) }).swap_remove(nikaia_std::count::of(k));
             break;
         }
@@ -430,8 +430,8 @@ pub(crate) fn sv_occ_leave(occ: &mut SvOcc, held: &[SvHeld], i: i64) {
     }
     let p = *(&occ.opposite[nikaia_std::index::at(i)]) % occ.size;
     k = 0;
-    while ((k) as usize) < (*(&occ.by_opp[nikaia_std::index::at(p)])).len() {
-        if *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&occ.by_opp, (p) as usize), (k) as usize) } == i {
+    while k < (*(&occ.by_opp[nikaia_std::index::at(p)])).len() as i64 {
+        if *(&unsafe { nikaia_std::proven::read(&occ.by_opp, (p) as usize) }[nikaia_std::index::at(k)]) == i {
             (*unsafe { nikaia_std::proven::slot(&mut occ.by_opp, (p) as usize) }).swap_remove(nikaia_std::count::of(k));
             break;
         }
@@ -456,7 +456,7 @@ pub(crate) fn sv_occ_rate(occ: &mut SvOcc, held: &[SvHeld], skipped: &[SvRow], i
     let mut clash = false;
     let mut k: i64 = 0;
     while ((k) as usize) < (*(&occ.by_own[nikaia_std::index::at(b)])).len() {
-        let j = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&occ.by_own, (b) as usize), (k) as usize) };
+        let j = *(&unsafe { nikaia_std::proven::read(&occ.by_own, (b) as usize) }[(k) as usize]);
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         if j <= i || !sv_opposite(r, &(&held[nikaia_std::index::at(j)]).row) { continue; }
         match r.constant.checked_add((&held[nikaia_std::index::at(j)]).row.constant) {
@@ -503,7 +503,7 @@ pub(crate) fn sv_occ_skip(occ: &mut SvOcc, skipped: &mut Vec<SvRow>, eq: SvRow) 
     let b = s % occ.size;
     let mut k: i64 = 0;
     while ((k) as usize) < (*(&occ.by_own[nikaia_std::index::at(b)])).len() {
-        let j = *unsafe { nikaia_std::proven::read((&occ.by_own[nikaia_std::index::at(b)]), (k) as usize) };
+        let j = *(&(&occ.by_own[nikaia_std::index::at(b)])[(k) as usize]);
         sv_occ_pend(occ, j);
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }

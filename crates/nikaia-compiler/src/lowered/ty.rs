@@ -1742,7 +1742,7 @@ pub(crate) fn renamed_name(name: &str, renames: &collections::BTreeMap<String, S
 pub(crate) fn renamed_path(name: &str, renames: &collections::BTreeMap<String, String>) -> String {
     let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
     for at in 0..c.len() as i64 {
-        if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' {
+        if unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' {
             let package = between(&c, 0, at);
             if renames.contains_key(nikaia_std::index::as_text(&package)) {
                 let ours = nikaia_std::index::or(*nikaia_std::index::get(&renames, &package), || "");

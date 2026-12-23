@@ -274,7 +274,7 @@ pub(crate) fn cx_one_part(words: &winnow_grammar::InternerContext, plains: &[CxP
     if !ty.generics.is_empty() || ty.is_nullable { return None; }
     let name = words.resolve(ty.name);
     let mut index: i64 = 0;
-    while ((index) as usize) < declared.len() {
+    while index < declared.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&declared, (index) as usize) } == name { return Some(CxPart::Record(index)); }
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
     }
@@ -373,7 +373,7 @@ pub(crate) fn cx_record_of(words: &winnow_grammar::InternerContext, records: &[C
 pub(crate) fn cx_records_in_order(records: &[CxRecord]) -> Vec<i64> {
     let mut order: Vec<i64> = vec![];
     let mut at: i64 = 0;
-    while ((at) as usize) < records.len() {
+    while at < records.len() as i64 {
         let mut walking: Vec<i64> = vec![];
         cx_ordered(at, records, &mut order, &mut walking);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };

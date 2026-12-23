@@ -452,14 +452,14 @@ impl EmitState {
         }
         for i in 0..walk.grammar_scan_conds.len() as i64 {
             out.push(&format!("\n        use super::__nikaia_scan_{}_{} as __nikaia_scan_{};\n", name, i, i));
-            let params = nikaia_std::block::Text::from((*(&walk.grammar_scan_params[(i) as usize])).to_string());
+            let params = nikaia_std::block::Text::from((*(&walk.grammar_scan_params[nikaia_std::index::at(i)])).to_string());
             let taken = if !params.is_empty() { format!("({})", params) } else { String::from("") };
             out.push(&format!("        extern rule __nikaia_scan_{}{} -> ();\n", i, taken));
         }
         out.push("    }\n");
         if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push("} }\n"); } else { out.push("}\n"); }
         if lines { out.push(&emit_same_line_function(name, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match def.rules.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |rule| { rule.stream && rule.is_entry }) { __nikaia_found = true; break; } } __nikaia_found } } }))); }
-        for i in 0..walk.grammar_scan_conds.len() as i64 { out.push(&emit_scan_function(name, i, (&walk.grammar_scan_params[(i) as usize]), (&walk.grammar_scan_names[(i) as usize]), unsafe { nikaia_std::proven::read(&walk.grammar_scan_conds, (i) as usize) })); }
+        for i in 0..walk.grammar_scan_conds.len() as i64 { out.push(&emit_scan_function(name, i, (&walk.grammar_scan_params[nikaia_std::index::at(i)]), (&walk.grammar_scan_names[nikaia_std::index::at(i)]), unsafe { nikaia_std::proven::read(&walk.grammar_scan_conds, (i) as usize) })); }
         walk.grammar_scan_params = vec![];
         walk.grammar_scan_names = vec![];
         walk.grammar_scan_conds = vec![];

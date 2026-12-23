@@ -46,7 +46,7 @@ pub(crate) fn sv_pre_elim_for(book: &SvBook, trail: &[u32]) -> Option<SvPreElim>
     Some(elim.clone())
 }
 
-pub(crate) fn sv_pre_theory_atom(cnf: &SvCnf, a: i64) -> bool { ((a) as usize) >= cnf.definition.len() || !*unsafe { nikaia_std::proven::read(&cnf.definition, (a) as usize) } }
+pub(crate) fn sv_pre_theory_atom(cnf: &SvCnf, a: i64) -> bool { a >= cnf.definition.len() as i64 || !*(&cnf.definition[nikaia_std::index::at(a)]) }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SvPreSide {

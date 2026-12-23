@@ -273,7 +273,7 @@ pub(crate) fn sv_lattice(book: &mut SvBook, query: &SvQuery) -> SvLattice {
     i = 0;
     while i < n {
         let mut zero = true;
-        for x in nikaia_std::index::get((&reduced.basis[(i) as usize]), nikaia_std::index::at(n..unsafe { nikaia_std::proven::add::<i64>(n, rows.len() as i64) })).iter() {
+        for x in nikaia_std::index::get((&reduced.basis[nikaia_std::index::at(i)]), nikaia_std::index::at(n..unsafe { nikaia_std::proven::add::<i64>(n, rows.len() as i64) })).iter() {
             let x = *x;
             if x != 0 { zero = false; }
         }
@@ -288,7 +288,7 @@ pub(crate) fn sv_lattice(book: &mut SvBook, query: &SvQuery) -> SvLattice {
         let mut terms: Vec<SvTerm> = vec![];
         i = 0;
         while i < n {
-            if *(&w[(i) as usize]) != 0 { terms.push(SvTerm { col: *unsafe { nikaia_std::proven::read(&cols, (i) as usize) }, k: *unsafe { nikaia_std::proven::read(&w, (i) as usize) } }); }
+            if *(&w[nikaia_std::index::at(i)]) != 0 { terms.push(SvTerm { col: *unsafe { nikaia_std::proven::read(&cols, (i) as usize) }, k: *unsafe { nikaia_std::proven::read(&w, (i) as usize) } }); }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         let row = match sv_row_of(terms, 0) { Some(__nikaia_value) => __nikaia_value, None => return out };

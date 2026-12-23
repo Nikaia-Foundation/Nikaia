@@ -601,10 +601,10 @@ pub(crate) fn check_core_call_on_retyped(state: &mut CheckState, bound_name: &st
         let mut at = (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).len() as i64;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            if unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&state.scope, (frame) as usize), (at) as usize) }.name == bound_name {
+            if (&unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }[nikaia_std::index::at(at)]).name == bound_name {
                 let mut new_name: String = String::from("");
                 let mut new_view = false;
-                match &unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&state.scope, (frame) as usize), (at) as usize) }.ty {
+                match &(&unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }[nikaia_std::index::at(at)]).ty {
                     Ty::Named { name, view, .. } => {
                         let view = *view;
                         new_name = nikaia_std::block::Text::from(name.to_string());
@@ -612,7 +612,7 @@ pub(crate) fn check_core_call_on_retyped(state: &mut CheckState, bound_name: &st
                     },
                     _ => { },
                 }
-                if !new_name.is_empty() { (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (frame) as usize)), (at) as usize) }).ty = Ty::Named { name: new_name, args: parts, view: new_view }; }
+                if !new_name.is_empty() { (*unsafe { nikaia_std::proven::slot(&mut state.scope, (frame) as usize) })[nikaia_std::index::at(at)].ty = Ty::Named { name: new_name, args: parts, view: new_view }; }
                 return;
             }
         }
@@ -818,7 +818,7 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
                     if (gave.len() as i64) != held.len() as i64 { return; }
                     let mut parts: Vec<Ty> = vec![];
                     let mut p: i64 = 0;
-                    while ((p) as usize) < held.len() {
+                    while p < held.len() as i64 {
                         if check_core_args_plain_name(unsafe { nikaia_std::proven::read(&gave, (p) as usize) }) == "String" && check_core_args_plain_name(unsafe { nikaia_std::proven::read(&held, (p) as usize) }) != "String" {
                             built.push_in(p, nikaia_std::block::place::Block);
                             parts.push(text.clone());
@@ -916,11 +916,11 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
         let mut at = (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).len() as i64;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            if unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&state.scope, (frame) as usize), (at) as usize) }.name == pushed_name {
+            if (&unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }[nikaia_std::index::at(at)]).name == pushed_name {
                 let mut is_named = false;
                 let mut new_name: String = String::from("");
                 let mut new_view = false;
-                match &unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&state.scope, (frame) as usize), (at) as usize) }.ty {
+                match &(&unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }[nikaia_std::index::at(at)]).ty {
                     Ty::Named { name, view, .. } => {
                         let view = *view;
                         is_named = true;
@@ -931,7 +931,7 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
                 }
                 if is_named {
                     let renamed: String = nikaia_std::index::or(kind, || new_name.into());
-                    (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (frame) as usize)), (at) as usize) }).ty = Ty::Named { name: renamed, args: elements, view: new_view };
+                    (*unsafe { nikaia_std::proven::slot(&mut state.scope, (frame) as usize) })[nikaia_std::index::at(at)].ty = Ty::Named { name: renamed, args: elements, view: new_view };
                 }
                 return;
             }
