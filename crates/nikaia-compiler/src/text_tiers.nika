@@ -2943,7 +2943,7 @@ fn bind_static_payloads(pattern: ref MatchPattern, ask: ref TierAsk, mut walk: T
 			if path.is_empty() {
 				return false
 			}
-			let written = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			let written = joined_segments(path, ask.names)
 			let declared = walk.declared.variants[written]?.clone() ?? return false
 			let (of, variant) = variant_named(written)
 			let mut at = 0
@@ -2964,7 +2964,7 @@ fn bind_static_payloads(pattern: ref MatchPattern, ask: ref TierAsk, mut walk: T
 			}
 		}
 		MatchPattern::Named { path, fields, .. } => {
-			let owner = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			let owner = joined_segments(path, ask.names)
 			for field in fields {
 				let name = ask.names.resolve(field.name).clone()
 				let key = (owner.clone(), name.clone())
@@ -3159,7 +3159,7 @@ fn bind_lent_payloads(
 			if path.is_empty() || joined_segments(path, ask.names) == "Some" {
 				return
 			}
-			let written = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			let written = joined_segments(path, ask.names)
 			if !lent_root(scrutinee, ask, walk) {
 				return
 			}
@@ -3177,7 +3177,7 @@ fn bind_lent_payloads(
 			if !lent_root(scrutinee, ask, walk) {
 				return
 			}
-			let owner = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			let owner = joined_segments(path, ask.names)
 			for field in fields {
 				let text = payload_text(owner, ask.names.resolve(field.name).clone(), -1, ask, walk)
 					?? continue
