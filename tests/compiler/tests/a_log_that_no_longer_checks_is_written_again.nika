@@ -36,13 +36,10 @@ fn program() -> String {
 
 // The book's entries that hold a log, inline or in `nikaia.proofs.d`.
 fn logs(tmp: ref fs::Root) -> i64 throws {
-	let out = process::run(
-		"sh",
-		[
-			"-c",
-			"grep -c ' proved st:' nikaia.proofs; grep -l '^st:' nikaia.proofs.d/* 2>/dev/null | wc -l",
-		]; dir: tmp.path().to_text(),
-	)
+	let out = process::command("sh", [
+		"-c",
+		"grep -c ' proved st:' nikaia.proofs; grep -l '^st:' nikaia.proofs.d/* 2>/dev/null | wc -l",
+	]).dir(tmp.path().to_text()).run()
 	let mut n = 0
 	for line in out.stdout.lines() {
 		n += text::parse_i64(line.trim()) ?? 0
@@ -52,38 +49,37 @@ fn logs(tmp: ref fs::Root) -> i64 throws {
 
 // The book's lines and side files.
 fn book(tmp: ref fs::Root) -> String throws {
-	return process::run(
+	return process::command(
 		"sh",
-		["-c", "cat nikaia.proofs nikaia.proofs.d/* 2>/dev/null"]; dir: tmp.path().to_text(),
-	).stdout.clone()
+		["-c", "cat nikaia.proofs nikaia.proofs.d/* 2>/dev/null"],
+	).dir(tmp.path().to_text()).run().stdout.clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"parity\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", tmp, program())
-	process::run(nikaia, ["build", "--no-cache"]; dir: tmp.path().to_text())
+	process::command(nikaia, ["build", "--no-cache"]).dir(tmp.path().to_text()).run()
 	println(f"entries holding a log: {logs(tmp) > 0}")
 	let step = "s/,(l[0-9.]+)\\/([0-9.]+),/,\\1\\/\\27,/"
 	let tamper = f"if grep -q ' proved st:' nikaia.proofs; then sed -i -E '0,/ proved st:/ {{/ proved st:/ {step}}}' nikaia.proofs; else sed -i -E '1 {step}' \"$(grep -l '^st:' nikaia.proofs.d/* | head -1)\"; fi"
 	let before = book(tmp)
-	process::run("sh", ["-c", tamper]; dir: tmp.path().to_text())
+	process::command("sh", ["-c", tamper]).dir(tmp.path().to_text()).run()
 	let tampered = book(tmp)
 	println(f"one step changed: {tampered != before}")
 	// A newer solver walks afresh (its walk version is another, D19): the
 	// walks the user cache kept were walked with the book before the change.
-	process::run(
-		nikaia,
-		["build", "--no-cache"]; dir: tmp.path().to_text(),
-		env: [("NIKAIA_FRESH_WALKS", "1")],
-	)
+	process::command(nikaia, ["build", "--no-cache"]).dir(tmp.path().to_text()).env(
+		"NIKAIA_FRESH_WALKS",
+		"1",
+	).run()
 	let again = book(tmp)
 	println(f"the entry written again: {again != tampered}")
-	let locked = process::run(
+	let locked = process::command(
 		nikaia,
-		["build", "--no-cache", "--locked"]; dir: tmp.path().to_text(),
-	)
+		["build", "--no-cache", "--locked"],
+	).dir(tmp.path().to_text()).run()
 	println(f"--locked: {locked.code}")
 }
