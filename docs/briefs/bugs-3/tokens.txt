@@ -1,0 +1,3 @@
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md 690468 4 684272 4632 1556
+/home/user/Nikaia/docs/briefs/bugs-3/issue-2623.md 1078069 4 1067797 7334 2930
+/home/user/Nikaia/docs/briefs/bugs-3/qa/qa-task.md 4816388 53 4657986 128349 29955

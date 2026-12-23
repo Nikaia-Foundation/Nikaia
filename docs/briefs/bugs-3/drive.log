@@ -1,0 +1,206 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 3f9e7c064)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 3f9e7c064)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4600/comments -F body=@<Brief queued: issue-4600, the brief, the footer>; write /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4600/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md --dir docs/briefs/bugs-3
+would run: append <date> issue-4600 <seconds from /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md.posted to its run.json, else duration_ms> to docs/briefs/bugs-3/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4600>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4600
+would run: append /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md to docs/briefs/bugs-3/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+STARTED 29204
+BACKUP 4e89ca3f and docs/briefs/bugs-3 pushed to drive-backup/bugs-3
+QUEUED #4033 bugs-3
+QUEUED #4157 bugs-3
+QUEUED #4641 bugs-3
+QUEUED-FLAG +#4600
+QUEUED-FLAG +#2623
+QUEUED-FLAG +#980
+QUEUED-FLAG +#3120
+QUEUED-FLAG +#1167
+QUEUED-FLAG +#1215
+QUEUED-FLAG +#4497
+QUEUED-FLAG +#1113
+QUEUED-FLAG +#4204
+QUEUED-FLAG +#1258
+QUEUED-FLAG +#3017
+QUEUED-FLAG +#1206
+QUEUED-FLAG +#1207
+QUEUED-FLAG +#1138
+QUEUED-FLAG +#1136
+QUEUED-FLAG +#1204
+QUEUED-FLAG +#3263
+QUEUED-FLAG +#1241
+QUEUED-FLAG +#1159
+QUEUED-FLAG +#896
+QUEUED-FLAG +#4088
+QUEUED-FLAG +#4169
+QUEUED-FLAG +#4037
+QUEUED-FLAG +#1067
+QUEUED-FLAG +#1038
+QUEUED-FLAG +#925
+QUEUED-FLAG +#1016
+QUEUED-FLAG +#3522
+QUEUED-FLAG +#2622
+QUEUED-FLAG +#2193
+QUEUED-FLAG +#1075
+QUEUED-FLAG +#1066
+QUEUED-FLAG +#2195
+QUEUED-FLAG +#2194
+QUEUED-FLAG +#2191
+QUEUED-FLAG +#1118
+QUEUED-FLAG +#1122
+QUEUED-FLAG +#3355
+QUEUED-FLAG +#1109
+QUEUED-FLAG +#1083
+QUEUED-FLAG +#3314
+QUEUED-FLAG +#2785
+QUEUED-FLAG +#1042
+QUEUED-FLAG +#2627
+QUEUED-FLAG +#1058
+QUEUED-FLAG +#1255
+QUEUED-FLAG +#1585
+QUEUED-FLAG +#3023
+QUEUED-FLAG +#3024
+QUEUED-FLAG +#3099
+QUEUED-FLAG +#624
+QUEUED-FLAG +#973
+QUEUED-FLAG +#968
+QUEUED-FLAG +#3535
+QUEUED-FLAG +#3787
+QUEUED-FLAG +#3755
+QUEUED-FLAG +#3656
+QUEUED-FLAG +#3515
+QUEUED-FLAG +#4005
+QUEUED-FLAG +#4004
+QUEUED-FLAG +#3100
+QUEUED-FLAG +#1074
+QUEUED-FLAG +#3000
+QUEUED-FLAG +#1014
+QUEUED-FLAG +#1169
+QUEUED-FLAG +#3885
+QUEUED-FLAG +#627
+QUEUED-FLAG +#1057
+QUEUED-FLAG +#927
+QUEUED-FLAG +#4033
+QUEUED-FLAG +#4157
+QUEUED-FLAG +#4641
+MERGE skipped before the next issue: develop red at 89677583
+BINS 4e89ca3f2492 made
+WATCH the driver 29204 runs: watched
+builder done 33ecb6cf report /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md.report.md cost 3.329057600000001 turns 4
+BACKUP 33ecb6cf and docs/briefs/bugs-3 pushed to drive-backup/bugs-3
+BACKUP 33ecb6cf and docs/briefs/bugs-3 pushed to drive-backup/bugs-3
+MERGE skipped before the next issue: develop red at 89677583
+BINS 33ecb6cfe1b8 made
+WATCH the driver 29204 ended with the container (uptime 69 s, its pid file 12261 s old): started again
+STARTED 841
+RESUME 33ecb6cf from drive-backup/bugs-3: 0 commits, 0 lane files
+BACKUP 33ecb6cf and docs/briefs/bugs-3 pushed to drive-backup/bugs-3
+MERGE skipped before the next issue: develop red at 89677583
+builder done d26b08d3 report /home/user/Nikaia/docs/briefs/bugs-3/issue-2623.md.report.md cost 1.6655021999999997 turns 4
+BACKUP d26b08d3 and docs/briefs/bugs-3 pushed to drive-backup/bugs-3
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1186 MB, 51505 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 874 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 89677583
+CLEANUP after the ledgers freed 1386 MB, 50270 MB free: target/ledger-target/fast/incremental 1541 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.proofs packages/logic/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.contracts tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 06f6c7b0 short checks
+LOCAL tests drive solver solver_ prover_ bounds_ std_contracts_hand_
+SUITE 06f6c7b0 timed out in the batch, once more alone: solver_compare_reasons solver_fuzz solver_reads_deep_nesting solver_regress
+LOCAL tests of it (all but 7 heavy)
+SUITE 06f6c7b0 red in the short checks, not pushed
+BACKUP 06f6c7b0 and docs/briefs/bugs-3 pushed to drive-backup/bugs-3
+DROPPED #980 fixed on develop
+DROPPED #3120 fixed on develop
+DROPPED #1167 fixed on develop
+SKIPPED #980 fixed on develop
+SKIPPED #1167 fixed on develop
+SKIPPED #3120 fixed on develop
+QUEUED-FLAG -#3120
+QUEUED-FLAG -#1167
+QUEUED-FLAG -#980
+SUITE 06f6c7b0 red short-checks
+BINS 06f6c7b0703e made
+WATCH the driver 841 runs: watched
+no issue for qa-task
+qa done d5e49245 report /home/user/Nikaia/docs/briefs/bugs-3/qa/qa-task.md.report.md cost 1.2789406 turns 53
+CLEANUP after the ledgers freed 1243 MB, 46705 MB free: target/ledger-target/fast/incremental 1390 MB, 1 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.proofs
+MERGE 303fba22 short checks
+LOCAL tests drive solver solver_ prover_ bounds_ std_contracts_hand_
+SUITE 303fba22 timed out in the batch, once more alone: solver_reads_deep_nesting solver_regress solver_run solver_sample
+LOCAL tests of it (all but 7 heavy)
+LOCAL unit tests of nikaia
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL ledgers --check (the work gate's log)
+SUITE 303fba22 red in the short checks, not pushed
+SUITE 303fba22 red short-checks
+BINS 303fba227e99 made
+WATCH the driver 841 runs: watched
+no issue for qa-task
+ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 3f9e7c064)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 3f9e7c064)
+WATCH the driver 841 has ended: started again
+STARTED 14441
+RESUME 06f6c7b0 from drive-backup/bugs-3: 0 commits, 0 lane files
+BLOCK 3 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1687 MB, 44155 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 1.7 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 89677583
+CLEANUP after the ledgers freed 1244 MB, 43975 MB free: target/ledger-target/fast/incremental 1390 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.proofs examples/access-log/nikaia.proofs examples/c-library/nikaia.proofs examples/json/nikaia.proofs examples/k-nucleotide/nikaia.proofs examples/n-body/nikaia.proofs examples/tally/nikaia.proofs packages/db/nikaia.proofs packages/json/nikaia.proofs packages/parser-generator/nikaia.proofs packages/yaml/nikaia.proofs tests/build-time/nikaia.proofs tests/compiler/nikaia.proofs tests/language/nikaia.proofs tests/page-examples/nikaia.proofs
+MERGE 9a68f951 short checks
+LOCAL tests drive solver solver_ prover_ bounds_ std_contracts_hand_
+LOCAL tests of it (all but 7 heavy)
+LOCAL unit tests of nikaia
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL ledgers --check (the work gate's log)
+LOCAL workgate
+SUITE 9a68f951 red in the short checks, not pushed
+BACKUP 9a68f951 and docs/briefs/bugs-3 pushed to drive-backup/bugs-3
+SKIPPED #980 fixed on develop
+SKIPPED #1167 fixed on develop
+SKIPPED #3120 fixed on develop
+SUITE 9a68f951 red short-checks
+BINS 9a68f95171d2 made
+no issue for qa-task
+ESCALATE drive: refused: docs/briefs/bugs-3/ESCALATE exists (drive.nika 3f9e7c064b)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: refused: docs/briefs/bugs-3/ESCALATE exists (drive.nika 3f9e7c064b)
+WATCH the driver 14441 has ended: started again
+STARTED 22745
+RESUME 7a0762c0 from drive-backup/bugs-3: 0 commits, 0 lane files
+BLOCK 3 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 2079 MB, 44681 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 1.8 GiB in entries, limit 2.0 GiB, 216 removed
+MERGE fcffe7eb pulled 2 commits
+CLEANUP after the ledgers freed 1345 MB, 44499 MB free: target/ledger-target/fast/incremental 1499 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.contracts tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 1f5f1473 short checks
+LOCAL tests solver_ prover_
+SUITE 1f5f1473 timed out in the batch, once more alone: solver_compare_reasons solver_fuzz solver_reads_deep_nesting solver_regress
+LOCAL tests of it (all but 7 heavy)
+LOCAL unit tests of nikaia
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL ledgers --check (the work gate's log)
+LOCAL workgate
+LOCAL unproved checks
+LOCAL page examples
+LOCAL perfgate --digests
+LOCAL perfgate brc.nikaia,check.gate,check.chain
+CLEANUP after the perf gate freed 1394 MB, 41787 MB free: target/release/incremental 1548 MB, 1 stale sandboxes
+SUITE 1f5f1473 red in the short checks, not pushed
+BACKUP 1f5f1473 and docs/briefs/bugs-3 pushed to drive-backup/bugs-3
+SUPERVISOR pushed 14db73f281 by hand: only red was perfgate, the base's
+WATCH the driver 22745 has ended: started again
+STARTED 5398
+RESUME 1f5f1473 from drive-backup/bugs-3: 0 commits, 0 lane files
