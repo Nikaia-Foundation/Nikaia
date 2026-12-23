@@ -1013,6 +1013,7 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
         found.push((guess, String::from("tail test")));
     }
     found.extend(loop_octagons(arena, record));
+    found.extend(loop_affine(arena, record));
     found.extend(loop_alike(arena, record));
     found.extend(loop_flagged(arena, record));
     found.extend(loop_unrolled(arena, record, &steady, &mut *proved, asked));
@@ -1228,6 +1229,105 @@ pub(crate) fn loop_octagons(arena: &mut logic::TermArena, record: &LoopRecord) -
             }
             if at_most { found.push((arena.le(left, right), nikaia_std::block::Text::from(origin.to_string()))); }
             if at_least { found.push((arena.ge(left, right), nikaia_std::block::Text::from(origin.to_string()))); }
+        }
+    }
+    found
+}
+
+pub(crate) fn loop_affine_most() -> i64 { 24 }
+
+#[inline(always)]
+pub(crate) fn loop_gcd(a: i64, b: i64) -> i64 {
+    let mut x = a.abs();
+    let mut y = b.abs();
+    while y != 0 { (x, y) = (y, x % y); }
+    x
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn loop_affine(arena: &mut logic::TermArena, record: &LoopRecord) -> Vec<(i64, String)> {
+    #[allow(unused_mut)] let mut found: Vec<(i64, String)> = vec![];
+    let origin: &'static str = "closed forms"; #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let mut steady: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut turns: i64 = 0;
+    let mut varies = false;
+    for pass in 0..2 {
+        for (name, deltas) in record.steps.iter() {
+            let first = match deltas.first().copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let one = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match deltas.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |d| { d == first }) { __nikaia_found = false; break; } } __nikaia_found } } });
+            if one != (pass == 0) { continue; }
+            names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
+            steady.push_in(one, nikaia_std::block::place::Block);
+            turns = deltas.len() as i64;
+            if !one { varies = true; }
+        }
+    }
+    if !varies || names.len() < 2 || (names.len() as i64) > loop_affine_most() { return found; }
+    let mut rows: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for k in 0..turns {
+        let mut row: Vec<i64> = vec![];
+        row.reserve(names.iter().size_hint().0); for name in names.iter() {
+            let deltas = match *nikaia_std::index::get(&record.steps, name) { Some(__nikaia_value) => __nikaia_value, None => return found };
+            let step = match deltas.get(nikaia_std::count::of(k)).copied() { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return found };
+            if step.abs() > 1000 { return found; }
+            row.push(step);
+        }
+        if !rows.contains(&row) { rows.push_in(row, nikaia_std::block::place::Block); }
+    }
+    if (rows.len() as i64) > loop_affine_most() { return found; }
+    let mut pivots: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for col in 0..names.len() as i64 {
+        let rank = pivots.len() as i64;
+        let mut at = rank;
+        while at < rows.len() as i64 && *(&unsafe { nikaia_std::proven::read(&rows, (at) as usize) }[(col) as usize]) == 0 { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+        if at >= rows.len() as i64 { continue; }
+        rows.swap(nikaia_std::count::of(rank), nikaia_std::count::of(at));
+        let pivot = (*unsafe { nikaia_std::proven::read(&rows, (rank) as usize) }).copy_owned();
+        for r in 0..rows.len() as i64 {
+            let f = *(&unsafe { nikaia_std::proven::read(&rows, (r) as usize) }[(col) as usize]);
+            if r == rank || f == 0 { continue; }
+            let mut shared: i64 = 0;
+            let mut reduced: Vec<i64> = vec![];
+            for c in 0..names.len() as i64 {
+                let v = *(&unsafe { nikaia_std::proven::read(&rows, (r) as usize) }[(c) as usize]) * *(&pivot[(col) as usize]) - *(&pivot[(c) as usize]) * f;
+                shared = loop_gcd(shared, v);
+                reduced.push(v);
+            }
+            for c in 0..reduced.len() as i64 {
+                if shared > 1 { { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&reduced, (c) as usize) } / shared; unsafe { nikaia_std::proven::write(&mut reduced, (c) as usize, __nikaia_stored) }; } }
+                if (*unsafe { nikaia_std::proven::read(&reduced, (c) as usize) }).abs() > 1000000 { return found; }
+            }
+            { let __nikaia_stored = reduced; unsafe { nikaia_std::proven::write(&mut rows, (r) as usize, __nikaia_stored) }; }
+        }
+        pivots.push_in(col, nikaia_std::block::place::Block);
+    }
+    for free in 0..names.len() as i64 {
+        if *unsafe { nikaia_std::proven::read(&steady, (free) as usize) } || pivots.contains(&free) { continue; }
+        let mut scale: i64 = 1;
+        for r in 0..pivots.len() as i64 {
+            let own = (*(&(&rows[(r) as usize])[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&pivots, (r) as usize) })])).abs();
+            if *(&unsafe { nikaia_std::proven::read(&rows, (r) as usize) }[(free) as usize]) != 0 { scale = scale / loop_gcd(scale, own) * own; }
+            if scale > 64 { break; }
+        }
+        if scale > 64 { continue; }
+        let mut left = loop_scaled_offset(arena, record, unsafe { nikaia_std::proven::read(&names, (free) as usize) }, scale);
+        let mut right: Option<i64> = None;
+        let mut small = true;
+        for r in 0..pivots.len() as i64 {
+            let part = *(&(&rows[(r) as usize])[(free) as usize]) * scale / *(&unsafe { nikaia_std::proven::read(&rows, (r) as usize) }[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&pivots, (r) as usize) })]);
+            if part == 0 { continue; }
+            if part.abs() > 64 {
+                small = false;
+                break;
+            }
+            let term = loop_scaled_offset(arena, record, unsafe { nikaia_std::proven::read(&names, (*nikaia_std::proven::read(&pivots, (r) as usize)) as usize) }, part.abs());
+            if part < 0 { left = arena.add(left, term); } else if right.is_none() { right = Some(term); } else { right = Some(arena.add(nikaia_std::index::or(right, || term), term)); }
+        }
+        if small {
+            let sum = nikaia_std::index::or(right, || arena.int(0).into());
+            found.push((arena.equal(left, sum), nikaia_std::block::Text::from(origin.to_string())));
         }
     }
     found

@@ -852,6 +852,12 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
             if !scope.ints.contains(nikaia_std::index::as_text(&length)) { return None; }
             return Some(arena.var(&length));
         },
+        Expr::Field { .. } => {
+            let path = match path_of(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let length = length_of(&path);
+            if !scope.ints.contains(nikaia_std::index::as_text(&length)) { return None; }
+            return Some(arena.var(&length));
+        },
         Expr::Index { index, .. } => {
             let index = nikaia_std::boxed::open(index);
             match index {

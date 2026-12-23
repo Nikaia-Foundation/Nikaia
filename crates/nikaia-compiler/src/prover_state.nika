@@ -1892,6 +1892,15 @@ fn length_given(
 			}
 			return arena.var(length)
 		},
+		// A list held in a field is as long as the path to it says.
+		Expr::Field { .. } => {
+			let path = path_of(expr, words) ?? return null
+			let length = length_of(path)
+			if !scope.ints.contains(length) {
+				return null
+			}
+			return arena.var(length)
+		},
 		// **A part of a list or an array is as long as its range**
 		// (ADR-views-v5 D11, #1209): `v[a..<b]` handed to an `Array[T]` is
 		// `b - a` long, since a range outside the list stops the program at

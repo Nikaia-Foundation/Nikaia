@@ -624,6 +624,13 @@ fn tr_in_block(block: ref Block, targets: bool) -> Vec[ref Expr] {
 	return out
 }
 
+/// The expression and every one below it, as `tr_in_block` gives them.
+fn tr_in_expr(expr: ref Expr, targets: bool) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	tr_in_expr_into(expr, targets, out)
+	return out
+}
+
 /// The expressions below one statement, as `tr_in_block` gives them.
 fn tr_in_stmt(stmt: ref Stmt, targets: bool) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []
@@ -2933,8 +2940,9 @@ fn tr_literals_in_item(
 	}
 }
 
-/// The literal's field values by name, where each is a name or a literal:
-/// a value read twice means the same.
+/// The literal's field values by name, where each is a name, a path of
+/// fields, a copy of one or a literal: a value read twice means the same, and
+/// what a rule says of a copy it says of what was copied.
 fn tr_plain_fields(
 	fields: ref Vec[FieldInit],
 	words: ref winnow_grammar::InternerContext,
@@ -2945,6 +2953,10 @@ fn tr_plain_fields(
 			null => Expr::Variable(field.name, node_id::NodeId::fresh()),
 			given => match given {
 				Expr::Variable(..) | Expr::LitInt { .. } | Expr::LitBool(..) | Expr::LitChar(..) | Expr::LitFloat(..) => given.clone(),
+				Expr::Field { .. } if tr_named_path(given) => given.clone(),
+				Expr::MethodCall { receiver, method, args, .. } if args.is_empty()
+					&& words.resolve(method) == "clone"
+					&& tr_named_path(receiver) => receiver.clone(),
 				else => return null,
 			},
 		}
@@ -2970,13 +2982,32 @@ fn tr_checked_literal(
 	values: collections::BTreeMap[String, Expr]?,
 	at: Span,
 ) -> Vec[Spanned[Stmt]] {
-	let binding = Expr::Variable(rules.binding, node_id::NodeId::fresh())
+	// **The binding is no name the literal reads**: `Row { cols: row.cols… }`
+	// bound to `row` would say of the new value what the old one's fields are.
+	let mut named = rules.binding
+	if values == null {
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		for part in tr_in_expr(literal, false) {
+			match part {
+				Expr::Variable(name, _) => {
+					read.insert(words.resolve(name).clone())
+				},
+				else => {},
+			}
+		}
+		let mut fresh: String = words.resolve(named).clone()
+		while read.contains(fresh) {
+			fresh = f"new_{fresh}"
+		}
+		named = intern(fresh)
+	}
+	let binding = Expr::Variable(named, node_id::NodeId::fresh())
 	let checks = tr_asserts(words, intern, renew, rules, type_name, binding, at, false)
 	match values {
 		null => {
 			let mut stmts: Vec[Spanned[Stmt]] = [Spanned(
 				Stmt::Let {
-					names: [rules.binding],
+					names: [named],
 					shape: [],
 					mutable: false,
 					mut_names: [],
@@ -2988,7 +3019,7 @@ fn tr_checked_literal(
 			)]
 			stmts.extend(checks)
 			stmts.push(Spanned(
-				Stmt::Expr(Expr::Variable(rules.binding, node_id::NodeId::fresh())),
+				Stmt::Expr(Expr::Variable(named, node_id::NodeId::fresh())),
 				tr_span(at),
 			))
 			return stmts

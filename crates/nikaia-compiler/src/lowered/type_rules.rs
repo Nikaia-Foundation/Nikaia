@@ -357,6 +357,12 @@ pub(crate) fn tr_in_block(block: &Block, targets: bool) -> Vec<&Expr> {
     out
 }
 
+pub(crate) fn tr_in_expr(expr: &Expr, targets: bool) -> Vec<&Expr> {
+    let mut out: Vec<&Expr> = vec![];
+    tr_in_expr_into(expr, targets, &mut out);
+    out
+}
+
 pub(crate) fn tr_in_stmt(stmt: &Stmt, targets: bool) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
     tr_in_stmt_into(stmt, targets, &mut out);
@@ -1628,6 +1634,8 @@ pub(crate) fn tr_plain_fields(fields: &[FieldInit], words: &winnow_grammar::Inte
             None => Expr::Variable(field.name, node_id::NodeId::fresh()),
             Some(given) => match given {
                 Expr::Variable(..) | Expr::LitInt { .. } | Expr::LitBool(..) | Expr::LitChar(..) | Expr::LitFloat(..) => given.clone(),
+                Expr::Field { .. } if tr_named_path(given) => given.clone(),
+                Expr::MethodCall { receiver, method, args, .. } if { let method = *method; { let receiver = nikaia_std::boxed::peek(&receiver); args.is_empty() && words.resolve(method) == "clone" && tr_named_path(receiver) } } => { let receiver = nikaia_std::boxed::open(receiver); receiver.clone() },
                 _ => return None,
             },
         };
@@ -1638,13 +1646,30 @@ pub(crate) fn tr_plain_fields(fields: &[FieldInit], words: &winnow_grammar::Inte
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tr_checked_literal(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, rules: &TrRuled, type_name: &str, literal: Expr, values: Option<collections::BTreeMap<String, Expr>>, at: &Span) -> Vec<Spanned<Stmt>> {
-    let binding = Expr::Variable(rules.binding, node_id::NodeId::fresh());
+    let __keep_frame = nikaia_std::tether::Keep::new();
+    let mut named = rules.binding;
+    if values.is_none() {
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for part in tr_in_expr(&literal, false) {
+            match part {
+                Expr::Variable(name, _) => {
+                    let name = *name;
+                    read.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                },
+                _ => { },
+            }
+        }
+        let mut fresh = __keep_frame.put(nikaia_std::block::Text::from(words.resolve(named).to_string()));
+        while read.contains(nikaia_std::index::as_text(&fresh)) { fresh = __keep_frame.put(format!("new_{}", fresh)); }
+        named = intern(fresh);
+    }
+    let binding = Expr::Variable(named, node_id::NodeId::fresh());
     let checks = tr_asserts(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, &binding, &at, false);
     match values {
         None => {
-            let mut stmts: Vec<Spanned<Stmt>> = vec![Spanned::new(Stmt::Let { names: vec![rules.binding], shape: vec![], mutable: false, mut_names: vec![], deep: false, ty: None, value: literal }, tr_span(&at))];
+            let mut stmts: Vec<Spanned<Stmt>> = vec![Spanned::new(Stmt::Let { names: vec![named], shape: vec![], mutable: false, mut_names: vec![], deep: false, ty: None, value: literal }, tr_span(&at))];
             stmts.extend(checks);
-            stmts.push(Spanned::new(Stmt::Expr(Expr::Variable(rules.binding, node_id::NodeId::fresh())), tr_span(&at)));
+            stmts.push(Spanned::new(Stmt::Expr(Expr::Variable(named, node_id::NodeId::fresh())), tr_span(&at)));
             return stmts;
         },
         Some(plain) => {

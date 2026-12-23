@@ -2083,6 +2083,7 @@ fn loop_candidates(
 		found.push((guess, "tail test"))
 	}
 	found.extend(loop_octagons(arena, record))
+	found.extend(loop_affine(arena, record))
 	found.extend(loop_alike(arena, record))
 	found.extend(loop_flagged(arena, record))
 	found.extend(loop_unrolled(arena, record, steady, proved, asked))
@@ -2375,6 +2376,157 @@ fn loop_octagons(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i6
 			if at_least {
 				found.push((arena.ge(left, right), origin.clone()))
 			}
+		}
+	}
+	return found
+}
+
+/// How many names, and how many different turns, [`loop_affine`] solves for.
+fn loop_affine_most() -> i64 {
+	return 24
+}
+
+/// The greatest whole number that divides both, `0` for two zeros.
+fn loop_gcd(a: i64, b: i64) -> i64 {
+	let mut x = a.abs()
+	let mut y = b.abs()
+	while y != 0 {
+		(x, y) = (y, x % y)
+	}
+	return x
+}
+
+/// **Every equality the steps keep** (ADR-prover-loops-v1 D5 method 1): each
+/// path of a turn is a row of what it adds to each name, and `c · (x - x@)`
+/// summed to `0` holds past every turn where `c` is orthogonal to every row.
+/// So two lists pushed under one `if` are as long as each other (`a == b`),
+/// one that gets two items for the other's one is twice as long (`b == 2 ·
+/// a`), and what two branches count apart is the turns (`a + b == i`). One
+/// guess for each name the others say, by elimination over whole numbers;
+/// the pairs that step by one constant are the closed forms' own.
+fn loop_affine(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64, String)] sync {
+	let mut found: Vec[(i64, String)] = []
+	let origin: String = "closed forms"
+	let mut names: Vec[String] = []
+	let mut steady: Vec[bool] = []
+	let mut turns = 0
+	let mut varies = false
+	// The steady names first, so that the others are said over them.
+	for pass in 0..<2 {
+		for (name, deltas) in record.steps {
+			let first = deltas.first() ?? continue
+			let one = deltas.iter().all(fn(d) { d == first })
+			if one != (pass == 0) {
+				continue
+			}
+			names.push(name.clone())
+			steady.push(one)
+			turns = deltas.len()
+			if !one {
+				varies = true
+			}
+		}
+	}
+	if !varies || names.len() < 2 || names.len() > loop_affine_most() {
+		return found
+	}
+	let mut rows: Vec[Vec[i64]] = []
+	for k in 0..<turns {
+		let mut row: Vec[i64] = []
+		for name in names {
+			let deltas = record.steps[name] ?? return found
+			let step = deltas.get(k) ?? return found
+			if step.abs() > 1000 {
+				return found
+			}
+			row.push(step)
+		}
+		if !rows.contains(row) {
+			rows.push(row)
+		}
+	}
+	if rows.len() > loop_affine_most() {
+		return found
+	}
+	// Reduced rows: each has a name of its own, which no other row reads.
+	let mut pivots: Vec[i64] = []
+	for col in 0..<names.len() {
+		let rank = pivots.len()
+		let mut at = rank
+		while at < rows.len() && rows[at][col] == 0 {
+			at += 1
+		}
+		if at >= rows.len() {
+			continue
+		}
+		rows.swap(rank, at)
+		let pivot = rows[rank].clone()
+		for r in 0..<rows.len() {
+			let f = rows[r][col]
+			if r == rank || f == 0 {
+				continue
+			}
+			let mut shared = 0
+			let mut reduced: Vec[i64] = []
+			for c in 0..<names.len() {
+				let v = rows[r][c] * pivot[col] - pivot[c] * f
+				shared = loop_gcd(shared, v)
+				reduced.push(v)
+			}
+			for c in 0..<reduced.len() {
+				if shared > 1 {
+					reduced[c] = reduced[c] / shared
+				}
+				if reduced[c].abs() > 1000000 {
+					return found
+				}
+			}
+			rows[r] = reduced
+		}
+		pivots.push(col)
+	}
+	for free in 0..<names.len() {
+		if steady[free] || pivots.contains(free) {
+			continue
+		}
+		// `scale · free` is what the pivots' names say of it.
+		let mut scale = 1
+		for r in 0..<pivots.len() {
+			let own = rows[r][pivots[r]].abs()
+			if rows[r][free] != 0 {
+				scale = scale / loop_gcd(scale, own) * own
+			}
+			if scale > 64 {
+				break
+			}
+		}
+		if scale > 64 {
+			continue
+		}
+		let mut left = loop_scaled_offset(arena, record, names[free], scale)
+		let mut right: i64? = null
+		let mut small = true
+		for r in 0..<pivots.len() {
+			let part = rows[r][free] * scale / rows[r][pivots[r]]
+			if part == 0 {
+				continue
+			}
+			if part.abs() > 64 {
+				small = false
+				break
+			}
+			let term = loop_scaled_offset(arena, record, names[pivots[r]], part.abs())
+			if part < 0 {
+				left = arena.add(left, term)
+			} else if right == null {
+				right = term
+			} else {
+				right = arena.add(right ?? term, term)
+			}
+		}
+		if small {
+			let sum = right ?? arena.int(0)
+			found.push((arena.equal(left, sum), origin.clone()))
 		}
 	}
 	return found
