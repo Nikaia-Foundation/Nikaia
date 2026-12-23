@@ -28,7 +28,8 @@ mod sealed {
     pub trait Sealed {}
 }
 
-/// **A number of one general register**: an integer, a float or a `bool`.
+/// **A number of one register**: an integer or a `bool` in a general one, a
+/// float in a vector one.
 /// Every type here is plain bytes with none left uninitialized, which
 /// [`vector`] rests on, so the trait is sealed.
 pub trait Word: Copy + sealed::Sealed {
