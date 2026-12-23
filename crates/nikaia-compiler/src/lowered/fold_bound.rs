@@ -594,7 +594,7 @@ pub(crate) fn fb_magnitude(range: &Range) -> Option<u64> {
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut low: u64 = 0u64;
-    if lo < 0 { low = (0 as u64).wrapping_sub(u64::try_from(lo).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))); }
+    if lo < 0 { low = (u64::try_from((0 as i64).wrapping_sub(lo).wrapping_sub(1)).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))).wrapping_add(1u64); }
     let mut high: u64 = 0u64;
     if hi > 0 { high = hi as u64; }
     Some(low.max(high))
@@ -604,7 +604,7 @@ pub(crate) fn fb_holds(range: &Range, ty: &str) -> bool {
     let room = match fb_range(ty) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return false };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if lo < 0 && (0 as u64).wrapping_sub(u64::try_from(lo).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))) > room.below { return false; }
+    if lo < 0 && (u64::try_from((0 as i64).wrapping_sub(lo).wrapping_sub(1)).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))).wrapping_add(1u64) > room.below { return false; }
     if hi > 0 && (hi as u64) > room.above { return false; }
     true
 }
