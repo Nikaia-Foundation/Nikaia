@@ -11731,7 +11731,7 @@ hashes = true
 
 [type."logic::SvQuery"]
 pub = true
-fields = ["pub atoms: Vec[logic::SvAtom]", "pub clauses: Vec[Vec[u32]]", "pub columns: u32", "pub reals: Vec[u32]", "pub xors: Vec[logic::SvXor]", "apps: Vec[logic::SvApp]"]
+fields = ["pub atoms: Vec[logic::SvAtom]", "pub clauses: Vec[Vec[u32]]", "pub columns: u32", "pub reals: Vec[u32]", "pub xors: Vec[logic::SvXor]", "pub apps: Vec[logic::SvApp]"]
 compares = true
 equates = true
 hashes = true
