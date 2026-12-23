@@ -1002,6 +1002,7 @@ fn grammar_types_rule(
 	let mut copy = rule.clone()
 	copy.name = name
 	copy.generics = []
+	copy.copied_for = grammar_types_held(bound, words, work)
 	if rule.ret_type != null {
 		let written: Type = rule.ret_type?.clone() ?? return copy
 		copy.ret_type = grammar_types_put(written, bound, words)
@@ -1036,6 +1037,36 @@ fn grammar_types_rule(
 	copy.alts = again.alts
 	work.again.extend(again.pairs)
 	return copy
+}
+
+/// **The types a copy is made for, and what a value of one holds**: each
+/// type `bound` names, its parts (`i64` of `Vec[i64]`) and, of a struct this
+/// file declares, its fields' types. The checker says nothing of a copy's
+/// `.clone()` that another copy may need (`NK1350`, #4671).
+fn grammar_types_held(
+	bound: ref collections::BTreeMap[String, Type],
+	words: ref winnow_grammar::InternerContext,
+	work: ref GrammarTypesWork,
+) -> Vec[Type] {
+	let mut held: Vec[Type] = []
+	for (_, ty) in bound {
+		held.push(ty.clone())
+	}
+	let mut opened: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut at: i64 = 0
+	while at < held.len() as i64 {
+		let ty = held[at].clone()
+		at += 1
+		held.extend(ty.generics)
+		let name = words.resolve(ty.name)
+		let (_, fields) = work.structs.get(name) ?? continue
+		if opened.insert(name.clone()) {
+			for field in fields {
+				held.push(field.ty.clone())
+			}
+		}
+	}
+	return held
 }
 
 /// A rule's alternatives in a copy: a `match` on a kind gives the arm the

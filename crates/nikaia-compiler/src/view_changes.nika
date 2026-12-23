@@ -630,6 +630,7 @@ fn vc_variable(expr: ref Expr, ask: ref VcAsk) -> String? {
 	}
 }
 
+/// Whether `expr` names the variable `name`.
 fn vc_names_in(
 	expr: ref Expr,
 	name: String,

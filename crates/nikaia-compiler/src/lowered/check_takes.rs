@@ -1013,7 +1013,7 @@ impl CheckState {
     pub(crate) fn a_clone_seen(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, receiver: &Expr, copy: &Ty, span: &Span) {
         if self.reading_only || !self.task_bindings.is_empty() { return; }
         let at = check_span_at(world, expr, span);
-        if self.a_clone_that_copies(world, copy) && !self.a_copy_through_a_loan(world, receiver, copy) {
+        if self.a_clone_that_copies(world, copy) && !clone_type_names_any(copy, &self.flow.copied_for) && !self.a_copy_through_a_loan(world, receiver, copy) {
             let what: String = nikaia_std::index::or(dotted_path(world, receiver), || "the value".into());
             self.a_needless_clone(&at, format!("`{}` is a `{}`, which copies by itself: `.clone()` makes nothing new.", what, copy.shown()), vec![String::from("A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).")], String::from("Delete `.clone()`."), clone_deleted(world, expr, receiver));
             return;
@@ -1535,6 +1535,27 @@ pub(crate) fn clone_of_the_unknown(ty: &Ty) -> bool {
         Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { clone_of_the_unknown(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); clone_of_the_unknown(inner) },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { clone_of_the_unknown(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
+}
+
+pub(crate) fn clone_type_names(ty: &Ty, names: &mut collections::BTreeSet<String>) {
+    match ty {
+        Ty::Named { name, args, .. } => {
+            names.insert(nikaia_std::block::Text::from(name.to_string()));
+            for arg in args.iter() { clone_type_names(arg, names); }
+        },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); clone_type_names(inner, names); },
+        Ty::Tuple(parts) => { for part in parts.iter() { clone_type_names(part, names); } },
+        _ => { },
+    }
+}
+
+pub(crate) fn clone_type_names_any(ty: &Ty, names: &collections::BTreeSet<String>) -> bool {
+    match ty {
+        Ty::Named { name, args, .. } => names.contains(nikaia_std::index::as_text(&name)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { clone_type_names_any(arg, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); clone_type_names_any(inner, names) },
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { clone_type_names_any(part, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => false,
     }
 }

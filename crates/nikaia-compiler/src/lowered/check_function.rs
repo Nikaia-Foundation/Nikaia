@@ -639,6 +639,9 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         }
         let outer_either = state.flow.expected_either;
         state.flow.expected_either = nikaia_std::index::or(rule.ret_type.as_ref().map(|__nikaia_it| __nikaia_it.either), || false);
+        let mut copied_for: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for one in rule.copied_for.iter() { clone_type_names(&host.type_of(one), &mut copied_for); }
+        state.flow.copied_for = copied_for;
         let outer_current: Option<String> = match state.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -701,6 +704,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         state.emitting = outer_emitting;
         state.flow.expected_either = outer_either;
     }
+    state.flow.copied_for = collections::BTreeSet::new();
     for refused in grammar_never_tried(world, gram, &rules, &acting) { state.findings.push(refused); }
 }
 
