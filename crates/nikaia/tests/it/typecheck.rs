@@ -2013,6 +2013,8 @@ fn a_refused_arm_is_pointed_at() {
     let source = "enum Val {\n    Int(i64),\n    Text(Vec[i64]),\n}\n\nfn f(v: ref Val) -> Vec[i64] {\n    \
                   return match v {\n        Val::Int(n) => [n],\n        Val::Text(t) => t,\n    }\n}\n";
     assert_eq!(under(source, "NK1104"), ("t".to_text(), 9));
+    let in_a_trait = format!("{A_CHOICE_OF_ARMS}{A_TRAIT_ARM}");
+    assert_eq!(under(&in_a_trait, "NK1104"), ("t".to_text(), 15));
 }
 
 /// The other arm shapes of #596 point at the arm too (#107).
