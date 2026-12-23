@@ -68,7 +68,7 @@ pub(crate) fn sv_hnf_least(h: &[Vec<i64>], k: i64, p: i64) -> i64 {
     let mut least: i64 = 0;
     let mut j = p;
     while j < (*unsafe { nikaia_std::proven::read(&h, (k) as usize) }).len() as i64 {
-        let a = nikaia_std::index::or((*(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(j)])).checked_abs(), || i64::MAX.into());
+        let a = nikaia_std::index::or((*unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&h, (k) as usize), (j) as usize) }).checked_abs(), || i64::MAX.into());
         if a != 0 && (best < 0 || a < least) {
             best = j;
             least = a;
@@ -96,7 +96,7 @@ pub(crate) fn sv_hnf(a: Vec<Vec<i64>>, n: i64, most: i64) -> Option<SvHnf> {
     let mut steps: i64 = 0;
     let mut p: i64 = 0;
     let mut k: i64 = 0;
-    while k < h.len() as i64 {
+    while ((k) as usize) < h.len() {
         while p < n {
             let least = sv_hnf_least(&h, k, p);
             if least < 0 { break; }
@@ -105,7 +105,7 @@ pub(crate) fn sv_hnf(a: Vec<Vec<i64>>, n: i64, most: i64) -> Option<SvHnf> {
             let mut j: i64 = unsafe { nikaia_std::proven::add::<i64>(p, 1) };
             while j < n {
                 if *(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(j)]) != 0 {
-                    let q = match sv_floor_div(*(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(j)]), *(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(p)])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    let q = match sv_floor_div(*(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(j)]), *(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[(p) as usize])) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     if !sv_hnf_sub(&mut h, &mut v, j, p, q) { return None; }
                     steps += 1;
                     if *(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(j)]) != 0 { alone = false; }
@@ -115,13 +115,13 @@ pub(crate) fn sv_hnf(a: Vec<Vec<i64>>, n: i64, most: i64) -> Option<SvHnf> {
             if steps > most { return None; }
             if alone { break; }
         }
-        if p >= n || *(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(p)]) == 0 {
+        if p >= n || *(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[(p) as usize]) == 0 {
             pivot.push(-1);
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             continue;
         }
-        if *(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(p)]) < 0 && !sv_hnf_negate(&mut h, &mut v, p) { return None; }
-        let d = *(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(p)]);
+        if *(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[(p) as usize]) < 0 && !sv_hnf_negate(&mut h, &mut v, p) { return None; }
+        let d = *(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[(p) as usize]);
         let mut j: i64 = 0;
         while j < p {
             let q = match sv_floor_div(*(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(j)]), d) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -138,13 +138,13 @@ pub(crate) fn sv_hnf(a: Vec<Vec<i64>>, n: i64, most: i64) -> Option<SvHnf> {
 pub(crate) fn sv_hnf_inverse_row(hnf: &SvHnf, i: i64) -> Option<Vec<SvRat>> {
     let mut row_at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut k: i64 = 0;
-    while k < hnf.pivot.len() as i64 {
+    while ((k) as usize) < hnf.pivot.len() {
         if *unsafe { nikaia_std::proven::read(&hnf.pivot, (k) as usize) } >= 0 { row_at.push_in(k, nikaia_std::block::place::Block); }
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     let mut lambda: Vec<SvRat> = vec![];
     k = 0;
-    while k < hnf.h.len() as i64 {
+    while ((k) as usize) < hnf.h.len() {
         lambda.push(SV_ZERO);
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }

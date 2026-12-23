@@ -1,0 +1,26 @@
+// The logical shifts of ADR-solver-bv-v1 D4: `bvshl` and `bvlshr` barrel
+// shifters of `⌈log2 w⌉` stages, a shift amount of `w` or more giving zero.
+// Every `unsat` is its log checked against the re-blasted script, every
+// `sat` its model on words by `sv_bv_eval` (D6); the exhaustive comparison
+// at widths 1 to 4 is the package's `test` in `sv_bv_eval.nika`.
+use logic
+
+fn line(body: String, status: String) -> String {
+	let text = f"(set-logic QF_BV)\n(set-info :status {status})\n(declare-const x (_ BitVec 4))\n(declare-const y (_ BitVec 4))\n{body}(check-sat)\n"
+	return logic::sv_line_stats(text, "new", false)
+}
+
+fn main() throws {
+	println(f"bvshl by the width is zero: {line("(assert (distinct (bvshl x #x4) #x0))\n", "unsat")}")
+	println(f"bvlshr past the width is zero: {line("(assert (distinct (bvlshr x #x9) #x0))\n", "unsat")}")
+	println(f"bvshl by any amount from 4 is zero: {line("(assert (bvuge y #x4))\n(assert (distinct (bvshl x y) #x0))\n", "unsat")}")
+	println(f"bvlshr by any amount from 4 is zero: {line("(assert (bvuge y #x4))\n(assert (distinct (bvlshr x y) #x0))\n", "unsat")}")
+	println(f"bvshl by one doubles: {line("(assert (distinct (bvshl x #x1) (bvadd x x)))\n", "unsat")}")
+	println(f"bvshl is a product by a power of two: {line("(assert (distinct (bvshl x y) (bvmul x (bvshl #x1 y))))\n", "unsat")}")
+	println(f"bvlshr then bvshl clears the low bit: {line("(assert (distinct (bvshl (bvlshr x #x1) #x1) (bvand x #xe)))\n", "unsat")}")
+	println(f"bvlshr is a quotient by a power of two: {line("(assert (bvult y #x4))\n(assert (distinct (bvlshr x y) (bvudiv x (bvshl #x1 y))))\n", "unsat")}")
+	println(f"a shift that lands on the top bit: {line("(assert (= (bvshl x y) #x8))\n(assert (= x #x1))\n", "sat")}")
+	println(f"a shift that keeps a bit: {line("(assert (= (bvlshr x y) #x1))\n(assert (bvuge y #x2))\n", "sat")}")
+	println(f"bvshl of one operand: {line("(assert (= (bvshl x) y))\n", "sat")}")
+	println(f"widths 4 and 3: {line("(assert (= (bvlshr x #b001) x))\n", "sat")}")
+}

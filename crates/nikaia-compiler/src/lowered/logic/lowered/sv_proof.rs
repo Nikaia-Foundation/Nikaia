@@ -61,7 +61,6 @@ pub fn sv_xor_of_lits(lits: &[u32]) -> SvXor {
     SvXor { vars: once, odd }
 }
 
-#[inline(always)]
 pub(crate) fn sv_row_real(row: &SvRow, reals: &[u32]) -> bool {
     if reals.is_empty() { return false; }
     for c in row.cols.iter() {
@@ -88,6 +87,15 @@ pub(crate) fn sv_lit_bound(atom: &SvAtom, l: u32, real: bool) -> Option<SvBound>
     Some(SvBound { row: negated, rel: SvRel::Le })
 }
 
+pub(crate) fn sv_lit_rel(atom: &SvAtom, l: u32, real: bool) -> Option<SvRel> {
+    if l % 2u32 == 0u32 { return Some(atom.rel.clone()); }
+    match atom.rel {
+        SvRel::Le => if real { Some(SvRel::Lt) } else { Some(SvRel::Le) },
+        SvRel::Lt => Some(SvRel::Le),
+        SvRel::Eq => None,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SvSrc {
     Lit(u32),
@@ -110,8 +118,30 @@ pub enum SvStep {
     XorSum(Vec<u32>),
     XorClause(Vec<u32>, Vec<u32>),
     XorGather(Vec<u32>, bool, Vec<u32>),
+    Substitute(Vec<u32>, Vec<u32>),
     EufClause(Vec<u32>),
+    Define(u32, Vec<u32>, Vec<u32>),
+    PolyClause(u32),
+    PolySum(Vec<u32>, Vec<bigint::BigInt>),
+    PolyMul(u32, SvPoly),
+    PolyMod(u32, bigint::BigInt),
+    PolyExtend(u32, SvPoly),
+    PolyLemma(Vec<u32>, u32),
 }
+
+pub(crate) fn sv_define_count(flat: &[u32]) -> i64 {
+    let mut n: i64 = 0;
+    let mut at: i64 = 0;
+    while at < flat.len() as i64 {
+        at = unsafe { nikaia_std::proven::add::<i64>(at, nikaia_std::proven::add::<i64>(1, *nikaia_std::proven::read(&flat, (at) as usize) as i64)) };
+        n += 1;
+    }
+    n
+}
+
+pub const SV_TRUE: u32 = 4294967295;
+
+pub const SV_FALSE: u32 = 4294967294;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvSteps {
@@ -288,28 +318,96 @@ pub struct SvAssumes {
     pub(crate) made_by: Vec<u32>,
     pub(crate) seen: Vec<i64>,
     pub(crate) stamp: i64,
+    pub(crate) took: Vec<i64>,
+    pub(crate) memo: Vec<Vec<u32>>,
+    pub(crate) memoed: Vec<bool>,
+    pub(crate) in_clause: Vec<i64>,
 }
 
-pub(crate) fn sv_assumes() -> SvAssumes { SvAssumes { made_by: vec![], seen: vec![], stamp: 0 } }
+pub(crate) fn sv_assumes() -> SvAssumes { SvAssumes { made_by: vec![], seen: vec![], stamp: 0, took: vec![], memo: vec![], memoed: vec![], in_clause: vec![] } }
 
 impl SvAssumes {
+    #[inline(always)]
     pub(crate) fn made(&mut self, step: u32, made: u32) {
         let mut k: u32 = 0u32;
         while k < made {
             self.made_by.push(step);
             self.seen.push(0);
+            self.memo.push(vec![]);
+            self.memoed.push(false);
             k = unsafe { nikaia_std::proven::add::<u32>(k, 1) };
         }
     }
+    #[inline(always)]
+    pub(crate) fn take(&mut self, l: u32) -> bool {
+        let at = l as i64;
+        while (self.took.len() as i64) <= at { self.took.push(0); }
+        if *unsafe { nikaia_std::proven::read(&self.took, (at) as usize) } == self.stamp { return false; }
+        { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.took, (at) as usize, __nikaia_stored) }; }
+        true
+    }
+    pub(crate) fn keeps(&mut self, l: u32, check: bool) -> bool {
+        if check {
+            let at = (l ^ 1u32) as i64;
+            if at < self.in_clause.len() as i64 && *unsafe { nikaia_std::proven::read(&self.in_clause, (at) as usize) } == self.stamp { return false; }
+        }
+        self.take(l)
+    }
     pub(crate) fn assumed(&mut self, steps: &SvSteps, sources: &[SvSrc], multipliers: &[i64]) -> Option<Vec<u32>> {
+        if !self.memoize(steps, sources, multipliers, true) { return None; }
+        self.gather(steps, sources, multipliers, &vec![], false, true)
+    }
+    pub(crate) fn covers(&mut self, steps: &SvSteps, sources: &[SvSrc], multipliers: &[i64], clause: &[u32]) -> i64 {
+        if !self.memoize(steps, sources, multipliers, false) { return -2; }
+        let out = match self.gather(steps, sources, multipliers, clause, true, false) { Some(__nikaia_value) => __nikaia_value, None => return -2 };
+        let mut least: i64 = -1;
+        for l in out.iter() {
+            let l = *l;
+            if least < 0 || (l as i64) < least { least = l as i64; }
+        }
+        least
+    }
+    pub(crate) fn memoize(&mut self, steps: &SvSteps, sources: &[SvSrc], multipliers: &[i64], order: bool) -> bool {
+        let mut lone: i64 = -1;
+        let mut facts = 0;
+        let mut i: i64 = 0;
+        while ((i) as usize) < sources.len() {
+            if *(&multipliers[(i) as usize]) != 0 {
+                match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
+                    SvSrc::Lit(_) => { },
+                    SvSrc::Fact(id) => {
+                        lone = id as i64;
+                        facts += 1;
+                    },
+                }
+            }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        if facts == 1 && lone < self.memoed.len() as i64 && !*(&self.memoed[nikaia_std::index::at(lone)]) {
+            let only = match u32::try_from(lone).ok() { Some(__nikaia_value) => __nikaia_value, None => return false };
+            let own = match self.gather(steps, &vec![SvSrc::Fact(only)], &vec![1], &vec![], false, order) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            { let __nikaia_stored = own; (self.memo)[nikaia_std::index::at(lone)] = __nikaia_stored; }
+            { let __nikaia_stored = true; (self.memoed)[nikaia_std::index::at(lone)] = __nikaia_stored; }
+        }
+        true
+    }
+    pub(crate) fn gather(&mut self, steps: &SvSteps, sources: &[SvSrc], multipliers: &[i64], clause: &[u32], check: bool, order: bool) -> Option<Vec<u32>> {
         self.stamp += 1;
-        let mut lits: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        if check {
+            for l in clause.iter() {
+                let l = *l;
+                let at = l as i64;
+                while (self.in_clause.len() as i64) <= at { self.in_clause.push(0); }
+                { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.in_clause, (at) as usize, __nikaia_stored) }; }
+            }
+        }
+        let mut lits: Vec<u32> = vec![];
         let mut queue: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut i: i64 = 0;
         while ((i) as usize) < sources.len() {
             if *(&multipliers[(i) as usize]) != 0 {
                 match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
-                    SvSrc::Lit(l) => { lits.push_in(l, nikaia_std::block::place::Block); },
+                    SvSrc::Lit(l) => { if self.keeps(l, check) { lits.push(l); } },
                     SvSrc::Fact(id) => {
                         let at = id as i64;
                         if at >= self.seen.len() as i64 { return None; }
@@ -324,8 +422,18 @@ impl SvAssumes {
         }
         let mut next: i64 = 0;
         while ((next) as usize) < queue.len() {
-            let step = *(&self.made_by[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&queue, (next) as usize) } as i64)]) as i64;
+            let entry = *unsafe { nikaia_std::proven::read(&queue, (next) as usize) } as i64;
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
+            if *(&self.memoed[nikaia_std::index::at(entry)]) {
+                let mut q: i64 = 0;
+                while ((q) as usize) < (*(&self.memo[nikaia_std::index::at(entry)])).len() {
+                    let l = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.memo, (entry) as usize), (q) as usize) };
+                    if self.keeps(l, check) { lits.push(l); }
+                    q = unsafe { nikaia_std::proven::add::<i64>(q, 1) };
+                }
+                continue;
+            }
+            let step = *(&self.made_by[nikaia_std::index::at(entry)]) as i64;
             if step >= steps.len() as i64 { return None; }
             let r = steps.rich_at(step);
             if r < 0 { return None; }
@@ -335,7 +443,7 @@ impl SvAssumes {
                     while ((j) as usize) < srcs.len() {
                         if *(&ms[(j) as usize]) != 0 {
                             match *unsafe { nikaia_std::proven::read(&srcs, (j) as usize) } {
-                                SvSrc::Lit(l) => { lits.push_in(l, nikaia_std::block::place::Block); },
+                                SvSrc::Lit(l) => { if self.keeps(l, check) { lits.push(l); } },
                                 SvSrc::Fact(id) => {
                                     let at = id as i64;
                                     if at >= self.seen.len() as i64 { return None; }
@@ -363,7 +471,7 @@ impl SvAssumes {
                     while ((j) as usize) < srcs.len() {
                         if *(&ms[(j) as usize]) != 0 {
                             match *unsafe { nikaia_std::proven::read(&srcs, (j) as usize) } {
-                                SvSrc::Lit(l) => { lits.push_in(l, nikaia_std::block::place::Block); },
+                                SvSrc::Lit(l) => { if self.keeps(l, check) { lits.push(l); } },
                                 SvSrc::Fact(id) => {
                                     let at = id as i64;
                                     if at >= self.seen.len() as i64 { return None; }
@@ -381,13 +489,8 @@ impl SvAssumes {
                 _ => { return None; },
             }
         }
-        lits.sort();
-        let mut once: Vec<u32> = vec![];
-        for l in lits.iter() {
-            let l = *l;
-            if once.is_empty() || *unsafe { nikaia_std::proven::read(&once, (nikaia_std::proven::sub::<i64>(once.len() as i64, 1)) as usize) } != l { once.push(l); }
-        }
-        Some(once)
+        if order { lits.sort(); }
+        Some(lits)
     }
 }
 
@@ -396,6 +499,8 @@ impl SvLog {
         self.steps.truncate(mark.steps);
         self.walk.made_by.truncate(nikaia_std::count::of(mark.entries as i64));
         self.walk.seen.truncate(nikaia_std::count::of(mark.entries as i64));
+        self.walk.memo.truncate(nikaia_std::count::of(mark.entries as i64));
+        self.walk.memoed.truncate(nikaia_std::count::of(mark.entries as i64));
         self.entries = mark.entries;
         self.columns = mark.columns;
     }
@@ -414,7 +519,12 @@ impl SvLog {
     pub(crate) fn xor_sum(&mut self, ids: Vec<u32>) -> u32 { self.add(SvStep::XorSum(ids), 1u32) }
     pub(crate) fn xor_clause(&mut self, lits: Vec<u32>, ids: Vec<u32>) -> u32 { self.add(SvStep::XorClause(lits, ids), 1u32) }
     pub(crate) fn xor_gather(&mut self, vars: Vec<u32>, odd: bool, ids: Vec<u32>) -> u32 { self.add(SvStep::XorGather(vars, odd, ids), 1u32) }
+    pub(crate) fn substitute(&mut self, lits: Vec<u32>, witness: Vec<u32>) -> u32 { self.add(SvStep::Substitute(lits, witness), 1u32) }
     pub(crate) fn euf_clause(&mut self, lits: Vec<u32>) -> u32 { self.add(SvStep::EufClause(lits), 1u32) }
+    pub(crate) fn define(&mut self, atom: u32, flat: Vec<u32>, hints: Vec<u32>, made: u32) -> u32 {
+        self.atoms = atom + 1u32;
+        self.add(SvStep::Define(atom, flat, hints), made)
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn delete(&mut self, id: u32) { self.steps.push(SvStep::Delete(id)); }
@@ -450,7 +560,15 @@ pub(crate) fn sv_step_kind(step: &SvStep) -> String {
         SvStep::XorSum(_) => String::from("xor sum"),
         SvStep::XorClause(_, _) => String::from("xor clause"),
         SvStep::XorGather(_, _, _) => String::from("xor gather"),
+        SvStep::Substitute(_, _) => String::from("substitute"),
         SvStep::EufClause(_) => String::from("euf clause"),
+        SvStep::Define(_, _, _) => String::from("define"),
+        SvStep::PolyClause(_) => String::from("poly clause"),
+        SvStep::PolySum(_, _) => String::from("poly sum"),
+        SvStep::PolyMul(_, _) => String::from("poly product"),
+        SvStep::PolyMod(_, _) => String::from("poly modulus"),
+        SvStep::PolyExtend(_, _) => String::from("poly extension"),
+        SvStep::PolyLemma(_, _) => String::from("poly lemma"),
     }
 }
 
@@ -461,6 +579,8 @@ pub struct SvBook {
     pub(crate) bounds: collections::BTreeMap<u32, SvBound>,
     pub(crate) pre: collections::BTreeMap<u32, u32>,
     pub(crate) reals: Vec<u32>,
+    pub(crate) elim: Option<SvPreElim>,
+    pub(crate) eliminations: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -472,7 +592,7 @@ pub(crate) struct SvMark {
 
 pub(crate) fn sv_book(query: &SvQuery) -> Option<SvBook> {
     let log = match sv_log(query) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(SvBook { log, atoms: query.atoms.copy_owned(), bounds: collections::BTreeMap::new(), pre: collections::BTreeMap::new(), reals: query.reals.copy_owned() })
+    Some(SvBook { log, atoms: query.atoms.copy_owned(), bounds: collections::BTreeMap::new(), pre: collections::BTreeMap::new(), reals: query.reals.copy_owned(), elim: None, eliminations: 0 })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -564,7 +684,7 @@ impl SvBook {
         }
     }
     pub(crate) fn sum(&self, sources: &[SvSrc], multipliers: &[i64]) -> Option<SvBound> {
-        let mut row = sv_row_constant(0);
+        let mut row = sv_row_summing();
         let mut equality = true;
         let mut strict = false;
         let mut i: i64 = 0;
@@ -573,13 +693,16 @@ impl SvBook {
             let rel = match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
                 SvSrc::Fact(id) => {
                     let b = match self.bounds.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    if m != 0 { row = match sv_row_sum(1, &row, m, &b.row) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
+                    if m != 0 && !row.add(m, &b.row) { return None; }
                     b.rel
                 },
                 SvSrc::Lit(l) => {
-                    let b = match self.lit_bound(l) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    if m != 0 { row = match sv_row_sum(1, &row, m, &b.row) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
-                    b.rel
+                    let at = (l / 2u32) as i64;
+                    if at >= self.atoms.len() as i64 { return None; }
+                    let real = sv_row_real(&unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }.row, &self.reals);
+                    let rel = match sv_lit_rel(unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }, l, real) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    if m != 0 && !row.add_lit(m, unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }, l, real) { return None; }
+                    rel
                 },
             };
             let is_eq = matches!(rel, SvRel::Eq);
@@ -592,7 +715,7 @@ impl SvBook {
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le };
-        Some(SvBound { row: sv_row_reduced(row), rel })
+        Some(SvBound { row: sv_row_reduced(match row.total() { Some(__nikaia_value) => __nikaia_value, None => return None }), rel })
     }
     pub(crate) fn combine(&mut self, sources: Vec<SvSrc>, multipliers: Vec<i64>) -> Option<u32> {
         let b = match self.sum(&sources, &multipliers) { Some(__nikaia_value) => __nikaia_value, None => return None };

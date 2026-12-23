@@ -18,15 +18,16 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 //   leaves the sum of both partial results' fields or one of them. The
 //   invariant `|f| <= k * steps` is checked by the solver before it is used
 //   (ADR-prover-loops-v1 D4), and a field's checks are proved where `k * 2^60 / max(w, 1)`
-//   fits its type.
+//   fits its type, and below the input length `L` where it fits only there
+//   (D4).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Expr, FoldSpec, GrammarDef, Item, Pattern};
 use crate::parser::Parsed;
 use nikaia_compiler::fold_bound::{
-    FbHost, FbSource, fb_fold_counters, fb_folds, fb_index, fb_least_width, fb_most_steps, fb_uses,
-    fb_whole_changes_itself,
+    FbGiven, FbHost, FbSource, fb_fold_counters, fb_folds, fb_index, fb_least_width, fb_most_steps,
+    fb_uses, fb_whole_changes_itself,
 };
 use nikaia_compiler::logic::prover_arena::TermArena;
 
@@ -130,15 +131,25 @@ pub(crate) fn folds<'p>(pattern: &'p Pattern, out: &mut Vec<&'p FoldSpec>) {
 
 /// **The counters of every fold over a grammar's input that ADR-367 D3
 /// proves**, as the compound assignments whose check is not needed, by the
-/// statement's first byte. `arithmetic` is the checker's table of the `+`,
-/// `-` and `*` whose two sides are one whole-number type, with that type.
-pub fn proven_counters(parsed: &Parsed, arithmetic: &BTreeMap<i64, String>) -> BTreeSet<i64> {
+/// statement's first byte, and **those D4 proves only below an input
+/// length**, each with that length `L` (the least of every fold that proves
+/// it, and none where a fold proves it for every length). `arithmetic` is the
+/// checker's table of the `+`, `-` and `*` whose two sides are one
+/// whole-number type, with that type. `handed` is what each grammar's rules
+/// hand back as far as the bounds walk proves it, by grammar and rule: a step
+/// that adds the folded rule's result grows by that (D3).
+pub fn proven_counters(
+    parsed: &Parsed,
+    arithmetic: &BTreeMap<i64, String>,
+    handed: &BTreeMap<String, BTreeMap<String, FbGiven>>,
+) -> (BTreeSet<i64>, BTreeMap<i64, u64>) {
     let source = source(parsed);
     let mut out = BTreeSet::new();
+    let mut below: BTreeMap<i64, u64> = BTreeMap::new();
     // A method of a whole number that changes it in place changes a field
     // where no write shows it.
     if fb_whole_changes_itself(&source) {
-        return out;
+        return (out, below);
     }
     let host = Host { parsed };
     let ix = fb_index(&source);
@@ -151,6 +162,8 @@ pub fn proven_counters(parsed: &Parsed, arithmetic: &BTreeMap<i64, String>) -> B
         // grammar over input that arrives while it parses gives
         // `Extent::Unbounded`, and nothing below is proved for it.
         let known = input_extent(grammar) == Extent::Known;
+        let none = BTreeMap::new();
+        let rules = handed.get(parsed.text(grammar.name)).unwrap_or(&none);
         for rule in &grammar.rules {
             let mut specs = Vec::new();
             for alt in &rule.alts {
@@ -158,17 +171,22 @@ pub fn proven_counters(parsed: &Parsed, arithmetic: &BTreeMap<i64, String>) -> B
             }
             for spec in specs {
                 let at = rule.span.start as i64;
-                out.extend(crate::proofs::in_function(
-                    parsed.text(rule.name),
-                    at as usize,
-                    || {
+                let proved =
+                    crate::proofs::in_function(parsed.text(rule.name), at as usize, || {
                         fb_fold_counters(
-                            &host, &ix, &uses, &source, grammar, at, spec, known, arithmetic,
+                            &host, &ix, &uses, &source, grammar, at, spec, known, arithmetic, rules,
                         )
-                    },
-                ));
+                    });
+                out.extend(proved.sites);
+                for (site, length) in proved.below {
+                    below
+                        .entry(site)
+                        .and_modify(|l| *l = (*l).min(length))
+                        .or_insert(length);
+                }
             }
         }
     }
-    out
+    below.retain(|site, _| !out.contains(site));
+    (out, below)
 }

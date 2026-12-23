@@ -344,6 +344,11 @@ impl[T: SvTh] SvTh for SvUf[T] {
 		return self.inner.pivots()
 	}
 
+	/// `stop_after(n)`: the pivot stop is the inner theory's (#4089).
+	fn stop_after(ref mut self, n: i64) {
+		self.inner.stop_after(n)
+	}
+
 	fn overflows(ref self) -> i64 {
 		return self.inner.overflows()
 	}

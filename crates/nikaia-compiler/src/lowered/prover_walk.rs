@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct ProverWalk {
     pub state: ProverState,
     pub arena: logic::TermArena,
@@ -407,7 +407,7 @@ pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut Pro
                 continue;
             }
         }
-        if walk.state.collecting && unsafe { nikaia_std::proven::add::<i64>(index, 1) } < block.stmts.len() as i64 {
+        if walk.state.collecting && ((unsafe { nikaia_std::proven::add::<i64>(index, 1) }) as usize) < block.stmts.len() {
             let mut next = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
             while unsafe { nikaia_std::proven::add::<i64>(next, 1) } < block.stmts.len() as i64 && prover_a_claim_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, words) { next = unsafe { nikaia_std::proven::add::<i64>(next, 1) }; }
             let returned = prover_returned_name(&unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, words);

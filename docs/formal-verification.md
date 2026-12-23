@@ -146,7 +146,7 @@ built with AI that is the point of it.
 | Layer | Checked by | Stands |
 | :--- | :--- | :--- |
 | Solver | z3, cvc5 | partly: the solver's answers compared with z3's (#1989) |
-| Certificates | Carcara | the suite's proofs, exported as Alethe |
+| Certificates | Carcara | the `R` and `S` certificates of `packages/logic`'s book, written as Alethe by `lg_alethe_of` and checked by Carcara 1.2.0 on every push to `develop` (`tools/alethe`, CI job `certificates`): 50,609 checked, none invalid, none left unwritten (2026-12-20); a key no build dumps is not checked (#4258) |
 | Proved facts on the emitted Rust | Kani | decided ([ADR-proof-kani-v1](specification/adr/adr-proof-kani-v1.md)) |
 | Proofs on programs the suite does not reach | generated programs built at `off` (ADR-prover-checks-v2 D14) | "Generated programs and raw-sink test variants find wrong proofs the suite does not reach" ([#2730](https://github.com/Nikaia-Foundation/Nikaia/issues/2730), `blocked`) |
 | The kernel itself | a second, independent checker, or one proof of it in an outside system | open |

@@ -21,9 +21,24 @@ pub fn lg_smtlib_write(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> 
         arena.variables(fact, names)
     }
     arena.variables(goal, names)
+    // A name a read reads is a list, `(Array Int Int)`; with one, the logic
+    // is `QF_ALIA`.
+    let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
+    let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+    for fact in facts {
+        lg_lists(arena, fact, lists, seen)
+    }
+    lg_lists(arena, goal, lists, seen)
     let mut out: String = "(set-logic QF_LIA)\n"
+    if !lists.is_empty() {
+        out = "(set-logic QF_ALIA)\n"
+    }
     for name in names {
-        out.push_str(f"(declare-const {lg_symbol(name)} Int)\n")
+        let mut sort = "Int"
+        if lists.contains(name) {
+            sort = "(Array Int Int)"
+        }
+        out.push_str(f"(declare-const {lg_symbol(name)} {sort})\n")
     }
     for fact in facts {
         out.push_str(f"(assert {lg_term(arena, fact)})\n")
@@ -33,9 +48,59 @@ pub fn lg_smtlib_write(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> 
     return out
 }
 
+/// The names `id` reads as lists, `L` of a `(select L i)`, added to
+/// `lists`; each node walked once.
+fn lg_lists(arena: ref TermArena, id: i64, mut lists: collections::BTreeSet[String], mut seen: collections::BTreeSet[i64]) {
+    if seen.contains(id) {
+        return
+    }
+    seen.insert(id)
+    match arena.at(id) {
+        SolverTerm::Read(l, i) => {
+            match arena.at(l) {
+                SolverTerm::Var(name) => {
+                    if !lists.contains(name) {
+                        lists.insert(name.clone())
+                    }
+                },
+                else => {},
+            }
+            lg_lists(arena, i, lists, seen)
+        },
+        SolverTerm::Neg(a) => lg_lists(arena, a, lists, seen),
+        SolverTerm::Not(a) => lg_lists(arena, a, lists, seen),
+        SolverTerm::Quot(a, _) => lg_lists(arena, a, lists, seen),
+        SolverTerm::Add(a, b) => lg_lists_both(arena, a, b, lists, seen),
+        SolverTerm::Sub(a, b) => lg_lists_both(arena, a, b, lists, seen),
+        SolverTerm::Mul(a, b) => lg_lists_both(arena, a, b, lists, seen),
+        SolverTerm::Le(a, b) => lg_lists_both(arena, a, b, lists, seen),
+        SolverTerm::Lt(a, b) => lg_lists_both(arena, a, b, lists, seen),
+        SolverTerm::Ge(a, b) => lg_lists_both(arena, a, b, lists, seen),
+        SolverTerm::Gt(a, b) => lg_lists_both(arena, a, b, lists, seen),
+        SolverTerm::Eq(a, b) => lg_lists_both(arena, a, b, lists, seen),
+        SolverTerm::Ne(a, b) => lg_lists_both(arena, a, b, lists, seen),
+        SolverTerm::And(parts) => {
+            for part in parts {
+                lg_lists(arena, part, lists, seen)
+            }
+        },
+        SolverTerm::Or(parts) => {
+            for part in parts {
+                lg_lists(arena, part, lists, seen)
+            }
+        },
+        else => {},
+    }
+}
+
+fn lg_lists_both(arena: ref TermArena, a: i64, b: i64, mut lists: collections::BTreeSet[String], mut seen: collections::BTreeSet[i64]) {
+    lg_lists(arena, a, lists, seen)
+    lg_lists(arena, b, lists, seen)
+}
+
 /// A name as an SMT-LIB symbol: bare where it may be, quoted otherwise -
 /// `xs.len()` is `|xs.len()|`.
-fn lg_symbol(name: String) -> String {
+fn lg_symbol(name: ref String) -> String {
     let mut simple = !name.is_empty()
     let mut first = true
     for c in name.scalars {
@@ -55,11 +120,11 @@ fn lg_symbol(name: String) -> String {
     return f"|{name}|"
 }
 
-fn lg_smt_binary(op: String, arena: ref TermArena, a: i64, b: i64) -> String {
+fn lg_smt_binary(op: ref String, arena: ref TermArena, a: i64, b: i64) -> String {
     return f"({op} {lg_term(arena, a)} {lg_term(arena, b)})"
 }
 
-fn lg_smt_list(op: String, arena: ref TermArena, parts: ref Vec[i64], empty: String) -> String {
+fn lg_smt_list(op: ref String, arena: ref TermArena, parts: ref Vec[i64], empty: ref String) -> String {
     if parts.len() == 0 {
         return empty.clone()
     }
@@ -155,7 +220,7 @@ fn lg_show(sexp: ref LgSexp) -> String {
     }
 }
 
-fn lg_unquoted(name: String) -> String {
+fn lg_unquoted(name: ref String) -> String {
     if name.bytes.len() >= 2 && name.starts_with("|") && name.ends_with("|") {
         let opened: String = (name.strip_prefix("|") ?? "").clone()
         return (opened.strip_suffix("|") ?? "").clone()
@@ -169,7 +234,7 @@ enum LgParsedSexps {
     Failed(LgReadError),
 }
 
-fn lg_parse(source: String) -> LgParsedSexps {
+fn lg_parse(source: ref String) -> LgParsedSexps {
     let chars: Vec[scalar] = source.scalars.collect()
     let mut stack: Vec[Vec[LgSexp]] = [[]]
     let mut at = 0
@@ -278,7 +343,7 @@ impl LgReader {
         }
     }
 
-    fn atom(ref mut self, a: String) -> LgTermRead {
+    fn atom(ref mut self, a: ref String) -> LgTermRead {
         if a == "true" {
             return LgTermRead::Term(self.arena.boolean(true))
         }
@@ -313,6 +378,31 @@ impl LgReader {
             return LgTermRead::Failed(LgReadError::Unsupported(lg_show(sexp)))
         }
         let op = lg_atom_at(items, 0)
+        // The least `i64` is written `(- 9223372036854775808)`, whose numeral
+        // alone is past `i64` (`lg_smt_int`).
+        if op == "-" && items.len() == 2 && lg_is_atom(items, 1) && lg_atom_at(items, 1) == "9223372036854775808" {
+            return LgTermRead::Term(self.arena.int(-9223372036854775807 - 1))
+        }
+        // A quotient, as `lg_term` writes one: `(ite (>= e 0) (div e k) (-
+        // (div (- e) k)))`, `k` a positive numeral.
+        if op == "ite" && items.len() == 4 {
+            match items[2] {
+                LgSexp::List(division) => {
+                    if division.len() == 3 && lg_is_atom(division, 0) && lg_atom_at(division, 0) == "div" && lg_is_atom(division, 2) {
+                        let e = lg_show(division[1])
+                        let k = lg_atom_at(division, 2)
+                        let divisor = text::parse_i64(k) ?? 0
+                        if divisor > 0 && lg_show(sexp) == f"(ite (>= {e} 0) (div {e} {k}) (- (div (- {e}) {k})))" {
+                            return match self.term(division[1]) {
+                                LgTermRead::Term(id) => LgTermRead::Term(self.arena.quot(id, divisor)),
+                                LgTermRead::Failed(why) => LgTermRead::Failed(why.clone()),
+                            }
+                        }
+                    }
+                },
+                LgSexp::Atom(_) => {},
+            }
+        }
         let mut args: Vec[i64] = []
         let mut at = 1
         while at < items.len() {
@@ -382,6 +472,9 @@ impl LgReader {
                 return LgTermRead::Term(self.arena.and(links))
             }
         }
+        if op == "select" && n == 2 {
+            return LgTermRead::Term(self.arena.read(args[0], args[1]))
+        }
         if op == "distinct" && n == 2 {
             return LgTermRead::Term(self.arena.unequal(args[0], args[1]))
         }
@@ -391,8 +484,9 @@ impl LgReader {
 
 /// Read a script in the part of SMT-LIB 2 this layer covers: `set-logic`,
 /// `set-info`, `set-option`, `declare-const` and nullary `declare-fun` of sort
-/// `Int`, `assert`, `check-sat` and `exit`; the core and integer operators.
-pub fn lg_smtlib_read(source: String) -> LgRead sync {
+/// `Int`, `declare-const` of sort `(Array Int Int)`, `assert`, `check-sat` and
+/// `exit`; the core and integer operators and `select`.
+pub fn lg_smtlib_read(source: ref String) -> LgRead sync {
     let mut reader = LgReader { arena: TermArena::empty(), declared: collections::BTreeSet() }
     let mut assertions: Vec[i64] = []
     let commands = match lg_parse(source) {
@@ -413,6 +507,10 @@ pub fn lg_smtlib_read(source: String) -> LgRead sync {
                     continue
                 }
                 if n == 3 && head == "declare-const" && lg_atom_at(items, 2) == "Int" && lg_is_atom(items, 1) {
+                    reader.declared.insert(lg_unquoted(lg_atom_at(items, 1)))
+                    continue
+                }
+                if n == 3 && head == "declare-const" && lg_is_atom(items, 1) && lg_show(items[2]) == "(Array Int Int)" {
                     reader.declared.insert(lg_unquoted(lg_atom_at(items, 1)))
                     continue
                 }

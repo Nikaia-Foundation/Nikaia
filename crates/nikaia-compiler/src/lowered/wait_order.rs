@@ -134,7 +134,7 @@ pub(crate) fn wait_order_function(state: &mut CheckState, world: &CheckWorld<'_,
         return;
     }
     let mut race: i64 = 0;
-    while race < walk.races.len() as i64 {
+    while ((race) as usize) < walk.races.len() {
         let arms = unsafe { nikaia_std::proven::read(&walk.races, (race) as usize) }.arms;
         let mut kept = false;
         let mut arm: i64 = 0;
@@ -727,7 +727,7 @@ pub(crate) fn wait_order_edges(walk: &WaitOrderWalk) -> Vec<WaitOrderEdge> {
         let task = (&walk.tasks[nikaia_std::index::at(wait.task)]);
         if task.node != "" { edges.push(WaitOrderEdge { from: nikaia_std::block::Text::from(task.node.to_string()), to: nikaia_std::block::Text::from(wait.node.to_string()), task: wait.task, wait: unsafe { nikaia_std::proven::sub::<i64>(at, 1) }, who: nikaia_std::block::Text::from(task.name.to_string()), label: nikaia_std::block::Text::from(wait.label.to_string()), span: wait.span, held: String::from(""), race: wait.race, arm: wait.arm }); }
         let mut id: i64 = 0;
-        while id < walk.ends.len() as i64 {
+        while ((id) as usize) < walk.ends.len() {
             let end = unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) };
             let owed = wait_order_owed(end);
             if owed != "" && !wait_order_exempt(end, &wait.node) && wait_order_held(walk, wait.task, id, here) { edges.push(WaitOrderEdge { from: owed, to: nikaia_std::block::Text::from(wait.node.to_string()), task: wait.task, wait: unsafe { nikaia_std::proven::sub::<i64>(at, 1) }, who: nikaia_std::block::Text::from(task.name.to_string()), label: nikaia_std::block::Text::from(wait.label.to_string()), span: wait.span, held: nikaia_std::block::Text::from(end.name.to_string()), race: wait.race, arm: wait.arm }); }
@@ -767,7 +767,7 @@ pub(crate) fn wait_order_held(walk: &WaitOrderWalk, task: i64, id: i64, here: i6
     let mut starts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut stops: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut at: i64 = 0;
-    while at < walk.events.len() as i64 {
+    while ((at) as usize) < walk.events.len() {
         let event = unsafe { nikaia_std::proven::read(&walk.events, (at) as usize) };
         if event.task == task {
             match event.step {
@@ -821,7 +821,7 @@ pub(crate) fn wait_order_cycle(edges: &[WaitOrderEdge]) -> Vec<WaitOrderEdge> {
     let mut path: Vec<WaitOrderEdge> = vec![];
     let mut found: Vec<WaitOrderEdge> = vec![];
     let mut start: i64 = 0;
-    while start < nodes.len() as i64 {
+    while ((start) as usize) < nodes.len() {
         if *unsafe { nikaia_std::proven::read(&colors, (start) as usize) } == 0 && wait_order_visit(edges, &nodes, start, &mut colors, &mut path, &mut found) { return found; }
         start = unsafe { nikaia_std::proven::add::<i64>(start, 1) };
     }

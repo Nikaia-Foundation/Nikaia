@@ -23,6 +23,8 @@ use nikaia_std::text::TextPositions as _;
 #[allow(unused_imports)]
 use nikaia_std::prelude::Hasher;
 #[allow(unused_imports)]
+use nikaia_std::prelude::Ordering;
+#[allow(unused_imports)]
 use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
 #[allow(unused_imports)]
 use nikaia_std::text::TextQuoted as _;
@@ -3685,7 +3687,7 @@ pub mod emit_kinds {
 }
 pub mod emit_locals {
     #[allow(unused_imports)]
-    pub use super::{nonnegative_locals, nonnegative_rebound};
+    pub use super::{nonnegative_locals, nonnegative_rebound, handed_mut};
 }
 pub mod emit_misc {
     #[allow(unused_imports)]
@@ -3765,7 +3767,7 @@ pub mod fold {
 }
 pub mod fold_bound {
     #[allow(unused_imports)]
-    pub use super::{FbHost, FbSource, fb_least_width, fb_most_steps, fb_folds, FbTy, FbIndex, FbUses, fb_uses, fb_whole_changes_itself, fb_fold_counters, fb_index};
+    pub use super::{FbHost, FbSource, fb_least_width, fb_most_steps, fb_folds, FbTy, FbIndex, FbGiven, FbUses, fb_uses, fb_whole_changes_itself, FbProved, fb_fold_counters, fb_index};
 }
 pub mod foreign {
     #[allow(unused_imports)]
@@ -4220,4 +4222,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "be7d5ccaf8be531166fc5cb9b0c08d7487419b82a1c5d0a41d08d8f9f8860bd3";
+pub const LOWERED_DIGEST: &str = "0c12541bd6a7fcc6fa8c8d2f05861a619e79c524f5b8097506f528aa8e331fc2";

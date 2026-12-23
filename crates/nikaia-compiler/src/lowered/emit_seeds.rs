@@ -1056,8 +1056,8 @@ pub(crate) fn emit_seeds_within_hit(place: &EmitSeedsPlace, path: &str) -> bool 
 pub fn emit_seeds_open(text: &str) -> String {
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     let mut open: i64 = 0;
-    while open < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (open) as usize) } != '<' { open = unsafe { nikaia_std::proven::add::<i64>(open, 1) }; }
-    if open == c.len() as i64 { return nikaia_std::block::Text::from(text.to_string()); }
+    while ((open) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (open) as usize) } != '<' { open = unsafe { nikaia_std::proven::add::<i64>(open, 1) }; }
+    if ((open) as usize) == c.len() { return nikaia_std::block::Text::from(text.to_string()); }
     let head = emit_seeds_between(&c, 0, open);
     if !emit_seeds_is_map(&head) { return nikaia_std::block::Text::from(text.to_string()); }
     let close = emit_seeds_closing(&c, open);

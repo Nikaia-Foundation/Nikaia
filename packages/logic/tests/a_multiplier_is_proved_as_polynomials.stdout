@@ -1,0 +1,4 @@
+2 bits: unsat, proof accepted
+4 bits: unsat, proof accepted
+8 bits: unsat, proof accepted
+8 bits, partial product 35 an OR: sat, model holds: true

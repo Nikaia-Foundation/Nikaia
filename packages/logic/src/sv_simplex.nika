@@ -18,7 +18,8 @@
 // leaving variable is the lowest violated one; the entering variable the one
 // with the smallest coefficient in its row (D11: small multipliers keep the
 // rows small), of those the one in the fewest rows (its pivot combines
-// fewer, #1960), and after `bland_after` pivots in one check the lowest
+// fewer, #1960), and after `bland_after` pivots in one check, or once a
+// leaving variable makes its `bland_repeat`-th move (#4287), the lowest
 // eligible one, Bland's rule, which cannot cycle. A pivot whose rows would
 // leave `i64` is not taken; when no pivot remains the answer is *unknown*,
 // `Overflow`. A row with no eligible variable is a conflict: the bounds of
@@ -275,8 +276,17 @@ pub struct SvSimplex {
 	pub branching: bool,
 	/// Pivots in one check before Bland's rule takes over.
 	pub bland_after: i64,
+	/// The moves into or out of the basis after which a variable that
+	/// leaves it hands the check to Bland's rule, a stall of the rule by
+	/// coefficients (`2`: one that entered or left before; `0`: never,
+	/// #4287).
+	pub bland_repeat: i64,
 	/// Pivots in one check before the check gives up.
 	pub pivot_limit: i64,
+	/// The count of `pivots` at which a check stops, `Unknown(TooManyCases)`:
+	/// the search sets it before each check from the share it has left
+	/// (`stop_after`, #4089), so no check spends past it.
+	pub pivot_stop: i64,
 	/// Whether a final check runs the GCD test on the tableau's rows.
 	pub gcd_test: bool,
 	/// The cut a final check tries before a split: `"gmi"` (Gomory
@@ -310,6 +320,11 @@ pub struct SvSimplex {
 	/// write no lemma: its bounds are no atom's.
 	cube_open: bool,
 	cube_on: bool,
+	/// Whether a final check that runs out of cases keeps its splits for
+	/// the next one (#4287): `paused` holds them, the levels of their sides
+	/// stay, and the next final check goes on in the node it stopped at.
+	pub pausing: bool,
+	paused: Vec[SvBranch],
 	/// The tests tried and the models they found.
 	pub cube_tries: i64,
 	pub cubes: i64,
@@ -401,7 +416,9 @@ fn sv_simplex(names: Vec[String]) -> SvSimplex {
 		reals: [],
 		branching: true,
 		bland_after: 64,
+		bland_repeat: 0,
 		pivot_limit: 100000,
+		pivot_stop: 9223372036854775807,
 		gcd_test: true,
 		cut_kind: "gmi",
 		cut_rounds: 8,
@@ -412,6 +429,8 @@ fn sv_simplex(names: Vec[String]) -> SvSimplex {
 		cube: false,
 		cube_open: false,
 		cube_on: false,
+		pausing: false,
+		paused: [],
 		cube_tries: 0,
 		cubes: 0,
 		pivots: 0,
@@ -1420,15 +1439,20 @@ impl SvSimplex {
 	/// `i64`, before the tableau came back to it).
 	fn feasible_from(ref mut self, start: i64, mut book: SvBook) -> SvStaged {
 		let mut count = start
+		// The variables that entered or left the basis in this check
+		// before Bland's rule: one that leaves on its `bland_repeat`-th
+		// move marks a stall, and Bland's rule takes over at once (#4287).
+		let mut moved: Vec[i64] = []
+		let mut stalled = false
 		while true {
 			let mut at = self.violated()
 			if at.row < 0 {
 				return SvStaged::Answer(SvChecked::Consistent)
 			}
-			if count >= self.pivot_limit {
+			if count >= self.pivot_limit || self.pivots >= self.pivot_stop {
 				return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases))
 			}
-			let bland = count >= self.bland_after
+			let bland = stalled || count >= self.bland_after
 			let mut pivoted = self.pivot_row(at, bland, book)
 			match pivoted {
 				SvPivoted::Done => {},
@@ -1473,6 +1497,17 @@ impl SvSimplex {
 				},
 			}
 			let b = at.var
+			if !bland && self.bland_repeat > 0 {
+				let mut seen = 1
+				for v in moved {
+					if v == b {
+						seen += 1
+					}
+				}
+				stalled = seen >= self.bland_repeat
+				moved.push(b)
+				moved.push(self.basic[at.row])
+			}
 			let target = if at.below { self.lower[b].value.clone() } else {
 				self.upper[b].value.clone()
 			}
@@ -2202,7 +2237,7 @@ impl SvSimplex {
 			if self.big_work > self.big_budget {
 				return SvStaged::Answer(self.big_unknown())
 			}
-			if count >= self.pivot_limit {
+			if count >= self.pivot_limit || self.pivots >= self.pivot_stop {
 				return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases))
 			}
 			let bland = count >= self.bland_after
@@ -2350,6 +2385,7 @@ impl SvSimplex {
 
 impl SvTh for SvSimplex {
 	fn push_level(ref mut self) {
+		self.unpause()
 		self.levels.push(self.undo.len())
 		self.marks.push(self.trail.len())
 		self.level_seen.push(self.seen_atoms)
@@ -2370,6 +2406,7 @@ impl SvTh for SvSimplex {
 	/// `assert(lit)`: the literal's bound holds from now on. A bound that
 	/// crosses the other side of its variable is a conflict at once.
 	fn assert(ref mut self, lit: u32, mut book: SvBook) -> SvChecked {
+		self.unpause()
 		self.trail.push(lit)
 		self.hold(lit, 1)
 		let a = book.asserted(lit) ?? return SvChecked::Unknown(LgUnknown::OutsideTheTheory)
@@ -2389,11 +2426,25 @@ impl SvTh for SvSimplex {
 	/// `SvBranch` frames, not by `check` calling itself: nested once per
 	/// split, a case budget of 2^40 ran the stack out (#3894).
 	fn check(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked {
-		if self.cut_depth == 0 {
-			self.cube_open = true
-		}
-		let mut got = self.check_node(final, limit, book)
 		let mut frames: Vec[SvBranch] = []
+		let mut got = SvChecked::Consistent
+		if self.cut_depth == 0 && self.paused.len() > 0 {
+			// A search paused out of cases (#4287): its sides' bounds are
+			// asserted, so a partial check has nothing to say, and a final one
+			// goes on in the node it stopped at.
+			if !final {
+				return SvChecked::Consistent
+			}
+			for b in self.paused.drain() {
+				frames.push(b)
+			}
+			got = self.check_node(true, limit, book)
+		} else {
+			if self.cut_depth == 0 {
+				self.cube_open = true
+			}
+			got = self.check_node(final, limit, book)
+		}
 		while true {
 			let split = self.split_of(got)
 			if split != null {
@@ -2408,6 +2459,10 @@ impl SvTh for SvSimplex {
 				// Up: the side's answer goes to the split that searched it.
 				let at = frames.len() - 1
 				if at < 0 {
+					return got
+				}
+				if self.pausing && self.cut_depth == 0 && sv_out_of_cases(got) {
+					self.paused = frames
 					return got
 				}
 				self.backtrack(frames[at].level)
@@ -2455,6 +2510,10 @@ impl SvTh for SvSimplex {
 	/// variable, the bounds of its row.
 	fn propagate(ref mut self, book: ref SvBook) -> Vec[u32] {
 		let mut out: Vec[u32] = []
+		// A paused search's bounds are its sides', no literal's.
+		if self.paused.len() > 0 {
+			return out
+		}
 		let count = book.atoms.len().checked_u32() ?? return out
 		// Each row's bound from above and below is worked out once per call
 		// (#1962, `rb_at`): the bounds do not change while it runs, a row
@@ -2552,6 +2611,9 @@ impl SvTh for SvSimplex {
 	/// `explain(lit)`: the clause behind a propagated literal, a Farkas
 	/// lemma of the bounds it follows from and its negation.
 	fn explain(ref mut self, lit: u32, mut book: SvBook) -> SvClause? {
+		if self.paused.len() > 0 {
+			return null
+		}
 		for i in self.implied {
 			if i.lit != lit {
 				continue
@@ -2574,6 +2636,10 @@ impl SvTh for SvSimplex {
 	/// `backtrack(level)`: the bounds and the trail as they were when
 	/// `level` ended; the basis and the values stay.
 	fn backtrack(ref mut self, level: i64) {
+		// Below a paused search's first split its sides are gone.
+		if self.paused.len() > 0 && level <= self.paused[0].level {
+			self.paused.clear()
+		}
 		if level >= self.levels.len() {
 			return
 		}
@@ -2661,6 +2727,11 @@ impl SvTh for SvSimplex {
 	/// `pivots()`: the pivots of every check so far.
 	fn pivots(ref self) -> i64 {
 		return self.pivots
+	}
+
+	/// `stop_after(n)`: a check stops once `pivots` reaches `n` (#4089).
+	fn stop_after(ref mut self, n: i64) {
+		self.pivot_stop = n
 	}
 
 	/// `overflows()`: the steps that left `i64` (#2707).
@@ -3520,6 +3591,24 @@ impl SvSimplex {
 		lits.sort()
 		let id = book.learn(lits.clone(), [at.refuted[0].id, at.refuted[1].id, at.split.id])
 		return SvChecked::Conflict(SvClause { id: id, lits: lits })
+	}
+}
+
+/// Whether `got` is a check that ran out of cases.
+fn sv_out_of_cases(got: ref SvChecked) -> bool {
+	return match got {
+		SvChecked::Unknown(LgUnknown::TooManyCases) => true,
+		else => false,
+	}
+}
+
+impl SvSimplex {
+	/// A paused search given up: the levels of its sides undone.
+	fn unpause(ref mut self) {
+		if self.paused.len() > 0 {
+			let base = self.paused[0].level
+			self.backtrack(base)
+		}
 	}
 }
 
@@ -4596,7 +4685,7 @@ test "real scripts are answered with rational models and checked proofs" {
 }
 
 test "a split and a rounding are accepted on an integer row and refused on a real one" {
-	// The report is `sv_check_test_report` of `sv_check.nika`'s tests.
+	// The report is `sv_check_test_report` of `sv_check_tests.nika`.
 	let mut out: String = ""
 	out = out
 		+ sv_check_test_report(

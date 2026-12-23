@@ -1344,6 +1344,12 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             if none_lent && !mutable && !moved_out && names.len() == 1 && shape.is_empty() && check_core_stmt_a_place(&state, value) && state.facts.lent_lets.contains(&(span.start as i64)) { bound = Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; }
         } else {
             bound = found.clone();
+            if !mutable && !moved_out && names.len() == 1 && shape.is_empty() && state.views_and_made_arms_bound(world, value) {
+                match found {
+                    Ty::Named { name: ref n, args: ref a, view: v } => { if !v { bound = Ty::Named { name: nikaia_std::block::Text::from(n.to_string()), args: a.copy_owned(), view: true }; } },
+                    _ => { },
+                }
+            }
             if mutable && names.len() == 1 && shape.is_empty() {
                 let value_of = unviewed_type(&found);
                 if state.a_view_copied_out(world, &found, &value_of, Some(value)) { bound = value_of; }
@@ -3580,9 +3586,9 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
         state.flow.statement_changes.insert(stmt.span.start as i64, (stmt.span.end as i64, changes_from, state.flow.changes_bound.len() as i64));
         state.coalesces_not_lent_are_taken(world);
         state.failing_cleanups_bound();
-        if at < last && check_core_stmt_is_a_jump(&stmt.node) { state.nothing_follows_a_jump(&stmt.node, &(&block.stmts[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]).span); } else if at < last {
+        if at < last && check_core_stmt_is_a_jump(&stmt.node) { state.nothing_follows_a_jump(&stmt.node, &(&block.stmts[(unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize]).span); } else if at < last {
             let leaves = check_core_stmt_leaves_as(world, &stmt.node, &ty);
-            let a_return_next = matches!((&block.stmts[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]).node, Stmt::Return(..));
+            let a_return_next = matches!((&block.stmts[(unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize]).node, Stmt::Return(..));
             if leaves != "" && !(leaves == "`while true`" && a_return_next) { state.nothing_follows_a_leave(&leaves, &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }.span); }
         }
         if at == last { tail = ty; }

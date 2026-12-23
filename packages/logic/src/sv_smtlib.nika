@@ -980,56 +980,51 @@ impl SvSmtReader {
 	}
 
 	/// The variables `id` reads, added to `names`; `seen` holds the nodes
-	/// walked, as the folded formulas share their parts.
+	/// walked, as the folded formulas share their parts. Walked on a stack of
+	/// its own: a blasted adder of 20 000 bits is deeper than the call stack
+	/// (#4485).
 	fn reads(
 		ref self,
 		id: i64,
 		mut seen: collections::BTreeSet[i64],
 		mut names: collections::BTreeSet[String],
 	) {
-		if seen.contains(id) {
-			return
+		let mut stack: Vec[i64] = [id]
+		while stack.len() > 0 {
+			let at = stack.pop() ?? 0
+			if seen.contains(at) {
+				continue
+			}
+			seen.insert(at)
+			match self.arena.at(at) {
+				SolverTerm::Var(name) => {
+					names.insert(name.clone())
+				},
+				SolverTerm::Neg(a) => stack.push(a),
+				SolverTerm::Not(a) => stack.push(a),
+				SolverTerm::Quot(a, _) => stack.push(a),
+				SolverTerm::Add(a, b) => sv_pushed_both(stack, a, b),
+				SolverTerm::Sub(a, b) => sv_pushed_both(stack, a, b),
+				SolverTerm::Mul(a, b) => sv_pushed_both(stack, a, b),
+				SolverTerm::Le(a, b) => sv_pushed_both(stack, a, b),
+				SolverTerm::Lt(a, b) => sv_pushed_both(stack, a, b),
+				SolverTerm::Ge(a, b) => sv_pushed_both(stack, a, b),
+				SolverTerm::Gt(a, b) => sv_pushed_both(stack, a, b),
+				SolverTerm::Eq(a, b) => sv_pushed_both(stack, a, b),
+				SolverTerm::Ne(a, b) => sv_pushed_both(stack, a, b),
+				SolverTerm::And(parts) => {
+					for part in parts {
+						stack.push(part)
+					}
+				},
+				SolverTerm::Or(parts) => {
+					for part in parts {
+						stack.push(part)
+					}
+				},
+				else => {},
+			}
 		}
-		seen.insert(id)
-		match self.arena.at(id) {
-			SolverTerm::Var(name) => {
-				names.insert(name.clone())
-			},
-			SolverTerm::Neg(a) => self.reads(a, seen, names),
-			SolverTerm::Not(a) => self.reads(a, seen, names),
-			SolverTerm::Quot(a, _) => self.reads(a, seen, names),
-			SolverTerm::Add(a, b) => self.reads_both(a, b, seen, names),
-			SolverTerm::Sub(a, b) => self.reads_both(a, b, seen, names),
-			SolverTerm::Mul(a, b) => self.reads_both(a, b, seen, names),
-			SolverTerm::Le(a, b) => self.reads_both(a, b, seen, names),
-			SolverTerm::Lt(a, b) => self.reads_both(a, b, seen, names),
-			SolverTerm::Ge(a, b) => self.reads_both(a, b, seen, names),
-			SolverTerm::Gt(a, b) => self.reads_both(a, b, seen, names),
-			SolverTerm::Eq(a, b) => self.reads_both(a, b, seen, names),
-			SolverTerm::Ne(a, b) => self.reads_both(a, b, seen, names),
-			SolverTerm::And(parts) => {
-				for part in parts {
-					self.reads(part, seen, names)
-				}
-			},
-			SolverTerm::Or(parts) => {
-				for part in parts {
-					self.reads(part, seen, names)
-				}
-			},
-			else => {},
-		}
-	}
-
-	fn reads_both(
-		ref self,
-		a: i64,
-		b: i64,
-		mut seen: collections::BTreeSet[i64],
-		mut names: collections::BTreeSet[String],
-	) {
-		self.reads(a, seen, names)
-		self.reads(b, seen, names)
 	}
 
 	/// The definitions of the `ite` variables the facts `facts` read, and of
@@ -1217,8 +1212,11 @@ impl SvSmtReader {
 	}
 
 	fn application(ref mut self, sexp: ref LgSexp, items: ref Vec[LgSexp]) -> SvGot {
-		if items.len() == 0 || !lg_is_atom(items, 0) {
+		if items.len() == 0 {
 			return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
+		}
+		if !lg_is_atom(items, 0) {
+			return self.indexed_application(sexp, items)
 		}
 		let op = lg_atom_at(items, 0)
 		if op == "let" {
@@ -1241,6 +1239,34 @@ impl SvSmtReader {
 			},
 		}
 		return self.operation(sexp, op, args)
+	}
+
+	/// `((_ f i …) t …)`, an indexed function applied (SMT-LIB 2.6, 3.6.1):
+	/// the bit-vector ones (`extract`, `zero_extend`, …) go to `sv_bv.nika`
+	/// (ADR-solver-bv-v1 D1); any other head is outside the reader. Its own
+	/// function, never inlined, as `operation` (#1959).
+	@inline(never)
+	fn indexed_application(ref mut self, sexp: ref LgSexp, items: ref Vec[LgSexp]) -> SvGot {
+		let head = match items[0].clone() {
+			LgSexp::List(inside) => inside,
+			LgSexp::Atom(_) => {
+				return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
+			},
+		}
+		if head.len() < 3
+			|| !lg_is_atom(head, 0)
+			|| !lg_is_atom(head, 1)
+			|| lg_atom_at(head, 0) != "_" {
+			return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
+		}
+		let mut args: Vec[SvVal] = []
+		match self.values(items, 1, args) {
+			null => {},
+			why => {
+				return SvGot::Failed(why.clone())
+			},
+		}
+		return self.bv_indexed_operation(sexp, head, args)
 	}
 
 	/// The operation `op` over the values `args` read from `sexp`. Its own
@@ -2132,4 +2158,10 @@ test "the real forms are read with their real variables" {
 		"decimal out of i64: no, overflow: the decimal 0.00000000000000000001",
 	]
 	assert(out == expected.join("\n") + "\n")
+}
+
+/// `b` and then `a` pushed on `stack`, so `a` is walked first.
+fn sv_pushed_both(mut stack: Vec[i64], a: i64, b: i64) {
+	stack.push(b)
+	stack.push(a)
 }

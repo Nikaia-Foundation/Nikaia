@@ -14,13 +14,16 @@
 //   keeps its checked index into the per-variable lists: a literal read from
 //   a mixed arena. Splitting it into a literal list and a header list cost
 //   instructions on the rod (callgrind, #3420), so the arena stays one list.
-// * **Watch lists** per literal hold the clauses watching it, each entry a
-//   clause and a *blocking literal*: where that literal is true the clause is
-//   not read. A binary clause carries its other literal as the blocker and
-//   the high bit in its name, so it is never read from the arena.
+// * **Watch lists**: one list per literal of the clauses watching it, each
+//   entry an `SvWatch` holding the clause and a *blocking literal* (one load,
+//   no clone): where that literal is true the clause is not read. Binary
+//   clauses have a list of their own per literal, the entry's blocker the
+//   other literal, walked before the long clauses and never read from the
+//   arena. `rewatch` builds both again from the arena.
 // * **Search**: unit propagation, first-UIP conflict analysis, backjumping
 //   to the second highest level of the learned clause, VSIDS activity in a
-//   heap with saved phases, restarts by the Luby sequence.
+//   heap; a focused mode (restarts on glue, saved phases) and a stable mode
+//   (Luby restarts in large units, target phases, rephasing) taking turns.
 // * **The clause database** is reduced by glue (the number of decision
 //   levels of a learned clause, at its learning): at a restart once enough
 //   conflicts passed, half of the learned clauses of glue above two go, the
@@ -53,6 +56,29 @@ pub struct SvSatStats {
 	restarts: i64,
 	reductions: i64,
 	compactions: i64,
+	/// The literals of the clauses analysis learned, after minimization,
+	/// and those minimization took out (#4436).
+	learned_lits: i64,
+	minimized: i64,
+	/// Symmetry breaking clauses added before the search (#4448).
+	breaks: i64,
+	/// Fresh atoms bounded variable addition defined (#4447).
+	defined: i64,
+	/// The clauses those definitions replaced, and the clauses they added.
+	replaced: i64,
+	added: i64,
+	/// Switches between the focused and the stable mode, the restarts made
+	/// in the stable mode, and the rephasings.
+	mode_switches: i64,
+	stable_restarts: i64,
+	rephases: i64,
+}
+
+/// One entry of a watch list: the clause watching the literal and its
+/// blocking literal. Two `u32`, so it is `Copy` and read in one load.
+struct SvWatch {
+	clause: u32,
+	blocker: u32,
 }
 
 /// What one conflict's analysis learned: the clause (its asserting literal
@@ -76,20 +102,61 @@ pub struct SvSat {
 	/// next one.
 	reduce_first: i64,
 	reduce_step: i64,
-	/// The conflicts of one Luby unit between restarts.
+	/// The conflicts of one Luby unit between restarts (`sv_smt.nika`'s
+	/// search).
 	restart_unit: i64,
+	/// Whether analysis minimizes the learned clause (#4075 r4). On in the
+	/// core's own `solve` and where the pseudo-Boolean rows are the whole
+	/// query; off in the CDCL(T) search with partial theory checks, where
+	/// it cost the `c_inference` family two files at 10 s (`40_40_78_15_sat`
+	/// 5.2 s to past 15 s, 1243 to 2124 conflicts at 20 s).
+	minimize: bool,
+	/// The mode of `solve` (#4434): focused (restarts on glue, decisions by
+	/// the saved phases) or stable (reluctant doubling, decisions by the
+	/// target phases). The constants are kissat's defaults: `restartint`,
+	/// `restartmargin` (a percentage), `emafast`, `emaslow`,
+	/// `reluctantint`, `reluctantlim`, `modeinit`, `rephaseint`.
+	stable: bool,
+	restart_int: i64,
+	restart_margin: i64,
+	ema_fast: i64,
+	ema_slow: i64,
+	reluctant_int: i64,
+	reluctant_limit: i64,
+	mode_init: i64,
+	rephase_int: i64,
+	/// The fast and the slow moving average of learned glue, scaled by
+	/// `2^24`, and the conflicts they averaged (each a plain mean until it
+	/// passed its window).
+	glue_fast: i64,
+	glue_slow: i64,
+	glue_count: i64,
+	/// The search ticks (propagations) of the first focused mode, which
+	/// each later mode gets times the square of its round (`0` until the
+	/// first switch); the ticks where the mode ends.
+	mode_ticks: i64,
+	mode_limit: i64,
+	/// The conflicts where the next rephasing is due (`0` before the
+	/// first stable mode).
+	next_rephase: i64,
 	arena: Vec[u32],
 	/// The words of deleted clauses still in the arena.
 	wasted: i64,
 	learnts: Vec[u32],
-	/// Per literal: the clauses watching it, and their blocking literals.
-	watch_clause: Vec[Vec[u32]],
-	watch_blocker: Vec[Vec[u32]],
-	/// Per variable: `1` true, `-1` false, `0` open; its level; the clause
-	/// that implied it, `-2 - r` where XOR row `r` did (`sv_xor.nika`),
-	/// `sv_pb_reason() - k` where constraint `k` did (`sv_pb.nika`), or
-	/// `-1`; the log entry of its unit clause at level zero or `-1`.
-	value: Vec[i64],
+	/// Per literal: the clauses of three or more literals watching it, each
+	/// with its blocking literal, and the binary clauses holding it, each
+	/// with its other literal.
+	watches: Vec[Vec[SvWatch]],
+	binaries: Vec[Vec[SvWatch]],
+	/// Per literal, one byte: `2` true, `0` false, `1` open, so that
+	/// `lit_value(l)` is one load less one (a `u8`: Part I has no `i8`).
+	/// Read and written only through `lit_value`, `var_value`, `is_open`,
+	/// `set_value`, `backjump` and `var_count`.
+	value: Vec[u8],
+	/// Per variable: its level; the clause that implied it, `-2 - r`
+	/// where XOR row `r` did (`sv_xor.nika`), `sv_pb_reason() - k` where
+	/// constraint `k` did (`sv_pb.nika`), or `-1`; the log entry of its
+	/// unit clause at level zero or `-1`.
 	level: Vec[i64],
 	reason: Vec[i64],
 	unit: Vec[i64],
@@ -108,7 +175,17 @@ pub struct SvSat {
 	heap: Vec[u32],
 	place: Vec[i64],
 	phase: Vec[bool],
+	/// The target phases, the assignment of the longest conflict-free trail
+	/// since the last restart, and the best phases, that since the last
+	/// rephasing; the lengths of these trails. Kept in the stable mode only.
+	target: Vec[bool],
+	best: Vec[bool],
+	target_len: i64,
+	best_len: i64,
 	seen: Vec[bool],
+	/// Per variable: a minimization walk found its literal not implied by
+	/// the clause being learned (#4436); cleared after each analysis.
+	poison: Vec[bool],
 	next_reduce: i64,
 	/// The XOR constraints and their Gauss-Jordan matrices
 	/// (`sv_xor.nika`, ADR-solver-xor-v1); empty without XORs.
@@ -116,6 +193,12 @@ pub struct SvSat {
 	/// The pseudo-Boolean constraints (`sv_pb.nika`, #4075); empty
 	/// without them.
 	pub pb: SvPb,
+}
+
+/// How many reasons deep a minimization walk goes before it keeps the
+/// literal (kissat's `minimizedepth`).
+fn sv_sat_minimize_depth() -> i64 {
+	return 1000
 }
 
 /// The variable of literal `l`.
@@ -155,6 +238,8 @@ pub fn sv_sat(vars: u32, log: SvLog) -> SvSat sync {
 			bounds: collections::BTreeMap(),
 			pre: collections::BTreeMap(),
 			reals: [],
+			elim: null,
+			eliminations: 0,
 		},
 	)
 }
@@ -173,16 +258,41 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			restarts: 0,
 			reductions: 0,
 			compactions: 0,
+			learned_lits: 0,
+			minimized: 0,
+			breaks: 0,
+			mode_switches: 0,
+			stable_restarts: 0,
+			rephases: 0,
+			defined: 0,
+			replaced: 0,
+			added: 0,
 		},
 		refuted: false,
 		reduce_first: 2000,
 		reduce_step: 300,
 		restart_unit: 100,
+		minimize: true,
+		stable: false,
+		restart_int: 1,
+		restart_margin: 10,
+		ema_fast: 33,
+		ema_slow: 100000,
+		reluctant_int: 1024,
+		reluctant_limit: 1048576,
+		mode_init: 1000,
+		rephase_int: 1000,
+		glue_fast: 0,
+		glue_slow: 0,
+		glue_count: 0,
+		mode_ticks: 0,
+		mode_limit: 0,
+		next_rephase: 0,
 		arena: [],
 		wasted: 0,
 		learnts: [],
-		watch_clause: [],
-		watch_blocker: [],
+		watches: [],
+		binaries: [],
 		value: [],
 		level: [],
 		reason: [],
@@ -196,25 +306,34 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		heap: [],
 		place: [],
 		phase: [],
+		target: [],
+		best: [],
+		target_len: 0,
+		best_len: 0,
 		seen: [],
+		poison: [],
 		next_reduce: 2000,
 		gauss: sv_gauss(),
 		pb: sv_pb(),
 	}
 	let mut v: u32 = 0
 	while v < vars {
-		s.watch_clause.push([])
-		s.watch_clause.push([])
-		s.watch_blocker.push([])
-		s.watch_blocker.push([])
-		s.value.push(0)
+		s.watches.push([])
+		s.binaries.push([])
+		s.watches.push([])
+		s.binaries.push([])
+		s.value.push(1)
+		s.value.push(1)
 		s.level.push(0)
 		s.reason.push(-1)
 		s.unit.push(-1)
 		s.activity.push(0)
 		s.place.push(-1)
 		s.phase.push(false)
+		s.target.push(false)
+		s.best.push(false)
 		s.seen.push(false)
+		s.poison.push(false)
 		s.pb.pos.push(0)
 		s.heap_insert(v)
 		v += 1
@@ -239,8 +358,29 @@ fn sv_sat_of(query: ref SvQuery) -> SvSat? {
 impl SvSat {
 	/// `1` where literal `l` is true, `-1` where false, `0` where open.
 	fn lit_value(ref self, l: u32) -> i64 {
-		let v = self.value[sv_sat_var(l)]
-		return if l % 2 == 0 { v } else { -v }
+		return self.value[l as i64] as i64 - 1
+	}
+
+	/// `1` where variable `v` is true, `-1` where false, `0` where open.
+	fn var_value(ref self, v: i64) -> i64 {
+		return self.value[v * 2] as i64 - 1
+	}
+
+	/// Whether variable `v` is open.
+	fn is_open(ref self, v: i64) -> bool {
+		return self.value[v * 2] == 1
+	}
+
+	/// Makes variable `v` true where `truth`, else false, and nothing
+	/// else: no trail, no level, no reason (`assign` does those).
+	fn set_value(ref mut self, v: i64, truth: bool) {
+		self.value[v * 2] = if truth { 2 } else { 0 }
+		self.value[v * 2 + 1] = if truth { 0 } else { 2 }
+	}
+
+	/// The number of variables.
+	fn var_count(ref self) -> i64 {
+		return self.value.len() / 2
 	}
 
 	/// Whether literal `l` is true in the assignment (the model, after
@@ -252,8 +392,8 @@ impl SvSat {
 	/// Per variable, whether it is true; an open variable counts as false.
 	pub fn model(ref self) -> Vec[bool] sync {
 		let mut out: Vec[bool] = []
-		for v in self.value {
-			out.push(v > 0)
+		for v in 0..<self.var_count() {
+			out.push(self.var_value(v) > 0)
 		}
 		return out
 	}
@@ -335,17 +475,19 @@ impl SvSat {
 		return c
 	}
 
-	/// Watches the first two literals of clause `c`.
+	/// Watches the first two literals of clause `c`: a binary clause in the
+	/// binary lists, each literal with the other one.
 	fn watch(ref mut self, c: u32) {
 		let at = c as i64
 		let a = self.arena[at + 3]
 		let b = self.arena[at + 4]
-		// A binary clause is named with the high bit: 0x80000000.
-		let name = if self.arena[at] == 2 { c | 2147483648 } else { c }
-		self.watch_clause[a as i64].push(name)
-		self.watch_blocker[a as i64].push(b)
-		self.watch_clause[b as i64].push(name)
-		self.watch_blocker[b as i64].push(a)
+		if self.arena[at] == 2 {
+			self.binaries[a as i64].push(SvWatch { clause: c, blocker: b })
+			self.binaries[b as i64].push(SvWatch { clause: c, blocker: a })
+			return
+		}
+		self.watches[a as i64].push(SvWatch { clause: c, blocker: b })
+		self.watches[b as i64].push(SvWatch { clause: c, blocker: a })
 	}
 
 	/// The log entry of clause `c`.
@@ -357,7 +499,7 @@ impl SvSat {
 	/// `-1`). At level zero its unit clause is learned from the reason.
 	fn assign(ref mut self, l: u32, reason: i64) {
 		let v = sv_sat_var(l)
-		self.value[v] = if l % 2 == 0 { 1 } else { -1 }
+		self.set_value(v, l % 2 == 0)
 		self.level[v] = self.decision_level()
 		self.reason[v] = reason
 		self.pb.pos[v] = self.trail.len()
@@ -382,7 +524,7 @@ impl SvSat {
 	/// Makes `l` true at level zero, its unit clause entry `id` of the log.
 	fn assign_unit(ref mut self, l: u32, id: u32) {
 		let v = sv_sat_var(l)
-		if self.value[v] != 0 {
+		if !self.is_open(v) {
 			if self.lit_value(l) < 0 {
 				// Its negation is a unit already: the two make the empty
 				// clause.
@@ -434,8 +576,8 @@ impl SvSat {
 		return -1
 	}
 
-	/// Propagates the trail through the clauses; the conflicting clause, or
-	/// `-1`.
+	/// Propagates the trail through the clauses, each literal's binary
+	/// clauses first; the conflicting clause, or `-1`.
 	fn propagate_clauses(ref mut self) -> i64 {
 		while self.head < self.trail.len() {
 			let p = self.trail[self.head]
@@ -443,43 +585,43 @@ impl SvSat {
 			self.stats.propagations += 1
 			let f = p ^ 1
 			let fl = f as i64
-			let n = self.watch_clause[fl].len()
+			// The binary clauses: the other literal, never the arena.
+			let m = self.binaries[fl].len()
+			let mut b = 0
+			while b < m {
+				let w = self.binaries[fl][b]
+				b += 1
+				let other = self.lit_value(w.blocker)
+				if other > 0 {
+					continue
+				}
+				if other < 0 {
+					self.head = self.trail.len()
+					return w.clause as i64
+				}
+				self.assign(w.blocker, w.clause as i64)
+			}
+			let n = self.watches[fl].len()
 			let mut i = 0
 			let mut j = 0
 			let mut conflict: i64 = -1
 			while i < n {
-				let name = self.watch_clause[fl][i]
-				let blocker = self.watch_blocker[fl][i]
+				let w = self.watches[fl][i]
 				i += 1
-				if self.lit_value(blocker) > 0 {
-					self.watch_clause[fl][j] = name
-					self.watch_blocker[fl][j] = blocker
+				if self.lit_value(w.blocker) > 0 {
+					self.watches[fl][j] = w
 					j += 1
 					continue
 				}
-				if name >= 2147483648 {
-					// Binary: the blocker is the other literal.
-					self.watch_clause[fl][j] = name
-					self.watch_blocker[fl][j] = blocker
-					j += 1
-					let c = (name - 2147483648) as i64
-					if self.lit_value(blocker) < 0 {
-						conflict = c
-						break
-					}
-					self.assign(blocker, c)
-					continue
-				}
-				let c = name as i64
+				let c = w.clause as i64
 				let at = c + 3
 				if self.arena[at] == f {
 					self.arena[at] = self.arena[at + 1]
 					self.arena[at + 1] = f
 				}
 				let first = self.arena[at]
-				if first != blocker && self.lit_value(first) > 0 {
-					self.watch_clause[fl][j] = name
-					self.watch_blocker[fl][j] = first
+				if first != w.blocker && self.lit_value(first) > 0 {
+					self.watches[fl][j] = SvWatch { clause: w.clause, blocker: first }
 					j += 1
 					continue
 				}
@@ -491,8 +633,7 @@ impl SvSat {
 					if self.lit_value(l) >= 0 {
 						self.arena[at + 1] = l
 						self.arena[at + k] = f
-						self.watch_clause[l as i64].push(name)
-						self.watch_blocker[l as i64].push(first)
+						self.watches[l as i64].push(SvWatch { clause: w.clause, blocker: first })
 						moved = true
 						break
 					}
@@ -501,8 +642,7 @@ impl SvSat {
 				if moved {
 					continue
 				}
-				self.watch_clause[fl][j] = name
-				self.watch_blocker[fl][j] = first
+				self.watches[fl][j] = SvWatch { clause: w.clause, blocker: first }
 				j += 1
 				if self.lit_value(first) < 0 {
 					conflict = c
@@ -511,13 +651,11 @@ impl SvSat {
 				self.assign(first, c)
 			}
 			while i < n {
-				self.watch_clause[fl][j] = self.watch_clause[fl][i]
-				self.watch_blocker[fl][j] = self.watch_blocker[fl][i]
+				self.watches[fl][j] = self.watches[fl][i]
 				i += 1
 				j += 1
 			}
-			self.watch_clause[fl].truncate(j)
-			self.watch_blocker[fl].truncate(j)
+			self.watches[fl].truncate(j)
 			if conflict >= 0 {
 				self.head = self.trail.len()
 				return conflict
@@ -586,12 +724,57 @@ impl SvSat {
 			resolving = true
 		}
 		lits[0] = p ^ 1
-		// The hints: the level-zero units, the reasons in trail order, the
-		// conflict.
+		// Minimization (MiniSat's recursive form, #4075 r4, #4436): a literal
+		// whose reason clause has only literals of the clause, of level zero
+		// or themselves so implied leaves the clause; each such variable's
+		// reason joins the hints before the chain, in trail order, which
+		// makes its literal false there as the trail did. A variable a walk
+		// found implied stays marked `seen` (removable), one it found not
+		// implied is marked `poison`: later walks stop at either at once.
+		let mut levels_seen: i64 = 0
+		let mut i = 1
+		while i < lits.len() {
+			levels_seen = levels_seen | (1 << (self.level[sv_sat_var(lits[i])] % 63))
+			i += 1
+		}
+		let mut removed: Vec[i64] = []
+		let mut poisoned: Vec[i64] = []
+		let mut kept: Vec[u32] = [lits[0]]
+		i = 1
+		while i < lits.len() {
+			let q = lits[i]
+			i += 1
+			if !self.minimize
+				|| self.reason[sv_sat_var(q)] < 0
+				|| !self.redundant(sv_sat_var(q), levels_seen, zero, removed, poisoned) {
+				kept.push(q)
+			} else {
+				removed.push(sv_sat_var(q))
+			}
+		}
+		for v in poisoned {
+			self.poison[v] = false
+		}
+		self.stats.minimized += lits.len() - kept.len()
+		if kept.len() < lits.len() {
+			lits = kept
+		}
+		self.stats.learned_lits += lits.len()
+		// The hints: the level-zero units, the removed variables' reasons
+		// in trail order, the chain's reasons in trail order, the conflict.
 		let mut hints: Vec[u32] = []
 		for v in zero {
 			hints.push(self.unit[v] as u32)
 			self.seen[v] = false
+		}
+		let mut keys: Vec[i64] = []
+		for v in removed {
+			keys.push(self.pb.pos[v] * 4294967296 + v)
+			self.seen[v] = false
+		}
+		keys.sort()
+		for key in keys {
+			hints.push(self.clause_id(self.reason[key % 4294967296]))
 		}
 		let mut r = chain.len() - 1
 		while r >= 0 {
@@ -601,7 +784,7 @@ impl SvSat {
 		// The backjump level and the glue; a literal of that level second.
 		let mut back: i64 = 0
 		let mut levels: Vec[i64] = [current]
-		let mut i = 1
+		i = 1
 		while i < lits.len() {
 			let v = sv_sat_var(lits[i])
 			self.seen[v] = false
@@ -620,6 +803,78 @@ impl SvSat {
 		return SvLearned { lits: lits, hints: hints, level: back, glue: levels.len() }
 	}
 
+	/// Whether the clause's literal of variable `v`, implied by a clause, is
+	/// implied by the clause's other literals (marked `seen`) and level
+	/// zero alone: a depth-first walk of its reasons that meets only marked
+	/// variables, level-zero ones (into `zero`, marked) and variables
+	/// implied by a clause at a level the clause has (`levels`, one bit per
+	/// level modulo 63) below the current one, at most
+	/// `sv_sat_minimize_depth()` reasons deep. Each variable whose reasons
+	/// the walk found all implied joins `removed`, marked `seen`; where it
+	/// fails, the variables on its path are marked `poison` (into
+	/// `poisoned`), and a later walk that meets one fails at once.
+	fn redundant(
+		ref mut self,
+		v: i64,
+		levels: i64,
+		mut zero: Vec[i64],
+		mut removed: Vec[i64],
+		mut poisoned: Vec[i64],
+	) -> bool {
+		let current = self.decision_level()
+		// The path: each variable and the next literal of its reason to look at.
+		let mut path: Vec[i64] = [v]
+		let mut next: Vec[i64] = [0]
+		while path.len() > 0 {
+			let top = path.len() - 1
+			let u = path[top]
+			let c = self.reason[u]
+			let size = self.arena[c] as i64
+			let mut k = next[top]
+			let mut deeper = -1
+			while k < size {
+				let w = sv_sat_var(self.arena[c + 3 + k])
+				k += 1
+				if w == u || self.seen[w] {
+					continue
+				}
+				if self.level[w] == 0 {
+					self.seen[w] = true
+					zero.push(w)
+					continue
+				}
+				if self.poison[w]
+					|| self.reason[w] < 0
+					|| self.level[w] >= current
+					|| (levels & (1 << (self.level[w] % 63))) == 0
+					|| path.len() >= sv_sat_minimize_depth() {
+					for a in path {
+						if !self.poison[a] {
+							self.poison[a] = true
+							poisoned.push(a)
+						}
+					}
+					return false
+				}
+				deeper = w
+				break
+			}
+			if deeper >= 0 {
+				next[top] = k
+				path.push(deeper)
+				next.push(0)
+			} else {
+				path.truncate(top)
+				next.truncate(top)
+				if u != v {
+					self.seen[u] = true
+					removed.push(u)
+				}
+			}
+		}
+		return true
+	}
+
 	/// Undoes every level above `target`, saving the phases.
 	fn backjump(ref mut self, target: i64) {
 		if self.decision_level() <= target {
@@ -632,11 +887,15 @@ impl SvSat {
 		if self.pb.on {
 			self.pb_backjump(start)
 		}
+		if self.stable {
+			self.keep_phases(self.limits[self.limits.len() - 1])
+		}
 		let mut at = self.trail.len() - 1
 		while at >= start {
 			let l = self.trail[at]
 			let v = sv_sat_var(l)
-			self.value[v] = 0
+			self.value[v * 2] = 1
+			self.value[v * 2 + 1] = 1
 			self.reason[v] = -1
 			self.phase[v] = l % 2 == 0
 			if self.place[v] < 0 {
@@ -650,6 +909,26 @@ impl SvSat {
 		self.trail.truncate(start)
 		self.limits.truncate(target)
 		self.head = start
+	}
+
+	/// Records the first `kept` trail entries, a conflict-free trail, as the
+	/// target phases where it is longer than the target's trail, and as the
+	/// best phases where longer than the best's.
+	fn keep_phases(ref mut self, kept: i64) {
+		if kept > self.target_len {
+			for i in 0..<kept {
+				let l = self.trail[i]
+				self.target[sv_sat_var(l)] = l % 2 == 0
+			}
+			self.target_len = kept
+		}
+		if kept > self.best_len {
+			for i in 0..<kept {
+				let l = self.trail[i]
+				self.best[sv_sat_var(l)] = l % 2 == 0
+			}
+			self.best_len = kept
+		}
 	}
 
 	/// Writes the empty clause, from the conflicting clause `c` at level
@@ -671,6 +950,15 @@ impl SvSat {
 	/// Searches for at most `budget` conflicts in all, and while the proof
 	/// log holds no more steps than its `limit` allows (#4085): `Unknown`
 	/// where either runs out.
+	///
+	/// The search starts in the focused mode, which restarts where the fast
+	/// average of learned glue passes the slow one by `restart_margin`
+	/// percent; after `mode_init` conflicts it switches to the stable mode,
+	/// which restarts by the Luby sequence in units of `reluctant_int`
+	/// conflicts and decides by the target phases, and from then on the
+	/// modes take turns, both modes of a round given the same search ticks.
+	/// The stable mode rephases at restarts, every `rephase_int` conflicts
+	/// times the rephasings so far plus one.
 	pub fn solve(ref mut self, budget: i64) -> SvSatAnswer sync {
 		let mut restart: i64 = 0
 		if self.stats.reductions == 0 {
@@ -680,7 +968,10 @@ impl SvSat {
 			if self.refuted {
 				return SvSatAnswer::Unsat
 			}
-			let limit = sv_luby(restart) * self.restart_unit
+			let reluctant = sv_luby(restart) * self.reluctant_int
+			let limit = if reluctant < self.reluctant_limit { reluctant } else {
+				self.reluctant_limit
+			}
 			let answer = self.search(limit, budget)
 			match answer {
 				SvSatAnswer::Unknown => {},
@@ -694,11 +985,21 @@ impl SvSat {
 				return SvSatAnswer::Unknown
 			}
 			self.backjump(0)
-			restart += 1
 			self.stats.restarts += 1
+			if self.stable {
+				restart += 1
+				self.stats.stable_restarts += 1
+				self.target_len = 0
+			}
+			if self.mode_due() {
+				self.switch_mode()
+			} else if self.stable && self.stats.conflicts >= self.next_rephase {
+				self.rephase()
+			}
 			if self.gauss.later.len() > 0 {
 				self.xor_build_later()
 			}
+			self.xor_judge()
 			if self.stats.conflicts >= self.next_reduce {
 				self.reduce()
 			} else if self.gauss.reasons.len() > self.gauss.keep_reasons {
@@ -711,7 +1012,62 @@ impl SvSat {
 		}
 	}
 
-	/// Searches until `limit` more conflicts (`Unknown`: restart), the
+	/// Whether the mode's time is up: `mode_init` conflicts for the first
+	/// mode, its search ticks for the others.
+	fn mode_due(ref self) -> bool {
+		if self.mode_ticks == 0 {
+			return self.stats.conflicts >= self.mode_init
+		}
+		return self.stats.propagations >= self.mode_limit
+	}
+
+	/// Switches to the other mode, at level zero: the round's search ticks
+	/// are those of the first focused mode times the square of the round.
+	/// The stable mode starts from the saved phases as its targets.
+	fn switch_mode(ref mut self) {
+		let ticks = self.stats.propagations
+		if self.mode_ticks == 0 {
+			self.mode_ticks = if ticks > 0 { ticks } else { 1 }
+		}
+		self.stats.mode_switches += 1
+		self.stable = !self.stable
+		let round = (self.stats.mode_switches + 1) / 2
+		self.mode_limit = ticks + self.mode_ticks * round * round
+		if self.stable {
+			for v in 0..<self.phase.len() {
+				self.target[v] = self.phase[v]
+			}
+			self.target_len = 0
+			if self.next_rephase == 0 {
+				self.next_rephase = self.stats.conflicts + self.rephase_int
+			}
+		}
+	}
+
+	/// Resets the saved phases, cycling original (all false), inverted
+	/// (all true), best, flipped (each saved phase negated), best; the
+	/// targets start from them, the target and the best trail anew. The
+	/// local walk of kissat's cycle is left out.
+	fn rephase(ref mut self) {
+		let kind = self.stats.rephases % 5
+		for v in 0..<self.phase.len() {
+			let p = if kind == 0 { false } else if kind == 1 { true } else if kind == 3 {
+				!self.phase[v]
+			} else {
+				self.best[v]
+			}
+			self.phase[v] = p
+			self.target[v] = p
+		}
+		self.target_len = 0
+		self.best_len = 0
+		self.stats.rephases += 1
+		self.next_rephase = self.stats.conflicts + self.rephase_int * (self.stats.rephases + 1)
+	}
+
+	/// Searches until a restart is due (`Unknown`): in the stable mode after
+	/// `limit` more conflicts, in the focused mode where the fast average of
+	/// glue passes the slow one by the margin; or until the mode's end, the
 	/// budget, the log's step limit, or an answer.
 	fn search(ref mut self, limit: i64, budget: i64) -> SvSatAnswer {
 		let mut met: i64 = 0
@@ -728,8 +1084,17 @@ impl SvSat {
 					return SvSatAnswer::Unsat
 				}
 				self.learn_conflict(conflict)
-				if met >= limit || self.stats.conflicts >= self.next_reduce
-					|| self.stats.conflicts >= budget || self.book.log.over()
+				if self.stats.conflicts >= self.next_reduce || self.stats.conflicts >= budget
+					|| self.book.log.over() || self.mode_due()
+				{
+					return SvSatAnswer::Unknown
+				}
+				if self.stable {
+					if met >= limit {
+						return SvSatAnswer::Unknown
+					}
+				} else if met >= self.restart_int
+					&& self.glue_fast * 100 > self.glue_slow * (100 + self.restart_margin)
 				{
 					return SvSatAnswer::Unknown
 				}
@@ -762,6 +1127,7 @@ impl SvSat {
 			}
 		}
 		let learned = self.analyze(conflict)
+		self.average_glue(learned.glue)
 		self.backjump(learned.level)
 		let id = self.book.log.learn(learned.lits.clone(), learned.hints)
 		self.stats.learned += 1
@@ -776,6 +1142,16 @@ impl SvSat {
 		if self.bump > 1152921504606846976 {
 			self.rescale()
 		}
+	}
+
+	/// Takes `glue` into the fast and the slow moving average.
+	fn average_glue(ref mut self, glue: i64) {
+		self.glue_count += 1
+		let g = glue * 16777216
+		let fast = if self.glue_count < self.ema_fast { self.glue_count } else { self.ema_fast }
+		let slow = if self.glue_count < self.ema_slow { self.glue_count } else { self.ema_slow }
+		self.glue_fast += (g - self.glue_fast) / fast
+		self.glue_slow += (g - self.glue_slow) / slow
 	}
 
 	/// The trail's length and its `i`-th literal: what `sv_smt.nika` hands
@@ -795,7 +1171,7 @@ impl SvSat {
 
 	/// Whether `l`'s variable is one of the solver's.
 	fn knows(ref self, l: u32) -> bool {
-		return sv_sat_var(l) < self.value.len()
+		return sv_sat_var(l) < self.var_count()
 	}
 
 	/// A decision: a new level, `l` true on it.
@@ -905,12 +1281,15 @@ impl SvSat {
 	}
 
 	/// The next decision: the open variable of highest activity in its
-	/// saved phase; `null` where every variable is assigned.
+	/// saved phase, its target phase in the stable mode; `null` where every
+	/// variable is assigned.
 	fn pick(ref mut self) -> u32? {
 		while self.heap.len() > 0 {
 			let v = self.heap_pop()
-			if self.value[v as i64] == 0 {
-				return if self.phase[v as i64] { v << 1 } else { (v << 1) | 1 }
+			if self.is_open(v as i64) {
+				let p = if self.stable { self.target[v as i64] } else { self.phase[v as i64] }
+				return if p { v << 1 } else { (v << 1) | 1 }
+
 			}
 		}
 		return null
@@ -999,9 +1378,9 @@ impl SvSat {
 	/// Builds every watch list again from the live clauses.
 	fn rewatch(ref mut self) {
 		let mut l = 0
-		while l < self.watch_clause.len() {
-			self.watch_clause[l].truncate(0)
-			self.watch_blocker[l].truncate(0)
+		while l < self.watches.len() {
+			self.watches[l].truncate(0)
+			self.binaries[l].truncate(0)
 			l += 1
 		}
 		let mut c: i64 = 0
@@ -1210,7 +1589,7 @@ fn sv_sat_test_answer_text(a: SvSatAnswer) -> String {
 }
 
 fn sv_sat_test_work(s: ref SvSatStats) -> String {
-	return f"  work: decisions {s.decisions}, propagations {s.propagations}, conflicts {s.conflicts}, learned {s.learned}, deleted {s.deleted}, restarts {s.restarts}, reductions {s.reductions}, compactions {s.compactions}"
+	return f"  work: decisions {s.decisions}, propagations {s.propagations}, conflicts {s.conflicts}, learned {s.learned}, deleted {s.deleted}, restarts {s.restarts}, reductions {s.reductions}, compactions {s.compactions}, mode switches {s.mode_switches}, stable restarts {s.stable_restarts}, rephases {s.rephases}"
 }
 
 fn sv_sat_test_verdict(q: ref SvQuery, steps: ref SvSteps) -> String {
@@ -1285,16 +1664,17 @@ test "pigeonhole 4-into-3 is unsat and its log is accepted" {
 	let out = sv_sat_test_run("pigeonhole 4-into-3", hole, s, 100000)
 	let expected = [
 		"pigeonhole 4-into-3: unsat",
-		"  work: decisions 9, propagations 55, conflicts 7, learned 17, deleted 0, restarts 0, reductions 0, compactions 0",
+		"  work: decisions 9, propagations 55, conflicts 7, learned 17, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 		"  log: 39 steps, longest hint chain 12",
 		"  sv_check: accepted (39 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
 
-/// Deciding -x0 implies x1, x2, x3 and falsifies the fourth clause: the
-/// unit x0 is learned through the whole chain; at level zero it implies x4
-/// and x5, and the last clause is the empty clause's conflict.
+/// Deciding -x0 implies x1 and x2; the binary fourth clause, walked first,
+/// implies -x3 and the third clause is the conflict: the unit x0 is learned
+/// through the whole chain; at level zero it implies x4 and x5, and the last
+/// clause is the empty clause's conflict.
 test "a unit learned through a hint chain four clauses long is replayed" {
 	let chain = sv_sat_test_query(6, [
 		[sv_sat_test_pos(0), sv_sat_test_pos(1)],
@@ -1322,7 +1702,7 @@ test "a unit learned through a hint chain four clauses long is replayed" {
 	out = out + f"  sv_check: {sv_sat_test_verdict(chain, s.book.log.steps)}\n"
 	let expected = [
 		"chain: unsat",
-		"  learn [x0] by hints [0 1 2 3]",
+		"  learn [x0] by hints [0 1 3 2]",
 		"  learn [x4] by hints [7 4]",
 		"  learn [x5] by hints [8 5]",
 		"  learn [] by hints [8 9 6]",
@@ -1339,7 +1719,7 @@ test "a satisfiable random 3-SAT instance's model holds on every clause" {
 	let out = sv_sat_test_run("random 3-SAT, 150 variables, 600 clauses", random, s, 100000)
 	let expected = [
 		"random 3-SAT, 150 variables, 600 clauses: sat",
-		"  work: decisions 990, propagations 24221, conflicts 785, learned 785, deleted 0, restarts 5, reductions 0, compactions 0",
+		"  work: decisions 320, propagations 7421, conflicts 241, learned 241, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 		"  model: 600 of 600 clauses true",
 	]
 	assert(out == expected.join("\n") + "\n")
@@ -1350,15 +1730,14 @@ test "pigeonhole 6-into-5 reduced and compacted on the way is still accepted" {
 	let made = sv_sat_of(six)
 	assert(made != null)
 	let mut small = made ?? return
-	small.reduce_first = 60
-	small.reduce_step = 20
-	small.restart_unit = 20
+	small.reduce_first = 20
+	small.reduce_step = 10
 	let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", six, small, 1000000)
 	let expected = [
 		"pigeonhole 6-into-5, reduced and compacted: unsat",
-		"  work: decisions 291, propagations 2345, conflicts 203, learned 226, deleted 85, restarts 6, reductions 2, compactions 1",
-		"  log: 392 steps, longest hint chain 21",
-		"  sv_check: accepted (392 steps)",
+		"  work: decisions 277, propagations 2405, conflicts 207, learned 230, deleted 148, restarts 5, reductions 5, compactions 1, mode switches 0, stable restarts 0, rephases 0",
+		"  log: 459 steps, longest hint chain 22",
+		"  sv_check: accepted (459 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -1401,7 +1780,55 @@ test "a search stopped by its budget answers unknown" {
 	let out = sv_sat_test_run("pigeonhole 7-into-6 within 50 conflicts", seven, s, 50)
 	let expected = [
 		"pigeonhole 7-into-6 within 50 conflicts: unknown",
-		"  work: decisions 84, propagations 598, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0",
+		"  work: decisions 82, propagations 596, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 	]
 	assert(out == expected.join("\n") + "\n")
+}
+
+test "the stable mode decides by the target phase" {
+	let q = sv_sat_test_query(3, [])
+	let mut s = sv_sat_of(q) ?? return
+	s.stable = true
+	s.decide(sv_sat_test_pos(0))
+	s.decide(sv_sat_test_neg(1))
+	// The backjump keeps the trail below the top level, x0, as the target.
+	s.backjump(0)
+	assert(s.target_len == 1 && s.target[0] && s.best_len == 1 && s.best[0])
+	// The saved phase of x0 says false, its target true.
+	s.phase[0] = false
+	let mut stable: Vec[u32] = []
+	while true {
+		let l = s.pick() ?? break
+		stable.push(l)
+	}
+	assert(stable.contains(sv_sat_test_pos(0)) && stable.contains(sv_sat_test_neg(1)))
+	s.stable = false
+	for v in 0..<3 {
+		s.heap_insert(v as u32)
+	}
+	let mut focused: Vec[u32] = []
+	while true {
+		let l = s.pick() ?? break
+		focused.push(l)
+	}
+	assert(focused.contains(sv_sat_test_neg(0)))
+}
+
+test "rephasing cycles original, inverted, best, flipped, best" {
+	let q = sv_sat_test_query(4, [])
+	let mut s = sv_sat_of(q) ?? return
+	s.best = [true, false, true, false]
+	s.phase = [true, true, false, false]
+	let mut seen: Vec[String] = []
+	for _ in 0..<5 {
+		s.rephase()
+		let mut text = ""
+		for v in 0..<4 {
+			assert(s.target[v] == s.phase[v])
+			text = text + if s.phase[v] { "1" } else { "0" }
+		}
+		seen.push(text)
+	}
+	assert(seen.join(" ") == "0000 1111 1010 0101 1010")
+	assert(s.stats.rephases == 5 && s.next_rephase == 6000)
 }

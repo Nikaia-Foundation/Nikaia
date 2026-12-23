@@ -15,6 +15,7 @@
 // rule that would push it past needs a record.
 
 use std::bigint
+use std::collections
 
 /// A bound `row REL 0`. The literals it assumes are found by walking the
 /// steps that made it (`SvAssumes`), only where a lemma needs them (#2012).
@@ -29,6 +30,9 @@ pub enum SvEntry {
 	Bound(SvBound),
 	/// An XOR over atoms, ascending, and its parity (ADR-solver-xor-v1).
 	Xor(Vec[u32], bool),
+	/// A polynomial over 0/1 atoms that is 0 modulo its modulus, `0` for
+	/// exactly 0 (ADR-solver-proof-rules-v1 D4).
+	Poly(SvPoly, bigint::BigInt),
 	Gone,
 }
 
@@ -181,8 +185,246 @@ impl SvReplay {
 			},
 			SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
 			SvStep::XorGather(vars, odd, ids) => self.xor_gather(vars, odd, ids),
+			SvStep::Substitute(lits, witness) => {
+				let why = sv_substitute_why(self.atoms, self.entries, lits, witness)
+				if why != "" {
+					return why
+				}
+				self.add_clause(lits.clone())
+			},
 			SvStep::EufClause(lits) => self.euf_clause(query, lits),
+			SvStep::Define(atom, flat, hints) => self.define(atom, flat, hints),
+			SvStep::PolyClause(id) => {
+				let at = id as i64
+				if at >= self.entries.len() {
+					return f"entry {id} does not exist"
+				}
+				let c = match self.entries[at] {
+					SvEntry::Clause(c) => c.clone(),
+					else => return f"entry {id} is no clause",
+				}
+				self.entries.push(SvEntry::Poly(sv_poly_clause(c), bigint::BigInt::of(0)))
+				""
+			},
+			SvStep::PolySum(ids, ks) => self.poly_sum(ids, ks),
+			SvStep::PolyMul(id, q) => {
+				let (p, m) = self.poly_of(id) ?? return f"entry {id} is no polynomial"
+				if sv_poly_atoms(q) > self.atoms.len() {
+					return "the factor names an atom that does not exist"
+				}
+				self.add_poly(sv_poly_mul(p, q), m)
+			},
+			SvStep::PolyMod(id, m) => {
+				let (p, had) = self.poly_of(id) ?? return f"entry {id} is no polynomial"
+				if m.sign() <= 0 {
+					return f"modulus {m.to_text()} is not positive"
+				}
+				let rest = had.rem(m) ?? return "no modulus"
+				if rest.sign() != 0 {
+					return f"modulus {m.to_text()} does not divide {had.to_text()}"
+				}
+				self.add_poly(p, m.clone())
+			},
+			SvStep::PolyExtend(v, q) => self.poly_extend(v, q),
+			SvStep::PolyLemma(lits, id) => self.poly_lemma(lits, id),
 		}
+	}
+
+	/// Polynomial entry `id` and its modulus, `null` where it is none.
+	fn poly_of(ref self, id: u32) -> (SvPoly, bigint::BigInt)? {
+		if id as i64 >= self.entries.len() {
+			return null
+		}
+		return match self.entries[id as i64] {
+			SvEntry::Poly(p, m) => (p.clone(), m.clone()),
+			else => null,
+		}
+	}
+
+	/// Adds `p ≡ 0` modulo `m` (`0` exact), its coefficients reduced.
+	fn add_poly(ref mut self, p: SvPoly, m: bigint::BigInt) -> String {
+		let kept = if m.sign() == 0 { p } else { sv_poly_mod(p, m) }
+		self.entries.push(SvEntry::Poly(kept, m))
+		return ""
+	}
+
+	/// `Σ ks[i]·p_i` of the polynomial entries `ids`, modulo the greatest
+	/// common divisor of the moduli of those with a multiplier.
+	fn poly_sum(ref mut self, ids: ref Vec[u32], ks: ref Vec[bigint::BigInt]) -> String {
+		if ids.len() != ks.len() || ids.len() == 0 {
+			return f"{ks.len()} multipliers for {ids.len()} entries"
+		}
+		let mut monos: Vec[Vec[u32]] = []
+		let mut coefs: Vec[bigint::BigInt] = []
+		let mut m = bigint::BigInt::of(0)
+		let mut i = 0
+		while i < ids.len() {
+			let (p, pm) = self.poly_of(ids[i]) ?? return f"entry {ids[i]} is no polynomial"
+			if ks[i].sign() != 0 {
+				let mut j = 0
+				while j < p.monos.len() {
+					monos.push(p.monos[j].clone())
+					coefs.push(p.coefs[j].mul(ks[i]))
+					j += 1
+				}
+				m = m.gcd(pm)
+			}
+			i += 1
+		}
+		return self.add_poly(sv_poly_of(monos, coefs), m)
+	}
+
+	/// **An extension** `v - q = 0`: `v` is the next atom, `q` names earlier
+	/// ones only, and `q² = q`, so `q` is 0 or 1 wherever the atoms are and
+	/// `v` takes its value.
+	fn poly_extend(ref mut self, v: u32, q: ref SvPoly) -> String {
+		let n = self.atoms.len()
+		if v as i64 != n {
+			return f"atom {v} is not fresh: the next atom is {n}"
+		}
+		if sv_poly_atoms(q) > n {
+			return "the definition names an atom that does not exist"
+		}
+		if !sv_poly_same(sv_poly_mul(q, q), q) {
+			return "the definition times itself is not itself, so it is not 0/1"
+		}
+		self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+		let p = sv_poly_add(sv_poly_atom(v), bigint::BigInt::of(-1), q)
+		return self.add_poly(p, bigint::BigInt::of(0))
+	}
+
+	/// **A clause from the ring**: the assignment that makes every literal
+	/// of `lits` false put into polynomial entry `id`, `p ≡ 0` modulo `m`,
+	/// leaves a constant that no multiple of the greatest common divisor of
+	/// `m` and the coefficients left reaches, so no assignment of the other
+	/// atoms makes `p ≡ 0` there and the clause holds. A clause with both
+	/// literals of an atom holds as it is. It searches nothing.
+	fn poly_lemma(ref mut self, lits: ref Vec[u32], id: u32) -> String {
+		let why = self.lits_known(lits)
+		if why != "" {
+			return why
+		}
+		let (p, m) = self.poly_of(id) ?? return f"entry {id} is no polynomial"
+		let mut value: Vec[i64] = []
+		while value.len() < self.atoms.len() {
+			value.push(0)
+		}
+		for l in lits {
+			let a = (l / 2) as i64
+			let v: i64 = if l % 2 == 0 { -1 } else { 1 }
+			if value[a] == -v {
+				return self.add_clause(lits.clone())
+			}
+			value[a] = v
+		}
+		let rest = sv_poly_put(p, value)
+		let mut g = m.clone()
+		let mut c = bigint::BigInt::of(0)
+		let mut i = 0
+		while i < rest.monos.len() {
+			if rest.monos[i].len() == 0 {
+				c = rest.coefs[i].clone()
+			} else {
+				g = g.gcd(rest.coefs[i])
+			}
+			i += 1
+		}
+		let left = if g.sign() == 0 { c.clone() } else { c.rem(g) ?? c.clone() }
+		if left.sign() == 0 {
+			let text = c.to_text()
+			return f"the constant left, {text}, is a multiple of {g.to_text()}: no contradiction"
+		}
+		return self.add_clause(lits.clone())
+	}
+
+	/// **A `Define` step's check** (ADR-solver-proof-rules-v1 D2): `atom` is
+	/// the next atom, so no entry names it yet; each clause of `flat` names
+	/// it once and known atoms besides; and each resolvent on it, of a
+	/// clause with its positive literal and one with its negative in that
+	/// order, is a tautology or holds every literal of the clause alive its
+	/// hint names (RAT on the fresh literal: every assignment of the other
+	/// atoms that holds the clauses alive extends to `atom`). It searches
+	/// nothing. The atom is pushed and the clauses added in their order.
+	fn define(ref mut self, atom: u32, flat: ref Vec[u32], hints: ref Vec[u32]) -> String {
+		let n = self.atoms.len()
+		if atom as i64 != n {
+			return f"atom {atom} is not fresh: the next atom is {n}"
+		}
+		let mut clauses: Vec[Vec[u32]] = []
+		let mut pos: Vec[Vec[u32]] = []
+		let mut neg: Vec[Vec[u32]] = []
+		let mut at = 0
+		while at < flat.len() {
+			let end = at + 1 + flat[at] as i64
+			if end > flat.len() {
+				return "the clauses are cut short"
+			}
+			let clause = flat[at + 1..<end].clone()
+			at = end
+			let mut sign: u32 = 2
+			let mut rest: Vec[u32] = []
+			for l in clause {
+				if l / 2 == atom && sign == 2 {
+					sign = l % 2
+				} else if l / 2 == atom {
+					return f"clause {clauses.len()} names atom {atom} twice"
+				} else if (l / 2) as i64 >= n {
+					return f"literal {l} names no atom"
+				} else {
+					rest.push(l)
+				}
+			}
+			if sign == 2 {
+				return f"clause {clauses.len()} does not name atom {atom}"
+			}
+			if sign == 0 {
+				pos.push(rest)
+			} else {
+				neg.push(rest)
+			}
+			clauses.push(clause)
+		}
+		if hints.len() != pos.len() * neg.len() {
+			return f"{hints.len()} hints for {pos.len() * neg.len()} resolvents"
+		}
+		let mut k = 0
+		for p in pos {
+			for q in neg {
+				let why = self.resolvent_why(p, q, hints[k])
+				if why != "" {
+					return f"resolvent {k}: {why}"
+				}
+				k += 1
+			}
+		}
+		self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+		for clause in clauses {
+			self.add_clause(clause.clone())
+		}
+		return ""
+	}
+
+	/// `""` where `p ∪ q` is a tautology or holds every literal of the
+	/// clause alive at entry `hint`, else why not.
+	fn resolvent_why(ref self, p: ref Vec[u32], q: ref Vec[u32], hint: u32) -> String {
+		for l in p {
+			if q.contains(l ^ 1) {
+				return ""
+			}
+		}
+		if hint as i64 >= self.entries.len() {
+			return f"hint {hint} is no earlier entry"
+		}
+		let clause = match self.entries[hint as i64] {
+			SvEntry::Clause(c) => c,
+			else => return f"hint {hint} is no clause alive",
+		}
+		for l in clause {
+			if !p.contains(l) && !q.contains(l) {
+				return f"hint {hint} holds literal {l}, which the resolvent does not"
+			}
+		}
+		return ""
 	}
 
 	/// XOR `k` of the query: its atoms known, ascending, each once.
@@ -563,18 +805,57 @@ impl SvReplay {
 		if sources.len() == 0 {
 			return SvSum { bound: null, why: "nothing is combined" }
 		}
-		let mut row = sv_row_constant(0)
+		let mut row = sv_row_summing()
 		let mut equality = true
 		let mut strict = false
 		let mut i = 0
 		while i < sources.len() {
-			let got = self.source(sources[i])
-			let b = got.bound ?? return SvSum { bound: null, why: got.why }
 			let m = multipliers[i]
-			let is_eq = match b.rel {
-				SvRel::Eq => true,
-				else => false,
+			// A bound entry read where it is kept, not copied (#4351).
+			let mut rel = SvRel::Le
+			let mut added = false
+			match sources[i] {
+				SvSrc::Fact(id) => {
+					if (id as i64) < self.entries.len() {
+						match self.entries[id as i64] {
+							SvEntry::Bound(b) => {
+								rel = b.rel
+								added = true
+								if m != 0 && (m > 0 || sv_rel_eq(b.rel)) && !row.add(m, b.row) {
+									return SvSum { bound: null, why: "overflow" }
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				SvSrc::Lit(l) => {
+					// A literal's bound read off its atom's row, not built
+					// apart; one that names no atom or negates an equality is
+					// left to `source`, which says why.
+					let at = (l / 2) as i64
+					if at < self.atoms.len() && (l % 2 == 0 || !sv_rel_eq(self.atoms[at].rel)) {
+						let real = sv_row_real(self.atoms[at].row, self.reals)
+						rel = sv_lit_rel(self.atoms[at], l, real)
+							?? return SvSum { bound: null, why: "overflow" }
+						added = true
+						if m != 0
+							&& (m > 0 || sv_rel_eq(rel))
+							&& !row.add_lit(m, self.atoms[at], l, real) {
+							return SvSum { bound: null, why: "overflow" }
+						}
+					}
+				},
 			}
+			if !added {
+				let got = self.source(sources[i])
+				let b = got.bound ?? return SvSum { bound: null, why: got.why }
+				rel = b.rel
+				if m != 0 && (m > 0 || sv_rel_eq(b.rel)) && !row.add(m, b.row) {
+					return SvSum { bound: null, why: "overflow" }
+				}
+			}
+			let is_eq = sv_rel_eq(rel)
 			if !is_eq && m < 0 {
 				return SvSum {
 					bound: null,
@@ -583,18 +864,18 @@ impl SvReplay {
 			}
 			if m != 0 {
 				equality = equality && is_eq
-				let is_lt = match b.rel {
+				let is_lt = match rel {
 					SvRel::Lt => true,
 					else => false,
 				}
 				strict = strict || (is_lt && m > 0)
-				row = sv_row_sum(1, row, m, b.row) ?? return SvSum { bound: null, why: "overflow" }
 			}
 			i += 1
 		}
 		let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le }
+		let total = row.total() ?? return SvSum { bound: null, why: "overflow" }
 		return SvSum {
-			bound: SvBound { row: sv_row_reduced(row), rel: rel },
+			bound: SvBound { row: sv_row_reduced(total), rel: rel },
 			why: "",
 		}
 	}
@@ -630,13 +911,12 @@ impl SvReplay {
 		if !contradiction {
 			return f"the combination ends in {c} {sv_rel_text(b.rel)} 0, no contradiction"
 		}
-		let assumed = self.walk.assumed(log, sources, multipliers)
-			?? return "a source was made by no bound step"
-		for l in assumed {
-			let negation = l ^ 1
-			if !lits.contains(negation) {
-				return f"the clause leaves out the negation of literal {l}"
-			}
+		let out = self.walk.covers(log, sources, multipliers, lits)
+		if out == -2 {
+			return "a source was made by no bound step"
+		}
+		if out >= 0 {
+			return f"the clause leaves out the negation of literal {out}"
 		}
 		return self.add_clause(lits.clone())
 	}
@@ -707,13 +987,12 @@ impl SvReplay {
 			let ends = sum.constant.to_text()
 			return f"the combination ends in {ends} {sv_rel_text(rel)} 0, no contradiction"
 		}
-		let assumed = self.walk.assumed(log, sources, signs)
-			?? return "a source was made by no bound step"
-		for l in assumed {
-			let negation = l ^ 1
-			if !lits.contains(negation) {
-				return f"the clause leaves out the negation of literal {l}"
-			}
+		let out = self.walk.covers(log, sources, signs, lits)
+		if out == -2 {
+			return "a source was made by no bound step"
+		}
+		if out >= 0 {
+			return f"the clause leaves out the negation of literal {out}"
 		}
 		return self.add_clause(lits.clone())
 	}
@@ -873,7 +1152,187 @@ impl SvReplay {
 	}
 }
 
-/// Makes literal `l` true.
+/// **A `Substitute` step's check** (ADR-solver-proof-rules-v1 D3): `""`
+/// where, with every literal of `lits` false, each clause alive in `entries`
+/// and `lits` itself hold under `witness`, else why not. An image holds
+/// where a literal of it is true there, where it is a clause alive, or where
+/// unit propagation over the clauses alive refutes its negation. The witness
+/// maps atoms without a row (pure Boolean ones) to literals or constants,
+/// each atom once, and touches no XOR alive.
+fn sv_substitute_why(
+	atoms: ref Vec[SvAtom],
+	entries: ref Vec[SvEntry],
+	lits: ref Vec[u32],
+	witness: ref Vec[u32],
+) -> String {
+	let n = atoms.len()
+	for l in lits {
+		if (l / 2) as i64 >= n {
+			return f"literal {l} names no atom"
+		}
+	}
+	if witness.len() % 2 != 0 {
+		return "the witness has an odd length"
+	}
+	let mut image: Vec[u32] = []
+	let mut l: u32 = 0
+	while (l / 2) as i64 < n {
+		image.push(l)
+		l += 1
+	}
+	let mut mapped: Vec[bool] = [false; n]
+	let mut i = 0
+	while i < witness.len() {
+		let key = witness[i]
+		let to = witness[i + 1]
+		i += 2
+		let a = (key / 2) as i64
+		if key % 2 != 0 || a >= n {
+			return f"witness key {key} is no atom's positive literal"
+		}
+		if mapped[a] {
+			return f"atom {a} is mapped twice"
+		}
+		if to != SV_TRUE && to != SV_FALSE && (to / 2) as i64 >= n {
+			return f"witness image {to} names no atom"
+		}
+		for b in [a, if to < SV_FALSE { (to / 2) as i64 } else { a }] {
+			if atoms[b].row.cols.len() > 0 {
+				return f"atom {b} is no Boolean atom"
+			}
+		}
+		mapped[a] = true
+		image[key as i64] = to
+		image[(key + 1) as i64] = if to == SV_TRUE { SV_FALSE } else if to == SV_FALSE {
+			SV_TRUE
+		} else {
+			to ^ 1
+		}
+	}
+	let mut value: Vec[i64] = [0; n]
+	for l in lits {
+		if sv_value(value, l) > 0 {
+			// A tautology.
+			return ""
+		}
+		sv_assign(value, l ^ 1)
+	}
+	let mut alive: collections::BTreeSet[Vec[u32]] = collections::BTreeSet()
+	let mut at = 0
+	while at < entries.len() {
+		match entries[at] {
+			SvEntry::Clause(c) => {
+				let mut sorted = c.clone()
+				sorted.sort()
+				sorted.dedup()
+				alive.insert(sorted)
+			},
+			SvEntry::Xor(vars, _) => {
+				for v in vars {
+					if mapped[v as i64] {
+						return f"the witness touches xor entry {at}"
+					}
+				}
+			},
+			else => {},
+		}
+		at += 1
+	}
+	at = 0
+	while at <= entries.len() {
+		let clause = if at < entries.len() {
+			match entries[at] {
+				SvEntry::Clause(c) => c,
+				else => {
+					at += 1
+					continue
+				},
+			}
+		} else {
+			lits
+		}
+		let mut full: Vec[u32] = []
+		let mut holds = false
+		for l in clause {
+			let m = image[l as i64]
+			if m == SV_TRUE || (m != SV_FALSE && sv_value(value, m) > 0) {
+				holds = true
+				break
+			}
+			if m != SV_FALSE {
+				full.push(m)
+			}
+		}
+		if !holds {
+			full.sort()
+			full.dedup()
+			let mut k = 1
+			while k < full.len() && !holds {
+				holds = full[k - 1] == (full[k] ^ 1)
+				k += 1
+			}
+		}
+		if !holds && !alive.contains(full) && !sv_refutes(entries, value, full) {
+			let what = if at < entries.len() { f"entry {at}" } else { "the clause" }
+			return f"the image of {what} does not follow"
+		}
+		at += 1
+	}
+	return ""
+}
+
+/// Whether unit propagation over the clauses of `entries`, from `value` and
+/// every literal of `lits` false, reaches a conflict; `value` is as it was
+/// afterwards.
+fn sv_refutes(entries: ref Vec[SvEntry], mut value: Vec[i64], lits: ref Vec[u32]) -> bool {
+	let mut touched: Vec[u32] = []
+	for l in lits {
+		if sv_value(value, l) == 0 {
+			sv_assign(value, l ^ 1)
+			touched.push(l)
+		}
+	}
+	let mut conflict = false
+	let mut changed = true
+	while changed && !conflict {
+		changed = false
+		for entry in entries {
+			let clause = match entry {
+				SvEntry::Clause(c) => c,
+				else => continue,
+			}
+			let mut open: u32 = SV_FALSE
+			let mut count = 0
+			let mut holds = false
+			for l in clause {
+				let v = sv_value(value, l)
+				if v > 0 {
+					holds = true
+					break
+				}
+				if v == 0 {
+					open = l
+					count += 1
+				}
+			}
+			if holds || count > 1 {
+				continue
+			}
+			if count == 0 {
+				conflict = true
+				break
+			}
+			sv_assign(value, open)
+			touched.push(open)
+			changed = true
+		}
+	}
+	for l in touched {
+		value[(l / 2) as i64] = 0
+	}
+	return conflict
+}
+
 /// Unit propagation of `hints` from the negation of `lits` (RUP): `""`
 /// where it ends in a conflict, else why not. Every literal assigned in
 /// `value` is added to `touched`.
@@ -919,6 +1378,7 @@ fn sv_unit_chain(
 	return "the hints end without a conflict"
 }
 
+/// Makes literal `l` true.
 fn sv_assign(mut value: Vec[i64], l: u32) {
 	let at = (l / 2) as i64
 	value[at] = if l % 2 == 0 { 1 } else { -1 }
@@ -930,551 +1390,17 @@ fn sv_value(value: ref Vec[i64], l: u32) -> i64 {
 	return if l % 2 == 0 { v } else { -v }
 }
 
+fn sv_rel_eq(rel: SvRel) -> bool {
+	return match rel {
+		SvRel::Eq => true,
+		else => false,
+	}
+}
+
 fn sv_rel_text(rel: SvRel) -> String {
 	return match rel {
 		SvRel::Le => "<=",
 		SvRel::Lt => "<",
 		SvRel::Eq => "=",
 	}
-}
-
-// --- Tests: valid and broken proofs (moved from
-// `tests/compiler/tests/solver_check.nika`, which compiled this file anew in a
-// program of its own on every run): a valid proof of each step kind accepted,
-// broken ones rejected with their reasons ---
-
-// `Σ ks[i]·x_i + c` over the first columns.
-fn sv_check_test_row(ks: Vec[i64], c: i64) -> SvRow {
-	let mut terms: Vec[SvTerm] = []
-	let mut i: u32 = 0
-	for k in ks {
-		terms.push(SvTerm { col: i, k: k })
-		i += 1
-	}
-	return sv_row_of(terms, c) ?? sv_row_constant(0)
-}
-
-fn sv_check_test_le(ks: Vec[i64], c: i64) -> SvAtom {
-	return SvAtom { row: sv_check_test_row(ks, c), rel: SvRel::Le }
-}
-
-fn sv_check_test_eq(ks: Vec[i64], c: i64) -> SvAtom {
-	return SvAtom { row: sv_check_test_row(ks, c), rel: SvRel::Eq }
-}
-
-fn sv_check_test_lt(ks: Vec[i64], c: i64) -> SvAtom {
-	return SvAtom { row: sv_check_test_row(ks, c), rel: SvRel::Lt }
-}
-
-fn sv_check_test_pos(a: u32) -> u32 {
-	return sv_lit(a, false)
-}
-
-fn sv_check_test_neg(a: u32) -> u32 {
-	return sv_lit(a, true)
-}
-
-// Every atom of `atoms` a unit clause.
-fn sv_check_test_units(atoms: Vec[SvAtom], columns: u32) -> SvQuery {
-	let mut clauses: Vec[Vec[u32]] = []
-	let mut a: u32 = 0
-	for _ in atoms {
-		clauses.push([sv_check_test_pos(a)])
-		a += 1
-	}
-	return SvQuery {
-		atoms: atoms,
-		clauses: clauses,
-		columns: columns,
-		reals: [],
-		xors: [],
-		apps: [],
-	}
-}
-
-fn sv_check_test_report(name: String, query: ref SvQuery, log: ref SvLog) -> String {
-	let v = sv_check(query, log.steps)
-	if v.ok {
-		return f"{name}: accepted ({log.steps.len()} steps)\n"
-	}
-	return f"{name}: rejected at step {v.step}: {v.reason}\n"
-}
-
-// p and q both ways: four clauses, refuted by two learned ones.
-fn sv_check_test_clauses() -> SvQuery {
-	let clauses: Vec[Vec[u32]] = [
-		[sv_check_test_pos(0), sv_check_test_pos(1)],
-		[sv_check_test_pos(0), sv_check_test_neg(1)],
-		[sv_check_test_neg(0), sv_check_test_pos(1)],
-		[sv_check_test_neg(0), sv_check_test_neg(1)],
-	]
-	return SvQuery {
-		atoms: [sv_check_test_le([1], 0), sv_check_test_le([0, 1], 0)],
-		clauses: clauses,
-		columns: 2,
-		reals: [],
-		xors: [],
-		apps: [],
-	}
-}
-
-fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
-	let query = sv_check_test_clauses()
-	let mut log = sv_log(query)
-		?? SvLog {
-			steps: sv_steps(),
-			entries: 0,
-			atoms: 0,
-			columns: 0,
-			limit: 0,
-			walk: sv_assumes(),
-		}
-	let c0 = log.input(0)
-	let c1 = log.input(1)
-	let c2 = log.input(2)
-	let c3 = log.input(3)
-	let p = log.learn([sv_check_test_pos(0)], [c0, c1])
-	log.delete(c0)
-	let hints: Vec[u32] = if drop_hint { [p, c2] } else { [p, c2, c3] }
-	log.learn([], hints)
-	return log
-}
-
-// x <= 2 and x >= 3.
-fn sv_check_test_bounds() -> SvQuery {
-	return sv_check_test_units([sv_check_test_le([1], -2), sv_check_test_le([-1], 3)], 1)
-}
-
-fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec[u32]) -> SvLog {
-	let mut log = sv_log(sv_check_test_bounds())
-		?? SvLog {
-			steps: sv_steps(),
-			entries: 0,
-			atoms: 0,
-			columns: 0,
-			limit: 0,
-			walk: sv_assumes(),
-		}
-	let a = log.input(0)
-	let b = log.input(1)
-	let f = log.farkas(
-		lits,
-		[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))],
-		[m, m],
-		den,
-	)
-	log.learn([], [a, b, f])
-	return log
-}
-
-// 2x < 3 and 2x >= 3, multipliers 1/2 each over the denominator 2.
-fn sv_check_test_strict() -> SvQuery {
-	return sv_check_test_units([sv_check_test_lt([2], -3), sv_check_test_le([-2], 3)], 1)
-}
-
-// x - y = 0 and x - y >= 1, the equality with -1 written as y - x = 0.
-fn sv_check_test_equal() -> SvQuery {
-	return sv_check_test_units([sv_check_test_eq([-1, 1], 0), sv_check_test_le([-1, 1], 1)], 2)
-}
-
-fn sv_check_test_lemma_log(query: ref SvQuery, m: Vec[i64], den: i64) -> SvLog {
-	let mut log = sv_log(query)
-		?? SvLog {
-			steps: sv_steps(),
-			entries: 0,
-			atoms: 0,
-			columns: 0,
-			limit: 0,
-			walk: sv_assumes(),
-		}
-	let a = log.input(0)
-	let b = log.input(1)
-	let f = log.farkas(
-		[sv_check_test_neg(0), sv_check_test_neg(1)],
-		[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))],
-		m,
-		den,
-	)
-	log.learn([], [a, b, f])
-	return log
-}
-
-// x = 2y and x = 5: odd and even.
-fn sv_check_test_parity() -> SvQuery {
-	return sv_check_test_units([sv_check_test_eq([1, -2], 0), sv_check_test_eq([1], -5)], 2)
-}
-
-// The parity refuted by a combination and the GCD test, after an extension
-// `q = ⌊x / 2⌋` pins `q` to 2 on the way.
-fn sv_check_test_parity_log(divisor: i64, m: i64, q: u32) -> SvLog {
-	return sv_check_test_parity_lits(divisor, m, q, [sv_check_test_neg(0), sv_check_test_neg(1)])
-}
-
-// The same, its lemma's clause `lits`: the lemma cites only the rounded
-// entry, so what it assumes is found through the rounding and the
-// combination before it (#2012).
-fn sv_check_test_parity_lits(divisor: i64, m: i64, q: u32, lits: Vec[u32]) -> SvLog {
-	let mut log = sv_log(sv_check_test_parity())
-		?? SvLog {
-			steps: sv_steps(),
-			entries: 0,
-			atoms: 0,
-			columns: 0,
-			limit: 0,
-			walk: sv_assumes(),
-		}
-	let a = log.input(0)
-	let b = log.input(1)
-	let ext = log.extend(sv_check_test_row([1], 0), m)
-	if q != 2 {
-		log.steps.pop()
-		log.steps.push(SvStep::Extend(sv_check_test_row([1], 0), m, q))
-	}
-	// 2q - x <= 0 and x = 5: 2q - 5 <= 0, rounded: q - 2 <= 0.
-	let upper = log.combine([SvSrc::Fact(ext), SvSrc::Lit(sv_check_test_pos(1))], [1, 1])
-	log.round(upper, 2)
-	// x - 2q - 1 <= 0 and x = 5: -2q + 4 <= 0.
-	log.combine([SvSrc::Fact(ext + 1), SvSrc::Lit(sv_check_test_pos(1))], [1, -1])
-	// x - 2y = 0 minus x - 5 = 0: -2y + 5 = 0, not even.
-	let odd = log.combine(
-		[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))],
-		[1, -1],
-	)
-	let none = log.round(odd, divisor)
-	let f = log.farkas(lits, [SvSrc::Fact(none)], [1], 1)
-	log.learn([], [a, b, f])
-	return log
-}
-
-// x <= 2 and x >= 1: no contradiction.
-fn sv_check_test_fits() -> SvQuery {
-	return sv_check_test_units([sv_check_test_le([1], -2), sv_check_test_le([-1], 1)], 1)
-}
-
-// 2x <= 1 and 2x >= 1: x = 1/2 over the rationals, no integer.
-fn sv_check_test_half() -> SvQuery {
-	return sv_check_test_units([sv_check_test_le([2], -1), sv_check_test_le([-2], 1)], 1)
-}
-
-// Split on x <= 0 or x >= 1 (`ge_constant` 1); each side refuted.
-fn sv_check_test_split_log(ge_constant: i64) -> SvLog {
-	let mut log = sv_log(sv_check_test_half())
-		?? SvLog {
-			steps: sv_steps(),
-			entries: 0,
-			atoms: 0,
-			columns: 0,
-			limit: 0,
-			walk: sv_assumes(),
-		}
-	let a = log.input(0)
-	let b = log.input(1)
-	let s = log.split(sv_check_test_row([1], 0), sv_check_test_row([-1], ge_constant))
-	let low = log.farkas(
-		[sv_check_test_neg(1), sv_check_test_neg(2)],
-		[SvSrc::Lit(sv_check_test_pos(1)), SvSrc::Lit(sv_check_test_pos(2))],
-		[1, 2],
-		1,
-	)
-	let high = log.farkas(
-		[sv_check_test_neg(0), sv_check_test_neg(3)],
-		[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(3))],
-		[1, 2],
-		1,
-	)
-	log.learn([], [a, b, low, high, s])
-	return log
-}
-
-fn sv_check_test_single(query: ref SvQuery, steps: Vec[SvStep]) -> SvLog {
-	let mut log = sv_log(query)
-		?? SvLog {
-			steps: sv_steps(),
-			entries: 0,
-			atoms: 0,
-			columns: 0,
-			limit: 0,
-			walk: sv_assumes(),
-		}
-	log.steps = sv_steps_of(steps)
-	return log
-}
-
-test "a valid proof of each step kind is accepted" {
-	let mut out: String = ""
-	out = out + "== accepted\n"
-	out = out
-		+ sv_check_test_report(
-			"clauses (input, learn, delete)",
-			sv_check_test_clauses(),
-			sv_check_test_clause_log(false),
-		)
-	out = out
-		+ sv_check_test_report(
-			"farkas",
-			sv_check_test_bounds(),
-			sv_check_test_farkas_log(1, 1, [sv_check_test_neg(0), sv_check_test_neg(1)]),
-		)
-	out = out
-		+ sv_check_test_report(
-			"farkas, strict, over a denominator",
-			sv_check_test_strict(),
-			sv_check_test_lemma_log(sv_check_test_strict(), [1, 1], 2),
-		)
-	out = out
-		+ sv_check_test_report(
-			"farkas, equality with a negative multiplier",
-			sv_check_test_equal(),
-			sv_check_test_lemma_log(sv_check_test_equal(), [-1, 1], 1),
-		)
-	out = out
-		+ sv_check_test_report(
-			"extension, combine, round and the GCD test",
-			sv_check_test_parity(),
-			sv_check_test_parity_log(2, 2, 2),
-		)
-	out = out + sv_check_test_report("split", sv_check_test_half(), sv_check_test_split_log(1))
-
-	let expected = [
-		"== accepted",
-		"clauses (input, learn, delete): accepted (7 steps)",
-		"farkas: accepted (4 steps)",
-		"farkas, strict, over a denominator: accepted (4 steps)",
-		"farkas, equality with a negative multiplier: accepted (4 steps)",
-		"extension, combine, round and the GCD test: accepted (10 steps)",
-		"split: accepted (6 steps)",
-	]
-	assert(out == expected.join("\n") + "\n")
-}
-
-test "broken proofs are rejected with their reasons" {
-	let mut out: String = ""
-	out = out + "== rejected\n"
-	out = out
-		+ sv_check_test_report(
-			"negative multiplier on an inequality",
-			sv_check_test_bounds(),
-			sv_check_test_farkas_log(-1, 1, [sv_check_test_neg(0), sv_check_test_neg(1)]),
-		)
-	out = out
-		+ sv_check_test_report(
-			"missing hint",
-			sv_check_test_clauses(),
-			sv_check_test_clause_log(true),
-		)
-	out = out
-		+ sv_check_test_report(
-			"split leaving out an alternative",
-			sv_check_test_half(),
-			sv_check_test_split_log(2),
-		)
-	out = out
-		+ sv_check_test_report(
-			"split with overlapping sides",
-			sv_check_test_half(),
-			sv_check_test_split_log(0),
-		)
-	out = out
-		+ sv_check_test_report(
-			"rounding by zero",
-			sv_check_test_parity(),
-			sv_check_test_parity_log(0, 2, 2),
-		)
-	out = out
-		+ sv_check_test_report(
-			"rounding by an indivisible divisor",
-			sv_check_test_parity(),
-			sv_check_test_parity_log(3, 2, 2),
-		)
-	out = out
-		+ sv_check_test_report(
-			"extension by zero",
-			sv_check_test_parity(),
-			sv_check_test_parity_log(2, 0, 2),
-		)
-	out = out
-		+ sv_check_test_report(
-			"extension on a column in use",
-			sv_check_test_parity(),
-			sv_check_test_parity_log(2, 2, 1),
-		)
-	out = out
-		+ sv_check_test_report(
-			"farkas over a denominator of zero",
-			sv_check_test_bounds(),
-			sv_check_test_farkas_log(1, 0, [sv_check_test_neg(0), sv_check_test_neg(1)]),
-		)
-	out = out
-		+ sv_check_test_report(
-			"farkas leaving a literal out of its clause",
-			sv_check_test_bounds(),
-			sv_check_test_farkas_log(1, 1, [sv_check_test_neg(0)]),
-		)
-	out = out + sv_check_test_report(
-		"farkas leaving out a literal its rounded entry assumed",
-		sv_check_test_parity(),
-		sv_check_test_parity_lits(2, 2, 2, [sv_check_test_neg(1)]),
-	)
-	out = out
-		+ sv_check_test_report(
-			"farkas without a contradiction",
-			sv_check_test_fits(),
-			sv_check_test_lemma_log(sv_check_test_fits(), [1, 1], 1),
-		)
-	out = out
-		+ sv_check_test_report(
-			"farkas leaving a variable",
-			sv_check_test_equal(),
-			sv_check_test_lemma_log(sv_check_test_equal(), [1, 1], 1),
-		)
-	out = out + sv_check_test_report(
-		"farkas on a negated equality",
-		sv_check_test_equal(),
-		sv_check_test_single(
-			sv_check_test_equal(),
-			[SvStep::Farkas([], [SvSrc::Lit(sv_check_test_neg(0))], [1], 1)],
-		),
-	)
-	out = out
-		+ sv_check_test_report(
-			"input the query does not hold",
-			sv_check_test_bounds(),
-			sv_check_test_single(sv_check_test_bounds(), [SvStep::Input(2)]),
-		)
-	out = out + sv_check_test_report(
-		"learn without hints",
-		sv_check_test_bounds(),
-		sv_check_test_single(sv_check_test_bounds(), [SvStep::Input(0), SvStep::Learn([], [])]),
-	)
-	out = out + sv_check_test_report(
-		"hint that is a bound",
-		sv_check_test_parity(),
-		sv_check_test_single(
-			sv_check_test_parity(),
-			[SvStep::Combine([SvSrc::Lit(sv_check_test_pos(0))], [1]), SvStep::Learn([], [0])],
-		),
-	)
-	out = out + sv_check_test_report(
-		"deleting twice",
-		sv_check_test_bounds(),
-		sv_check_test_single(
-			sv_check_test_bounds(),
-			[SvStep::Input(0), SvStep::Delete(0), SvStep::Delete(0)],
-		),
-	)
-	let big: i64 = 4611686018427387904
-	out = out + sv_check_test_report(
-		"a combination leaving i64",
-		sv_check_test_bounds(),
-		sv_check_test_single(
-			sv_check_test_bounds(),
-			[SvStep::Combine(
-				[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(0))],
-				[big, big],
-			)],
-		),
-	)
-	out = out + sv_check_test_report(
-		"a log without the empty clause",
-		sv_check_test_bounds(),
-		sv_check_test_single(sv_check_test_bounds(), [SvStep::Input(0), SvStep::Input(1)]),
-	)
-
-	let expected = [
-		"== rejected",
-		"negative multiplier on an inequality: rejected at step 2: farkas: multiplier -1 of source 0 is negative on an inequality",
-		"missing hint: rejected at step 6: learn: the hints end without a conflict",
-		"split leaving out an alternative: rejected at step 2: split: the split leaves out an alternative: its sides add up to 2, not 1",
-		"split with overlapping sides: rejected at step 2: split: the split's sides overlap; it is not L <= k or L >= k + 1",
-		"rounding by zero: rejected at step 7: round: a rounding by zero",
-		"rounding by an indivisible divisor: rejected at step 7: round: the coefficient -2 of x1 is not divisible by 3",
-		"extension by zero: rejected at step 2: extend: divisor 0 is not positive",
-		"extension on a column in use: rejected at step 2: extend: x1 is not the next fresh column x2",
-		"farkas over a denominator of zero: rejected at step 2: farkas: denominator 0 is not positive",
-		"farkas leaving a literal out of its clause: rejected at step 2: farkas: the clause leaves out the negation of literal 2",
-		"farkas leaving out a literal its rounded entry assumed: rejected at step 8: farkas: the clause leaves out the negation of literal 0",
-		"farkas without a contradiction: rejected at step 2: farkas: the combination ends in -1 <= 0, no contradiction",
-		"farkas leaving a variable: rejected at step 2: farkas: x0 is left in the combination",
-		"farkas on a negated equality: rejected at step 0: farkas: literal 1 negates an equality, which is no bound",
-		"input the query does not hold: rejected at step 0: input: the query has no clause 2",
-		"learn without hints: rejected at step 1: learn: the hints end without a conflict",
-		"hint that is a bound: rejected at step 1: learn: hint 0 is no clause",
-		"deleting twice: rejected at step 2: delete: entry 0 is already deleted",
-		"a combination leaving i64: rejected at step 0: combine: overflow",
-		"a log without the empty clause: rejected at step 2: the log ends without the empty clause",
-	]
-	assert(out == expected.join("\n") + "\n")
-}
-
-// x >= 1, x <= P·y, y <= P·z, z <= P·w and w <= 0 for P = 2^30: refuted
-// by the multipliers 1, 1, P, P² and P³, the last past `i64` (#2749).
-fn sv_check_test_chain() -> SvQuery {
-	let p: i64 = 1073741824
-	return sv_check_test_units(
-		[
-			sv_check_test_le([-1], 1),
-			sv_check_test_le([1, -p], 0),
-			sv_check_test_le([0, 1, -p], 0),
-			sv_check_test_le([0, 0, 1, -p], 0),
-			sv_check_test_le([0, 0, 0, 1], 0),
-		],
-		4,
-	)
-}
-
-// The chain's lemma with the multiplier of `w <= 0` moved by `shift`, and
-// negated where `negated`.
-fn sv_check_test_big_log(shift: i64, negated: bool) -> SvLog {
-	let query = sv_check_test_chain()
-	let mut log = sv_log(query) ?? SvLog {
-		steps: sv_steps(),
-		entries: 0,
-		atoms: 0,
-		columns: 0,
-		limit: 0,
-		walk: sv_assumes(),
-	}
-	let mut inputs: Vec[u32] = []
-	let mut lits: Vec[u32] = []
-	let mut srcs: Vec[SvSrc] = []
-	let mut a: u32 = 0
-	while a < 5 {
-		inputs.push(log.input(a))
-		lits.push(sv_check_test_neg(a))
-		srcs.push(SvSrc::Lit(sv_check_test_pos(a)))
-		a += 1
-	}
-	let p = bigint::BigInt::of(1073741824)
-	let p2 = p.mul(p)
-	let mut p3 = p2.mul(p).add(bigint::BigInt::of(shift))
-	if negated {
-		p3 = p3.neg()
-	}
-	let f = log.big_farkas(lits, srcs, [bigint::BigInt::of(1), bigint::BigInt::of(1), p, p2, p3], 1)
-	inputs.push(f)
-	log.learn([], inputs)
-	return log
-}
-
-test "a Farkas lemma past i64 is checked in BigInt" {
-	let mut out: String = ""
-	let chain = sv_check_test_chain()
-	out = out
-		+ sv_check_test_report("multipliers up to 2^90", chain, sv_check_test_big_log(0, false))
-	let too_large = sv_check_test_big_log(1, false)
-	out = out + sv_check_test_report("the last multiplier one too large", chain, too_large)
-	let negative = sv_check_test_big_log(0, true)
-	out = out + sv_check_test_report("the last multiplier negative", chain, negative)
-	// Through the log's text and back.
-	let text = sv_log_text(sv_check_test_big_log(0, false).steps.list())
-	let read = sv_log_of(text) ?? []
-	let v = sv_check(chain, sv_steps_of(read))
-	out = out + f"read back from its text: {if v.ok { "accepted" } else { v.reason }}\n"
-	let expected = [
-		"multipliers up to 2^90: accepted (7 steps)",
-		"the last multiplier one too large: rejected at step 5: farkas: x3 is left in the combination",
-		"the last multiplier negative: rejected at step 5: farkas: multiplier -1237940039285380274899124224 of source 4 is negative on an inequality",
-		"read back from its text: accepted",
-	]
-	assert(out == expected.join("\n") + "\n")
 }

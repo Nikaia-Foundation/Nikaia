@@ -37,7 +37,10 @@ several runs: take as much of its *To build* as the run holds, in order.
   under *State of the issues named above*, which lists every `#N` the
   inlined issues and their comments name, #2964; one in neither is closed
   only when `git log -400 --grep='Fixes #N'` finds its fix, which a decision
-  issue never has). A dependency still open, or a probe that shows a gap of kind 2 (CLAUDE.md, *Moving Rust
+  issue never has). A dependency whose `Fixes #N` commit is on the lane's
+  HEAD (`git log -400 --grep='Fixes #N'` finds it) is met although GitHub
+  still shows it open: the fix sits on the lane's own queue and closes on
+  `develop` later (#4277). A dependency still open, or a probe that shows a gap of kind 2 (CLAUDE.md, *Moving Rust
   into Nikaia*: not decided yet, no ADR refuses it), ends the run at once:
   `Result: blocked`, `Found:` the gap with the probe (or the open
   dependency), `Needs:` the decision or the issue it waits for, nothing

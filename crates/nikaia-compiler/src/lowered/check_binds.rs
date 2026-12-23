@@ -63,12 +63,12 @@ impl CheckState {
         for index in 0..names.len() as i64 {
             let bound = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (index) as usize) }).to_string());
             self.nameable(&bound, span, "a `let`");
-            self.a_tuple_part_is_lent(lent, &bound, (&parts[nikaia_std::index::at(index)]), at, frame);
+            self.a_tuple_part_is_lent(lent, &bound, (&parts[(index) as usize]), at, frame);
             let mut ty = (*unsafe { nikaia_std::proven::read(&parts, (index) as usize) }).clone();
             if self.facts.copied_tuple_parts.contains(&(at, nikaia_std::block::Text::from(bound.to_string()))) { ty = ty.owned(); } else if lent && bound != "_" && !a_copy_by_value(&ty) { ty = ty.as_a_view(); }
             let id = self.a_new_binding();
             let mut local = CheckLocal::free(nikaia_std::block::Text::from(bound.to_string()), ty, id);
-            let changeable = mutable && (mut_names.is_empty() || *(&mut_names[nikaia_std::index::at(index)]));
+            let changeable = mutable && (mut_names.is_empty() || *(&mut_names[(index) as usize]));
             local.written_mut = changeable;
             if index == empty_name { local.empty_list = Some(at); }
             if !changeable && shape.is_empty() && check_reference_nullable(&local.ty) && self.leaves_hand_on_lent_names(world, value, index) { local.lent = true; }

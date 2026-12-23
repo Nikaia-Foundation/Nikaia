@@ -1,6 +1,6 @@
-ite: refuted 1/walk
-distinct of four: refuted 1/walk
-let: refuted 1/walk
-define-fun: refuted 1/walk
+ite: refuted 3/pre:l2f0
+distinct of four: refuted 4/pre:l2f0
+let: refuted 4/pre:l2f0
+define-fun: refuted 3/pre:l2f0
 popped: refuted 2/pre:l2f0
 fm engine: refuted 2
