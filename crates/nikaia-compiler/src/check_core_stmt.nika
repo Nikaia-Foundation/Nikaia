@@ -9860,7 +9860,7 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 	// **No drop for a value built whole in the turn that holds nothing but
 	// memory** (ADR-327 D18): the result of such a call, lent in a turn,
 	// is given back by the turn's end, so its tree is not walked.
-	let whole = check_core_built_whole(state, turned, calls, sites)
+	let whole = check_core_built_whole(state, world, turned, calls, sites)
 	if whole.len() == 0 {
 		return
 	}
@@ -10717,7 +10717,9 @@ fn check_core_returned_callee(world: ref CheckWorld, func: ref Expr) -> String? 
 /// call of a function of this file (whose own result the fixed point
 /// asks), a literal, a variant without parts and what an operator makes
 /// (a number, a truth or text, never a box: Nikaia has no operator of its
-/// own types); a choice hands the question on to its arms. Anything else
+/// own types); a choice hands the question on to its arms. A name is
+/// written down with the site, `(-1, name, "*owner")`: one that is only
+/// ever a scalar is a whole part (`check_core_scalar_name`). Anything else
 /// (a parameter, a capture, a field, an element, a method's result, the
 /// result of any other call) may hold a part from outside the turn.
 fn check_core_returned_part(
@@ -10763,24 +10765,156 @@ fn check_core_returned_part(
 		else => false,
 	}
 	if !whole {
-		sites.push((-1, String(), f"*{owner}"))
+		let name = match expr {
+			Expr::Variable(sym, _) => f"{world.words.resolve(sym)}",
+			else => String(),
+		}
+		sites.push((-1, name, f"*{owner}"))
 	}
+}
+
+/// **Whether `name` is a number, a truth or a character wherever the free
+/// function `owner` of this file binds it** (ADR-327 D18, *Built whole in
+/// the turn*: a scalar is a whole part, a copy that holds nothing from
+/// outside the turn). Asked is every binding of the name that can stand
+/// around a returned part: a parameter, a `let`, a loop's name, a pattern's.
+/// A copied value that holds a view, a name a loop or a pattern binds, an
+/// option's, a constant's and every name of a function with type parameters,
+/// whose copies type it anew, answer `false`, which keeps the drop.
+fn check_core_scalar_name(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	owner: String,
+	name: String,
+) -> bool sync {
+	if state.facts.comptime_names.contains(name) {
+		return false
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name: sym, generics, args, config, spread, body, .. } => {
+				if world.words.resolve(sym ?? continue) != owner {
+					continue
+				}
+				if generics.len() > 0 || config.len() > 0 || spread != null {
+					return false
+				}
+				let mut bound = 0
+				for arg in args {
+					if world.words.resolve(arg.name) == name {
+						if !check_core_scalar_written(world, arg.ty) {
+							return false
+						}
+						bound += 1
+					}
+				}
+				bound += check_core_scalar_lets(state, world, body, name) ?? return false
+				for expr in visited_in_block(body) {
+					match expr {
+						Expr::Match { arms, .. } => {
+							for arm in arms {
+								if pattern_names(world, arm.pattern).contains(name) {
+									return false
+								}
+							}
+						},
+						Expr::Block(inner, _) => {
+							bound += check_core_scalar_lets(state, world, inner, name)
+								?? return false
+						},
+						Expr::If { then_branch, else_branch, .. } => {
+							bound += check_core_scalar_lets(state, world, then_branch, name)
+								?? return false
+							bound += check_core_scalar_lets(
+								state,
+								world,
+								else_branch ?? continue,
+								name,
+							)
+								?? return false
+						},
+						else => {},
+					}
+				}
+				return bound > 0
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// How many `let`s of `block` and of the loops among its statements bind
+/// `name` to a scalar; `null` where one of these statements binds it to
+/// anything else (`check_core_scalar_name`).
+fn check_core_scalar_lets(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	name: String,
+) -> i64? sync {
+	let mut bound = 0
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, shape, ty, value, .. } => {
+				if !names.iter().any(fn(one) { world.words.resolve(one) == name }) {
+					continue
+				}
+				let scalar = names.len() == 1 && shape.len() == 0 && match ty {
+					null => match state.facts.let_types.get(node_key(value)) {
+						null => false,
+						found => a_copy_by_value(found),
+					},
+					written => check_core_scalar_written(world, written),
+				}
+				if !scalar {
+					return null
+				}
+				bound += 1
+			},
+			Stmt::Comptime { name: sym, .. } => {
+				if world.words.resolve(sym) == name {
+					return null
+				}
+			},
+			Stmt::For { bindings, body, .. } => {
+				if bindings.iter().any(fn(one) { world.words.resolve(one) == name }) {
+					return null
+				}
+				bound += check_core_scalar_lets(state, world, body, name) ?? return null
+			},
+			Stmt::While { body, .. } => {
+				bound += check_core_scalar_lets(state, world, body, name) ?? return null
+			},
+			else => {},
+		}
+	}
+	return bound
+}
+
+/// Whether a written type is a number, a truth or a character, held and not
+/// viewed.
+fn check_core_scalar_written(world: ref CheckWorld, ty: ref Type) -> bool sync {
+	let none: collections::BTreeSet[String] = collections::BTreeSet()
+	return !ty.is_slice && !ty.is_nullable && check_core_bare_part(world, ty, none)
 }
 
 /// **The functions that build their result whole in the turn** (ADR-327
 /// D18, *Built whole in the turn*): D17's fixed point over the turn level,
 /// from the functions placed in the turn. A function leaves at a part of
-/// its result written down as not whole (`*f`), at a box site of its result
+/// its result written down as not whole (`*f`) that is no scalar's name
+/// (`check_core_scalar_name`), at a box site of its result
 /// not placed in the turn, and with every function whose result holds the
 /// result of one that left.
 fn check_core_built_whole(
 	state: ref CheckState,
+	world: ref CheckWorld,
 	turned: ref collections::BTreeSet[String],
 	calls: ref Vec[(String, String)],
 	sites: ref Vec[(i64, String, String)],
 ) -> collections::BTreeSet[String] sync {
 	let mut whole = turned.clone()
-	for (key, _, made) in sites {
+	for (key, name, made) in sites {
 		match made.strip_prefix("*") {
 			null => {
 				let owner = check_core_returned_by(made) ?? continue
@@ -10789,7 +10923,10 @@ fn check_core_built_whole(
 				}
 			},
 			owner => {
-				whole.remove(owner)
+				if whole.contains(owner)
+					&& (name.is_empty() || !check_core_scalar_name(state, world, owner, name)) {
+					whole.remove(owner)
+				}
 			},
 		}
 	}

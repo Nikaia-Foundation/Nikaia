@@ -1,0 +1,116 @@
+// ADR-327 D18, *Built whole in the turn* (#4777): a scalar variable is a whole
+// part, so a tree whose nodes carry a parameter or a local of a scalar type is
+// not walked at its turn's end, like one with a literal there. A name that is
+// a tree in one place and a number in another is no scalar: the value that
+// holds the parameter's tree is still dropped, else its pages stay held. The
+// thread's bytes in use (ADR-400 D2) are the same after each loop as before it.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node(Tree, i64, Tree),
+}
+
+/// The scalar part is a parameter.
+fn by_parameter(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(by_parameter(depth - 1), depth, by_parameter(depth - 1))
+}
+
+/// The scalar part is a local, one with its type written and one without.
+fn by_local(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	let twice = depth * 2
+	let weight: i64 = twice + 1
+	if depth > 3 { return Tree::Node(by_local(depth - 1), twice, by_local(depth - 1)) }
+	return Tree::Node(by_local(depth - 1), weight, by_local(depth - 1))
+}
+
+/// A scalar a call hands back is a name's too.
+fn same(depth: i64) -> i64 sync {
+	return depth
+}
+
+fn by_call(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(by_call(depth - 1), same(depth), by_call(depth - 1))
+}
+
+/// Keeps its drop: the scalar beside it does not make the parameter's tree
+/// a part built in the turn.
+fn wrap(inner: Tree, weight: i64) -> Tree sync {
+	return Tree::Node(inner, weight, Tree::Leaf)
+}
+
+/// Keeps its drop: `part` is a number in the branch and a tree after it.
+fn shadowed(part: Tree, depth: i64) -> Tree sync {
+	if depth % 2 == 0 {
+		let part = depth
+		return Tree::Node(Tree::Leaf, part, Tree::Leaf)
+	}
+	return Tree::Node(part, depth, Tree::Leaf)
+}
+
+/// Keeps its drop: `part` is a number first and the parameter's tree in the
+/// branch.
+fn shadowed_in_a_branch(tree: Tree, depth: i64) -> Tree sync {
+	let part = depth
+	if depth % 2 == 1 {
+		let part = tree
+		return Tree::Node(part, depth, Tree::Leaf)
+	}
+	return Tree::Node(Tree::Leaf, part, Tree::Leaf)
+}
+
+fn sum(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 0 }
+		Tree::Node(left, value, right) => { return sum(left) + value + sum(right) }
+	}
+}
+
+/// The tree outside the loops the kept ones copy.
+fn small() -> Tree sync {
+	return Tree::Node(Tree::Node(Tree::Leaf, 3, Tree::Leaf), 4, Tree::Leaf)
+}
+
+fn left_out() -> (i64, i64) {
+	let before = mem::usage()
+	let mut total = 0
+	for _ in 0..<64 {
+		total = total + sum(by_parameter(6))
+		total = total + sum(by_local(6))
+		total = total + sum(by_call(6))
+	}
+	return (mem::usage() - before, total)
+}
+
+fn wrapped() -> (i64, i64) {
+	let base = small()
+	let before = mem::usage()
+	let mut total = 0
+	for at in 0..<64 {
+		total = total + sum(wrap(base.clone(), at))
+	}
+	return (mem::usage() - before, total + sum(base))
+}
+
+fn hidden() -> (i64, i64) {
+	let base = small()
+	let before = mem::usage()
+	let mut total = 0
+	for at in 0..<64 {
+		total = total + sum(shadowed(base.clone(), at))
+		total = total + sum(shadowed_in_a_branch(base.clone(), at))
+	}
+	return (mem::usage() - before, total + sum(base))
+}
+
+fn main() throws {
+	let (held, total) = left_out()
+	println(f"scalar parts: {total}, held after the loop: {held}")
+	let (held_wrapped, total_wrapped) = wrapped()
+	println(f"wrapped: {total_wrapped}, held after the loop: {held_wrapped}")
+	let (held_hidden, total_hidden) = hidden()
+	println(f"shadowed: {total_hidden}, held after the loop: {held_hidden}")
+}

@@ -5580,7 +5580,7 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
             state.facts.box_sites.insert(key, format!("{}: `{}` outside: it is returned, and {} (ADR-327 D17)", owner, site, reason));
         }
     }
-    let whole = check_core_built_whole(&state, &turned, &calls, &sites);
+    let whole = check_core_built_whole(&state, world, &turned, &calls, &sites);
     if whole.is_empty() { return; }
     let bare = check_core_bare_types(world);
     let mut results: collections::BTreeMap<String, String> = collections::BTreeMap::new();
@@ -6158,21 +6158,104 @@ pub(crate) fn check_core_returned_part(state: &CheckState, world: &CheckWorld<'_
         Expr::Return(_, _) => true,
         _ => false,
     };
-    if !whole { sites.push((-1, String::new(), format!("*{}", owner))); }
+    if !whole {
+        let name = match expr {
+            Expr::Variable(sym, _) => { let sym = *sym; format!("{}", world.words.resolve(sym)) },
+            _ => String::new(),
+        };
+        sites.push((-1, name, format!("*{}", owner)));
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_built_whole(state: &CheckState, turned: &collections::BTreeSet<String>, calls: &[(String, String)], sites: &[(i64, String, String)]) -> collections::BTreeSet<String> {
+pub(crate) fn check_core_scalar_name(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, name: &str) -> bool {
+    if state.facts.comptime_names.contains(nikaia_std::index::as_text(&name)) { return false; }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Fn { name: sym, generics, args, config, spread, body, .. } => {
+                let spread = *spread; let sym = *sym;
+                if world.words.resolve(match sym { Some(__nikaia_value) => __nikaia_value, None => continue }) != owner { continue; }
+                if !generics.is_empty() || !config.is_empty() || spread.is_some() { return false; }
+                let mut bound: i64 = 0;
+                for arg in args.iter() {
+                    if world.words.resolve(arg.name) == name {
+                        if !check_core_scalar_written(world, &arg.ty) { return false; }
+                        bound = unsafe { nikaia_std::proven::add::<i64>(bound, 1) };
+                    }
+                }
+                bound += match check_core_scalar_lets(state, world, body, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                for expr in visited_in_block(body) {
+                    match expr {
+                        Expr::Match { arms, .. } => { for arm in arms.iter() { if nikaia_std::list::contains(&pattern_names(world, &arm.pattern), &name) { return false; } } },
+                        Expr::Block(inner, _) => { bound += match check_core_scalar_lets(state, world, inner, name) { Some(__nikaia_value) => __nikaia_value, None => return false }; },
+                        Expr::If { then_branch, else_branch, .. } => {
+                            bound += match check_core_scalar_lets(state, world, then_branch, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                            bound += match check_core_scalar_lets(state, world, match else_branch { Some(__nikaia_value) => __nikaia_value, None => continue }, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                        },
+                        _ => { },
+                    }
+                }
+                return bound > 0;
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_scalar_lets(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, name: &str) -> Option<i64> {
+    let mut bound: i64 = 0;
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { names, shape, ty, value, .. } => {
+                if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(*one) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+                let scalar = names.len() == 1 && shape.is_empty() && match ty {
+                    None => match state.facts.let_types.get(&node_key(value)) {
+                        None => false,
+                        Some(found) => a_copy_by_value(found),
+                    },
+                    Some(written) => check_core_scalar_written(world, written),
+                };
+                if !scalar { return None; }
+                bound += 1;
+            },
+            Stmt::Comptime { name: sym, .. } => {
+                let sym = *sym;
+                if world.words.resolve(sym) == name { return None; }
+            },
+            Stmt::For { bindings, body, .. } => {
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bindings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(*one) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+                bound += match check_core_scalar_lets(state, world, body, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            },
+            Stmt::While { body, .. } => { bound += match check_core_scalar_lets(state, world, body, name) { Some(__nikaia_value) => __nikaia_value, None => return None }; },
+            _ => { },
+        }
+    }
+    Some(bound)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_scalar_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+    let none: collections::BTreeSet<String> = collections::BTreeSet::new();
+    !ty.is_slice && !ty.is_nullable && check_core_bare_part(world, ty, &none)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_built_whole(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, turned: &collections::BTreeSet<String>, calls: &[(String, String)], sites: &[(i64, String, String)]) -> collections::BTreeSet<String> {
     let mut whole = turned.copy_owned();
-    for (key, _, made) in sites.iter() {
+    for (key, name, made) in sites.iter() {
         let key = *key;
         match made.strip_prefix('*') {
             None => {
                 let owner = match check_core_returned_by(made) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if !made.starts_with('<') || !state.facts.placed_in_turn.contains(&key) { whole.remove(nikaia_std::index::as_text(&owner)); }
             },
-            Some(owner) => { whole.remove(nikaia_std::index::as_text(&owner)); },
+            Some(owner) => { if whole.contains(nikaia_std::index::as_text(&owner)) && (name.is_empty() || !check_core_scalar_name(state, world, owner, name)) { whole.remove(nikaia_std::index::as_text(&owner)); } },
         }
     }
     for (_, dest) in calls.iter() { whole.remove(nikaia_std::index::as_text(&(match dest.strip_prefix('*') { Some(__nikaia_value) => __nikaia_value, None => continue }))); }
