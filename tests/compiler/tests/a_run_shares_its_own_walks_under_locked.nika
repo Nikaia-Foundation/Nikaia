@@ -63,7 +63,7 @@ fn main() throws {
 	fs::write(
 		"lib/src/main.nika",
 		tmp,
-		"fn odd(a: i64, b: i64, c: i64) -> i64 sync {\n\tif (a == 1 || a == -1) && (b == 1 || b == -1) && (c == 1 || c == -1) {\n\t\tassert(a + b + c != 0)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\npub fn pick(x: i64) -> i64 sync {\n\tlet v = [1, 2, 3]\n\treturn odd(x, 1, -1) + total(v)\n}\n",
+		"fn odd(a: i64, b: i64, c: i64) -> i64 sync {\n\tif (a == 1 || a == -1) && (b == 1 || b == -1) && (c == 1 || c == -1) {\n\t\tassert(a + b + c != 0)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn even(x0: i64, x1: i64, x2: i64) -> i64 sync {\n\tif (x0 == 1 || x0 == -1) && (x1 == 1 || x1 == -1) && (x2 == 1 || x2 == -1) {\n\t\tassert(x0 + x1 + x2 != 1)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\npub fn pick(x: i64) -> i64 sync {\n\tlet v = [1, 2, 3]\n\treturn odd(x, 1, -1) + total(v) + even(1, -1, -1)\n}\n",
 	)
 	fs::write(
 		"app/nikaia.toml",
