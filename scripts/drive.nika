@@ -796,15 +796,32 @@ fn drive_unlock() throws {
 		== drive_pid() { process::run("rm", ["-rf", drive_lock_dir()]) }
 }
 // Empties the cloud environment's stop hook, which asks for a commit of work
-// that is an agent's or this driver's (owner's leave). Each start of the
-// container writes it anew, so drive_watch calls this every few seconds.
-fn drive_silence_stop_hook() throws {
+// that is an agent's or this driver's (owner's leave). Each find is a line in
+// drive.log, `STOP-HOOK <BY> <time>: <state>`, BY `start` (a driver's start,
+// whatever the state) or `watch` (drive_watch, only where it was written
+// anew): sessions with a driver still heard the hook, and the lines are to
+// show why (owner, 2026-12-23).
+fn drive_silence_stop_hook(by: String) throws {
 	let home = env::var("HOME") ?? ""
-	if home == "" { return }
-	// Under the home directory the operator chose (D11), not the checkout.
-	let at = fs::Root::Dir(home)
 	let hook = ".claude/stop-hook-git-check.sh"
-	if fs::exists(hook, at) && fs::read_to_string(hook, at) != "" { fs::write(hook, at, "") }
+	let mut state = "no HOME"
+	if home != "" {
+		// Under the home directory the operator chose (D11), not the checkout.
+		let at = fs::Root::Dir(home.clone())
+		if !fs::exists(hook, at) {
+			state = f"none in {home}"
+		} else if fs::read_to_string(hook, at) == "" {
+			state = f"already empty in {home}"
+		} else {
+			let written = text::parse_i64(process::run("stat", ["-c", "%Y", f"{home}/{hook}"]).stdout.trim()) ?? 0
+			let up = process::run("cat", ["/proc/uptime"]).stdout.trim().split(".").collect()[0].clone()
+			fs::write(hook, at, "")
+			state = f"emptied in {home}, written {drive_now() - written} s ago, container up {up} s"
+		}
+	}
+	if by == "watch" && !state.starts_with("emptied") { return }
+	let time = process::run("date", ["-u", "+%Y-%m-%dT%H:%M:%SZ"]).stdout.trim().clone()
+	drive_log(f"STOP-HOOK {by} {time}: {state}")
 }
 // Takes the suite lock: waits in 60 s steps while another live driver holds
 // it, takes over a dead one's. An owner file not yet written counts as live
@@ -8219,7 +8236,7 @@ fn drive_watch(dir: String, args: Vec[String]) throws {
 	let mut gone_at: i64 = 0
 	let dry = args.contains("--dry-run")
 	while true {
-		if !dry { drive_silence_stop_hook() }
+		if !dry { drive_silence_stop_hook("watch") }
 		let mut scan = drive_watch_scan(dir, seen)
 		seen = text::parse_i64(scan[0]) ?? seen
 		if scan[1] == "" && drive_now() - checked >= every {
@@ -8774,7 +8791,7 @@ fn main() throws {
 	}
 	if focus {
 		// Only a real run silences the hook, not a dry run or a helper.
-		if !dry { drive_silence_stop_hook() }
+		if !dry { drive_silence_stop_hook("start") }
 		drive_attached_note(dry)
 		let exe = drive_exe()
 		if exe == "" {
@@ -8936,7 +8953,7 @@ fn main() throws {
 		println(f"refused: the lane directory {dir} is not a relative path below the working directory, or reads as an option")
 		process::exit(2)
 	}
-	if !dry { drive_silence_stop_hook() }
+	if !dry { drive_silence_stop_hook("start") }
 	drive_attached_note(dry)
 	let exe = drive_exe()
 	if exe == "" {
