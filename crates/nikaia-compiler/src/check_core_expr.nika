@@ -1510,7 +1510,15 @@ fn check_core_expr_throw[H: CheckHost](
 		match thrown {
 			Ty::Unknown | Ty::OpenInteger => {},
 			else => {
-				guarded.thrown.insert(thrown.text())
+				// **One of several is each of them** (#3846): `throw error`
+				// in a handler several errors arrive at passes on any.
+				let several = several_errors_of(thrown)
+				for each in several {
+					guarded.thrown.insert(each.text())
+				}
+				if several.is_empty() {
+					guarded.thrown.insert(thrown.text())
+				}
 			},
 		}
 		state.flow.guarded = guarded
