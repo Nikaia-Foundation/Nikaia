@@ -1,0 +1,9 @@
+/home/user/Nikaia/docs/briefs/library/issue-3020.md 611044 5 599393 9198 2443
+/home/user/Nikaia/docs/briefs/library/issue-4671.md 695647 6 675979 15750 3906
+/home/user/Nikaia/docs/briefs/library/qa/qa-task.md 940307 18 861611 67708 10956
+/home/user/Nikaia/docs/briefs/library/qa/qa-task.md 3018061 44 2909248 84089 24642
+/home/user/Nikaia/docs/briefs/library/qa/qa-task.md 639818 13 574383 58407 7004
+/home/user/Nikaia/docs/briefs/library/issue-749.md 480601 3 475665 3911 1019
+/home/user/Nikaia/docs/briefs/library/qa/qa-task.md 261820 4 255177 5172 1463
+/home/user/Nikaia/docs/briefs/library/qa/qa-task.md 2568690 37 2440477 101966 26175
+/home/user/Nikaia/docs/briefs/library/issue-643.md 735777 4 725981 8360 1428
