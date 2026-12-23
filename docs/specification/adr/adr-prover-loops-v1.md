@@ -494,7 +494,9 @@ question is searched and a walk can prove more), the checker's facts and the
 contracts the walk reads, and what the package's other files handed it; not
 the compiler. With each is what it asked of `nikaia.proofs`
 (`proofs::recorded`). A build that writes the book takes it only where the
-book still holds every answer and none of the questions it left open
+book still holds every answer as the walk read it (a digest of the entries:
+one edited since may not check, and is searched again, ADR-270 D20, #4665)
+and none of the questions it left open
 (`proofs::keep_recorded`, as `lower-std`'s cache, #2931), so the book it
 writes is the same; a run that writes no book takes it as kept, its answers
 checked when it was walked (`nikaia test` walks with the test functions'

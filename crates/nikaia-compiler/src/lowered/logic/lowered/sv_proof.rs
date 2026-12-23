@@ -21,7 +21,7 @@ pub struct SvQuery {
     pub columns: u32,
     pub reals: Vec<u32>,
     pub xors: Vec<SvXor>,
-    pub(crate) apps: Vec<SvApp>,
+    pub apps: Vec<SvApp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -666,7 +666,7 @@ impl SvBook {
     pub(crate) fn real(&self, row: &SvRow) -> bool { sv_row_real(row, &self.reals) }
     pub(crate) fn asserted(&self, l: u32) -> Option<SvAsserted> {
         if self.pre.contains_key(&l) {
-            let id = match self.pre.get(&l) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None }.clone();
+            let id = match self.pre.get(&l) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
             let b = match self.bounds.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(SvAsserted { bound: b.clone(), src: SvSrc::Fact(id) });
         }
@@ -748,7 +748,7 @@ impl SvBook {
         while i < n {
             let b = match self.lit_bound(*unsafe { nikaia_std::proven::read(&lits, (i) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let need = sv_row_reduced(match sv_row_sum(1, &b.row, 1, &sv_row_constant(-1)) { Some(__nikaia_value) => __nikaia_value, None => return None });
-            let g = match self.sum(&vec![(*(&guards[(i) as usize])).clone()], &vec![*(&multipliers[(i) as usize])]) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let g = match self.sum(&vec![*(&guards[(i) as usize])], &vec![*(&multipliers[(i) as usize])]) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if !sv_row_same(&g.row, &need) { return None; }
             row = match sv_row_sum(1, &row, 1, &b.row) { Some(__nikaia_value) => __nikaia_value, None => return None };
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };

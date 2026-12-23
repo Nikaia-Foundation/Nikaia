@@ -358,7 +358,7 @@ fn comptime_turn_call(
 }
 
 /// **An earlier `comptime` that holds a `std` type's value**, as a `let` at
-/// the head of the value function (ADR-318 D5, #519): `let A:
+/// the head of the value function (ADR-option-default-v1 D5, #519): `let A:
 /// time::Duration = time::Duration::new(90, 0)`. Its constructor is not a
 /// program's to write and an item cannot hold it, but this run is the
 /// compiler's own, and a later `comptime` reads `A` here.
@@ -1750,7 +1750,7 @@ fn comptime_literal_of(
 			fresh_id(),
 		),
 		// **A `std` type's constructor is not a program's to write**
-		// (ADR-318 D5): an item cannot hold one, and the value function
+		// (ADR-option-default-v1 D5): an item cannot hold one, and the value function
 		// gets it as a `let` instead (`comptime_constants_as_lets`, #519).
 		BuildValue::Constant { .. } => null,
 		BuildValue::Struct { name: ty, fields } => {
@@ -2270,7 +2270,7 @@ pub trait ComptimeComputeHost {
 	fn sub_program(
 		ref self,
 		here: i64,
-		bound: ref String,
+		bound: String,
 		value: ref Expr,
 		ty: ref Ty,
 		known: fn(ref String) -> BuildValue? sync,
@@ -2282,7 +2282,7 @@ pub trait ComptimeComputeHost {
 	fn unit_without_its_constants(
 		ref self,
 		at: i64,
-		bound: ref String,
+		bound: String,
 		known: fn(ref String) -> BuildValue? sync,
 		typed: fn(ref String) -> Ty? sync,
 	) -> i64? sync
@@ -2316,10 +2316,10 @@ pub trait ComptimeComputeHost {
 	fn by_package(ref self, units: ref Vec[i64]) -> collections::BTreeMap[String, Ledger] sync
 	/// The `nikaia.contracts` package `package` shipped, as written beside
 	/// its sources; `null` where it ships none (ADR-321 D8).
-	fn shipped_ledger(ref self, package: ref String) -> String? sync
+	fn shipped_ledger(ref self, package: String) -> String? sync
 	/// `said` in the build's trace (`NIKAIA_WRAPPER_TRACE`), where one was
 	/// asked for.
-	fn trace(ref self, said: ref String) sync
+	fn trace(ref self, said: String) sync
 	/// The ledger `units` come to against `std` and `packages`, each under
 	/// its name.
 	fn derived(
@@ -2354,18 +2354,18 @@ pub trait ComptimeComputeHost {
 	/// written to `answer`, or the wall it met.
 	fn run_comptime(
 		ref self,
-		program: ref String,
-		bound: ref String,
+		program: String,
+		bound: String,
 		mut answer: String,
 	) -> CheckWall? sync
 	/// A run's answer read back as a value.
-	fn decode(ref self, text: ref String) -> BuildValue? sync
+	fn decode(ref self, text: String) -> BuildValue? sync
 	/// `bound` marked as being worked out ahead; `false` where it already was.
-	fn enter_ahead(ref self, bound: ref String) -> bool sync
+	fn enter_ahead(ref self, bound: String) -> bool sync
 	/// Whether `name` is being worked out ahead further up.
-	fn is_ahead(ref self, name: ref String) -> bool sync
+	fn is_ahead(ref self, name: String) -> bool sync
 	/// `bound` no longer worked out ahead.
-	fn leave_ahead(ref self, bound: ref String) sync
+	fn leave_ahead(ref self, bound: String) sync
 	/// **What `bound`, standing in file `here` with type `ty`, came to
 	/// before** in this program: a run is keyed on the program's files, so the
 	/// same constant asked again (by the ledger, the checker, and each run
@@ -2373,7 +2373,7 @@ pub trait ComptimeComputeHost {
 	fn remembered(
 		ref self,
 		here: i64,
-		bound: ref String,
+		bound: String,
 		value: ref Expr,
 		ty: ref Ty,
 	) -> BuildValue? sync
@@ -2383,7 +2383,7 @@ pub trait ComptimeComputeHost {
 	fn remember(
 		ref self,
 		here: i64,
-		bound: ref String,
+		bound: String,
 		value: ref Expr,
 		ty: ref Ty,
 		came_to: ref BuildValue,

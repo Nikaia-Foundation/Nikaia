@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn walker_own_key(key: Option<&str>, kani: bool, locked: bool, unproved: bool, trees: &mut impl FnMut() -> String, facts: &CheckFacts, numbered: u32) -> Option<String> {
+pub fn walker_own_key(key: Option<&str>, kani: bool, locked: bool, unproved: bool, trees: &mut impl ::core::ops::FnMut() -> String, facts: &CheckFacts, numbered: u32) -> Option<String> {
     let plain = match key { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !bounds_walks_own(kani, locked, unproved) { return None; }
     let read = format!("{:#?}", facts);
@@ -13,7 +13,7 @@ pub fn walker_own_key(key: Option<&str>, kani: bool, locked: bool, unproved: boo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn walker_kept_text(own: Option<String>, key: Option<String>, reads: bool, book_written: bool, kept: &mut impl FnMut(&str, bool) -> Option<String>) -> Option<String> {
+pub fn walker_kept_text(own: Option<String>, key: Option<String>, reads: bool, book_written: bool, kept: &mut impl ::core::ops::FnMut(&str, bool) -> Option<String>) -> Option<String> {
     let mine = nikaia_std::index::or(own, || "".into());
     if !mine.is_empty() { return kept(&mine, true); }
     let plain = match key { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -44,10 +44,10 @@ pub(crate) const WALKER_IDS_END: i64 = 4294967295;
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn walker_ids(at: i64, jobs: i64) -> (u32, u32) {
-    if at < 0 || at >= jobs || jobs > (unsafe { nikaia_std::proven::sub::<i64>(WALKER_IDS_END, WALKER_BLOCKS) }) / WALKER_BLOCK { return (0u32, 0u32); }
+pub fn walker_ids(at: i64, count: i64, jobs: i64) -> (u32, u32) {
+    if at < 0 || count < 1 || at >= jobs || count > unsafe { nikaia_std::proven::sub::<i64>(jobs, at) } || jobs > (unsafe { nikaia_std::proven::sub::<i64>(WALKER_IDS_END, WALKER_BLOCKS) }) / WALKER_BLOCK { return (0u32, 0u32); }
     let first = unsafe { nikaia_std::proven::add::<i64>(WALKER_BLOCKS, nikaia_std::proven::mul::<i64>(at, WALKER_BLOCK)) };
-    (first as u32, (unsafe { nikaia_std::proven::add::<i64>(first, WALKER_BLOCK) }) as u32)
+    (first as u32, (unsafe { nikaia_std::proven::add::<i64>(first, nikaia_std::proven::mul::<i64>(count, WALKER_BLOCK)) }) as u32)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -75,13 +75,17 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let (first, end) = walker_ids(0, 3);
-    let (next, _) = walker_ids(1, 3);
+    let (first, end) = walker_ids(0, 1, 3);
+    let (next, _) = walker_ids(1, 1, 3);
     if !(first == 3221225472u32 && end == next) { nikaia_std::abort::assertion_failed("assert(first == 3221225472 && end == next)", None, &[]) };
-    if !(walker_ids(3, 3) == (0, 0)) { nikaia_std::abort::assertion_failed("assert(walker_ids(3, 3) == (0, 0))", None, &[("walker_ids(3, 3)", (&&nikaia_std::abort::Operand(&(walker_ids(3, 3)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((0, 0)))).shown()), ]) };
-    let (_, last) = walker_ids(65534, 65535);
+    if !(walker_ids(3, 1, 3) == (0, 0)) { nikaia_std::abort::assertion_failed("assert(walker_ids(3, 1, 3) == (0, 0))", None, &[("walker_ids(3, 1, 3)", (&&nikaia_std::abort::Operand(&(walker_ids(3, 1, 3)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((0, 0)))).shown()), ]) };
+    let (_, last) = walker_ids(65534, 1, 65535);
     if !((last as i64) < WALKER_IDS_END) { nikaia_std::abort::assertion_failed("assert((…) < WALKER_IDS_END)", None, &[("…", (&&nikaia_std::abort::Operand(&(last as i64))).shown()), ("WALKER_IDS_END", (&&nikaia_std::abort::Operand(&(WALKER_IDS_END))).shown()), ]) };
-    if !(walker_ids(0, 65536) == (0, 0)) { nikaia_std::abort::assertion_failed("assert(walker_ids(0, 65536) == (0, 0))", None, &[("walker_ids(0, 65536)", (&&nikaia_std::abort::Operand(&(walker_ids(0, 65536)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((0, 0)))).shown()), ]) };
+    if !(walker_ids(0, 1, 65536) == (0, 0)) { nikaia_std::abort::assertion_failed("assert(walker_ids(0, 1, 65536) == (0, 0))", None, &[("walker_ids(0, 1, 65536)", (&&nikaia_std::abort::Operand(&(walker_ids(0, 1, 65536)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((0, 0)))).shown()), ]) };
+    let (_, both) = walker_ids(1, 2, 3);
+    let (_, third) = walker_ids(2, 1, 3);
+    if !(both == third) { nikaia_std::abort::assertion_failed("assert(both == third)", None, &[("both", (&&nikaia_std::abort::Operand(&(both))).shown()), ("third", (&&nikaia_std::abort::Operand(&(third))).shown()), ]) };
+    if !(walker_ids(2, 2, 3) == (0, 0)) { nikaia_std::abort::assertion_failed("assert(walker_ids(2, 2, 3) == (0, 0))", None, &[("walker_ids(2, 2, 3)", (&&nikaia_std::abort::Operand(&(walker_ids(2, 2, 3)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((0, 0)))).shown()), ]) };
     Ok(())
 }
 

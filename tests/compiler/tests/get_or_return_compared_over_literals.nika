@@ -1,0 +1,100 @@
+// A `get` past a fallback that jumps, over a list written in literals whose
+// type nothing declares, hands back the element: compared at once or bound by
+// a `let` first, over numbers and over text (#947).
+fn number_bound(k: i64) -> bool {
+    let xs = [1, 2]
+    let x = xs.get(k) ?? return false
+    return x == 1
+}
+
+fn number_at_once(k: i64) -> bool {
+    let xs = [1, 2]
+    return (xs.get(k) ?? return false) == 1
+}
+
+fn number_settled_later(k: i64) -> i64 {
+    let xs = [1, 2]
+    let x = xs.get(k) ?? return -1
+    let y: i64 = x
+    return y
+}
+
+fn number_changed(k: i64) -> bool {
+    let xs = [1, 2]
+    let mut x = xs.get(k) ?? return false
+    x += 1
+    return x == 2
+}
+
+fn number_or_panic(k: i64) -> bool {
+    let xs = [1, 2]
+    let x = xs.get(k) ?? panic("no such number")
+    return x == 1
+}
+
+fn number_in_a_loop(k: i64) -> bool {
+    let xs = [1, 2]
+    for _ in 0..<1 {
+        let x = xs.get(k) ?? break
+        return x == 1
+    }
+    return false
+}
+
+fn number_of_a_chain(k: i64) -> bool {
+    let xs = [1, 2]
+    let ys: Vec[i64] = [3]
+    let x = ys.get(k) ?? xs.get(k) ?? return false
+    return x == 3
+}
+
+fn float_bound(k: i64) -> bool {
+    let xs = [1.5, 2.5]
+    let x = xs.get(k) ?? return false
+    return x == 1.5
+}
+
+fn float_at_once(k: i64) -> bool {
+    let xs = [1.5, 2.5]
+    return (xs.get(k) ?? return false) == 1.5
+}
+
+fn pushed_bound(k: i64) -> bool {
+    let mut xs = Vec()
+    xs.push(1)
+    let x = xs.get(k) ?? return false
+    return x == 1
+}
+
+fn pushed_at_once(k: i64) -> bool {
+    let mut xs = Vec()
+    xs.push(1)
+    return (xs.get(k) ?? return false) == 1
+}
+
+fn text_bound(k: i64) -> bool {
+    let xs = ["a", "b"]
+    let x = xs.get(k) ?? return false
+    return x == "a"
+}
+
+fn text_at_once(k: i64) -> bool {
+    let xs = ["a", "b"]
+    return (xs.get(k) ?? return false) == "a"
+}
+
+fn main() throws {
+    println(f"number: {number_bound(0)} {number_bound(1)} {number_bound(5)}")
+    println(f"at once: {number_at_once(0)} {number_at_once(1)} {number_at_once(5)}")
+    println(f"settled later: {number_settled_later(1)} {number_settled_later(5)}")
+    println(f"changed: {number_changed(0)} {number_changed(5)}")
+    println(f"or panic: {number_or_panic(0)} {number_or_panic(1)}")
+    println(f"in a loop: {number_in_a_loop(0)} {number_in_a_loop(5)}")
+    println(f"chain: {number_of_a_chain(0)} {number_of_a_chain(1)} {number_of_a_chain(5)}")
+    println(f"float: {float_bound(0)} {float_bound(5)}")
+    println(f"float at once: {float_at_once(0)} {float_at_once(5)}")
+    println(f"pushed: {pushed_bound(0)} {pushed_bound(5)}")
+    println(f"pushed at once: {pushed_at_once(0)} {pushed_at_once(5)}")
+    println(f"text: {text_bound(0)} {text_bound(1)} {text_bound(5)}")
+    println(f"text at once: {text_at_once(0)} {text_at_once(1)} {text_at_once(5)}")
+}

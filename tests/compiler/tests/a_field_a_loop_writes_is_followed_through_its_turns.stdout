@@ -1,0 +1,10 @@
+-- a for, false: exit 1
+error[NK1300]: `assert(p.hi == 2)` is not proved: nothing before it shows it; no invariant found for the loop that changes `p.hi`, `i` carries it.
+-- a while, false: exit 1
+error[NK1300]: `assert(p.hi == 2)` is not proved: nothing before it shows it; no invariant found for the loop that changes `i`, `p.hi` carries it.
+-- a write in a branch, false: exit 1
+error[NK1300]: `assert(p.hi == 2)` is not proved: nothing before it shows it; no invariant found for the loop that changes `p.hi`, `i` carries it.
+-- a field of self, false: exit 1
+error[NK1300]: `assert(self.hi == 0)` is not proved: nothing before it shows it; no invariant found for the loop that changes `n`, `self.hi` carries it.
+-- a for, true: exit 0
+-- a while and self, true: exit 0

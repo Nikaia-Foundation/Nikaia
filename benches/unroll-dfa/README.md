@@ -54,51 +54,52 @@ a CPU's history-based predictor may do better (not measured). Item 1 splits
 each instruction address of the code programs (`--dump-instr=yes`) into the
 dispatch (the block that ends in `jmp *`), the loop (an address run at least
 once per byte) and the arms (the rest), and reads its shape with `objdump`.
-Release build (opt-level 3, no LTO, baseline `x86-64`).
+Release build (opt-level 3, no LTO, baseline `x86-64`), glibc linked
+statically, as the other benches' Rust programs are.
 
 ## Result
 
-Measured 2026-12-19 on `develop` (1dfcf6910), valgrind 3.22, rustc 1.97.0,
+Measured 2026-12-22 on `develop` (10d49ea8e3), valgrind 3.22, rustc 1.100.1,
 regex-automata 0.4.18, per byte scanned:
 
 ## Item 1: the date pattern on `mix` (20000 lines, `matched 829 scanned 2492164`), per byte scanned
 
 | program | instr | cond. mispred | indirect mispred | vs table | dispatch instr / mispred | loop instr / mispred | arms instr / mispred | machine code |
 |---|--:|--:|--:|--:|--:|--:|--:|---|
-| chain | 16.98 | 0.07 | 0.77 | 1.41× | 5.00 / 0.77 | 7.00 / 0.01 | 4.99 / 0.06 | 100 instr, 6 jcc, 1 jmp*, 9 set/cmov |
-| matched | 16.98 | 0.07 | 0.77 | 1.41× | 5.00 / 0.77 | 7.00 / 0.01 | 4.99 / 0.06 | 100 instr, 6 jcc, 1 jmp*, 9 set/cmov |
-| branch | 19.12 | 0.59 | 0.00 | 1.58× | 0.00 / 0.00 | 9.00 / 0.05 | 10.12 / 0.54 | 112 instr, 18 jcc, 0 jmp*, 9 set/cmov |
-| loops | 15.45 | 0.25 | 0.78 | 1.28× | 3.11 / 0.78 | 0.00 / 0.00 | 12.34 / 0.25 | 177 instr, 25 jcc, 1 jmp*, 10 set/cmov |
-| skip | 16.26 | 0.12 | 0.78 | 1.35× | 3.11 / 0.78 | 0.00 / 0.00 | 13.15 / 0.12 | 202 instr, 28 jcc, 1 jmp*, 9 set/cmov |
-| table | 12.07 | 0.01 | 0.00 | 1.00× | 0.00 / 0.00 | 12.02 / 0.01 | 0.06 / 0.00 | 26 instr, 3 jcc, 0 jmp*, 0 set/cmov |
-| automata | 8.88 | 0.01 | 0.00 | 0.74× |  | | | in regex-automata |
-| noaccel | 8.88 | 0.01 | 0.00 | 0.74× |  | | | in regex-automata |
+| chain | 16.98 | 0.07 | 0.77 | 1.21× | 5.00 / 0.77 | 7.00 / 0.01 | 4.99 / 0.06 | 100 instr, 6 jcc, 1 jmp*, 9 set/cmov |
+| matched | 16.98 | 0.07 | 0.77 | 1.21× | 5.00 / 0.77 | 7.00 / 0.01 | 4.99 / 0.06 | 100 instr, 6 jcc, 1 jmp*, 9 set/cmov |
+| branch | 19.12 | 0.59 | 0.00 | 1.36× | 0.00 / 0.00 | 9.00 / 0.05 | 10.12 / 0.54 | 112 instr, 18 jcc, 0 jmp*, 9 set/cmov |
+| loops | 12.04 | 0.49 | 0.00 | 0.85× | 0.00 / 0.00 | 0.00 / 0.00 | 12.04 / 0.49 | 191 instr, 34 jcc, 0 jmp*, 1 set/cmov |
+| skip | 9.76 | 0.36 | 0.00 | 0.69× | 0.00 / 0.00 | 0.00 / 0.00 | 9.76 / 0.36 | 186 instr, 37 jcc, 0 jmp*, 0 set/cmov |
+| table | 14.08 | 0.01 | 0.00 | 1.00× | 0.00 / 0.00 | 14.00 / 0.01 | 0.08 / 0.00 | 37 instr, 4 jcc, 0 jmp*, 0 set/cmov |
+| automata | 8.87 | 0.01 | 0.00 | 0.63× |  | | | in regex-automata |
+| noaccel | 8.87 | 0.01 | 0.00 | 0.63× |  | | | in regex-automata |
 
 ## Item 2: instructions / mispredicts per byte scanned (20000 lines)
 
 | pattern | states | input | matched | chain | matched | branch | loops | skip | table | automata | noaccel | winner, best other way ÷ it | best code ÷ automata |
 |---|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|---|
-| s3 | 4 | mix | 19899 | 14.59 / 0.55 | 14.59 / 0.55 | 14.59 / 0.55 | 12.98 / 0.72 | 13.81 / 0.39 | 12.38 / 0.05 | 14.78 / 0.05 | 14.78 / 0.05 | table, 1.05× | loops 0.88× |
-| s3 | 4 | rare | 810 | 11.07 / 0.01 | 11.07 / 0.01 | 11.07 / 0.01 | 8.10 / 0.01 | 1.24 / 0.02 | 12.07 / 0.01 | 8.88 / 0.01 | 8.88 / 0.01 | skip, 7.14× | skip 0.14× |
-| s3 | 4 | near | 818 | 12.29 / 0.20 | 12.29 / 0.20 | 12.29 / 0.20 | 10.67 / 0.26 | 6.49 / 0.10 | 12.07 / 0.01 | 8.88 / 0.01 | 8.88 / 0.01 | skip, 1.37× | skip 0.73× |
-| date | 11 | mix | 829 | 16.98 / 0.84 | 16.98 / 0.84 | 19.12 / 0.59 | 15.45 / 1.02 | 16.26 / 0.89 | 12.07 / 0.01 | 8.88 / 0.01 | 8.88 / 0.01 | automata, 1.36× | loops 1.74× |
-| date | 11 | rare | 810 | 16.11 / 0.01 | 16.11 / 0.01 | 17.09 / 0.01 | 8.19 / 0.01 | 1.34 / 0.02 | 12.07 / 0.01 | 8.88 / 0.01 | 8.88 / 0.01 | skip, 6.61× | skip 0.15× |
-| date | 11 | near | 786 | 16.91 / 0.50 | 16.91 / 0.50 | 18.54 / 0.23 | 12.88 / 0.61 | 9.95 / 0.54 | 12.07 / 0.01 | 8.87 / 0.01 | 8.87 / 0.01 | automata, 1.12× | skip 1.12× |
-| s30 | 30 | mix | 0 | 17.10 / 0.83 | 17.11 / 0.83 | 22.28 / 0.60 | 15.66 / 1.00 | 15.61 / 0.88 | 12.07 / 0.01 | 8.85 / 0.01 | 8.85 / 0.01 | automata, 1.36× | skip 1.76× |
-| s30 | 30 | rare | 810 | 16.10 / 0.02 | 16.10 / 0.02 | 19.27 / 0.01 | 9.25 / 0.02 | 1.42 / 0.03 | 12.07 / 0.01 | 8.88 / 0.01 | 8.88 / 0.01 | skip, 6.26× | skip 0.16× |
-| s30 | 30 | near | 862 | 17.90 / 0.72 | 18.04 / 0.72 | 22.88 / 0.28 | 17.07 / 0.78 | 13.55 / 0.74 | 12.07 / 0.01 | 8.87 / 0.01 | 8.87 / 0.01 | automata, 1.36× | skip 1.53× |
-| s100 | 99 | mix | 0 | 18.13 / 0.83 | 17.11 / 0.83 | 25.80 / 0.65 | 15.66 / 1.00 | 15.61 / 0.88 | 12.07 / 0.01 | 8.85 / 0.01 | 8.85 / 0.01 | automata, 1.36× | skip 1.76× |
-| s100 | 99 | rare | 555 | 17.19 / 0.03 | 16.14 / 0.03 | 24.39 / 0.05 | 9.39 / 0.03 | 1.63 / 0.04 | 12.07 / 0.01 | 8.86 / 0.01 | 8.86 / 0.01 | skip, 5.45× | skip 0.18× |
-| s100 | 99 | near | 592 | 19.80 / 0.89 | 18.78 / 0.88 | 28.43 / 1.12 | 19.17 / 0.92 | 16.14 / 0.90 | 12.07 / 0.01 | 8.86 / 0.01 | 8.86 / 0.01 | automata, 1.36× | skip 1.82× |
-| literal | 12 | mix | 0 | 15.27 / 0.06 | 15.27 / 0.06 | 16.33 / 0.04 | 7.81 / 0.09 | 3.46 / 0.10 | 12.07 / 0.01 | 5.81 / 0.05 | 8.85 / 0.01 | skip, 1.68× | skip 0.60× |
-| literal | 12 | rare | 810 | 15.16 / 0.01 | 15.16 / 0.01 | 16.15 / 0.01 | 7.18 / 0.01 | 1.06 / 0.01 | 12.07 / 0.01 | 2.32 / 0.01 | 8.88 / 0.01 | skip, 2.19× | skip 0.46× |
-| literal | 12 | near | 835 | 16.89 / 0.52 | 16.89 / 0.52 | 18.65 / 0.23 | 12.86 / 0.70 | 13.82 / 0.65 | 12.07 / 0.01 | 14.57 / 0.15 | 8.88 / 0.01 | noaccel, 1.36× | loops 0.88× |
-| byteset | 3 | mix | 0 | 12.07 / 0.31 | 12.07 / 0.31 | 12.07 / 0.31 | 10.76 / 0.32 | 8.72 / 0.15 | 12.07 / 0.01 | 8.85 / 0.01 | 8.85 / 0.01 | skip, 1.02× | skip 0.99× |
-| byteset | 3 | rare | 810 | 11.07 / 0.01 | 11.07 / 0.01 | 11.07 / 0.01 | 8.11 / 0.01 | 1.26 / 0.02 | 12.07 / 0.01 | 8.88 / 0.01 | 8.88 / 0.01 | skip, 7.05× | skip 0.14× |
-| byteset | 3 | near | 816 | 11.74 / 0.26 | 11.74 / 0.26 | 11.74 / 0.26 | 9.57 / 0.26 | 6.10 / 0.17 | 12.07 / 0.01 | 8.88 / 0.01 | 8.88 / 0.01 | skip, 1.46× | skip 0.69× |
-| alt | 6 | mix | 0 | 20.08 / 0.12 | 18.07 / 0.12 | 19.08 / 0.07 | 9.95 / 0.07 | 6.19 / 0.09 | 12.07 / 0.01 | 9.79 / 0.06 | 8.85 / 0.01 | skip, 1.43× | skip 0.63× |
-| alt | 6 | rare | 810 | 20.15 / 0.01 | 18.15 / 0.01 | 19.09 / 0.01 | 9.26 / 0.01 | 1.15 / 0.01 | 12.07 / 0.01 | 2.41 / 0.01 | 8.88 / 0.01 | skip, 2.10× | skip 0.48× |
-| alt | 6 | near | 818 | 19.86 / 0.36 | 17.86 / 0.36 | 19.55 / 0.18 | 10.72 / 0.20 | 12.48 / 0.13 | 12.07 / 0.01 | 18.70 / 0.13 | 8.88 / 0.01 | noaccel, 1.21× | loops 0.57× |
+| s3 | 4 | mix | 19899 | 14.59 / 0.55 | 14.59 / 0.55 | 14.59 / 0.55 | 14.78 / 0.55 | 10.96 / 0.39 | 14.29 / 0.05 | 14.55 / 0.05 | 14.55 / 0.05 | skip, 1.30× | skip 0.75× |
+| s3 | 4 | rare | 810 | 11.07 / 0.01 | 11.07 / 0.01 | 11.07 / 0.01 | 13.14 / 0.01 | 1.31 / 0.02 | 14.08 / 0.01 | 8.88 / 0.01 | 8.88 / 0.01 | skip, 6.77× | skip 0.15× |
+| s3 | 4 | near | 818 | 12.29 / 0.20 | 12.29 / 0.20 | 12.29 / 0.20 | 14.06 / 0.20 | 4.77 / 0.10 | 14.08 / 0.01 | 8.87 / 0.01 | 8.87 / 0.01 | skip, 1.86× | skip 0.54× |
+| date | 11 | mix | 829 | 16.98 / 0.84 | 16.98 / 0.84 | 19.12 / 0.59 | 12.04 / 0.49 | 9.76 / 0.36 | 14.08 / 0.01 | 8.87 / 0.01 | 8.87 / 0.01 | automata, 1.10× | skip 1.10× |
+| date | 11 | rare | 810 | 16.11 / 0.01 | 16.11 / 0.01 | 17.09 / 0.01 | 12.12 / 0.01 | 1.34 / 0.02 | 14.08 / 0.01 | 8.87 / 0.01 | 8.87 / 0.01 | skip, 6.62× | skip 0.15× |
+| date | 11 | near | 786 | 16.91 / 0.50 | 16.91 / 0.50 | 18.54 / 0.23 | 11.92 / 0.19 | 6.06 / 0.12 | 14.08 / 0.01 | 8.86 / 0.01 | 8.86 / 0.01 | skip, 1.46× | skip 0.68× |
+| s30 | 30 | mix | 0 | 17.10 / 0.83 | 17.11 / 0.83 | 22.28 / 0.60 | 13.40 / 0.53 | 11.73 / 0.41 | 14.08 / 0.01 | 8.85 / 0.01 | 8.85 / 0.01 | automata, 1.33× | skip 1.33× |
+| s30 | 30 | rare | 810 | 16.10 / 0.02 | 16.10 / 0.02 | 19.27 / 0.01 | 12.11 / 0.01 | 1.40 / 0.02 | 14.08 / 0.01 | 8.87 / 0.01 | 8.87 / 0.01 | skip, 6.33× | skip 0.16× |
+| s30 | 30 | near | 862 | 17.90 / 0.72 | 18.04 / 0.72 | 22.88 / 0.28 | 12.33 / 0.11 | 9.08 / 0.07 | 14.08 / 0.01 | 8.86 / 0.01 | 8.86 / 0.01 | automata, 1.02× | skip 1.02× |
+| s100 | 99 | mix | 0 | 18.13 / 0.83 | 17.11 / 0.83 | 25.80 / 0.65 | 17.67 / 1.00 | 16.63 / 0.88 | 14.08 / 0.01 | 8.85 / 0.01 | 8.85 / 0.01 | automata, 1.59× | skip 1.88× |
+| s100 | 99 | rare | 555 | 17.19 / 0.03 | 16.14 / 0.03 | 24.39 / 0.05 | 12.32 / 0.03 | 1.72 / 0.04 | 14.08 / 0.01 | 8.85 / 0.01 | 8.85 / 0.01 | skip, 5.14× | skip 0.19× |
+| s100 | 99 | near | 592 | 19.80 / 0.89 | 18.78 / 0.88 | 28.43 / 1.12 | 17.55 / 0.93 | 16.20 / 0.91 | 14.08 / 0.01 | 8.85 / 0.01 | 8.85 / 0.01 | automata, 1.59× | skip 1.83× |
+| literal | 12 | mix | 0 | 15.27 / 0.06 | 15.27 / 0.06 | 16.33 / 0.04 | 10.89 / 0.09 | 2.87 / 0.11 | 14.08 / 0.01 | 5.05 / 0.05 | 8.85 / 0.01 | skip, 1.76× | skip 0.57× |
+| literal | 12 | rare | 810 | 15.16 / 0.01 | 15.16 / 0.01 | 16.15 / 0.01 | 10.23 / 0.01 | 0.87 / 0.01 | 14.08 / 0.01 | 2.06 / 0.01 | 8.87 / 0.01 | skip, 2.38× | skip 0.42× |
+| literal | 12 | near | 835 | 16.89 / 0.52 | 16.89 / 0.52 | 18.65 / 0.23 | 14.92 / 0.73 | 12.50 / 0.67 | 14.08 / 0.01 | 12.86 / 0.15 | 8.87 / 0.01 | noaccel, 1.41× | skip 0.97× |
+| byteset | 3 | mix | 0 | 12.07 / 0.31 | 12.07 / 0.31 | 12.07 / 0.31 | 15.37 / 0.32 | 9.24 / 0.14 | 14.08 / 0.01 | 8.85 / 0.01 | 8.85 / 0.01 | automata, 1.04× | skip 1.04× |
+| byteset | 3 | rare | 810 | 11.07 / 0.01 | 11.07 / 0.01 | 11.07 / 0.01 | 12.15 / 0.01 | 1.35 / 0.02 | 14.08 / 0.01 | 8.87 / 0.01 | 8.87 / 0.01 | skip, 6.59× | skip 0.15× |
+| byteset | 3 | near | 816 | 11.74 / 0.26 | 11.74 / 0.26 | 11.74 / 0.26 | 13.92 / 0.22 | 6.87 / 0.13 | 14.08 / 0.01 | 8.87 / 0.01 | 8.87 / 0.01 | skip, 1.29× | skip 0.77× |
+| alt | 6 | mix | 0 | 11.22 / 0.07 | 11.22 / 0.07 | 11.22 / 0.07 | 13.48 / 0.07 | 4.30 / 0.08 | 14.08 / 0.01 | 8.10 / 0.06 | 8.85 / 0.01 | skip, 1.88× | skip 0.53× |
+| alt | 6 | rare | 810 | 11.05 / 0.01 | 11.05 / 0.01 | 11.05 / 0.01 | 13.11 / 0.01 | 0.81 / 0.01 | 14.08 / 0.01 | 2.12 / 0.01 | 8.88 / 0.01 | skip, 2.63× | skip 0.38× |
+| alt | 6 | near | 818 | 11.17 / 0.20 | 11.17 / 0.20 | 11.17 / 0.20 | 13.80 / 0.20 | 8.78 / 0.13 | 14.08 / 0.01 | 15.34 / 0.13 | 8.87 / 0.01 | skip, 1.01× | skip 0.57× |
 
 What it says:
 
@@ -110,23 +111,25 @@ What it says:
   state, so the last-target model misses it 0.77 times per byte: 92 % of the
   0.84 mispredicts. Without the jump table (`branch`) the dispatch becomes
   compares, 19.12 instructions and 0.59 conditional mispredicts per byte, and
-  more states make it longer (25.80 at 99 states). The table loop pays 12.07
-  and one dependent load; `regex-automata` 8.88, from four steps per round and
-  one range compare on the state id for its special states.
-* **Boundary**: code per pattern beats the table and `regex-automata` only
-  where the start state keeps most bytes, so a scan (`memchr`, a 16-byte
-  range compare) skips them: on `rare` 5.5 to 7.1× fewer instructions than the
-  best other way for the digit patterns and `byteset`, 2.1 to 2.2× for
+  more states make it longer (25.80 at 99 states). The table loop pays 14.08
+  and one dependent load (12.07 with rustc 1.97.0, whose loop was 26
+  instructions long, not 37); `regex-automata` 8.87, from four steps per round
+  and one range compare on the state id for its special states.
+* **Boundary**: code per pattern beats the table and `regex-automata` by much
+  only where the start state keeps most bytes, so a scan (`memchr`, a 16-byte
+  range compare) skips them: on `rare` 5.1 to 6.8× fewer instructions than the
+  best other way for the digit patterns and `byteset`, 2.4 to 2.6× for
   `literal` and `alt`, where `regex-automata`'s acceleration skips too; on
-  `mix` 1.68× for `literal` and 1.43× for `alt`, whose start bytes are rare
-  there, and 1.37 to 1.46× on `near` for `s3` and `byteset`. Where the
-  start state's exit bytes are frequent (`mix` for the digit patterns, most
-  `near` inputs), each byte goes through the dispatch, and the best code is
-  1.12 to 1.82× of `regex-automata`. The number of states moves this little
-  (chain 16.98 at 11 states, 18.13 at 99); the input's density of start bytes
-  decides it.
+  `mix` 1.76× for `literal` and 1.88× for `alt`, whose start bytes are rare
+  there, and 1.29 to 1.86× on `near` for `s3`, `date` and `byteset`. Where the
+  start state's exit bytes are frequent (`mix` for `date`, `s30`, `s100` and
+  `byteset`, `near` for `s30`, `s100` and `literal`), the best code is 1.02 to
+  1.88× of the best `regex-automata` run; only `s3`, of four states, wins on
+  `mix` too (1.30×). The number of states moves `chain` little (16.98 at 11
+  states, 18.13 at 99); `skip` pays for it once its states are dispatched
+  through a jump table again (`near`: 9.08 at 30 states, 16.20 at 99).
 * `regex-automata`'s own acceleration is the same trade: on `literal` and
-  `alt` it is 2.3 instructions per byte on `rare` and 14.6 to 18.7 on `near`,
+  `alt` it is 2.1 instructions per byte on `rare` and 12.9 to 15.3 on `near`,
   against 8.9 without it.
 * So `@unroll` over an automaton pays only as a scan for the bytes the start
   state (or a state with a long self-loop) keeps; for the other states a table

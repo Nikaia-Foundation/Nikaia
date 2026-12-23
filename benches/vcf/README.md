@@ -37,7 +37,8 @@ suite `vcf`). Counts, never a clock ([docs/measuring.md](../../docs/measuring.md
   #1874), as `benches/game/game.nika` builds its programs. Nikaia's default
   build, with no `[build]` table, is at opt-level 0.
 * **The control** is built by `rustc --edition 2021 -C opt-level=3 -C
-  codegen-units=1`.
+  codegen-units=1 -C target-feature=+crt-static`: glibc linked statically, as
+  a Nikaia program links it (ADR-static-link-v1).
 * **bcftools** is built where it can be (network, a C compiler, autotools,
   zlib); else the run says so and compares and counts the other two.
 
@@ -48,14 +49,14 @@ The performance gate counts the three on 100,000 records too
 
 ## The figures
 
-2026-12-19, commit `7d567713f`, rustc 1.97.0, valgrind 3.22.0, 100,000
+2026-12-22, commit `10d49ea8e3`, rustc 1.100.1, valgrind 3.22.0, 100,000
 records:
 
 | program | instructions | per record | mispredicted | per record | vs. Rust | vs. bcftools |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| nikaia-vcf (Nikaia) | 88189535 | 882 | 807566 | 8.08 | 0.89 | 0.08 |
-| the same algorithm in Rust | 98543159 | 985 | 1138919 | 11.39 | 1.00 | 0.09 |
-| bcftools stats 1.16 (C) | 1120312852 | 11203 | 8097988 | 80.98 | 11.37 | 1.00 |
+| nikaia-vcf (Nikaia) | 59735535 | 597 | 694477 | 6.94 | 0.62 | 0.05 |
+| the same algorithm in Rust | 96514282 | 965 | 1134966 | 11.35 | 1.00 | 0.09 |
+| bcftools stats 1.16 (C) | 1120313567 | 11203 | 8098008 | 80.98 | 11.61 | 1.00 |
 
 Before `io::byte_lines` handed out views of a reused buffer (#4143), the same
 program counted 2,250 instructions a record against the control's 988

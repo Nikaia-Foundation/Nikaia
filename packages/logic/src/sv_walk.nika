@@ -542,7 +542,7 @@ fn sv_walk_test_smt(status: String, sort: String, names: Vec[String], body: Stri
 // The walk on the query of `source`, the file `name`, then the runner's line.
 fn sv_walk_test_each(name: String, source: String) -> String {
 	let mut reals: collections::BTreeSet[String] = collections::BTreeSet()
-	let script = match sv_smtlib_script(source.clone()) {
+	let script = match sv_smtlib_script(source) {
 		SvSmtRead::Script(s, sorts) => {
 			reals = sorts.reals.clone()
 			s.clone()

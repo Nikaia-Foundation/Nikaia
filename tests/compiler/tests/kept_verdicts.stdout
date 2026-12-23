@@ -1,0 +1,43 @@
+reads, first: as it should be
+reads, again: as it should be
+reads, parts it never opened changed: as it should be
+reads, a part it read changed: as it should be
+reads, again: as it should be
+reads, a new file in crates: as it should be
+reads, another compiler: as it should be
+reads, its output changed: as it should be
+asks, first: as it should be
+asks, again: as it should be
+asks, the file it asked for is there: as it should be
+lists, lists the root: as it should be
+lists, again: as it should be
+shy, red where docs is a link: as it should be
+shy, again: as it should be
+shy, a part it read changed: as it should be
+git, reads .git: as it should be
+git, again: as it should be
+red, red: as it should be
+red, again: as it should be
+abs, docs/a is x: as it should be
+abs, again: as it should be
+cwd, docs/a is x: as it should be
+cwd, again: as it should be
+dir, docs/x is new: as it should be
+dir, again: as it should be
+abs, docs/a is y: as it should be
+abs, again: as it should be
+cwd, docs/a is y: as it should be
+cwd, again: as it should be
+dir, docs/y is new: as it should be
+dir, again: as it should be
+cwd, a new variable: as it should be
+store, first: as it should be
+store, again: as it should be
+leaves, first: as it should be
+leaves, again: as it should be
+twin, a file with a second name: as it should be
+twin, again: as it should be
+cwd, a link out of the checkout: as it should be
+cwd, again: as it should be
+cwd, no namespace: as it should be
+cwd, no namespace, again: as it should be

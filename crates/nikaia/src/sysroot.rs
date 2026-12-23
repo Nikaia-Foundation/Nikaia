@@ -634,18 +634,27 @@ fn read_tools_package(
     // **Each file parsed on its own thread** (#1277): a parse reads only its
     // text and makes its own interner; the largest first, the answers in file
     // order. What it builds is numbered by the file and not by the thread that
-    // comes first (`walker_ids`), here and in the refining below: a walk
+    // comes first (`walker_ids`), here and in the two steps below: a walk
     // `lower-std` kept is keyed by the numbers (#4715).
-    let ids =
-        |job: usize| nikaia_compiler::walker_kept::walker_ids(job as i64, 2 * paths.len() as i64);
+    let ids = |job: usize, count: usize| {
+        let jobs = 3 * paths.len() as i64;
+        nikaia_compiler::walker_kept::walker_ids(job as i64, count as i64, jobs)
+    };
     let mut order: Vec<usize> = (0..paths.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(sizes[*at]));
     let mut parsed: Vec<crate::parser::Parsed> = in_parallel(&order, None, |at| {
-        nikaia_std::node_id::within(ids(at), || crate::parser::parse_unrefined(&texts[at]))
+        nikaia_std::node_id::within(ids(at, 1), || crate::parser::parse_unrefined(&texts[at]))
             .map_err(|e| anyhow::anyhow!("{}: {e}", paths[at].display()))
     })
     .into_iter()
     .collect::<Result<_>>()?;
+    // **What a file says of the others' grammars** (#3583).
+    let mut files: Vec<&mut crate::parser::Parsed> = parsed.iter_mut().collect();
+    nikaia_std::node_id::within(ids(2 * paths.len(), paths.len()), || {
+        crate::parser::complete_package(&mut files)
+    })
+    .map_err(|(at, e)| anyhow::anyhow!("{}: {e}", paths[at].display()))?;
+    drop(files);
     // **The package's text tiers, once all its files are parsed** (ADR-text-representation-v2
     // D17, #956): a file reads the published fields of the others.
     let beside = {
@@ -653,7 +662,7 @@ fn read_tools_package(
         crate::text_tiers::beside_fields(&read)
     };
     for (at, one) in parsed.iter_mut().enumerate() {
-        nikaia_std::node_id::within(ids(paths.len() + at), || {
+        nikaia_std::node_id::within(ids(paths.len() + at, 1), || {
             crate::text_tiers::refine_with(one, &beside)
         });
     }
@@ -1040,10 +1049,10 @@ fn lower_package_in_book(
         .then(|| crate::text_tiers::beside_fields(&units));
     let tested: Vec<Option<Result<TestedParse>>> = paths
         .iter()
-        .zip(&has_tests)
-        .map(|(path, has_tests)| {
+        .zip(has_tests.iter().zip(&parsed))
+        .map(|(path, (has_tests, unit))| {
             let refined = refined.as_ref().filter(|_| *has_tests)?;
-            Some(with_tests_as_functions(path, refined))
+            Some(with_tests_as_functions(path, refined, unit))
         })
         .collect();
     let proved_as: Vec<Option<&crate::parser::Parsed>> = tested
@@ -1156,11 +1165,15 @@ fn lower_package_in_book(
         });
         let all_kept = || {
             let names = names.as_ref()?;
-            paths.iter().zip(&texts).try_for_each(|(path, text)| {
-                let name = path.file_name()?.to_string_lossy().to_text();
-                let key = sysroot_cache::sysroot_named_key(names, &name, text, "");
-                cache.get(Some(&key)).map(|_| ())
-            })
+            paths
+                .iter()
+                .zip(texts.iter().zip(&parsed))
+                .try_for_each(|(path, (text, unit))| {
+                    let name = path.file_name()?.to_string_lossy().to_text();
+                    let key =
+                        sysroot_cache::sysroot_named_key(names, &name, &keyed_text(text, unit), "");
+                    cache.get(Some(&key)).map(|_| ())
+                })
         };
         if from_cache && all_kept().is_none() {
             continue;
@@ -1182,7 +1195,10 @@ fn lower_package_in_book(
         let name = paths[at].file_name()?.to_string_lossy().to_text();
         let names = names.as_ref()?;
         Some(sysroot_cache::sysroot_named_key(
-            names, &name, &texts[at], "",
+            names,
+            &name,
+            &keyed_text(&texts[at], &parsed[at]),
+            "",
         ))
     };
 
@@ -1384,6 +1400,17 @@ fn lower_package_in_book(
     Ok((Package { files, proofs }, inferred))
 }
 
+/// A file's text as the key of its lowering reads it: with the calls its
+/// grammars are copied for (#3583), which stand in any file of the package
+/// and whose types the key then follows to their declarations.
+fn keyed_text(text: &str, unit: &crate::parser::Parsed) -> String {
+    let calls = unit.typed_calls();
+    match calls.is_empty() {
+        true => text.to_text(),
+        false => format!("{text}\n{calls}"),
+    }
+}
+
 /// A file parsed with its `test` blocks as functions, their titles and the
 /// stem of the list that names them.
 type TestedParse = (crate::parser::Parsed, Vec<String>, String);
@@ -1391,13 +1418,16 @@ type TestedParse = (crate::parser::Parsed, Vec<String>, String);
 /// The file at `path` parsed again with its `test` blocks as functions, and
 /// the text of the list that names them, which `nikaia test --std` runs
 /// (#2082): compiled into the compiler, no `#[cfg(test)]`. Refined against
-/// `refined`, the package's tiers read from its files once refined.
+/// `refined`, the package's tiers read from its files once refined, and
+/// completed against `was`, the file's first parse (#3583).
 fn with_tests_as_functions(
     path: &Path,
     refined: &nikaia_compiler::text_tiers_write::TierBeside,
+    was: &crate::parser::Parsed,
 ) -> Result<TestedParse> {
     let source = std::fs::read_to_string(path)?;
     let mut again = crate::parser::parse_unrefined(&source).map_err(|e| anyhow::anyhow!("{e}"))?;
+    crate::parser::complete_again(&mut again, was).map_err(|e| anyhow::anyhow!("{e}"))?;
     crate::text_tiers::refine_with(&mut again, refined);
     let interner = &again.interner;
     let found = nikaia_compiler::modules::modules_tests_as_functions(

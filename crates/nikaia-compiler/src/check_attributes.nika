@@ -1115,7 +1115,7 @@ fn check_attributes_variants_of_type(
 	world: ref CheckWorld,
 	ty: ref Ty,
 ) -> Vec[String]? {
-	let name: ref String = match ty {
+	let name = match ty {
 		Ty::Named { name, .. } => name,
 		else => return null,
 	}

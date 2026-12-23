@@ -70,5 +70,6 @@ und Data Mining im Sinne des § 44b UrhG, ist ausdrücklich gestattet.
 Die Seite wird mit [Jekyll](https://jekyllrb.com/) und dem Theme
 [Primer](https://github.com/pages-themes/primer) erzeugt; Code-Beispiele färbt
 [Shiki](https://shiki.style/) ein, die Anker an den Überschriften setzt
-[AnchorJS](https://www.bryanbraun.com/anchorjs/). Alle vier stehen unter der
+[AnchorJS](https://www.bryanbraun.com/anchorjs/), und das 3D-Modell auf der
+Startseite zeigt [three.js](https://threejs.org/). Alle fünf stehen unter der
 MIT-Lizenz.

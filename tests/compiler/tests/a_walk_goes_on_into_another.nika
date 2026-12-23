@@ -1,0 +1,9 @@
+// `Seq.chain`: the first walk's elements, then the other's, in order, with
+// either one empty too (#924).
+fn main() throws {
+    let a = ["x", "y"]
+    let b = ["z"]
+    let none: Vec[ref str] = []
+    for s in a.iter().chain(b.iter()) { println(s) }
+    for s in none.iter().chain(b.iter()).chain(none.iter()) { println(s) }
+}

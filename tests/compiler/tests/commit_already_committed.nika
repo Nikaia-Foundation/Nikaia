@@ -26,7 +26,7 @@ fn git(dir: String, args: Vec[String]) -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let env = [("GIT_AUTHOR_NAME", "T"), ("GIT_AUTHOR_EMAIL", "t@example.com"), ("GIT_COMMITTER_NAME", "T"), ("GIT_COMMITTER_EMAIL", "t@example.com")]
     git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
     fs::write("b.txt", tmp, "base\n")
@@ -35,12 +35,12 @@ fn main() throws {
     fs::write("a.txt", tmp, "x\n")
     let report = "Result: done\nFiles: a.txt\nCommit: a subject\nChangelog: none\nPushed: none\n"
     fs::write("X.md.report.md", tmp, report)
-    process::command(nikaia.clone(), ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).envs(env.clone()).run()
+    process::command(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).envs(env.clone()).run()
     let sha = git(tmp.path().to_text(), ["rev-parse", "HEAD"])
     let short = git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"])
     // The resumed attempt: the report as it was before the commit.
     fs::write("X.md.report.md", tmp, report)
-    let again = process::command(nikaia.clone(), ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).envs(env.clone()).run()
+    let again = process::command(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).envs(env.clone()).run()
     println(again.stdout.trim().replace(short, "SHA8"))
     println(fs::read_to_string("X.md.report.md", tmp).trim().replace(sha, "SHA"))
     fs::write("Y.md.report.md", tmp, "Result: done\nFiles: a.txt\nCommit: another subject\nChangelog: none\nPushed: none\n")

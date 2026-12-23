@@ -47,7 +47,7 @@ fn print_throws_blocks(tokens: ref Vec[MigrateToken]) -> Vec[(i64, i64)] sync {
 	let mut out: Vec[(i64, i64)] = []
 	let mut k = 0
 	while k < tokens.len() {
-		let t = tokens[k].text.clone()
+		let t = tokens[k].text
 		if tokens[k].kind == MigrateKind::Word && (t == "impl" || t == "trait") {
 			let mut j = k + 1
 			while j < tokens.len() && tokens[j].text != "{" && tokens[j].text != ";" {
@@ -125,7 +125,7 @@ fn print_throws_fns(tokens: ref Vec[MigrateToken]) -> Vec[PrintThrowsFn] sync {
 		let mut open = -1
 		let mut close = j - 1
 		while j < tokens.len() {
-			let t = tokens[j].text.clone()
+			let t = tokens[j].text
 			let kind = tokens[j].kind
 			if t == "{" {
 				open = j
@@ -187,7 +187,7 @@ fn print_throws_fails_at(
 	if tokens[k].kind != MigrateKind::Word || paren < 0 {
 		return false
 	}
-	let word = tokens[k].text.clone()
+	let word = tokens[k].text
 	let before = migrate_text_at(tokens, k - 1)
 	let called = if before == "." {
 		methods.contains(word)

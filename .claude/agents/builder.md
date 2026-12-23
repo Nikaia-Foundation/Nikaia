@@ -133,7 +133,7 @@ several runs: take as much of its *To build* as the run holds, in order.
   refuses (a fail-closed check's false refusal) is a defect too: one
   `Found:` line per shape, with its probe, never a `Deviation:`, which
   stays in the report without a probe (#1680, #1701). The
-  driver files each `Found:` line as an issue for the bug lane;
+  driver files each `Found:` line as an issue for your own lane;
   `Issue:`, `Deviation:`, `Needs:` and `Friction:` (what cost you turns for
   nothing: a tool, a rule, a red check that was not yours) the supervisor
   reads, and files what recurs. Say friction there, not in `Body:`. Each line
@@ -172,7 +172,8 @@ several runs: take as much of its *To build* as the run holds, in order.
 * **Cheap checks only; the driver runs the suite and pushes** (owner,
   2026-10-31, replacing the gate at the end of 2026-10-28). Run only the tests
   the brief names and the ones your change touches (one program, one `it`
-  filter: `nikaia test --filter TEXT`, never a positional filter; with an `it` filter such as `package` add `--skip
+  filter: `nikaia test --filter TEXT`, never a positional filter, and it has no `--skip`; a `cargo test` of `it`
+  with a filter such as `package` adds `-- --skip
   nikaia_test::the_compiler_test_package`, ten minutes of `--both-settings`).
   Before committing: the build (`cargo build --profile fast -p nikaia`),
   `lower-std` and its fixpoint when a `tools/*.nika` changed, `cargo fmt --all`,

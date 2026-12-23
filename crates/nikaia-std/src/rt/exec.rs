@@ -877,7 +877,7 @@ struct Inner<T> {
     value: Option<T>,
     waiting: Option<Waker>,
     /// **What the task panicked with**, where it did
-    /// ([ADR-326](../../../docs/specification/adr/adr-326.md) D4): there is no
+    /// ([ADR-net-serve-v1](../../../../docs/specification/adr/adr-net-serve-v1.md) D12): there is no
     /// value coming, and a `join` says so.
     panicked: Option<crate::task::Crashed>,
     /// **What the task still held outside its block as it ended**
@@ -962,7 +962,7 @@ impl<T> Slot<T> {
     }
 
     /// **The task panicked**, so no value is coming: whoever joins it is told
-    /// (ADR-326 D4).
+    /// (ADR-net-serve-v1 D12).
     pub fn fail(&self, crashed: crate::task::Crashed) {
         let waiting = {
             let mut inner = self.inner.lock().expect("the slot's lock");

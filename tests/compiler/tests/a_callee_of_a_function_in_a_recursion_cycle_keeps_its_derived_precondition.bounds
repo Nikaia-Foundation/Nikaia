@@ -12,6 +12,8 @@ bounds in tests/a_callee_of_a_function_in_a_recursion_cycle_keeps_its_derived_pr
     30  first.bytes.len() + second.bytes.len()    proved
     30  args[0]                                   proved
     46  depth - 1                                 proved
-  derived  block: 0 <= depth, proved at the calls on lines 53
+  derived  block: 0 <= depth, 0 < names.len(), proved at the calls on lines 53
   derived  division: 0 < names.len(), 0 < args.len(), proved at the calls on lines 23
   derived  halves: 0 < names.len(), proved at the calls on lines 40
+  derived  outer: 0 < names.len(), proved at the calls on lines 51
+  derived  stmt: 0 < names.len(), proved at the calls on lines 46, 60

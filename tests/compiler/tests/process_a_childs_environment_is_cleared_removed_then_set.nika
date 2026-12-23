@@ -54,7 +54,7 @@ fn main() throws {
     fs::write(
         "inner.nika",
         tmp,
-        "use std::process\n\nfn main() throws {\n    let out = process::command(\"env\", []).env_remove(\"A\").env_remove(\"B\").env(\"A\", \"1\").env(\"C\", \"x\").env(\"C\", \"y\").env(\"PATH\", \"/p\").run()\n    for line in out.stdout.lines() {\n        for n in [\"A\", \"B\", \"C\", \"PATH\", \"Path\", \"path\"] {\n            if line.starts_with(f\"{n}=\") { println(line) }\n        }\n    }\n    println(process::command(\"./x\", []).run().stdout.trim())\n}\n",
+        f"use std::process\n\nfn main() throws {{\n    let out = process::command(\"env\", []).env_remove(\"A\").env_remove(\"B\").env(\"A\", \"1\").env(\"C\", \"x\").env(\"C\", \"y\").env(\"PATH\", \"/p\").run()\n    for line in out.stdout.lines() {{\n        for n in [\"A\", \"B\", \"C\", \"PATH\", \"Path\", \"path\"] {{\n            if line.starts_with(f\"{{n}}=\") {{ println(line) }}\n        }}\n    }}\n    println(process::command(\"./x\", []).run().stdout.trim())\n}}\n",
     )
     fs::write("x", tmp, "#!/bin/sh\necho ./x ran\n")
     process::command("chmod", ["+x", f"{tmp.path().to_text()}/x"]).run()

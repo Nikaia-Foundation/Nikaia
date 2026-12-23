@@ -44,6 +44,6 @@ grammar Measurements {
 }
 
 pub struct Reading {
-    name: ref String,
+    name: String,
     temp: i32,
 }
