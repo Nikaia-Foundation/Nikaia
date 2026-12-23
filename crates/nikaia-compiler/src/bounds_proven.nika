@@ -45,7 +45,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "10.9"
+pub comptime WALK_VERSION: ref String = "10.10"
 
 /// The first line of a kept walk's key: the `x` of [`WALK_VERSION`].
 pub fn bounds_walk_line() -> String {

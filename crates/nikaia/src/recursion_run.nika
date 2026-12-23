@@ -1,0 +1,157 @@
+use std::collections
+use compiler
+
+// **`--terminates` and `--stack` over one package** (ADR-termination-v1,
+// #1577): the graph, the classes and the rows are the compiler package's
+// (`recursion.nika`, `recursion_stack.nika`), the measures too
+// (`measures_walk.nika`); what is here hands them each file's check and what
+// the bounds walk answers.
+
+/// What the reports read of a package's files and of their checks: `paths`
+/// and `sources` file by file, beside `units`.
+pub fn recursion_over(
+	units: ref Vec[ref parser::Parsed],
+	sources: ref Vec[ref String],
+	paths: ref Vec[String],
+	checked: ref Vec[check::Checked],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> compiler::RecGraph sync {
+	let mut methods: collections::BTreeMap[String, compiler::CheckMethodCalls] = collections::BTreeMap()
+	let mut codes: Vec[collections::BTreeMap[String, compiler::CheckStoredCode]] = []
+	let mut facts: Vec[ref compiler::CheckFacts] = []
+	for found in checked {
+		methods.extend(found.methods.clone())
+		codes.push(found.stored_code.clone())
+		facts.push(found.facts)
+	}
+	let mut programs: Vec[ref compiler::Program] = []
+	let mut words: Vec[ref winnow_grammar::InternerContext] = []
+	for unit in units {
+		programs.push(unit.program)
+		words.push(unit.interner)
+	}
+	return compiler::recursion_graph(
+		programs,
+		words,
+		sources,
+		paths,
+		facts,
+		methods,
+		compiler::ledger_items_stored(codes),
+		own,
+		library,
+		fn(file, e) { emit::literal_expressions(units[file], e) },
+	)
+}
+
+/// The files in the order their walks start: the largest first, so none is
+/// waited for at the end.
+pub fn recursion_order(units: ref Vec[ref parser::Parsed]) -> Vec[i64] sync {
+	let mut order: Vec[i64] = (0..<units.len()).collect()
+	order.sort_by_key(fn(at) { -units[at].program.items.len() })
+	return order
+}
+
+/// **What the walk of the file `at` measures** (`bounds_measured`): how each
+/// recursive call's arguments fall, and what each loop ends by, the loops
+/// only where `loops` asks.
+pub fn recursion_measured(
+	units: ref Vec[ref parser::Parsed],
+	at: i64,
+	facts: ref compiler::CheckFacts,
+	graph: ref compiler::RecGraph,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	loops: bool,
+) -> RecursionMeasured sync {
+	let published = compiler::prove_with_published(own, facts.published)
+	let found = bounds_measured(
+		units[at],
+		units,
+		facts,
+		published,
+		library,
+		compiler::recursion_asked(graph, own, at, loops),
+	)
+	return RecursionMeasured { levels: found.measures, ended: found.ended }
+}
+
+/// What the walk of one file measured ([`recursion_measured`]).
+pub struct RecursionMeasured {
+	levels: collections::BTreeMap[String, i64],
+	ended: collections::BTreeMap[i64, String],
+}
+
+/// The two reports, a text for each file; one not asked for is empty.
+pub struct RecursionReports {
+	pub terminates: Vec[String],
+	pub stack: Vec[String],
+}
+
+impl RecursionReports {
+	/// No report was asked for.
+	pub fn none() -> RecursionReports sync {
+		return RecursionReports { terminates: [], stack: [] }
+	}
+
+	/// The same texts, each at its file's place among the `units` of the
+	/// program: the file `k` of the reports is the unit `own[k]`, and a unit
+	/// of another package has an empty text.
+	pub fn placed(ref self, own: ref Vec[i64], units: i64) -> RecursionReports sync {
+		return RecursionReports {
+			terminates: recursion_placed(self.terminates, own, units),
+			stack: recursion_placed(self.stack, own, units),
+		}
+	}
+}
+
+fn recursion_placed(texts: ref Vec[String], own: ref Vec[i64], units: i64) -> Vec[String] sync {
+	let mut all: Vec[String] = (0..<units).map(fn(_) { String() }).collect()
+	for (at, text) in own.iter().zip(texts.iter()) {
+		all[at] = text.clone()
+	}
+	return all
+}
+
+/// The section of the package `named`: its line, the files the check
+/// refuses, then the reports.
+pub fn recursion_section(
+	named: ref String,
+	paths: ref Vec[String],
+	checked: ref Vec[check::Checked],
+	reports: ref RecursionReports,
+) -> String sync {
+	let mut out = f"== {named}\n"
+	for (path, found) in paths.iter().zip(checked.iter()) {
+		if found.findings.iter().any(fn(finding) {
+			finding.severity == compiler::CheckSeverity::Error
+		}) {
+			out.push_str(f"refused: {path}\n")
+		}
+	}
+	for text in reports.terminates.iter().chain(reports.stack.iter()) {
+		out.push_str(text)
+	}
+	return out
+}
+
+/// The reports asked for, of what the walks of the files measured, in order.
+pub fn recursion_told(
+	graph: ref compiler::RecGraph,
+	measured: ref Vec[RecursionMeasured],
+	own: ref compiler::Ledger,
+	terminates: bool,
+	stack: bool,
+) -> RecursionReports sync {
+	let levels = measured.iter().map(fn(file) { file.levels.clone() }).collect()
+	let ended = measured.iter().map(fn(file) { file.ended.clone() }).collect()
+	return RecursionReports {
+		terminates: if terminates {
+			compiler::recursion_terminates_report(graph, levels, ended, own)
+		} else {
+			[]
+		},
+		stack: if stack { compiler::recursion_stack_report(graph, levels, own) } else { [] },
+	}
+}

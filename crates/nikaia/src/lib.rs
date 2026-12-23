@@ -15,6 +15,7 @@
 // allows them.
 #![allow(
     clippy::clone_on_copy,
+    clippy::deref_addrof,
     clippy::explicit_auto_deref,
     clippy::manual_map,
     clippy::manual_ok_err,

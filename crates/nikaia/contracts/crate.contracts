@@ -315,3 +315,18 @@ pub = false
 sync = "sync(run)"
 throws = []
 signature = "[R](run: fn() -> R) -> R"
+
+# **What the reports over recursion read** (`recursion_run.nika`), reviewed
+# against `src/check/mod.rs` and `src/emit/mod.rs`: what one pass of the
+# checker learned of a file.
+[type."check::Checked"]
+pub = false
+fields = ["pub findings: Vec[compiler::CheckFinding]", "pub facts: compiler::CheckFacts", "pub methods: collections::BTreeMap[String, compiler::CheckMethodCalls]", "pub stored_code: collections::BTreeMap[String, compiler::CheckStoredCode]"]
+
+# The holes of a literal, parsed.
+[fn."emit::literal_expressions"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref parser::Parsed, expr: ref compiler::Expr) -> Vec[compiler::Expr]"

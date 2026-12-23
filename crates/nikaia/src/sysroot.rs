@@ -944,32 +944,18 @@ fn recursion_package(
             facts.as_ref(),
         )
     });
-    let mut out = format!("== {}\n", named.display());
-    for (at, found) in checked.iter().enumerate() {
-        if found
-            .findings
-            .iter()
-            .any(|finding| matches!(finding.severity, crate::check::Severity::Error))
-        {
-            out.push_str(&format!("refused: {}\n", paths[at].display()));
-        }
-    }
+    let paths: Vec<String> = paths.iter().map(|path| path.display().to_text()).collect();
     let reports = crate::recursion_report::reports(
         &units,
         &texts.iter().map(|text| text.as_str()).collect::<Vec<_>>(),
-        &paths
-            .iter()
-            .map(|path| path.display().to_text())
-            .collect::<Vec<_>>(),
+        &paths,
         &checked,
         &own,
         &library,
         asked,
     );
-    for text in reports.iter().flatten() {
-        out.push_str(text);
-    }
-    Ok(out)
+    let named = named.display().to_text();
+    Ok(crate::recursion_section(&named, &paths, &checked, &reports))
 }
 
 /// The same with the per-file cache of [`LoweredBefore`]: `reused` counts the

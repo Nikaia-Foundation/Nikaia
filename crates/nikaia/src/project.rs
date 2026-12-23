@@ -3281,7 +3281,7 @@ pub fn explain_keeping(
     // the program's own files; another package's functions are a library's.
     let recursion = match want.terminates || want.stack {
         true => recursion_reports(program, reads, &newly, [want.terminates, want.stack]),
-        false => Default::default(),
+        false => crate::RecursionReports::none(),
     };
     let host = ExplainHost {
         program,
@@ -3314,7 +3314,7 @@ struct ExplainHost<'a> {
     /// Each unit's `--tethers` report, made ahead in parallel (#3112).
     tethers: Vec<String>,
     /// Each unit's `--terminates` and `--stack` reports, made ahead.
-    recursion: [Vec<String>; 2],
+    recursion: crate::RecursionReports,
 }
 
 /// The check's walk of unit `at`, the other units beside it.
@@ -3347,7 +3347,7 @@ fn recursion_reports(
     reads: &assets::Reads,
     newly: &check::Newly,
     asked: [bool; 2],
-) -> [Vec<String>; 2] {
+) -> crate::RecursionReports {
     let own: Vec<usize> = (0..program.units.len())
         .filter(|at| program.units[*at].package.is_none())
         .collect();
@@ -3378,13 +3378,8 @@ fn recursion_reports(
         crate::contracts::std_ledger(),
         asked,
     );
-    said.map(|texts| {
-        let mut all = vec![String::new(); program.units.len()];
-        for (at, text) in own.iter().zip(texts) {
-            all[*at] = text;
-        }
-        all
-    })
+    let own: Vec<i64> = own.into_iter().map(|at| at as i64).collect();
+    said.placed(&own, units.len() as i64)
 }
 
 /// `--tethers` of unit `at`: what the analysis solved, then each give and
@@ -3471,8 +3466,8 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             ),
             // Made ahead, on every core (#3112).
             "tethers" => self.tethers[at as usize].clone(),
-            "terminates" => self.recursion[0][at as usize].clone(),
-            "stack" => self.recursion[1][at as usize].clone(),
+            "terminates" => self.recursion.terminates[at as usize].clone(),
+            "stack" => self.recursion.stack[at as usize].clone(),
             // What the check's walk recorded, handed through as it is
             // (ADR-races-v1 D8, ADR-platform-layer-v1).
             "order-free" => self.propagation(at as usize).order_free_report(),

@@ -69,6 +69,17 @@ mod parsed_lowered {
 #[allow(unused_imports)]
 pub use parsed_lowered::*;
 
+#[allow(unsafe_code)]
+mod recursion_run_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/recursion_run.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_run_lowered::*;
+
 pub mod bounds_run {
     #[allow(unused_imports)]
     pub use super::{Across, BoundsHeld, bounds_set_across, bounds_add_taken, bounds_found_rows, bounds_walked, bounds_shown, bounds_measured, bounds_for_lowering, bounds_taken, bounds_kept_or_walked, bounds_hand_over, bounds_opened, bounds_found_or_kept, BoundsHashed, BoundsStd};
@@ -81,10 +92,14 @@ pub mod parsed {
     #[allow(unused_imports)]
     pub use super::{parses};
 }
+pub mod recursion_run {
+    #[allow(unused_imports)]
+    pub use super::{recursion_over, recursion_order, recursion_measured, RecursionMeasured, RecursionReports, recursion_section, recursion_told};
+}
 #[allow(unused_imports)]
 pub use nikaia_compiler as compiler;
 
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6924aee7ae098639e827adb839e66f455b0c986c25ac49203b0a6f93113176ea";
+pub const LOWERED_DIGEST: &str = "e01f60fc342a4b01752bec0aea32fe7a38773adc65e157ad463696766a1eb9e1";

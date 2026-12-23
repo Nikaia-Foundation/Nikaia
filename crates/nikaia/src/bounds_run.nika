@@ -255,7 +255,8 @@ pub fn bounds_measured(
 	parsed: ref parser::Parsed,
 	beside: ref Vec[ref parser::Parsed],
 	facts: ref compiler::CheckFacts,
-	ledgers: ref Vec[ref compiler::Ledger],
+	published: ref compiler::Ledger,
+	library: ref compiler::Ledger,
 	measures: ref compiler::MeasuresAsked,
 ) -> compiler::BoundsAllProven sync {
 	return proofs::apart(fn() {
@@ -263,7 +264,7 @@ pub fn bounds_measured(
 			parsed,
 			beside,
 			facts,
-			ledgers,
+			[published, library],
 			collections::BTreeSet(),
 			measures,
 			BoundsAsking { trace: [] },

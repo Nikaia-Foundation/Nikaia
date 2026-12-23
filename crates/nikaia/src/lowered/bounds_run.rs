@@ -118,7 +118,7 @@ pub fn bounds_shown(parsed: &parser::Parsed, beside: &[&parser::Parsed], facts: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn bounds_measured(parsed: &parser::Parsed, beside: &[&parser::Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], measures: &compiler::MeasuresAsked) -> compiler::BoundsAllProven { proofs::apart(|| { bounds_run(parsed, beside, facts, ledgers, &collections::BTreeSet::new(), measures, &BoundsAsking { trace: vec![], through_loops: true, rules: false, opened: false }) }) }
+pub fn bounds_measured(parsed: &parser::Parsed, beside: &[&parser::Parsed], facts: &compiler::CheckFacts, published: &compiler::Ledger, library: &compiler::Ledger, measures: &compiler::MeasuresAsked) -> compiler::BoundsAllProven { proofs::apart(|| { bounds_run(parsed, beside, facts, &vec![published, library], &collections::BTreeSet::new(), measures, &BoundsAsking { trace: vec![], through_loops: true, rules: false, opened: false }) }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
