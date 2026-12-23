@@ -722,11 +722,19 @@ fn main() throws {
 		}
 	}
 	// Which compiler the rows count (#4578): the build lines above, or whoever
-	// runs the gate (`--running`), built it from this tree, so its commit and whether the tree differs from it.
-	let head = sh(f"git -C {repo} rev-parse --short HEAD").stdout.trim().clone()
-	let dirty = sh(f"git -C {repo} status --porcelain --untracked-files=no").stdout.trim() != ""
-	let mark = if dirty { " with uncommitted changes" } else { "" }
-	eprintln(f"Perf: compiler {nikaia} built from {head}{mark}")
+	// runs the gate (`--running`), built it from this tree, so its commit and
+	// whether the tree differs from it.
+	// The commit is not asked for a few rows (`--only`): a round of the driver's
+	// checks keeps their verdict, which it could not if they read `.git`
+	// (scripts/kept.nika).
+	if !only.is_empty() {
+		eprintln(f"Perf: compiler {nikaia} built from this tree")
+	} else {
+		let head = sh(f"git -C {repo} rev-parse --short HEAD").stdout.trim().clone()
+		let dirty = sh(f"git -C {repo} status --porcelain --untracked-files=no").stdout.trim() != ""
+		let mark = if dirty { " with uncommitted changes" } else { "" }
+		eprintln(f"Perf: compiler {nikaia} built from {head}{mark}")
+	}
 	let mut counted: Vec[Counted] = []
 	let mut red: Vec[String] = []
 	let mut stale: Vec[String] = []

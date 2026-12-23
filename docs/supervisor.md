@@ -369,6 +369,14 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     build ends it), so QA gets the defects of a batch together; the log has each
     step's verdict when it ends (`LOCAL GREEN`, `LOCAL RED` with the failing
     tests and first errors), so a repair can begin before the round is over;
+    a compiler test that ran into its time limit runs once more alone, with the
+    same limit, and that decides for it (`TIMEOUT under load, alone: ok` or
+    `RED`).
+    The long steps (`it`, `--lib`, `ledgers --check`, the unproved checks, the
+    counted rows) keep a green verdict until something they may have read
+    changes (`scripts/kept.nika`, `KEPT <step>` in the log; `target/kept/` holds
+    the verdicts, removing it forgets them): a round after a fix to a test, or
+    after a killed run, runs only what the fix reaches;
     `drive.nika --merge-check BASE` runs the same round on HEAD and pushes
     nothing;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
@@ -427,7 +435,16 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   environment's variables; until then, prune by hand:
   `NIKAIA_CACHE_DIR=$PWD/target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G
   target/fast/nikaia cache prune`, and the same without `NIKAIA_CACHE_DIR` for
-  `~/.cache/nikaia`.
+  `~/.cache/nikaia`. The driver's own runs follow the free disk: 16G for
+  `~/.cache/nikaia` where 12 GB stay free with it that full, else 2G
+  (`drive_cache_limit`).
+* **Stop hook:** the cloud environment's stop hook (`stop-hook-git-check.sh`,
+  not the project's) speaks up when a turn ends with uncommitted, untracked or
+  unpushed work. It speaks to the session, never to the owner. Work of your own
+  that is finished: commit it, and push it where your role pushes. Files that
+  are an agent's to commit, or commits the driver pushes: leave them and answer
+  with a single `.`; no explanation, no list of files, no "on purpose". Only a
+  question to the owner that was open in the last message is asked again.
 * **The supervisor pushes the agents' commits** (outside a driver, which
   pushes its own after the suite): after an agent's report it checks the
   commits, lands them on the latest `origin/develop` (cherry-pick in a
