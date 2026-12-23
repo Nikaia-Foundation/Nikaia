@@ -79,6 +79,11 @@ pub fn bounds_graph(
 	words: ref Vec[ref winnow_grammar::InternerContext],
 	library: ref Ledger,
 ) -> BoundsGraph {
+	// The words of each file, file by file: checked once here (ADR-367 D4),
+	// since the caller is the Rust host, which proves no precondition.
+	if words.len() != programs.len() {
+		return graph_empty()
+	}
 	let mut declared = GraphDeclared {
 		lists: collections::BTreeMap(),
 		field_types: collections::BTreeMap(),
@@ -98,15 +103,7 @@ pub fn bounds_graph(
 		}
 	}
 	let mut scan = GraphScan {
-		graph: BoundsGraph {
-			places: [],
-			fixed: [],
-			programs: [],
-			files: [],
-			ports: [],
-			readers: [],
-			index: collections::BTreeMap(),
-		},
+		graph: graph_empty(),
 		program: 0,
 		at: 0,
 		self_type: "",
@@ -147,6 +144,19 @@ pub fn bounds_graph(
 	}
 	scan.graph.readers = readers
 	return scan.graph
+}
+
+/// A graph of no places and no programs.
+fn graph_empty() -> BoundsGraph {
+	return BoundsGraph {
+		places: [],
+		fixed: [],
+		programs: [],
+		files: [],
+		ports: [],
+		readers: [],
+		index: collections::BTreeMap(),
+	}
 }
 
 /// The last segment of a `::` path.
@@ -865,6 +875,12 @@ fn graph_published(
 /// of file `file` joins in the statements starting in `from..<to`, with
 /// every port on it across the package and its readers.
 pub fn bounds_graph_trace(graph: ref BoundsGraph, file: i64, from: i64, to: i64) -> String {
+	// `bounds_graph` makes a place's fixed text and readers with the place,
+	// and a program's file with the program.
+	if graph.fixed.len() != graph.places.len() || graph.readers.len() != graph.places.len()
+		|| graph.files.len() != graph.programs.len() {
+		return ""
+	}
 	let mut shown: collections::BTreeSet[i64] = collections::BTreeSet()
 	for port in graph.ports {
 		if port.program < 0 || port.program >= graph.files.len() {

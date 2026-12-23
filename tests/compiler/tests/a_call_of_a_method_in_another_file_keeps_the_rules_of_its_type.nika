@@ -1,0 +1,54 @@
+/// A call of a method of a type that another file of the package declares
+/// keeps the rules found of the type's fields (ADR-369 D4, #4466): what
+/// that method writes of its receiver is in that file's `changed`, which
+/// drops only those fields. Before, its receiver counted as written whole,
+/// and the call dropped every rule of the type: `self.trail[self.head]`
+/// stayed checked though `0 <= head` holds. Where the other file's method
+/// writes `head` itself, the read stays checked. `walk` is `pub`, so no
+/// precondition its callers prove bounds `head` (ADR-prover-found-facts-v1
+/// D14), and the walks are fresh, as a walk kept from before is read by the
+/// same walk version (ADR-prover-loops-v1 D19).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn walker() -> String {
+	return "pub struct S { trail: Vec[u32], head: i64, n: i64 }\n\nimpl S {\n\tpub fn add(ref mut self, x: u32) { self.trail.push(x) }\n\tpub fn walk(ref mut self) -> i64 {\n\t\tlet mut t: i64 = 0\n\t\twhile self.head < self.trail.len() {\n\t\t\tlet p = self.trail[self.head]\n\t\t\tself.head += 1\n\t\t\tself.other()\n\t\t\tt += p as i64\n\t\t}\n\t\treturn t\n\t}\n}\n\npub fn made() -> S {\n\treturn S { trail: [], head: 0, n: 0 }\n}\n"
+}
+
+fn read_line(other: String) -> String throws {
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"across\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write("src/a.nika", tmp, walker())
+	fs::write("src/b.nika", tmp, other)
+	let got = process::run(
+		toolchain(),
+		["check", "--bounds", "src/a.nika"]; dir: tmp.path().to_text(),
+		env: [("NIKAIA_FRESH_WALKS", "1")],
+	)
+	for line in got.stdout.lines() {
+		if line.contains("self.trail[self.head]") {
+			let at = line.find("self.trail") ?? return line.trim().clone()
+			return line.after(at.start).clone()
+		}
+	}
+	return f"no row, exit {got.code}"
+}
+
+fn main() throws {
+	println(read_line("impl S {\n\tfn other(ref mut self) { self.n += 1 }\n}\n"))
+	println(read_line("impl S {\n\tfn other(ref mut self) {\n\t\tself.n += 1\n\t\tself.head = self.n - 100\n\t}\n}\n"))
+}

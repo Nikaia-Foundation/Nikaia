@@ -9,9 +9,14 @@
 // the reader kept (`SvBvKept`: those that read a bit-vector) is evaluated on
 // the words by SMT-LIB's definitions, at any width, in `bigint::BigInt`.
 //
-// A model an assertion fails on is refused (`wrong`, never `sat`); a term
-// the evaluator does not know (an operation of a later step, a number
-// sort) leaves the model unchecked, which the rod answers `unknown`.
+// Known: `=`, `distinct`, `ite`, the Boolean connectives, the bitwise
+// operations, `bvcomp`, `concat`, `extract`, the extensions, `repeat`, the
+// rotations, `bvadd`, `bvneg`, `bvsub`, `bvmul`, `bvudiv`, `bvurem`,
+// `bvsdiv`, `bvsrem`, `bvsmod`, `bvshl`, `bvlshr`, `bvashr` and the
+// unsigned and signed orderings. A
+// model an assertion fails on is refused (`wrong`, never `sat`); a term the
+// evaluator does not know (an operation of a later step, a number sort)
+// leaves the model unchecked, which the rod answers `unknown`.
 
 use std::bigint
 use std::collections
@@ -270,8 +275,11 @@ impl SvBvEval {
 	}
 
 	fn application(ref mut self, items: ref Vec[LgSexp]) -> SvWv? {
-		if items.len() == 0 || !lg_is_atom(items, 0) {
+		if items.len() == 0 {
 			return null
+		}
+		if !lg_is_atom(items, 0) {
+			return self.indexed_application(items)
 		}
 		let op = lg_atom_at(items, 0)
 		if op == "_" {
@@ -308,6 +316,40 @@ impl SvBvEval {
 			},
 		}
 		return sv_bv_eval_apply(op, args)
+	}
+
+	/// `((_ f i …) t)`: an indexed operation on one word.
+	fn indexed_application(ref mut self, items: ref Vec[LgSexp]) -> SvWv? {
+		let head = match items[0].clone() {
+			LgSexp::List(inside) => inside,
+			LgSexp::Atom(_) => {
+				return null
+			},
+		}
+		if head.len() < 3
+			|| items.len() != 2
+			|| !lg_is_atom(head, 0)
+			|| !lg_is_atom(head, 1)
+			|| lg_atom_at(head, 0) != "_" {
+			return null
+		}
+		let mut idx: Vec[i64] = []
+		for at in 2..<head.len() {
+			if !lg_is_atom(head, at) {
+				return null
+			}
+			idx.push(text::parse_i64(lg_atom_at(head, at)) ?? return null)
+		}
+		let a = match self.value(items[1]) {
+			null => {
+				return null
+			},
+			SvWv::Word(word) => word.clone(),
+			else => {
+				return null
+			},
+		}
+		return SvWv::Word(sv_bv_eval_indexed(lg_atom_at(head, 1), idx, a) ?? return null)
 	}
 
 	/// `(_ bvN w)`: `N` modulo `2^w`.
@@ -436,6 +478,14 @@ fn sv_bv_eval_apply(op: String, args: ref Vec[SvWv]) -> SvWv? {
 		}
 		return null
 	}
+	if words.len() == n && n >= 1 {
+		match sv_bv_eval_words(op, words) {
+			null => {},
+			v => {
+				return v.clone()
+			},
+		}
+	}
 	if words.len() == n && n >= 2 {
 		for w in words {
 			if w.width != words[0].width {
@@ -464,6 +514,274 @@ fn sv_bv_eval_apply(op: String, args: ref Vec[SvWv]) -> SvWv? {
 	return null
 }
 
+/// The bitwise operations, `concat` and `bvcomp` on `words`, by SMT-LIB's
+/// definitions on the values (`bvnot` is `2^w - 1 - a`, the bitwise ones
+/// digit by digit in base 2, `concat` is `a·2^|b| + b`); `null` for any
+/// other operation or an ill-sorted one.
+fn sv_bv_eval_words(op: String, words: ref Vec[SvWord]) -> SvWv? {
+	let n = words.len()
+	if op == "concat" && n >= 2 {
+		let mut value = bigint::BigInt::of(0)
+		let mut width = 0
+		for word in words {
+			value = value.mul(sv_bv_eval_pow2(word.width)).add(word.value)
+			width += word.width
+		}
+		return SvWv::Word(SvWord { width: width, value: value })
+	}
+	let w = words[0].width
+	for word in words {
+		if word.width != w {
+			return null
+		}
+	}
+	if op == "bvnot" && n == 1 {
+		let all = sv_bv_eval_pow2(w).sub(bigint::BigInt::of(1))
+		return SvWv::Word(SvWord { width: w, value: all.sub(words[0].value) })
+	}
+	let chained = (op == "bvand" || op == "bvor" || op == "bvxor") && n >= 2
+	let paired = (op == "bvnand" || op == "bvnor" || op == "bvxnor") && n == 2
+	if chained || paired {
+		let mut value = words[0].value.clone()
+		for at in 1..<n {
+			value = sv_bv_eval_bitwise(op, value, words[at].value, w) ?? return null
+		}
+		return SvWv::Word(SvWord { width: w, value: value })
+	}
+	if op == "bvcomp" && n == 2 {
+		let same = sv_bv_eval_same(words[0], words[1])
+		return SvWv::Word(SvWord { width: 1, value: bigint::BigInt::of(if same { 1 } else { 0 }) })
+	}
+	// Arithmetic modulo `2^w`: `bvadd` the sum, `bvneg` `2^w - a`, `bvsub`
+	// `a - b + 2^w`, each reduced.
+	let modulus = sv_bv_eval_pow2(w)
+	if op == "bvadd" && n >= 2 {
+		let mut sum = bigint::BigInt::of(0)
+		for word in words {
+			sum = sum.add(word.value)
+		}
+		let (_, low) = sum.div_rem(modulus) ?? return null
+		return SvWv::Word(SvWord { width: w, value: low })
+	}
+	if op == "bvneg" && n == 1 {
+		let (_, low) = modulus.sub(words[0].value).div_rem(modulus) ?? return null
+		return SvWv::Word(SvWord { width: w, value: low })
+	}
+	if op == "bvsub" && n == 2 {
+		let (_, low) = words[0].value.sub(words[1].value).add(modulus).div_rem(modulus)
+			?? return null
+		return SvWv::Word(SvWord { width: w, value: low })
+	}
+	// `bvmul` the product modulo `2^w`; `bvudiv` and `bvurem` the integer
+	// quotient and remainder, all ones and `a` where `b = 0` (SMT-LIB).
+	if op == "bvmul" && n >= 2 {
+		let mut product = bigint::BigInt::of(1)
+		for word in words {
+			product = product.mul(word.value)
+		}
+		let (_, low) = product.div_rem(modulus) ?? return null
+		return SvWv::Word(SvWord { width: w, value: low })
+	}
+	if (op == "bvudiv" || op == "bvurem") && n == 2 {
+		if words[1].value.sign() == 0 {
+			let value = if op == "bvudiv" { modulus.sub(bigint::BigInt::of(1)) } else {
+				words[0].value.clone()
+			}
+			return SvWv::Word(SvWord { width: w, value: value })
+		}
+		let (q, r) = words[0].value.div_rem(words[1].value) ?? return null
+		return SvWv::Word(SvWord { width: w, value: if op == "bvudiv" { q } else { r } })
+	}
+	// The signed forms on the two's complement values `s` and `t`: the
+	// quotient rounded toward zero, the remainder `s - t·q` with the sign of
+	// `s`, `bvsmod` that remainder plus `t` where it is non-zero and its sign
+	// is not that of `t`; where `t = 0` the quotient is `-1` for `s >= 0`
+	// and `1` below, the remainders `s`. Each reduced modulo `2^w`.
+	if (op == "bvsdiv" || op == "bvsrem" || op == "bvsmod") && n == 2 {
+		let s = sv_bv_eval_signed(words[0])
+		let t = sv_bv_eval_signed(words[1])
+		let exact = if t.sign() == 0 {
+			if op != "bvsdiv" {
+				s
+			} else if s.sign() < 0 {
+				bigint::BigInt::of(1)
+			} else {
+				bigint::BigInt::of(-1)
+			}
+		} else {
+			let (m, _) = s.abs().div_rem(t.abs()) ?? return null
+			let q = if s.sign() * t.sign() < 0 { m.neg() } else { m.clone() }
+			let r = s.sub(t.mul(q))
+			if op == "bvsdiv" {
+				q.clone()
+			} else if op == "bvsrem" || r.sign() == 0 || r.sign() == t.sign() {
+				r
+			} else {
+				r.add(t)
+			}
+		}
+		let (_, low) = exact.add(modulus).div_rem(modulus) ?? return null
+		return SvWv::Word(SvWord { width: w, value: low })
+	}
+	// The shifts by the value `t` of the second word: `bvshl` `a·2^t` modulo
+	// `2^w`, `bvlshr` `a` divided by `2^t`, each zero where `t >= w`;
+	// `bvashr` as SMT-LIB defines it, `bvlshr` where the sign bit is 0, else
+	// `bvnot (bvlshr (bvnot a) t)`, so all ones where `t >= w`.
+	if (op == "bvshl" || op == "bvlshr") && n == 2 {
+		let value = sv_bv_eval_shift(op, words[0].value, words[1].value, w) ?? return null
+		return SvWv::Word(SvWord { width: w, value: value })
+	}
+	if op == "bvashr" && n == 2 {
+		if sv_bv_eval_signed(words[0]).sign() >= 0 {
+			let value = sv_bv_eval_shift("bvlshr", words[0].value, words[1].value, w) ?? return null
+			return SvWv::Word(SvWord { width: w, value: value })
+		}
+		let all = modulus.sub(bigint::BigInt::of(1))
+		let shifted = sv_bv_eval_shift("bvlshr", all.sub(words[0].value), words[1].value, w)
+			?? return null
+		return SvWv::Word(SvWord { width: w, value: all.sub(shifted) })
+	}
+	// The orderings on the values: unsigned as they are, signed as two's
+	// complement (`a - 2^w` where `a >= 2^(w-1)`).
+	let unsigned = op == "bvult" || op == "bvule" || op == "bvugt" || op == "bvuge"
+	let signed = op == "bvslt" || op == "bvsle" || op == "bvsgt" || op == "bvsge"
+	if (unsigned || signed) && n == 2 {
+		let a = if signed { sv_bv_eval_signed(words[0]) } else { words[0].value.clone() }
+		let b = if signed { sv_bv_eval_signed(words[1]) } else { words[1].value.clone() }
+		let d = a.sub(b).sign()
+		let holds = if op.ends_with("lt") {
+			d < 0
+		} else if op.ends_with("le") {
+			d <= 0
+		} else if op.ends_with("gt") {
+			d > 0
+		} else {
+			d >= 0
+		}
+		return SvWv::Truth(holds)
+	}
+	return null
+}
+
+/// `bvshl` or `bvlshr` of the `w`-bit value `a` by the value `t`: zero
+/// where `t >= w`, else `a·2^t` modulo `2^w` or the quotient of `a` by `2^t`.
+fn sv_bv_eval_shift(
+	op: String,
+	a: ref bigint::BigInt,
+	t: ref bigint::BigInt,
+	w: i64,
+) -> bigint::BigInt? {
+	if t.sub(bigint::BigInt::of(w)).sign() >= 0 {
+		return bigint::BigInt::of(0)
+	}
+	let p = sv_bv_eval_pow2(t.narrow() ?? return null)
+	if op == "bvshl" {
+		let (_, low) = a.mul(p).div_rem(sv_bv_eval_pow2(w)) ?? return null
+		return low
+	}
+	let (q, _) = a.div_rem(p) ?? return null
+	return q
+}
+
+/// The value of the word `a` read as two's complement.
+fn sv_bv_eval_signed(a: ref SvWord) -> bigint::BigInt {
+	if a.value.sub(sv_bv_eval_pow2(a.width - 1)).sign() < 0 {
+		return a.value.clone()
+	}
+	return a.value.sub(sv_bv_eval_pow2(a.width))
+}
+
+/// The bitwise operation `op` on the `w`-bit values `a` and `b`, digit by
+/// digit in base 2, least significant first.
+fn sv_bv_eval_bitwise(
+	op: String,
+	a: ref bigint::BigInt,
+	b: ref bigint::BigInt,
+	w: i64,
+) -> bigint::BigInt? {
+	let two = bigint::BigInt::of(2)
+	let mut x = a.clone()
+	let mut y = b.clone()
+	let mut value = bigint::BigInt::of(0)
+	let mut place = bigint::BigInt::of(1)
+	for _ in 0..<w {
+		let (qx, rx) = x.div_rem(two) ?? return null
+		let (qy, ry) = y.div_rem(two) ?? return null
+		let p = rx.sign() != 0
+		let q = ry.sign() != 0
+		let r = if op == "bvand" {
+			p && q
+		} else if op == "bvor" {
+			p || q
+		} else if op == "bvxor" {
+			p != q
+		} else if op == "bvnand" {
+			!(p && q)
+		} else if op == "bvnor" {
+			!(p || q)
+		} else {
+			p == q
+		}
+		if r {
+			value = value.add(place)
+		}
+		place = place.mul(two)
+		x = qx
+		y = qy
+	}
+	return value
+}
+
+/// The indexed operation `name` with the indices `idx` on the word `a`, by
+/// SMT-LIB's definitions on the value; `null` where an index is outside
+/// their range or the operation is unknown.
+fn sv_bv_eval_indexed(name: String, idx: ref Vec[i64], a: ref SvWord) -> SvWord? {
+	let w = a.width
+	if name == "extract" {
+		if idx.len() != 2 || idx[1] < 0 || idx[1] > idx[0] || idx[0] >= w {
+			return null
+		}
+		let width = idx[0] - idx[1] + 1
+		let (high, _) = a.value.div_rem(sv_bv_eval_pow2(idx[1])) ?? return null
+		let (_, low) = high.div_rem(sv_bv_eval_pow2(width)) ?? return null
+		return SvWord { width: width, value: low }
+	}
+	if idx.len() != 1 || idx[0] < 0 {
+		return null
+	}
+	let k = idx[0]
+	if name == "zero_extend" {
+		return SvWord { width: w + k, value: a.value.clone() }
+	}
+	if name == "sign_extend" {
+		let half = sv_bv_eval_pow2(w - 1)
+		if a.value.sub(half).sign() < 0 {
+			return SvWord { width: w + k, value: a.value.clone() }
+		}
+		let fill = sv_bv_eval_pow2(w + k).sub(sv_bv_eval_pow2(w))
+		return SvWord { width: w + k, value: a.value.add(fill) }
+	}
+	if name == "repeat" {
+		if k < 1 {
+			return null
+		}
+		let step = sv_bv_eval_pow2(w)
+		let mut value = bigint::BigInt::of(0)
+		for _ in 0..<k {
+			value = value.mul(step).add(a.value)
+		}
+		return SvWord { width: w * k, value: value }
+	}
+	if name == "rotate_left" || name == "rotate_right" {
+		let left = if name == "rotate_left" { k % w } else { (w - k % w) % w }
+		// (a·2^left mod 2^w) + (a div 2^(w-left))
+		let (_, low) = a.value.mul(sv_bv_eval_pow2(left)).div_rem(sv_bv_eval_pow2(w)) ?? return null
+		let (high, _) = a.value.div_rem(sv_bv_eval_pow2(w - left)) ?? return null
+		return SvWord { width: w, value: low.add(high) }
+	}
+	return null
+}
+
 // --- Tests: the circuits of `sv_bv.nika` against this evaluator, on every
 // assignment at widths 1 to 4 (D6), and a model refused or left unchecked ---
 
@@ -479,8 +797,21 @@ fn sv_bv_eval_test_read(w: i64, body: String) -> (LgScript, SvBvKept)? {
 
 // How many of the assignments of `x`, `y` and `b` at width `w` the
 // blasted assertions and the words judge alike; `-1` where unread.
+// The fresh bits of a division (its quotient and remainder, D4) are
+// existential: the blasted assertions hold where some value of them makes
+// them hold, which is tried on each.
 fn sv_bv_eval_test_agree(w: i64, body: String) -> i64 {
 	let (script, kept) = sv_bv_eval_test_read(w, body) ?? return -1
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for a in script.assertions {
+		script.arena.variables(a, names)
+	}
+	let mut fresh: Vec[String] = []
+	for name in names {
+		if name.starts_with("|sv!|p:|div:") {
+			fresh.push(name.clone())
+		}
+	}
 	let mut agree = 0
 	let total = 1 << (2 * w + 1)
 	for code in 0..<total {
@@ -490,11 +821,24 @@ fn sv_bv_eval_test_agree(w: i64, body: String) -> i64 {
 			values.insert(f"|sv!|p:y#{i}", (code >> (w + i)) % 2)
 		}
 		values.insert("|sv!|b:b", (code >> (2 * w)) % 2)
-		let mut blasted = true
-		for a in script.assertions {
-			let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
-			let holds = lg_bool_known(script.arena, a, values, known) ?? return -1
-			blasted = blasted && holds
+		let mut blasted = false
+		for choice in 0..<(1 << fresh.len()) {
+			for at in 0..<fresh.len() {
+				values.insert(fresh[at].clone(), (choice >> at) % 2)
+			}
+			let mut holds_all = true
+			for a in script.assertions {
+				let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
+				let holds = lg_bool_known(script.arena, a, values, known) ?? return -1
+				holds_all = holds_all && holds
+				if !holds_all {
+					break
+				}
+			}
+			if holds_all {
+				blasted = true
+				break
+			}
 		}
 		let words = sv_bv_model_holds(kept, values) ?? return -1
 		if words == blasted {
@@ -520,6 +864,139 @@ test "the circuits of =, distinct and ite agree with the words on every assignme
 		for body in bodies {
 			let text = body.replace("@W", f"{w}").replace("@ONES", ones)
 			assert(sv_bv_eval_test_agree(w, text) == (1 << (2 * w + 1)))
+		}
+	}
+}
+
+test "the bitwise circuits agree with the words on every assignment" {
+	let bodies = [
+		"(assert (= (bvnot x) y))\n",
+		"(assert (= (bvand x y) (_ bv5 @W)))\n",
+		"(assert (= (bvor x y (_ bv2 @W)) x))\n",
+		"(assert (= (bvxor x y) (ite b x (_ bv3 @W))))\n",
+		"(assert (= (bvxor x y x) (bvnot y)))\n",
+		"(assert (distinct (bvnand x y) (bvnot (bvand x y))))\n",
+		"(assert (= (bvnor x (_ bv1 @W)) y))\n",
+		"(assert (= (bvxnor x y) (_ bv6 @W)))\n",
+	]
+	for w in 1..<5 {
+		for body in bodies {
+			assert(sv_bv_eval_test_agree(w, body.replace("@W", f"{w}")) == (1 << (2 * w + 1)))
+		}
+	}
+}
+
+test "the wiring of extract, concat, the extensions, repeat and the rotations agrees with the words" {
+	for w in 1..<5 {
+		let mut bodies = [
+			"(assert (= (concat x y) (concat y x)))\n",
+			"(assert (= ((_ extract @T 0) (concat x y)) (bvnot y)))\n",
+			"(assert (= ((_ zero_extend 2) x) ((_ sign_extend 2) y)))\n",
+			"(assert (= ((_ repeat 3) x) (concat y (concat x y))))\n",
+			"(assert (= ((_ rotate_left 1) x) y))\n",
+			"(assert (= ((_ rotate_right 3) x) ((_ rotate_left 2) y)))\n",
+			"(assert (= ((_ rotate_left @W) x) y))\n",
+			"(assert (= ((_ sign_extend 0) x) ((_ zero_extend 0) y)))\n",
+		]
+		for i in 0..<w {
+			for j in 0..<(i + 1) {
+				bodies.push(f"(assert (= ((_ extract {i} {j}) x) ((_ extract {i - j} 0) y)))\n")
+			}
+		}
+		for body in bodies {
+			let text = body.replace("@W", f"{w}").replace("@T", f"{w - 1}")
+			assert(sv_bv_eval_test_agree(w, text) == (1 << (2 * w + 1)))
+		}
+	}
+}
+
+test "bvcomp agrees with the words on every assignment" {
+	for w in 1..<5 {
+		for body in [
+			"(assert (= (bvcomp x y) #b1))\n",
+			"(assert (= (bvcomp x y) (ite b #b0 #b1)))\n",
+			"(assert (distinct (bvcomp x (_ bv2 @W)) (bvcomp y y)))\n",
+		] {
+			assert(sv_bv_eval_test_agree(w, body.replace("@W", f"{w}")) == (1 << (2 * w + 1)))
+		}
+	}
+}
+
+test "the adder, the negation and the subtraction agree with the words on every assignment" {
+	for w in 1..<5 {
+		for body in [
+			"(assert (= (bvadd x y) (_ bv3 @W)))\n",
+			"(assert (= (bvadd x y x) (ite b y (_ bv1 @W))))\n",
+			"(assert (= (bvneg x) y))\n",
+			"(assert (= (bvsub x y) (bvadd x (bvneg y))))\n",
+			"(assert (= (bvsub x (_ bv1 @W)) y))\n",
+			"(assert (distinct (bvadd x (_ bv0 @W)) (bvneg (bvneg y))))\n",
+		] {
+			assert(sv_bv_eval_test_agree(w, body.replace("@W", f"{w}")) == (1 << (2 * w + 1)))
+		}
+	}
+}
+
+test "the unsigned and signed comparators agree with the words on every assignment" {
+	for w in 1..<5 {
+		for op in ["bvult", "bvule", "bvugt", "bvuge", "bvslt", "bvsle", "bvsgt", "bvsge"] {
+			for body in [
+				"(assert (@OP x y))\n",
+				"(assert (= (@OP x (_ bv1 @W)) b))\n",
+				"(assert (not (@OP (bvadd x y) y)))\n",
+			] {
+				let text = body.replace("@OP", op).replace("@W", f"{w}")
+				assert(sv_bv_eval_test_agree(w, text) == (1 << (2 * w + 1)))
+			}
+		}
+	}
+}
+
+test "the multiplier agrees with the words on every assignment" {
+	for w in 1..<5 {
+		for body in [
+			"(assert (= (bvmul x y) (_ bv2 @W)))\n",
+			"(assert (= (bvmul x y x) (ite b y (_ bv1 @W))))\n",
+			"(assert (distinct (bvmul x (_ bv3 @W)) (bvadd x x x)))\n",
+			"(assert (= (bvmul x (bvneg y)) (bvneg (bvmul y x))))\n",
+		] {
+			assert(sv_bv_eval_test_agree(w, body.replace("@W", f"{w}")) == (1 << (2 * w + 1)))
+		}
+	}
+}
+
+test "the unsigned and signed divisions agree with the words on every assignment" {
+	for w in 1..<5 {
+		for op in ["bvudiv", "bvurem", "bvsdiv", "bvsrem", "bvsmod"] {
+			for body in [
+				"(assert (= (@OP x y) (ite b x (_ bv1 @W))))\n",
+				"(assert (distinct (@OP x y) y))\n",
+				"(assert (= (@OP x (_ bv0 @W)) y))\n",
+			] {
+				let text = body.replace("@OP", op).replace("@W", f"{w}")
+				assert(sv_bv_eval_test_agree(w, text) == (1 << (2 * w + 1)))
+			}
+		}
+		// `bvudiv` and `bvurem` of the same words share one quotient and
+		// remainder.
+		let shared = "(assert (= (bvadd (bvmul (bvudiv x y) y) (bvurem x y)) x))\n"
+		assert(sv_bv_eval_test_agree(w, shared) == (1 << (2 * w + 1)))
+	}
+}
+
+test "the barrel shifters agree with the words on every assignment" {
+	for w in 1..<5 {
+		for op in ["bvshl", "bvlshr", "bvashr"] {
+			for body in [
+				"(assert (= (@OP x y) (ite b x (_ bv1 @W))))\n",
+				"(assert (distinct (@OP x y) y))\n",
+				"(assert (= (@OP x (_ bv@W @W)) y))\n",
+				"(assert (= (@OP (@OP x (_ bv1 @W)) y) (@OP x (bvadd y (_ bv1 @W)))))\n",
+				"(assert (= (@OP (_ bv@W @W) x) y))\n",
+			] {
+				let text = body.replace("@OP", op).replace("@W", f"{w}")
+				assert(sv_bv_eval_test_agree(w, text) == (1 << (2 * w + 1)))
+			}
 		}
 	}
 }

@@ -75,6 +75,24 @@ lemma leaves i64: carry them in BigInt", #3894): 38 overflows then, 0 now.
   together 9. The query's own turn keeps sage13 (search alone 0.4 s) at 2.0 s;
   without it the pre-pass lost sage13. QF_LIA at 10 s: ours 562/578 (from
   554), no file lost, z3 568 (`target/research/issue-4016-qflia-lineality2.txt`).
+  Continued under #4234 (2026-12-20, from 011d800b, `lineality: "all"`,
+  `sv-params-11`). Probe first, rod default budget: sage14/24/8/13/10 stop at
+  `unknown (cases)` after 45-79k work with no conflict and no decision, the
+  whole budget spent in the simplex's branch and bound on the cut query
+  (sage14 15 overflows resumed in `BigInt`); with 10⁸ cases sage14 needs
+  1,226,756 work (9.0 s), sage24 566,814, sage8 702,354, sage10 times out.
+  The cut keeps the long thin polytope (extents 200-580 per coordinate after
+  the bound). The remedy (`sv_lineality_project`) projects the lineality
+  space out exactly: unimodular column operations bring the integer rows to
+  column echelon form, `x = U·y`, the kernel's columns are dropped, the
+  projected query (rank columns) is searched and its model lifted through U
+  and checked against the original (D1). Projection, then `bound`, then
+  `equality` take turns. sage14 is sat in 478 work; `compare --timeout 10`
+  on seeds: all 21 sage files sat in 8-32 ms, z3 15-109 ms (sage14 9/16,
+  sage24 9/15, sage8 15/28, sage2 32/33, sage13 19/20, sage10 9/20, sage11
+  31/18, sage16 28/15), each within 2.1× of z3. QF_LIA at 10 s: ours
+  575/581 (from 571 under #4155; seeds 164, SMPT 368), 0 wrong, no family
+  lost a file, z3 573 (`target/research/issue-4234-qflia.txt`).
 * **6 × `cut_lemma`** (`seeds/unsat-cut_lemma_*` and `cut_lemmas/20-vars-*`):
   unsatisfiable, crafted by Alberto Griggio for "cuts from proofs" with
   coefficients up to about 1.5 million. z3 answers in 26 ms to 8.6 s with
@@ -107,6 +125,27 @@ lemma (ADR-270 D5's extension). z3 takes 16 ms at k = 8 and 154 ms at k = 16.
 
 **Memory:** our peak is 4.2 GiB on SMPT and 4.0 GiB on nec-smt, against z3's
 259 MiB and 68 MiB. The median is 15 MiB against 36 MiB.
+
+**QF_BV** (2026-12-21, queue/bv at 7b23372b, 60 s per file, z3 5.5.0, no
+cvc5; "The solver's QF_BV answers are compared with z3 and cvc5 on SMT-LIB",
+#4254; the table and the files by cause are in `docs/solver-workload.md` §9):
+
+| set | files | ours | z3 | ours PAR-2 | z3 PAR-2 |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| with `bvmul` | 74 | **45** | **60** | 47.9 s | 24.4 s |
+| without | 211 | **146** | **165** | 37.6 s | 27.6 s |
+| **QF_BV** | 285 | **191** | **225** | 40.3 s | 26.8 s |
+
+No wrong answer and no disagreement. Of the 35 files only z3 answers, 9 are
+multipliers ("Multipliers are proved as polynomials, not bit-blasted: an
+algebraic engine with polynomial proof steps", #4449), 5 stop at the gate
+bound ("The bit-vector reader charges a constant multiplier as a full one and
+stops at the gate bound", #4484, and two that need unconstrained terms
+eliminated), 7 run out of memory in the reader ("Reading a bit-vector circuit
+keeps every node's variable list: 4 GB for an 8 KB file", #4485), 1 nests
+`let`s too deep ("The reader refuses let chains nested deeper than 1 200",
+#4490) and 13 are the search on large circuits. Our peak is 13.6 GB (wide
+vectors, killed), z3's 639 MiB.
 
 ## 2. What won SMT-COMP 2024-2026
 
@@ -351,6 +390,47 @@ roundings, splits, extensions).
   the cut learning itself, 53 % inclusive at 150 cases (`pb_cut` 30 %,
   the book's `sum` 16 %, `farkas` 16 %, `combine` 11 %, `sv_row_sum` 9 %
   of 25.17 G): a book `Combine` and a row sum per resolution step.
+* **Finished under #4075 r4** (2026-12-20, from eb994a815, after #4408
+  set `pb=clauses` where every row is at most, at least or exactly one).
+  At HEAD 16/19 colouring files within 10 s; open `3COL`
+  `almost3reg-l040` (12.5 s, 140396 conflicts), `left3reg-l070` (9.9 s)
+  and `Instances3col` `almost3reg-l045` (12.5 s), all with no case cap.
+  Callgrind of `almost3reg-l040`: 70.61 G instructions, clause
+  propagation 52.8 % self, `pb_propagate` 8.7 %, `learn_conflict` 6.5 %,
+  the checker's replay 4.6 %; the constraints built 143k-323k reason
+  clauses on these files although each row (3984 at-most-one pairs, 738
+  exactly-one triples) is clausal. Two changes:
+  * Under `pb=clauses` a row with no more cover clauses than columns goes
+    in as its cover clauses (`pb_covered`, the path's `c` with no `p`),
+    the core keeping the whole-query search: `left3reg-l070` 4.3 s,
+    `almost3reg-l040` 10.5 s.
+  * Learned clauses are minimized (MiniSat's recursive form): a literal
+    whose reason holds only literals of the clause, of level zero or so
+    implied in turn leaves the clause, and each such reason joins the
+    hints in trail order, which the checker replays unit by unit. 70.61 G
+    to 40.13 G on `almost3reg-l040` (95356 conflicts, 421k instructions
+    each, was 503k). It stays off in the CDCL(T) search with partial
+    theory checks, where it cost `c_inference` two sat files
+    (`40_40_78_15_sat` 5.0 s to past 15 s).
+
+  At 10 s (`target/research/issue-4075-r4-pb.txt`): ours **75/77**, z3
+  75/77, 0 wrong, every colouring file proved with its certificate
+  checked, the slowest `Instances3col` `almost3reg-l045` in 6.6 s:
+
+  | family | files | #4018 | #4075 r3 | #4155 | #4075 r4 |
+  | :--- | ---: | ---: | ---: | ---: | ---: |
+  | `3COL` | 11 | 0 | 6 | 6 | 11 |
+  | `elffers-Instances3col` | 8 | 0 | 4 | 4 | 8 |
+  | `SUMINEQ` | 13 | 11 | 11 | 11 | 11 |
+  | others | 45 | 45 | 45 | 45 | 45 |
+
+  QF_LIA at 10 s (`target/research/issue-4075-r4-qflia.txt`): ours
+  578/581, z3 573, 0 wrong, no family lost a file against #4018 (SMPT 365
+  to 371, seeds 163 to 164, `c_inference` 30) or #4234. `run` with the
+  build-time budget still stops `3COL` `almost3reg-l040` and
+  `Instances3col` `almost3reg-l045` at 1024 cases (65536 conflicts in the
+  whole-query mode, about 95500 needed); `compare` scores without it.
+  Left: the two `SUMINEQ` pyramids at 64, which z3 proves in 2.5-4.3 s.
 
 ### 3.4 Lattice reduction: branching in the lattice's thin directions (new for SMT)
 
@@ -549,7 +629,7 @@ on it.
 | incremental scripts | yes | yes | Yices2, SMTInterpol | no | "The solver answers a script with several check-sat (incremental SMT-LIB)" (#3902) |
 | EUF | yes | yes | Yices2, OpenSMT | no | proof-producing union-find, small proofs (Flatt et al., FMCAD 2022), "The solver reads and answers uninterpreted functions (EUF) by an e-graph" (#3895) |
 | arrays | yes | yes | SMTInterpol, Bitwuzla | no | weak equivalence (Christ and Hoenicke, FroCoS 2015), "The solver decides arrays (select, store) by read-over-write and extensionality lemmas" (#3897) |
-| bit-vectors | yes | yes | Bitwuzla | no | bit-blasting with abstraction of multiplication (CAV 2024), propagation-based local search, int-blasting, "The solver decides bit-vectors (QF_BV) by bit-blasting" (#3898) |
+| bit-vectors | yes | yes | Bitwuzla | 191/285 (z3 225, 60 s, 2026-12) | bit-blasting with abstraction of multiplication (CAV 2024), propagation-based local search, int-blasting, "The solver decides bit-vectors (QF_BV) by bit-blasting" (#3898) |
 | NRA, NIA | nlsat, nla | coverings | Z3-GEX, Z3++ | abstraction only | §3.7, "The solver decides non-linear arithmetic completely (QF_NIA, QF_NRA)" (#3899) |
 | quantifiers | E-matching, MBQI | + CEGQI, enumeration | YicesQS | no | "The solver reads quantified queries and answers them by instantiation" (#3903) |
 | strings, datatypes, FP | yes | yes | Z3-Noodler, Bitwuzla | no | "Strings, datatypes and floating point in the solver" (#3904) |
@@ -652,3 +732,380 @@ In the last group the winner keeps its time with any one technique off, and
 ours times out on each file: the gap there is the search core itself, not a
 single inprocessing step. Ours' memory peak is ten to twenty times the
 others' (median of the files 542 MiB against 27 and 40).
+
+### 7.1 Gauss-Jordan switched off where its rows do not propagate (#4457)
+
+Measured 2026-12-21 on `develop` 274a70451 plus the change of "Gauss-Jordan is
+switched off for a component whose rows rarely propagate" (#4457), the
+rod's `xor` engine (rows 300, gather 5, concat 12) with `xor:budget=30000`,
+built at `opt-level = 3`, against the same rod on 274a70451. Each dense
+component counts its row checks, and the checks that propagated or
+conflicted, from the first restart on. From the third restart on, each
+restart switches off a component whose XORs were all gathered from clauses,
+once at least `off_after` of its checks are counted and fewer than
+`off_percent` % of them hit. After that its rows are no longer queued, and
+its XORs stay as the clauses the search holds anyway. Native `x` XORs and
+concatenated sums stay on. The stats line names what was switched off.
+
+Start values: `off_after` 1000 and `off_percent` 1 (fields of `SvGauss`).
+The issue's start value was 10 000 checks, judged at every 10 000th check.
+That switched off only 49 of ad9eb96b's 104 components: the other 55 never
+reach 10 000 checks each, and `xor_propagate` kept 5.49 % of the
+instructions. Counting from the first check also judged too early. A long
+parity implies nothing until a descent nearly assigns it. On two chains of
+200 atoms over the same atoms, spelled as clauses with opposite parities,
+the rows' first 1000 checks hit 0 times, although over the whole run 15 %
+of them hit (154 777 of 1 023 084 checks, 133 829 conflicts). In the
+CDCL(T) engine, which does not restart, the test "xor chains over formulas"
+dropped from proved to unknown. Judged at restarts, that test keeps its
+answer. On the 200-atom chains one of their two components stays on, with
+81 639 hits in 318 987 checks.
+
+| file | answer old / new | switched off | checks / hits | pivots old / new | wall old / new |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| termination-analysis/ad9eb96b | unknown / unknown | 102 of 104 | 111 973 / 1 | 128 731 / 5 442 | 1.54 s / 1.39 s |
+| tseitin-formulas/41d14756 | unknown / unknown | 334 of 334 | 482 988 / 0 | 304 161 / 83 686 | 26.3 s / 13.0 s |
+| tseitin-formulas/42f1311c | unsat / unsat | 0 (no search) | 0 / 0 | 0 / 0 | 9 ms / 7 ms |
+| cryptography-simon/84282cd4 | unknown / unknown | 8 of 8 | 66 951 / 0 | 139 027 / 2 047 | 5.6 s / 4.3 s |
+| cryptography-simon/8af30680 | unknown / unknown | 8 of 8 | 63 192 / 0 | 128 309 / 2 028 | 6.8 s / 5.3 s |
+
+Callgrind on ad9eb96b up to 30 000 conflicts (Ir, `xor_propagate` inclusive,
+its share of `solve`):
+
+| build | total | `solve` | `xor_propagate` | share |
+| :--- | ---: | ---: | ---: | ---: |
+| 274a70451 | 9 396 082 801 | 9 280 810 110 | 1 014 954 560 | 10.94 % |
+| every 10 000th check, from the first | 8 788 790 273 | 8 673 577 711 | 482 326 709 | 5.56 % |
+| at restarts, 1 000 checks | 8 475 546 643 | 8 360 694 604 | 199 969 471 | 2.39 % |
+
+On ad9eb96b and the two tseitin files the conflicts, decisions and
+propagations stay the same. On the cryptography-simon files the search
+differs slightly: Gauss-Jordan implied 25 and 4 literals there before.
+
+### 7.2 Learned-clause minimization (#4436)
+
+Measured 2026-12-21 at 2d1262b2 ("logic: learned-clause minimization caches
+failed walks"). The minimization itself is MiniSat's recursive form and had
+already landed under #4075 r4. #4436 added the `poison` marks for failed
+walks, a limit of 1000 reasons per walk, the counters on the stats line and
+the rod setting `minimize=0`. The literals per learned clause at 30 000
+conflicts come from the rod binary with `--stats xor:budget=30000,minimize=N`,
+one run each:
+
+| file | minimize=0 | minimize=1 | kissat (#4441) | removed |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector/9b5f767e | 236.3 | 97.5 | 27 | 59 % |
+| hardware-verification/d672bdbc | 313.1 | 59.7 | 24 | 81 % |
+| termination-analysis/ad9eb96b | 87.7 | 36.3 | 28 | 59 % |
+
+The `minimize=0` column reproduces #4441's 236 / 313 / 88: those figures were
+taken without minimization. With it, our clauses are still 3.6x, 2.5x and
+1.3x as long as kissat's. kissat also shrinks (all-UIP on a level) and
+vivifies its learned clauses.
+
+`compare --sat --timeout 60 --jobs 3 --files target/satcomp` on the 128 files
+of §7, ours only (kissat and CaDiCaL not installed; their figures are §7's):
+**15 solved** (§7: 11 at 731a2548), 0 wrong, no disagreement with the
+database status, PAR-2 **107.2 s** (§7: 110.7 s), peak 2078 MiB (median 532).
+Each unsat answer's proof log was replayed by `sv_check`, and each sat model was
+evaluated on the clauses. The gain over §7 sums every change since 731a2548:
+the minimization of #4075 r4, the switched-off Gauss-Jordan of §7.1 and this
+change. The poison marks change no search: pigeonhole 7-into-6 runs the same
+975 decisions and 788 conflicts before and after them. By family against
+§7: six families gain a file (at-least-two-sol, influence-maximization,
+maximum-constraint-partition, purdom-instances, school-timetabling,
+set-covering), two lose theirs (crafted-cec and random-csp now time out at
+60 s), and the rest solve what they solved. Each file's run is recorded in
+`target/research/issue-4436-sat.rec`, which is not committed.
+
+### 7.3 Symmetry breaking proved by substitution (#4448)
+
+Measured 2026-12-21 on 7c3d351f plus the change of #4448, uncommitted at the
+time of the run. `sv_sym.nika` finds generators of a CNF's symmetry group
+by colour refinement with a work budget. Each breaking clause enters the
+proof log as a `Substitute` step (`u<lits>/<witness>`, ADR-solver-proof-rules-v1
+D3), and `sv_check` checks it. The rod setting `sym=N` switches it on with a
+budget of N steps. Without the setting, nothing changes. Pigeonhole, rod
+`xor:budget=1000000000000,sym=100000000`, unsat, each proof accepted by
+`sv_check`:
+
+| file | time | conflicts | breaks |
+| :--- | ---: | ---: | ---: |
+| 10 into 9 | 114 ms | 91 | 38 |
+| 12 into 11 | 338 ms | 2291 | 49 |
+
+Without the setting, the same rod binary refutes 10 into 9 in 12.5 s with
+228 682 conflicts and gives no answer on 12 into 11 within 60 s.
+
+`compare --sat --timeout 60 --jobs 3 --files target/satcomp` on the 128
+files of §7, ours only. Off: **14 solved**, 0 wrong, PAR-2 **108.2 s**.
+With `--settings sym=100000000`: **13 solved**, 0 wrong, PAR-2 **109.0 s**.
+Neither run disagrees with the database status. Only one of the 14 solved
+files gets breaks (scheduling, 13 breaks; solved in both runs). The file lost
+is school-timetabling/1d18837c: it gets no break and took 59.0 s without
+symmetry breaking, so the symmetry search's own cost pushes it past the limit.
+The off run's 14 against §7.2's 15 is set-covering at the limit. The sample
+holds few symmetric instances, so symmetry breaking stays off by default.
+Each file's run is recorded in `target/research/issue-4448-{off,on}.rec`,
+which are not committed.
+
+### 7.4 Where our memory and instructions go, on three files (#4441)
+
+Measured 2026-12-20 on `develop` ac7a3a5a9 (`packages/logic` as of
+1ab648b33), the rod built by `nikaia run scripts/solver.nika -- build` with
+the SAT lane's pinned compiler (96d83623), kissat `rel-4.0.5` from
+`target/kissat`. The three files are the families' one file each in the
+sample: `bitvector/9b5f767e`, `hardware-verification/d672bdbc` and
+`termination-analysis/ad9eb96b`; kissat answers unsat on all three.
+
+**The phases.** A CNF file's path is reading (`sv_dimacs_read`), the setup
+(`sv_sat_xor_tuned`: the log, the clause arena and watches, the XOR
+gathering and Gauss-Jordan setup) and the search (`SvSat::solve`).
+`sv_pre` and `sv_elim` are not on it: only the SMT path calls them
+(`sv_smt.nika`, `sv_theory.nika`). Ours' peaks are the process's own
+`VmHWM` after each phase, read by a driver over a scratch copy of the
+package that calls the three phases in turn (the rod's settings: rows 300,
+gather 5, concat 12) and is not committed; the search runs to the conflicts
+the rod reaches in about 60 s on this machine. kissat's are its own
+`maximum-resident-set-size`, run from a shell, with `--conflicts=0` (read,
+before the first conflict) and to its answer.
+
+| file | conflicts at 60 s (ours) | after reading | after the setup | search to 60 s | kissat before the first conflict | kissat at its answer (conflicts) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 450,000 | 5.6 MiB | 15.5 MiB | 1350.8 MiB | 9.2 MiB | 15.7 MiB (451,616) |
+| hardware-verification | 880,000 | 20.1 MiB | 78.9 MiB | 1433.7 MiB | 22.9 MiB | 28.2 MiB (519,363) |
+| termination-analysis | 650,000 | 3.8 MiB | 6.9 MiB | 546.4 MiB | 5.0 MiB | 8.0 MiB (34,100) |
+
+**What the search's peak holds.** The bytes of each part at the end of the
+same runs, counted as lengths times element size (Nikaia's `Vec` has no
+`capacity()` to read; the part a list's room ahead never touched is not
+resident), as a share of the peak:
+
+| part | bitvector | hardware-verification | termination-analysis |
+| :--- | ---: | ---: | ---: |
+| proof log, learned clauses' literals (`SvSteps.words`) | 678.5 MiB, 50.2 % | 1002.5 MiB, 69.9 % | 255.9 MiB, 46.8 % |
+| proof log, learned clauses' hints (`SvSteps.words`) | 580.0 MiB, 42.9 % | 286.4 MiB, 20.0 % | 217.7 MiB, 39.8 % |
+| proof log, the rest (other steps' words, `starts`, `kinds`, `walk`) | 18.5 MiB, 1.4 % | 42.0 MiB, 2.9 % | 25.9 MiB, 4.7 % |
+| clause arena and `learnts` | 21.1 MiB, 1.6 % | 26.8 MiB, 1.9 % | 9.4 MiB, 1.7 % |
+| watch lists (`watch_clause`, `watch_blocker`) | 2.2 MiB, 0.2 % | 6.8 MiB, 0.5 % | 1.0 MiB, 0.2 % |
+| per-variable arrays | 0.7 MiB, 0.1 % | 0.9 MiB, 0.1 % | 0.2 MiB, 0.0 % |
+| Gauss-Jordan state | 0.6 MiB, 0.0 % | 0.8 MiB, 0.1 % | 0.2 MiB, 0.0 % |
+| the query's clauses | 1.2 MiB, 0.1 % | 10.4 MiB, 0.7 % | 0.4 MiB, 0.1 % |
+
+The log keeps every learned clause's literals and hints for the whole run;
+the arena keeps only the clauses the reductions leave. A learned clause
+averages 395, 299 and 103 literals over the 60 s, and 338, 85 and 88 hints.
+At 30,000 conflicts ours' learned clauses average 236, 313 and 88 literals,
+kissat's 27, 24 and 28 (the `size` column of `kissat -v`, its moving
+average): `SvSat::analyze` learns the first-UIP clause with no minimization.
+
+**Instructions.** Both under `valgrind --tool=callgrind --branch-sim=yes`
+to 30,000 conflicts (ours `--stats xor:budget=30000` with
+`io-method = "blocking"`, kissat `-n --conflicts=30000`), a number kissat
+reaches on each file before it answers. Ours' search is `SvSat::solve`
+inclusive; kissat's is its whole run less a `--conflicts=0` run, so it
+holds its inprocessing (probing, vivification, sweeping). Both count a
+propagation as a trail literal propagated; kissat's count holds its probing
+propagations too, and its default build does not split them out. Its
+propagate functions are the self cost of `kissat_search_propagate`,
+`kissat_probing_propagate` and `kissat_propagate_beyond_conflicts`.
+
+| file | ours: search Ir | propagations | Ir per propagation | `propagate_clauses` (inclusive) | its Ir per propagation | `learn_conflict` (inclusive) | kissat: search Ir | propagations | Ir per propagation | propagate functions (self) | their Ir per propagation |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 12.48 G | 21,710,511 | 575 | 57.8 % | 332 | 35.7 % | 13.34 G | 11,774,698 | 1133 | 26.6 % | 302 |
+| hardware-verification | 13.42 G | 20,674,736 | 649 | 57.5 % | 373 | 30.9 % | 18.60 G | 32,233,920 | 577 | 31.2 % | 180 |
+| termination-analysis | 8.74 G | 11,333,594 | 772 | 60.8 % | 469 | 24.0 % | 6.36 G | 6,467,729 | 983 | 49.1 % | 483 |
+
+Per conflict ours spends about as much as kissat (416 k, 447 k and 291 k
+instructions against 445 k, 620 k and 212 k), and propagation per propagated
+literal is within 10 % of kissat's on two files and twice it on
+hardware-verification. On bitvector ours reaches in 60 s (450,000 conflicts)
+the conflicts kissat answers in (451,616) and does not answer: the gap there
+is what a conflict learns, not what it costs. On termination-analysis
+`xor_propagate` takes 12.8 % of the search (inclusive). Outside the search,
+`sv_xor_gather` takes 2.31 G instructions on hardware-verification (13.9 %
+of that run to 30,000 conflicts; the whole read and setup takes 0.3 s
+natively) and gathers no XOR: it keys each clause by text in two
+`BTreeMap[String, u32]`.
+
+**One watch list per literal, binary clauses first (#4442).** Measured
+2026-12-20 on a49feede3 the same way (the rod rebuilt by `solver.nika --
+build` with the pinned compiler, `--stats xor:budget=30000`, callgrind
+`--branch-sim=yes`): `watch_clause` and `watch_blocker` became one list of
+`SvWatch { clause, blocker }` per literal (one load per entry, no clone in
+the lowered `propagate_clauses`), and binary clauses a list of their own,
+walked first with no arena read. The search order changes with it, so the
+propagations to 30,000 conflicts differ from the table above.
+
+| file | search Ir | propagations | Ir per propagation (before) | `propagate_clauses` (inclusive) | its Ir per propagation (before) | `learn_conflict` (inclusive) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 11.71 G | 22,460,327 | 522 (575) | 51.9 % | 271 (332) | 41.6 % |
+| hardware-verification | 12.93 G | 22,415,415 | 577 (649) | 51.2 % | 295 (373) | 40.2 % |
+| termination-analysis | 7.45 G | 10,955,664 | 680 (772) | 55.2 % | 375 (469) | 27.3 % |
+
+Clause propagation per propagated literal falls by 18 %, 21 % and 20 %,
+and is now below kissat's on bitvector (302) and termination-analysis
+(483); on hardware-verification it is still 1.6 times kissat's 180.
+
+**The replacement watch search resumed, and one byte per literal (#4443).**
+Measured 2026-12-21 the same way, against 9d54041ae (the figures of the
+table above, measured again: the same counts). Two changes, each measured
+alone:
+
+* *The search for a replacement watch resumes where the last one found
+  one* and wraps to the third literal (Gent, JAIR 2013), its place a word
+  in front of each clause's header. It reads fewer words in
+  `propagate_clauses` on all three files (51.7, 64.3 and 79.1 data reads
+  per propagation, from 59.0, 70.4 and 81.9) but changes the search, and
+  its instructions per propagation fall on one file and rise on two. A
+  variant that resumes only in clauses of more than ten literals was no
+  better (273, 298 and 409 in `propagate_clauses`). Not kept: the package's
+  recorded searches change with it, and one query
+  (`a_c_inference_query_is_refuted_with_its_model_checked`) then runs out
+  of its case budget.
+
+  | file | search Ir | propagations | Ir per propagation (before) | `propagate_clauses` (inclusive) | its Ir per propagation (before) | `learn_conflict` (inclusive) |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | bitvector | 12.05 G | 24,126,265 | 500 (522) | 51.2 % | 263 (271) | 39.0 % |
+  | hardware-verification | 12.60 G | 21,896,004 | 575 (577) | 41.8 % | 301 (295) | 30.6 % |
+  | termination-analysis | 7.59 G | 10,953,235 | 693 (680) | 56.0 % | 394 (375) | 25.5 % |
+
+* *The assignment is one `u8` per literal* (`2` true, `0` false, `1`
+  open; Part I has no `i8`), so `lit_value(l)` is one load less one, with
+  no sign test; it was an `i64` per variable. The search is the same (the
+  same decisions and propagations), and clause propagation per propagated
+  literal falls by 12 %, 16 % and 14 %:
+
+  | file | search Ir | propagations | Ir per propagation (before) | `propagate_clauses` (inclusive) | its Ir per propagation (before) | `learn_conflict` (inclusive) |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | bitvector | 11.15 G | 22,460,327 | 497 (522) | 46.3 % | 237 (271) | 43.9 % |
+  | hardware-verification | 12.04 G | 22,415,415 | 537 (577) | 36.5 % | 247 (295) | 35.4 % |
+  | termination-analysis | 6.96 G | 10,955,664 | 636 (680) | 49.7 % | 321 (375) | 30.0 % |
+
+  `propagate_clauses` is now below kissat's 302 and 483 on bitvector and
+  termination-analysis by a fifth and a third, and 1.4 times kissat's 180
+  on hardware-verification. Its bounds checks left (`check --bounds`) are
+  each one a decision leaves: `lit_value`'s index (a parameter,
+  ADR-prover-found-facts-v1 D11; a literal read out of the mixed arena), the trail's
+  `self.trail[self.head]` (no found floor of `head`, which `backjump` sets
+  from `limits`, ADR-369 D4), the arena's header and literal reads (a value
+  read out of a list, #797, #798; the search's counter, ADR-prover-loops-v1
+  D13) and the watch lists' inner lengths (#385).
+
+**The XOR gathering keyed by numbers (#4473).** Measured 2026-12-21 against
+0058ae6da with the pinned compiler (73dea255), the rod built by `solver.nika
+-- build`, callgrind to 30,000 conflicts as above; `sv_xor_gather`
+inclusive. `sv_xor_gather` and `sv_xor_subsumer` build no `String`: a clause's
+atoms (or literals) hash to the wrapping sum of a mix of each, which needs no
+sorting, into a `HashMap[u64, u32]` holding a hash's first entry, with a list
+of the next entry per hash and each hit compared against the clause it names.
+A first pass counts clauses per hash of their atoms in a `Vec[u8]`; a clause
+whose count is below what a group of its size needs (2 and 2^(k-2)) is not
+grouped, the short clauses are indexed only when a group survives and only
+over that group's atoms, and no sorted copy of a clause is kept. The search
+is the same on all three files (the same decisions, propagations and log
+steps; termination-analysis gathers the same 854 XORs).
+
+| file | before | after | share of the run, before | after |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 255,775,058 | 4,424,285 | 2.22 % | 0.04 % |
+| hardware-verification | 2,300,316,038 | 90,990,985 | 15.15 % | 0.70 % |
+| termination-analysis | 77,891,461 | 7,167,627 | 1.10 % | 0.10 % |
+
+A first try keyed the maps by a `Vec[u32]` of the sorted atoms or literals
+(`HashMap[Vec[u32], u32]`): 7.7 M, 269.7 M and 15.1 M. On
+hardware-verification 12,279 groups survive the count and gather no XOR, and
+the 344 k key lists allocated and freed then took most of it.
+
+### 7.5 The search's two modes (#4434)
+
+Measured 2026-12-21, ours only (kissat
+and CaDiCaL not on the path, so their columns above stand), the same 128
+files, limit and three at once: `develop` 47e13fdfc, the row the modes start
+from (14 solved; commits after 731a2548 had raised it from 11), against
+eacf3a6f9, which adds the focused mode (restarts on glue), the stable mode
+(Luby restarts in units of 1024 conflicts, target phases) and rephasing in
+it, with kissat's defaults. No wrong answer in either run: every unsat's log
+replayed by `sv_check`, every sat's model evaluated.
+
+| run | solved | wrong | PAR-2 | peak MiB (median of files) |
+| :--- | ---: | ---: | ---: | ---: |
+| 731a2548 (the table above) | 11 | 0 | 110.7 s | 1974 (542) |
+| 47e13fdfc, one mode | 14 | 0 | 108.8 s | 2699 (502) |
+| eacf3a6f9, two modes | **25** | 0 | 100.5 s | 2464 (470) |
+
+The families that moved (solved, PAR-2; 47e13fdfc, then eacf3a6f9):
+
+| family | files | one mode | two modes |
+| :--- | ---: | ---: | ---: |
+| cryptography-simon | 2 | 0, 120.0 s | 2, 5.9 s |
+| polynomial-multiplication | 2 | 0, 120.0 s | 2, 7.6 s |
+| purdom-instances | 2 | 0, 120.0 s | 2, 35.6 s |
+| multiplier-verification | 2 | 1, 60.3 s | 2, 29.7 s |
+| ktf | 1 | 0, 120.0 s | 1, 15.9 s |
+| random-modularity | 1 | 0, 120.0 s | 1, 21.9 s |
+| erdos-discrepancy | 1 | 0, 120.0 s | 1, 58.3 s |
+| influence-maximization | 2 | 0, 120.0 s | 1, 78.4 s |
+| set-covering | 2 | 0, 120.0 s | 1, 81.5 s |
+| crafted-cec | 2 | 1, 78.4 s | 0, 120.0 s |
+
+Twelve files gained, one lost. PAR-2 is wall time, one run per file: two
+gained files end near the limit (erdos-discrepancy 58 s, the second
+multiplier-verification 59 s) and may go either way on another run; the
+other ten are solved in 1 to 43 s. The lost crafted-cec file took 37 s with
+one mode, far from the limit: likely a real loss of the new search.
+### 7.6 Bounded variable addition proved by Define steps (#4447)
+
+Measured 2026-12-21 on ef9d07d5 plus the change of #4447, uncommitted at the
+time of the run. `sv_bva.nika` runs SimpleBVA (Manthey, Heule and Biere,
+2012) once before the search, within a work budget. A product of clauses
+`(a_i ∨ R_k)` becomes `(y ∨ R_k)` and `(¬y ∨ a_i)` with a fresh atom `y`.
+The atom and its clauses enter the proof log as one `Define` step
+(`D<atom>/<clauses>/<hints>`, ADR-solver-proof-rules-v1 D2), and the
+replaced clauses follow as `Delete` steps. `sv_check` checks that the atom
+is the next one and checks RAT on `y`: each resolvent on `y` is a
+tautology, or its hint is a clause alive whose literals all lie in it. The
+rod setting `bva=N` switches it on with a budget of N steps. Without the
+setting, nothing changes.
+
+`compare --sat --timeout 60 --jobs 3 --files target/satcomp` on the 128
+files of §7, ours only. Off: **13 solved**, 0 wrong, PAR-2 **108.8 s**.
+With `--settings bva=10000000`: **11 solved**, 0 wrong, PAR-2 **110.7 s**.
+Neither run disagrees with the database status. Only one of the unsat
+files gets definitions: multiplier-verification/03e852aa, with 160
+definitions that replace 6756 clauses by 3698. It is refuted in 1.5 s
+instead of 1.0 s, and `sv_check` accepts its proof. Of the files solved in
+both runs, hamiltonian/695d8f6a also gets definitions (75, replacing 1769
+clauses by 724) and slows from 1.9 s to 9.9 s. The files lost are
+at-least-two-sol/4ba2c1aa (29.7 s off) and scheduling/0e1d5620 (14.2 s
+off). The off run's 13 against §7.3's 14 is school-timetabling/1d18837c,
+solved there in 59.0 s, at the limit. On this sample, the smaller formula
+does not pay for the changed search, so BVA stays off by default. Each file's run is recorded in
+`target/research/issue-4447-{off,on}.rec`, which are not committed.
+
+### 7.7 Multipliers proved as polynomials (#4449)
+
+Measured 2026-12-21 on 11bac8e1 plus the change of #4449, uncommitted at the
+time of the run, pinned compiler. `sv_alg.nika` reads each gate of a
+circuit (AND, XOR, OR, from its Tseitin clauses) as a polynomial over the
+0/1 ring, reduces the miter's spec `Σ 2^i (l_i − r_i)` backward through the
+gates (AMulet's order), and writes the reduction as `PolyClause`,
+`PolyMul`, `PolySum` and `PolyLemma` steps (ADR-solver-proof-rules-v1 D4)
+that `sv_check` replays in BigInt. A nonzero remainder gives a
+counterexample, kept only when it satisfies every clause. The miter is the
+array multiplier `a·b` against `b·a` (ripple-carry rows), so equivalence is
+commutativity, the hard case for CDCL.
+
+| width | gates | log | engine | engine + `sv_check` |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 640 | 63,200 B | < 1 s | < 1 s |
+| 16 | 2,816 | 312,323 B | < 1 s | < 1 s |
+| 32 | 11,776 | 1,470,637 B | about 1 s | about 1.5 s |
+| 64 | 48,128 | 7,183,973 B | about 3 s | about 15 s |
+
+Times are beyond the compile of the program (9 to 11 s), measured by
+`time`, one run each. The 8-bit miter given to the CDCL core instead
+(`sv_dimacs_line`, budget 20,000,000) is refuted after 336,728 conflicts
+and 653,936 log steps, in 3 min 27 s. Not measured: a Booth multiplier and
+the QF_BV multiplier files, since the bit-blaster (#4249) is not on this
+lane, and the engine is not yet routed from the strategy layer.

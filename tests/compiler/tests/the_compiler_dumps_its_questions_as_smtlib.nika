@@ -6,8 +6,9 @@
 // measures them. What the cheap tier decides is not searched and not dumped
 // (ADR-prover-graph-v1 D6 as amended, #4428), so the program adds a claim
 // only the engine proves (twelve numbers, each 1 or -1, never sum to 1),
-// whose questions are written with their `unsat`; the step's overflow
-// question, which neither proves, is shown whole.
+// whose questions are written with their `unsat`; the one bounding the sum
+// of its first three numbers is shown whole. The step's questions are all
+// the cheap tier's, its overflow one too, so none of them is dumped.
 use std::env
 use std::fs
 use std::process
@@ -50,9 +51,9 @@ fn main() throws {
 	)
 	println(f"built: {built.stderr.contains("error") == false}")
 	// Each file a SHA-256 key and SMT-LIB 2 with its check; the engine's
-	// proofs stated `unsat`; the step's question, the one file over `v0 < 10`
-	// alone, whole.
-	let script = "n=$(ls dump/*.smt2 | wc -l); k=$(ls dump | grep -cE '^[0-9a-f]{64}[.]smt2$'); c=$(grep -l '^(check-sat)$' dump/*.smt2 | wc -l); echo \"named by a key: $([ $n -eq $k ] && echo each)\"; echo \"SMT-LIB 2 with its check: $([ $n -eq $c ] && echo each)\"; echo \"a proof stated unsat: $(grep -l ':status unsat' dump/*.smt2 | wc -l | sed 's/^0$/none/;s/^[1-9][0-9]*$/yes/')\"; cat $(grep -l '(< v0 10)' dump/*.smt2)"
+	// proofs stated `unsat`; no question of the step's (`v0 < 10`); the sum of
+	// three, whole.
+	let script = "n=$(ls dump/*.smt2 | wc -l); k=$(ls dump | grep -cE '^[0-9a-f]{64}[.]smt2$'); c=$(grep -l '^(check-sat)$' dump/*.smt2 | wc -l); echo \"named by a key: $([ $n -eq $k ] && echo each)\"; echo \"SMT-LIB 2 with its check: $([ $n -eq $c ] && echo each)\"; echo \"a proof stated unsat: $(grep -l ':status unsat' dump/*.smt2 | wc -l | sed 's/^0$/none/;s/^[1-9][0-9]*$/yes/')\"; echo \"the step's questions dumped: $(grep -l '(< v0 10)' dump/*.smt2 | wc -l)\"; cat $(grep -l 'v1) v2) 4611686018427387904)' dump/*.smt2)"
 	let shown = process::run("sh", ["-c", script]; dir: tmp.path().to_text())
 	print(shown.stdout)
 }

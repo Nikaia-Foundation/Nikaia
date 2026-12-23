@@ -150,44 +150,63 @@ pub(crate) fn lg_consistent_answer(arena: &TermArena, facts: &[i64], goal: i64, 
 }
 
 pub(crate) fn lg_bool_known(arena: &TermArena, id: i64, values: &collections::BTreeMap<String, i64>, known: &mut collections::BTreeMap<i64, bool>) -> Option<bool> {
-    let met = known.get(&id);
-    if met.is_some() { return std::convert::identity(met.copied()); }
-    let node = (&arena.nodes[nikaia_std::index::at(id)]);
-    let value = match node {
-        SolverTerm::Bool(x) => { let x = *x; Some(x) },
-        SolverTerm::Not(a) => {
-            let a = *a;
-            let x = match lg_bool_known(arena, a, values, known) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(!x)
-        },
-        SolverTerm::And(parts) => {
-            let mut all = true;
-            for part in parts.iter() {
-                let part = *part;
-                let x = match lg_bool_known(arena, part, values, known) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                all = all && x;
+    let mut todo: Vec<i64> = vec![id];
+    while !todo.is_empty() {
+        let at = *unsafe { nikaia_std::proven::read(&todo, (nikaia_std::proven::sub::<i64>(todo.len() as i64, 1)) as usize) };
+        if known.get(&at).is_some() { todo.pop(); } else {
+            let node = (&arena.nodes[nikaia_std::index::at(at)]);
+            let waiting = match node {
+                SolverTerm::Not(a) => { let a = *a; lg_bool_pending(&vec![a], &known, &mut todo) },
+                SolverTerm::And(parts) => lg_bool_pending(parts, &known, &mut todo),
+                SolverTerm::Or(parts) => lg_bool_pending(parts, &known, &mut todo),
+                _ => false,
+            };
+            if !waiting {
+                todo.pop();
+                let value = match node {
+                    SolverTerm::Bool(x) => { let x = *x; Some(x) },
+                    SolverTerm::Not(a) => { let a = *a; Some(!nikaia_std::index::or(known.get(&a), || false)) },
+                    SolverTerm::And(parts) => {
+                        let mut all = true;
+                        for part in parts.iter() {
+                            let part = *part;
+                            all = all && nikaia_std::index::or(known.get(&part), || false);
+                        }
+                        Some(all)
+                    },
+                    SolverTerm::Or(parts) => {
+                        let mut any = false;
+                        for part in parts.iter() {
+                            let part = *part;
+                            any = any || nikaia_std::index::or(known.get(&part), || false);
+                        }
+                        Some(any)
+                    },
+                    SolverTerm::Le(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 1, values) },
+                    SolverTerm::Lt(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 0, values) },
+                    SolverTerm::Ge(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 3, values) },
+                    SolverTerm::Gt(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 2, values) },
+                    SolverTerm::Eq(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 4, values) },
+                    SolverTerm::Ne(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 5, values) },
+                    _ => None,
+                };
+                known.insert(at, match value { Some(__nikaia_value) => __nikaia_value, None => return None });
             }
-            Some(all)
-        },
-        SolverTerm::Or(parts) => {
-            let mut any = false;
-            for part in parts.iter() {
-                let part = *part;
-                let x = match lg_bool_known(arena, part, values, known) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                any = any || x;
-            }
-            Some(any)
-        },
-        SolverTerm::Le(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 1, values) },
-        SolverTerm::Lt(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 0, values) },
-        SolverTerm::Ge(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 3, values) },
-        SolverTerm::Gt(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 2, values) },
-        SolverTerm::Eq(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 4, values) },
-        SolverTerm::Ne(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 5, values) },
-        _ => None,
-    };
-    if value.is_some() { known.insert(id, nikaia_std::index::or(value, || false)); }
-    value
+        }
+    }
+    known.get(&id).copied()
+}
+
+pub(crate) fn lg_bool_pending(parts: &[i64], known: &collections::BTreeMap<i64, bool>, todo: &mut Vec<i64>) -> bool {
+    let mut pushed = false;
+    for part in parts.iter() {
+        let part = *part;
+        if known.get(&part).is_none() {
+            todo.push(part);
+            pushed = true;
+        }
+    }
+    pushed
 }
 
 pub(crate) fn lg_compared(arena: &TermArena, a: i64, b: i64, op: i64, values: &collections::BTreeMap<String, i64>) -> Option<bool> {

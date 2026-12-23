@@ -10,16 +10,16 @@ pub(crate) struct NnState {
     pub(crate) seen: collections::BTreeSet<String>,
 }
 
-pub fn nonnegative_locals(body: &Block) -> Vec<winnow_grammar::Symbol> {
+pub fn nonnegative_locals(body: &Block, handed: Option<&collections::BTreeSet<i64>>) -> Vec<winnow_grammar::Symbol> {
     let mut state = NnState { declared: collections::BTreeMap::new(), candidates: collections::BTreeMap::new(), symbols: vec![], spoiled: collections::BTreeSet::new(), seen: collections::BTreeSet::new() };
     let visited = visited_in_block(body);
     nn_every(body, &visited, &mut state);
     for expr in visited.iter() {
         let expr = *expr;
         match expr {
-            Expr::Call { args, .. } => { nn_spoil_all(args, &mut state); },
-            Expr::MethodCall { args, .. } => { nn_spoil_all(args, &mut state); },
-            Expr::SafeMethod { args, .. } => { nn_spoil_all(args, &mut state); },
+            Expr::Call { args, .. } => { nn_spoil_all(args, handed, &mut state); },
+            Expr::MethodCall { args, .. } => { nn_spoil_all(args, handed, &mut state); },
+            Expr::SafeMethod { args, .. } => { nn_spoil_all(args, handed, &mut state); },
             _ => { },
         }
     }
@@ -60,10 +60,22 @@ pub(crate) fn nn_every_declaration(state: &NnState, name: winnow_grammar::Symbol
     declared > 0 && nikaia_std::index::or(state.candidates.get(&name), || 0) == declared
 }
 
-pub(crate) fn nn_spoil_all(args: &[Expr], state: &mut NnState) {
+pub fn handed_mut(facts: &CheckFacts) -> collections::BTreeSet<i64> {
+    let mut out = facts.mut_args.copy_owned();
+    out.extend(facts.relent_args.iter().cloned());
+    out
+}
+
+pub(crate) fn nn_spoil_all(args: &[Expr], handed: Option<&collections::BTreeSet<i64>>, state: &mut NnState) {
     for arg in args.iter() {
         match arg {
-            Expr::Variable(name, _) => { let name = *name; nn_spoil(name, state); },
+            Expr::Variable(name, _) => {
+                let name = *name;
+                if nikaia_std::index::or(match handed {
+                    Some(__nikaia_it) => Some(__nikaia_it.contains(&node_key(arg))),
+                    None => None,
+                }, || true) { nn_spoil(name, state); }
+            },
             _ => { },
         }
     }

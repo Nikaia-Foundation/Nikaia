@@ -415,7 +415,7 @@ pub fn modules_test_wrappers(titles: &[String], stem: &str, pausing: &[bool]) ->
             } else { gap = true; }
         }
         let mut run = test_function(k);
-        if k < pausing.len() as i64 && *unsafe { nikaia_std::proven::read(&pausing, (k) as usize) } {
+        if ((k) as usize) < pausing.len() && *unsafe { nikaia_std::proven::read(&pausing, (k) as usize) } {
             { use ::core::fmt::Write as _; let _ = shims.write_fmt(format_args!("\nfn {}_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {{\n    nikaia_std::rt::exec::block_on({}())?;\n    Ok(())\n}}\n", run, run)); };
             run = format!("{}_to_its_end", run);
         }

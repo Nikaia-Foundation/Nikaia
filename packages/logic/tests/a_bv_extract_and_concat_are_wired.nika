@@ -1,0 +1,29 @@
+// The wiring of bit-vectors (ADR-solver-bv-v1 D4): `(_ extract i j)`,
+// `concat`, `(_ zero_extend k)`, `(_ sign_extend k)`, `(_ repeat k)`,
+// `(_ rotate_left k)` and `(_ rotate_right k)` rearrange bits and build no
+// gate. Every `unsat` is its log checked, every `sat` its model on words by
+// `sv_bv_eval` (D6); an index outside SMT-LIB's range is malformed, an
+// indexed function the reader does not know unsupported.
+use logic
+
+fn line(body: String, status: String) -> String {
+	let text = f"(set-logic QF_BV)\n(set-info :status {status})\n(declare-const x (_ BitVec 4))\n(declare-const y (_ BitVec 4))\n{body}(check-sat)\n"
+	return logic::sv_line_stats(text, "new", false)
+}
+
+fn main() throws {
+	println(f"halves joined: {line("(assert (distinct (concat ((_ extract 3 2) x) ((_ extract 1 0) x)) x))\n", "unsat")}")
+	println(f"the high half of a concat: {line("(assert (distinct ((_ extract 7 4) (concat x y)) x))\n", "unsat")}")
+	println(f"rotations undone: {line("(assert (distinct ((_ rotate_left 1) ((_ rotate_right 1) x)) x))\n", "unsat")}")
+	println(f"rotate_left 3 is rotate_right 1: {line("(assert (distinct ((_ rotate_left 3) x) ((_ rotate_right 1) x)))\n", "unsat")}")
+	println(f"zero_extend fills zeros: {line("(assert (= ((_ extract 5 4) ((_ zero_extend 2) x)) #b01))\n", "unsat")}")
+	println(f"sign_extend copies the sign: {line("(assert (= ((_ sign_extend 4) x) #xfa))\n", "sat")}")
+	println(f"sign_extend of a positive word: {line("(assert (= ((_ sign_extend 4) x) #xf5))\n", "unsat")}")
+	println(f"repeat: {line("(assert (= ((_ repeat 2) x) #x99))\n(assert (= (concat y x) #x39))\n", "sat")}")
+	println(f"repeat of two halves: {line("(assert (= ((_ repeat 2) x) #xa5))\n", "unsat")}")
+	println(f"rotate_left 1: {line("(assert (= ((_ rotate_left 1) x) #x3))\n(assert (= ((_ rotate_right 2) y) x))\n", "sat")}")
+	println(f"extract past the width: {line("(assert (= ((_ extract 4 0) x) #b00000))\n", "sat")}")
+	println(f"extract with i below j: {line("(assert (= ((_ extract 0 1) x) #b0))\n", "sat")}")
+	println(f"repeat 0: {line("(assert (= ((_ repeat 0) x) x))\n", "sat")}")
+	println(f"an unknown indexed function: {line("(assert (= ((_ bvfoo 1) x) x))\n", "sat")}")
+}

@@ -1,0 +1,75 @@
+// Known defect: a let over an if/match whose arms mix a lent param with a value made there draws NK1343 (#4427)
+//
+// `p` is lent (ADR-277 D17) and `got` only read: the made arm is lent where
+// it stands, so every arm is the view, as `let mut got = p` and a returned
+// arm already compile.
+
+enum Inner { A, B }
+
+enum Outer { Has(Inner), None }
+
+struct P { n: i64, name: String }
+
+enum Named { Called(String), Nobody }
+
+fn pick(p: Inner, f: bool) -> i64 {
+	let got = if f { p } else { Inner::B }
+	return match got {
+		Inner::A => 1,
+		Inner::B => 2,
+	}
+}
+
+fn unwrapped(o: Outer) -> i64 {
+	let got = match o {
+		Outer::Has(inner) => inner,
+		Outer::None => Inner::B,
+	}
+	return match got {
+		Inner::A => 10,
+		Inner::B => 20,
+	}
+}
+
+fn fresh(n: i64) -> P {
+	let mut name = String()
+	name.push_str("fresh")
+	return P { n: n, name: name }
+}
+
+fn record(p: P, f: bool) -> i64 {
+	let got = if f { p } else { P { n: 0, name: String() } }
+	return got.n + got.name.bytes.len()
+}
+
+fn called(p: P, f: bool) -> i64 {
+	let got = if !f { p } else { fresh(7) }
+	return got.n + got.name.bytes.len()
+}
+
+fn sized(v: Vec[i64], f: bool) -> i64 {
+	let got = if f { v } else { [] }
+	return got.len()
+}
+
+fn who(c: Named, f: bool) -> i64 {
+	let got = if f { c } else { Named::Called(fresh(0).name) }
+	return match got {
+		Named::Called(s) => s.bytes.len(),
+		Named::Nobody => 0,
+	}
+}
+
+fn main() throws {
+	let mut total = 0
+	for i in 0..<2 {
+		let f = i == 1
+		total = total + pick(Inner::A, f)
+		total = total + unwrapped(if f { Outer::Has(Inner::A) } else { Outer::None })
+		total = total + record(fresh(3), f)
+		total = total + called(fresh(4), f)
+		total = total + sized([1, 2, 3], f)
+		total = total + who(Named::Nobody, f)
+	}
+	println(f"{total}")
+}

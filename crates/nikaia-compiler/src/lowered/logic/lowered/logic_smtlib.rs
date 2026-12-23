@@ -10,8 +10,20 @@ pub fn lg_smtlib_write(arena: &TermArena, facts: &[i64], goal: i64) -> String {
         arena.variables(fact, &mut names);
     }
     arena.variables(goal, &mut names);
+    let mut lists: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut seen: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for fact in facts.iter() {
+        let fact = *fact;
+        lg_lists(arena, fact, &mut lists, &mut seen);
+    }
+    lg_lists(arena, goal, &mut lists, &mut seen);
     let mut out: String = String::from("(set-logic QF_LIA)\n");
-    for name in names.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(declare-const {} Int)\n", lg_symbol(name))); }; }
+    if !lists.is_empty() { out = String::from("(set-logic QF_ALIA)\n"); }
+    for name in names.iter() {
+        let mut sort = "Int";
+        if lists.contains(nikaia_std::index::as_text(&name)) { sort = "(Array Int Int)"; }
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(declare-const {} {})\n", lg_symbol(name), sort)); };
+    }
     for fact in facts.iter() {
         let fact = *fact;
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(assert {})\n", lg_term(arena, fact))); };
@@ -19,6 +31,50 @@ pub fn lg_smtlib_write(arena: &TermArena, facts: &[i64], goal: i64) -> String {
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(assert (not {}))\n", lg_term(arena, goal))); };
     out.push_str("(check-sat)\n");
     out
+}
+
+pub(crate) fn lg_lists(arena: &TermArena, id: i64, lists: &mut collections::BTreeSet<String>, seen: &mut collections::BTreeSet<i64>) {
+    if seen.contains(&id) { return; }
+    seen.insert(id);
+    match arena.at(id) {
+        SolverTerm::Read(l, i) => {
+            match arena.at(l) {
+                SolverTerm::Var(ref name) => { if !lists.contains(nikaia_std::index::as_text(&name)) { lists.insert(nikaia_std::block::Text::from(name.to_string())); } },
+                _ => { },
+            }
+            lg_lists(arena, i, lists, seen);
+        },
+        SolverTerm::Neg(a) => { lg_lists(arena, a, lists, seen); },
+        SolverTerm::Not(a) => { lg_lists(arena, a, lists, seen); },
+        SolverTerm::Quot(a, _) => { lg_lists(arena, a, lists, seen); },
+        SolverTerm::Add(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
+        SolverTerm::Sub(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
+        SolverTerm::Mul(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
+        SolverTerm::Le(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
+        SolverTerm::Lt(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
+        SolverTerm::Ge(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
+        SolverTerm::Gt(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
+        SolverTerm::Eq(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
+        SolverTerm::Ne(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
+        SolverTerm::And(ref parts) => {
+            for part in parts.iter() {
+                let part = *part;
+                lg_lists(arena, part, lists, seen);
+            }
+        },
+        SolverTerm::Or(ref parts) => {
+            for part in parts.iter() {
+                let part = *part;
+                lg_lists(arena, part, lists, seen);
+            }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn lg_lists_both(arena: &TermArena, a: i64, b: i64, lists: &mut collections::BTreeSet<String>, seen: &mut collections::BTreeSet<i64>) {
+    lg_lists(arena, a, lists, seen);
+    lg_lists(arena, b, lists, seen);
 }
 
 #[inline(always)]
@@ -83,7 +139,7 @@ pub(crate) fn lg_smt_int(n: i64) -> String {
     format!("(- {})", -n)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct LgScript {
     pub arena: TermArena,
     pub assertions: Vec<i64>,
@@ -96,7 +152,7 @@ pub enum LgReadError {
     Undeclared(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub enum LgRead {
     Script(LgScript),
     Failed(LgReadError),
@@ -211,7 +267,7 @@ pub(crate) enum LgTermRead {
     Failed(LgReadError),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub(crate) struct LgReader {
     pub(crate) arena: TermArena,
     pub(crate) declared: collections::BTreeSet<String>,
@@ -244,6 +300,25 @@ impl LgReader {
         if items.is_empty() { return LgTermRead::Failed(LgReadError::Unsupported(lg_show(sexp))); }
         if !lg_is_atom(items, 0) { return LgTermRead::Failed(LgReadError::Unsupported(lg_show(sexp))); }
         let op = lg_atom_at(items, 0);
+        if op == "-" && items.len() == 2 && lg_is_atom(items, 1) && lg_atom_at(items, 1) == "9223372036854775808" { return LgTermRead::Term(self.arena.int(-9223372036854775807i64 - 1i64)); }
+        if op == "ite" && items.len() == 4 {
+            match unsafe { nikaia_std::proven::read(&items, (2) as usize) } {
+                LgSexp::List(division) => {
+                    if division.len() == 3 && lg_is_atom(division, 0) && lg_atom_at(division, 0) == "div" && lg_is_atom(division, 2) {
+                        let e = lg_show(unsafe { nikaia_std::proven::read(&division, (1) as usize) });
+                        let k = lg_atom_at(division, 2);
+                        let divisor = nikaia_std::index::or(text::parse_i64(&k), || 0);
+                        if divisor > 0 && ::core::convert::identity(match (AsRef::<str>::as_ref(&(lg_show(sexp))), AsRef::<str>::as_ref(&(e)), AsRef::<str>::as_ref(&(e)), AsRef::<str>::as_ref(&(k)), AsRef::<str>::as_ref(&(e)), AsRef::<str>::as_ref(&(k)), ) { (__nikaia_t, __nikaia_f1, __nikaia_f3, __nikaia_f5, __nikaia_f7, __nikaia_f9, ) => __nikaia_t.len() == "(ite (>= ".len() + __nikaia_f1.len() + " 0) (div ".len() + __nikaia_f3.len() + " ".len() + __nikaia_f5.len() + ") (- (div (- ".len() + __nikaia_f7.len() + ") ".len() + __nikaia_f9.len() + ")))".len() && __nikaia_t.strip_prefix("(ite (>= ").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" 0) (div ")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f3)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" ")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f5)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(") (- (div (- ")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f7)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(") ")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f9)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")))")).is_some() }) {
+                            return match self.term(unsafe { nikaia_std::proven::read(&division, (1) as usize) }) {
+                                LgTermRead::Term(id) => LgTermRead::Term(self.arena.quot(id, divisor)),
+                                LgTermRead::Failed(ref why) => LgTermRead::Failed(why.clone()),
+                            };
+                        }
+                    }
+                },
+                LgSexp::Atom(_) => { },
+            }
+        }
         let mut args: Vec<i64> = vec![];
         let mut at: i64 = 1;
         while ((at) as usize) < items.len() {
@@ -285,6 +360,7 @@ impl LgReader {
                 return LgTermRead::Term(self.arena.and(links));
             }
         }
+        if op == "select" && n == 2 { return LgTermRead::Term(self.arena.read(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }, *unsafe { nikaia_std::proven::read(&args, (1) as usize) })); }
         if op == "distinct" && n == 2 { return LgTermRead::Term(self.arena.unequal(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }, *unsafe { nikaia_std::proven::read(&args, (1) as usize) })); }
         LgTermRead::Failed(LgReadError::Unsupported(lg_show(sexp)))
     }
@@ -307,6 +383,10 @@ pub fn lg_smtlib_read(source: &str) -> LgRead {
                 let n = items.len() as i64;
                 if n >= 1 && (head == "set-logic" || head == "set-info" || head == "set-option" || head == "check-sat" || head == "exit") { continue; }
                 if n == 3 && head == "declare-const" && lg_atom_at(items, 2) == "Int" && lg_is_atom(items, 1) {
+                    reader.declared.insert(lg_unquoted(&lg_atom_at(items, 1)));
+                    continue;
+                }
+                if n == 3 && head == "declare-const" && lg_is_atom(items, 1) && lg_show(unsafe { nikaia_std::proven::read(&items, (2) as usize) }) == "(Array Int Int)" {
                     reader.declared.insert(lg_unquoted(&lg_atom_at(items, 1)));
                     continue;
                 }

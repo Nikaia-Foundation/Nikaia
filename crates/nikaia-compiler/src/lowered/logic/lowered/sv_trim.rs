@@ -5,6 +5,7 @@ pub(crate) fn sv_trim_made(step: &SvStep) -> i64 {
     match step {
         SvStep::Delete(_) => 0,
         SvStep::Extend(_, _, _) => 2,
+        SvStep::Define(_, flat, _) => sv_define_count(flat),
         _ => 1,
     }
 }
@@ -50,6 +51,7 @@ pub(crate) fn sv_trim_scan(query: &SvQuery, log: &SvSteps) -> Option<SvTrimScan>
             SvStep::BigFarkas(ref lits, _, _, _) => lits.is_empty(),
             SvStep::XorClause(ref lits, _) => lits.is_empty(),
             SvStep::EufClause(ref lits) => lits.is_empty(),
+            SvStep::PolyLemma(ref lits, _) => lits.is_empty(),
             SvStep::Split(_, _) => {
                 atoms += 2;
                 false
@@ -135,7 +137,7 @@ pub(crate) fn sv_trim_renumber(query: &SvQuery, log: &SvSteps, keep: &[bool], en
     while at <= end {
         let step = log.at(at);
         let made = sv_trim_made(&step);
-        if !*(&keep[nikaia_std::index::at(at)]) {
+        if !*(&keep[(at) as usize]) {
             let mut k: i64 = 0;
             while k < made {
                 entry_of.push(0u32);
@@ -224,7 +226,15 @@ pub(crate) fn sv_trim_mark(step: &SvStep, need: &mut Vec<bool>, atom_need: &mut 
             return sv_trim_mark_ids(ids, need, made);
         },
         SvStep::XorGather(_, _, ids) => { return sv_trim_mark_ids(ids, need, made); },
+        SvStep::Substitute(_, _) => { return false; },
         SvStep::EufClause(lits) => { return sv_trim_mark_lits(lits, atom_need); },
+        SvStep::Define(_, _, _) => { return false; },
+        SvStep::PolyClause(_) => { return false; },
+        SvStep::PolySum(_, _) => { return false; },
+        SvStep::PolyMul(_, _) => { return false; },
+        SvStep::PolyMod(_, _) => { return false; },
+        SvStep::PolyExtend(_, _) => { return false; },
+        SvStep::PolyLemma(_, _) => { return false; },
         _ => { },
     }
     true

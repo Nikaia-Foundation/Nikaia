@@ -167,6 +167,33 @@ the lowering does not walk the body again (52 G of the 203 G), it reads the
 site's answer (ADR-prover-loops-v1 D16). A question the lowering asks that the
 check does not is a goal of the fact program too.
 
+### D5a — Until D5, a body's sites are asked in one walk, and only what the book leaves open is searched (supervisor, 2026-12-21, #4542).
+
+Until the fact programs of D5 stand, a body's site goals are asked in one
+walk per body after the worklist settles (`bp_walk_adopted` →
+`bounds_aggressive`). The cheap tier and the book answer first (D6). The walk
+with the book alone is adopted where the book holds its trace (ADR-270 D19 as
+amended on 2026-11-30). Where it is not adopted, what the book left open is
+then searched once, each key once, and the entries are written
+(`proofs_search_left`). Where no search proved one, that walk is the path a
+searching walk takes: it is kept as that walk, with its trace written, and the
+body is not walked a second time. Only where a search proved one, or a miss's
+normal form is no longer held, is the body walked again searching, and that
+walk reads what was found. The check's report and the lowering read that one
+answer. Kept answers are keyed by the body's content and its read record
+(D1a). A site whose answer changes between this form and a searching walk is
+a finding.
+
+The decision called for a single searching walk in place of the pair. That
+form gave the same answers on `packages/logic` `sv_simplex.nika` from no
+book, but it searched 20,969 questions where today's walk searches 400. The
+walk with the book alone dropped its guesses' questions unsearched, and a
+searching walk searched them (#4044). So the open questions are searched only
+after the walk that kept the path. In #4013's measurement that walk was
+adopted for all 3,830 bodies of a cold `sv_simplex.nika` check: the 47 G it
+called the pair is one walk per body, and the second walk runs only for a body
+whose trace the book lacks.
+
 ### D6 — The solver gets the residue, with the cheap tier always run.
 
 The obvious and the shape-key answers stay where they are (D1 computes them
@@ -185,6 +212,11 @@ searches nothing), and stays out of the walk's trace (ADR-270 D19 as
 amended). Only what the cheap tier leaves is looked up in the trace or the
 book, so a cheap answer that changes the walk's path does not make the walk
 search again.
+
+The cheap tier has a budget of its own, 64 branches (`lg_cheap_budget`)
+against the search's 1024: it runs on every open question of every walk, and
+a question of several remainders (a hash step) splits into thousands. On
+`packages/logic` 64 proves the same sites in every file as 1024 did.
 
 ### D7 — The prover's run is a function of its request; its state is data.
 

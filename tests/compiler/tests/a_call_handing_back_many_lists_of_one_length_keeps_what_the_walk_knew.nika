@@ -1,0 +1,96 @@
+// Known defect: A call handing back a struct of many lists of one length evicts what the walk knew (#4482)
+/// A call whose struct result is found to hold many lists of one length
+/// (ADR-prover-found-facts-v1 D8) states that of its result. Stated for
+/// every pair, 30 list fields gave 435 facts, past the cap of 256 a point
+/// keeps (ADR-prover-walk-v1 D7): they evicted what the walk knew before,
+/// the empty `trail` and `limits` of the literal, and `S`'s found rule
+/// `every element of limits is in 0..=trail.len()` (ADR-369 D4) was lost
+/// in `made`, so `self.trail[l - 1]` stayed checked; with 23 fields (253
+/// facts) it was proved. `pick` reads one list under another's length:
+/// with every pair stated, `f1 == f22` was not among the 48 facts nearest
+/// the goal a question takes (ADR-prover-walk-v1 D7) even of 23 fields,
+/// and `q.f22[i]` stayed checked. The walks are fresh, as a walk kept
+/// from before is read by the same walk version (ADR-prover-loops-v1 D19).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// `f0: each, f1: each, ...`, `n` of them.
+fn fields(n: i64, each: String) -> String {
+	let mut out = String()
+	for k in 0..<n {
+		if k > 0 {
+			out.push_str(", ")
+		}
+		out.push_str(f"f{k}: {each}")
+	}
+	return out
+}
+
+fn source(n: i64) -> String {
+	let mut out = String()
+	out.push_str("pub struct S { trail: Vec[u32], limits: Vec[i64], pb: P }\n\n")
+	out.push_str("impl S {\n")
+	out.push_str("\tpub fn add(ref mut self, x: u32) { self.trail.push(x) }\n")
+	out.push_str("\tpub fn mark(ref mut self) { self.limits.push(self.trail.len()) }\n")
+	out.push_str("\tpub fn back(ref self) -> u32 {\n")
+	out.push_str("\t\tif self.limits.len() == 0 {\n\t\t\treturn 0\n\t\t}\n")
+	out.push_str("\t\tlet l = self.limits[self.limits.len() - 1]\n")
+	out.push_str("\t\tif l <= 0 {\n\t\t\treturn 0\n\t\t}\n")
+	out.push_str("\t\treturn self.trail[l - 1]\n\t}\n}\n\n")
+	out.push_str("pub fn made() -> S {\n")
+	out.push_str("\tlet s = S { trail: [], limits: [], pb: p() }\n\treturn s\n}\n\n")
+	out.push_str("pub fn pick(i: i64) -> i64 {\n\tlet q = p()\n")
+	out.push_str("\tif i < 0 || i >= q.f1.len() {\n\t\treturn 0\n\t}\n")
+	out.push_str(f"\treturn q.f{n - 1}[i]\n}}\n\n")
+	out.push_str(f"pub struct P {{ {fields(n, "Vec[i64]")} }}\n\n")
+	out.push_str(f"fn p() -> P {{\n\treturn P {{ {fields(n, "[]")} }}\n}}\n")
+	return out
+}
+
+fn rows(n: i64) throws {
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"alike\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write("src/lib.nika", tmp, source(n))
+	let got = process::run(
+		toolchain(),
+		["check", "--bounds", "src/lib.nika"]; dir: tmp.path().to_text(),
+		env: [("NIKAIA_FRESH_WALKS", "1")],
+	)
+	let mut seen = 0
+	for line in got.stdout.lines() {
+		if line.contains("self.trail[l - 1]") || line.contains(f"q.f{n - 1}[i]") {
+			// `LINE  EXPR  VERDICT: WHY`, the columns padded: the
+			// expression and the verdict alone.
+			let row = line.trim()
+			let number = row.find(" ") ?? continue
+			let rest = row.after(number.start).trim()
+			let gap = rest.find("  ") ?? continue
+			let said = rest.after(gap.start).trim()
+			let verdict = said.split(":").next() ?? said
+			println(f"{n} fields: {rest.before(gap.start)} {verdict}")
+			seen += 1
+		}
+	}
+	if seen == 0 {
+		println(f"{n} fields: no row, exit {got.code}")
+	}
+}
+
+fn main() throws {
+	rows(23)
+	rows(30)
+}

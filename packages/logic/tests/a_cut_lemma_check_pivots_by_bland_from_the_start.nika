@@ -1,0 +1,18 @@
+// On Griggio's `cut_lemma` files the rule by coefficients stalls: a
+// variable that entered leaves again, and the search of
+// `cut_lemma_01_002` spent 17280 pivots when its second move handed the
+// check to Bland's rule (#4287). Bland's rule from the first pivot of a
+// check takes 10528 on the lattice's pick (a conjunction with large
+// coefficients), fewer on 37 of the 46 seeds (#4373); the test pins the
+// pivots of the search's theory checks, the last counter of its `stats:`
+// line.
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/cut_lemma_01_002.smt2", root)
+	let line = logic::sv_line_stats(source, "new:cases=1099511627776", true)
+	let stats = line.split(", ").last() ?? ""
+	println(stats)
+}

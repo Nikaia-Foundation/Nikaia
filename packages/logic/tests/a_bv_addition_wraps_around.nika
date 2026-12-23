@@ -1,0 +1,25 @@
+// The bit-vector arithmetic of ADR-solver-bv-v1 D4: `bvadd` a ripple-carry
+// adder (chaining left to right), `bvneg` the complement plus one, `bvsub`
+// `a + ¬b + 1`, all modulo `2^w`. Every `unsat` is its log checked against
+// the re-blasted script, every `sat` its model on words by `sv_bv_eval`
+// (D6); the exhaustive comparison at widths 1 to 4 is the package's `test`
+// in `sv_bv_eval.nika`.
+use logic
+
+fn line(body: String, status: String) -> String {
+	let text = f"(set-logic QF_BV)\n(set-info :status {status})\n(declare-const x (_ BitVec 4))\n(declare-const y (_ BitVec 4))\n{body}(check-sat)\n"
+	return logic::sv_line_stats(text, "new", false)
+}
+
+fn main() throws {
+	println(f"#xf plus one wraps to zero: {line("(assert (distinct (bvadd #xf #x1) #x0))\n", "unsat")}")
+	println(f"bvadd commutes: {line("(assert (distinct (bvadd x y) (bvadd y x)))\n", "unsat")}")
+	println(f"bvadd of three: {line("(assert (distinct (bvadd x y x) (bvadd (bvadd x x) y)))\n", "unsat")}")
+	println(f"x plus its negation: {line("(assert (distinct (bvadd x (bvneg x)) #x0))\n", "unsat")}")
+	println(f"bvsub is plus the negation: {line("(assert (distinct (bvsub x y) (bvadd x (bvneg y))))\n", "unsat")}")
+	println(f"the negation of #x8 is itself: {line("(assert (distinct (bvneg #x8) #x8))\n", "unsat")}")
+	println(f"a sum that wraps: {line("(assert (= (bvadd x y) #x2))\n(assert (= x #xe))\n", "sat")}")
+	println(f"zero minus one: {line("(assert (= (bvsub x #x1) y))\n(assert (= x #x0))\n", "sat")}")
+	println(f"bvsub of three: {line("(assert (= (bvsub x y x) y))\n", "sat")}")
+	println(f"widths 4 and 3: {line("(assert (= (bvadd x #b101) x))\n", "sat")}")
+}

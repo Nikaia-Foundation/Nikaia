@@ -115,7 +115,7 @@ pub(crate) fn past(digits: &str, limit: &str) -> bool {
 pub(crate) fn without_leading_zeros(digits: &str) -> String {
     let d: Vec<scalar> = nikaia_std::list::scalars(digits.chars());
     let mut at: i64 = 0;
-    while at + 1 < d.len() as i64 && *unsafe { nikaia_std::proven::read(&d, (at) as usize) } == '0' { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+    while ((at + 1) as usize) < d.len() && *unsafe { nikaia_std::proven::read(&d, (at) as usize) } == '0' { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     slice(&d, at, d.len() as i64)
 }
 
