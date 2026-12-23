@@ -747,12 +747,24 @@ impl CheckState {
 			if kept.is_empty() || !self.boxes_handed_whole(kept, handed) {
 				continue
 			}
-			let mut reads = check_boxes_reads_deep(world, host, body, name)
+			// **A read the callee only lends stays a read** (#4763): it
+			// reads through the box where it stands, so the box stays shut.
+			let mut lends: Vec[i64] = []
+			for (id, read) in self.facts.boxes_lent {
+				if id == local.id && !handed.contains(read) {
+					lends.push(read)
+				}
+			}
+			// A guard that reads the name opens it as before: the guard
+			// already reads through its own `peek`.
 			if guard != null {
 				let g: ref Expr = guard ?? continue
-				reads += check_boxes_reads_deep(world, host, g, name)
+				if check_boxes_reads_deep(world, host, g, name) > 0 {
+					continue
+				}
 			}
-			if reads != handed.len() as i64 {
+			let reads = check_boxes_reads_deep(world, host, body, name)
+			if reads != (handed.len() + lends.len()) as i64 {
 				continue
 			}
 			self.facts.boxes_passed.insert((at, name.clone()))
@@ -763,6 +775,25 @@ impl CheckState {
 					self.facts.boxes_opened_at.insert(read)
 				}
 			}
+			for read in lends {
+				self.facts.boxes_peeked_at.insert(read)
+			}
+		}
+	}
+
+	/// **A name lent whole to a call**, by its binding (#4763): one read
+	/// `boxes_passed_through` may leave reading through the box.
+	fn a_box_lent(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		match value {
+			Expr::Variable(symbol, _) => {
+				match self.binding(world.words.resolve(symbol).clone()) {
+					null => {},
+					one => {
+						self.facts.boxes_lent.insert((one.id, node_key(value)))
+					},
+				}
+			},
+			else => {},
 		}
 	}
 
@@ -782,9 +813,11 @@ impl CheckState {
 		return true
 	}
 
-	/// The names a pattern binds **whole** to a boxed part or field, at its
-	/// top (#4763): `l` of `Tree::Node(l, x, r)`, `left` of
-	/// `Tree::Node { left, .. }`.
+	/// The names a pattern binds **whole** to a boxed part or field (#4763):
+	/// `l` of `Tree::Node(l, x, r)`, `left` of `Tree::Node { left, .. }`,
+	/// `lx` of a node nested in a part, `Tree::Node(_, Tree::Node(c, lx, ..),
+	/// ..)`, as the emitter's `boxed_bindings` opens them; and of an `|`, a
+	/// name each alternative binds so.
 	fn boxes_bound_whole(
 		ref self,
 		world: ref CheckWorld,
@@ -800,7 +833,7 @@ impl CheckState {
 								out.push(world.words.resolve(one[0]).clone())
 							}
 						},
-						else => {},
+						else => out.extend(self.boxes_bound_whole(world, parts[at])),
 					}
 				}
 			},
@@ -812,7 +845,19 @@ impl CheckState {
 								out.push(world.words.resolve(one[0]).clone())
 							}
 						},
-						else => {},
+						else => out.extend(self.boxes_bound_whole(world, field.pat)),
+					}
+				}
+			},
+			MatchPattern::Or(alternatives) => {
+				if alternatives.is_empty() {
+					return out
+				}
+				for name in self.boxes_bound_whole(world, alternatives[0]) {
+					if alternatives.iter().all fn(one) {
+						self.boxes_bound_whole(world, one).contains(name)
+					} {
+						out.push(name.clone())
 					}
 				}
 			},

@@ -329,9 +329,8 @@ pub(crate) fn numbers_stmt(stmt: Stmt, st: &mut NodeNumbersState) -> Stmt {
 pub(crate) fn numbers_condition(expr: Expr, st: &mut NodeNumbersState) -> Expr {
     match expr {
         Expr::Call { func, args, config, id } => {
-            let func = nikaia_std::boxed::open(func);
-            let weight = numbers_weight(&st, &func, &args, &config);
-            if weight < 0 { return numbers_expr(Expr::Call { func: nikaia_std::block::Boxed::new(func), args, config, id }, st); }
+            let weight = numbers_weight(&st, &(*nikaia_std::boxed::peek(&func)), &args, &config);
+            if weight < 0 { return numbers_expr(Expr::Call { func, args, config, id }, st); }
             let mut taken = args;
             let inner = numbers_condition(taken.remove(0), st);
             st.weights.push((node_key(&inner), weight == 1));

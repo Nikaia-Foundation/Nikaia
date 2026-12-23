@@ -793,6 +793,13 @@ pub struct CheckFacts {
 	/// of a name `boxes_passed` holds that goes anywhere but into a box,
 	/// written `nikaia_std::boxed::open(name)`.
 	pub boxes_opened_at: collections::BTreeSet[i64],
+	/// **A name lent whole to a call, by its binding** (#4763): the
+	/// binding's id and the read's node, each place the callee only reads it.
+	pub boxes_lent: collections::BTreeSet[(i64, i64)],
+	/// **A box left shut, read through where it is lent** (#4763): the read
+	/// of a name `boxes_passed` holds that a call only reads, written
+	/// `(*nikaia_std::boxed::peek(&name))`, the place the box holds.
+	pub boxes_peeked_at: collections::BTreeSet[i64],
 	pub collected_into: collections::BTreeSet[i64],
 	/// **A `collect` of text views read from `String` slots**, by the
 	/// receiver (#1388): the items are `&String` below, so they are made the
@@ -1803,6 +1810,8 @@ impl CheckFacts {
 			boxes_kept: collections::BTreeSet(),
 			boxes_handed: collections::BTreeSet(),
 			boxes_opened_at: collections::BTreeSet(),
+			boxes_lent: collections::BTreeSet(),
+			boxes_peeked_at: collections::BTreeSet(),
 			collected_into: collections::BTreeSet(),
 			text_slot_collects: collections::BTreeSet(),
 			tuple_collects: collections::BTreeSet(),

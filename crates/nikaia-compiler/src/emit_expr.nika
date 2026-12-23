@@ -709,6 +709,12 @@ impl EmitState {
 					out.push("nikaia_std::boxed::open(")
 					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
 					out.push(")")
+				} else if self.facts.boxes_peeked_at.contains(at) {
+					// **And read through where it is lent** (#4763): the
+					// place the box holds, `is_red(l)` before `ins(l, k)`.
+					out.push("(*nikaia_std::boxed::peek(&")
+					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
+					out.push("))")
 				} else {
 					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
 				}

@@ -364,6 +364,10 @@ impl EmitState {
                     out.push("nikaia_std::boxed::open(");
                     self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?;
                     out.push(")");
+                } else if self.facts.boxes_peeked_at.contains(&at) {
+                    out.push("(*nikaia_std::boxed::peek(&");
+                    self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?;
+                    out.push("))");
                 } else { self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?; }
             },
             Expr::Path(segments, _) => {

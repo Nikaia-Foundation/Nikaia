@@ -490,6 +490,10 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         lent = lent || text_method != "" && check_core_method_pattern_at(world, &text_method) == at;
         let kept = !lent;
         if own && lent && check_arguments_plain_option(&want) { want = nikaia_std::index::or(a_view_of_type(&want), || want.into()); }
+        if (lent || want.is_a_view()) && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            state.a_box_lent(world, value);
+        }
         let read_field = match given_here {
             None => false,
             Some(given) => match given {

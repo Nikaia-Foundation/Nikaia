@@ -1,6 +1,7 @@
-// #4763 (ADR-246 D2, D3): a child one branch reads (lends to `size`) is
-// opened at the arm's start as before, while its sibling, only moved, stays
-// shut until a call takes it. The tree and its size come out right.
+// #4763 (ADR-246 D2, D3): a child one branch only reads (lends to `size`)
+// and another branch puts back stays shut: the read goes through its box
+// (`boxed::peek`), the sibling handed to a call is opened there. The tree and
+// its size come out right, and no child put back is boxed again.
 use std::mem
 
 enum Tree { Leaf, Node(Tree, i64, Tree) }
