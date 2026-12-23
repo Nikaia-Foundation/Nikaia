@@ -51,7 +51,11 @@
 // each skipped issue's comment after its line), `--report-aside DIR NAME [HELD...]`
 // (drive_report_aside), `--queued-diff DIR [FLAGGED...] [-- WIP...]`
 // (drive_queued_diff on DIR/batch.txt's pending issues),
-// `--wip-after RESULT FIXES N`, `--found-issue NAME N FOUND NEEDS`,
+// `--wip-after RESULT FIXES N`, `--found-issue DIR NAME N FOUND NEEDS`,
+// `--found-issues DIR NAME N` (REPORT on stdin), `--found-alike FOUND` (the open
+// Founds on stdin, drive_found_alike), `--found-moved DIR` (labels and body on
+// stdin, drive_found_moved), `--queue-first NUMBERS FOUNDS PENDING` (each
+// comma-separated, BATCH on stdin, drive_queue_first),
 // `--improve-issue NAME N [DIR]` (REPORT on stdin), `--improve-plan NAME N REPORT EXISTING`, `--time-up` (drive_time_up: `up` or `not up`), `--time-up DIR` (drive_time_check: `up`, `starts` or why not), `--pickup DIR` (drive_pickup).
 //
 // Loops on `cycle.nika -- DIR` and acts on its lines, one agent at a time;
@@ -74,9 +78,12 @@
 //                                 a report's `Found:` appended to
 //                                 DIR/found.txt and printed as `FOUND
 //                                 <brief>: Found: ...`, then filed as an
-//                                 issue (`ready` or `decision`, the area,
-//                                 `bugs`; `FILED #N <brief>`,
-//                                 drive_found_file); the report's
+//                                 issue (`ready` or `decision`, and this
+//                                 lane's label; `FILED #N <brief>`, or `DUP
+//                                 #N <brief>` when open issue #N holds the
+//                                 same Found; drive_found_file), which runs
+//                                 before the lane's other issues
+//                                 (drive_queue_first); the report's
 //                                 `Issue:`, `Needs:` and `Friction:` points
 //                                 are not filed (owner, 2026-11-20: too
 //                                 many improvement issues); the supervisor
@@ -6294,20 +6301,126 @@ fn drive_wip_end(dry: bool, brief: String) throws {
 	drive_label_add(issue, if what == "block" { "blocked" } else { "ready" })
 }
 
-// The labels of an issue filed from a report's `Found:`: `ready` and `bugs`
-// (the bug lane takes it, owner 2026-11-15; the improvement lane relabels
-// what is no compiler defect), `decision` instead of `ready` when `Needs:`
-// asks for something or the Found itself says `no decision yet` (the words
-// docs/issues.md I6 asks of an issue without its governing decision; #1745:
-// #1731 was filed `ready` from a Found that asked for a decision beside a
-// `Needs: none`). Never a second lane label: one lane label per issue says
-// which lane builds it (owner, 2026-11-15); the body names the run it came
-// from.
-fn drive_found_labels(found: String, needs: String) -> Vec[String] {
+// The label of the lane that made a Found in DIR (owner, 2026-12-23): the
+// lane's own name (drive_queue_lane), `bugs` for docs/briefs itself, which has
+// no label.
+fn drive_found_lane(dir: String) -> String {
+	let lane = drive_queue_lane(dir)
+	if lane == "main" { return "bugs" }
+	return lane
+}
+
+// The labels of an issue filed from a report's `Found:`: `ready` and LANE, the
+// lane whose run found it (drive_found_lane; owner, 2026-12-23: that lane's
+// session judges it and relabels what is another lane's; before, every Found
+// went to `bugs`, which got more than it could build), `decision` instead of
+// `ready` when `Needs:` asks for something or the Found itself says `no
+// decision yet` (the words docs/issues.md I6 asks of an issue without its
+// governing decision; #1745: #1731 was filed `ready` from a Found that asked
+// for a decision beside a `Needs: none`). Never a second lane label: one lane
+// label per issue says which lane builds it (owner, 2026-11-15); the body
+// names the run it came from.
+fn drive_found_labels(lane: String, found: String, needs: String) -> Vec[String] {
 	let mut status: String = "decision"
 	if (needs == "" || drive_word(needs) == "none")
 		&& !found.to_lowercase().contains("no decision yet") { status = "ready" }
-	return [status, "bugs"]
+	return [status, lane]
+}
+
+// How the body of every issue filed from a `Found:` starts.
+fn drive_found_prefix() -> String {
+	return "Filed by the driver from the `Found:` of "
+}
+
+// The Found of an issue BODY drive_found_body wrote; "" for any other body.
+fn drive_found_of(body: String) -> String {
+	let text = body.replace("\r\n", "\n")
+	if !text.starts_with(drive_found_prefix()) { return "" }
+	let parts: Vec[String] = text.split("\n## Found\n\n").collect()
+	if parts.len() < 2 { return "" }
+	let found: Vec[String] = parts[1].split("\n\n## ").collect()
+	return found[0].trim().clone()
+}
+
+// TEXT in lower case with each run of blanks as one, as two Founds are
+// compared for being the same.
+fn drive_found_plain(text: String) -> String {
+	let words: Vec[String] = text.to_lowercase().split_whitespace().collect()
+	return words.join(" ")
+}
+
+// The issues of OPEN (numbers and Founds, drive_open_founds) that FOUND
+// repeats: the issue with the same text and true, else up to three with the
+// most words in common and false. Only the same text counts as a duplicate:
+// over the 1337 Founds filed until 2026-12-23, common words did not tell a
+// duplicate from another defect of the same family, so skipping on them would
+// lose findings. A quarter of the words in common is worth a look.
+fn drive_found_alike(found: String, open: Vec[(String, String)]) -> (Vec[String], bool) {
+	let plain = drive_found_plain(found)
+	let words = drive_improve_words(found)
+	let mut best: Vec[(int, String)] = []
+	for (n, other) in open {
+		if drive_found_plain(other) == plain { return ([n.clone()], true) }
+		let theirs = drive_improve_words(other)
+		let mut shared = 0
+		for w in words {
+			if theirs.contains(w.clone()) { shared += 1 }
+		}
+		let all = words.len() + theirs.len() - shared
+		if all == 0 || shared * 100 < all * 25 { continue }
+		best.push((shared * 100 / all, n.clone()))
+	}
+	let mut out: Vec[String] = []
+	while out.len() < 3 && out.len() < best.len() {
+		let mut top = -1
+		let mut pick = String()
+		for (score, n) in best {
+			if score > top && !out.contains(n.clone()) {
+				top = score
+				pick = n.clone()
+			}
+		}
+		out.push(pick)
+	}
+	return (out, false)
+}
+
+// The open issues filed from a `Found:` by someone with write access
+// (drive_trusted_association), as pairs of the number and the Found; what was
+// read when a call fails, so a Found is filed rather than lost.
+fn drive_open_founds() -> Vec[(String, String)] throws {
+	let mut out: Vec[(String, String)] = []
+	for page in 1..<50 {
+		let got = process::command(
+			"gh",
+			[
+				"api",
+				f"repos/{drive_repo()}/issues?state=open&per_page=100&page={page}",
+				"--jq",
+				"(.[] | select(.pull_request == null and ((.body // \"\") | startswith(\"Filed by the driver from the `Found:` of \")) and (.author_association | IN(\"OWNER\", \"MEMBER\", \"COLLABORATOR\"))) | \"=== #\\(.number) by \\(.user.login) \\(.author_association) ===\\n\\(.body)\"), \"=== #0 of \\(length) ===\"",
+			],
+		).run()
+		if !got.ok { return out }
+		for (n, body) in drive_queue_records(got.stdout) {
+			let found = drive_found_of(body)
+			if found != "" { out.push((n, found)) }
+		}
+		if !got.stdout.trim().ends_with("=== #0 of 100 ===") { return out }
+	}
+	return out
+}
+
+// Whether a Found's issue was moved out of lane DIR by its session: BODY says
+// it was filed for that lane (drive_found_body) and LABELS (comma-separated)
+// no longer hold the lane's label. An issue another lane's Found became and a
+// supervisor queued here by hand is not moved.
+fn drive_found_moved(dir: String, labels: String, body: String) -> bool {
+	let lane = drive_queue_lane(dir)
+	if !body.starts_with(drive_found_prefix()) { return false }
+	let lines: Vec[String] = body.split("\n").collect()
+	if !lines[0].contains(f" for the lane `{lane}` ") { return false }
+	let names: Vec[String] = labels.trim().split(",").collect()
+	return !names.contains(lane)
 }
 
 // The title of an issue filed from FOUND: its first 80 characters, cut at a
@@ -6330,7 +6443,9 @@ fn drive_found_title(found: String) -> String {
 }
 
 // The body of an issue filed from a report's `Found:`: where it came from (the
-// brief, its issue), the Found, `Needs:` when it asks for something, a *To
+// brief, its issue) and the LANE it is filed for (drive_found_moved reads it),
+// the Found, `Needs:` when it asks for something, the open issues ALIKE it
+// (drive_found_alike) for the lane's session and the builder to compare, a *To
 // build* and a *Done when* for the builder that takes it (docs/issues.md),
 // then the footer. The fix item names where a non-compiler Found is fixed
 // (#1769: a stale guide example read as a compiler defect to fix). Its first
@@ -6352,11 +6467,17 @@ fn drive_cause_marking(text: String) -> String {
 	return "unchecked"
 }
 
-fn drive_found_body(name: String, issue: String, found: String, needs: String) -> String {
+fn drive_found_body(lane: String, name: String, issue: String, found: String, needs: String, alike: Vec[String]) -> String {
 	let from = if issue == "" { f"the run of `{name}`" } else { f"the run of `{name}` (#{issue})" }
-	let mut body = f"Filed by the driver from the `Found:` of {from} (owner, 2026-11-06).\n\n## Found\n\n{found.trim()}\n"
+	let mut body = f"{drive_found_prefix()}{from} for the lane `{lane}` (owner, 2026-12-23).\n\n## Found\n\n{found.trim()}\n"
 	if needs != ""
 		&& drive_word(needs) != "none" { body = body + f"\n## Needs\n\n{needs.trim()}\n" }
+	if alike.len() > 0 {
+		let mut tags: Vec[String] = []
+		for m in alike { tags.push(f"#{m}") }
+		body = body
+			+ f"\n## Possibly the same\n\nThese open issues share words with the Found: {tags.join(", ")}. The lane's session compares them first and closes this issue when one already holds the defect, its probe added there as a comment.\n"
+	}
 	// A probe named by a path in the run's scratchpad is gone when the
 	// issue is built (#1824: #1751's Found named one): the issue says so,
 	// so its builder takes it from the commit or writes it again.
@@ -6393,7 +6514,9 @@ fn drive_found_needs(count: int, needs: String) -> String {
 // Files a report's `Found:` as an issue (owner, 2026-11-06): labels
 // drive_found_labels, title drive_found_title,
 // body drive_found_body; `<brief>: filed #N` goes into DIR/found.txt and
-// `FILED #N <brief>` is printed. A failed call is logged (`file failed for
+// `FILED #N <brief>` is printed. A Found an open issue holds word for word is
+// not filed again (drive_found_alike; owner, 2026-12-23): that issue gets a
+// comment, its number goes into found.txt and `DUP #N <brief>` is printed. A failed call is logged (`file failed for
 // <brief>`), the Found stays in found.txt for the supervisor.
 fn drive_found_file(dir: String, brief: String) throws {
 	let report = drive_report_of(brief)
@@ -6403,18 +6526,29 @@ fn drive_found_file(dir: String, brief: String) throws {
 	let needs = drive_found_needs(founds.len(), drive_field(text, "Needs"))
 	let name = drive_stem(brief)
 	let issue = drive_issue(brief)
+	let lane = drive_found_lane(dir)
+	if founds.len() == 0 { return }
+	let mut open = drive_open_founds()
 	for found in founds {
-		let body = drive_found_body(name, issue, found, needs)
+		let (alike, same) = drive_found_alike(found, open)
+		if same {
+			drive_comment(alike[0], f"Found again by the run of `{name}` in the lane `{lane}`, word for word; not filed a second time." + drive_footer())
+			drive_append(f"{dir}/found.txt", f"{name}: filed #{alike[0]}")
+			drive_log(f"DUP #{alike[0]} {name}")
+			continue
+		}
+		let body = drive_found_body(lane, name, issue, found, needs, alike)
 		let number = drive_issue_new(
 			drive_found_title(found),
 			body,
-			drive_found_labels(found, needs),
+			drive_found_labels(lane, found, needs),
 		)
 		if number == "" {
 			drive_log(f"file failed for {name}")
 		} else {
 			drive_append(f"{dir}/found.txt", f"{name}: filed #{number}")
 			drive_log(f"FILED #{number} {name}")
+			open.push((number, found.clone()))
 		}
 	}
 }
@@ -6854,7 +6988,7 @@ fn drive_filed_numbers(dir: String, name: String, count: int) -> Vec[String] thr
 fn drive_improve_founds(text: String, numbers: Vec[String]) -> String {
 	let founds = drive_founds(text)
 	if founds.len() == 0 { return "" }
-	let mut out = "\n## The run's Found lines\n\nEach is filed as its own issue for the bug lane; an item above that points at a Found means one of these.\n\n"
+	let mut out = "\n## The run's Found lines\n\nEach is filed as its own issue for the lane of the run; an item above that points at a Found means one of these.\n\n"
 	let mut i = 0
 	for f in founds {
 		let filed = if numbers.len() == founds.len() { f" (filed #{numbers[i]})" } else { "" }
@@ -7327,6 +7461,31 @@ fn drive_queue_add(batch: String, numbers: Vec[String]) -> String {
 	return f"{text}\n"
 }
 
+// BATCH with each of NUMBERS not yet in it added: those in FOUNDS (issues
+// filed from a `Found:`) before the first `#N` line of PENDING (the issues
+// still waiting for their run) that is no Found, so a lane builds what its
+// runs found before its other issues (owner, 2026-12-23), the others at the
+// end (drive_queue_add).
+fn drive_queue_first(batch: String, numbers: Vec[String], founds: Vec[String], pending: Vec[String]) -> String {
+	let mut ahead: Vec[String] = []
+	let mut head: Vec[String] = []
+	let mut tail: Vec[String] = []
+	let mut have: Vec[String] = []
+	for l in batch.split("\n") {
+		let w = l.trim().clone()
+		if w == "" { continue }
+		let words: Vec[String] = w.split(" ").collect()
+		have.push(words[0].clone())
+		let n = (words[0].strip_prefix("#") ?? "").clone()
+		if tail.len() > 0 || (pending.contains(n.clone()) && !founds.contains(n)) { tail.push(l.clone()) } else { head.push(l.clone()) }
+	}
+	for n in numbers {
+		if founds.contains(n.clone()) && !have.contains(f"#{n}") { ahead.push(n.clone()) }
+	}
+	let first = drive_queue_add(head.join("\n"), ahead)
+	return drive_queue_add(first + tail.join("\n"), numbers)
+}
+
 // Moves the report of brief NAME in DIR aside, to the first free
 // `NAME.run<k>.report.md` (the name drive_last_report reads), so the brief
 // runs again once queued again, and its waits still hold it until then: the
@@ -7376,12 +7535,14 @@ fn drive_queue_drop(batch: String, closed: Vec[String]) -> String {
 // whose report ended `Result: blocked` on an open issue it names or the
 // driver filed from its Founds (drive_report_waits), its report moved aside
 // (drive_report_aside), instead of a CUT a Supervisor line cannot clear
-// (#1857).
+// (#1857). So does a Found of this lane its session gave to another lane
+// since (`DROPPED #N relabelled`, drive_found_moved; owner, 2026-12-23).
 fn drive_queue_prune(dir: String) throws {
 	let repo = drive_repo()
 	let path = f"{dir}/batch.txt"
 	let old = drive_read(path)
 	let mut closed: Vec[String] = []
+	let mut moved: Vec[String] = []
 	let mut waiting: Vec[String] = []
 	let mut waiting_tags: Vec[String] = []
 	let mut blocked: Vec[String] = []
@@ -7424,10 +7585,14 @@ fn drive_queue_prune(dir: String) throws {
 			}
 			continue
 		}
-		let got = process::command("gh", ["api", f"repos/{repo}/issues/{n}", "--jq", ".state + \"\\n\" + (.body // \"\")"]).run()
+		let got = process::command("gh", ["api", f"repos/{repo}/issues/{n}", "--jq", ".state + \"\\n\" + ([.labels[].name] | join(\",\")) + \"\\n\" + (.body // \"\")"]).run()
 		let first: Vec[String] = got.stdout.split("\n").collect()
 		if got.ok && first[0].trim() == "closed" {
 			closed.push(tag)
+			continue
+		}
+		if got.ok && first.len() > 2 && drive_found_moved(dir, first[1].clone(), first[2].clone()) {
+			moved.push(tag)
 			continue
 		}
 		let mut open: Vec[String] = []
@@ -7449,12 +7614,14 @@ fn drive_queue_prune(dir: String) throws {
 	let fixed = drive_fixed_on_develop(waiting)
 	let mut gone: Vec[String] = closed.clone()
 	for tag in blocked.clone() { gone.push(tag) }
+	for tag in moved.clone() { gone.push(tag) }
 	for (n, tag) in waiting.iter().zip(waiting_tags.iter()) {
 		if fixed.contains(n.clone()) { gone.push(tag.clone()) }
 	}
 	if gone.len() == 0 { return }
 	fs::write(path, drive_here(), drive_queue_drop(old, gone))
 	for tag in closed { drive_log(f"DROPPED {tag} closed") }
+	for tag in moved { drive_log(f"DROPPED {tag} relabelled") }
 	for line in blocked_lines {
 		drive_log(line.replace("SKIPPED", "DROPPED"))
 		let words: Vec[String] = line.split(" ").collect()
@@ -8161,8 +8328,39 @@ fn drive_queued_sync(dir: String, area: String) throws {
 	}
 }
 
-// drive_queue without the flags: prunes DIR/batch.txt and appends AREA's
-// ready issues.
+// The newest ready issues of AREA filed from a `Found:` that LIST (its 100
+// oldest ready issues) does not hold, as further records of LIST: a lane with
+// more ready issues than one page would never see its new Founds, which run
+// first (drive_queue_first).
+fn drive_queue_new_founds(area: String, list: String) -> String throws {
+	let got = process::command(
+		"gh",
+		[
+			"api",
+			f"repos/{drive_repo()}/issues?state=open&labels=ready,{area}&per_page=50&sort=created&direction=desc",
+			"--jq",
+			"[.[] | select(.pull_request == null and ([.labels[].name] | index(\"wip\") | not) and ((.body // \"\") | startswith(\"Filed by the driver from the `Found:` of \")))] | reverse | .[] | \"=== #\\(.number) by \\(.user.login) \\(.author_association) ===\\n\\(.body)\"",
+		],
+	).run()
+	if !got.ok { return "" }
+	let mut have: Vec[String] = []
+	for (n, _) in drive_queue_records(list) { have.push(n) }
+	// The records keep their heads, which name the author drive_queue_issues
+	// checks.
+	let mut out: Vec[String] = []
+	let mut keep = false
+	for l in got.stdout.split("\n") {
+		if l.starts_with("=== #") && l.ends_with(" ===") {
+			let head: Vec[String] = l.split(" ").collect()
+			keep = !have.contains((head[1].strip_prefix("#") ?? "").clone())
+		}
+		if keep { out.push(l.clone()) }
+	}
+	return out.join("\n")
+}
+
+// drive_queue without the flags: prunes DIR/batch.txt and adds AREA's ready
+// issues, those filed from a `Found:` first (drive_queue_first).
 fn drive_queue_issues(dir: String, area: String) throws {
 	drive_queue_prune(dir)
 	let repo = drive_repo()
@@ -8177,6 +8375,8 @@ fn drive_queue_issues(dir: String, area: String) throws {
 	).run()
 	if !got.ok { return }
 	let mut list = got.stdout
+	let newest = drive_queue_new_founds(area, list)
+	if newest != "" { list = f"{list}\n{newest}" }
 	let untrusted = drive_untrusted_lines(list)
 	if untrusted.len() > 0 {
 		let mut barred: Vec[String] = []
@@ -8228,7 +8428,11 @@ fn drive_queue_issues(dir: String, area: String) throws {
 	if numbers.len() == 0 { return }
 	let path = f"{dir}/batch.txt"
 	let old = drive_read(path)
-	let new = drive_queue_add(old, numbers)
+	let mut founds: Vec[String] = []
+	for (n, body) in bodies {
+		if body.starts_with(drive_found_prefix()) { founds.push(n.clone()) }
+	}
+	let new = drive_queue_first(old, numbers, founds, drive_queued_pending(dir))
 	if new == old || new == "" { return }
 	fs::write(path, drive_here(), new.clone())
 	let before = drive_queue_add(old, [])
@@ -8933,21 +9137,56 @@ fn main() throws {
 		println(drive_wip_after(args[2].clone(), args[3].clone(), args[4].clone()))
 		return
 	}
-	if args.len() == 6 && args[1] == "--found-issue" {
-		println(drive_found_title(args[4]))
-		println(drive_found_labels(args[4].clone(), args[5].clone()).join(","))
-		print(drive_found_body(args[2].clone(), args[3].clone(), args[4].clone(), args[5].clone()))
+	if args.len() == 7 && args[1] == "--found-issue" {
+		let lane = drive_found_lane(args[2])
+		println(drive_found_title(args[5]))
+		println(drive_found_labels(lane, args[5].clone(), args[6].clone()).join(","))
+		print(drive_found_body(lane, args[3].clone(), args[4].clone(), args[5].clone(), args[6].clone(), []))
+		return
+	}
+	// What drive_found_file does with FOUND beside the open issues on stdin
+	// (`=== #N ===` records): `DUP #N`, or `FILED` and its body.
+	if args.len() == 3 && args[1] == "--found-alike" {
+		let mut open: Vec[(String, String)] = []
+		for (n, body) in drive_queue_records(drive_stdin()) {
+			let found = drive_found_of(body)
+			if found != "" { open.push((n, found)) }
+		}
+		let (alike, same) = drive_found_alike(args[2], open)
+		if same { println(f"DUP #{alike[0]}") } else {
+			println("FILED")
+			print(drive_found_body("bugs", "issue-1", "1", args[2], "none", alike))
+		}
+		return
+	}
+	// Whether the issue on stdin (its labels, comma-separated, on the first
+	// line, then its body) was moved out of lane DIR (drive_found_moved).
+	if args.len() == 3 && args[1] == "--found-moved" {
+		let lines: Vec[String] = drive_stdin().split("\n").collect()
+		let moved = lines.len() > 1 && drive_found_moved(args[2], lines[0].clone(), lines[1].clone())
+		println(if moved { "relabelled" } else { "stays" })
+		return
+	}
+	if args.len() == 5 && args[1] == "--queue-first" {
+		let mut lists: Vec[Vec[String]] = []
+		for i in 2..<5 {
+			let mut list: Vec[String] = []
+			for n in args[i].split(",") { list.push(n.clone()) }
+			lists.push(list)
+		}
+		print(drive_queue_first(drive_stdin(), lists[0].clone(), lists[1].clone(), lists[2].clone()))
 		return
 	}
 	// Each issue drive_found_file would file from the report (on stdin) of run
-	// NAME (issue ISSUE): labels, then body (#1769).
-	if args.len() == 4 && args[1] == "--found-issues" {
+	// NAME (issue ISSUE) in lane DIR: labels, then body (#1769).
+	if args.len() == 5 && args[1] == "--found-issues" {
+		let lane = drive_found_lane(args[2])
 		let text = drive_stdin()
 		let founds = drive_founds(text)
 		let needs = drive_found_needs(founds.len(), drive_field(text, "Needs"))
 		for found in founds {
-			println(drive_found_labels(found, needs).join(","))
-			print(drive_found_body(args[2].clone(), args[3].clone(), found, needs))
+			println(drive_found_labels(lane, found, needs).join(","))
+			print(drive_found_body(lane, args[3].clone(), args[4].clone(), found, needs, []))
 		}
 		return
 	}
