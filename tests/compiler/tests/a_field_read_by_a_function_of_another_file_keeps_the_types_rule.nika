@@ -1,0 +1,57 @@
+// A field handed to a function of another file of the package is a change of it
+// only where that function takes it as `mut`: the type's rule stays a fact in
+// every file, the type's own included (ADR-369 D3). A file was the limit: one
+// `total(r.ks)` with `total` elsewhere took the rule away in the whole package.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn shown(what: String, nikaia: String, dir: String) throws {
+	let out = process::run(nikaia, ["check", "--asserts", "src/main.nika"]; dir: dir)
+	println(f"-- {what}: exit {out.code}")
+	for line in out.stderr.lines() {
+		if line.starts_with("error") {
+			println(line)
+		}
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	fs::create_dir("src", tmp)
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"rows\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/row.nika",
+		tmp,
+		"pub struct Row {\n\tpub cols: Vec[u32],\n\tpub ks: Vec[i64],\n\tassert(cols.len() == ks.len())\n}\n\nimpl Row {\n\tfn add(mut self, col: u32, k: i64) {\n\t\tself.cols.push(col)\n\t\tself.ks.push(k)\n\t}\n}\n\nfn weight(r: ref Row) -> i64 {\n\treturn total(r.ks)\n}\n",
+	)
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"fn same(r: ref Row) -> i64 {\n\tassert(r.cols.len() == r.ks.len())\n\treturn r.cols.len()\n}\n\nfn main() throws {\n\tlet mut r = Row { cols: [], ks: [] }\n\tr.add(1, 5)\n\tprintln(f\"{weight(r)} {same(r)}\")\n}\n",
+	)
+	fs::write(
+		"src/total.nika",
+		tmp,
+		"fn total(xs: ref Vec[i64]) -> i64 {\n\tlet mut sum = 0\n\tfor x in xs {\n\t\tsum = sum ^ x\n\t}\n\treturn sum\n}\n",
+	)
+	shown("it reads the field", nikaia, tmp.path().to_text())
+	fs::write(
+		"src/total.nika",
+		tmp,
+		"fn total(mut xs: Vec[i64]) -> i64 {\n\txs.push(1)\n\treturn xs.len()\n}\n",
+	)
+	fs::write(
+		"src/row.nika",
+		tmp,
+		"pub struct Row {\n\tpub cols: Vec[u32],\n\tpub ks: Vec[i64],\n\tassert(cols.len() == ks.len())\n}\n\nimpl Row {\n\tfn add(mut self, col: u32, k: i64) {\n\t\tself.cols.push(col)\n\t\tself.ks.push(k)\n\t}\n}\n\nfn weight(mut r: Row) -> i64 {\n\treturn total(r.ks)\n}\n",
+	)
+	shown("it changes the field", nikaia, tmp.path().to_text())
+}

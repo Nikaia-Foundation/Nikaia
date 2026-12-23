@@ -607,23 +607,30 @@ pub(crate) fn tr_followed_types(words: &winnow_grammar::InternerContext, items: 
     out
 }
 
-#[inline(always)]
-pub(crate) fn tr_readers_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], func: &Expr) -> Vec<bool> {
-    let called = match func {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
-        _ => return vec![],
-    };
+pub(crate) fn tr_readers_of(words: &winnow_grammar::InternerContext, package: &TrPackage, func: &Expr) -> Vec<bool> {
+    match func {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::index::or(match package.readers.get(nikaia_std::index::as_text(&(words.resolve(name)))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) },
+        _ => vec![],
+    }
+}
+
+pub fn tr_package_reads(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], package: &mut TrPackage) {
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, receiver, args, .. } => {
                 let name = *name;
-                if receiver.is_none() && named_as((name).as_ref(), words, &called) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { !arg.mutable }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
+                let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if receiver.is_none() { package.readers.insert(nikaia_std::block::Text::from(words.resolve(called).to_string()), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { !arg.mutable }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); }
             },
             _ => { },
         }
     }
-    vec![]
 }
+
+pub(crate) fn tr_a_name(e: &Expr) -> bool { matches!(e, Expr::Variable(..)) }
 
 pub(crate) fn tr_prints(words: &winnow_grammar::InternerContext, func: &Expr) -> bool {
     match func {
@@ -654,7 +661,7 @@ pub(crate) fn tr_mark_place(words: &winnow_grammar::InternerContext, ruled: &col
     }
 }
 
-pub fn tr_changed_outside(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, followed: &collections::BTreeSet<String>, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
+pub fn tr_changed_outside(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, followed: &collections::BTreeSet<String>, package: &TrPackage, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
     let mut changed: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in items.iter() {
         let in_impl = matches!(item.node, Item::Impl { .. });
@@ -676,7 +683,8 @@ pub fn tr_changed_outside(words: &winnow_grammar::InternerContext, ruled: &colle
                     },
                     Expr::Call { func, args, .. } => {
                         let func = nikaia_std::boxed::open(func);
-                        let readers = tr_readers_of(words, items, func);
+                        let readers = tr_readers_of(words, package, func);
+                        if readers.is_empty() && !package.whole && tr_a_name(func) { continue; }
                         let prints = readers.is_empty() && tr_prints(words, func);
                         for at in 0..args.len() as i64 {
                             if prints || ((at) as usize) < readers.len() && *unsafe { nikaia_std::proven::read(&readers, (at) as usize) } { continue; }
@@ -918,7 +926,10 @@ pub fn tr_expand(words: &winnow_grammar::InternerContext, intern: &mut impl FnMu
     let ruled = &found.ruled;
     if ruled.is_empty() { return None; }
     let fields: collections::BTreeMap<String, collections::BTreeSet<String>> = ruled.iter().map(move |pair| { (nikaia_std::block::Text::from(pair.0.to_string()), tr_fields_read(words, pair.1)) }).collect();
-    let mut changed = tr_changed_outside(words, &fields, &tr_followed_types(words, &items), &items);
+    let mut alone = tr_package();
+    alone.whole = false;
+    tr_package_reads(words, &items, &mut alone);
+    let mut changed = tr_changed_outside(words, &fields, &tr_followed_types(words, &items), &alone, &items);
     changed.extend(tr_fails_changed(words, ruled, &items));
     let own = tr_methods_of(words, &items);
     let shapes = tr_shapes_of(words, &items);
@@ -1038,13 +1049,16 @@ pub struct TrPackage {
     pub changed: collections::BTreeSet<String>,
     pub(crate) methods: collections::BTreeMap<String, TrMethods>,
     pub(crate) shapes: TrShapes,
+    pub(crate) readers: collections::BTreeMap<String, Vec<bool>>,
+    pub(crate) whole: bool,
 }
 
-pub fn tr_package() -> TrPackage { TrPackage { changed: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), shapes: TrShapes { lists: collections::BTreeMap::new(), held: collections::BTreeMap::new(), returns: collections::BTreeMap::new() } } }
+pub fn tr_package() -> TrPackage { TrPackage { changed: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), shapes: TrShapes { lists: collections::BTreeMap::new(), held: collections::BTreeMap::new(), returns: collections::BTreeMap::new() }, readers: collections::BTreeMap::new(), whole: true } }
 
 pub fn tr_package_adds(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, TrRuled>, items: &[Spanned<Item>], package: &mut TrPackage) {
     let fields: collections::BTreeMap<String, collections::BTreeSet<String>> = ruled.iter().map(move |pair| { (nikaia_std::block::Text::from(pair.0.to_string()), tr_fields_read(words, pair.1)) }).collect();
-    package.changed.extend(tr_changed_outside(words, &fields, &tr_followed_types(words, items), items));
+    let changed = tr_changed_outside(words, &fields, &tr_followed_types(words, items), &package, items);
+    package.changed.extend(changed);
     package.changed.extend(tr_fails_changed(words, ruled, items));
     for (owner, found) in tr_methods_of(words, items) {
         let mut all = found.all.copy_owned();

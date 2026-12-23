@@ -968,30 +968,50 @@ fn tr_followed_types(
 	return out
 }
 
-/// For each parameter of the file's free function `func` names, whether it
+/// For each parameter of the package's free function `func` names, whether it
 /// only reads what it is handed: a parameter without `mut` gets a value the
 /// callee cannot change in the caller (ADR-381 D2). Empty for any other
 /// callee.
 fn tr_readers_of(
 	words: ref winnow_grammar::InternerContext,
-	items: ref Vec[Spanned[Item]],
+	package: ref TrPackage,
 	func: ref Expr,
 ) -> Vec[bool] {
-	let called = match func {
-		Expr::Variable(name, _) => words.resolve(name).clone(),
-		else => return [],
+	return match func {
+		Expr::Variable(name, _) => package.readers.get(words.resolve(name))?.clone() ?? [],
+		else => [],
 	}
+}
+
+/// The free functions of a file, for `tr_readers_of`: every file's are in
+/// `package` before one is asked what it changes (`tr_changed_outside`), as
+/// a call hands a field to a function of any file of the package.
+pub fn tr_package_reads(
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+	mut package: TrPackage,
+) {
 	for item in items {
 		match item.node {
 			Item::Fn { name, receiver, args, .. } => {
-				if receiver == null && named_as(name, words, called) {
-					return args.iter().map(fn(arg) { !arg.mutable }).collect()
+				let called = name ?? continue
+				if receiver == null {
+					package.readers.insert(
+						words.resolve(called).clone(),
+						args.iter().map(fn(arg) { !arg.mutable }).collect(),
+					)
 				}
 			},
 			else => {},
 		}
 	}
-	return []
+}
+
+fn tr_a_name(e: ref Expr) -> bool {
+	return match e {
+		Expr::Variable(..) => true,
+		else => false,
+	}
 }
 
 /// Whether `func` is one of the print builtins (`println`, `print`,
@@ -1068,6 +1088,7 @@ pub fn tr_changed_outside(
 	words: ref winnow_grammar::InternerContext,
 	ruled: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	followed: ref collections::BTreeSet[String],
+	package: ref TrPackage,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	let mut changed: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1107,7 +1128,12 @@ pub fn tr_changed_outside(
 						}
 					},
 					Expr::Call { func, args, .. } => {
-						let readers = tr_readers_of(words, items, func)
+						let readers = tr_readers_of(words, package, func)
+						// A function of another file is the package's to
+						// ask (`TrPackage.whole`).
+						if readers.len() == 0 && !package.whole && tr_a_name(func) {
+							continue
+						}
 						let prints = readers.len() == 0 && tr_prints(words, func)
 						for at in 0..<args.len() {
 							if prints || (at < readers.len() && readers[at]) {
@@ -1495,7 +1521,16 @@ pub fn tr_expand(
 		.map(fn(pair) {
 			(pair.0.clone(), tr_fields_read(words, pair.1))
 		}).collect()
-	let mut changed = tr_changed_outside(words, fields, tr_followed_types(words, items), items)
+	let mut alone = tr_package()
+	alone.whole = false
+	tr_package_reads(words, items, alone)
+	let mut changed = tr_changed_outside(
+		words,
+		fields,
+		tr_followed_types(words, items),
+		alone,
+		items,
+	)
 	changed.extend(tr_fails_changed(words, ruled, items))
 	// Each type's methods in this file, and of them those that change `self`.
 	let own = tr_methods_of(words, items)
@@ -1815,6 +1850,13 @@ pub struct TrPackage {
 	pub changed: collections::BTreeSet[String],
 	methods: collections::BTreeMap[String, TrMethods],
 	shapes: TrShapes,
+	/// The free functions, and which parameters each only reads.
+	readers: collections::BTreeMap[String, Vec[bool]],
+	/// Whether every file of the package is in it. One file alone cannot tell
+	/// what a function it does not declare does with a field: it takes the
+	/// function for one that reads, and the package, asked after it, drops the
+	/// facts of a type where that is not so (`tr_drop_given`).
+	whole: bool,
 }
 
 pub fn tr_package() -> TrPackage {
@@ -1826,6 +1868,8 @@ pub fn tr_package() -> TrPackage {
 			held: collections::BTreeMap(),
 			returns: collections::BTreeMap(),
 		},
+		readers: collections::BTreeMap(),
+		whole: true,
 	}
 }
 
@@ -1843,12 +1887,14 @@ pub fn tr_package_adds(
 		.map(fn(pair) {
 			(pair.0.clone(), tr_fields_read(words, pair.1))
 		}).collect()
-	package.changed.extend(tr_changed_outside(
+	let changed = tr_changed_outside(
 		words,
 		fields,
 		tr_followed_types(words, items),
+		package,
 		items,
-	))
+	)
+	package.changed.extend(changed)
 	package.changed.extend(tr_fails_changed(words, ruled, items))
 	for (owner, found) in tr_methods_of(words, items) {
 		let mut all = found.all.clone()

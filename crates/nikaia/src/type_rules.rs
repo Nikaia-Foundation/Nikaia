@@ -107,6 +107,9 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
         })
         .collect();
     let mut package = tr::tr_package();
+    for (file, _) in files.iter() {
+        tr::tr_package_reads(&file.interner, &file.program.items, &mut package);
+    }
     for ((file, _), types) in files.iter().zip(&declared) {
         tr::tr_package_adds(
             &file.interner,
@@ -142,6 +145,7 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
             &interner,
             &fields,
             &followed,
+            &package,
             &file.program.items,
         ));
         changed.extend(tr::tr_built_elsewhere(
@@ -161,6 +165,9 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
         );
         foreign_rules.push(ruled);
     }
+    // What a file handed to a function of another file is decided here, for
+    // the type's own file too, which took it for a read.
+    changed.extend(package.changed.iter().cloned());
     package.changed.extend(changed.iter().cloned());
     for ((file, _), ruled) in files.iter_mut().zip(&foreign_rules) {
         let interner = file.interner.clone();
