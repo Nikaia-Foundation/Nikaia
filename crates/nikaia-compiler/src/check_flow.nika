@@ -477,9 +477,9 @@ pub struct CheckFlow {
 	/// entry: `true` for the keys, and the other part's type as written, for
 	/// the message.
 	pub open_map_parts: collections::BTreeMap[i64, (bool, String)],
-	/// The entries of `open_numbers` that are a list literal walked in place
-	/// (#1485): no `let` stands where the type is written, so every literal
-	/// in it carries the type.
+	/// The entries of `open_numbers` that are a list literal or a range
+	/// between literals walked in place (#1485, #4163): no `let` stands where
+	/// the type is written, so every literal in it carries the type.
 	pub open_literal_lists: collections::BTreeSet[i64],
 	/// **A hull of an open number, and what it handed out** (#2690): the
 	/// bindings of `let n = SharedMut(5)` and of `let g = n.get()`. Neither

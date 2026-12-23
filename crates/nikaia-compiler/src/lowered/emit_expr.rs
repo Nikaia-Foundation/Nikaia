@@ -729,7 +729,8 @@ impl EmitState {
                 _ => String::from(""),
             };
             if folded != "" {
-                let wide = if flow.widen { "i64" } else { "" };
+                let own = self.facts.unsigned_literals.get(&node_key(operand));
+                let wide = nikaia_std::index::or(own, || if flow.widen { "i64" } else { "" });
                 out.push(&format!("-{}{}", folded, wide));
                 return Ok(());
             }

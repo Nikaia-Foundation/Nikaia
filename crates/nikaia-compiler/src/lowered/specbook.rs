@@ -140,7 +140,7 @@ pub fn opening(code: &str) -> String {
         let c: Vec<scalar> = nikaia_std::list::scalars(trimmed.chars());
         if c.len() <= 56 { return nikaia_std::block::Text::from(trimmed.to_string()); }
         let mut cut: String = String::from("");
-        for k in 0..55 { cut.push(*unsafe { nikaia_std::proven::read(&c, (k) as usize) }); }
+        for k in 0i64..55i64 { cut.push(*unsafe { nikaia_std::proven::read(&c, (k) as usize) }); }
         cut.push('…');
         return cut;
     }

@@ -2321,6 +2321,7 @@ pub(crate) fn check_core_stmt_for_a_range(state: &mut CheckState, world: &CheckW
             if open.is_empty() && state.number_shaped(world, start) && state.number_shaped(world, end) && !frame.is_empty() && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_open() {
                 let first: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name.to_string());
                 state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&first, false, span));
+                state.flow.open_literal_lists.insert(span.start as i64);
                 (*unsafe { nikaia_std::proven::slot(&mut *frame, (0) as usize) }).open_number = Some(span.start as i64);
                 state.open_number_given(world, span.start as i64, start, span);
                 state.open_number_given(world, span.start as i64, end, span);
@@ -2895,6 +2896,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
                 if all_numbers {
                     let first: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name.to_string());
                     state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&first, false, span));
+                    state.flow.open_literal_lists.insert(span.start as i64);
                     (*unsafe { nikaia_std::proven::slot(&mut frame, (0) as usize) }).open_number = Some(span.start as i64);
                     for item in items.iter() { state.open_number_given(world, span.start as i64, item, span); }
                 }

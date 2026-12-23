@@ -1995,7 +1995,10 @@ impl EmitState {
 				else => "",
 			}
 			if folded != "" {
-				let wide = if flow.widen { "i64" } else { "" }
+				// The type its uses gave it comes first, as for a bare literal
+				// (D27, #4163).
+				let own = self.facts.unsigned_literals.get(node_key(operand))
+				let wide = own ?? (if flow.widen { "i64" } else { "" })
 				out.push(f"-{folded}{wide}")
 				return
 			}

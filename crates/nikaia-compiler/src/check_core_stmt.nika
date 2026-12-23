@@ -4158,6 +4158,9 @@ fn check_core_stmt_for_a_range(
 					span.start as i64,
 					check_core_stmt_open_number(first, false, span),
 				)
+				// No `let` stands where its type is written, so the literals
+				// carry it (D27, #4163).
+				state.flow.open_literal_lists.insert(span.start as i64)
 				frame[0].open_number = span.start as i64
 				state.open_number_given(world, span.start as i64, start, span)
 				state.open_number_given(world, span.start as i64, end, span)
@@ -5278,6 +5281,7 @@ fn check_core_stmt_for[H: CheckHost](
 						span.start as i64,
 						check_core_stmt_open_number(first, false, span),
 					)
+					state.flow.open_literal_lists.insert(span.start as i64)
 					frame[0].open_number = span.start as i64
 					for item in items {
 						state.open_number_given(world, span.start as i64, item, span)
