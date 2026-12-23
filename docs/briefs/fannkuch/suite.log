@@ -1,0 +1,6 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 1 more than the census in 406 files counted
+  tests/compiler/tests/par_iter_runs_on_at_most_cores_threads.nika NK1111: 1, the census says 0
+    tests/compiler/tests/par_iter_runs_on_at_most_cores_threads.nika:24  NK1111  `{task::cores()}` here is plain text now; it used to insert a value.
+fix each new warning; never add it to the census
