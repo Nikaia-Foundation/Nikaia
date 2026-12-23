@@ -1623,6 +1623,18 @@ fn check_core_call_on_receiver_offset(contract: ref FnContract) -> i64 sync {
 	return if signature.takes_a_receiver() { 1 } else { 0 }
 }
 
+/// Whether the method lends the position `at` of its contract's parameters:
+/// one of this program's own as its body reads it, another's by its ledger.
+fn check_core_call_on_lends(
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	at: i64,
+	own: bool,
+) -> bool sync {
+	if own { return lends_in_own(contract, at, [world.library]) }
+	return lends_in(contract, at, [world.library])
+}
+
 /// The checks a described method asks of its arguments once they are walked:
 /// literals, a key lent, a view kept, a slot widened, an integer that does
 /// not widen.
@@ -1657,6 +1669,13 @@ fn check_core_call_on_given[H: CheckHost](
 			&& check_core_stmt_element_view(state, world, given, have, want) == 1 {
 			state.facts.lent_reads.insert(node_key(given))
 			state.facts.nullable_args.insert(id_of(given) as i64, FactWrap::Constructor)
+			continue
+		}
+		// **A mapping handed to a method that only reads its `Bytes` is lent
+		// as it is** (ADR-373 D3, ADR-views-v5 D1), as a free function's
+		// argument is: the count is for a place that keeps the bytes.
+		if mapped_as_bytes(have, want)
+			&& check_core_call_on_lends(world, contract, i - 1 + offset, own) {
 			continue
 		}
 		let how = check_widened_slot(state, world, host, have, want, given, span)

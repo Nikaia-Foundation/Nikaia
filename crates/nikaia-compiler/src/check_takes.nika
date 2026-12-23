@@ -357,13 +357,58 @@ impl CheckState {
 		to: String,
 		span: ref Span,
 	) -> bool sync {
+		let refusal = self.an_element_refused(world, value, ty, to, span) ?? return false
+		if to.starts_with("put into a tuple") && a_name_or_a_field(value) {
+			self.flow.element_parts_in_tuples.push((node_key(value), refusal))
+			return false
+		}
+		self.findings.push(refusal)
+		return true
+	}
+
+	/// **The refusals of a `??` over parts of a list's element** (#4597), said
+	/// only where the `??` is taken: `keep(xs[0].items ?? none)` would move
+	/// `items` out of what `xs` keeps, on its left side or as its fallback.
+	fn elements_given_to_a_coalesce(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		fallback: ref Expr,
+		fallback_ty: ref Ty,
+		span: ref Span,
+	) -> Vec[CheckFinding] sync {
+		let mut said: Vec[CheckFinding] = []
+		for (side, held) in [(value, ty), (fallback, fallback_ty)] {
+			// A whole element, `maybe ?? xs[0]`, is copied by the lowering.
+			if !a_name_or_a_field(side) {
+				continue
+			}
+			match self.an_element_refused(world, side, held, "moved by `??`", span) {
+				null => {},
+				refusal => said.push(refusal),
+			}
+		}
+		return said
+	}
+
+	/// The `NK1131` of `an_element_given_away`; null where `value` is no
+	/// element of a list, nor part of one, that is given away.
+	fn an_element_refused(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+	) -> CheckFinding? sync {
 		if to.starts_with("bound to")
 			|| to.starts_with("assigned")
 			|| to.starts_with("written into") {
-				return false
+			return null
 			}
 		if self.task_bindings.len() > 0 || !self.takes_away(world, ty.unseen()) {
-			return false
+			return null
 		}
 		let mut list: String = ""
 		let mut at: String = ""
@@ -375,8 +420,12 @@ impl CheckState {
 		// So is one put into a tuple (#3516), unless a view slot lends it:
 		// that is known only once the tuple's own slot is, so its `NK1131`
 		// waits for the body's end (`element_parts_in_tuples_said`).
-		let into_a_tuple = to.starts_with("put into a tuple")
-		let mut peeling = to.starts_with("stored in") || to.starts_with("passed to") || into_a_tuple
+		// And one given to `??` (#4597), which moves it as they do.
+		let to_a_fallback = to == "moved by `??`"
+		let mut peeling = to.starts_with("stored in")
+			|| to.starts_with("passed to")
+			|| to.starts_with("put into a tuple")
+			|| to_a_fallback
 		while peeling {
 			match element {
 				Expr::Field { base, name, .. } => {
@@ -391,9 +440,9 @@ impl CheckState {
 		match element {
 			Expr::Index { base, index, .. } => {
 				if !self.facts.list_indices.contains(node_key(base)) {
-					return false
+					return null
 				}
-				list = dotted_path(world, base) ?? return false
+				list = dotted_path(world, base) ?? return null
 				at = match index {
 					Expr::LitInt { value: n, negative, .. } => if negative { f"-{n}" } else {
 						f"{n}"
@@ -402,30 +451,24 @@ impl CheckState {
 					else => "…",
 				}
 			},
-			else => return false,
+			else => return null,
 		}
-		let root = self.rooted_at(world, element) ?? return false
-		// A lent list's element is `NK1131`'s already (#738).
-		if root == "self" || self.lent_here(root) {
-			return false
+		let root = self.rooted_at(world, element) ?? return null
+		// A lent list's element is `NK1131`'s already (#738), but for a `??`.
+		if !to_a_fallback && (root == "self" || self.lent_here(root)) {
+			return null
 		}
 		let element_read = f"{list}[{at}]"
 		let read = f"{element_read}{fields}"
 		let whose = if fields == "" { "an element" } else { "part of an element" }
 		let notes: Vec[String] = [f"`{element_read}` reads an element `{list}` keeps, and what `{list}` keeps is lent, whether `{list}` is owned here or borrowed. Giving it away by value would take it out of `{list}`, and Nikaia never copies behind your back."]
-		let refusal = check_refusal(
+		return check_refusal(
 			"NK1131",
 			span,
 			f"You can't give away `{read}` here: it is {whose} of `{list}`, which keeps it.",
 			notes,
 			f"Write `{read}.clone()` for a copy.",
 		)
-		if into_a_tuple && fields != "" {
-			self.flow.element_parts_in_tuples.push((node_key(value), refusal))
-			return false
-		}
-		self.findings.push(refusal)
-		return true
 	}
 
 	/// **The parts of a list's element put into a tuple no view slot lent**
@@ -1924,6 +1967,9 @@ impl CheckState {
 				"given to `??`",
 				one.span,
 			)
+		}
+		for refusal in one.elements {
+			self.findings.push(refusal.clone())
 		}
 		if one.fallback < 0 {
 			return

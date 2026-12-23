@@ -49,14 +49,22 @@ pub async fn libraries_link_flags(package: &str, entries: &collections::BTreeMap
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LibrariesStatic {
     pub flags: Vec<String>,
-    pub archives: Vec<String>,
+    pub archives: Vec<LibrariesArchive>,
     pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LibrariesArchive {
+    pub stamp: String,
+    pub package: String,
+    pub name: String,
+    pub found_by: String,
 }
 
 pub async fn libraries_static_flags(package: &str, entries: &collections::BTreeMap<String, String>, dirs: &[String]) -> LibrariesStatic {
     #[allow(unused_mut)] let mut flags: Vec<String> = vec![];
-    #[allow(unused_mut)] let mut archives: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut flags = flags;
-    let mut warnings: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut flags = flags; #[allow(unused_mut, clippy::redundant_locals)] let mut archives = archives;
+    let mut archives: Vec<LibrariesArchive> = vec![];
+    let mut warnings: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut flags = flags;
     for (name, found_by) in entries.iter() {
         let told = libraries_static_taken(found_by).await;
         let taken = nikaia_std::index::or(match told.as_ref() {
@@ -79,7 +87,7 @@ pub async fn libraries_static_flags(package: &str, entries: &collections::BTreeM
             }, || format!("lib{}.a", linked).into());
             match libraries_archive(&file, &searched) {
                 None => { if why.is_none() { why = Some(format!("`{}` was not found", file)); } },
-                Some(ref found) => { if !nikaia_std::list::contains(&archives, &found) { archives.push(nikaia_std::block::Text::from(found.to_string())); } },
+                Some(ref found) => { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match archives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { a.stamp == *found }) { __nikaia_found = true; break; } } __nikaia_found } } }) { archives.push(LibrariesArchive { stamp: nikaia_std::block::Text::from(found.to_string()), package: nikaia_std::block::Text::from(package.to_string()), name: nikaia_std::block::Text::from(name.to_string()), found_by: nikaia_std::block::Text::from(found_by.to_string()) }); } },
             }
         }
         match why {
@@ -116,6 +124,49 @@ pub(crate) fn libraries_archive(file: &str, dirs: &[String]) -> Option<String> {
         if meta.is_file() { return Some(format!("{} {} {}", nikaia_std::fs::path::display(&(at)), meta.len() as i64, meta.modified().in_nanos())); }
     }
     None
+}
+
+pub fn libraries_undefined_in(said: &str, stamps: &[String]) -> Option<(String, String)> {
+    let mut symbol: String = String::from("");
+    let mut within: String = String::from("");
+    for line in nikaia_std::text::text_lines(&said) {
+        let named = libraries_archive_in(line);
+        if line.contains("undefined symbol: ") {
+            let (_, wanted) = match line.split_once("undefined symbol: ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+            symbol = nikaia_std::block::Text::from(wanted.trim().to_string());
+            continue;
+        }
+        if line.trim().starts_with(">>>") {
+            if !symbol.is_empty() && libraries_stamped(&named, stamps) { return Some((symbol, named)); }
+            continue;
+        }
+        if line.contains(": in function ") || !named.is_empty() { within = named; }
+        let (_, wanted) = match line.split_once("undefined reference to ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if libraries_stamped(&within, stamps) { return Some((nikaia_std::search::replaced(nikaia_std::block::Text::from(wanted.trim().replace('`', "")), &"'", &""), within)); }
+    }
+    None
+}
+
+pub(crate) fn libraries_archive_in(line: &str) -> String {
+    let (_, whole) = nikaia_std::index::or(line.split_once(" in archive "), || ("", ""));
+    let (member, _) = nikaia_std::index::or(line.split_once(".a("), || ("", ""));
+    let path = if !whole.is_empty() { nikaia_std::block::Text::from(whole.trim().to_string()) } else if !member.is_empty() { format!("{}.a", member) } else { return String::from(""); };
+    nikaia_std::index::or(match path.split('/').last() {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into())
+}
+
+pub(crate) fn libraries_stamped(file: &str, stamps: &[String]) -> bool { !file.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match stamps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |stamp| { ::core::convert::identity(match (AsRef::<str>::as_ref(&(nikaia_std::index::or(stamp.split('/').last(), || ""))), AsRef::<str>::as_ref(&(file)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" ")).is_some() }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+pub fn libraries_linked_again(archives: &[LibrariesArchive], file: &str, symbol: &str) -> String {
+    for archive in archives.iter() {
+        if libraries_stamped(file, &vec![nikaia_std::block::Text::from(archive.stamp.to_string())]) {
+            let pc = format!("{}.pc", archive.found_by);
+            return format!("warning[NK1266]: package `{}` links `{}` dynamically: `{}` needs `{}`, and `{}` names no library that has it, so the program uses the system's shared C library.\n  = help: Name the missing library in `{}` (`Requires.private` or `Libs.private`) to link it statically, or write `link = \"dynamic\"` in the `[build]` table of the manifest to choose the shared link and silence this.\n", archive.package, archive.name, file, symbol, pc, pc);
+        }
+    }
+    String::from("")
 }
 
 pub async fn libraries_archive_dirs(triple: &str, native: bool) -> Vec<String> {

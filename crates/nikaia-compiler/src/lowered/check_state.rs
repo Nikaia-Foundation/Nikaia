@@ -141,6 +141,7 @@ pub struct CheckPendingCoalesce {
     pub opened: String,
     pub fallback: i64,
     pub fallback_ty: Ty,
+    pub elements: Vec<CheckFinding>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

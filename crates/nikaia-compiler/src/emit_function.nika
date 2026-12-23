@@ -669,7 +669,7 @@ impl EmitState {
 				// **A view handed back out of a parameter that holds views**
 				// (ADR-text-representation-v2 D20).
 				let mut inner_views: Vec[winnow_grammar::Symbol] = []
-				if emit_is_elided(lifetimes) && receiver == null && !has_kept {
+				if emit_is_elided(lifetimes) && !has_declared_by && !has_kept {
 					match ret_type {
 						ty => {
 							if self.carries_a_view(world, ty) && input_empty {
@@ -681,7 +681,7 @@ impl EmitState {
 									}
 									at += 1
 								}
-								if carrying.len() == 1 {
+								if carrying.len() == 1 && receiver == null {
 									let one = carrying[0]
 									let lent = self.emit_fn_lends(world, key, one)
 										&& !self.emit_fn_written_as_view(key, one)
@@ -725,23 +725,38 @@ impl EmitState {
 									// they view, so each is written over the one
 									// `'a` the result is, as one such parameter
 									// is above; elided, rustc cannot tell which
-									// of their lifetimes it is from.
+									// of their lifetimes it is from. **One handed
+									// over beside them too** (#4602): `fn
+									// with<'a>(ps: &[P<'a>], one: P<'a>) ->
+									// Vec<P<'a>>`, unless the result is from one
+									// parameter alone (`source_at`). Structs of
+									// views all handed over are `several_at`'s
+									// below (#1523). A method's `self` holds no
+									// views here, so the result is not from it.
 									let mut all: Vec[winnow_grammar::Symbol] = []
 									let mut names: Vec[String] = []
+									let mut listed = false
+									let mut handed = false
 									for one in carrying {
-										let lent = self.emit_fn_lends(world, key, one)
-											&& !self.emit_fn_written_as_view(key, one)
-										if !args[one].ty.is_view && !args[one].ty.either && lent {
+										let name = emit_text(world, args[one].name)
+										let ty = args[one].ty
+										let lent = self.emit_fn_lends(world, key, one + recv)
+										let owned = !lent && !self.emit_fn_changes(key, name)
+										if !ty.is_view
+											&& !ty.either
+											&& (lent || owned)
+											&& !self.emit_fn_written_as_view(key, one + recv) {
 											all.push(args[one].name)
-											names.push(emit_text(world, args[one].name))
+											names.push(name)
+											listed = listed || lent || !ty.generics.is_empty()
+											handed = handed || owned
 										}
 									}
-									let within = (self.emit_fn_borrows(key) ?? [])
-										.iter()
-										.all(fn(n) {
-											names.contains(n)
-										})
-									if all.len() == carrying.len() && within {
+									let from = self.emit_fn_borrows(key) ?? []
+									let within = from.iter().all(fn(n) { names.contains(n) })
+										&& !(handed && from.len() == 1)
+										&& (receiver == null || from.len() >= 2)
+									if all.len() == carrying.len() && within && listed {
 										inner_views = all
 									}
 								}
