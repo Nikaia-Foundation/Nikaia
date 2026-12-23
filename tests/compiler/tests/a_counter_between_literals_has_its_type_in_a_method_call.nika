@@ -6,16 +6,19 @@ fn main() throws {
 	for i in 0..<3 {
 		println(f"{i.wrapping_mul(2)}")
 	}
-	for i in 1 + 1..4 {
+	for i in 1 + 1..<5 {
 		println(f"{i.wrapping_mul(2)}")
 	}
 	for i in -2..<0 {
 		println(f"{i.wrapping_mul(2)}")
 	}
+	for i in -5..<-3 {
+		println(f"{i.wrapping_mul(2)}")
+	}
 	for x in [7, 8] {
 		println(f"{x.wrapping_mul(2)}")
 	}
-	for i in 2147483646..2147483648 {
+	for i in 2147483646..<2147483649 {
 		println(f"{i.wrapping_mul(2)}")
 	}
 }

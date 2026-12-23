@@ -94,7 +94,7 @@ pub(crate) async fn project_git_run(dir: &std::path::Path, url: &str, args: Vec<
     Ok(ran.stdout)
 }
 
-pub(crate) fn project_git_u64(out: &mut Vec<u8>, n: u64) { for i in 0..8 { out.push((unsafe { nikaia_std::proven::shr::<u64>(n, (nikaia_std::proven::sub::<u64>(56u64, nikaia_std::proven::mul::<u64>(8u64, i as u64))) as u32) } & 255u64) as u8); } }
+pub(crate) fn project_git_u64(out: &mut Vec<u8>, n: u64) { for i in 0i32..8i32 { out.push((unsafe { nikaia_std::proven::shr::<u64>(n, (nikaia_std::proven::sub::<u64>(56u64, nikaia_std::proven::mul::<u64>(8u64, i as u64))) as u32) } & 255u64) as u8); } }
 
 #[inline(always)]
 pub(crate) fn project_git_field(out: &mut Vec<u8>, bytes: &[u8]) {

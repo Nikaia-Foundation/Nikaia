@@ -1204,7 +1204,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     }
     if !(stable.contains(&sv_sat_test_pos(0u32)) && stable.contains(&sv_sat_test_neg(1u32))) { nikaia_std::abort::assertion_failed("assert(stable.contains(sv_sat_test_pos(0)) && stable.contains(sv_sat_test_neg(1)))", None, &[]) };
     s.stable = false;
-    for v in 0..3 { s.heap_insert(u32::try_from(v).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
+    for v in 0i32..3i32 { s.heap_insert(u32::try_from(v).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
     let mut focused: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     loop {
         let l = match s.pick() { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -1223,7 +1223,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     for _ in 0..5 {
         s.rephase();
         let mut text = String::from("");
-        for v in 0..4 {
+        for v in 0i64..4i64 {
             if !(*(&s.target[(v) as usize]) == *(&s.phase[(v) as usize])) { nikaia_std::abort::assertion_failed("assert(s.target[v] == s.phase[v])", None, &[("s.target[v]", (&&nikaia_std::abort::Operand(&(*(&s.target[(v) as usize])))).shown()), ("s.phase[v]", (&&nikaia_std::abort::Operand(&(*(&s.phase[(v) as usize])))).shown()), ]) };
             text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, if *(&s.phase[(v) as usize]) { "1" } else { "0" }));
         }

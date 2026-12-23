@@ -210,7 +210,7 @@ pub(crate) fn key_changed(len: i64, at: i64) -> Bytes {
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    for len in 0..40 {
+    for len in 0i64..40i64 {
         let key = key_of(len, 1, 1);
         let (class, first, last) = text_words(&key);
         let longer = key_of(len + 1, 1, 1);
@@ -259,7 +259,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut seen: collections::HashSet<u64> = collections::HashSet::new();
-    for len in 0..80 {
+    for len in 0i64..80i64 {
         let h = hash_of(&key_of(len, 1, 1));
         if !(!seen.contains(&h)) { nikaia_std::abort::assertion_failed("assert(!seen.contains(h))", None, &[]) };
         seen.insert(h);
@@ -272,7 +272,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut seen: collections::HashSet<u64> = collections::HashSet::new();
-    for len in 0..40 {
+    for len in 0i64..40i64 {
         let h = hash_of(&key_of(len, 0, 97));
         if !(!seen.contains(&h)) { nikaia_std::abort::assertion_failed("assert(!seen.contains(h))", None, &[]) };
         seen.insert(h);
@@ -295,7 +295,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut times: collections::HashSet<u64> = collections::HashSet::new();
     let mut shifted: collections::HashSet<u64> = collections::HashSet::new();
-    for i in 0..4096 {
+    for i in 0i32..4096i32 {
         let n = u64::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"));
         let a = fx_finish(fx_add(0u64, n * 1024u64));
         let b = fx_finish(fx_add(0u64, n << 32));
@@ -337,7 +337,7 @@ pub fn sha256(data: &[u8]) -> Vec<u8> {
     tail.push(128);
     while tail.len() as i64 % 64 != 56 { tail.push(0); }
     let bits = (n as u64).wrapping_mul(8u64);
-    for i in 0..8 { tail.push((unsafe { nikaia_std::proven::shr::<u64>(bits, (nikaia_std::proven::sub::<u64>(56u64, nikaia_std::proven::mul::<u64>(8u64, i as u64))) as u32) } & 255u64) as u8); }
+    for i in 0i32..8i32 { tail.push((unsafe { nikaia_std::proven::shr::<u64>(bits, (nikaia_std::proven::sub::<u64>(56u64, nikaia_std::proven::mul::<u64>(8u64, i as u64))) as u32) } & 255u64) as u8); }
     let mut off: i64 = 0;
     while ((unsafe { nikaia_std::proven::add::<i64>(off, 64) }) as usize) <= tail.len() {
         sha256_compress(&mut h, &tail, off, hardware);
