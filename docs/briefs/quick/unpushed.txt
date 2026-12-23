@@ -1,0 +1,3 @@
+/home/user/Nikaia/docs/briefs/quick/issue-1164.md
+/home/user/Nikaia/docs/briefs/quick/issue-1172.md
+docs/briefs/quick/qa/qa-task.md
