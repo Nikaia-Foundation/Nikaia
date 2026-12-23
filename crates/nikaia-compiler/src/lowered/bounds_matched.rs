@@ -325,7 +325,6 @@ pub fn bm_names_text(ledger: &Ledger) -> bool {
     false
 }
 
-#[inline(always)]
 pub(crate) fn bm_read_params(contract: &FnContract) -> (Vec<(String, bool)>, Vec<(String, String)>) {
     #[allow(unused_mut)] let mut params: Vec<(String, bool)> = vec![];
     let mut options: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
@@ -353,6 +352,87 @@ pub(crate) fn bm_free_functions(ledgers: &[&Ledger]) -> collections::BTreeMap<St
     }
     out
 }
+
+pub fn bm_key_reads(key: &str, entries: &[&FnContract]) -> String {
+    let mut out = String::new();
+    let mut required = false;
+    let mut free = String::new();
+    let mut shared: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let last = nikaia_std::index::or(key.rsplit("::").next(), || "");
+    for at in 0..entries.len() as i64 {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let contract = *unsafe { nikaia_std::proven::read(&entries, (at) as usize) };
+        if !required && !contract.requires.is_empty() {
+            required = true;
+            out.push_str("r");
+            bm_params_said(&mut out, contract);
+            for text in contract.requires.iter() { bm_said(&mut out, text); }
+        }
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !contract.ensures.is_empty() && !bm_held_before(entries, at, false) {
+            out.push_str("e");
+            bm_params_said(&mut out, contract);
+            for text in contract.ensures.iter() { bm_said(&mut out, text); }
+        }
+        if !contract.ensures_each.is_empty() && !bm_held_before(entries, at, true) {
+            out.push_str("h");
+            bm_params_said(&mut out, contract);
+            for text in contract.ensures_each.iter() { bm_said(&mut out, text); }
+        }
+        let mut method = false;
+        let mut flags = String::new();
+        let mut changing = nikaia_std::block::Text::new_in(nikaia_std::block::place::Turn);
+        for (name, _) in signature.params.iter() {
+            let changes = nikaia_std::list::contains(&signature.mutable, &name);
+            flags.push_str(if changes { "1" } else { "0" });
+            if name == "self" { method = true; } else { changing.push_str_in(if changes { "1" } else { "0" }, nikaia_std::block::place::Block); }
+        }
+        if method {
+            if changing.contains('1') { shared.insert(format!("p{}:{}{}", last.as_bytes().len() as i64, last, changing)); }
+            for name in signature.mutable.iter() { if name != "self" { shared.insert(format!("m{}:{}", last.as_bytes().len() as i64, last)); } }
+        } else if !key.contains("::") { free = flags; }
+    }
+    if !free.is_empty() {
+        out.push_str("f");
+        bm_said(&mut out, &free);
+    }
+    for word in shared.iter() { bm_said(&mut out, word); }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn bm_held_before(entries: &[&FnContract], at: i64, each: bool) -> bool {
+    let mine = *unsafe { nikaia_std::proven::read(&entries, (at) as usize) };
+    let params = bm_read_params(mine);
+    for k in 0..at {
+        let earlier = *unsafe { nikaia_std::proven::read(&entries, (k) as usize) };
+        if earlier.signature.is_none() || bm_read_params(earlier) != params { continue; }
+        let held = match each {
+            true => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match mine.ensures_each.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures_each, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+            false => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match mine.ensures.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        };
+        if held { return true; }
+    }
+    false
+}
+
+pub(crate) fn bm_params_said(out: &mut String, contract: &FnContract) {
+    let (params, options) = bm_read_params(contract);
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("({}", params.len() as i64)); };
+    for (name, char) in params.iter() {
+        let char = *char;
+        bm_said(out, name);
+        out.push_str(if char { "c" } else { "-" });
+    }
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("|{}", options.len() as i64)); };
+    for (name, default) in options.iter() {
+        bm_said(out, name);
+        bm_said(out, default);
+    }
+    out.push_str(")");
+}
+
+pub(crate) fn bm_said(out: &mut String, text: &str) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}:{}", text.as_bytes().len() as i64, text)); }; }
 
 pub(crate) fn bm_char(ty: &Ty) -> bool {
     match ty {

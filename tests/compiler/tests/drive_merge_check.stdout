@@ -1,0 +1,46 @@
+== red: 
+CHECK green
+
+exit 0, steps run: 9
+== red: --lib
+CHECK red
+cargo test -p nikaia --lib
+--lib is red
+
+exit 1, steps run: 9
+== red: --lib workgate unproved
+CHECK red
+3 steps red: cargo test -p nikaia --lib; nikaia run scripts/workgate.nika; nikaia run scripts/unproved.nika -- --check
+
+cargo test -p nikaia --lib
+--lib is red
+
+nikaia run scripts/workgate.nika
+workgate is red
+
+nikaia run scripts/unproved.nika -- --check
+unproved is red
+
+3 steps red: cargo test -p nikaia --lib; nikaia run scripts/workgate.nika; nikaia run scripts/unproved.nika -- --check
+
+exit 1, steps run: 9
+== red: ledgers.nika unproved
+CHECK red
+2 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/unproved.nika -- --check
+
+nikaia run scripts/ledgers.nika -- --check
+ledgers.nika is red
+(the work gate not run: it needs the log of a green check)
+
+nikaia run scripts/unproved.nika -- --check
+unproved is red
+
+2 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/unproved.nika -- --check
+
+exit 1, steps run: 8
+== red: build --lib
+CHECK red
+cargo build --profile fast -p nikaia
+build is red
+
+exit 1, steps run: 1

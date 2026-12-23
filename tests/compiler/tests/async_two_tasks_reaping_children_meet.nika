@@ -13,8 +13,8 @@ fn reap_all(mut cs: Vec[process::Child]) -> i64 throws {
 }
 
 fn main() throws {
-	let one = process::spawn("true", [])
-	let two = process::spawn("true", [])
+	let one = process::command("true", []).spawn()
+	let two = process::command("true", []).spawn()
 	let (x, y) = async {
 		(async reap_all([one]), async reap_all([two]))
 	}

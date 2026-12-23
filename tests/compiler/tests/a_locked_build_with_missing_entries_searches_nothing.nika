@@ -6,7 +6,9 @@
 // prover answers, read from an entry or searched; with no entries to
 // read, each file is a search. Pinned after 5cf382667 ("nikaia.proofs
 // keeps only what the final bounds walk rests on"), which gave the book
-// its locked mode.
+// its locked mode. The questions are the engine's (three numbers, each 1
+// or -1, never sum to 0): what Fourier-Motzkin proves the cheap tier
+// decides on every walk and writes no entry for (ADR-prover-graph-v1 D6).
 use std::env
 use std::fs
 use std::process
@@ -21,70 +23,58 @@ fn toolchain() -> String throws {
 }
 
 // How many questions were dumped into `dir`.
-fn dumped(tmp: ref fs::Root, dir: ref String) -> String throws {
-	return process::run(
+fn dumped(tmp: ref fs::Root, dir: String) -> String throws {
+	return process::command(
 		"sh",
-		["-c", f"ls {dir} 2>/dev/null | wc -l"]; dir: tmp.path().to_text(),
-	).stdout.trim().clone()
+		["-c", f"ls {dir} 2>/dev/null | wc -l"],
+	).dir(tmp.path().to_text()).run().stdout.trim().clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let cache = tmp.join("cache").path().to_text()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	let at = p.path().to_text()
 	fs::write("nikaia.toml", p, "[package]\nname = \"asks\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"src/main.nika",
 		p,
-		"fn step(a: i64) -> i64 sync {\n\tif a > 0 && a < 100 {\n\t\tassert(a + 1 > 1)\n\t\treturn a + 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn main() throws {\n\tlet v = [1, 2, 3]\n\tprintln(step(4) + total(v))\n}\n",
+		"fn odd(a: i64, b: i64, c: i64) -> i64 sync {\n\tif (a == 1 || a == -1) && (b == 1 || b == -1) && (c == 1 || c == -1) {\n\t\tassert(a + b + c != 0)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn main() throws {\n\tlet v = [1, 2, 3]\n\tprintln(odd(1, 1, -1) + total(v))\n}\n",
 	)
-	let first = process::run(
+	let first = process::command(
 		nikaia,
-		["build"]; dir: at,
-		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.clone())],
-	)
+		["build"],
+	).dir(at).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache).run()
 	println(f"built: {first.code}")
-	process::run("cp", ["nikaia.proofs", "whole.proofs"]; dir: at)
+	process::command("cp", ["nikaia.proofs", "whole.proofs"]).dir(at).run()
 	// Every entry dropped, the comments and the traces kept.
-	process::run(
+	process::command(
 		"sh",
 		[
 			"-c",
 			"grep -E '^#|^trace ' whole.proofs > nikaia.proofs; rm -rf target/nikaia/cache",
-		]; dir: at,
-	)
-	let locked = process::run(
-		nikaia,
-		["build", "--locked"]; dir: at,
-		env: [
-			("RUST_BACKTRACE", "0"),
-			("NIKAIA_CACHE_DIR", f"{cache}-locked"),
-			("NIKAIA_DUMP_QUERIES", "../locked"),
 		],
-	)
+	).dir(at).run()
+	let locked = process::command(
+		nikaia,
+		["build", "--locked"],
+	).dir(at).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", f"{cache}-locked").env("NIKAIA_DUMP_QUERIES", "../locked").run()
 	println(f"--locked without entries: {locked.code}, refused: {locked.stderr.contains("have no entry that checks")}, searched: {dumped(p, "../locked")}")
-	let unchanged = process::run("cmp", ["-s", "nikaia.proofs", "whole.proofs"]; dir: at)
+	let unchanged = process::command("cmp", ["-s", "nikaia.proofs", "whole.proofs"]).dir(at).run()
 	println(f"--locked wrote no entry back: {unchanged.code != 0}")
 	// The same book, built plainly, is searched and written whole again.
-	process::run("sh", ["-c", "rm -rf target/nikaia/cache"]; dir: at)
-	let plain = process::run(
+	process::command("sh", ["-c", "rm -rf target/nikaia/cache"]).dir(at).run()
+	let plain = process::command(
 		nikaia,
-		["build"]; dir: at,
-		env: [
-			("RUST_BACKTRACE", "0"),
-			("NIKAIA_CACHE_DIR", f"{cache}-plain"),
-			("NIKAIA_DUMP_QUERIES", "../plain"),
-		],
-	)
+		["build"],
+	).dir(at).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", f"{cache}-plain").env("NIKAIA_DUMP_QUERIES", "../plain").run()
 	let searched = dumped(p, "../plain")
 	println(f"build without entries: {plain.code}, searched some: {searched != "0"}")
-	let settled = process::run(
+	let settled = process::command(
 		nikaia,
-		["build", "--locked"]; dir: at,
-		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{cache}-plain")],
-	)
+		["build", "--locked"],
+	).dir(at).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", f"{cache}-plain").run()
 	println(f"--locked after it: {settled.code}")
 }

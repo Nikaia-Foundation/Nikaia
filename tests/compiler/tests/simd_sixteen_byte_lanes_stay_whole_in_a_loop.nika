@@ -1,0 +1,243 @@
+// Sixteen lanes of one byte stay one vector, read whole (#4551): a lane
+// read, a `splat`, a load and a lookup each read or write the 16 bytes at
+// once (`byte_blocks::whole16`, `splat16`), and the choice of that path is
+// a constant, so no lane-by-lane path is left in the code LLVM splits its
+// arrays in. Read lane by lane, LLVM held a `Fixed[u8, 16]` as 16 bytes, and
+// its SLP pass packed the two vectors fannkuch's flip loop carries into one
+// 32-byte vector taken apart at every turn: fannkuch-redux in C #6's order
+// (the next permutation before the flips, as below) counted 37.3M
+// instructions at n 9 (x86-64-v3), 24.1M read whole. What it prints is the
+// same either way; the count is in the issue's report. The lanes below are
+// read at every index, `u8` and signed `i8`, splatted from a value known
+// only at run time, loaded from a list at an offset, and fannkuch(7) is
+// counted block by block in C #6's order.
+use std::simd
+use std::text
+
+struct Counts {
+	checksum: i64,
+	flips: i64,
+}
+
+// The table of turns: entry k turns the first two items, then the first
+// three, and so on up to the first k + 1, each turn moving the first item
+// behind the others, so entry 0 leaves the permutation as it is. With
+// `once`, entry k turns only the first k + 1 items.
+fn table(once: bool) -> Array[simd::Fixed[u8, 16], 16] sync {
+	let mut out: Array[simd::Fixed[u8, 16], 16] = [simd::splat(0); 16]
+	let mut turned: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	for k in 0..<16 {
+		let mut lanes: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+		if once {
+			for i in 0..<k {
+				lanes[i] = (i + 1) as u8
+			}
+			lanes[k] = 0
+		} else {
+			let first = turned[0]
+			for i in 0..<k {
+				turned[i] = turned[i + 1]
+			}
+			turned[k] = first
+			lanes = turned
+		}
+		out[k] = simd::Fixed::from(lanes)
+	}
+	return out
+}
+
+// Computed while the program is built, so each lane is known below the 16
+// lanes and a lookup by them needs no mask (ADR-311 D17, ADR-377 D10).
+comptime TURN: Array[simd::Fixed[u8, 16], 16] = table(false)
+comptime TURN_ONCE: Array[simd::Fixed[u8, 16], 16] = table(true)
+
+// The permutations in the order of their counts, a number of mixed radix
+// whose digit k runs from 0 to k: the next permutation raises the lowest
+// digit below its top, sets the digits under it to 0 and turns the items as
+// `TURN` of that digit's position does. The digits are the lanes of one
+// vector, so the position is the first lane of a comparison and the digits
+// change by two selections, with no loop. Block `b` is the permutations
+// whose highest digit is `b`: the n items turned left b times, then the
+// (n-1)! permutations of the digits below.
+fn fannkuch(n: i64, b: i64) -> Counts sync {
+	// A permutation of more items than the 16 lanes is not counted.
+	if n < 1 || n > 16 {
+		return Counts { checksum: 0, flips: 0 }
+	}
+	let ramp: simd::Fixed[u8, 16] = simd::Fixed::from([
+		0,
+		1,
+		2,
+		3,
+		4,
+		5,
+		6,
+		7,
+		8,
+		9,
+		10,
+		11,
+		12,
+		13,
+		14,
+		15,
+	])
+	// The counts are `i8` lanes, compared signed: one `pcmpgtb` where an
+	// unsigned `<` is three instructions (ADR-377 D7).
+	let rank: simd::Fixed[i8, 16] = simd::Fixed::from([
+		0,
+		1,
+		2,
+		3,
+		4,
+		5,
+		6,
+		7,
+		8,
+		9,
+		10,
+		11,
+		12,
+		13,
+		14,
+		15,
+	])
+	let origin: simd::Fixed[u8, 16] = simd::splat(0)
+	let above: simd::Fixed[u8, 16] = simd::splat(128)
+	let zero: simd::Fixed[i8, 16] = simd::splat(0)
+	let one: simd::Fixed[i8, 16] = simd::splat(1)
+	let mut perm = ramp
+	for _ in 0..<b {
+		perm = perm.lookup(TURN_ONCE[n - 1])
+	}
+	let mut digits = zero
+	let mut size = 1
+	for j in 2..<n {
+		size = size * j
+	}
+	let mut left = size
+	// Each permutation's flips less the sum so far: after an even count of
+	// permutations, as (n-1)! is from n = 3 on, that is the block's checksum
+	// negated, counted from its first permutation's sign, which is that of
+	// its index b (n-1)!.
+	let mut alternating = 0
+	let mut most = 0
+	while true {
+		let current = perm
+		let i = digits.lt(rank).first() ?? 0
+		let level: simd::Fixed[i8, 16] = simd::splat(i)
+		digits = simd::select(rank.lt(level), zero, digits)
+			.wrapping_add(simd::select(rank.eq(level), one, zero))
+		perm = perm.lookup(TURN[i])
+		let mut flips = 0
+		if current.lane(0) != 0 {
+			let mut flip = current
+			// The first item in every lane, k: the flip's indices are k - i
+			// up to lane k and i above it, where k - i wrapped has its top
+			// bit set, which the selection reads with no comparison
+			// (`pblendvb`), and below 128 it is k - i, at most 15, so the
+			// indices need no mask; the next first item is the lookup of the first.
+			// Two flips a turn: where the first ended at item 0 (`half`), the
+			// second changed nothing and is not counted.
+			let mut first = current.lookup(origin)
+			while true {
+				let back = first.wrapping_sub(ramp)
+				let at = simd::select(back.ge(above), ramp, back)
+				first = flip.lookup(first)
+				flip = flip.lookup(at)
+				let half = first
+				let back_again = first.wrapping_sub(ramp)
+				let at_again = simd::select(back_again.ge(above), ramp, back_again)
+				first = flip.lookup(first)
+				flip = flip.lookup(at_again)
+				flips = flips + 2
+				if first.lane(0) == 0 {
+					if half.lane(0) == 0 {
+						flips = flips - 1
+					}
+					break
+				}
+			}
+			if flips > most {
+				most = flips
+			}
+		}
+		alternating = flips - alternating
+		left = left - 1
+		if left == 0 {
+			let from_first = if size % 2 == 0 { -alternating } else { alternating }
+			let checksum = if b * size % 2 == 0 { from_first } else { -from_first }
+			return Counts { checksum: checksum, flips: most }
+		}
+	}
+}
+
+// Both counts of two blocks in one.
+fn merged(a: Counts, b: Counts) -> Counts {
+	return Counts {
+		checksum: a.checksum + b.checksum,
+		flips: if a.flips > b.flips { a.flips } else { b.flips },
+	}
+}
+
+// The lanes where `m` holds, as `0 3 15`.
+fn held(m: simd::Mask[i8, 16]) -> String {
+	let mut out = ""
+	for p in m.positions() {
+		out = out + f"{p} "
+	}
+	return out.trim_end().clone()
+}
+
+fn main() throws {
+	let left: Array[u8, 16] = [0, 1, 127, 128, 200, 255, 255, 7, 128, 0, 129, 254, 3, 3, 90, 255]
+	let a: simd::Fixed[u8, 16] = simd::Fixed::from(left)
+	let mut same = true
+	for i in 0..<16 {
+		if a.lane(i) != left[i] {
+			same = false
+		}
+	}
+	println(f"lanes read as written: {same}")
+	let s: simd::Fixed[i8, 16] = simd::Fixed::from([
+		0,
+		-1,
+		127,
+		-128,
+		5,
+		-5,
+		64,
+		-64,
+		1,
+		2,
+		3,
+		-3,
+		100,
+		-100,
+		9,
+		-9,
+	])
+	let zero: simd::Fixed[i8, 16] = simd::splat(0)
+	println(f"i8 below 0 at {held(s.lt(zero))}")
+	// Values known only at run time, splatted.
+	let mut splats = ""
+	for k in 0..<3 {
+		let byte = (k * 100 + 50) as u8
+		let u: simd::Fixed[u8, 16] = simd::splat(byte)
+		let value = text::parse_i64(f"{k * 60 - 70}") ?? 0
+		let t: simd::Fixed[i8, 16] = simd::splat(value)
+		splats = splats + f"{u.lane(0)}/{u.lane(15)} {held(t.lt(zero))}; "
+	}
+	println(splats.trim_end())
+	let mut bytes: Vec[u8] = []
+	for i in 0..<40 {
+		bytes.push((i * 3) as u8)
+	}
+	let loaded: simd::Fixed[u8, 16] = simd::load(bytes, 7)
+	println(f"loaded {loaded.lane(0)} {loaded.lane(8)} {loaded.lane(15)}")
+	let mut total = Counts { checksum: 0, flips: 0 }
+	for b in 0..<7 {
+		total = merged(total, fannkuch(7, b))
+	}
+	println(f"{total.checksum}\nPfannkuchen(7) = {total.flips}")
+}

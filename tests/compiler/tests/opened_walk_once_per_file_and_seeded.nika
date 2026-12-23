@@ -74,7 +74,7 @@ fn ran(tmp: ref fs::Root, round: String, args: Vec[String], cached: bool) throws
 	if !cached {
 		env.push(("NIKAIA_NO_CACHE", "1"))
 	}
-	let out = process::run(toolchain(), args; dir: dir, env: env)
+	let out = process::command(toolchain(), args).dir(dir).envs(env).run()
 	println(f"== {round}: exit {out.code}")
 	for line in warned(f"{out.stdout}{out.stderr}") {
 		println(line)
@@ -87,7 +87,7 @@ fn ran(tmp: ref fs::Root, round: String, args: Vec[String], cached: bool) throws
 
 fn main() throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/shelf/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/shelf/src"]).run()
 	fs::write(
 		"shelf/nikaia.toml",
 		tmp,

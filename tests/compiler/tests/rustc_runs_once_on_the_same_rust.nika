@@ -22,39 +22,34 @@ fn toolchain() -> String throws {
 // What the store said for each crate since the last call, the crate's tag
 // (`_` and the project's digest, #495) left out, and the trace emptied.
 fn verdicts(trace: ref fs::Root) -> String throws {
-	let said = process::run(
+	let said = process::command(
 		"sh",
 		["-c", f"grep ' rustc ' {trace.path().to_text()} | sed -E 's/_[0-9a-f]{{16,}} / /'; rm -f {trace.path().to_text()}"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	return said.replace("\n", ", ")
 }
 
 // Another compiler, as far as the build can tell.
 fn another_compiler(p: ref fs::Root) throws {
-	process::run(
+	process::command(
 		"sh",
 		[
 			"-c",
 			"sed -i '$ s/.*/another-compiler/' target/nikaia/gen/switches; find target -name cargo-fresh -delete",
-		]; dir: p.path().to_text(),
-	)
+		],
+	).dir(p.path().to_text()).run()
 }
 
 // The Rust emitted for the package `name`, all of it.
 fn rust_of(p: ref fs::Root, name: String) -> String throws {
-	return process::run("sh", ["-c", f"cat target/nikaia/gen/{name}/*.rs"]; dir: p.path().to_text()).stdout
+	return process::command("sh", ["-c", f"cat target/nikaia/gen/{name}/*.rs"]).dir(p.path().to_text()).run().stdout
 }
 
 fn build(nikaia: String, p: ref fs::Root, cache: ref fs::Root, trace: ref fs::Root) -> String throws {
-	let built = process::run(
+	let built = process::command(
 		nikaia,
-		["build"]; dir: p.path().to_text(),
-		env: [
-			("RUST_BACKTRACE", "0"),
-			("NIKAIA_CACHE_DIR", cache.path().to_text()),
-			("NIKAIA_WRAPPER_TRACE", trace.path().to_text()),
-		],
-	)
+		["build"],
+	).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).env("NIKAIA_WRAPPER_TRACE", trace.path().to_text()).run()
 	if built.code != 0 {
 		eprintln(built.stderr)
 	}
@@ -62,7 +57,7 @@ fn build(nikaia: String, p: ref fs::Root, cache: ref fs::Root, trace: ref fs::Ro
 }
 
 fn ran(p: ref fs::Root, name: String) -> String throws {
-	return process::run(f"{p.path().to_text()}/target/nikaia/bin/{name}", []).stdout.trim().clone()
+	return process::command(f"{p.path().to_text()}/target/nikaia/bin/{name}", []).run().stdout.trim().clone()
 }
 
 fn main() throws {
@@ -71,7 +66,7 @@ fn main() throws {
 	let cache = tmp.join("cache")
 	let trace = tmp.join("trace")
 	let p = tmp.join("reuse")
-	process::run("mkdir", ["-p", f"{p.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{p.path().to_text()}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		p,
@@ -105,7 +100,7 @@ fn main() throws {
 	println(f"changed argument: {built}; same Rust {rust_of(p, "reuse") == before}; {verdicts(trace)}; says {ran(p, "reuse")}")
 	// A changed `--extern` file: the library's body changed, the program's
 	// Rust did not.
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
 	fs::write(
 		"lib/nikaia.toml",
 		tmp,
@@ -137,7 +132,7 @@ fn main() throws {
 	let rebuilt = build(nikaia, app, cache, trace)
 	println(f"changed library: {rebuilt}; same program Rust {rust_of(app, "app") == program}; {verdicts(trace)}; says {ran(app, "app")}")
 	// A store that cannot be read or written: a file where its directory goes.
-	process::run("rm", ["-rf", f"{cache.path().to_text()}/rustc"])
+	process::command("rm", ["-rf", f"{cache.path().to_text()}/rustc"]).run()
 	fs::write("rustc", cache, "not a directory\n")
 	fs::write(
 		"src/main.nika",

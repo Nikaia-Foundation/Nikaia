@@ -37,7 +37,7 @@ use std::process
 use std::text
 
 fn root() -> String throws {
-	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	return process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 }
 
 // The compiler: `$NIKAIA`, else a release build of the repository's own.
@@ -54,7 +54,7 @@ fn toolchain(repo: String) -> String throws {
 // The script starts with a line of its own, so the shell cannot read it as
 // an option where it starts with a path (ADR-raw-sinks-1 D18).
 fn sh(script: String) -> process::Output throws {
-	return process::run("bash", ["-c", f"\n{script}"])
+	return process::command("bash", ["-c", f"\n{script}"]).run()
 }
 
 fn must(script: String, what: String) throws {
@@ -425,7 +425,7 @@ fn tokens(repo: String, nikaia: String, files: Vec[String]) -> i64 throws {
 		let below = f.strip_prefix(f"{repo}/") ?? f
 		args.push(f"./{below}")
 	}
-	let r = process::run(nikaia, args; dir: repo)
+	let r = process::command(nikaia, args).dir(repo).run()
 	let mut n = 0
 	for line in r.stdout.lines() {
 		let fields: Vec[String] = line.split_whitespace().collect()

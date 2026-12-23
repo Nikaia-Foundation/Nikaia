@@ -27,7 +27,7 @@ fn shown(tmp: ref fs::Root, text: String) -> String throws {
 }
 
 fn project(tmp: ref fs::Root, name: String, build: String, main: String) throws {
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
 	fs::write(f"{name}/nikaia.toml", tmp, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n{build}")
 	fs::write(f"{name}/src/main.nika", tmp, main)
 }
@@ -35,7 +35,7 @@ fn project(tmp: ref fs::Root, name: String, build: String, main: String) throws 
 fn checked(tmp: ref fs::Root, name: String, flags: Vec[String]) throws {
 	let mut args: Vec[String] = ["check", "src/main.nika"]
 	args.extend(flags)
-	let out = process::run(toolchain(), args; dir: f"{tmp.path().to_text()}/{name}")
+	let out = process::command(toolchain(), args).dir(f"{tmp.path().to_text()}/{name}").run()
 	println(f"== {name}")
 	println(shown(tmp, f"{out.stdout}{out.stderr}"))
 	println(f"exit {out.code}")

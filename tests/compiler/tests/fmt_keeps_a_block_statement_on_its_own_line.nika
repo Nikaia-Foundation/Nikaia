@@ -19,14 +19,14 @@ fn main() throws {
 	let file = f"{tmp.path().to_text()}/blocks.nika"
 	let source = "extern {\n\tfn abs(n: i32) -> i32\n}\n\nfn main() throws {\n\t{\n\t\tprintln(1)\n\t}\n\tunsafe {\n\t\tabs(-3)\n\t}\n\t{\n\t\tprintln(2)\n\t}\n}\n"
 	fs::write("blocks.nika", tmp, source)
-	let formatted = process::run(nikaia, ["fmt", file.clone()])
+	let formatted = process::command(nikaia, ["fmt", file.clone()]).run()
 	print(formatted.stderr)
 	let once = fs::read_to_string("blocks.nika", tmp)
 	print(once)
 	println(f"unchanged: {once == source}")
-	process::run(nikaia, ["fmt", file.clone()])
+	process::command(nikaia, ["fmt", file.clone()]).run()
 	let twice = fs::read_to_string("blocks.nika", tmp)
 	println(f"idempotent: {once == twice}")
-	let ran = process::run(nikaia, ["run", file])
+	let ran = process::command(nikaia, ["run", file]).run()
 	print(ran.stdout)
 }

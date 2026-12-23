@@ -16,7 +16,7 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
 	fs::write(
 		"nikaia.toml",
 		tmp,
@@ -31,7 +31,7 @@ fn main() throws {
 	fs::write("tests/counter.stdout", tmp, "10\n")
 	let report = "bounds in tests/counter.nika: 0 indexes, 0 proved; 1 operations, 1 proved\n     5  s += 1  proved\n"
 	fs::write("tests/counter.bounds", tmp, report)
-	let agree = process::run(nikaia, ["test", "--project", "."]; dir: tmp.path().to_text())
+	let agree = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).run()
 	if agree.stdout.contains("1 passed; 0 failed") {
 		println("agreeing files: passes")
 	} else {
@@ -43,20 +43,20 @@ fn main() throws {
 		tmp,
 		report.replace("  proved\n", "  checked\n"),
 	)
-	let changed = process::run(nikaia, ["test", "--project", "."]; dir: tmp.path().to_text())
+	let changed = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).run()
 	println(f"a changed line: fails {changed.stdout.contains("0 passed; 1 failed")}, names it {changed.stdout.contains("tests/counter.bounds (- expected, + reported):")}")
 	fs::write("tests/counter.bounds", tmp, report)
 	fs::write("tests/x.bounds", tmp, "")
-	let stray = process::run(nikaia, ["test", "--project", "."]; dir: tmp.path().to_text())
+	let stray = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).run()
 	println(f"a stray file: refused {stray.stderr.contains("tests/x.bounds: there is no test program beside it")}")
-	process::run("rm", [f"{tmp.path().to_text()}/tests/x.bounds"])
+	process::command("rm", [f"{tmp.path().to_text()}/tests/x.bounds"]).run()
 	fs::write("tests/counter.loops.bounds", tmp, report)
-	let beside = process::run(nikaia, ["test", "--project", "."]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let beside = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"a .loops.bounds beside its program: exit {beside.code}")
 	println(beside.stderr.trim())
-	process::run("rm", [f"{tmp.path().to_text()}/tests/counter.loops.bounds"])
+	process::command("rm", [f"{tmp.path().to_text()}/tests/counter.loops.bounds"]).run()
 	fs::write("tests/y.loops.bounds", tmp, "")
-	let alone = process::run(nikaia, ["test", "--project", "."]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let alone = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"a .loops.bounds alone: exit {alone.code}")
 	println(alone.stderr.trim())
 }

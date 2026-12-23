@@ -25,7 +25,7 @@ fn root() -> String throws {
 
 // The codes of a check's findings, in order, and its exit code.
 fn refused(nikaia: String, dir: String) throws {
-    let out = process::run(nikaia, ["check", "src/main.nika"]; dir: dir)
+    let out = process::command(nikaia, ["check", "src/main.nika"]).dir(dir).run()
     let mut codes = ""
     for line in f"{out.stdout}\n{out.stderr}".lines() {
         if line.starts_with("error[") || line.starts_with("warning[") {
@@ -44,7 +44,7 @@ fn main() throws {
         refused(nikaia, f"{repo}/examples/foreign-runtime/{name}")
     }
     println("examples/hello-http, main:")
-    let out = process::run(nikaia, ["check", "--sharing", "src/main.nika"]; dir: f"{repo}/examples/hello-http")
+    let out = process::command(nikaia, ["check", "--sharing", "src/main.nika"]).dir(f"{repo}/examples/hello-http").run()
     let mut in_main = false
     for line in out.stdout.lines() {
         if !line.starts_with(" ") {

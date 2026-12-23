@@ -25,7 +25,7 @@ fn source() -> String {
 }
 
 fn run(dir: String, n: String) -> String throws {
-	let ran = process::run("sh", ["-c", f"{n} {dir}/target/nikaia/bin/p"])
+	let ran = process::command("sh", ["-c", f"{n} {dir}/target/nikaia/bin/p"]).run()
 	// The scratch directory differs from run to run.
 	return f"exit {ran.code}: {ran.stdout.trim()}{ran.stderr.replace(f"{dir}/", "").trim()}"
 }
@@ -40,7 +40,7 @@ fn main() throws {
 		"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nchecks = \"proven-bounds-checks:keep,proven-overflow-checks:keep\"\n",
 	)
 	fs::write("src/main.nika", tmp, source())
-	let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
+	let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(dir).run()
 	if built.code != 0 { println(built.stdout) }
 	println(f"as proved: {run(dir, "N=a")}, {run(dir, "N=ab")}")
 	let read = "(&xs[(k) as usize])"
@@ -65,7 +65,7 @@ fn main() throws {
 	// The same source written again: Cargo builds it once more, and the
 	// lowering is the cache entry's.
 	fs::write("src/main.nika", tmp, source())
-	let rebuilt = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
+	let rebuilt = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(dir).run()
 	if rebuilt.code != 0 { println(rebuilt.stdout) }
 	println(f"wrong read: {run(dir, "N=a")}")
 	println(f"wrong sum: {run(dir, "N=ab")}")

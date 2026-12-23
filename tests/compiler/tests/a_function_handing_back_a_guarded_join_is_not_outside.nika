@@ -36,9 +36,9 @@ fn main() throws {
     let other = kept(store, asked)
     let third = chosen(store, asked)
     if cli::args().nth(5) != null {
-        process::run(bin, [])
-        process::run(other, [])
-        process::run(third, [])
+        process::command(bin, []).run()
+        process::command(other, []).run()
+        process::command(third, []).run()
     }
     println("built")
 }

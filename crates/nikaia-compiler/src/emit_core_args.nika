@@ -1029,7 +1029,7 @@ impl EmitState {
 		// "warn"`** (ADR-raw-sinks-1 D7): the call opens the path as under
 		// `Dir(".")`, so one that leaves it throws `io::IoError::Outside`.
 		// A check of another sink (a negative id: the start of an argument
-		// of `process::run` handed through a parameter, D18) is the
+		// of `process::command` handed through a parameter, D18) is the
 		// argument's own, written by `emit_expr` (#2694).
 		if (self.raw_path_checks.get(node_key(arg)) ?? -1) >= 0 {
 			out.push("&nikaia_std::runtime::root_confined(&(")
@@ -1185,10 +1185,12 @@ impl EmitState {
 		// the checker found it by the entry the call resolved to (`str::repeat`,
 		// never a function of the program's own that is called `repeat`), not
 		// where the argument is written only in literals, and a `usize` a C
-		// declaration names is one too (ADR-c-boundary-v2 D6).
+		// declaration names is one too (ADR-c-boundary-v2 D6). A literal Rust
+		// cannot read as a `usize` (a negative one, one above `i32`) is
+		// converted like any other count (#4084).
 		let wants_a_size = self.takes_a_size(world, callee, i)
 			|| self.facts.count_args.contains(node)
-		let count = wants_a_size && !only_literals(arg)
+		let count = wants_a_size && !(only_literals(arg) && a_size_as_written(arg))
 		// **The caller writes no `&`** (ADR-views-v5 D1): where the callee reads this
 		// argument rather than keeping it, the reference is the compiler's. A
 		// literal is a view already (ADR-text-representation-v2 D5). Text made a file's name for

@@ -30,7 +30,7 @@ fn source(more: String) -> String {
 }
 
 fn ran(tmp: ref fs::Root, name: String, mode: String) throws {
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
 		[
 			"run",
@@ -39,8 +39,8 @@ fn ran(tmp: ref fs::Root, name: String, mode: String) throws {
 			mode.clone(),
 			"--package",
 			"shelf/src",
-		]; dir: tmp.path().to_text(),
-	)
+		],
+	).dir(tmp.path().to_text()).run()
 	println(f"== {name}: {mode}")
 	for line in out.stdout.lines() { println(line) }
 	println(f"exit {out.code}")
@@ -59,7 +59,7 @@ fn ledger(tmp: ref fs::Root) throws {
 
 fn main() throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/shelf/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/shelf/src"]).run()
 	fs::write("shelf/nikaia.toml", tmp, "[package]\nname = \"shelf\"\nversion = \"0.1.0\"\n")
 	fs::write("shelf/src/shelf.nika", tmp, source("return xs[i]"))
 	ran(tmp, "no ledger", "--check")

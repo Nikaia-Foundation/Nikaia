@@ -28,7 +28,7 @@ fn owned(files: Vec[F]) -> i64 {
 }
 
 fn load() -> Vec[F] throws {
-    let text = process::run("echo", ["ab cde"]).stdout
+    let text = process::command("echo", ["ab cde"]).run().stdout
     return [F { lines: text.split(" ").collect() }]
 }
 

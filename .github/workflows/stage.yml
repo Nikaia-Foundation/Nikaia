@@ -1,5 +1,6 @@
 # The heavy checks between `develop` and `main` (#437): the unsafe crates
-# with Miri, Kani's proofs and the tests on 64-bit ARM, each only where the
+# with Miri, the test programs with a pointer operation under Miri, Kani's
+# proofs and the tests on 64-bit ARM, each only where the
 # changes since `main` need it (`scripts/ci-changes.sh`).
 #
 # `nikaia.yml`'s `promote` fast-forwards `stage` to a commit `develop` tested
@@ -131,6 +132,34 @@ jobs:
       - name: Kani's proofs of the unsafe crates
         run: sh scripts/check-unsafe-crates.sh --kani
 
+  # **The test programs with a pointer operation, under Miri** (ADR-pointers-v1
+  # D11): each `tests/compiler` program that says `use std::raw` and runs is
+  # lowered and run, as Rust, under Stacked Borrows and Tree Borrows, as the
+  # crates above are. What it depends on is the compiler's lowering, `std`'s
+  # runtime and the unsafe crates: where `arm64` or `unsafe` is needed.
+  pointer_programs_miri:
+    needs: need
+    if: needs.need.outputs.arm64 == 'true' || needs.need.outputs.unsafe == 'true'
+    runs-on: ubuntu-latest
+    # A hang is a failure, in an hour and a half (see `suite`).
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install stable, and nightly with Miri
+        run: |
+          rustup update stable --no-self-update
+          rustup show
+          rustup toolchain install nightly --component miri --profile minimal
+          cargo +nightly miri setup
+
+      - name: Build the compiler
+        run: cargo build --profile fast -p nikaia
+
+      - name: Run the pointer programs under Miri
+        run: target/fast/nikaia run scripts/miri-pointers.nika
+
   # The tests on 64-bit ARM (`suite.yml`): `develop` builds there and counts
   # the performance gate, the tests run here.
   suite_arm64:
@@ -151,7 +180,7 @@ jobs:
   # was not needed is skipped, none failed. A commit `main` already has is left
   # alone; a push that is not a fast-forward is refused.
   promote:
-    needs: [need, unsafe_crates, unsafe_kani, suite_arm64]
+    needs: [need, unsafe_crates, unsafe_kani, pointer_programs_miri, suite_arm64]
     if: >-
       always() && github.ref == 'refs/heads/stage' && github.event_name == 'workflow_dispatch'
       && needs.need.result == 'success'

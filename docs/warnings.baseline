@@ -44,7 +44,7 @@ crates/nikaia-compiler/src/bounds_shape.nika NK1261 15
 crates/nikaia-compiler/src/bounds_shape.nika NK1350 1
 crates/nikaia-compiler/src/bounds_walk.nika NK1216 1
 crates/nikaia-compiler/src/bounds_walk.nika NK1385 1
-crates/nikaia-compiler/src/buffers.nika NK1261 79
+crates/nikaia-compiler/src/buffers.nika NK1261 78
 crates/nikaia-compiler/src/buffers.nika NK1350 38
 crates/nikaia-compiler/src/build_eval.nika NK1261 19
 crates/nikaia-compiler/src/build_values.nika NK1261 2
@@ -428,7 +428,7 @@ crates/nikaia-compiler/src/type_rules.nika NK1350 1
 crates/nikaia-compiler/src/types.nika NK1261 12
 crates/nikaia-compiler/src/types.nika NK1350 2
 crates/nikaia-compiler/src/view_changes.nika NK1216 6
-crates/nikaia-compiler/src/view_changes.nika NK1261 67
+crates/nikaia-compiler/src/view_changes.nika NK1261 65
 crates/nikaia-compiler/src/view_changes.nika NK1350 18
 crates/nikaia-compiler/src/views.nika NK1261 54
 crates/nikaia-compiler/src/views.nika NK1350 11
@@ -521,7 +521,6 @@ tests/compiler/tests/a_library_raw_sink_builds_only_where_the_application_allows
 tests/compiler/tests/a_literal_changed_after_the_last_use_of_its_view.nika NK1261 1
 tests/compiler/tests/a_literal_reassigned_in_a_loop_under_a_view.nika NK1261 1
 tests/compiler/tests/a_local_tree_is_built_in_the_block.nika NK1395 1
-tests/compiler/tests/a_locked_build_with_missing_entries_searches_nothing.nika NK1261 1
 tests/compiler/tests/a_map_built_in_the_block_grows_there.nika NK2127 1
 tests/compiler/tests/a_map_read_beside_an_owned_arm_is_copied_out.nika NK1350 12
 tests/compiler/tests/a_markup_part_from_outside_through_a_parameter_is_checked_at_the_site.nika NK1308 2
@@ -599,7 +598,6 @@ tests/compiler/tests/drive_badges_head.nika NK1350 4
 tests/compiler/tests/drive_blocked_on.nika NK1350 12
 tests/compiler/tests/drive_changed.nika NK1350 4
 tests/compiler/tests/drive_cleanup.nika NK1308 3
-tests/compiler/tests/drive_cleanup.nika NK1350 4
 tests/compiler/tests/drive_docs.nika NK1350 12
 tests/compiler/tests/drive_improve_plan.nika NK1350 42
 tests/compiler/tests/drive_issue_check.nika NK1350 15

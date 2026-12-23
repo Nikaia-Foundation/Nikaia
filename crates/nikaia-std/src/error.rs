@@ -1096,6 +1096,8 @@ fn probe<T: Members + Error + 'static>() -> SumProbe {
 /// The registered sums, after `std`'s own: the sums its Nikaia steps throw,
 /// which no program's `main` registers (#3828): `io::bytes(within:)`'s step
 /// throws `io::IoError` or `task::TimedOut` in one.
+/// `tests/compiler/tests/std_sums_are_named_in_the_ledger.nika` turns red on a
+/// sum of `std`'s this list lacks (#4313).
 fn sum_probes() -> Vec<SumProbe> {
     let mut probes = vec![probe::<
         crate::runtime::__NikaiaThrows_io_IoError__task_TimedOut,

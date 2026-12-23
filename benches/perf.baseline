@@ -19,8 +19,9 @@
 # The x86 counts are instructions since 2026-12-21: the gate had summed
 # callgrind's `summary:` and `totals:` line of each file, twice the count,
 # and every row it blessed was halved. check.gate, recorded by plain
-# callgrind, was re-recorded 24 % under its line; check.chain's x86 row
-# follows the raise of its ARM row (owner, 2026-12-19, 7d647f766).
+# callgrind, was re-recorded 24 % under its line. check.chain's x86 row
+# had followed the raise of its ARM row (2026-12-19, 7d647f766) to 559860923;
+# #4580 won that back, and the row is lowered to its count.
 #
 # The compiler, the measured one.
 build CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia --manifest-path {repo}/Cargo.toml
@@ -54,21 +55,43 @@ on callgrind-x86_64 build {nikaia} run benches/vcf/vcf.nika -- --bcftools {work}
 on callgrind-x86_64 nikaia vcf benches/vcf/nikaia-vcf/src/main.nika trust=stdin,args
 #
 # Compile rows, 2 %: the checker and the bounds prover on whole programs.
+# Two rules hold for them (#4588, owner 2026-12-22; `docs/measuring.md`):
+# a compile row measures the checker, never the growth of its input.
+# 1. Its input changes only on purpose. `benches/compile/drive.frozen` and
+#    `gate.frozen` are scripts/drive.nika and scripts/gate.nika as of
+#    95c726f1b (2026-12-22), and no work on `scripts/` touches them. A copy
+#    is renewed only in a commit of its own, with `--bless` and the commit it
+#    was taken at written here; one today's compiler no longer checks is
+#    renewed the same way. That is a new input, not a raise. (Not named
+#    `.nika`: the formatter's, warnings' and corpus checks read every `.nika`
+#    file of the repository.)
+# 2. Its figure is instructions per token: `<count>/<tokens>`, the tokens of
+#    the files its `reads` line names, all the source the check reads (`std`
+#    through its ledger, the only part of it a check reads). The 2 % hold
+#    against that rate, so a `std` that grows by a module turns no row red
+#    (nor one that shrinks: a red row's count is over the 2 % too).
+#    Lowering a recorded token count raises the rate and is forbidden as a
+#    raised count is.
+#
 # `packages/logic/src/sv_simplex.nika` is not here: `check --bounds` on it
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
-row check.drive compile 33148034752 2 818f8c13aa86e1f2 {nikaia} check --bounds scripts/drive.nika
-count perf-aarch64 check.drive 34438182280
-row check.gate compile 1062689445 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
-count perf-aarch64 check.gate 1043066514
+row check.drive compile 33148034752/79009 2 9ffbfff8c4c02037 {nikaia} check --bounds benches/compile/drive.frozen
+count perf-aarch64 check.drive 34438182280/79009
+reads check.drive benches/compile/drive.frozen crates/nikaia-std/std.contracts
+row check.gate compile 1030274712/28158 2 afba2507d1540049 {nikaia} check --bounds benches/compile/gate.frozen
+count perf-aarch64 check.gate 1043066514/28158
+reads check.gate benches/compile/gate.frozen crates/nikaia-std/std.contracts
 # A chain of 256 additions to one variable (#3768): the walk's fact over the
 # sum grew by a part per line, and the check cost more per line the longer
 # the chain. Recorded at fad3d8f95: x86 by `--bless`, arm64 from CI run
 # 49666958592.
-row check.chain compile 574288486 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
-count perf-aarch64 check.chain 522670500
+row check.chain compile 505379362/25520 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
+count perf-aarch64 check.chain 522670500/25520
+reads check.chain benches/sum-chain.nika crates/nikaia-std/std.contracts
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
+# Rule 1 above is that decision for every compile row.
 #
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.
 # brc.nikaia runs in {work} and names its input relatively: `examples/1brc.nika`
@@ -86,7 +109,7 @@ row spectral-norm.nikaia run 61330726 1 4f44d8ca1b8c1656 NIKAIA_RUNTIME_CONFIG={
 count perf-aarch64 spectral-norm.nikaia 58003286
 on callgrind-x86_64 row spectral-norm.rust run 39605818 1 4f44d8ca1b8c1656 RAYON_NUM_THREADS=1 {work}/game-target/release/spectral-norm 300
 row fannkuch-redux.nikaia run 60162860 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux/runtime.toml {work}/bin/fannkuch-redux 9
-count perf-aarch64 fannkuch-redux.nikaia 37071555
+count perf-aarch64 fannkuch-redux.nikaia 27498407
 on callgrind-x86_64 row fannkuch-redux.rust run 36137016 1 8240a83dc671a190 RAYON_NUM_THREADS=1 {work}/game-target/release/fannkuch-redux 9
 row binary-trees.nikaia run 176415030 1 b0af3a8c1c6ccf57 NIKAIA_RUNTIME_CONFIG={work}/binary-trees/runtime.toml {work}/bin/binary-trees 14
 count perf-aarch64 binary-trees.nikaia 172758992

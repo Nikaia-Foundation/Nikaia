@@ -2135,6 +2135,14 @@ pub struct FnContract {
 	/// (ADR-loop-failure-v2 D8, `step_throws = [...]`): the names a written
 	/// `Seq[T] throws` cannot carry. Empty where the signature says it.
 	pub step_throws: Vec[String],
+	/// **The members of the sum `std` fails in, as its own file spells
+	/// them** (#4313, `throws_sum = [...]`): written where a `std` function in
+	/// Nikaia, or a step it hands out, fails with a set of two or more, whose
+	/// sum `std`'s runtime declares (`sum_name`, ADR-280 D15). A type that
+	/// file declares has no module there: `ProcessError` for the
+	/// `process::ProcessError` of `throws`. Empty where the Rust around it
+	/// hands out an enum of its own (`io::ReadFailed`).
+	pub throws_sum: Vec[String],
 	/// **The step errors after which the walk goes on**
 	/// (ADR-loop-failure-v2 D8, `resumes = [...]`): `Type::Variant` names of a
 	/// type in `step_throws`, carried into the result's `Ty::Seq`.
@@ -2220,6 +2228,7 @@ impl FnContract {
 			interns: false,
 			streams: false,
 			step_throws: [],
+			throws_sum: [],
 			resumes: [],
 			consumers: [],
 			requires: [],

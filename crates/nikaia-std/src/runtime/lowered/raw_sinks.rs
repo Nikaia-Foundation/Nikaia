@@ -125,7 +125,7 @@ pub fn runner_operand(runner: &str, written: &[String]) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn shell_refusal(program: &str, argument: &str) -> String { format!("process::run refused to start `{}`: the argument `{}` comes from outside the program, and `{}` runs it as code (ADR-raw-sinks-1 D19)", text::escape_control(&nikaia_std::block::Text::from(program.to_string())), text::escape_control(&nikaia_std::block::Text::from(argument.to_string())), text::escape_control(&nikaia_std::block::Text::from(program.to_string()))) }
+pub fn shell_refusal(program: &str, argument: &str) -> String { format!("process::command refused to start `{}`: the argument `{}` comes from outside the program, and `{}` runs it as code (ADR-raw-sinks-1 D19)", text::escape_control(&nikaia_std::block::Text::from(program.to_string())), text::escape_control(&nikaia_std::block::Text::from(argument.to_string())), text::escape_control(&nikaia_std::block::Text::from(program.to_string()))) }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let markup = html::Raw::escaped("a < b & c");

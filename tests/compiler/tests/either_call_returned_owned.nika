@@ -79,14 +79,14 @@ fn main() throws {
 		"",
 	]
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src"]).run()
 	fs::write(
 		"lib/nikaia.toml",
 		tmp,
 		"[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
 	)
 	fs::write("lib/src/main.nika", tmp, source.join("\n"))
-	let out = process::run(toolchain(), ["build"]; dir: f"{tmp.path().to_text()}/lib")
+	let out = process::command(toolchain(), ["build"]).dir(f"{tmp.path().to_text()}/lib").run()
 	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
 		if line.contains("NK") || line.contains("type error") {
 			println(line)

@@ -14,12 +14,12 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
     fs::write("lib/src/main.nika", tmp, "use std::time\n\npub fn quiet(n: i64) -> i64 {\n\treturn n + 1\n}\n\npub fn busy() -> i64 throws {\n\tlet p = (async quiet(1), async quiet(2))\n\treturn p.0 + p.1\n}\n\npub fn nap() {\n\ttime::sleep(1.millis())\n}\n")
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
     fs::write("app/src/main.nika", tmp, "use lib\n\nfn calm() -> i64 {\n\treturn lib::quiet(2)\n}\n\nfn eager() -> i64 throws {\n\treturn lib::busy()\n}\n\nfn drowsy() {\n\tlib::nap()\n}\n\nfn main() throws {\n\tprintln(calm())\n\tprintln(eager())\n\tdrowsy()\n}\n")
-    let out = process::run(toolchain(), ["build"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["build"]).dir(f"{tmp.path().to_text()}/app").run()
     println(f"exit {out.code}")
     let ledger = fs::read_to_string("app/nikaia.contracts", tmp)
     for line in ledger.lines() {

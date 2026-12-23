@@ -15,9 +15,9 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     fs::write("a.nika", tmp, "comptime SEP: ref String = \"-\"\n\nstruct Parts {\n    all: Vec[ref String],\n}\n\nfn words(s: ref String) -> Parts {\n    let mut all: Vec[ref String] = []\n    for w in s.split(\" \") {\n        all.push(w)\n    }\n    return Parts { all: all }\n}\n\nfn rows(s: ref String) -> Vec[ref String] {\n    let mut out: Vec[ref String] = []\n    for line in s.lines() {\n        out.push(line)\n    }\n    return out\n}\n\nstruct Marks {\n    all: Vec[ref String],\n}\n\nfn marks() -> Marks {\n    return Marks { all: [SEP, SEP] }\n}\n\nfn main() throws {\n    let text: String = \"a b c\"\n    println(words(text).all.len())\n    let block: String = \"x\\ny\"\n    println(rows(block).join(\",\"))\n    println(marks().all.join(\"\"))\n    let seps: Vec[ref String] = [SEP]\n    println(seps.len())\n}\n")
-    let out = process::run(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/a.nika"])
+    let out = process::command(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/a.nika"]).run()
     print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("a.nika", tmp))
-    let ran = process::run(nikaia, ["run", f"{tmp.path().to_text()}/a.nika"])
+    let ran = process::command(nikaia, ["run", f"{tmp.path().to_text()}/a.nika"]).run()
     print(f"run:\n{ran.stdout}{ran.stderr}".replace(tmp.path().to_text(), "TMP"))
 }

@@ -29,7 +29,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command as OsCommand, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::io::IoError;
@@ -47,6 +47,36 @@ pub use crate::runtime::is_operand;
 /// Their Nikaia half, `runtime/raw_sinks.nika`, the entries in
 /// `std.contracts`.
 pub use crate::runtime::{is_runner, is_shell, runner_operand, runner_options, runners, shells};
+
+/// **A command as a value** ([ADR-process-command-v1](../../../docs/specification/adr/adr-process-command-v1.md)
+/// D1-D3): `process::command(program, args)`, its links and its endings,
+/// written in Nikaia, `runtime/process_command.nika`. Its endings start the
+/// program through `run` and `spawn` below.
+pub use crate::runtime::{Command, ProcessError, command};
+
+/// **The endings of a [`Command`]** (ADR-process-command-v1 D3): each is its
+/// Nikaia function in `runtime/process_command.nika`, handing back the bare
+/// error as every `std` call does (`fs::size`'s pattern).
+impl Command {
+    /// Start it, wait for its end, and hand back what it said (D3).
+    pub async fn run(&self) -> Result<Output, IoError> {
+        crate::runtime::command_ran(self)
+            .await
+            .map_err(|thrown| thrown.split().0)
+    }
+
+    /// Its standard output where it exited with `0`, else `ProcessError` (D3).
+    pub async fn text(&self) -> Result<crate::block::Text, ProcessError> {
+        crate::runtime::command_text(self)
+            .await
+            .map_err(|thrown| thrown.split().0)
+    }
+
+    /// Start it and hand it back running (D3).
+    pub fn spawn(&self) -> Result<Child, IoError> {
+        crate::runtime::command_spawned(self).map_err(|thrown| thrown.split().0)
+    }
+}
 
 /// What a program that ran to its end left behind.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,11 +124,22 @@ pub enum Stream {
     /// relative path is read from the caller's working directory, as every
     /// path the program opens, not from `dir`.
     File(crate::block::Text),
+    /// This file, created where it is missing and written at its end (a
+    /// shell's `>>`, ADR-process-command-v1 D2).
+    Append(crate::block::Text),
+    /// Read through a pipe as `Captured`, and each piece also written to this
+    /// file, created or truncated before the child starts (D2).
+    Tee(crate::block::Text),
+    /// Where the child's standard output goes (a shell's `2>&1`, D2).
+    IntoStdout,
+    /// Where the child's standard error goes (a shell's `1>&2`, D2).
+    IntoStderr,
 }
 
 /// **What the child reads on its standard input** (ADR-243 D10): nothing, the
-/// caller's own standard input, or the given text, written while the output
-/// is read and then closed.
+/// caller's own standard input, the given text, written while the output
+/// is read and then closed, or a file opened for reading before the start
+/// (ADR-process-command-v1 D2).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Input {
     /// An input that is at its end at once.
@@ -108,33 +149,207 @@ pub enum Input {
     Inherited,
     /// This text, written on a thread of its own, then closed.
     Text(crate::block::Text),
+    /// This file, opened for reading before the child starts (a shell's `<`).
+    File(crate::block::Text),
+}
+
+/// **A stream this program reads to its end**: the reading end of the pipe
+/// the child writes to, and the file a `Tee` writes each piece to as well.
+struct Reading {
+    pipe: std::io::PipeReader,
+    tee: Option<std::fs::File>,
+}
+
+impl Reading {
+    /// Everything the child wrote, each piece written to the `Tee`'s file
+    /// as it comes.
+    fn drained(mut self) -> std::io::Result<Vec<u8>> {
+        let mut held = Vec::new();
+        let mut piece = [0u8; 8192];
+        loop {
+            let n = match self.pipe.read(&mut piece) {
+                Ok(0) => return Ok(held),
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            };
+            if let Some(file) = self.tee.as_mut() {
+                file.write_all(&piece[..n])?;
+            }
+            held.extend_from_slice(&piece[..n]);
+        }
+    }
+}
+
+/// Where one output stream goes, opened: a pipe this program reads, the
+/// caller's own stream, the null device or a file.
+enum Sink {
+    Read(std::io::PipeWriter, Reading),
+    Inherited,
+    Discarded,
+    File(std::fs::File),
+    /// The writing end of a pipe to the next part of a joined command.
+    Pipe(std::io::PipeWriter),
+}
+
+/// The file at `path` opened for writing, at its end where `append`, else
+/// created or truncated; one that cannot be opened is the call's `IoError`,
+/// naming the path (ADR-243 D11).
+fn written(path: crate::block::Text, append: bool) -> Result<std::fs::File, IoError> {
+    let path = String::from(path);
+    let opened = if append {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+    } else {
+        std::fs::File::create(&path)
+    };
+    opened.map_err(|e| IoError::of(e, &path))
+}
+
+/// A pipe for a stream this program reads, the `Tee`'s file beside it.
+fn piped(tee: Option<std::fs::File>) -> Result<Sink, IoError> {
+    let (pipe, writer) = std::io::pipe().map_err(|e| IoError::of(e, "a pipe"))?;
+    Ok(Sink::Read(writer, Reading { pipe, tee }))
 }
 
 impl Stream {
-    /// The platform's handle for the stream: a pipe, the caller's own, the
-    /// null device, or the file opened for writing, created or truncated
-    /// (D11). A file that cannot be opened is the call's `IoError`, naming
-    /// the path.
-    fn stdio(self) -> Result<Stdio, IoError> {
+    /// The stream opened, `None` for one that goes where the other goes.
+    fn sink(self) -> Result<Option<Sink>, IoError> {
+        Ok(Some(match self {
+            Stream::Captured => piped(None)?,
+            Stream::Tee(path) => piped(Some(written(path, false)?))?,
+            Stream::Inherited => Sink::Inherited,
+            Stream::Discarded => Sink::Discarded,
+            Stream::File(path) => Sink::File(written(path, false)?),
+            Stream::Append(path) => Sink::File(written(path, true)?),
+            Stream::IntoStdout | Stream::IntoStderr => return Ok(None),
+        }))
+    }
+}
+
+impl Sink {
+    /// The child's handle for the stream (`stdout` says which, for the
+    /// caller's own), a second one where the other stream goes here too, and
+    /// what this program reads of it.
+    fn stdio(
+        self,
+        stdout: bool,
+        twice: bool,
+    ) -> Result<(Stdio, Option<Stdio>, Option<Reading>), IoError> {
+        let cloned = |e| IoError::of(e, "a stream");
         Ok(match self {
-            Stream::Captured => Stdio::piped(),
-            Stream::Inherited => Stdio::inherit(),
-            Stream::Discarded => Stdio::null(),
-            Stream::File(path) => {
-                let path = String::from(path);
-                Stdio::from(std::fs::File::create(&path).map_err(|e| IoError::of(e, &path))?)
+            Sink::Read(writer, reading) => {
+                let second = match twice {
+                    true => Some(Stdio::from(writer.try_clone().map_err(cloned)?)),
+                    false => None,
+                };
+                (Stdio::from(writer), second, Some(reading))
+            }
+            Sink::Inherited => {
+                let own = || match stdout {
+                    true => Stdio::from(std::io::stdout()),
+                    false => Stdio::from(std::io::stderr()),
+                };
+                (Stdio::inherit(), twice.then(own), None)
+            }
+            Sink::Discarded => (Stdio::null(), twice.then(Stdio::null), None),
+            Sink::Pipe(pipe) => {
+                let second = match twice {
+                    true => Some(Stdio::from(pipe.try_clone().map_err(cloned)?)),
+                    false => None,
+                };
+                (Stdio::from(pipe), second, None)
+            }
+            Sink::File(file) => {
+                let second = match twice {
+                    true => Some(Stdio::from(file.try_clone().map_err(cloned)?)),
+                    false => None,
+                };
+                (Stdio::from(file), second, None)
             }
         })
     }
 }
 
+/// **Both output streams opened** (ADR-243 D10, D11, ADR-process-command-v1
+/// D2), each as its `Stream` says: one `IntoStdout` or `IntoStderr` shares
+/// the other's handle. A stream into itself, or each into the other, starts
+/// nothing (D2; `NK2730` refuses one written so).
+fn outputs(stdout: Stream, stderr: Stream) -> Result<Outputs, IoError> {
+    if stdout == Stream::IntoStdout || stderr == Stream::IntoStderr {
+        return Err(IoError::Other(
+            "a stream of a program is sent into itself".to_string(),
+        ));
+    }
+    if stdout == Stream::IntoStderr && stderr == Stream::IntoStdout {
+        return Err(IoError::Other(
+            "each output stream of a program is sent into the other".to_string(),
+        ));
+    }
+    outputs_of(stdout.sink()?, stderr.sink()?)
+}
+
+/// Both output streams opened, `None` for one that goes where the other
+/// goes; not both `None`.
+fn outputs_of(out: Option<Sink>, err: Option<Sink>) -> Result<Outputs, IoError> {
+    Ok(match (out, err) {
+        (Some(out), Some(err)) => {
+            let (stdout, _, out) = out.stdio(true, false)?;
+            let (stderr, _, err) = err.stdio(false, false)?;
+            Outputs {
+                stdout,
+                stderr,
+                out,
+                err,
+            }
+        }
+        (Some(out), None) => {
+            let (stdout, stderr, out) = out.stdio(true, true)?;
+            let stderr = stderr.unwrap_or_else(Stdio::null);
+            Outputs {
+                stdout,
+                stderr,
+                out,
+                err: None,
+            }
+        }
+        (None, Some(err)) => {
+            let (stderr, stdout, err) = err.stdio(false, true)?;
+            let stdout = stdout.unwrap_or_else(Stdio::null);
+            Outputs {
+                stdout,
+                stderr,
+                out: None,
+                err,
+            }
+        }
+        (None, None) => unreachable!("each stream into the other is refused above"),
+    })
+}
+
+/// The child's two output handles, and what this program reads of each.
+struct Outputs {
+    stdout: Stdio,
+    stderr: Stdio,
+    out: Option<Reading>,
+    err: Option<Reading>,
+}
+
 impl Input {
-    fn stdio(&self) -> Stdio {
-        match self {
+    /// The child's handle for its input; a `File` that cannot be opened is
+    /// the call's `IoError`, naming the path.
+    fn stdio(&self) -> Result<Stdio, IoError> {
+        Ok(match self {
             Input::Closed => Stdio::null(),
             Input::Inherited => Stdio::inherit(),
             Input::Text(_) => Stdio::piped(),
-        }
+            Input::File(path) => {
+                let path = String::from(path.clone());
+                Stdio::from(std::fs::File::open(&path).map_err(|e| IoError::of(e, &path))?)
+            }
+        })
     }
 }
 
@@ -151,8 +366,11 @@ struct Ran {
 /// The streams a run was asked for (ADR-243 D10), the output ones opened.
 struct Streams {
     stdin: Input,
-    stdout: Stdio,
-    stderr: Stdio,
+    stdin_handle: Stdio,
+    outputs: Outputs,
+    /// Whether the child starts in a process group of its own
+    /// (ADR-process-command-v1 D2's `group`).
+    group: bool,
 }
 
 /// Start the program, read both pipes to their end - standard error on a
@@ -167,11 +385,12 @@ fn started(
     environment: Option<Vec<(OsString, OsString)>>,
     within: Option<Duration>,
     streams: Streams,
+    stop: Option<&Stop>,
 ) -> std::io::Result<Ran> {
     let started = Instant::now();
     // Before a child starts (ADR-output-buffering-v1 D3.4).
     crate::io::out_point();
-    let mut command = Command::new(program);
+    let mut command = OsCommand::new(program);
     if let Some(environment) = environment {
         command.env_clear().envs(environment);
     }
@@ -182,17 +401,29 @@ fn started(
         .env_remove(crate::env::MAIN_VAR)
         .env_remove(crate::env::SHOWN_VAR);
     #[cfg(unix)]
-    if within.is_some() {
+    if within.is_some() || streams.group || stop.is_some() {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
+    let Outputs {
+        stdout: out_handle,
+        stderr: err_handle,
+        out,
+        err,
+    } = streams.outputs;
     let mut child = command
         .args(args)
         .current_dir(dir)
-        .stdin(streams.stdin.stdio())
-        .stdout(streams.stdout)
-        .stderr(streams.stderr)
+        .stdin(streams.stdin_handle)
+        .stdout(out_handle)
+        .stderr(err_handle)
         .spawn()?;
+    if let Some(stop) = stop {
+        stop.enlist(child.id());
+    }
+    // The writing ends of the pipes this program reads are the child's
+    // alone from here, so a read ends where the child's last copy closes.
+    drop(command);
     let writer = match (streams.stdin, child.stdin.take()) {
         (Input::Text(text), Some(mut pipe)) => {
             Some(std::thread::spawn(move || -> std::io::Result<()> {
@@ -217,18 +448,12 @@ fn started(
         });
         (done, thread)
     });
-    let mut errors = child.stderr.take();
     let beside = std::thread::spawn(move || -> std::io::Result<Vec<u8>> {
-        let mut bytes = Vec::new();
-        if let Some(pipe) = errors.as_mut() {
-            pipe.read_to_end(&mut bytes)?;
-        }
-        Ok(bytes)
+        err.map_or(Ok(Vec::new()), Reading::drained)
     });
-    let mut stdout = Vec::new();
-    let read = match child.stdout.take() {
-        Some(mut pipe) => pipe.read_to_end(&mut stdout).map(|_| ()),
-        None => Ok(()),
+    let (stdout, read) = match out.map_or(Ok(Vec::new()), Reading::drained) {
+        Ok(bytes) => (bytes, Ok(())),
+        Err(e) => (Vec::new(), Err(e)),
     };
     let stderr = beside
         .join()
@@ -238,6 +463,13 @@ fn started(
             .join()
             .unwrap_or_else(|_| Err(std::io::Error::other("writing standard input panicked")))
     });
+    // A `kill` of the spawned whole reaches only a child not yet reaped,
+    // so its id cannot have been taken over.
+    if let Some(stop) = stop {
+        let ended = child_usage::cap::wait_unreaped(&child);
+        stop.forget(child.id());
+        ended?;
+    }
     let waited = child_usage::wait(child)?;
     let elapsed = started.elapsed();
     if let Some((done, thread)) = watchdog {
@@ -255,22 +487,11 @@ fn started(
     })
 }
 
-/// Start `program` with `args` in the directory `dir`, wait for it to finish,
-/// and hand back what it said.
-///
-/// `program` is looked for on the caller's `PATH` where it has no path
-/// separator in it, and started by the full name found (ADR-243 D6). The
-/// child's environment is the caller's, changed by `env_clear`, then
-/// `env_remove`, then `env` (D5); an entry no platform accepts starts nothing
-/// and throws `IoError::Other` naming every one (D7). It fails with
-/// `IoError::NotFound(program)` where nothing is there,
-/// `IoError::PermissionDenied(program)` where it may not be run, and
-/// `IoError::NotText` where either stream is not UTF-8.
-///
-/// `stdin` is what the child reads, `stdout` and `stderr` where its output
-/// goes (D10); the defaults close its input and capture both streams.
+/// **`process::Command::run`'s platform call** (ADR-process-command-v1 D3,
+/// ADR-platform-layer-v1): `run` with `group`, which starts the child in a
+/// process group of its own (D2). `std`'s own.
 #[allow(clippy::too_many_arguments)]
-pub async fn run(
+pub async fn command_run(
     program: &str,
     args: crate::block::List<crate::block::Text>,
     dir: &str,
@@ -281,6 +502,7 @@ pub async fn run(
     stdin: Input,
     stdout: Stream,
     stderr: Stream,
+    group: bool,
 ) -> Result<Output, IoError> {
     let args: Vec<String> = args.into_iter().map(String::from).collect();
     let named = program.to_string();
@@ -293,14 +515,22 @@ pub async fn run(
         other => other,
     };
     let streams = Streams {
+        stdin_handle: stdin.stdio()?,
         stdin,
-        stdout: stdout.stdio()?,
-        stderr: stderr.stdio()?,
+        outputs: outputs(stdout, stderr)?,
+        group,
     };
-    let finished =
-        crate::rt::io::beside(move || started(&found, &args, &dir, environment, within, streams))
-            .await
-            .map_err(|e| IoError::of(e, &named))?;
+    let finished = crate::rt::io::beside(move || {
+        started(&found, &args, &dir, environment, within, streams, None)
+    })
+    .await
+    .map_err(|e| IoError::of(e, &named))?;
+    output_of(&named, finished)
+}
+
+/// What a program that ran answers (ADR-243 D2): its code, `ok` and both
+/// streams, which must be UTF-8.
+fn output_of(named: &str, finished: Ran) -> Result<Output, IoError> {
     // The bad line is a view of what the child wrote (ADR-not-text-v1 D1, D2).
     let not_text = |what: String, e: std::string::FromUtf8Error| {
         let at = e.utf8_error().valid_up_to();
@@ -322,6 +552,596 @@ pub async fn run(
         max_rss_kib: finished.waited.max_rss_kib,
         timed_out: finished.timed_out,
     })
+}
+
+// **Joined commands** (ADR-process-command-v1 D2, D4, ADR-platform-layer-v1):
+// a pipe between two children and a stream shared by several are the
+// platform's. `command_join` plans the whole first - every program found,
+// every environment checked, every file and pipe opened - so a whole that
+// cannot start starts nothing (ADR-243 D7); then runs it beside the task,
+// the two parts of a pipe at once, those of `and` and `or` one after the
+// other; then answers it. What a part answers, whether the next part of
+// `and` / `or` runs and what the whole answers are decided in Nikaia
+// (`runtime/process_command.nika`'s `command_piped_ok`, `command_runs_next`,
+// `command_piped`, `command_followed`).
+
+/// Where a part's standard input comes from where it sets none of its own.
+enum GivenIn {
+    Closed,
+    Inherited,
+    Read(std::io::PipeReader),
+    File(std::fs::File),
+}
+
+/// Where a part's output stream goes where it sets none of its own: a
+/// capture of the part's own (with a `Tee`'s file), the caller's stream,
+/// the null device, a file or a pipe, or where the other stream goes.
+enum Opened {
+    Captured(Option<std::fs::File>),
+    Inherited,
+    Discarded,
+    File(std::fs::File),
+    Pipe(std::io::PipeWriter),
+    Other,
+}
+
+/// What the whole hands each part.
+struct Given {
+    stdin: GivenIn,
+    stdout: Opened,
+    stderr: Opened,
+}
+
+fn cloned_handle(e: std::io::Error) -> IoError {
+    IoError::of(e, "a stream")
+}
+
+impl GivenIn {
+    fn try_clone(&self) -> Result<GivenIn, IoError> {
+        Ok(match self {
+            GivenIn::Closed => GivenIn::Closed,
+            GivenIn::Inherited => GivenIn::Inherited,
+            GivenIn::Read(pipe) => GivenIn::Read(pipe.try_clone().map_err(cloned_handle)?),
+            GivenIn::File(file) => GivenIn::File(file.try_clone().map_err(cloned_handle)?),
+        })
+    }
+
+    fn stdio(self) -> Stdio {
+        match self {
+            GivenIn::Closed => Stdio::null(),
+            GivenIn::Inherited => Stdio::inherit(),
+            GivenIn::Read(pipe) => Stdio::from(pipe),
+            GivenIn::File(file) => Stdio::from(file),
+        }
+    }
+}
+
+impl Opened {
+    /// `stream` opened for the slot `stdout` says; into itself is refused
+    /// (D2).
+    fn of(stream: Stream, stdout: bool) -> Result<Opened, IoError> {
+        Ok(match stream {
+            Stream::Captured => Opened::Captured(None),
+            Stream::Tee(path) => Opened::Captured(Some(written(path, false)?)),
+            Stream::Inherited => Opened::Inherited,
+            Stream::Discarded => Opened::Discarded,
+            Stream::File(path) => Opened::File(written(path, false)?),
+            Stream::Append(path) => Opened::File(written(path, true)?),
+            Stream::IntoStderr if stdout => Opened::Other,
+            Stream::IntoStdout if !stdout => Opened::Other,
+            Stream::IntoStdout | Stream::IntoStderr => {
+                return Err(IoError::Other(
+                    "a stream of a program is sent into itself".to_string(),
+                ));
+            }
+        })
+    }
+
+    fn try_clone(&self) -> Result<Opened, IoError> {
+        Ok(match self {
+            Opened::Captured(tee) => Opened::Captured(match tee {
+                Some(file) => Some(file.try_clone().map_err(cloned_handle)?),
+                None => None,
+            }),
+            Opened::Inherited => Opened::Inherited,
+            Opened::Discarded => Opened::Discarded,
+            Opened::File(file) => Opened::File(file.try_clone().map_err(cloned_handle)?),
+            Opened::Pipe(pipe) => Opened::Pipe(pipe.try_clone().map_err(cloned_handle)?),
+            Opened::Other => Opened::Other,
+        })
+    }
+
+    /// The stream as `outputs` takes it, `None` where the other one goes.
+    fn sink(self) -> Result<Option<Sink>, IoError> {
+        Ok(Some(match self {
+            Opened::Captured(tee) => piped(tee)?,
+            Opened::Inherited => Sink::Inherited,
+            Opened::Discarded => Sink::Discarded,
+            Opened::File(file) => Sink::File(file),
+            Opened::Pipe(pipe) => Sink::Pipe(pipe),
+            Opened::Other => return Ok(None),
+        }))
+    }
+}
+
+/// A whole planned: each part found, opened and wired.
+enum Plan {
+    Part(Box<PlannedPart>),
+    Joined {
+        /// `None` for a pipe, `Some(true)` for `and`, `Some(false)` for `or`.
+        and: Option<bool>,
+        first: Box<Plan>,
+        next: Box<Plan>,
+        within: Option<Duration>,
+        /// The whole's input text and the pipe its parts read it from.
+        feed: Option<(std::io::PipeWriter, String)>,
+    },
+}
+
+/// One program of a whole, ready to start.
+struct PlannedPart {
+    named: String,
+    found: PathBuf,
+    args: Vec<String>,
+    dir: String,
+    environment: Option<Vec<(OsString, OsString)>>,
+    within: Option<Duration>,
+    streams: Streams,
+}
+
+/// How a whole ran: each part's end, `None` for one the deadline left
+/// unstarted, and the next part of `and` / `or` only where it ran.
+enum Done {
+    Part {
+        named: String,
+        ran: Option<Ran>,
+        /// Not started because the spawned whole was killed first.
+        killed: bool,
+    },
+    Joined {
+        and: Option<bool>,
+        first: Box<Done>,
+        next: Option<Box<Done>>,
+    },
+}
+
+/// `c`, whose links `settled` has handed to its parts, planned with what
+/// its whole gives it.
+fn planned(c: &Command, given: Given) -> Result<Plan, IoError> {
+    use crate::runtime::Join;
+    let and = match c.how {
+        Join::Alone => return planned_part(c, given),
+        Join::Pipe => None,
+        Join::And => Some(true),
+        Join::Or => Some(false),
+    };
+    let mut given = given;
+    let mut feed = None;
+    match &c.stdin {
+        Input::Closed => {}
+        Input::Inherited => given.stdin = GivenIn::Inherited,
+        Input::File(path) => {
+            let path = String::from(path.clone());
+            given.stdin =
+                GivenIn::File(std::fs::File::open(&path).map_err(|e| IoError::of(e, &path))?);
+        }
+        Input::Text(text) => {
+            let (pipe, writer) = std::io::pipe().map_err(|e| IoError::of(e, "a pipe"))?;
+            feed = Some((writer, String::from(text.clone())));
+            given.stdin = GivenIn::Read(pipe);
+        }
+    }
+    if c.stdout == Stream::IntoStderr && c.stderr == Stream::IntoStdout {
+        return Err(IoError::Other(
+            "each output stream of a program is sent into the other".to_string(),
+        ));
+    }
+    if c.stdout != Stream::Captured {
+        given.stdout = Opened::of(c.stdout.clone(), true)?;
+    }
+    if c.stderr != Stream::Captured {
+        given.stderr = Opened::of(c.stderr.clone(), false)?;
+    }
+    // Into the other stream: that one as the whole has it, or each part's
+    // own where the whole captures it.
+    if matches!(given.stdout, Opened::Other) && !matches!(given.stderr, Opened::Captured(_)) {
+        given.stdout = given.stderr.try_clone()?;
+    }
+    if matches!(given.stderr, Opened::Other) && !matches!(given.stdout, Opened::Captured(_)) {
+        given.stderr = given.stdout.try_clone()?;
+    }
+    let (first, next) = match (c.steps.first(), c.steps.get(1)) {
+        (Some(first), Some(next)) => (first, next),
+        _ => {
+            return Err(IoError::Other(format!(
+                "{}: a joined command without its two parts",
+                c.program
+            )));
+        }
+    };
+    let (first, next) = match and {
+        None => {
+            let (pipe, writer) = std::io::pipe().map_err(|e| IoError::of(e, "a pipe"))?;
+            let to_first = Given {
+                stdin: given.stdin,
+                stdout: Opened::Pipe(writer),
+                stderr: given.stderr.try_clone()?,
+            };
+            let to_next = Given {
+                stdin: GivenIn::Read(pipe),
+                stdout: given.stdout,
+                stderr: given.stderr,
+            };
+            (planned(first, to_first)?, planned(next, to_next)?)
+        }
+        Some(_) => {
+            let to_first = Given {
+                stdin: given.stdin.try_clone()?,
+                stdout: given.stdout.try_clone()?,
+                stderr: given.stderr.try_clone()?,
+            };
+            (planned(first, to_first)?, planned(next, given)?)
+        }
+    };
+    Ok(Plan::Joined {
+        and,
+        first: Box::new(first),
+        next: Box::new(next),
+        within: c.within,
+        feed,
+    })
+}
+
+/// One program of a whole: its own streams where it sets them, else what
+/// the whole gives it.
+fn planned_part(c: &Command, given: Given) -> Result<Plan, IoError> {
+    let named = String::from(c.program.clone());
+    let (found, environment) =
+        prepared(&c.program, c.env.clone(), c.env_remove.clone(), c.env_clear)?;
+    let (stdin, stdin_handle) = match &c.stdin {
+        Input::Closed => (Input::Closed, given.stdin.stdio()),
+        Input::Text(text) => (
+            Input::Text(crate::block::Text::from(String::from(text.clone()))),
+            Stdio::piped(),
+        ),
+        own => (Input::Closed, own.stdio()?),
+    };
+    if c.stdout == Stream::IntoStderr && c.stderr == Stream::IntoStdout {
+        return Err(IoError::Other(
+            "each output stream of a program is sent into the other".to_string(),
+        ));
+    }
+    let out = match c.stdout {
+        Stream::Captured => given.stdout,
+        ref own => Opened::of(own.clone(), true)?,
+    };
+    let err = match c.stderr {
+        Stream::Captured => given.stderr,
+        ref own => Opened::of(own.clone(), false)?,
+    };
+    let outputs = match (out.sink()?, err.sink()?) {
+        (None, None) => {
+            return Err(IoError::Other(
+                "each output stream of a program is sent into the other".to_string(),
+            ));
+        }
+        (out, err) => outputs_of(out, err)?,
+    };
+    Ok(Plan::Part(Box::new(PlannedPart {
+        named,
+        found,
+        args: c.args.iter().map(|arg| String::from(arg.clone())).collect(),
+        dir: String::from(c.dir.clone()),
+        environment,
+        within: c.within,
+        streams: Streams {
+            stdin,
+            stdin_handle,
+            outputs,
+            group: c.group,
+        },
+    })))
+}
+
+/// The sooner of two deadlines.
+fn sooner(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// The plan run beside the task, to the end of every part it starts.
+fn ran_plan(plan: Plan, deadline: Option<Instant>, stop: Option<&Stop>) -> Result<Done, IoError> {
+    match plan {
+        Plan::Part(part) => {
+            let PlannedPart {
+                named,
+                found,
+                args,
+                dir,
+                environment,
+                within,
+                streams,
+            } = *part;
+            let deadline = sooner(deadline, within.map(|span| Instant::now() + span));
+            let within = match deadline {
+                Some(at) => match at.checked_duration_since(Instant::now()) {
+                    Some(left) if !left.is_zero() => Some(left),
+                    _ => {
+                        return Ok(Done::Part {
+                            named,
+                            ran: None,
+                            killed: false,
+                        });
+                    }
+                },
+                None => None,
+            };
+            if stop.is_some_and(Stop::killed) {
+                return Ok(Done::Part {
+                    named,
+                    ran: None,
+                    killed: true,
+                });
+            }
+            let ran = started(&found, &args, &dir, environment, within, streams, stop)
+                .map_err(|e| IoError::of(e, &named))?;
+            Ok(Done::Part {
+                named,
+                ran: Some(ran),
+                killed: false,
+            })
+        }
+        Plan::Joined {
+            and,
+            first,
+            next,
+            within,
+            feed,
+        } => {
+            let deadline = sooner(deadline, within.map(|span| Instant::now() + span));
+            let writer = feed.map(|(mut pipe, text)| {
+                std::thread::spawn(move || {
+                    let _ = pipe.write_all(text.as_bytes());
+                })
+            });
+            let done = match and {
+                None => std::thread::scope(|scope| {
+                    let beside = scope.spawn(move || ran_plan(*first, deadline, stop));
+                    let next = ran_plan(*next, deadline, stop);
+                    let first = beside.join().unwrap_or_else(|_| {
+                        Err(IoError::Other("a part of a pipe panicked".to_string()))
+                    });
+                    Ok(Done::Joined {
+                        and,
+                        first: Box::new(first?),
+                        next: Some(Box::new(next?)),
+                    })
+                }),
+                Some(and_then) => {
+                    let first = ran_plan(*first, deadline, stop)?;
+                    let next = if crate::runtime::command_runs_next(and_then, first.ok()) {
+                        Some(Box::new(ran_plan(*next, deadline, stop)?))
+                    } else {
+                        None
+                    };
+                    Ok(Done::Joined {
+                        and,
+                        first: Box::new(first),
+                        next,
+                    })
+                }
+            };
+            if let Some(writer) = writer {
+                let _ = writer.join();
+            }
+            done
+        }
+    }
+}
+
+/// Whether a part ended on a signal that says the next part of its pipe
+/// stopped reading (SIGPIPE): no failure of its own (D4).
+fn broken_pipe(status: std::process::ExitStatus) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        status.signal() == Some(13)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = status;
+        false
+    }
+}
+
+impl Done {
+    /// Whether it succeeded, as its whole decides (D4).
+    fn ok(&self) -> bool {
+        match self {
+            Done::Part { ran, .. } => ran.as_ref().is_some_and(|ran| ran.waited.status.success()),
+            Done::Joined {
+                and: None,
+                first,
+                next: Some(next),
+            } => crate::runtime::command_piped_ok(first.ok(), first.broken(), next.ok()),
+            Done::Joined { first, next, .. } => next.as_ref().map_or(first.ok(), |next| next.ok()),
+        }
+    }
+
+    /// Whether its last program ended because its output was no longer read.
+    fn broken(&self) -> bool {
+        match self {
+            Done::Part { ran, .. } => ran
+                .as_ref()
+                .is_some_and(|ran| broken_pipe(ran.waited.status)),
+            Done::Joined { first, next, .. } => {
+                next.as_ref().map_or(first.broken(), |next| next.broken())
+            }
+        }
+    }
+
+    /// What it answers, on the task again (D4).
+    fn answered(self) -> Result<Output, IoError> {
+        match self {
+            Done::Part {
+                named,
+                ran: None,
+                killed,
+            } => Ok(Output {
+                code: -1,
+                ok: false,
+                stdout: crate::block::Text::from(String::new()),
+                stderr: crate::block::Text::from(if killed {
+                    format!("{named}: not started, the command was killed\n")
+                } else {
+                    format!("{named}: not started, the deadline had passed\n")
+                }),
+                elapsed: Duration::ZERO,
+                user_time: Duration::ZERO,
+                system_time: Duration::ZERO,
+                max_rss_kib: None,
+                timed_out: !killed,
+            }),
+            Done::Part {
+                named,
+                ran: Some(ran),
+                ..
+            } => output_of(&named, ran),
+            Done::Joined { and, first, next } => {
+                let broken = first.broken();
+                let first = first.answered()?;
+                match (and, next) {
+                    (_, None) => Ok(first),
+                    (None, Some(next)) => Ok(crate::runtime::command_piped(
+                        &first,
+                        &next.answered()?,
+                        broken,
+                    )),
+                    (Some(_), Some(next)) => {
+                        Ok(crate::runtime::command_followed(&first, &next.answered()?))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A joined command's platform call** (ADR-process-command-v1 D2, D4,
+/// ADR-platform-layer-v1): `whole`, its links handed to its parts by
+/// `settled`, planned, run and answered. `std`'s own.
+pub async fn command_join(whole: &Command) -> Result<Output, IoError> {
+    let given = Given {
+        stdin: GivenIn::Closed,
+        stdout: Opened::Captured(None),
+        stderr: Opened::Captured(None),
+    };
+    let plan = planned(whole, given)?;
+    let named = String::from(whole.program.clone());
+    let done = crate::rt::io::beside(move || Ok(ran_plan(plan, None, None)))
+        .await
+        .map_err(|e| IoError::of(e, &named))??;
+    done.answered()
+}
+
+/// **The steps of a spawned joined command still running** (ADR-process-command-v1
+/// D3, D4): each starts in a process group of its own and is named here
+/// while it runs, so `kill` ends every step as a group, and a step not yet
+/// started then starts no more. A step is forgotten before it is reaped, so
+/// its id is never taken over while it is named.
+#[derive(Debug, Default)]
+struct Stop {
+    state: std::sync::Mutex<Stopped>,
+}
+
+#[derive(Debug, Default)]
+struct Stopped {
+    running: Vec<u32>,
+    first: Option<u32>,
+    killed: bool,
+}
+
+impl Stop {
+    fn state(&self) -> std::sync::MutexGuard<'_, Stopped> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn enlist(&self, pid: u32) {
+        let mut state = self.state();
+        if state.killed {
+            child_usage::kill_group(pid);
+        }
+        state.first.get_or_insert(pid);
+        state.running.push(pid);
+    }
+
+    fn forget(&self, pid: u32) {
+        self.state().running.retain(|&running| running != pid);
+    }
+
+    fn killed(&self) -> bool {
+        self.state().killed
+    }
+
+    fn kill(&self) {
+        let mut state = self.state();
+        state.killed = true;
+        for &pid in &state.running {
+            child_usage::kill_group(pid);
+        }
+    }
+}
+
+/// **A joined command spawned** (ADR-process-command-v1 D3, D4,
+/// ADR-platform-layer-v1): `whole`, its links handed to its parts by
+/// `settled`, planned and run on a thread of its own; the `Child` handed
+/// back answers for every step, as the joined run does. It returns once the
+/// first step has started (its id is the child's), or with the error where
+/// none could. `std`'s own.
+pub fn command_spawn_join(whole: &Command) -> Result<Child, IoError> {
+    let given = Given {
+        stdin: GivenIn::Closed,
+        stdout: Opened::Captured(None),
+        stderr: Opened::Captured(None),
+    };
+    let plan = planned(whole, given)?;
+    let named = String::from(whole.program.clone());
+    let stop = std::sync::Arc::new(Stop::default());
+    let started = Instant::now();
+    let run = {
+        let stop = stop.clone();
+        std::thread::spawn(move || ran_plan(plan, None, Some(&stop)))
+    };
+    let mut pause = Duration::from_micros(50);
+    let pid = loop {
+        if let Some(pid) = stop.state().first {
+            break i64::from(pid);
+        }
+        if run.is_finished() {
+            match run.join() {
+                Ok(Err(e)) => return Err(e),
+                Ok(Ok(done)) => {
+                    let done = done.answered()?;
+                    return Ok(Child::joined(named, started, -1, stop, Some(done)));
+                }
+                Err(_) => {
+                    return Err(IoError::Other(format!(
+                        "{named}: a joined command panicked"
+                    )));
+                }
+            }
+        }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(Duration::from_millis(5));
+    };
+    let mut child = Child::joined(named, started, pid, stop, None);
+    if let Some(joined) = child.joined.as_mut() {
+        joined.run = Some(run);
+    }
+    Ok(child)
 }
 
 /// **The program found and the child's environment**, shared by `run` and
@@ -459,7 +1279,7 @@ pub fn found_on_path(
     None
 }
 
-/// **Where `process::run(program, ..)` would start `program` from**
+/// **Where `process::command(program, ..)` would start `program` from**
 /// (#3609): what [`found_on_path`] answers for this process's `PATH` and
 /// `PATHEXT`, the lookup `run` and `spawn` make, so the two never disagree.
 /// Null where there is none, a name with a path separator included: it is
@@ -529,49 +1349,38 @@ fn runnable(candidate: &Path) -> bool {
 pub struct Child {
     named: String,
     pid: i64,
+    /// Whether it leads a process group of its own, which `kill` ends whole
+    /// (ADR-process-command-v1 D3).
+    group: bool,
     started: Instant,
     child: Option<std::process::Child>,
     stdout: Option<std::thread::JoinHandle<Vec<u8>>>,
     stderr: Option<std::thread::JoinHandle<Vec<u8>>>,
     status: Option<std::process::ExitStatus>,
-    /// Started in its own process group (`spawn(group: true)`,
-    /// ADR-host-primitives-v1 D3), so `kill` ends the group.
-    group: bool,
+    /// The steps of a joined command, where it is one.
+    joined: Option<Joined>,
+}
+
+/// What a spawned joined command holds: the steps to `kill`, the thread
+/// running them, and how they ended once that is known.
+#[derive(Debug)]
+struct Joined {
+    stop: std::sync::Arc<Stop>,
+    run: Option<std::thread::JoinHandle<Result<Done, IoError>>>,
+    done: Option<Output>,
 }
 
 /// The pipe read to its end on a thread of its own; what could not be read
 /// is left out.
-fn drained<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
-    std::thread::spawn(move || {
-        let mut held = Vec::new();
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut held);
-        }
-        held
-    })
+fn drained(pipe: Option<Reading>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || pipe.map_or(Vec::new(), |pipe| pipe.drained().unwrap_or_default()))
 }
 
-/// Start `program` with `args` and hand it back running. It takes `run`'s
-/// options but `within`, with `run`'s rules (ADR-243 D5-D7, D10, D11): the
-/// same call starts the same child. By default its standard input is closed
-/// and its standard output and standard error are read on threads of their
-/// own; a stream that is `Inherited`, `Discarded` or a `File` is not read,
-/// and `wait` hands back `""` for it. It fails with
-/// `IoError::NotFound(program)` where nothing is there,
-/// `IoError::PermissionDenied(program)` where it may not be run, and with
-/// the path where a `File` stream cannot be opened.
-///
-/// **A spawned child outlives the program** (D11): neither dropping the
-/// `Child` nor the program's end stops it, as with `Command::spawn`. An
-/// input `Text` is written on a thread of its own, which the program's end
-/// does not wait for either.
-///
-/// **`group: true` starts it in its own process group**
-/// (ADR-host-primitives-v1 D3), as `run(within:)` does, and [`Child::kill`]
-/// then ends the whole group; off Unix it is accepted and `kill` ends the
-/// child.
+/// **`process::Command::spawn`'s platform call** (ADR-process-command-v1
+/// D3): `spawn` with `group`, whose child `kill` ends as a group. `std`'s
+/// own.
 #[allow(clippy::too_many_arguments)]
-pub fn spawn(
+pub fn command_spawn(
     program: &str,
     args: crate::block::List<crate::block::Text>,
     dir: &str,
@@ -585,12 +1394,17 @@ pub fn spawn(
 ) -> Result<Child, IoError> {
     let named = program.to_string();
     let (found, environment) = prepared(program, env, env_remove, env_clear)?;
-    let stdout = stdout.stdio()?;
-    let stderr = stderr.stdio()?;
+    let stdin_handle = stdin.stdio()?;
+    let Outputs {
+        stdout,
+        stderr,
+        out,
+        err,
+    } = outputs(stdout, stderr)?;
     let started = Instant::now();
     // Before a child starts (ADR-output-buffering-v1 D3.4).
     crate::io::out_point();
-    let mut command = Command::new(found);
+    let mut command = OsCommand::new(found);
     if let Some(environment) = environment {
         command.env_clear().envs(environment);
     }
@@ -605,11 +1419,13 @@ pub fn spawn(
         .env_remove(crate::env::EXE_VAR)
         .env_remove(crate::env::MAIN_VAR)
         .env_remove(crate::env::SHOWN_VAR)
-        .stdin(stdin.stdio())
+        .stdin(stdin_handle)
         .stdout(stdout)
         .stderr(stderr)
         .spawn()
         .map_err(|e| IoError::of(e, &named))?;
+    // The pipes' writing ends are the child's alone from here (see `started`).
+    drop(command);
     if let (Input::Text(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
         // The text crosses to the thread as Rust's (D8, D9).
         let text = String::from(text);
@@ -617,17 +1433,18 @@ pub fn spawn(
             let _ = pipe.write_all(text.as_bytes());
         });
     }
-    let stdout = Some(drained(child.stdout.take()));
-    let stderr = Some(drained(child.stderr.take()));
+    let stdout = Some(drained(out));
+    let stderr = Some(drained(err));
     Ok(Child {
         pid: i64::from(child.id()),
+        group,
         named,
         started,
         child: Some(child),
         stdout,
         stderr,
         status: None,
-        group,
+        joined: None,
     })
 }
 
@@ -638,6 +1455,31 @@ fn code_of(status: std::process::ExitStatus) -> i64 {
 }
 
 impl Child {
+    /// A joined command's child, its first step's id as its own.
+    fn joined(
+        named: String,
+        started: Instant,
+        pid: i64,
+        stop: std::sync::Arc<Stop>,
+        done: Option<Output>,
+    ) -> Child {
+        Child {
+            named,
+            pid,
+            group: true,
+            started,
+            child: None,
+            stdout: None,
+            stderr: None,
+            status: None,
+            joined: Some(Joined {
+                stop,
+                run: None,
+                done,
+            }),
+        }
+    }
+
     /// The operating system's process id (ADR-243 D11).
     pub fn id(&self) -> i64 {
         self.pid
@@ -646,6 +1488,28 @@ impl Child {
     /// The exit code where the program has ended, `-1` where a signal ended
     /// it; nothing while it runs. It does not wait.
     pub fn try_wait(&mut self) -> Result<Option<i32>, IoError> {
+        if let Some(joined) = self.joined.as_mut() {
+            if joined.done.is_none() && joined.run.as_ref().is_some_and(|run| run.is_finished()) {
+                let run = joined.run.take();
+                joined.done = run
+                    .map(|run| {
+                        run.join().unwrap_or_else(|_| {
+                            Err(IoError::Other(format!(
+                                "{}: a joined command panicked",
+                                self.named
+                            )))
+                        })
+                    })
+                    .transpose()?
+                    .map(Done::answered)
+                    .transpose()?;
+            }
+            // An exit code fits `i32`, as `try_wait` of one program hands it.
+            return Ok(joined
+                .done
+                .as_ref()
+                .map(|done| i32::try_from(done.code).unwrap_or(-1)));
+        }
         if self.status.is_none()
             && let Some(child) = self.child.as_mut()
         {
@@ -658,10 +1522,13 @@ impl Child {
     /// failure. One spawned with `group: true` is ended with its whole
     /// process group on Unix (ADR-host-primitives-v1 D3).
     pub fn kill(&mut self) -> Result<(), IoError> {
+        if let Some(joined) = self.joined.as_ref() {
+            joined.stop.kill();
+            return Ok(());
+        }
         if self.status.is_some() {
             return Ok(());
         }
-        #[cfg(unix)]
         if self.group
             && let Some(child) = self.child.as_ref()
         {
@@ -683,6 +1550,26 @@ impl Child {
     /// where this wait is the one that saw it end, zero and `null` where
     /// `try_wait` saw it first.
     pub async fn wait(&mut self) -> Result<Output, IoError> {
+        if let Some(joined) = self.joined.as_mut() {
+            let named = self.named.clone();
+            if let Some(done) = joined.done.take() {
+                return Ok(done);
+            }
+            let Some(run) = joined.run.take() else {
+                return Err(IoError::Other(format!("{named}: waited for twice")));
+            };
+            let panicked = named.clone();
+            let done = crate::rt::io::beside(move || {
+                Ok(run.join().unwrap_or_else(|_| {
+                    Err(IoError::Other(format!(
+                        "{panicked}: a joined command panicked"
+                    )))
+                }))
+            })
+            .await
+            .map_err(|e| IoError::of(e, &named))??;
+            return done.answered();
+        }
         let named = self.named.clone();
         let started = self.started;
         let child = self.child.take();
@@ -771,7 +1658,7 @@ impl Child {
         let deadline = Instant::now() + within;
         let mut pause = Duration::from_millis(1);
         loop {
-            if self.child.is_none() || self.try_wait()?.is_some() {
+            if (self.child.is_none() && self.joined.is_none()) || self.try_wait()?.is_some() {
                 return Ok(self.wait().await?);
             }
             let left = deadline.saturating_duration_since(Instant::now());

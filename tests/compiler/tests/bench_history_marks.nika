@@ -46,7 +46,7 @@ fn main() throws {
 	history.push_str(f"{head}\tn-body\tcpp\t50\t1\n")
 	fs::write("history.tsv", tmp, history)
 	fs::create_dir("out", tmp)
-	let r = process::run(
+	let r = process::command(
 		nikaia,
 		[
 			"run",
@@ -57,8 +57,8 @@ fn main() throws {
 			"history.tsv",
 			"--out",
 			"out",
-		]; dir: dir,
-	)
+		],
+	).dir(dir).run()
 	if !r.ok { println(f"page failed: {r.stderr}") }
 	println("chart.html, the lines, points and scale labels:")
 	for line in fs::read_to_string("out/chart.html", tmp).split("\n") {

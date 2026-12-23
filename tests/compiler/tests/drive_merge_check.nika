@@ -1,0 +1,55 @@
+// scripts/drive.nika --merge-check BASE: a landing's short checks run every
+// step, whatever an earlier one said, and name every red one, so the defects
+// of one batch come out in one round (2026-12-23). A step that needs another
+// green says it did not run; a compiler that does not build ends the round.
+// `cargo` and the compiler are stubs that note what they were asked and fail
+// where `red` names a word of it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let work = tmp.path().to_text()
+	let drive = f"{root()}/scripts/drive.nika"
+	let stub = "#!/bin/sh\necho \"$(basename \"$0\") $*\" >> WORK/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo WORK > \"$NIKAIA_WORK_LOG\"\nfor w in $(cat WORK/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
+	sh(work, "mkdir -p bin target/fast crates tests/compiler/tests; touch red")
+	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/"))
+	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
+	sh(
+		work,
+		"chmod +x bin/cargo target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\nran\\nred\\n' > .git/info/exclude; git commit -q --allow-empty -m base; echo a > crates/a.rs; git add -A; git commit -q -m change",
+	)
+	let path = sh(work, "echo $PATH")
+	let cargo = env::var("CARGO") ?? sh(work, "command -v cargo")
+	for red in ["", "--lib", "--lib workgate unproved", "ledgers.nika unproved", "build --lib"] {
+		println(f"== red: {red}")
+		fs::write("red", tmp, red)
+		sh(work, "rm -f ran target/drive-work*")
+		let out = process::command(
+			toolchain(),
+			["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
+		).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo.clone()).run()
+		for line in out.stdout.split("\n") {
+			if line.starts_with("MERGE ") || line.starts_with("LOCAL ") { continue }
+			println(line)
+		}
+		println(f"exit {out.code}, steps run: {sh(work, "wc -l < ran")}")
+	}
+}

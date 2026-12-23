@@ -30,10 +30,10 @@ fn main() throws {
         "use std::cli\n\nfn main() throws {\n    let mut n = 0\n    for a in cli::args() { n += 1 }\n    let b = Bytes([0, 0, 0, 0, 0, 0, 0, 0])\n    if n == 2 {\n        println(b.u64_le(1))\n    }\n    if n == 3 {\n        println(b.u32_le(n - 4))\n    }\n}\n",
     )
     for args in ["past", "before start"] {
-        let out = process::run(
+        let out = process::command(
             "sh",
-            ["-c", f"\"$0\" run word.nika -- {args}", toolchain()]; dir: tmp.path().to_text(),
-        )
+            ["-c", f"\"$0\" run word.nika -- {args}", toolchain()],
+        ).dir(tmp.path().to_text()).run()
         println(f"{args}: exit {out.code}, {out.stdout.trim()}{stops(out.stderr)}")
     }
 }

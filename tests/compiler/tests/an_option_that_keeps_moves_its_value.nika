@@ -28,7 +28,7 @@ impl Held {
 fn main() throws {
     let v = make()
     let e: Vec[(String, String)] = [("A", v)]
-    let r = process::run("sh", ["-c", "echo $A"]; env: e)
+    let r = process::command("sh", ["-c", "echo $A"]).envs(e).run()
     print(r.stdout)
     println(e.len())
     let w = make()

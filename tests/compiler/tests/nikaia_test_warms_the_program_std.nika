@@ -28,10 +28,10 @@ fn cache() -> String throws {
 // Where the warm-up of the project at `dir` writes its program
 // (`project_tests_places`, then `warm-up`).
 fn warm_at(cache: String, dir: String) -> String throws {
-	let tag = process::run(
+	let tag = process::command(
 		"sh",
 		["-c", "printf %s \"$(realpath \"$1\")\" | sha256sum | cut -c1-16", "sh", dir],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	return f"{cache}/test-places/{tag}/warm-up/project/src/main.nika"
 }
 
@@ -51,11 +51,10 @@ fn project(tmp: fs::Root, name: String, program: String, expected: String) throw
 fn tested(tmp: String, name: String) throws {
 	let at = cache()
 	let dir = f"{tmp}/{name}"
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["test"]; dir: dir.clone(),
-		env: [("NIKAIA_CACHE_DIR", at.clone()), ("WARM_AT", warm_at(at, dir))],
-	)
+		["test"],
+	).dir(dir).env("NIKAIA_CACHE_DIR", at).env("WARM_AT", warm_at(at, dir)).run()
 	println(f"{name}: exit {out.code}")
 	for line in f"{out.stdout}{out.stderr}".lines() {
 		if line.starts_with("program ")
@@ -74,7 +73,7 @@ fn main() throws {
 	project(
 		tmp.clone(),
 		"starts",
-		"use std::env\nuse std::fs\nuse std::process\n\nfn main() throws {\n    let cache = env::var(\"NIKAIA_CACHE_DIR\") ?? \"\"\n    let trees = process::run(\"ls\", [f\"{cache}/rlib\"]).stdout.trim().bytes.len() > 0\n    println(f\"rlib tree: {trees}\")\n    let warm = env::var(\"WARM_AT\") ?? \"\"\n    let found = fs::exists(warm, fs::Root::Anywhere)\n    println(f\"warmed up: {found}\")\n}\n",
+		"use std::env\nuse std::fs\nuse std::process\n\nfn main() throws {\n    let cache = env::var(\"NIKAIA_CACHE_DIR\") ?? \"\"\n    let trees = process::command(\"ls\", [f\"{cache}/rlib\"]).run().stdout.trim().bytes.len() > 0\n    println(f\"rlib tree: {trees}\")\n    let warm = env::var(\"WARM_AT\") ?? \"\"\n    let found = fs::exists(warm, fs::Root::Anywhere)\n    println(f\"warmed up: {found}\")\n}\n",
 		"rlib tree: true\nwarmed up: true\n",
 	)
 	project(

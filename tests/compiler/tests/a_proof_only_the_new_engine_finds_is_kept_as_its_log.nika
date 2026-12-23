@@ -33,7 +33,7 @@ fn program() -> String {
 
 // The book's entries that hold a log, inline or in `nikaia.proofs.d`.
 fn logs(tmp: ref fs::Root) -> i64 throws {
-	let out = process::run("sh", ["-c", "grep -c ' proved st:' nikaia.proofs; grep -l '^st:' nikaia.proofs.d/* 2>/dev/null | wc -l"]; dir: tmp.path().to_text())
+	let out = process::command("sh", ["-c", "grep -c ' proved st:' nikaia.proofs; grep -l '^st:' nikaia.proofs.d/* 2>/dev/null | wc -l"]).dir(tmp.path().to_text()).run()
 	let mut n = 0
 	for line in out.stdout.lines() {
 		n += text::parse_i64(line.trim()) ?? 0
@@ -44,13 +44,13 @@ fn logs(tmp: ref fs::Root) -> i64 throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"parity\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", tmp, program())
-	let first = process::run(nikaia, ["build", "--no-cache"]; dir: tmp.path().to_text())
+	let first = process::command(nikaia, ["build", "--no-cache"]).dir(tmp.path().to_text()).run()
 	println(f"built: {first.stderr.contains("error") == false}")
 	println(f"entries holding a log: {logs(tmp) > 0}")
-	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: tmp.path().to_text())
+	let locked = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(tmp.path().to_text()).run()
 	println(f"--locked with the log as written: {locked.stderr.contains("--locked") == false}")
 	// One derived step of the first log changed: its last premise gets a
 	// digit more, `l0/129.131` becomes `l0/129.1317` (a trimmed log holds no
@@ -59,7 +59,7 @@ fn main() throws {
 	// the step is found, not named.
 	let step = "s/,(l[0-9.]+)\\/([0-9.]+),/,\\1\\/\\27,/"
 	let tamper = f"if grep -q ' proved st:' nikaia.proofs; then sed -i -E '0,/ proved st:/ {{/ proved st:/ {step}}}' nikaia.proofs; else sed -i -E '1 {step}' \"$(grep -l '^st:' nikaia.proofs.d/* | head -1)\"; fi"
-	process::run("sh", ["-c", tamper]; dir: tmp.path().to_text())
-	let tampered = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: tmp.path().to_text())
+	process::command("sh", ["-c", tamper]).dir(tmp.path().to_text()).run()
+	let tampered = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(tmp.path().to_text()).run()
 	println(f"--locked with one step changed: {tampered.stderr.contains("commit `nikaia.proofs`")}")
 }

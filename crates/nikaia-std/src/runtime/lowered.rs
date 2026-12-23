@@ -286,6 +286,17 @@ mod paths_lowered {
 pub use paths_lowered::*;
 
 #[allow(unsafe_code)]
+mod process_command_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/process_command.rs");
+}
+#[allow(unused_imports)]
+pub use process_command_lowered::*;
+
+#[allow(unsafe_code)]
 mod raw_sinks_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -496,6 +507,10 @@ pub mod paths {
     #[allow(unused_imports)]
     pub use super::{is_component, is_below, root_join, root_path, root_confined, tree_size};
 }
+pub mod process_command {
+    #[allow(unused_imports)]
+    pub use super::{Command, command, ProcessError, command_ran, command_text, command_spawned, Join, command_piped_ok, command_piped, command_runs_next, command_followed};
+}
 pub mod raw_sinks {
     #[allow(unused_imports)]
     pub use super::{is_plain, HtmlError, is_operand, shells, runners, is_shell, is_runner, runner_options, runner_operand, shell_refusal};
@@ -601,4 +616,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "9635341a3d002040b74a631fd1eef30f25f8ec0b6d85c6565a3824889825b457";
+pub const LOWERED_DIGEST: &str = "1eb61c2d41e0846b4ae0bbad15cd7d5ce759c88cafeb99b33d43d38402092e01";

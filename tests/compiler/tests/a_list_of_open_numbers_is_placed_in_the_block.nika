@@ -17,12 +17,12 @@ fn main() throws {
     let tmp = fs::scratch()
     let source = "fn sum() -> i64 sync {\n    let mut w = [4, 5]\n    w.push(6)\n    let mut s = 0\n    for x in w { s += x }\n    return s\n}\n\nfn main() throws {\n    println(f\"{sum()}\")\n    let mut v = [4, 5]\n    v.push(6)\n    let n = v.len()\n    println(f\"{n}\")\n    let kept = [1, 2]\n    println(f\"{total(kept)}\")\n}\n\nfn total(xs: Vec[i64]) -> i64 sync {\n    let mut t = 0\n    for x in xs { t += x }\n    return t\n}\n"
     fs::write("p.nika", tmp, source)
-    let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+    let lowered = process::command(toolchain(), ["lower", "p.nika", "-o", "p.rs"]).dir(tmp.path().to_text()).run()
     if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
     let rust = fs::read_to_string("p.rs", tmp)
     println(f"placed in the block: {rust.split("List::from_array_in([4, 5], nikaia_std::block::place::Block)").count() - 1}")
     println(f"handed to a call, outside: {rust.split("vec![1, 2]").count() - 1}")
-    let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
     println(ran.stdout.trim())
     println(ran.stderr.trim())
 }

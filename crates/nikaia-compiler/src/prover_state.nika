@@ -112,7 +112,7 @@ pub struct ProverState {
 	/// node, as the checker's `method_callees` keys it (#1446).
 	pub method_callees: collections::BTreeMap[i64, String],
 	/// **The lists of the function walked that fill the arguments of
-	/// `process::run`** (ADR-raw-sinks-1 D18), by name: 0 where every
+	/// `process::command`** (ADR-raw-sinks-1 D18), by name: 0 where every
 	/// value from outside pushed into one starts with a part that is not
 	/// outside or is proved `process::is_operand`, 2 where one that is not
 	/// was pushed (a literal `"--"` before it proves nothing, D18 item 6). A
@@ -120,11 +120,11 @@ pub struct ProverState {
 	pub option_lists: collections::BTreeMap[String, i64],
 	/// **The values put into a followed list that start with a parameter
 	/// of the function walked** (ADR-raw-sinks-1 D18 item 3, #3131), by the
-	/// list's name: judged at `process::run` as the items of a list literal
+	/// list's name: judged at `process::command` as the items of a list literal
 	/// there are, so the parameter carries the sink to the callers.
 	pub option_carried: collections::BTreeMap[String, Vec[Expr]],
 	/// **How many `catch`es guard the expression walked**
-	/// (ADR-raw-sinks-1 D7, D18): an argument of `process::run` checked
+	/// (ADR-raw-sinks-1 D7, D18): an argument of `process::command` checked
 	/// where it runs fails with the call's own error, which the `catch`
 	/// takes, so it is checked in a function that does not `throw` too.
 	pub caught: i64,
@@ -838,8 +838,9 @@ impl ProverState {
 		// and where what is known before it rules the claim out, the author
 		// is told, with values (D8).
 		let refuted_values = refuted ?? collections::BTreeMap()
+		let refuted_said = values_said(refuted_values, scope)
 		if is_refuted && !self.collecting {
-			let mut notes: Vec[String] = [f"What is known before it rules the claim out: {shown(refuted_values)}."]
+			let mut notes: Vec[String] = [f"What is known before it rules the claim out: {refuted_said}."]
 			notes.extend(through_summaries)
 			if message != null {
 				notes.push(f"The claim says: {message ?? ""}")
@@ -881,7 +882,7 @@ impl ProverState {
 		if rejected != null {
 			why = rejected ?? ""
 		} else if is_refuted {
-			why = f"it is false every time it is reached ({shown(refuted_values)})"
+			why = f"it is false every time it is reached ({refuted_said})"
 		} else if is_sometimes {
 			why = f"it is false when {shown(sometimes_values)}"
 		} else if loop_open {
@@ -1930,6 +1931,20 @@ fn length_given(
 			return length_given(arena, words, receiver, scope, pinned)
 		},
 		Expr::Call { func, args, .. } => {
+			// `Vec(capacity: n)` has room and no items.
+			if args.is_empty() {
+				return match func {
+					Expr::Variable(callee, _) => {
+						let named = words.resolve(callee)
+						if named == "Vec" && !scope.locals.contains(named) {
+							arena.int(0)
+						} else {
+							null
+						}
+					},
+					else => null,
+				}
+			}
 			if args.len() != 1 {
 				return null
 			}
@@ -2353,4 +2368,22 @@ fn checks_over_parameters(
 		})
 	}
 	return checks
+}
+
+/// **Values as a reader writes them, without the value names'** (ADR-prover-opaque-values-v1
+/// D2): the number the solver holds for a text, a `bool` or a case says
+/// nothing a program could see, so a name read as a value is left out of
+/// the values shown; where only such names were, the sentence says what
+/// rules the claim out instead.
+fn values_said(values: ref collections::BTreeMap[String, i64], scope: ref ProverScope) -> String {
+	let mut kept: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (name, value) in values {
+		if !scope.ints.contains(value_key(name)) {
+			kept.insert(name.clone(), value.clone())
+		}
+	}
+	if kept.is_empty() && !values.is_empty() {
+		return "the value written before it is not the one it names"
+	}
+	return shown(kept)
 }

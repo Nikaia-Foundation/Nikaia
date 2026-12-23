@@ -1,0 +1,14 @@
+no archive: built true
+warning[NK1266]: package `app` links `nikaia_answer` dynamically: `libnikaia_answer.a` was not found, so the program uses the system's shared C library.
+  = help: Install the library's static archive (often its `-dev` or `-static` package) to link it statically, or write `link = "dynamic"` in the `[build]` table of the manifest to choose the shared link and silence this.
+answer 1, maps libc.so: true
+link = dynamic: built true
+answer 1, maps libc.so: true
+a static list outside the flags taken: built true
+warning[NK1266]: package `app` links `nikaia_answer` dynamically: `pkg-config --static --libs nikaia_answer` gives no flags the build can link it with, so the program uses the system's shared C library.
+  = help: Install the library's static archive (often its `-dev` or `-static` package) to link it statically, or write `link = "dynamic"` in the `[build]` table of the manifest to choose the shared link and silence this.
+answer 1, maps libc.so: true
+archive 2: built true
+answer 2, maps libc.so: false
+archive 3: built true
+answer 3, maps libc.so: false

@@ -38,10 +38,10 @@ fn main() throws {
         "use std::cli\n\nfn plain(blank: i64) throws {\n    println(\"plain\")\n    assert(blank == 1)\n}\n\nfn told(blank: i64) throws {\n    println(\"told\")\n    assert(blank == 1; message: \"an empty line is blank\")\n}\n\nfn quoted(name: String) throws {\n    println(\"quoted\")\n    assert(name == \"a\")\n}\n\nfn main() throws {\n    let mut args: Vec[String] = []\n    for a in cli::args() { args.push(a) }\n    let which = args[args.len() - 1].clone()\n    let blank = which.bytes.len()\n    if which == \"ab\" { plain(blank) }\n    if which == \"told\" { told(blank) }\n    if which == \"quoted\" { quoted(which) }\n    println(\"held\")\n}\n",
     )
     for case in ["ab", "told", "quoted", "a"] {
-        let out = process::run(
+        let out = process::command(
             "sh",
-            ["-c", f"\"$0\" run --unproved-claims=warn claims.nika -- {case}", toolchain()]; dir: tmp.path().to_text(),
-        )
+            ["-c", f"\"$0\" run --unproved-claims=warn claims.nika -- {case}", toolchain()],
+        ).dir(tmp.path().to_text()).run()
         println(f"== {case}, exit {out.code}")
         print(out.stdout)
         if out.code != 0 {

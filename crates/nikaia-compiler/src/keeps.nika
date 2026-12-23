@@ -184,6 +184,9 @@ fn keeps_block_from(
 		return
 	}
 	for at in from..<block.stmts.len() {
+		if at < 0 {
+			continue
+		}
 		let stmt = block.stmts[at]
 		keeps_a_taking_walk(stmt, interner, context, walk)
 		keeps_statement(stmt.node, interner, holes_of, context, own, library, walk)

@@ -40,10 +40,10 @@ fn main() throws {
     let third = nested(store, asked)
     let fourth = both(store, asked)
     if cli::args().nth(5) != null {
-        process::run(first, [])
-        process::run(second, [])
-        process::run(third, [])
-        process::run(fourth, [])
+        process::command(first, []).run()
+        process::command(second, []).run()
+        process::command(third, []).run()
+        process::command(fourth, []).run()
     }
     println("built")
 }

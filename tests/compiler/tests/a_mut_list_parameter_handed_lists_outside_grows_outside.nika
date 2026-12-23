@@ -20,10 +20,10 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let source = "struct Row {\n\txs: Vec[i64],\n}\n\nfn fill(mut out: Vec[i64], n: i64) {\n\tout.reserve(n)\n\tfor i in 0..<n {\n\t\tout.push(i)\n\t}\n}\n\nfn twice(mut out: Vec[i64], n: i64) {\n\tfill(out, n)\n\tout.push(n)\n}\n\nfn sized(mut out: Vec[i64], n: i64) {\n\tout.resize(n, 7)\n}\n\nfn replaced(mut out: Vec[i64], n: i64) {\n\tout = []\n\tout.push(n)\n}\n\nfn fed(mut out: Vec[i64], n: i64) {\n\tout.push(n)\n}\n\nfn main() throws {\n\tlet mut a: Vec[i64] = []\n\tfill(a, 3)\n\tlet mut b = Vec()\n\ttwice(b, 2)\n\tlet mut c: Vec[i64] = []\n\tsized(c, 4)\n\tlet mut d: Vec[i64] = []\n\treplaced(d, 5)\n\tlet mut r = Row { xs: [] }\n\tfed(r.xs, 6)\n\tlet mut e: Vec[i64] = []\n\tfed(e, 7)\n\tprintln(f\"{a.len()} {b.len()} {c.len()} {d.len()} {r.xs.len()} {e.len()}\")\n}\n"
 	fs::write("p.nika", tmp, source)
-	let lowered = process::run(
+	let lowered = process::command(
 		toolchain(),
-		["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
-	)
+		["lower", "p.nika", "-o", "p.rs"],
+	).dir(tmp.path().to_text()).run()
 	if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
 	let rust = fs::read_to_string("p.rs", tmp)
 	for form in ["push_in(", "reserve_in(", "resize_in("] {
@@ -31,7 +31,7 @@ fn main() throws {
 	}
 	println(f"told outside: {rust.split("nikaia_std::block::place::Outside)").count() - 1}")
 	println(f"the address answers: {rust.split("out.push(n);").count() - 1}")
-	let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+	let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
 	println(ran.stdout.trim())
 	println(ran.stderr.trim())
 }

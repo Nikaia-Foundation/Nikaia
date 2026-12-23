@@ -1,0 +1,42 @@
+// A hundred disjunctions and 64 cases: the values found first keep every one
+// of them, so none is split and the cheap tier answers. With a hundred they
+// break it gives up; the few it needs are still split into a proof.
+use logic
+
+fn answered(asserted: String, count: i64) -> String {
+    let mut source = "(set-logic QF_LIA)\n"
+    for i in 0..<count {
+        source.push_str(f"(declare-const x{i} Int)\n")
+    }
+    source.push_str(f"{asserted}(check-sat)\n")
+    let script = match logic::lg_smtlib_read(source) {
+        logic::LgRead::Script(script) => script,
+        logic::LgRead::Failed(_) => return "not read",
+    }
+    let mut arena = script.arena.clone()
+    let goal = arena.boolean(false)
+    return match logic::lg_check(arena, script.assertions, goal, logic::lg_cheap_budget()) {
+        logic::LgAnswer::Proved { certificate } => {
+            if logic::lg_verify(arena, script.assertions, goal, certificate) == null {
+                "unsat, certificate checked"
+            } else {
+                "unsat, certificate rejected"
+            }
+        }
+        logic::LgAnswer::Refuted { .. } => "sat",
+        logic::LgAnswer::Unknown { .. } => "unknown",
+    }
+}
+
+fn main() throws {
+    let mut kept = ""
+    let mut broken = ""
+    for i in 0..<100 {
+        kept.push_str(f"(assert (or (<= x{i} 0) (>= x{i} 5)))\n")
+        broken.push_str(f"(assert (or (<= x{i} (- 3)) (>= x{i} 5)))\n")
+    }
+    println(f"kept: {answered(kept.clone(), 100)}")
+    println(f"broken: {answered(broken, 100)}")
+    kept.push_str("(assert (or (<= x0 (- 1)) (>= x0 1)))\n(assert (>= x0 0))\n(assert (<= x0 4))\n")
+    println(f"needed: {answered(kept, 100)}")
+}

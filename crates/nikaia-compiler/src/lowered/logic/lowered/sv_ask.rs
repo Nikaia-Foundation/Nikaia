@@ -42,6 +42,7 @@ pub fn sv_ask(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) ->
 pub fn sv_ask_cheap(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvDriven {
     let fm = lg_check(arena, facts, goal, budget);
     match fm {
+        LgAnswer::Unknown { why: LgUnknown::TooManyCases } => { return SvDriven::Answer(fm); },
         LgAnswer::Unknown { .. } => { },
         _ => { return SvDriven::Answer(fm); },
     }

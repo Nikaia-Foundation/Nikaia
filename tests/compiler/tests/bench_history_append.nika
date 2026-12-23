@@ -17,7 +17,7 @@ fn root() -> String throws {
 }
 
 fn append(nikaia: String, repo: String, dir: String, date: String, commit: String) throws {
-	let r = process::run(
+	let r = process::command(
 		nikaia,
 		[
 			"run",
@@ -34,8 +34,8 @@ fn append(nikaia: String, repo: String, dir: String, date: String, commit: Strin
 			commit,
 			"--version",
 			"0.0.1700",
-		]; dir: dir,
-	)
+		],
+	).dir(dir).run()
 	if !r.ok { println(f"append failed: {r.stderr}") }
 }
 
