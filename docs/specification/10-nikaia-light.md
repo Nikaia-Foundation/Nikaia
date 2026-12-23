@@ -3391,7 +3391,10 @@ statement is refused too. A **part** is tracked on its own: after
 `xs.push(p.name)`, `p.x` is still there and `p.name` and `p` are not. A part of
 something only lent is refused where it is handed over, with `NK2106`. A
 parameter whose part is handed over is kept, so it says `keep` and its caller
-hands it over whole.
+hands it over whole. One hand-over leaves the name readable: after
+`team.push(p)`, directly or in a function whose only change of `team` is that
+push, `p` is read where it landed, until `team` is changed other than by a push
+at its end, is handed over, or ends ([ADR-views-v5](adr/adr-views-v5.md) D37).
 
 ### 6.6. Escaping References Are Tethered
 
