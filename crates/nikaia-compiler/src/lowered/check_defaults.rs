@@ -95,6 +95,27 @@ pub(crate) fn check_defaults_a_field_default<H: CheckHost>(state: &mut CheckStat
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, ty: &Ty, default: &Expr, span: &Span, kind: &CheckComputing) {
     if a_literal(default) { return; }
+    let asked = match kind {
+        CheckComputing::Attribute => false,
+        _ => source_holds_here(world.words, world.here.aliases, default),
+    };
+    let whole = match kind {
+        CheckComputing::Option => source_is_here(world.words, world.here.aliases, default),
+        _ => false,
+    };
+    if whole {
+        let found = check_core_expr(state, world, host, default, span);
+        let want: Ty = match ty {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+            _ => ty.clone(),
+        };
+        state.expect_type(world, &found, &want, span, "const", &mut |found_text, wanted_text| { format!("`{}` holds `{}`, but its default is `{}`.", name, wanted_text, found_text) });
+        return;
+    }
+    if asked {
+        check_defaults_a_part_of_here(state, name, span, &kind);
+        return;
+    }
     let walked_from = state.findings.len() as i64;
     check_core_expr(state, world, host, default, span);
     if check_defaults_errors_since(&state, walked_from) { return; }
@@ -144,6 +165,15 @@ pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState
         CheckComputing::Attribute => ("An attribute's argument is computed once, where it is written, as a `comptime` is.", format!("Give `{}` a value the build can compute, or write the value itself.", name)),
     };
     state.findings.push(check_refusal("NK1127", span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(help)));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_defaults_a_part_of_here(state: &mut CheckState, name: &str, span: &Span, kind: &CheckComputing) {
+    let field = matches!(kind, CheckComputing::Field);
+    let message = if field { format!("The default of the field `{}` can't hold `meta::here()`.", name) } else { format!("The default of `{}` can't hold `meta::here()` as a part.", name) };
+    let help = if field { format!("Take the place as an option of the function that builds the value, `at: meta::Place = meta::here()`, and give `{}` in the literal.", name) } else { format!("Take the place as an option of its own, `at: meta::Place = meta::here()`, and compute `{}` from it in the body.", name) };
+    state.findings.push(check_refusal("NK1127", span, message, vec![String::from("`meta::here()` is the place of the call only where it is an option's whole default; a part of a default could mean the call's place or the declaration's.")], Some(help)));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

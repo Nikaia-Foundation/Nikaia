@@ -70,6 +70,10 @@ impl CheckState {
                 options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("None")));
                 continue;
             }
+            if option.default == SOURCE_HERE_DEFAULT && source_optional(&option.ty) {
+                options.push((nikaia_std::block::Text::from(option.name.to_string()), format!("Some({})", option.default)));
+                continue;
+            }
             options.push((nikaia_std::block::Text::from(option.name.to_string()), nikaia_std::block::Text::from(option.default.to_string())));
         }
         if options.is_empty() { return; }

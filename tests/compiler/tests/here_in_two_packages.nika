@@ -1,0 +1,87 @@
+// An option of a dependency's function that defaults to `meta::here()` is the
+// place of the caller, with the caller's package (ADR-source-place-v1 D3), and
+// `meta::package()` is the package it is written in, the declaring one as a
+// default (D4); a new version in the manifest alone is read at the next build
+// (#4753). A file run without a manifest has no package.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn ran(tmp: fs::Root, dir: String, file: String) throws {
+    let out = process::command(toolchain(), ["run", file]).dir(f"{tmp.path().to_text()}/{dir}").run()
+    print(out.stdout)
+    if out.code != 0 { print(out.stderr.replace(tmp.path().to_text(), "TMP")) }
+    println(f"exit {out.code}")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
+    fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"1.2.3\"\n")
+    fs::write("lib/src/main.nika", tmp, "use std::meta
+
+pub struct Log { pub prefix: String }
+
+impl Log {
+    pub fn say(ref self, text: String; at: meta::Place = meta::here()) -> String {
+        return f\"{self.prefix}{at.package} {at.file}:{at.line} {text}\"
+    }
+}
+
+pub fn whence(at: meta::Place = meta::here()) -> meta::Place {
+    return at
+}
+
+pub fn inside() -> meta::Place {
+    return whence()
+}
+
+pub fn mine() -> meta::Package {
+    return meta::package()
+}
+
+pub fn declared(of: meta::Package = meta::package()) -> String {
+    return f\"{of.name} {of.version}\"
+}
+")
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
+    fs::write("app/src/main.nika", tmp, "use lib
+use std::meta
+
+comptime ME: meta::Package = meta::package()
+
+fn shown(at: meta::Place) -> String {
+    return f\"{at.package} {at.file}:{at.line}:{at.column} {at.function}\"
+}
+
+fn main() throws {
+    println(shown(lib::whence()))
+    println(shown(lib::inside()))
+    println(lib::Log { prefix: \"> \" }.say(\"hello\"))
+    let own = meta::package()
+    let its = lib::mine()
+    println(f\"{ME.name} {ME.version} {ME == own} {ME == its}\")
+    println(f\"{its.name} {its.version}\")
+    println(lib::declared())
+}
+")
+    ran(tmp, "app", "src/main.nika")
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.2.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
+    fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"2.0.0\"\n")
+    ran(tmp, "app", "src/main.nika")
+    fs::write("alone.nika", tmp, "use std::meta
+
+fn main() throws {
+    let at = meta::here()
+    let of = meta::package()
+    println(f\"[{at.file}] {at.line} [{at.package}] [{of.name}] [{of.version}]\")
+}
+")
+    ran(tmp, ".", "alone.nika")
+}

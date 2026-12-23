@@ -67,7 +67,7 @@ pub(crate) fn bt_not_folded(what: String) -> BtRefusal { BtRefusal::NotHere { wh
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn bt_evaluate<H: BtHost>(expr: &Expr, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], host: &H) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub fn bt_evaluate<H: BtHost>(expr: &Expr, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], host: &H) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     let mut state = BtState { unit: 0, resolving: vec![] };
     Ok(bt_expr(expr, host, units, &mut state)?)
 }
@@ -80,7 +80,7 @@ pub(crate) fn bt_float(written: &str) -> Result<f64, nikaia_std::error::Thrown<B
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     Ok(match expr {
         Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; BuildValue::Int(integer(value, negative)) },
         Expr::LitFloat(written, _) => BuildValue::Float(bt_float(written)?),
@@ -137,14 +137,26 @@ pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, 
             let method = *method;
             return Err(nikaia_std::error::throwing(bt_not_folded(format!(".{}()", (*(&units[nikaia_std::index::at(state.unit)])).text(method))), &"bt_expr"))
         },
-        Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); bt_call_expr(func, args, config, host, units, state)? },
+        Expr::Call { func, args, config, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let unit = (&units[nikaia_std::index::at(state.unit)]);
+            match source_asked(unit.words, unit.aliases, expr) {
+                None => { },
+                Some(ref asked) => {
+                    if asked == SOURCE_PACKAGE { return Ok(source_package(unit.origin)); }
+                    let span = match unit.spans.get(&id_of(expr)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_expr")) };
+                    return Ok(source_place(unit.origin, unit.words, span.start as i64));
+                },
+            }
+            bt_call_expr(func, args, config, host, units, state)?
+        },
         _ => { return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_expr")) },
     })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_variable<H: BtHost>(symbol: winnow_grammar::Symbol, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_variable<H: BtHost>(symbol: winnow_grammar::Symbol, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     let name = (*(&units[nikaia_std::index::at(state.unit)])).text(symbol);
     let known = host.known(&name);
     if known.is_some() { return Ok(nikaia_std::index::or(known, || BuildValue::Bool(false))); }
@@ -153,7 +165,7 @@ pub(crate) fn bt_variable<H: BtHost>(symbol: winnow_grammar::Symbol, host: &H, u
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_unary_expr<H: BtHost>(whole: &Expr, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_unary_expr<H: BtHost>(whole: &Expr, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     Ok(match whole {
         Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); bt_unary(op, &bt_expr(expr, host, units, state)?)? },
         _ => { return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_unary_expr")) },
@@ -162,7 +174,7 @@ pub(crate) fn bt_unary_expr<H: BtHost>(whole: &Expr, host: &H, units: &[ParsedVi
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_binary_expr<H: BtHost>(whole: &Expr, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_binary_expr<H: BtHost>(whole: &Expr, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     Ok(match whole {
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); bt_binary(op, lhs, rhs, host, units, state)? },
         _ => { return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_binary_expr")) },
@@ -182,7 +194,7 @@ pub(crate) fn bt_unary(op: &UnaryOp, inner: &BuildValue) -> Result<BuildValue, n
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_if_value<H: BtHost>(cond: &Expr, then_branch: &Block, else_branch: Option<&Block>, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_if_value<H: BtHost>(cond: &Expr, then_branch: &Block, else_branch: Option<&Block>, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     let verdict = bt_expr(cond, host, units, state)?;
     let yes = match verdict {
         BuildValue::Bool(held) => held,
@@ -195,7 +207,7 @@ pub(crate) fn bt_if_value<H: BtHost>(cond: &Expr, then_branch: &Block, else_bran
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_branch<H: BtHost>(block: &Block, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_branch<H: BtHost>(block: &Block, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     if block.stmts.len() != 1 { return Err(nikaia_std::error::throwing(bt_not_folded(String::from("{ … }")), &"bt_branch")); }
     Ok(match &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node {
         Stmt::Expr(inner) => bt_expr(inner, host, units, state)?,
@@ -213,7 +225,7 @@ pub(crate) fn bt_element(on: &BuildValue, index_value: &BuildValue) -> Result<Bu
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: winnow_grammar::Symbol, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: winnow_grammar::Symbol, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     let on = bt_expr(base, host, units, state)?;
     let field = (*(&units[nikaia_std::index::at(state.unit)])).text(name);
     Ok(match on {
@@ -225,6 +237,7 @@ pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: winnow_grammar::Symbol, hos
                 None => None,
             }, || BuildValue::Bool(false))
         },
+        BuildValue::Constant { ref constructor, ref parts } => match source_field(constructor, parts, &field) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_field")) },
         _ => { return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_field")) },
     })
 }
@@ -232,7 +245,7 @@ pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: winnow_grammar::Symbol, hos
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn bt_call_expr<H: BtHost>(func: &Expr, args: &[Expr], config: &[ConfigArg], host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_call_expr<H: BtHost>(func: &Expr, args: &[Expr], config: &[ConfigArg], host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     Ok(match func {
         Expr::Path(path, _) => {
             if !config.is_empty() || path.len() != 2 { return Err(nikaia_std::error::throwing(bt_not_folded(String::from("a call")), &"bt_call_expr")); }
@@ -276,7 +289,7 @@ pub(crate) fn bt_call_expr<H: BtHost>(func: &Expr, args: &[Expr], config: &[Conf
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_binary<H: BtHost>(op: &BinaryOp, lhs: &Expr, rhs: &Expr, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_binary<H: BtHost>(op: &BinaryOp, lhs: &Expr, rhs: &Expr, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     if *op == BinaryOp::And || *op == BinaryOp::Or {
         let left = match bt_expr(lhs, host, units, state)? {
             BuildValue::Bool(held) => held,
@@ -303,7 +316,7 @@ pub(crate) fn bt_operate(op: &BinaryOp, left: &BuildValue, right: &BuildValue) -
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn bt_interpolated<H: BtHost>(parts: &[FPart], host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_interpolated<H: BtHost>(parts: &[FPart], host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     let mut format: String = String::from("");
     let mut values: Vec<BuildValue> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for part in parts.iter() {
@@ -382,7 +395,7 @@ pub(crate) fn bt_flush<H: BtHost>(chunk: &str, out: &mut String, host: &H) -> Re
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bt_constant_item<H: BtHost>(name: &str, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
+pub(crate) fn bt_constant_item<H: BtHost>(name: &str, host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     for held in state.resolving.iter() {
         if held == name {
             let mut ring = state.resolving.copy_owned();
@@ -400,9 +413,9 @@ pub(crate) fn bt_constant_item<H: BtHost>(name: &str, host: &H, units: &[ParsedV
     Ok(out)
 }
 
-pub(crate) fn bt_reach(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], unit: i64) -> Vec<i64> { vec![unit].iter().copied().chain(nikaia_std::range::span(1, units.len() as i64)).collect::<Vec<_>>() }
+pub(crate) fn bt_reach(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], unit: i64) -> Vec<i64> { vec![unit].iter().copied().chain(nikaia_std::range::span(1, units.len() as i64)).collect::<Vec<_>>() }
 
-pub(crate) fn bt_constant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], unit: i64, name: &str) -> Option<(i64, Expr)> {
+pub(crate) fn bt_constant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], unit: i64, name: &str) -> Option<(i64, Expr)> {
     for at in bt_reach(units, unit) {
         let value = match bt_comptime_in((&units[nikaia_std::index::at(at)]), name) { Some(__nikaia_value) => __nikaia_value, None => continue };
         return Some((at, value));
@@ -411,7 +424,7 @@ pub(crate) fn bt_constant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>
 }
 
 #[inline(always)]
-pub(crate) fn bt_comptime_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<Expr> {
+pub(crate) fn bt_comptime_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<Expr> {
     for item in file.items.iter() {
         match &item.node {
             Item::Comptime { name: declared, value, .. } => {
@@ -424,9 +437,9 @@ pub(crate) fn bt_comptime_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, 
     None
 }
 
-pub(crate) fn bt_variant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], unit: i64, ty: &str, variant: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bt_reach(units, unit).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |at| { bt_declares_variant((&units[nikaia_std::index::at(at)]), ty, variant) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn bt_variant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], unit: i64, ty: &str, variant: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bt_reach(units, unit).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |at| { bt_declares_variant((&units[nikaia_std::index::at(at)]), ty, variant) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
-pub(crate) fn bt_declares_variant(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> bool {
+pub(crate) fn bt_declares_variant(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> bool {
     for item in file.items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
@@ -439,7 +452,7 @@ pub(crate) fn bt_declares_variant(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub(crate) fn bt_rule_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], unit: i64, which: &str, rule: &str) -> Option<(i64, Ty)> {
+pub(crate) fn bt_rule_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], unit: i64, which: &str, rule: &str) -> Option<(i64, Ty)> {
     for at in bt_reach(units, unit) {
         let result = match bt_entry_result((&units[nikaia_std::index::at(at)]), which, rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
         return Some((at, result));
@@ -447,7 +460,7 @@ pub(crate) fn bt_rule_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], u
     None
 }
 
-pub(crate) fn bt_entry_result(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, which: &str, rule: &str) -> Option<Ty> {
+pub(crate) fn bt_entry_result(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, which: &str, rule: &str) -> Option<Ty> {
     for item in file.items.iter() {
         match &item.node {
             Item::Grammar(def) => {

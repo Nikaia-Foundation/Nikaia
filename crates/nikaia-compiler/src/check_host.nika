@@ -220,6 +220,10 @@ fn host_folds(
 			all
 		},
 		Expr::Call { func, args, config, .. } => {
+			// The compiler answers these itself (ADR-source-place-v1 D1, D4).
+			if source_asked(world.words, world.here.aliases, value) != null {
+				return true
+			}
 			match func {
 				Expr::Variable(name, _) => world.words.resolve(name) == "asset",
 				Expr::Path(path, _) => path.len() == 2

@@ -316,8 +316,8 @@ pub fn lost_sync_against(all: ref Vec[SyncLost], committed: ref Ledger) -> Strin
 				if number >= 1
 					&& number <= before.par_iter.len() as i64
 					&& before.par_iter[number - 1] == "pieces" {
-						out.push_str(lost.said)
-					}
+					out.push_str(lost.said)
+				}
 			},
 		}
 	}
@@ -1454,6 +1454,40 @@ pub fn modules_project_root(entry: ref fs::Path) -> fs::Path? {
 		dir = dir.parent() ?? return null
 	}
 	return null
+}
+
+/// **What a file is called in a place in it, and the root of its package**
+/// (ADR-source-place-v1 D2): its path from the root, with `/`, and never the
+/// machine's. A file compiled `alone`, or below no manifest, has no package
+/// and is called by its own name.
+pub fn modules_origin(path: ref fs::Path, alone: bool) -> (String, fs::Path?) {
+	let own = path.file_name()?.text_of() ?? path.display()
+	if alone {
+		return (own, null)
+	}
+	let root = modules_project_root(path) ?? return (own, null)
+	let below = path.display().strip_prefix(root.display()) ?? return (own, root)
+	return ((below.strip_prefix("/") ?? below).clone(), root)
+}
+
+/// The first line of a test program's manifest: the three comment lines after
+/// it say where the program stands (`project_tests_stands`).
+comptime MODULES_STANDS: ref String = "# stands"
+
+/// The name of the package `nikaia test` builds a test program as.
+comptime MODULES_PROGRAM_TEST: ref String = "program_test"
+
+/// **Where the file of the package `name` stands**: its path, its package and
+/// the version, as the head of its `manifest` says them where the package is
+/// the copy of a test program; nothing for every other.
+pub fn modules_stands(manifest: String, name: String) -> Vec[String] {
+	if name != MODULES_PROGRAM_TEST || !manifest.starts_with(f"{MODULES_STANDS}\n") {
+		return []
+	}
+	let said: Vec[String] = manifest.lines().skip(1).take(3).map(fn(line) {
+		(line.strip_prefix("# ") ?? line).clone()
+	}).collect()
+	return if said.len() == 3 { said } else { [] }
 }
 
 /// The Rust crates the manifest of the project an entry belongs to declares,

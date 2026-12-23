@@ -1,0 +1,16 @@
+app src/main.nika:11:19 main
+lib src/main.nika:16:12 inside
+> app src/main.nika:13 hello
+app 0.1.0 true false
+lib 1.2.3
+lib 1.2.3
+exit 0
+app src/main.nika:11:19 main
+lib src/main.nika:16:12 inside
+> app src/main.nika:13 hello
+app 0.2.0 true false
+lib 2.0.0
+lib 2.0.0
+exit 0
+[alone.nika] 4 [] [] []
+exit 0

@@ -229,7 +229,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
     let mut options: Vec<ConfigContract> = vec![];
     options.reserve(config.iter().size_hint().0); for option in config.iter() {
         let ty = written_ty(names, aliases, &option.ty).parameterise(&parameters);
-        options.push(ConfigContract { name: nikaia_std::block::Text::from(names.resolve(option.name).to_string()), ty, default: default_text(&option.default) });
+        options.push(ConfigContract { name: nikaia_std::block::Text::from(names.resolve(option.name).to_string()), ty, default: option_default_text(names, aliases, &option.default) });
     }
     let mut result: Option<Ty> = None;
     if ret_type.is_some() {
@@ -278,6 +278,11 @@ pub(crate) fn returns_a_view(ret_type: Option<&Type>) -> bool {
     holds_view(written)
 }
 
+pub(crate) fn option_default_text(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> String {
+    if source_is_here(names, aliases, expr) { return nikaia_std::block::Text::from(SOURCE_HERE_DEFAULT.to_string()); }
+    default_text(expr)
+}
+
 pub(crate) fn default_text(expr: &Expr) -> String {
     match expr {
         Expr::LitBool(value, _) => { let value = *value; if value { String::from("true") } else { String::from("false") } },
@@ -309,7 +314,7 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
         if arg.mutable { mutable.push(arg_name); }
     }
     let mut options: Vec<ConfigContract> = vec![];
-    options.reserve(method.config.iter().size_hint().0); for option in method.config.iter() { options.push(ConfigContract { name: nikaia_std::block::Text::from(names.resolve(option.name).to_string()), ty: written_ty(names, aliases, &option.ty), default: default_text(&option.default) }); }
+    options.reserve(method.config.iter().size_hint().0); for option in method.config.iter() { options.push(ConfigContract { name: nikaia_std::block::Text::from(names.resolve(option.name).to_string()), ty: written_ty(names, aliases, &option.ty), default: option_default_text(names, aliases, &option.default) }); }
     let result = optional_ty(names, aliases, (method.ret_type).as_ref());
     let mut contract = FnContract::empty();
     contract.public = public;

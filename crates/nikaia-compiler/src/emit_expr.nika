@@ -616,6 +616,8 @@ impl EmitState {
 						&& !self.emit_stmt_a_kept_name(world, walk, node) {
 						out.push("&")
 					}
+					let outer_call = walk.calling
+					walk.calling = at
 					self.emit_expr_method(
 						world,
 						walk,
@@ -630,6 +632,7 @@ impl EmitState {
 						flow,
 						scope,
 					)
+					walk.calling = outer_call
 					if self.facts.never_values.contains(at) {
 						out.push(".absurd()")
 					}
@@ -698,6 +701,8 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = node_key(node)
+		let outer_call = walk.calling
+		walk.calling = at
 		if self.facts.pushed_cuts.contains(at) {
 			// **A cut at a `text::Pos` or a trim pushed as text of its
 			// own takes its source's buffer**, as an index cut does
@@ -743,6 +748,7 @@ impl EmitState {
 				out.push(".absurd()")
 			}
 		}
+		walk.calling = outer_call
 	}
 
 	/// Every form of `emit_expr_written` but a method call.
@@ -1020,7 +1026,10 @@ impl EmitState {
 				if copied {
 					out.push("Clone::clone(")
 				}
+				let outer_call = walk.calling
+				walk.calling = at
 				self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)
+				walk.calling = outer_call
 				if copied {
 					out.push(")")
 				}
@@ -1035,6 +1044,8 @@ impl EmitState {
 			// (ADR-279 D13, `plain_reaches`); Part I 3.5 onto a method
 			// otherwise (ADR-278).
 			Expr::SafeMethod { receiver, method, args, config, .. } => {
+				let outer_call = walk.calling
+				walk.calling = at
 				if self.facts.pos_moves.contains_key(at) {
 					// **A move behind a `?.`** (ADR-text-positions-v3 D4, #743):
 					// the plain move of what is there, `None` where nothing is.
@@ -1087,6 +1098,7 @@ impl EmitState {
 						scope,
 					)
 				}
+				walk.calling = outer_call
 			},
 			Expr::Match { value, arms, .. } => self.emit_core_match(
 				world,

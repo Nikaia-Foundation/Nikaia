@@ -763,6 +763,8 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
             let mut printed = String::new();
             for parsed in self.files {
                 printed.push_str(&format!("{:?}\n", parsed.package));
+                // Where the file stands, for a run that asks (ADR-source-place-v1).
+                printed.push_str(&parsed.origin.stamp());
                 printed.push_str(&named_print(parsed, &parsed.program));
                 printed.push('\n');
             }

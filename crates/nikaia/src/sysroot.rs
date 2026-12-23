@@ -648,7 +648,9 @@ fn read_tools_package(
         let read: Vec<&crate::parser::Parsed> = parsed.iter().collect();
         crate::text_tiers::beside_fields(&read)
     };
-    for one in parsed.iter_mut() {
+    let mut origins = crate::modules::Origins::default();
+    for (at, one) in parsed.iter_mut().enumerate() {
+        origins.place(one, &paths[at], &texts[at], false);
         crate::text_tiers::refine_with(one, &beside);
     }
     // **One package, one namespace** (ADR-286 D1), as a project's files are.

@@ -179,6 +179,38 @@ fn check_defaults_computed_value[H: CheckHost](
 	if a_literal(default) {
 		return
 	}
+	// **The place of the call is no value of the declaration's**
+	// (ADR-option-default-v1 D8): only its type is asked here.
+	let asked = match kind {
+		CheckComputing::Attribute => false,
+		else => source_holds_here(world.words, world.here.aliases, default),
+	}
+	let whole = match kind {
+		CheckComputing::Option => source_is_here(world.words, world.here.aliases, default),
+		else => false,
+	}
+	if whole {
+		let found = check_core_expr(state, world, host, default, span)
+		let want: Ty = match ty {
+			Ty::Nullable(inner) => inner.clone(),
+			else => ty.clone(),
+		}
+		state.expect_type(
+			world,
+			found,
+			want,
+			span,
+			"const",
+			fn(found_text, wanted_text) {
+				f"`{name}` holds `{wanted_text}`, but its default is `{found_text}`."
+			},
+		)
+		return
+	}
+	if asked {
+		check_defaults_a_part_of_here(state, name, span, kind)
+		return
+	}
 	let walked_from = state.findings.len()
 	check_core_expr(state, world, host, default, span)
 	if check_defaults_errors_since(state, walked_from) {
@@ -250,6 +282,38 @@ fn check_defaults_computed_value[H: CheckHost](
 		),
 	}
 	state.findings.push(check_refusal("NK1127", span, message, [note.clone()], help))
+}
+
+/// **`NK1127`: `meta::here()` as a part of a default** (ADR-source-place-v1
+/// D3): only an option's whole default is the place of the call, and a part
+/// could be read as that or as the declaration's line.
+fn check_defaults_a_part_of_here(
+	mut state: CheckState,
+	name: String,
+	span: ref Span,
+	kind: CheckComputing,
+) sync {
+	let field = match kind {
+		CheckComputing::Field => true,
+		else => false,
+	}
+	let message = if field {
+		f"The default of the field `{name}` can't hold `meta::here()`."
+	} else {
+		f"The default of `{name}` can't hold `meta::here()` as a part."
+	}
+	let help = if field {
+		f"Take the place as an option of the function that builds the value, `at: meta::Place = meta::here()`, and give `{name}` in the literal."
+	} else {
+		f"Take the place as an option of its own, `at: meta::Place = meta::here()`, and compute `{name}` from it in the body."
+	}
+	state.findings.push(check_refusal(
+		"NK1127",
+		span,
+		message,
+		["`meta::here()` is the place of the call only where it is an option's whole default; a part of a default could mean the call's place or the declaration's."],
+		help,
+	))
 }
 
 /// **Every item-level `comptime`, in a frame that stays under the whole

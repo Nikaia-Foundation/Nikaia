@@ -72,6 +72,10 @@ pub struct Parsed {
 	/// **The conditions a weight stood around**, by their nodes, `true` for
 	/// `@likely` (ADR-370 D3): only the emitter writes them.
 	pub weights: collections::BTreeMap[i64, bool],
+	/// **What this file was read as** (ADR-source-place-v1): its path from
+	/// its package's root, the package's name and version, its text and its
+	/// named functions. Empty until the package's loader sets it.
+	pub origin: compiler::SourceOrigin,
 	/// **Every comment of the file, in order**, by the bytes it stands on
 	/// (ADR-337 D2): beside the tree and not in it.
 	pub comments: Vec[compiler::Span],
@@ -137,6 +141,7 @@ impl Parsed {
 			viewed_arms: self.viewed_arms,
 			given_pushes: self.given_pushes,
 			weights: self.weights,
+			origin: self.origin,
 		}
 	}
 

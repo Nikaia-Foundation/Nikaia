@@ -2940,6 +2940,17 @@ mod signature_lowered {
 pub use signature_lowered::*;
 
 #[allow(unsafe_code)]
+mod source_place_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/source_place.rs");
+}
+#[allow(unused_imports)]
+pub use source_place_lowered::*;
+
+#[allow(unsafe_code)]
 mod sources_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3848,7 +3859,7 @@ pub mod migrate_views3 {
 }
 pub mod modules {
     #[allow(unused_imports)]
-    pub use super::{declared_at, a_use_refused, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_as_promised, dependency_ledgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_cli_word, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, ModulesLedgerHost, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading};
+    pub use super::{declared_at, a_use_refused, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_as_promised, dependency_ledgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_cli_word, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading};
 }
 pub mod named_steps {
     #[allow(unused_imports)]
@@ -4035,6 +4046,10 @@ pub mod signature {
     #[allow(unused_imports)]
     pub use super::{Translated, Resulted, translate, sends, WrittenFn, contract};
 }
+pub mod source_place {
+    #[allow(unused_imports)]
+    pub use super::{SourceFunction, SourceOrigin, source_nowhere, source_functions, source_place, source_package, source_field, source_asked, source_is_here, source_holds_here};
+}
 pub mod sources {}
 pub mod specbook {
     #[allow(unused_imports)]
@@ -4211,4 +4226,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "51a1f35084066c587c2c763627120bd7355489f00f41484a5b191192b89d6035";
+pub const LOWERED_DIGEST: &str = "941e7dd54296da31a25873a0cbbd561be04b3492ab0c4ad4f9000e8c316f6b7f";

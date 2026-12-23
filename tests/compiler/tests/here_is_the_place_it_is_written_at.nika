@@ -1,0 +1,74 @@
+// `meta::here()` is the place it is written at, a value the build fixes
+// (ADR-source-place-v1 D1, #4753): in a function, a method, a lambda and an
+// item-level `comptime`.
+
+use std::meta
+use std::meta as m
+
+comptime AT_ITEM: meta::Place = meta::here()
+
+comptime ITS_LINE: i64 = meta::here().line
+
+struct Client { name: String }
+
+impl Client {
+    fn fetch(ref self) -> meta::Place {
+        return meta::here()
+    }
+}
+
+trait Asks {
+    fn ask(ref self) -> meta::Place
+}
+
+impl Asks for Client {
+    fn ask(ref self) -> meta::Place {
+        return m::here()
+    }
+}
+
+/// Keeps a place, which copies.
+struct Kept { at: meta::Place, times: i64 }
+
+fn shown(at: meta::Place) -> String {
+    return f"{at.file} {at.line}:{at.column} function=[{at.function}] module=[{at.module}] package=[{at.package}]"
+}
+
+fn file_of(at: meta::Place) -> String {
+    return at.file.clone()
+}
+
+fn local() -> meta::Place {
+    comptime HERE: meta::Place = meta::here()
+    return HERE
+}
+
+fn shown_place() -> String {
+    // In the middle of an operation and at the start of a chain.
+    return "place " + shown(meta::here()) + f" {1 + meta::here().column}"
+}
+
+fn main() throws {
+    let here = meta::here()
+    println(shown(here))
+    /* the column counts characters, ä ö */ println(shown(meta::here()))
+    let client = Client { name: "c" }
+    println(shown(client.fetch()))
+    println(shown(client.ask()))
+    let asked: Vec[meta::Place] = [1].iter().map(fn(n) { meta::here() }).collect()
+    println(shown(asked[0]))
+    println(shown(AT_ITEM))
+    println(ITS_LINE)
+    println(shown_place())
+    println(shown(local()))
+    println(f"in a hole: {meta::here().line}")
+
+    // Kept, copied, compared, returned.
+    let kept = Kept { at: here, times: 2 }
+    let again = here
+    println(f"{kept.at == again} {again == client.fetch()} {here.line} {kept.times}")
+    let places: Vec[meta::Place] = [here, again, AT_ITEM]
+    println(places.iter().filter(fn(p) { p.function == "main" }).count())
+    let own: String = here.file.clone()
+    println(f"{own} {file_of(here)} {here.file.bytes.len()} {own == here.file}")
+}

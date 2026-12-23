@@ -437,7 +437,7 @@ fn declared_function(
 		options.push(ConfigContract {
 			name: names.resolve(option.name).clone(),
 			ty: ty,
-			default: default_text(option.default),
+			default: option_default_text(names, aliases, option.default),
 		})
 	}
 	let mut result: Ty? = null
@@ -526,6 +526,20 @@ fn returns_a_view(ret_type: ref Type?) -> bool {
 /// A default, written back the way the source wrote it: only a literal
 /// reaches here, and Nikaia spells every one of them the way the language
 /// below does (ADR-grammar-lowering-v1 D2). A default of `null` is `None`.
+/// **An option's default as the ledger holds it**: the place of the call
+/// stays as written, `meta::here()`, since each call has its own
+/// (ADR-option-default-v1 D8), and a literal is its text.
+fn option_default_text(
+	names: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	expr: ref Expr,
+) -> String {
+	if source_is_here(names, aliases, expr) {
+		return SOURCE_HERE_DEFAULT.clone()
+	}
+	return default_text(expr)
+}
+
 fn default_text(expr: ref Expr) -> String {
 	return match expr {
 		Expr::LitBool(value, _) => if value { "true" } else { "false" },
@@ -574,7 +588,7 @@ fn declared_trait_method(
 		options.push(ConfigContract {
 			name: names.resolve(option.name).clone(),
 			ty: written_ty(names, aliases, option.ty),
-			default: default_text(option.default),
+			default: option_default_text(names, aliases, option.default),
 		})
 	}
 	let result = optional_ty(names, aliases, method.ret_type)

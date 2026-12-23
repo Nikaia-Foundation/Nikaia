@@ -29,6 +29,9 @@ pub struct ParsedView {
 	/// **The conditions a weight stood around**, by their nodes, `true` for
 	/// `@likely` (ADR-370 D3, `node_numbers.nika`).
 	pub weights: ref collections::BTreeMap[i64, bool],
+	/// What the file was read as, which a place in it is made of
+	/// (ADR-source-place-v1, `source_place.nika`).
+	pub origin: ref SourceOrigin,
 }
 
 impl ParsedView {

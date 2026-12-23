@@ -48,7 +48,7 @@ pub trait EmitContractsHost {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, parsed: &P, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], program: &Program, own_contracts: Ledger, described: &Ledger, library: &Ledger, own_methods: &MethodIndex, library_methods: &MethodIndex, checked: Option<CheckFacts>, checked_plans: Option<Vec<BufferPlan>>, refused: &collections::BTreeMap<i64, TierRefusal>, build: &EmitContractsBuild, graphs: Option<EmitReachGraphs>) -> Option<EmitContractsMade> {
+pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, parsed: &P, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], program: &Program, own_contracts: Ledger, described: &Ledger, library: &Ledger, own_methods: &MethodIndex, library_methods: &MethodIndex, checked: Option<CheckFacts>, checked_plans: Option<Vec<BufferPlan>>, refused: &collections::BTreeMap<i64, TierRefusal>, build: &EmitContractsBuild, graphs: Option<EmitReachGraphs>) -> Option<EmitContractsMade> {
     if units.is_empty() { return None; }
     let words = unsafe { nikaia_std::proven::read(&units, (0) as usize) }.words;
     let items = unsafe { nikaia_std::proven::read(&units, (0) as usize) }.items;
@@ -128,7 +128,7 @@ pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, pa
     state.template_holes = holes.holes;
     state.template_errors = holes.errors;
     state.kept_calls = holes.kept_calls;
-    let world = EmitWorld { words, aliases: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.aliases, items, library, own_methods, library_methods, weights: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.weights };
+    let world = EmitWorld { words, aliases: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.aliases, items, library, own_methods, library_methods, weights: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.weights, spans: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.spans, origin: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.origin };
     state.here_functions = state.emit_here_functions(&world);
     let mut sums = state.error_sums(&world);
     if units.len() <= 2 || emit_contracts_declares_main(words, items) {
@@ -149,16 +149,16 @@ pub struct EmitReachGraphs {
     pub code_cycle_graph: collections::BTreeMap<String, collections::BTreeSet<String>>,
 }
 
-pub fn emit_contracts_package_graphs(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> EmitReachGraphs { EmitReachGraphs { pausing_reach: emit_contracts_pausing_reach(units, contracts), code_cycle_graph: emit_contracts_code_cycle_graph(units, contracts) } }
+pub fn emit_contracts_package_graphs(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> EmitReachGraphs { EmitReachGraphs { pausing_reach: emit_contracts_pausing_reach(units, contracts), code_cycle_graph: emit_contracts_code_cycle_graph(units, contracts) } }
 
-pub(crate) fn emit_contracts_pausing_reach(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+pub(crate) fn emit_contracts_pausing_reach(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let index = reach_pausing_index(contracts);
     let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for unit in units.iter() { for (key, reached) in pausing_edges(unit.words, unit.aliases, unit.items, &index).into_iter() { graph.entry(String::from(key)).or_default().extend(reached); } }
     pausing_reach(&graph, contracts)
 }
 
-pub(crate) fn emit_contracts_code_cycle_graph(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+pub(crate) fn emit_contracts_code_cycle_graph(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let index = reach_running_index(contracts);
     let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for unit in units.iter() { for (key, reached) in code_cycle_edges(unit.words, unit.aliases, unit.items, &index).into_iter() { graph.entry(String::from(key)).or_default().extend(reached); } }

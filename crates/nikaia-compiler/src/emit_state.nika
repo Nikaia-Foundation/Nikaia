@@ -53,6 +53,10 @@ pub struct EmitWorld {
 	/// **The conditions a weight stood around**, by their nodes, `true` for
 	/// `@likely` (ADR-370 D3).
 	pub weights: ref collections::BTreeMap[i64, bool],
+	/// Where each expression of the file was written, by its id (#107).
+	pub spans: ref collections::BTreeMap[u32, Span],
+	/// What the file was read as (ADR-source-place-v1).
+	pub origin: ref SourceOrigin,
 }
 
 /// What is worked out before the first line is written.
@@ -528,6 +532,9 @@ pub struct EmitWalk {
 	/// ADR-grammar-typed-read-v2 D11), `::<T>`, written after the callee's name by the
 	/// call being written; `""` for none.
 	pub path_types: String,
+	/// **The call being written**, by its node: where the place of the call
+	/// begins (ADR-source-place-v1 D1, D3); `-1` outside one.
+	pub calling: i64,
 	/// **The groups of `async e` open where the walk is** (ADR-async-v7 D9,
 	/// #988): an `async { }`'s node, or `-1 -` the first statement's start of
 	/// the function's body.
@@ -751,6 +758,7 @@ impl EmitWalk {
 			floor: false,
 			uncopied: -1,
 			path_types: "",
+			calling: -1,
 			async_groups: [],
 			async_pending: [],
 			async_handles: collections::BTreeMap(),

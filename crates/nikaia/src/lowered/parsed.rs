@@ -25,6 +25,7 @@ pub struct Parsed {
     pub(crate) next_id: nikaia_std::lock::Crossing<u32>,
     pub expr_spans: collections::BTreeMap<u32, compiler::Span>,
     pub weights: collections::BTreeMap<i64, bool>,
+    pub origin: compiler::SourceOrigin,
     pub comments: Vec<compiler::Span>,
     pub dumped_source: Option<String>,
 }
@@ -53,7 +54,7 @@ impl Parsed {
     pub fn unaliased(&self, name: &str) -> String { compiler::unaliased_in(&self.aliases, name) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_> { compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, package: (self.package).as_deref(), spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, weights: &self.weights } }
+    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_> { compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, package: (self.package).as_deref(), spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, weights: &self.weights, origin: &self.origin } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn written_ty(&self, ty: &compiler::Type) -> compiler::Ty { compiler::written_ty(&self.interner, &self.aliases, ty) }

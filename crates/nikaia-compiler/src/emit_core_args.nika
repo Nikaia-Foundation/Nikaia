@@ -2865,6 +2865,13 @@ impl EmitState {
 			out.push("None")
 			return
 		}
+		// **The place of the call** (ADR-option-default-v1 D8), the one
+		// default each call has for itself.
+		if option.default == SOURCE_HERE_DEFAULT {
+			let place = source_place_written(world, walk.calling, flow.statement)
+			out.push(if source_optional(option.ty) { f"Some({place})" } else { place })
+			return
+		}
 		// Not passed, so the declaration's default is the value. It is a
 		// literal, and Nikaia spells a literal the way the language below does
 		// (ADR-grammar-lowering-v1 D2). A list crosses as the view the parameter is (ADR-option-default-v1
@@ -4811,6 +4818,21 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) -> bool sync throws {
+		// **`meta::here()` and `meta::package()` are the compiler's to answer**
+		// (ADR-source-place-v1 D1, D4).
+		if args.is_empty() && config.is_empty() {
+			match source_asked_by(world.words, world.aliases, func) {
+				null => {},
+				asked => {
+					if asked == SOURCE_PACKAGE {
+						out.push(source_written(source_package(world.origin)))
+					} else {
+						out.push(source_place_written(world, walk.calling, flow.statement))
+					}
+					return true
+				},
+			}
+		}
 		// **A call to a function that walks a type's fields goes to the copy**
 		// (ADR-304 D6), and which copy is the checker's answer: this emitter has
 		// no types (ADR-288), so the name is handed over keyed by the callee's

@@ -272,7 +272,7 @@ fn declared_grammar(
 			options.push(ConfigContract {
 				name: words.resolve(option.name).clone(),
 				ty: written_ty(words, aliases, option.ty),
-				default: default_text(option.default),
+				default: option_default_text(words, aliases, option.default),
 			})
 		}
 		contract.signature = Signature {
@@ -891,6 +891,9 @@ fn computed_defaults(
 		else => return,
 	}
 	for at in computed_options(function) {
+		if source_is_here(view.words, view.aliases, config[at].default) {
+			continue
+		}
 		into.push(ComputedAt {
 			key: key.clone(),
 			at: at,
@@ -919,7 +922,8 @@ fn grammar_computed_defaults(
 			continue
 		}
 		for (at, option) in rule.config.iter().enumerate() {
-			if !a_literal(option.default) {
+			if !a_literal(option.default)
+				&& !source_is_here(view.words, view.aliases, option.default) {
 				into.push(ComputedAt {
 					key: f"{owner}::{view.text(rule.name)}",
 					at: at,
