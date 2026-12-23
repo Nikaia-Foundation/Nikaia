@@ -1412,8 +1412,10 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
         Expr::LitStr { .. } => { scope.has_length(&mut walk.arena, &name, None); },
         _ => {
             if prover_list_length(walk, &name, value, scope, words) { return; }
+            if prover_built_length(walk, &name, value, scope, words) { return; }
             if prover_let_typed(&walk, ty, &span, words, 2) {
                 scope.has_length(&mut walk.arena, &name, None);
+                ({ let __nikaia_arg2 = prover_listed(&walk, ty, &span, words); prover_mapped_length(walk, &name, __nikaia_arg2, value, scope, words) });
                 prover_collected_parts(walk, &name, value, scope, words, library, &mut &mut *condition);
             }
         },
@@ -6667,10 +6669,11 @@ pub(crate) fn prover_mutable_list(walk: &mut ProverWalk, n: &str, ty: Option<&Ty
             scope.has_length(&mut walk.arena, n, known);
         },
         _ => {
-            if !prover_list_length(walk, n, value, scope, words) {
+            if !prover_list_length(walk, n, value, scope, words) && !prover_built_length(walk, n, value, scope, words) {
                 let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return };
                 if words.resolve(t.name) != "Vec" { return; }
                 scope.has_length(&mut walk.arena, n, None);
+                prover_mapped_length(walk, n, true, value, scope, words);
             }
         },
     }
@@ -6697,6 +6700,79 @@ pub(crate) fn prover_list_length(walk: &mut ProverWalk, n: &str, value: &Expr, s
         scope.loose.remove(nikaia_std::index::as_text(&length));
     }
     true
+}
+
+pub(crate) fn prover_built_length(walk: &mut ProverWalk, n: &str, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext) -> bool {
+    let (chosen, yes, no) = match value {
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            let cond = nikaia_std::boxed::open(cond);
+            let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
+            (cond, match only_value(then_branch) { Some(__nikaia_value) => __nikaia_value, None => return false }, match only_value(other) { Some(__nikaia_value) => __nikaia_value, None => return false })
+        },
+        _ => return false,
+    };
+    let one = match length_given(&mut walk.arena, words, &yes, &scope, &walk.state.pinned) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let two = match length_given(&mut walk.arena, words, &no, &scope, &walk.state.pinned) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let when = claim_term(chosen, words, &mut |v| { scope.ints.contains(nikaia_std::index::as_text(&v)) }, &mut |v| { prover_pinned(&walk.state.pinned, &scope, v) }, &mut walk.arena.nodes);
+    scope.has_length(&mut walk.arena, n, None);
+    let length = length_of(n);
+    for term in [one, two, nikaia_std::index::or(when, || one)] { if walk.arena.mentions(term, n) || walk.arena.mentions(term, &length) { return true; } }
+    let named = walk.arena.var(&length);
+    let is_one = walk.arena.equal(named, one);
+    let is_two = walk.arena.equal(named, two);
+    let mut sides: Vec<i64> = vec![is_one, is_two];
+    if when.is_some() {
+        let not_when = walk.arena.not(nikaia_std::index::or(when, || 0));
+        sides = vec![walk.arena.and(vec![nikaia_std::index::or(when, || 0), is_one]), walk.arena.and(vec![not_when, is_two])];
+    }
+    scope.facts.push(walk.arena.or(sides));
+    true
+}
+
+pub(crate) fn only_value(block: &Block) -> Option<Expr> {
+    if block.stmts.len() != 1 { return None; }
+    match &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node {
+        Stmt::Expr(value) => Some(value.clone()),
+        _ => None,
+    }
+}
+
+pub(crate) fn prover_listed(walk: &ProverWalk, ty: Option<&Type>, span: &Span, words: &winnow_grammar::InternerContext) -> bool {
+    if ty.is_some() {
+        let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
+        return !t.is_nullable && words.resolve(t.name) == "Vec";
+    }
+    (match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false }) == "Vec"
+}
+
+pub(crate) fn prover_mapped_length(walk: &mut ProverWalk, n: &str, listed: bool, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext) {
+    if !listed { return; }
+    let from = match value {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if words.resolve(method) != "collect" || !args.is_empty() { return; }
+            match mapped_list(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return }
+        },
+        _ => return,
+    };
+    let term = match length_given(&mut walk.arena, words, &from, &scope, &walk.state.pinned) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let length = length_of(n);
+    if walk.arena.mentions(term, n) || walk.arena.mentions(term, &length) { return; }
+    let named = walk.arena.var(&length);
+    scope.facts.push(walk.arena.equal(named, term));
+}
+
+pub(crate) fn mapped_list(e: &Expr, words: &winnow_grammar::InternerContext) -> Option<Expr> {
+    match e {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let named = words.resolve(method);
+            if named == "map" && args.len() == 1 { return mapped_list(receiver, words); }
+            if named != "iter" || !args.is_empty() { return None; }
+            Some(receiver.clone())
+        },
+        _ => None,
+    }
 }
 
 #[inline(always)]

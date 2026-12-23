@@ -3075,8 +3075,19 @@ fn prover_let(
 			if prover_list_length(walk, name, value, scope, words) {
 				return
 			}
+			if prover_built_length(walk, name, value, scope, words) {
+				return
+			}
 			if prover_let_typed(walk, ty, span, words, 2) {
 				scope.has_length(walk.arena, name, null)
+				prover_mapped_length(
+					walk,
+					name,
+					prover_listed(walk, ty, span, words),
+					value,
+					scope,
+					words,
+				)
 				prover_collected_parts(walk, name, value, scope, words, library, condition)
 			}
 		},
@@ -16339,12 +16350,14 @@ fn prover_mutable_list(
 			scope.has_length(walk.arena, n, known)
 		},
 		else => {
-			if !prover_list_length(walk, n, value, scope, words) {
+			if !prover_list_length(walk, n, value, scope, words)
+				&& !prover_built_length(walk, n, value, scope, words) {
 				let t = ty ?? return
 				if words.resolve(t.name) != "Vec" {
 					return
 				}
 				scope.has_length(walk.arena, n, null)
+				prover_mapped_length(walk, n, true, value, scope, words)
 			}
 		},
 	}
@@ -16388,6 +16401,125 @@ fn prover_list_length(
 		scope.loose.remove(length)
 	}
 	return true
+}
+
+/// **A list chosen by an `if` is as long as the one taken** (as
+/// `prover_chosen_value` says of a number): `let cols = if ks.len() == 0 { [] }
+/// else { row.cols.clone() }`. False where a side gives no length.
+fn prover_built_length(
+	mut walk: ProverWalk,
+	n: String,
+	value: ref Expr,
+	mut scope: ProverScope,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let (chosen, yes, no) = match value {
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			let other = else_branch ?? return false
+			(cond, only_value(then_branch) ?? return false, only_value(other) ?? return false)
+		},
+		else => return false,
+	}
+	let one = length_given(walk.arena, words, yes, scope, walk.state.pinned) ?? return false
+	let two = length_given(walk.arena, words, no, scope, walk.state.pinned) ?? return false
+	let when = claim_term(
+		chosen,
+		words,
+		fn(v) { scope.ints.contains(v) },
+		fn(v) { prover_pinned(walk.state.pinned, scope, v) },
+		walk.arena.nodes,
+	)
+	scope.has_length(walk.arena, n, null)
+	let length = length_of(n)
+	for term in [one, two, when ?? one] {
+		// What reads the name it shadows is about the old binding.
+		if walk.arena.mentions(term, n) || walk.arena.mentions(term, length) {
+			return true
+		}
+	}
+	let named = walk.arena.var(length)
+	let is_one = walk.arena.equal(named, one)
+	let is_two = walk.arena.equal(named, two)
+	let mut sides: Vec[i64] = [is_one, is_two]
+	if when != null {
+		let not_when = walk.arena.not(when ?? 0)
+		sides = [walk.arena.and([when ?? 0, is_one]), walk.arena.and([not_when, is_two])]
+	}
+	scope.facts.push(walk.arena.or(sides))
+	return true
+}
+
+/// The value of a block that is nothing but it.
+fn only_value(block: ref Block) -> Expr? {
+	if block.stmts.len() != 1 {
+		return null
+	}
+	return match block.stmts[0].node {
+		Stmt::Expr(value) => value.clone(),
+		else => null,
+	}
+}
+
+/// Whether a `let` binds a `Vec`, by its written type or the checker's.
+fn prover_listed(
+	walk: ref ProverWalk,
+	ty: ref Type?,
+	span: Span,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	if ty != null {
+		let t = ty ?? return false
+		return !t.is_nullable && words.resolve(t.name) == "Vec"
+	}
+	return (walk.state.whole_lets.get(span.start as i64) ?? return false) == "Vec"
+}
+
+/// **`xs.iter().map(f).collect()` is as long as `xs`** where a `Vec` takes it
+/// (`listed`): a step gives one item for one. A set or a map may keep fewer.
+fn prover_mapped_length(
+	mut walk: ProverWalk,
+	n: String,
+	listed: bool,
+	value: ref Expr,
+	mut scope: ProverScope,
+	words: ref winnow_grammar::InternerContext,
+) {
+	if !listed {
+		return
+	}
+	let from = match value {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if words.resolve(method) != "collect" || !args.is_empty() {
+				return
+			}
+			mapped_list(receiver, words) ?? return
+		},
+		else => return,
+	}
+	let term = length_given(walk.arena, words, from, scope, walk.state.pinned) ?? return
+	let length = length_of(n)
+	if walk.arena.mentions(term, n) || walk.arena.mentions(term, length) {
+		return
+	}
+	let named = walk.arena.var(length)
+	scope.facts.push(walk.arena.equal(named, term))
+}
+
+/// The list `xs` of `xs.iter()` and of `map`s over it.
+fn mapped_list(e: ref Expr, words: ref winnow_grammar::InternerContext) -> Expr? {
+	return match e {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let named = words.resolve(method)
+			if named == "map" && args.len() == 1 {
+				return mapped_list(receiver, words)
+			}
+			if named != "iter" || !args.is_empty() {
+				return null
+			}
+			receiver.clone()
+		},
+		else => null,
+	}
 }
 
 /// **The lengths of the followed lists, after a statement** (#782): `push`,
