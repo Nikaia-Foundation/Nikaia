@@ -1987,13 +1987,6 @@ const A_CHOICE_OF_ARMS: &str = "enum Val {\n    Int(i64),\n    Text(String),\n}\
 /// return position is asked with a list.
 const A_CHOICE_OF_LISTS: &str = "enum Val {\n    Int(i64),\n    Text(Vec[i64]),\n}\n";
 
-/// A trait method's `String` result is fixed by the trait, so a view in an arm
-/// stays refused there; a free function keeps it beside its own text (#4500).
-const A_TRAIT_ARM: &str = "trait Show {\n    fn f(ref self, v: ref Val) -> String\n}\n\
-     struct H {\n    a: i64,\n}\n\
-     impl Show for H {\n    fn f(ref self, v: ref Val) -> String {\n        \
-     return match v {\n            Val::Int(n) => f\"{n}\",\n            Val::Text(t) => t,\n        }\n    }\n}\n";
-
 /// **What the caret of `code` stands under** (#107): the text of its span and
 /// the line it begins on, counted from 1.
 fn under(source: &str, code: &str) -> (String, usize) {
