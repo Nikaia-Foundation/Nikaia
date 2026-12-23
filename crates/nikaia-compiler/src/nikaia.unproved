@@ -35,7 +35,7 @@ file check_collect_reread.nika 5 1 0 0
 file check_compare.nika 1 0 0 0
 file check_consts.nika 1 0 0 0
 file check_copies.nika 0 10 1 0
-file check_core_args.nika 15 4 0 0
+file check_core_args.nika 14 4 0 0
 file check_core_call.nika 1 1 0 0
 file check_core_call_on.nika 1 4 0 0
 file check_core_comptime.nika 3 0 0 0

@@ -439,7 +439,7 @@ pub(crate) fn compare_base(name: &str) -> String {
     last
 }
 
-pub(crate) fn compare_path_within(path: &str, name: &str, inside: &str) -> bool { path == name || path.starts_with(AsRef::<str>::as_ref(inside)) }
+pub(crate) fn compare_path_within(path: &str, name: &str, inside: &str) -> bool { path == name || path.starts_with(::core::convert::AsRef::<str>::as_ref(inside)) }
 
 pub(crate) fn compare_standard_bounds(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, parameters: &collections::BTreeMap<String, Vec<String>>, key: &str, wanted: &collections::BTreeMap<String, Vec<String>>, bound: &collections::BTreeMap<String, Ty>, span: &Span) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];

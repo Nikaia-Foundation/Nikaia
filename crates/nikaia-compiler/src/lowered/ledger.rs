@@ -536,12 +536,12 @@ pub fn ledger_paused_on(ledger: &mut Ledger, target: &str) {
     }
 }
 
-pub fn ledger_pauses_on_any(ledger: &Ledger, target: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |contract| { nikaia_std::list::contains(&contract.pauses_on, &target) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub fn ledger_pauses_on_any(ledger: &Ledger, target: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ledger.functions.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |contract| { nikaia_std::list::contains(&contract.pauses_on, &target) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub fn ledger_level_without_pause(contract: &FnContract) -> Option<String> {
     if contract.pauses_here.is_empty() { return None; }
     let levels = target_levels(&contract.pauses_here);
-    match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&level| { !nikaia_std::list::contains(&contract.pauses_on, &level) }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
+    match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&level| { !nikaia_std::list::contains(&contract.pauses_on, &level) }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     }
@@ -1159,14 +1159,14 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
 pub(crate) fn a_variable_in(ty: &Ty, name: &str) -> bool {
     match ty {
         Ty::Var { name: written, .. } => written == name,
-        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { a_variable_in(arg, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_variable_in(part, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { a_variable_in(arg, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_variable_in(part, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_variable_in(inner, name) },
         Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); a_variable_in(item, name) },
         Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); a_variable_in(item, name) },
         Ty::Fn { params, result, .. } => {
             let result = nikaia_std::boxed::open(result);
-            ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { a_variable_in(param, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || a_variable_in(&nikaia_std::index::or(match result {
+            ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { a_variable_in(param, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || a_variable_in(&nikaia_std::index::or(match result {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, || Ty::Unknown), name)
@@ -1249,7 +1249,7 @@ pub(crate) fn from_char(written: &str, front: i64) -> String {
 }
 
 pub(crate) fn after_prefix(written: &str, prefix: &str) -> Option<String> {
-    if !written.starts_with(AsRef::<str>::as_ref(prefix)) { return None; }
+    if !written.starts_with(::core::convert::AsRef::<str>::as_ref(prefix)) { return None; }
     let p: Vec<scalar> = nikaia_std::list::scalars(prefix.chars());
     Some(from_char(written, p.len() as i64))
 }

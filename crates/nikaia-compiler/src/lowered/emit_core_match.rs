@@ -114,7 +114,7 @@ pub(crate) fn emit_match_yes_or_no(arms: &[MatchArm]) -> Option<bool> {
 pub(crate) fn emit_match_subject<H: EmitHost>(state: &EmitState, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope, deref: &str, text: bool, copied_view: bool) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
     let plain = matches!(value, Expr::Variable(..) | Expr::Field { .. });
     if text && state.facts.viewed_text_scrutinees.contains(&node_key(value)) {
-        out.push("AsRef::<str>::as_ref(&");
+        out.push("::core::convert::AsRef::<str>::as_ref(&");
         out.push(deref);
         if !plain { out.push("("); }
         state.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
@@ -631,7 +631,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_copied_bindings(&self, at: i64) -> Vec<String> {
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.facts.copied_bindings.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |copied| { copied.0 == at }) { continue; } 
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.copied_bindings.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |copied| { copied.0 == at }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::Text::from(copied.1.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -639,7 +639,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
     pub(crate) fn emit_guard_copies(&self, at: i64) -> Vec<String> {
         match self.facts.guards_inside_boxes.get(&at) {
             None => vec![],
-            Some(names) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
+            Some(names) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -754,7 +754,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_match_over_a_sum<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, sum: &str, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let listed = self.sum_members(sum);
-        if listed.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no error set called `{}`.", sum), at: Some(flow.statement) }, &"emit_core_match_over_a_sum")); }
+        if listed.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no error set called `{}`.", sum), at: flow.refused_at() }, &"emit_core_match_over_a_sum")); }
         let members = match listed { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let mut home: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut catch_all = 0;
@@ -772,7 +772,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             if at < 0 { catch_all += 1; }
             home.push_in(at, nikaia_std::block::place::Block);
         }
-        if catch_all == 0 { for at in 0..members.len() as i64 { if !home.contains(&at) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This `match error` doesn't handle `{}`: add an arm for it, or `else => …` for everything else.", *unsafe { nikaia_std::proven::read(&members, (at) as usize) }), at: Some(flow.statement) }, &"emit_core_match_over_a_sum")); } } }
+        if catch_all == 0 { for at in 0..members.len() as i64 { if !home.contains(&at) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This `match error` doesn't handle `{}`: add an arm for it, or `else => …` for everything else.", *unsafe { nikaia_std::proven::read(&members, (at) as usize) }), at: flow.refused_at() }, &"emit_core_match_over_a_sum")); } } }
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 2)));
         let close = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));

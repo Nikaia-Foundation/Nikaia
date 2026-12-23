@@ -223,6 +223,10 @@ impl EmitFlow {
     pub fn place(self) -> EmitFlow { EmitFlow { in_a_place: true, ..self } }
     pub fn handling(self, named: bool) -> EmitFlow { EmitFlow { caught_named: named, ..self } }
     pub(crate) fn at(self, statement: i64) -> EmitFlow { EmitFlow { statement: statement, ..self } }
+    pub(crate) fn refused_at(&self) -> Option<i64> {
+        if self.statement < 0 { return None; }
+        Some(self.statement)
+    }
     pub fn widened(self) -> EmitFlow { EmitFlow { widen: true, ..self } }
     pub fn inferred(self) -> EmitFlow { EmitFlow { inferred: true, ..self } }
 }

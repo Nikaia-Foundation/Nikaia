@@ -84,7 +84,7 @@ pub fn tr_a_rule(words: &winnow_grammar::InternerContext, rule: &Expr, span: Spa
     }
 }
 
-pub(crate) fn tr_renumbered(base: &Expr, renew: &mut dyn FnMut(&Expr) -> Expr) -> Expr {
+pub(crate) fn tr_renumbered(base: &Expr, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr) -> Expr {
     match base {
         Expr::Variable(name, _) => { let name = *name; Expr::Variable(name, node_id::NodeId::fresh()) },
         Expr::Field { base: inner, name, .. } => { let inner = nikaia_std::boxed::open(inner); let name = *name; Expr::Field { base: nikaia_std::block::Boxed::new(tr_renumbered(inner, &mut &mut *renew)), name, id: node_id::NodeId::fresh() } },
@@ -92,7 +92,7 @@ pub(crate) fn tr_renumbered(base: &Expr, renew: &mut dyn FnMut(&Expr) -> Expr) -
     }
 }
 
-pub(crate) fn tr_all_on(claims: &[Expr], words: &winnow_grammar::InternerContext, base: &Expr, fields: &collections::BTreeSet<String>, renew: &mut dyn FnMut(&Expr) -> Expr) -> Option<Vec<Expr>> {
+pub(crate) fn tr_all_on(claims: &[Expr], words: &winnow_grammar::InternerContext, base: &Expr, fields: &collections::BTreeSet<String>, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr) -> Option<Vec<Expr>> {
     let mut out: Vec<Expr> = vec![];
     out.reserve(claims.iter().size_hint().0); for claim in claims.iter() {
         let one = match tr_on(words, claim, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -101,7 +101,7 @@ pub(crate) fn tr_all_on(claims: &[Expr], words: &winnow_grammar::InternerContext
     Some(out)
 }
 
-pub(crate) fn tr_on(words: &winnow_grammar::InternerContext, claim: &Expr, base: &Expr, fields: &collections::BTreeSet<String>, renew: &mut dyn FnMut(&Expr) -> Expr) -> Option<Expr> {
+pub(crate) fn tr_on(words: &winnow_grammar::InternerContext, claim: &Expr, base: &Expr, fields: &collections::BTreeSet<String>, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr) -> Option<Expr> {
     match claim {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -158,11 +158,11 @@ pub(crate) fn tr_on(words: &winnow_grammar::InternerContext, claim: &Expr, base:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_asserts_as(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &TrRuled, type_name: &str, base: &Expr, span: &Span, given: bool, said: bool) -> Vec<Spanned<Stmt>> { tr_rule_asserts(words, &mut *intern, &mut *renew, ruled, type_name, base, span, given, said, false) }
+pub(crate) fn tr_asserts_as(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &TrRuled, type_name: &str, base: &Expr, span: &Span, given: bool, said: bool) -> Vec<Spanned<Stmt>> { tr_rule_asserts(words, &mut *intern, &mut *renew, ruled, type_name, base, span, given, said, false) }
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn tr_rule_asserts(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &TrRuled, type_name: &str, base: &Expr, span: &Span, given: bool, said: bool, before_call: bool) -> Vec<Spanned<Stmt>> {
+pub(crate) fn tr_rule_asserts(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &TrRuled, type_name: &str, base: &Expr, span: &Span, given: bool, said: bool, before_call: bool) -> Vec<Spanned<Stmt>> {
     let mut out: Vec<Spanned<Stmt>> = vec![];
     out.reserve(ruled.rules.iter().size_hint().0); for rule in ruled.rules.iter() {
         let condition = match tr_on(words, &rule.claim, base, &ruled.fields, &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -189,7 +189,7 @@ pub(crate) fn tr_rule_asserts(words: &winnow_grammar::InternerContext, intern: &
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_asserts(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &TrRuled, type_name: &str, base: &Expr, span: &Span, given: bool) -> Vec<Spanned<Stmt>> { tr_asserts_as(words, &mut *intern, &mut *renew, ruled, type_name, base, span, given, !given) }
+pub(crate) fn tr_asserts(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &TrRuled, type_name: &str, base: &Expr, span: &Span, given: bool) -> Vec<Spanned<Stmt>> { tr_asserts_as(words, &mut *intern, &mut *renew, ruled, type_name, base, span, given, !given) }
 
 pub(crate) fn tr_part(ruled: &TrRuled, taken: &[bool]) -> TrRuled {
     let mut rules: Vec<TrRule> = vec![];
@@ -205,7 +205,7 @@ pub(crate) fn tr_part(ruled: &TrRuled, taken: &[bool]) -> TrRuled {
     TrRuled { fields: ruled.fields.copy_owned(), rules, binding: ruled.binding }
 }
 
-pub(crate) fn tr_collect(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, items: &[Spanned<Item>], sized: &collections::BTreeMap<String, Expr>) -> TrFound {
+pub(crate) fn tr_collect(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, items: &[Spanned<Item>], sized: &collections::BTreeMap<String, Expr>) -> TrFound {
     let mut ruled: collections::BTreeMap<String, TrRuled> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
@@ -535,7 +535,7 @@ pub(crate) fn tr_readers_of(words: &winnow_grammar::InternerContext, items: &[Sp
         match &item.node {
             Item::Fn { name, receiver, args, .. } => {
                 let name = *name;
-                if receiver.is_none() && named_as((name).as_ref(), words, &called) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { !arg.mutable }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
+                if receiver.is_none() && named_as((name).as_ref(), words, &called) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { !arg.mutable }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
             },
             _ => { },
         }
@@ -545,7 +545,7 @@ pub(crate) fn tr_readers_of(words: &winnow_grammar::InternerContext, items: &[Sp
 
 pub(crate) fn tr_prints(words: &winnow_grammar::InternerContext, func: &Expr) -> bool {
     match func {
-        Expr::Variable(name, _) => { let name = *name; matches!(AsRef::<str>::as_ref(&(words.resolve(name))), "println" | "print" | "eprintln" | "eprint") },
+        Expr::Variable(name, _) => { let name = *name; matches!(::core::convert::AsRef::<str>::as_ref(&(words.resolve(name))), "println" | "print" | "eprintln" | "eprint") },
         _ => false,
     }
 }
@@ -778,7 +778,7 @@ pub(crate) fn tr_value_reads(words: &winnow_grammar::InternerContext, body: &Blo
 
 pub(crate) fn tr_value_read(words: &winnow_grammar::InternerContext, e: &Expr, out: &mut collections::BTreeSet<u32>) { if tr_field_of_self(e, words).is_some() { out.insert(id_of(e)); } }
 
-pub fn tr_declared_rules(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], written_at: &mut impl FnMut(&Span) -> String) -> collections::BTreeMap<String, TrDeclared> {
+pub fn tr_declared_rules(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], written_at: &mut impl ::core::ops::FnMut(&Span) -> String) -> collections::BTreeMap<String, TrDeclared> {
     let mut out: collections::BTreeMap<String, TrDeclared> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
@@ -801,7 +801,7 @@ pub fn tr_declared_rules(words: &winnow_grammar::InternerContext, items: &[Spann
                     written.push(written_at(&rule.span));
                     tr_rule_reads(words, &rule.node, &all, &mut read, &mut full);
                 }
-                let open = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { handed.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match full.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { measured.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                let open = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { handed.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match full.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { measured.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
                 let named = tr_names_read(words, rules, &all); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
                 out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), TrDeclared { fields: all, read: named, rules: written, open });
             },
@@ -825,7 +825,7 @@ pub(crate) fn tr_at(spans: &collections::BTreeMap<u32, Span>, id: u32, span: &Sp
     tr_span(found)
 }
 
-pub fn tr_expand(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) -> Option<TrRefusal> {
+pub fn tr_expand(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) -> Option<TrRefusal> {
     named_steps_expand(words, &mut *intern, items);
     let sized = tr_sized_of(words, &items);
     if sized.refusal.is_some() { return std::convert::identity(sized.refusal); }
@@ -847,7 +847,7 @@ pub fn tr_expand(words: &winnow_grammar::InternerContext, intern: &mut impl FnMu
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn tr_rewrite_item(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, spans: &collections::BTreeMap<u32, Span>, item: &mut Spanned<Item>) {
+pub(crate) fn tr_rewrite_item(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, spans: &collections::BTreeMap<u32, Span>, item: &mut Spanned<Item>) {
     let span = tr_span(&item.span);
     match item.node {
         Item::Impl { ref target, ref mut methods, .. } => {
@@ -864,7 +864,7 @@ pub(crate) fn tr_rewrite_item(words: &winnow_grammar::InternerContext, intern: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_rewrite_fn(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, spans: &collections::BTreeMap<u32, Span>, item: &mut Item, owner: Option<&str>, span: &Span) {
+pub(crate) fn tr_rewrite_fn(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, spans: &collections::BTreeMap<u32, Span>, item: &mut Item, owner: Option<&str>, span: &Span) {
     match item {
         Item::Fn { receiver, args, ret_type, body, can_throw, .. } => { let can_throw = *can_throw; tr_rewrite_body(words, &mut *intern, &mut *renew, ruled, changed, own, elements, spans, (receiver).as_ref(), args, ret_type.is_some(), can_throw, &mut *body, owner, span); },
         Item::Test { body, .. } => { tr_rewrite_body(words, &mut *intern, &mut *renew, ruled, changed, own, elements, spans, None, &vec![], false, false, &mut *body, owner, span); },
@@ -876,7 +876,7 @@ pub(crate) fn tr_rewrite_fn(words: &winnow_grammar::InternerContext, intern: &mu
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, spans: &collections::BTreeMap<u32, Span>, receiver: Option<&Receiver>, args: &[FnArg], returns: bool, can_fail: bool, body: &mut Block, owner: Option<&str>, span: &Span) {
+pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, spans: &collections::BTreeMap<u32, Span>, receiver: Option<&Receiver>, args: &[FnArg], returns: bool, can_fail: bool, body: &mut Block, owner: Option<&str>, span: &Span) {
     tr_check_literals(words, &mut *intern, &mut *renew, ruled, spans, body, span);
     let type_name: String = nikaia_std::index::or(match owner {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -891,8 +891,8 @@ pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &
     }, || TrMethods { all: collections::BTreeSet::new(), changing: collections::BTreeSet::new() });
     let no_rules = TrRuled { fields: collections::BTreeSet::new(), rules: vec![], binding: intern("self") };
     let rules: &TrRuled = nikaia_std::index::or(ruled.get(nikaia_std::index::as_text(&type_name)), || &no_rules);
-    let taken: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rules.rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |rule| { !changed.contains(nikaia_std::index::as_text(&type_name)) && tr_kept_by(words, &rule.claim, &rules.fields, &methods.all, &body) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    let others: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match taken.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { !t }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let taken: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rules.rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |rule| { !changed.contains(nikaia_std::index::as_text(&type_name)) && tr_kept_by(words, &rule.claim, &rules.fields, &methods.all, &body) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let others: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match taken.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { !t }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let kept = tr_part(rules, &taken);
     let checked = tr_part(rules, &others);
     if changes_self && can_fail && !checked.rules.is_empty() {
@@ -1038,7 +1038,7 @@ pub(crate) fn tr_iterated(words: &winnow_grammar::InternerContext, elements: &co
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_given_elements(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, own: &collections::BTreeMap<String, TrMethods>, read: &TrElements, block: &mut Block) {
+pub(crate) fn tr_given_elements(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, own: &collections::BTreeMap<String, TrMethods>, read: &TrElements, block: &mut Block) {
     let mut seen = TrElements { lists: read.lists.copy_owned(), holders: read.holders.copy_owned(), values: read.values.copy_owned() };
     let mut out: Vec<Spanned<Stmt>> = vec![];
     for mut stmt in block.stmts.drain(..) {
@@ -1192,7 +1192,7 @@ pub(crate) fn tr_changing_call(words: &winnow_grammar::InternerContext, own: &co
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn tr_given_in_stmt(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, own: &collections::BTreeMap<String, TrMethods>, seen: &TrElements, at: &Span, stmt: &mut Stmt) {
+pub(crate) fn tr_given_in_stmt(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, own: &collections::BTreeMap<String, TrMethods>, seen: &TrElements, at: &Span, stmt: &mut Stmt) {
     match stmt {
         Stmt::For { bindings, mutable, mut_names, iter, body, .. } => {
             let mutable = *mutable;
@@ -1227,7 +1227,7 @@ pub(crate) fn tr_given_in_stmt(words: &winnow_grammar::InternerContext, intern: 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_given_in_value(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, own: &collections::BTreeMap<String, TrMethods>, read: &TrElements, expr: &mut Expr) {
+pub(crate) fn tr_given_in_value(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, own: &collections::BTreeMap<String, TrMethods>, read: &TrElements, expr: &mut Expr) {
     match expr {
         Expr::If { then_branch, else_branch, .. } => {
             tr_given_elements(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, own, read, &mut *then_branch);
@@ -1252,10 +1252,10 @@ pub(crate) fn tr_prepend(given: Vec<Spanned<Stmt>>, block: &mut Block) {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_given_elements_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, own: &collections::BTreeMap<String, TrMethods>, read: &TrElements, block: &mut Option<Block>) { if block.is_some() { tr_given_elements(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, own, read, block.as_mut().unwrap()); } }
+pub(crate) fn tr_given_elements_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, own: &collections::BTreeMap<String, TrMethods>, read: &TrElements, block: &mut Option<Block>) { if block.is_some() { tr_given_elements(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, own, read, block.as_mut().unwrap()); } }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_leaving_asserts(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, checked: &TrRuled, kept: &TrRuled, type_name: &str, base: &Expr, at: &Span) -> Vec<Spanned<Stmt>> {
+pub(crate) fn tr_leaving_asserts(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, checked: &TrRuled, kept: &TrRuled, type_name: &str, base: &Expr, at: &Span) -> Vec<Spanned<Stmt>> {
     let mut out = tr_asserts_as(words, &mut *intern, &mut *renew, checked, type_name, base, &at, false, true);
     out.extend(tr_asserts_as(words, &mut *intern, &mut *renew, kept, type_name, base, &at, true, true));
     out
@@ -1263,11 +1263,11 @@ pub(crate) fn tr_leaving_asserts(words: &winnow_grammar::InternerContext, intern
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_check_literals(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, body: &mut Block, span: &Span) { tr_walk_block(body, words, &mut *intern, &mut *renew, ruled, spans, span, &TrJob::Literals); }
+pub(crate) fn tr_check_literals(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, body: &mut Block, span: &Span) { tr_walk_block(body, words, &mut *intern, &mut *renew, ruled, spans, span, &TrJob::Literals); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn tr_check_literals_in(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, items: &mut Vec<Spanned<Item>>) {
+pub fn tr_check_literals_in(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, items: &mut Vec<Spanned<Item>>) {
     for item in items.iter_mut() {
         let span = tr_span(&(*item).span);
         tr_literals_in_item(words, &mut *intern, &mut *renew, ruled, spans, &mut (*item).node, &span);
@@ -1276,7 +1276,7 @@ pub fn tr_check_literals_in(words: &winnow_grammar::InternerContext, intern: &mu
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_literals_in_item(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, item: &mut Item, span: &Span) {
+pub(crate) fn tr_literals_in_item(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, item: &mut Item, span: &Span) {
     match item {
         Item::Impl { methods, .. } => {
             for method in methods.iter_mut() {
@@ -1307,7 +1307,7 @@ pub(crate) fn tr_plain_fields(fields: &[FieldInit], words: &winnow_grammar::Inte
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_checked_literal(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, rules: &TrRuled, type_name: &str, literal: Expr, values: Option<collections::BTreeMap<String, Expr>>, at: &Span) -> Vec<Spanned<Stmt>> {
+pub(crate) fn tr_checked_literal(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, rules: &TrRuled, type_name: &str, literal: Expr, values: Option<collections::BTreeMap<String, Expr>>, at: &Span) -> Vec<Spanned<Stmt>> {
     let binding = Expr::Variable(rules.binding, node_id::NodeId::fresh());
     let checks = tr_asserts(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, &binding, &at, false);
     match values {
@@ -1329,7 +1329,7 @@ pub(crate) fn tr_checked_literal(words: &winnow_grammar::InternerContext, intern
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_before_calls(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, block: &mut Block) {
+pub(crate) fn tr_before_calls(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, block: &mut Block) {
     let mut out: Vec<Spanned<Stmt>> = vec![];
     for mut stmt in block.stmts.drain(..) {
         let here = tr_calls_here(words, &stmt.node);
@@ -1362,7 +1362,7 @@ pub(crate) fn tr_calls_here(words: &winnow_grammar::InternerContext, stmt: &Stmt
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_calls_nested(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, stmt: &mut Stmt) {
+pub(crate) fn tr_calls_nested(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, stmt: &mut Stmt) {
     match stmt {
         Stmt::For { body, .. } => { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body); },
         Stmt::While { body, .. } => { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body); },
@@ -1374,7 +1374,7 @@ pub(crate) fn tr_calls_nested(words: &winnow_grammar::InternerContext, intern: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_calls_nested_in(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, expr: &mut Expr) {
+pub(crate) fn tr_calls_nested_in(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, expr: &mut Expr) {
     match expr {
         Expr::If { then_branch, else_branch, .. } => {
             tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *then_branch);
@@ -1389,12 +1389,12 @@ pub(crate) fn tr_calls_nested_in(words: &winnow_grammar::InternerContext, intern
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_calls_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, block: &mut Option<Block>) { if block.is_some() { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, block.as_mut().unwrap()); } }
+pub(crate) fn tr_calls_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, block: &mut Option<Block>) { if block.is_some() { tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, block.as_mut().unwrap()); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_before_returns(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, block: &mut Block) {
+pub(crate) fn tr_before_returns(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, block: &mut Block) {
     let mut out: Vec<Spanned<Stmt>> = vec![];
     for mut stmt in block.stmts.drain(..) {
         if tr_returns_in(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut stmt.node) { out.extend(tr_asserts_as(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &stmt.span, given, true)); }
@@ -1404,7 +1404,7 @@ pub(crate) fn tr_before_returns(words: &winnow_grammar::InternerContext, intern:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_returns_in(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, stmt: &mut Stmt) -> bool {
+pub(crate) fn tr_returns_in(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, stmt: &mut Stmt) -> bool {
     match stmt {
         Stmt::Return(_) => { return true; },
         Stmt::For { body, .. } => { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *body); },
@@ -1419,7 +1419,7 @@ pub(crate) fn tr_returns_in(words: &winnow_grammar::InternerContext, intern: &mu
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_nested_returns(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, expr: &mut Expr) {
+pub(crate) fn tr_nested_returns(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, expr: &mut Expr) {
     match expr {
         Expr::If { then_branch, else_branch, .. } => {
             tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, &mut *then_branch);
@@ -1436,11 +1436,11 @@ pub(crate) fn tr_nested_returns(words: &winnow_grammar::InternerContext, intern:
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_returns_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, block: &mut Option<Block>) { if block.is_some() { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, block.as_mut().unwrap()); } }
+pub(crate) fn tr_returns_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, given: bool, block: &mut Option<Block>) { if block.is_some() { tr_before_returns(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, given, block.as_mut().unwrap()); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_tails(block: &mut Block, spans: &collections::BTreeMap<u32, Span>, tail: &mut dyn FnMut(&Expr, &Span) -> Vec<Spanned<Stmt>>) {
+pub(crate) fn tr_tails(block: &mut Block, spans: &collections::BTreeMap<u32, Span>, tail: &mut dyn ::core::ops::FnMut(&Expr, &Span) -> Vec<Spanned<Stmt>>) {
     let last = match block.stmts.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
     if !tr_is_value(&last.node) {
         block.stmts.push(last);
@@ -1458,7 +1458,7 @@ pub(crate) fn tr_tails(block: &mut Block, spans: &collections::BTreeMap<u32, Spa
 
 pub(crate) fn tr_is_value(stmt: &Stmt) -> bool { matches!(stmt, Stmt::Expr(_)) }
 
-pub(crate) fn tr_tail_in(expr: &mut Expr, at: &Span, spans: &collections::BTreeMap<u32, Span>, tail: &mut dyn FnMut(&Expr, &Span) -> Vec<Spanned<Stmt>>) -> bool {
+pub(crate) fn tr_tail_in(expr: &mut Expr, at: &Span, spans: &collections::BTreeMap<u32, Span>, tail: &mut dyn ::core::ops::FnMut(&Expr, &Span) -> Vec<Spanned<Stmt>>) -> bool {
     match expr {
         Expr::If { then_branch, else_branch, .. } => {
             tr_tails(&mut *then_branch, spans, &mut &mut *tail);
@@ -1483,11 +1483,11 @@ pub(crate) fn tr_tail_in(expr: &mut Expr, at: &Span, spans: &collections::BTreeM
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_tails_else(block: &mut Option<Block>, spans: &collections::BTreeMap<u32, Span>, tail: &mut dyn FnMut(&Expr, &Span) -> Vec<Spanned<Stmt>>) { if block.is_some() { tr_tails(block.as_mut().unwrap(), spans, &mut &mut *tail); } }
+pub(crate) fn tr_tails_else(block: &mut Option<Block>, spans: &collections::BTreeMap<u32, Span>, tail: &mut dyn ::core::ops::FnMut(&Expr, &Span) -> Vec<Spanned<Stmt>>) { if block.is_some() { tr_tails(block.as_mut().unwrap(), spans, &mut &mut *tail); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_given_after_calls(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, block: &mut Block) {
+pub(crate) fn tr_given_after_calls(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, block: &mut Block) {
     let mut out: Vec<Spanned<Stmt>> = vec![];
     for mut stmt in block.stmts.drain(..) {
         let called = tr_calls_in(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut stmt.node);
@@ -1501,7 +1501,7 @@ pub(crate) fn tr_given_after_calls(words: &winnow_grammar::InternerContext, inte
     block.stmts = out;
 }
 
-pub(crate) fn tr_calls_in(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, stmt: &mut Stmt) -> bool {
+pub(crate) fn tr_calls_in(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, stmt: &mut Stmt) -> bool {
     match stmt {
         Stmt::For { body, .. } => { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *body); },
         Stmt::While { body, .. } => { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *body); },
@@ -1531,7 +1531,7 @@ pub(crate) fn tr_changes_self(e: &Expr, words: &winnow_grammar::InternerContext,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_nested_given(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, expr: &mut Expr) {
+pub(crate) fn tr_nested_given(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, expr: &mut Expr) {
     match expr {
         Expr::If { then_branch, else_branch, .. } => {
             tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, &mut *then_branch);
@@ -1547,15 +1547,15 @@ pub(crate) fn tr_nested_given(words: &winnow_grammar::InternerContext, intern: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_given_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, block: &mut Option<Block>) { if block.is_some() { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, block.as_mut().unwrap()); } }
+pub(crate) fn tr_given_in_else(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, changing: &collections::BTreeSet<String>, block: &mut Option<Block>) { if block.is_some() { tr_given_after_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, changing, block.as_mut().unwrap()); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn tr_drop_given(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, changed: &collections::BTreeSet<String>, items: &mut Vec<Spanned<Item>>) { for item in items.iter_mut() { tr_drop_given_in_item(words, &mut *intern, &mut *renew, changed, &mut (*item).node); } }
+pub fn tr_drop_given(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, changed: &collections::BTreeSet<String>, items: &mut Vec<Spanned<Item>>) { for item in items.iter_mut() { tr_drop_given_in_item(words, &mut *intern, &mut *renew, changed, &mut (*item).node); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_drop_given_in_item(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, changed: &collections::BTreeSet<String>, item: &mut Item) {
+pub(crate) fn tr_drop_given_in_item(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, changed: &collections::BTreeSet<String>, item: &mut Item) {
     match item {
         Item::Impl { methods, .. } => { for method in methods.iter_mut() { tr_drop_given_in_item(words, &mut &mut *intern, &mut &mut *renew, changed, &mut (*method).node); } },
         Item::Fn { body, .. } => { tr_drop_given_in(words, &mut &mut *intern, &mut &mut *renew, changed, &mut *body); },
@@ -1567,7 +1567,7 @@ pub(crate) fn tr_drop_given_in_item(words: &winnow_grammar::InternerContext, int
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_drop_given_in(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, changed: &collections::BTreeSet<String>, body: &mut Block) {
+pub(crate) fn tr_drop_given_in(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, changed: &collections::BTreeSet<String>, body: &mut Block) {
     tr_drop_in(body, words, changed);
     let ruled: collections::BTreeMap<String, TrRuled> = collections::BTreeMap::new();
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
@@ -1594,8 +1594,8 @@ pub(crate) fn tr_drop_in(block: &mut Block, words: &winnow_grammar::InternerCont
 pub(crate) fn tr_drops(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, changed: &collections::BTreeSet<String>) -> bool {
     match stmt {
         Stmt::Expr(Expr::Call { config, .. }) => {
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tr_given_of(arg, words, changed) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == "message" }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tr_given_of(arg, words, changed) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == "message" }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 config.retain(|arg| { !tr_given_of(arg, words, changed) });
                 return false;
             }
@@ -1612,7 +1612,7 @@ pub(crate) fn tr_drop_in_else(block: &mut Option<Block>, words: &winnow_grammar:
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_walk_block(block: &mut Block, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) {
+pub(crate) fn tr_walk_block(block: &mut Block, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) {
     for stmt in block.stmts.iter_mut() {
         let here = tr_span(&(*stmt).span);
         tr_walk_stmt(&mut (*stmt).node, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, &here, job);
@@ -1622,7 +1622,7 @@ pub(crate) fn tr_walk_block(block: &mut Block, words: &winnow_grammar::InternerC
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_walk_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) {
+pub(crate) fn tr_walk_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) {
     match stmt {
         Stmt::Let { value, .. } => { tr_walk_expr(&mut *value, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); },
         Stmt::Assign { target, value, .. } => {
@@ -1648,32 +1648,32 @@ pub(crate) fn tr_walk_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerCont
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_walk_maybe(expr: &mut Option<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) { if expr.is_some() { tr_walk_expr(expr.as_mut().unwrap(), words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); } }
+pub(crate) fn tr_walk_maybe(expr: &mut Option<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) { if expr.is_some() { tr_walk_expr(expr.as_mut().unwrap(), words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_walk_else(block: &mut Option<Block>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) { if block.is_some() { tr_walk_block(block.as_mut().unwrap(), words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); } }
+pub(crate) fn tr_walk_else(block: &mut Option<Block>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) { if block.is_some() { tr_walk_block(block.as_mut().unwrap(), words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_walk_all(all: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) { for each in all.iter_mut() { tr_walk_expr(&mut *each, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); } }
+pub(crate) fn tr_walk_all(all: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) { for each in all.iter_mut() { tr_walk_expr(&mut *each, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_walk_config(config: &mut Vec<ConfigArg>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) { for option in config.iter_mut() { tr_walk_expr(&mut (*option).value, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); } }
+pub(crate) fn tr_walk_config(config: &mut Vec<ConfigArg>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) { for option in config.iter_mut() { tr_walk_expr(&mut (*option).value, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_walk_fields(fields: &mut Vec<FieldInit>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) { for field in fields.iter_mut() { tr_walk_maybe(&mut (*field).value, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); } }
+pub(crate) fn tr_walk_fields(fields: &mut Vec<FieldInit>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) { for field in fields.iter_mut() { tr_walk_maybe(&mut (*field).value, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, job); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_walk_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) {
+pub(crate) fn tr_walk_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) {
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -1766,7 +1766,7 @@ pub(crate) fn tr_walk_expr(expr: &mut Expr, words: &winnow_grammar::InternerCont
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_visit(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) {
+pub(crate) fn tr_visit(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) {
     match job {
         TrJob::Leaving { checked, kept, type_name, base, in_lambdas } => { tr_leaving(expr, words, &mut &mut *intern, &mut &mut *renew, spans, span, checked, kept, type_name, base, in_lambdas); },
         TrJob::Literals => { tr_literal(expr, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span); },
@@ -1779,7 +1779,7 @@ pub(crate) fn tr_visit(expr: &mut Expr, words: &winnow_grammar::InternerContext,
 pub(crate) fn tr_leaves(e: &Expr, words: &winnow_grammar::InternerContext, in_lambdas: &collections::BTreeSet<u32>) -> bool {
     match e {
         Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); tr_is_self(receiver, words) },
-        Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { tr_is_self(a, words) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { tr_is_self(a, words) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Expr::Return(_, id) => { let id = *id; !in_lambdas.contains(&id.get()) },
         Expr::Throw(_, id) => { let id = *id; !in_lambdas.contains(&id.get()) },
         _ => false,
@@ -1789,7 +1789,7 @@ pub(crate) fn tr_leaves(e: &Expr, words: &winnow_grammar::InternerContext, in_la
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_leaving(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, span: &Span, checked: &TrRuled, kept: &TrRuled, type_name: &str, base: &Expr, in_lambdas: &collections::BTreeSet<u32>) {
+pub(crate) fn tr_leaving(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, span: &Span, checked: &TrRuled, kept: &TrRuled, type_name: &str, base: &Expr, in_lambdas: &collections::BTreeSet<u32>) {
     if !tr_leaves(&expr, words, in_lambdas) { return; }
     let at = tr_at(spans, id_of(&expr), span);
     let mut stmts = tr_leaving_asserts(words, &mut *intern, &mut *renew, checked, kept, type_name, base, &tr_span(&at));
@@ -1820,7 +1820,7 @@ pub(crate) fn tr_leaving(expr: &mut Expr, words: &winnow_grammar::InternerContex
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_literal(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span) {
+pub(crate) fn tr_literal(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span) {
     let type_name: String = match expr {
         Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
         _ => return,
@@ -1843,7 +1843,7 @@ pub(crate) fn tr_literal(expr: &mut Expr, words: &winnow_grammar::InternerContex
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_field_read(expr: &mut Expr, words: &winnow_grammar::InternerContext, renew: &mut impl FnMut(&Expr) -> Expr, binding: &winnow_grammar::Symbol, values: &collections::BTreeMap<String, Expr>) {
+pub(crate) fn tr_field_read(expr: &mut Expr, words: &winnow_grammar::InternerContext, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, binding: &winnow_grammar::Symbol, values: &collections::BTreeMap<String, Expr>) {
     let field: String = match expr {
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; match base {
             Expr::Variable(b, _) => { let b = *b; if b == *binding { nikaia_std::block::Text::from(words.resolve(name).to_string()) } else { return; } },
@@ -1999,21 +1999,21 @@ pub(crate) fn tr_int(n: u64) -> Expr { Expr::LitInt { value: n, negative: false,
 
 pub(crate) fn tr_binary(op: BinaryOp, lhs: Expr, rhs: Expr, at: Span) -> Expr { Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs), rhs: nikaia_std::block::Boxed::new(rhs), span: at, grouped: false, id: node_id::NodeId::fresh() } }
 
-pub(crate) fn tr_named(intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, text: &str) -> Expr { Expr::Variable(intern(text), node_id::NodeId::fresh()) }
+pub(crate) fn tr_named(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, text: &str) -> Expr { Expr::Variable(intern(text), node_id::NodeId::fresh()) }
 
-pub(crate) fn tr_claimed(intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, claim: Expr, message: String, at: Span) -> Spanned<Stmt> {
+pub(crate) fn tr_claimed(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, claim: Expr, message: String, at: Span) -> Spanned<Stmt> {
     let call = Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(intern("assert"), node_id::NodeId::fresh())), args: vec![claim], config: vec![ConfigArg { name: intern("message"), value: Expr::LitStr { text: message, id: node_id::NodeId::fresh() } }], id: node_id::NodeId::fresh() };
     Spanned::new(Stmt::Expr(call), at)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_sized_rewrite(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, sized: &TrSizedFound, items: &mut Vec<Spanned<Item>>) { for item in items.iter_mut() { tr_sized_item(words, &mut *intern, &mut *renew, spans, sized, &mut *item); } }
+pub(crate) fn tr_sized_rewrite(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, sized: &TrSizedFound, items: &mut Vec<Spanned<Item>>) { for item in items.iter_mut() { tr_sized_item(words, &mut *intern, &mut *renew, spans, sized, &mut *item); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn tr_sized_item(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, sized: &TrSizedFound, item: &mut Spanned<Item>) {
+pub(crate) fn tr_sized_item(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, sized: &TrSizedFound, item: &mut Spanned<Item>) {
     match item.node {
         Item::Impl { trait_name, ref target, ref mut methods, words: ref said, .. } => {
             let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -2037,7 +2037,7 @@ pub(crate) fn tr_sized_item(words: &winnow_grammar::InternerContext, intern: &mu
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn tr_sized_method(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, type_name: &str, len: &Expr, plain: &collections::BTreeSet<String>, item: &mut Item, at: &Span) {
+pub(crate) fn tr_sized_method(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, type_name: &str, len: &Expr, plain: &collections::BTreeSet<String>, item: &mut Item, at: &Span) {
     match item {
         Item::Fn { name, receiver, ret_type, body, .. } => {
             let name = *name;
@@ -2073,7 +2073,7 @@ pub(crate) fn tr_lambda_exits(body: &Block) -> collections::BTreeSet<u32> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_sized_body(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, exit: &TrSizedExit, body: &mut Block, span: &Span) {
+pub(crate) fn tr_sized_body(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, exit: &TrSizedExit, body: &mut Block, span: &Span) {
     tr_tails(body, spans, &mut |value, at| {
         let mut stmts = tr_sized_checks(words, &mut *intern, &mut *renew, exit, value, *at);
         stmts.push(Spanned::new(Stmt::Expr(tr_sized_handed(words, &mut *intern, &mut *renew, exit, value)), *at));
@@ -2152,14 +2152,14 @@ pub(crate) fn tr_sized_bare(words: &winnow_grammar::InternerContext, value: &Exp
     !tr_any_call(&inside)
 }
 
-pub(crate) fn tr_sized_handed(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, exit: &TrSizedExit, value: &Expr) -> Expr {
+pub(crate) fn tr_sized_handed(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, exit: &TrSizedExit, value: &Expr) -> Expr {
     match value {
         Expr::LitNull(_) => Expr::LitNull(node_id::NodeId::fresh()),
         _ => if tr_sized_bare(words, value, exit) { renew(value) } else { tr_named(&mut *intern, &tr_sized_element()) },
     }
 }
 
-pub(crate) fn tr_sized_checks(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, exit: &TrSizedExit, value: &Expr, at: Span) -> Vec<Spanned<Stmt>> {
+pub(crate) fn tr_sized_checks(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, exit: &TrSizedExit, value: &Expr, at: Span) -> Vec<Spanned<Stmt>> {
     let head = format!("`impl Iterator for {} sized` claims", exit.target);
     let ended = format!("{} `{}` hands back `null` exactly where it found `len()` at 0 (ADR-iterator-v2 D6)", head, exit.method);
     let stepped = format!("{} `{}` leaves `len()` one less than it found it when it hands back an element (ADR-iterator-v2 D6)", head, exit.method);
@@ -2186,7 +2186,7 @@ pub(crate) fn tr_sized_checks(words: &winnow_grammar::InternerContext, intern: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_sized_returns(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, exit: &TrSizedExit, block: &mut Block) {
+pub(crate) fn tr_sized_returns(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, exit: &TrSizedExit, block: &mut Block) {
     let mut out: Vec<Spanned<Stmt>> = vec![];
     for mut stmt in block.stmts.drain(..) {
         if !tr_sized_return_in(words, &mut &mut *intern, &mut &mut *renew, exit, &mut stmt.node) {
@@ -2208,7 +2208,7 @@ pub(crate) fn tr_sized_returns(words: &winnow_grammar::InternerContext, intern: 
     block.stmts = out;
 }
 
-pub(crate) fn tr_sized_return_in(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, exit: &TrSizedExit, stmt: &mut Stmt) -> bool {
+pub(crate) fn tr_sized_return_in(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, exit: &TrSizedExit, stmt: &mut Stmt) -> bool {
     match stmt {
         Stmt::Return(_) => { return true; },
         Stmt::For { body, .. } => { tr_sized_returns(words, &mut &mut *intern, &mut &mut *renew, exit, &mut *body); },
@@ -2222,7 +2222,7 @@ pub(crate) fn tr_sized_return_in(words: &winnow_grammar::InternerContext, intern
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_sized_nested(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, exit: &TrSizedExit, expr: &mut Expr) {
+pub(crate) fn tr_sized_nested(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, exit: &TrSizedExit, expr: &mut Expr) {
     match expr {
         Expr::If { then_branch, else_branch, .. } => {
             tr_sized_returns(words, &mut &mut *intern, &mut &mut *renew, exit, &mut *then_branch);
@@ -2238,11 +2238,11 @@ pub(crate) fn tr_sized_nested(words: &winnow_grammar::InternerContext, intern: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_sized_returns_else(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, exit: &TrSizedExit, block: &mut Option<Block>) { if block.is_some() { tr_sized_returns(words, &mut &mut *intern, &mut &mut *renew, exit, block.as_mut().unwrap()); } }
+pub(crate) fn tr_sized_returns_else(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, exit: &TrSizedExit, block: &mut Option<Block>) { if block.is_some() { tr_sized_returns(words, &mut &mut *intern, &mut &mut *renew, exit, block.as_mut().unwrap()); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tr_sized_leaving(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, span: &Span, exit: &TrSizedExit) {
+pub(crate) fn tr_sized_leaving(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, span: &Span, exit: &TrSizedExit) {
     let mut handed: Option<Expr> = None;
     match expr {
         Expr::Return(value, id) => {

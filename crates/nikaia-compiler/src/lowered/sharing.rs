@@ -442,7 +442,7 @@ impl Slots {
                     for key in nikaia_std::index::or(match *nikaia_std::index::get(&members, &root) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
-                    }, || vec![].into()) { if !key.starts_with(AsRef::<str>::as_ref(&own)) { unfit.insert(nikaia_std::block::Text::from(callee.to_string())); } }
+                    }, || vec![].into()) { if !key.starts_with(::core::convert::AsRef::<str>::as_ref(&own)) { unfit.insert(nikaia_std::block::Text::from(callee.to_string())); } }
                 }
             }
             for edge in edges.iter() {
@@ -577,7 +577,7 @@ impl Slots {
             if !key.contains("::") { continue; }
             let mut owner = before_last(key, "::");
             let mut named = nikaia_std::block::Text::from(key.to_string());
-            if key.starts_with(AsRef::<str>::as_ref(&field_prefix)) {
+            if key.starts_with(::core::convert::AsRef::<str>::as_ref(&field_prefix)) {
                 let (_, after) = nikaia_std::index::or(key.split_once("::"), || (key, key));
                 named = nikaia_std::block::Text::from(after.to_string());
                 owner = before_last(&named, ".");
@@ -593,7 +593,7 @@ impl Slots {
 
 #[inline(always)]
 pub(crate) fn before_last(text: &str, separator: &str) -> String {
-    let parts: Vec<&str> = text.split(AsRef::<str>::as_ref(separator)).collect::<Vec<_>>();
+    let parts: Vec<&str> = text.split(::core::convert::AsRef::<str>::as_ref(separator)).collect::<Vec<_>>();
     if parts.len() < 2 { return nikaia_std::block::Text::from(text.to_string()); }
     let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let parts = parts;
     for i in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } { kept.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }).to_string()), nikaia_std::block::place::Block); } ::core::mem::drop(parts);
@@ -692,7 +692,7 @@ pub(crate) fn quiet_slots(slots: &mut Slots, keys: &[String], floor: &collection
     for key in slots.index.keys() { all.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); }
     for key in all.iter() {
         let position = nikaia_std::index::or((*nikaia_std::index::get(&slots.handles, key)).as_ref().map(|__nikaia_it| __nikaia_it.position), || false);
-        if position || key.starts_with(AsRef::<str>::as_ref(&field_prefix)) { watched.insert(slots.class_of(key)); }
+        if position || key.starts_with(::core::convert::AsRef::<str>::as_ref(&field_prefix)) { watched.insert(slots.class_of(key)); }
     }
     let edges = slots.edges.copy_owned();
     let mut grew = true;
@@ -772,7 +772,7 @@ pub(crate) fn in_class_order(classes: &[Class]) -> Vec<Class> {
 
 #[inline(always)]
 pub(crate) fn class_before(a: &Class, b: &Class) -> bool {
-    for (x, y) in a.members.iter().zip(b.members.iter()) { if AsRef::<str>::as_ref(&(x)) != AsRef::<str>::as_ref(&(y)) { return AsRef::<str>::as_ref(&(x)) < AsRef::<str>::as_ref(&(y)); } }
+    for (x, y) in a.members.iter().zip(b.members.iter()) { if ::core::convert::AsRef::<str>::as_ref(&(x)) != ::core::convert::AsRef::<str>::as_ref(&(y)) { return ::core::convert::AsRef::<str>::as_ref(&(x)) < ::core::convert::AsRef::<str>::as_ref(&(y)); } }
     if (a.members.len() as i64) != b.members.len() as i64 { return (a.members.len() as i64) < b.members.len() as i64; }
     a.count.rank() < b.count.rank()
 }
@@ -862,14 +862,14 @@ pub(crate) fn hands_back_a_plain_value(callee: &str, asked: &Asked<'_, '_, '_>) 
 
 pub(crate) fn has_an_entry(ledger: &Ledger, callee: &str, suffix: &str) -> bool {
     if ledger.functions.contains_key(nikaia_std::index::as_text(&callee)) { return true; }
-    for key in ledger.functions.keys() { if key.ends_with(AsRef::<str>::as_ref(&suffix)) { return true; } }
+    for key in ledger.functions.keys() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { return true; } }
     false
 }
 
 pub(crate) fn plain_in(ledger: &Ledger, callee: &str, suffix: &str) -> bool {
     let exact = *nikaia_std::index::get(&ledger.functions, callee);
     if exact.is_some() { return a_plain_result(exact); }
-    for (key, contract) in ledger.functions.iter() { if key.ends_with(AsRef::<str>::as_ref(&suffix)) { return a_plain_result(Some(contract)); } }
+    for (key, contract) in ledger.functions.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { return a_plain_result(Some(contract)); } }
     false
 }
 
@@ -989,7 +989,7 @@ pub fn sharing_moves_unknown() -> SharingMoves { SharingMoves { known: false, mo
 
 pub fn sharing_moves_of(facts: &CheckFacts) -> SharingMoves { SharingMoves { known: true, moved: facts.moved_handles.copy_owned(), stored: facts.stored_handles.copy_owned(), stored_fields: facts.stored_handle_fields.copy_owned(), task_handles: facts.task_handles.copy_owned(), pooled: facts.async_pooled.iter().copied().chain(facts.async_pooled_lent.iter().copied()).collect() } }
 
-pub fn sharing_of(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl FnMut(&Type) -> Ty, crossings_are_possible: bool, moves: SharingMoves) -> Sharing {
+pub fn sharing_of(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, crossings_are_possible: bool, moves: SharingMoves) -> Sharing {
     let mut walk = SharingWalk { slots: Slots::new(declared_here(asked.names, &program.items)), parallel: collections::BTreeSet::new(), function: String::from(""), scope: collections::BTreeMap::new(), library_keys: collections::BTreeMap::new(), own_keys: collections::BTreeMap::new(), moves, variants: variants_here(asked.names, &program.items), keep_holders: collections::BTreeSet::new() };
     if crossings_are_possible {
         for item in program.items.iter() {
@@ -1023,7 +1023,7 @@ pub fn sharing_of(program: &Program, asked: &Asked<'_, '_, '_>, holes_of: &mut i
 
 pub const KEEP: &str = "<keep>";
 
-pub fn keeps_count_of(item: &Item, owner: &str, holders: collections::BTreeSet<String>, items: &[Spanned<Item>], asked: &Asked<'_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl FnMut(&Type) -> Ty) -> (Count, Option<String>) {
+pub fn keeps_count_of(item: &Item, owner: &str, holders: collections::BTreeSet<String>, items: &[Spanned<Item>], asked: &Asked<'_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty) -> (Count, Option<String>) {
     let key = match item {
         Item::Fn { name, .. } => { let name = *name; key_of_function((name).as_ref(), owner, asked.names) },
         _ => return (Count::Atomic, None),
@@ -1071,7 +1071,7 @@ pub fn keeps_count_of(item: &Item, owner: &str, holders: collections::BTreeSet<S
 }
 
 #[inline(always)]
-pub(crate) fn public_fields(owner: &str, fields: &[FieldDef], asked: &Asked<'_, '_, '_>, ty_of: &mut impl FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn public_fields(owner: &str, fields: &[FieldDef], asked: &Asked<'_, '_, '_>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     for field in fields.iter() {
         if !field.is_public { continue; }
         let ty = ty_of(&field.ty);
@@ -1082,7 +1082,7 @@ pub(crate) fn public_fields(owner: &str, fields: &[FieldDef], asked: &Asked<'_, 
     }
 }
 
-pub(crate) fn sharing_function(item: &Item, owner: &str, asked: &Asked<'_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn sharing_function(item: &Item, owner: &str, asked: &Asked<'_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     match item {
         Item::Fn { name, args, body, ret_type, is_public, .. } => {
             let is_public = *is_public; let name = *name;
@@ -1113,9 +1113,9 @@ pub(crate) fn position(named: &str, ty: &Ty, is_public: bool, asked: &Asked<'_, 
     } else if is_public { for field in shared_fields(&ty.text(), asked) { walk.slots.force(FIELDS, &field, published_reason(&function, named), Some(Fallback::PublicSignature)); } }
 }
 
-pub(crate) fn sharing_block(block: &Block, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) { for stmt in block.stmts.iter() { sharing_statement(&stmt.node, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); } }
+pub(crate) fn sharing_block(block: &Block, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) { for stmt in block.stmts.iter() { sharing_statement(&stmt.node, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); } }
 
-pub(crate) fn sharing_statement(stmt: &Stmt, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn sharing_statement(stmt: &Stmt, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     match stmt {
         Stmt::Let { names, ty, value, .. } => {
             if names.len() != 1 { return; }
@@ -1158,7 +1158,7 @@ pub(crate) fn sharing_statement(stmt: &Stmt, asked: &Asked<'_, '_, '_>, holes_of
 }
 
 #[inline(always)]
-pub(crate) fn let_binding(named: String, written: Option<&Type>, value: &Expr, asked: &Asked<'_, '_, '_>, ty_of: &mut impl FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn let_binding(named: String, written: Option<&Type>, value: &Expr, asked: &Asked<'_, '_, '_>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     if walks_in_parallel(value, asked.names, &walk.parallel) { walk.parallel.insert(nikaia_std::block::Text::from(named.to_string())); }
     let aliased = named_handle(value, asked.names, &walk.scope);
     let ty = match binding_type(written, (aliased).as_deref(), value, asked, &mut *ty_of, &walk.scope) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1177,7 +1177,7 @@ pub(crate) fn let_binding(named: String, written: Option<&Type>, value: &Expr, a
     walk.scope.insert(named, ty);
 }
 
-pub(crate) fn binding_type(written: Option<&Type>, aliased: Option<&str>, value: &Expr, asked: &Asked<'_, '_, '_>, ty_of: &mut impl FnMut(&Type) -> Ty, scope: &collections::BTreeMap<String, Ty>) -> Option<Ty> {
+pub(crate) fn binding_type(written: Option<&Type>, aliased: Option<&str>, value: &Expr, asked: &Asked<'_, '_, '_>, ty_of: &mut impl ::core::ops::FnMut(&Type) -> Ty, scope: &collections::BTreeMap<String, Ty>) -> Option<Ty> {
     if written.is_some() { return Some(ty_of(match written { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if aliased.is_some() {
         let handle = match aliased { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1277,9 +1277,9 @@ pub(crate) fn field_slot(base: &Expr, field: &str, asked: &Asked<'_, '_, '_>, wa
     Some(slot(FIELDS, &key))
 }
 
-pub(crate) fn sharing_option(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) { sharing_expression(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); }
+pub(crate) fn sharing_option(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) { sharing_expression(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); }
 
-pub(crate) fn sharing_admission(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn sharing_admission(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     let strategy = match expr { Some(__nikaia_value) => __nikaia_value, None => return };
     sharing_expression(strategy, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
     let why: String = String::from("an `admission:` strategy is asked from a thread of the pool");
@@ -1289,7 +1289,7 @@ pub(crate) fn sharing_admission(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, 
     }
 }
 
-pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     match expr {
         Expr::Spawn { body, .. } => {
             let body = nikaia_std::boxed::open(body);
@@ -1439,7 +1439,7 @@ pub(crate) fn a_handle_by_value(named: &str, walk: &SharingWalk) -> bool {
     by_value_shared(ty)
 }
 
-pub(crate) fn struct_field(owner: &str, literal: i64, field: &FieldInit, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn struct_field(owner: &str, literal: i64, field: &FieldInit, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     let field_name = nikaia_std::block::Text::from(asked.names.resolve(field.name).to_string());
     let value = nikaia_std::index::or(match field.value.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1470,7 +1470,7 @@ pub(crate) fn struct_field(owner: &str, literal: i64, field: &FieldInit, asked: 
     sharing_expression(&value, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
 }
 
-pub(crate) fn sharing_method(call: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn sharing_method(call: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     let (receiver, method, args, config) = match call {
         Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(asked.names.resolve(method).to_string()), args, config) },
         Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(asked.names.resolve(method).to_string()), args, config) },
@@ -1527,7 +1527,7 @@ pub(crate) struct SharingCall {
     pub(crate) node: i64,
 }
 
-pub(crate) fn sharing_arguments(called: &SharingCall, args: &[Expr], config: &[ConfigArg], asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn sharing_arguments(called: &SharingCall, args: &[Expr], config: &[ConfigArg], asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     let described = parameters_of((called.callee).as_deref(), asked, &mut walk.own_keys, &mut walk.library_keys);
     for at in 0..args.len() as i64 {
         let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
@@ -1549,7 +1549,7 @@ pub(crate) fn sharing_arguments(called: &SharingCall, args: &[Expr], config: &[C
     }
 }
 
-pub(crate) fn a_lambda_handed_on(described: Option<&Described>, at: i64, arg: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+pub(crate) fn a_lambda_handed_on(described: Option<&Described>, at: i64, arg: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     match arg {
         Expr::Closure { body, .. } => {
             if described.is_some() && a_kept_position(match described { Some(__nikaia_value) => __nikaia_value, None => return }, at) { a_kept_lambda_uses(arg, asked, walk); }
@@ -1661,7 +1661,7 @@ pub(crate) fn parameters_of(callee: Option<&str>, asked: &Asked<'_, '_, '_>, own
 pub(crate) fn described_key(callee: &str, ledger: &Ledger) -> Option<String> {
     if ledger.functions.contains_key(nikaia_std::index::as_text(&callee)) { return Some(nikaia_std::block::Text::from(callee.to_string())); }
     let suffix = format!("::{}", callee);
-    for (one, _) in ledger.functions.iter() { if one.ends_with(AsRef::<str>::as_ref(&suffix)) { return Some(nikaia_std::block::Text::from(one.to_string())); } }
+    for (one, _) in ledger.functions.iter() { if one.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { return Some(nikaia_std::block::Text::from(one.to_string())); } }
     None
 }
 

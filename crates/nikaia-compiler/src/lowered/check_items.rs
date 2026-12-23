@@ -261,8 +261,8 @@ impl CheckState {
 }
 
 pub(crate) fn item_ledger_has(ledger: &Ledger, prefix: &str) -> bool {
-    for key in ledger.functions.keys() { if key.starts_with(AsRef::<str>::as_ref(prefix)) { return true; } }
-    for key in ledger.types.keys() { if key.starts_with(AsRef::<str>::as_ref(prefix)) { return true; } }
+    for key in ledger.functions.keys() { if key.starts_with(::core::convert::AsRef::<str>::as_ref(prefix)) { return true; } }
+    for key in ledger.types.keys() { if key.starts_with(::core::convert::AsRef::<str>::as_ref(prefix)) { return true; } }
     false
 }
 
@@ -556,7 +556,7 @@ impl CheckState {
 }
 
 pub(crate) fn item_has_trait(ledger: &Ledger, written: &str, suffix: &str) -> bool {
-    for key in ledger.traits.keys() { if AsRef::<str>::as_ref(&(key)) == AsRef::<str>::as_ref(&(written)) || key.ends_with(AsRef::<str>::as_ref(suffix)) { return true; } }
+    for key in ledger.traits.keys() { if ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&(written)) || key.ends_with(::core::convert::AsRef::<str>::as_ref(suffix)) { return true; } }
     false
 }
 
