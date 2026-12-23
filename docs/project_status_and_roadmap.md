@@ -190,7 +190,7 @@ from outside; and the decision for a registry of Nikaia's own
 * **Self-hosting** (owner, 2026-10-27): until the compiler holds no logic in
   Rust, every round moves code into Nikaia, largest files first: "Stage 1:
   `main`'s pipeline (read, check, lower) runs Nikaia end to end" ([#125](https://github.com/Nikaia-Foundation/Nikaia/issues/125))
-  and "Build ADR-339: … the compiler's own grammar moves to Nikaia" ([#557](https://github.com/Nikaia-Foundation/Nikaia/issues/557),
+  and "the compiler's own grammar (`parser/mod.rs`) moves to Nikaia" after the grammar language gets `span(p)`, `here` and `same_line` ([ADR-grammar-syntax-v1](specification/adr/adr-grammar-syntax-v1.md)) ([#557](https://github.com/Nikaia-Foundation/Nikaia/issues/557),
   decision). The road: [`bootstrap.md`](bootstrap.md),
   [`selfhosting-plan.md`](selfhosting-plan.md) and the issues.
 * **The `yaml` package**, also as a drop-in Rust crate, with streaming input
