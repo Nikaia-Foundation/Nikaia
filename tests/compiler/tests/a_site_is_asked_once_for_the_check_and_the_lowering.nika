@@ -3,9 +3,11 @@
 // then searched once (`book.left`); where no search proved one
 // (`book.left.proved`) and no miss lost its normal form (`book.left.lost`),
 // that walk is the path a searching walk takes and the body is not walked
-// again. `pick` is changed after the first build: its `a + b` gets a new
-// key, the book holds no entry for it, and its search refutes it (`a` may
-// be 2^62). The check from the first build's book searches it once and keeps
+// again. `pick` is changed after the first build: its `b` may be 3, so its
+// `a + b` gets a new key, the book holds no entry for it, and its search
+// refutes it (both may be 2^62). The parity of `a + 2 * c == b` is what the
+// cheap tier leaves open (D6): what it decides itself is in no book.
+// The check from the first build's book searches it once and keeps
 // the walk; its report is the one the check from the book the changed
 // program's build writes, which adopts every walk (both with what that
 // build derived). Before, `pick` was walked a second time, searching.
@@ -22,8 +24,8 @@ fn toolchain() -> String throws {
 	return exe
 }
 
-fn program(extra: String) -> String {
-	return f"fn pick(a: i64, b: i64) -> i64 sync {{\n\tif (a == 4611686018427387904 || a == 1) && b >= 0 && b <= 10 {{\n{extra}\t\treturn a + b\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(0)\n}}\n"
+fn program(other: String) -> String {
+	return f"fn pick(a: i64, b: i64, c: i64) -> i64 sync {{\n\tif (a == 4611686018427387904 || a == 1) && (b == 4611686018427387904 || b == {other}) && a + 2 * c == b {{\n\t\treturn a + b\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(0)\n}}\n"
 }
 
 /// The report of `check --bounds` and how often each counter of
@@ -62,11 +64,11 @@ fn main() throws {
 	let p = tmp.join("p")
 	let dir = p.path().to_text()
 	fs::write("nikaia.toml", p, "[package]\nname = \"once\"\nversion = \"0.1.0\"\n")
-	fs::write("src/main.nika", p, program(""))
+	fs::write("src/main.nika", p, program("1"))
 	let first = process::run(nikaia, ["build"]; dir: dir.clone(), env: env.clone())
 	println(f"built: {first.code}")
 	process::run("cp", ["nikaia.proofs", "first.proofs"]; dir: dir.clone())
-	fs::write("src/main.nika", p, program("\t\tlet y = b + 1\n"))
+	fs::write("src/main.nika", p, program("3"))
 	let again = process::run(nikaia, ["build", "--no-cache"]; dir: dir.clone(), env: env.clone())
 	println(f"built again: {again.code}")
 	// Both checks read what the second build derived; only the book differs.
