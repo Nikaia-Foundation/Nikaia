@@ -137,7 +137,7 @@ pub(crate) fn sv_trim_renumber(query: &SvQuery, log: &SvSteps, keep: &[bool], en
     while at <= end {
         let step = log.at(at);
         let made = sv_trim_made(&step);
-        if !*(&keep[nikaia_std::index::at(at)]) {
+        if !*(&keep[(at) as usize]) {
             let mut k: i64 = 0;
             while k < made {
                 entry_of.push(0u32);

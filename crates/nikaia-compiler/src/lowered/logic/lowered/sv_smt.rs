@@ -396,7 +396,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
         let mut rows: Vec<SvBound> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut second: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         for k in 0..n {
-            let r = match book.lit_bound(*(&unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }[nikaia_std::index::at(k)])) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            let r = match book.lit_bound(*unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&short_lit, (a) as usize), (k) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return true };
             if r.row.ks == vec![-1] {
                 let key = format!("{} {}", *(&r.row.cols[0]), r.row.constant);
                 if !second.contains_key(nikaia_std::index::as_text(&key)) { second.insert(key, k); }
@@ -415,7 +415,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
             if j >= 0 && (column < 0 || x == column) {
                 column = x;
                 values.push_in(v, nikaia_std::block::place::Block);
-                ps.push_in(*(&unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 1) })]), nikaia_std::block::place::Block);
+                ps.push_in(*unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&short_lit, (a) as usize), (nikaia_std::proven::sub::<i64>(i, 1)) as usize) }, nikaia_std::block::place::Block);
                 ns.push_in(*(&unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }[nikaia_std::index::at(j)]), nikaia_std::block::place::Block);
                 p_ids.push_in(*(&(&short_id[nikaia_std::index::at(a)])[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 1) })]), nikaia_std::block::place::Block);
                 n_ids.push_in(*(&unsafe { nikaia_std::proven::read(&short_id, (a) as usize) }[nikaia_std::index::at(j)]), nikaia_std::block::place::Block);

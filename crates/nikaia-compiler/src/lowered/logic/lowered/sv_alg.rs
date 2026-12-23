@@ -206,7 +206,7 @@ pub(crate) fn sv_alg_reduce(c: &SvCircuit, spec: &SvPoly) -> (SvPoly, Vec<(i64, 
     while ((b) as usize) < monos.len() {
         let mut k: i64 = 0;
         while ((k) as usize) < (*unsafe { nikaia_std::proven::read(&monos, (b) as usize) }).len() {
-            all.push((*(&unsafe { nikaia_std::proven::read(&monos, (b) as usize) }[(k) as usize])).copy_owned());
+            all.push((*unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&monos, (b) as usize), (k) as usize) }).copy_owned());
             ks.push((*(&unsafe { nikaia_std::proven::read(&coefs, (b) as usize) }[(k) as usize])).clone());
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }

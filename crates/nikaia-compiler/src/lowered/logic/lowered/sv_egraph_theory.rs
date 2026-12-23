@@ -98,7 +98,7 @@ impl<T: SvTh> SvUf<T> {
         }
         let mut of_rep: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
         for i in 0..n {
-            let col = *(&self.col_of[nikaia_std::index::at(i)]);
+            let col = *(&self.col_of[(i) as usize]);
             if !*(&self.arith[nikaia_std::index::at(col as i64)]) { continue; }
             let v = nikaia_std::index::or(values.get(nikaia_std::index::as_text(&(*(&self.names[nikaia_std::index::at(col as i64)])))), || 0);
             let r = self.eg.find(i);

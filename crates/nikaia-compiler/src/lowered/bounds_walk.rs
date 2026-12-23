@@ -2813,8 +2813,8 @@ pub(crate) fn bounding_hold(arena: &logic::TermArena, facts: &mut BoundsFacts, f
     if (facts.facts.len() as i64) > most_held() {
         let mut at: i64 = 0;
         if !kept.is_empty() {
-            while at < facts.facts.len() as i64 && kept.contains(unsafe { nikaia_std::proven::read(&facts.facts, (at) as usize) }) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
-            if at >= facts.facts.len() as i64 { at = 0; }
+            while ((at) as usize) < facts.facts.len() && kept.contains(unsafe { nikaia_std::proven::read(&facts.facts, (at) as usize) }) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+            if ((at) as usize) >= facts.facts.len() { at = 0; }
         }
         facts.facts.remove(nikaia_std::count::of(at));
         facts.evicted += 1;
@@ -7360,12 +7360,12 @@ pub(crate) fn bounding_steps_block(block: &Block, state: &mut BoundsSteps, ends:
                 let place = nikaia_std::index::or(path_of(target, words), || "".into());
                 let by = bounding_step_by(&place, (op).as_ref(), value, words);
                 let mut k: i64 = 0;
-                while k < state.names.len() as i64 && *unsafe { nikaia_std::proven::read(&state.names, (k) as usize) } != place { k = unsafe { nikaia_std::proven::add::<i64>(k, 1) }; }
+                while ((k) as usize) < state.names.len() && *unsafe { nikaia_std::proven::read(&state.names, (k) as usize) } != place { k = unsafe { nikaia_std::proven::add::<i64>(k, 1) }; }
                 let back = bounding_step_literal(value);
-                if by.is_some() && k < state.names.len() as i64 { bounding_steps_add(state, k, nikaia_std::index::or(by, || 0)); } else if op.is_none() && back.is_some() && k < state.names.len() as i64 {
+                if by.is_some() && ((k) as usize) < state.names.len() { bounding_steps_add(state, k, nikaia_std::index::or(by, || 0)); } else if op.is_none() && back.is_some() && ((k) as usize) < state.names.len() {
                     let c = nikaia_std::index::or(back, || 0);
-                    { let __nikaia_stored = 0; (state.low)[nikaia_std::index::at(k)] = __nikaia_stored; }
-                    { let __nikaia_stored = 0; (state.high)[nikaia_std::index::at(k)] = __nikaia_stored; }
+                    { let __nikaia_stored = 0; (state.low)[(k) as usize] = __nikaia_stored; }
+                    { let __nikaia_stored = 0; (state.high)[(k) as usize] = __nikaia_stored; }
                     let (least, most) = nikaia_std::index::or(resets.get(nikaia_std::index::as_text(&place)), || (c, c));
                     resets.insert(nikaia_std::block::Text::from(place.to_string()), (least.min(c), most.max(c)));
                 } else { bounding_steps_other(each, state, ends, bad, context, words); }
@@ -7417,9 +7417,9 @@ pub(crate) fn bounding_steps_push(each: &Spanned<Stmt>, receiver: &Expr, method:
     let list = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let x = length_of(&list);
     let mut k: i64 = 0;
-    while k < state.names.len() as i64 && *unsafe { nikaia_std::proven::read(&state.names, (k) as usize) } != x { k = unsafe { nikaia_std::proven::add::<i64>(k, 1) }; }
+    while ((k) as usize) < state.names.len() && *unsafe { nikaia_std::proven::read(&state.names, (k) as usize) } != x { k = unsafe { nikaia_std::proven::add::<i64>(k, 1) }; }
     let one = Block { stmts: vec![each.clone()] };
-    if k >= state.names.len() as i64 || turn_jumps(&one, words) > 0 { return false; }
+    if ((k) as usize) >= state.names.len() || turn_jumps(&one, words) > 0 { return false; }
     for arg in args.iter() {
         let changed = bounding_changed_in_expr(arg, context, words);
         for name in state.names.iter() { if bounding_changes_name(&changed, name) { bad.insert(nikaia_std::block::Text::from(name.to_string())); } }
@@ -7826,7 +7826,7 @@ pub(crate) fn bounding_scaled_bounds<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
             if top == 0 && b == 0 { k = most_turns; }
             while fits && k < most_turns {
                 if top > (solvable() - b) / a { fits = false; } else { top = a * top + b; }
-                k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+                k += 1;
             }
         }
         if fits {

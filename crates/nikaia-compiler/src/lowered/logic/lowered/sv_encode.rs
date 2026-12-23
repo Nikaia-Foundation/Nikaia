@@ -279,24 +279,24 @@ pub(crate) fn sv_encode_row(book: &mut SvBook, row: &SvRow, l: u32, s: i64, doma
     let mut shifted = match row.constant.checked_mul(s) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut weights: Vec<i64> = vec![];
     let mut i: i64 = 0;
-    while i < row.cols.len() as i64 {
+    while ((i) as usize) < row.cols.len() {
         let x = *unsafe { nikaia_std::proven::read(&row.cols, (i) as usize) } as i64;
         if (*(&order[nikaia_std::index::at(x)])).len() != 1 { return None; }
-        let a = match (*(&row.ks[nikaia_std::index::at(i)])).checked_mul(s) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let a = match (*(&row.ks[(i) as usize])).checked_mul(s) { Some(__nikaia_value) => __nikaia_value, None => return None };
         shifted = match shifted.checked_add(match a.checked_mul((&domains[nikaia_std::index::at(x)]).low) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         weights.push(if a < 0 { match a.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None } } else { a });
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     let mut least = shifted;
     i = 0;
-    while i < row.cols.len() as i64 {
-        let a = *(&row.ks[nikaia_std::index::at(i)]) * s;
+    while ((i) as usize) < row.cols.len() {
+        let a = *(&row.ks[(i) as usize]) * s;
         if a < 0 { least = match least.checked_add(a) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     let mut places: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     i = 0;
-    while i < weights.len() as i64 {
+    while ((i) as usize) < weights.len() {
         places.push_in(i, nikaia_std::block::place::Block);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
@@ -332,20 +332,20 @@ pub(crate) fn sv_encode_row(book: &mut SvBook, row: &SvRow, l: u32, s: i64, doma
         let mut sources: Vec<SvSrc> = vec![SvSrc::Lit(l)];
         let mut multipliers: Vec<i64> = vec![s];
         i = 0;
-        while i < row.cols.len() as i64 {
+        while ((i) as usize) < row.cols.len() {
             let x = *unsafe { nikaia_std::proven::read(&row.cols, (i) as usize) } as i64;
-            let a = *(&row.ks[nikaia_std::index::at(i)]) * s;
+            let a = *(&row.ks[(i) as usize]) * s;
             let d = *(&domains[nikaia_std::index::at(x)]);
             let o = *(&(&order[nikaia_std::index::at(x)])[0]);
-            if *(&inside[nikaia_std::index::at(i)]) {
+            if *(&inside[(i) as usize]) {
                 sources.push(SvSrc::Lit(sv_lit(o, a > 0)));
-                multipliers.push(*(&weights[nikaia_std::index::at(i)]));
+                multipliers.push(*(&weights[(i) as usize]));
             } else if a > 0 {
                 sources.push(SvSrc::Lit(d.low_lit));
                 multipliers.push(match a.checked_mul(d.low_k) { Some(__nikaia_value) => __nikaia_value, None => return None });
             } else if a < 0 {
                 sources.push(SvSrc::Lit(d.high_lit));
-                multipliers.push(match (*(&weights[nikaia_std::index::at(i)])).checked_mul(d.high_k) { Some(__nikaia_value) => __nikaia_value, None => return None });
+                multipliers.push(match (*(&weights[(i) as usize])).checked_mul(d.high_k) { Some(__nikaia_value) => __nikaia_value, None => return None });
             }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }

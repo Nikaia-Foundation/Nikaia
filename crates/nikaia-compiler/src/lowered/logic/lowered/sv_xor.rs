@@ -91,7 +91,7 @@ pub(crate) fn sv_xor_walk(xors: &[SvXor], occurs: &[Vec<u32>], seen_var: &mut Ve
             { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut *seen_var, (v) as usize, __nikaia_stored) }; }
             let mut j: i64 = 0;
             while ((j) as usize) < (*(&occurs[nikaia_std::index::at(v)])).len() {
-                let y = *(&unsafe { nikaia_std::proven::read(&occurs, (v) as usize) }[(j) as usize]);
+                let y = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&occurs, (v) as usize), (j) as usize) };
                 j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                 if !*(&seen_xor[nikaia_std::index::at(y)]) {
                     { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut *seen_xor, (y) as usize, __nikaia_stored) }; }
@@ -302,10 +302,10 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
             let mut ok = true;
             let mut i: i64 = 0;
             while i < k {
-                let a = *(&unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }[(i) as usize]) / 2u32;
+                let a = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (i) as usize) } / 2u32;
                 let mut j: i64 = 0;
                 while j < i {
-                    if *(&unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }[(j) as usize]) / 2u32 == a {
+                    if *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (j) as usize) } / 2u32 == a {
                         ok = false;
                         break;
                     }
@@ -405,7 +405,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
             let mut ok = true;
             let mut i: i64 = 0;
             while i < k {
-                let l = *(&unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }[(i) as usize]);
+                let l = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (i) as usize) };
                 let a = (l / 2u32) as i64;
                 if a >= atoms || !*(&in_group[nikaia_std::index::at(a)]) {
                     ok = false;
@@ -413,7 +413,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
                 }
                 let mut j: i64 = 0;
                 while j < i {
-                    if *(&unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }[(j) as usize]) / 2u32 == l / 2u32 {
+                    if *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (j) as usize) } / 2u32 == l / 2u32 {
                         ok = false;
                         break;
                     }
@@ -717,8 +717,8 @@ impl SvSat {
             c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
         }
         let mut d: i64 = 0;
-        while d < self.gauss.c_col0.len() as i64 {
-            if *(&self.gauss.c_dense[nikaia_std::index::at(d)]) { self.xor_take_assigned(d); }
+        while ((d) as usize) < self.gauss.c_col0.len() {
+            if *(&self.gauss.c_dense[(d) as usize]) { self.xor_take_assigned(d); }
             d = unsafe { nikaia_std::proven::add::<i64>(d, 1) };
         }
         let mut r: i64 = 0;
@@ -1174,7 +1174,7 @@ impl SvSat {
             let v = sv_sat_var(l);
             let mut m: i64 = 0;
             while ((m) as usize) < (*(&self.gauss.var_in[nikaia_std::index::at(v)])).len() {
-                let key = *(&unsafe { nikaia_std::proven::read(&self.gauss.var_in, (v) as usize) }[(m) as usize]);
+                let key = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.gauss.var_in, (v) as usize), (m) as usize) };
                 m = unsafe { nikaia_std::proven::add::<i64>(m, 1) };
                 let col = key % 4294967296i64;
                 let at = *(&self.gauss.c_mask0[nikaia_std::index::at(key / 4294967296i64)]) + col / 64;
@@ -1189,13 +1189,13 @@ impl SvSat {
             let mut j: i64 = 0;
             let vu = v as u32;
             while i < n {
-                let r = *(&unsafe { nikaia_std::proven::read(&self.gauss.watch, (v) as usize) }[(i) as usize]);
+                let r = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.gauss.watch, (v) as usize), (i) as usize) };
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 let ri = r as i64;
                 if *(&self.gauss.kind[nikaia_std::index::at(ri)]) == 0 || *(&self.gauss.mark[nikaia_std::index::at(ri)]) == stamp || *(&self.gauss.c_off[nikaia_std::index::at(*(&self.gauss.comp[nikaia_std::index::at(ri)]))]) { continue; }
                 if *(&self.gauss.t1[nikaia_std::index::at(ri)]) != vu && *(&self.gauss.t2[nikaia_std::index::at(ri)]) != vu { continue; }
                 { let __nikaia_stored = stamp; (self.gauss.mark)[nikaia_std::index::at(ri)] = __nikaia_stored; }
-                { let __nikaia_stored = r; ((*unsafe { nikaia_std::proven::slot(&mut self.gauss.watch, (v) as usize) }))[nikaia_std::index::at(j)] = __nikaia_stored; }
+                { let __nikaia_stored = r; unsafe { nikaia_std::proven::write(&mut (*nikaia_std::proven::slot(&mut self.gauss.watch, (v) as usize)), (j) as usize, __nikaia_stored) }; }
                 j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                 self.xor_enqueue(r);
             }
@@ -1210,7 +1210,7 @@ impl SvSat {
             let v = sv_sat_var(l);
             let mut k: i64 = 0;
             while ((k) as usize) < (*(&self.gauss.var_in[nikaia_std::index::at(v)])).len() {
-                let key = *(&unsafe { nikaia_std::proven::read(&self.gauss.var_in, (v) as usize) }[(k) as usize]);
+                let key = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.gauss.var_in, (v) as usize), (k) as usize) };
                 k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 let col = key % 4294967296i64;
                 let m = *(&self.gauss.c_mask0[nikaia_std::index::at(key / 4294967296i64)]) + col / 64;
@@ -1259,7 +1259,7 @@ impl SvSat {
     pub fn xor_judge(&mut self) {
         let after = self.gauss.off_after;
         if after == 0 || self.stats.restarts < 3 { return; }
-        for c in 0..self.gauss.c_off.len() as i64 { if !*unsafe { nikaia_std::proven::read(&self.gauss.c_off, (c) as usize) } && *(&self.gauss.c_spelled[nikaia_std::index::at(c)]) && *(&self.gauss.c_checks[nikaia_std::index::at(c)]) >= after && *(&self.gauss.c_hits[nikaia_std::index::at(c)]) * 100 < *(&self.gauss.c_checks[nikaia_std::index::at(c)]) * self.gauss.off_percent { self.xor_switch_off(c); } }
+        for c in 0..self.gauss.c_off.len() as i64 { if !*unsafe { nikaia_std::proven::read(&self.gauss.c_off, (c) as usize) } && *(&self.gauss.c_spelled[(c) as usize]) && *(&self.gauss.c_checks[(c) as usize]) >= after && *(&self.gauss.c_hits[(c) as usize]) * 100 < *(&self.gauss.c_checks[(c) as usize]) * self.gauss.off_percent { self.xor_switch_off(c); } }
     }
     pub(crate) fn xor_switch_off(&mut self, c: i64) {
         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.gauss.c_off, (c) as usize, __nikaia_stored) }; }

@@ -427,7 +427,7 @@ impl SvAssumes {
             if *(&self.memoed[nikaia_std::index::at(entry)]) {
                 let mut q: i64 = 0;
                 while ((q) as usize) < (*(&self.memo[nikaia_std::index::at(entry)])).len() {
-                    let l = *(&unsafe { nikaia_std::proven::read(&self.memo, (entry) as usize) }[(q) as usize]);
+                    let l = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.memo, (entry) as usize), (q) as usize) };
                     if self.keeps(l, check) { lits.push(l); }
                     q = unsafe { nikaia_std::proven::add::<i64>(q, 1) };
                 }

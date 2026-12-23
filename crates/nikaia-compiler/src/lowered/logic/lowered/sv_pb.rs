@@ -102,7 +102,7 @@ impl SvSat {
         while ((x) as usize) < encoded.order.len() {
             let d = *(&encoded.domains[(x) as usize]);
             if (*unsafe { nikaia_std::proven::read(&encoded.order, (x) as usize) }).len() == 1 && d.bounded() {
-                let o = *(&unsafe { nikaia_std::proven::read(&encoded.order, (x) as usize) }[0]) as i64;
+                let o = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&encoded.order, (x) as usize), (0) as usize) } as i64;
                 self.pb.col_var.push(o);
                 self.pb.col_low.push(d.low);
                 { let __nikaia_stored = d.low_lit; (self.pb.nn_lit)[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, o), 1) })] = __nikaia_stored; }
@@ -179,9 +179,9 @@ impl SvSat {
         self.pb.start.push(self.pb.lits.len() as i64);
         self.pb.size.push(form.lits.len() as i64);
         let mut i: i64 = 0;
-        while i < form.lits.len() as i64 {
+        while ((i) as usize) < form.lits.len() {
             let l = *unsafe { nikaia_std::proven::read(&form.lits, (i) as usize) };
-            let a = *(&form.coefs[nikaia_std::index::at(i)]);
+            let a = *(&form.coefs[(i) as usize]);
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             let at = self.pb.lits.len() as i64;
             self.pb.lits.push(l);
@@ -240,7 +240,7 @@ impl SvSat {
             }
             i = 0;
             while ((i) as usize) < (*(&self.pb.watch_k[nikaia_std::index::at(f)])).len() {
-                let k = *(&unsafe { nikaia_std::proven::read(&self.pb.watch_k, (f) as usize) }[(i) as usize]) as i64;
+                let k = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.pb.watch_k, (f) as usize), (i) as usize) } as i64;
                 self.pb.stats.visits += 1;
                 self.pb.slack[nikaia_std::index::at(k)] -= *(&(&self.pb.watch_c[nikaia_std::index::at(f)])[(i) as usize]);
                 if found >= 0 || *(&self.pb.slack[nikaia_std::index::at(k)]) >= *(&self.pb.most[nikaia_std::index::at(k)]) {
@@ -340,14 +340,14 @@ impl SvSat {
             let n = (*(&self.pb.occ[nikaia_std::index::at(f)])).len() as i64;
             let mut i: i64 = 0;
             while i < n {
-                let k = *(&unsafe { nikaia_std::proven::read(&self.pb.occ, (f) as usize) }[(i) as usize]) as i64;
+                let k = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.pb.occ, (f) as usize), (i) as usize) } as i64;
                 self.pb.slack[nikaia_std::index::at(k)] += *(&(&self.pb.occ_k[nikaia_std::index::at(f)])[(i) as usize]);
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             }
             let w = (*(&self.pb.watch_k[nikaia_std::index::at(f)])).len() as i64;
             i = 0;
             while i < w {
-                let k = *(&unsafe { nikaia_std::proven::read(&self.pb.watch_k, (f) as usize) }[(i) as usize]) as i64;
+                let k = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.pb.watch_k, (f) as usize), (i) as usize) } as i64;
                 self.pb.slack[nikaia_std::index::at(k)] += *(&(&self.pb.watch_c[nikaia_std::index::at(f)])[(i) as usize]);
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             }

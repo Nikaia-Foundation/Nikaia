@@ -1445,7 +1445,7 @@ pub(crate) fn flow_payload(callee: &str, args: &[Expr], given: &[Kinds], ask: &T
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let (of, variant) = variant_named(callee);
     let mut at: i64 = 0;
-    while at < args.len() as i64 && at < given.len() as i64 && at < parts.len() as i64 {
+    while ((at) as usize) < args.len() && ((at) as usize) < given.len() && ((at) as usize) < parts.len() {
         let owner = TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at);
         let kinds = part_read_in_place(Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) }), unsafe { nikaia_std::proven::read(&args, (at) as usize) }, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, unsafe { nikaia_std::proven::read(&given, (at) as usize) }, false, ask, walk);
         flow_value(&going_into(&owner, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, vec![], true), Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) }), &kinds, ask, walk);
@@ -1613,7 +1613,7 @@ pub(crate) fn bind_static_payloads(pattern: &MatchPattern, ask: &TierAsk<'_, '_,
             let (of, variant) = variant_named(&written);
             let mut at: i64 = 0;
             for part in parts.iter() {
-                if at >= declared.len() as i64 || pattern_is_rest(part) { return bound; }
+                if ((at) as usize) >= declared.len() || pattern_is_rest(part) { return bound; }
                 if bind_a_payload(part, TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at), unsafe { nikaia_std::proven::read(&declared, (at) as usize) }, ask, walk) { bound = true; }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
@@ -2422,12 +2422,12 @@ pub(crate) fn tier_block(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
         let before = walk.handed_back;
         let bound = handed_by_name(&stmt.node, block, k, ask);
         if bound >= 0 { walk.handed_back = bound; }
-        if unsafe { nikaia_std::proven::add::<i64>(k, 1) } == block.stmts.len() as i64 && (walk.frames.len() == 2 || back) && walk.result.is_some() { walk.tail_back = a_value_statement(&stmt.node); }
+        if ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) == block.stmts.len() && (walk.frames.len() == 2 || back) && walk.result.is_some() { walk.tail_back = a_value_statement(&stmt.node); }
         walk.stmt = Span { start: stmt.span.start, end: stmt.span.end };
         let kinds = tier_statement(&stmt.node, stmt.span.start as i64, ask, walk);
         walk.tail_back = false;
         if bound >= 0 { walk.handed_back = before; }
-        if unsafe { nikaia_std::proven::add::<i64>(k, 1) } == block.stmts.len() as i64 {
+        if ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) == block.stmts.len() {
             tail = kinds;
             if keeps && tail.still {
                 match &stmt.node {
@@ -3196,7 +3196,7 @@ pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut at: i64 = 0;
-    while at < args.len() as i64 && at < function.params.len() as i64 {
+    while ((at) as usize) < args.len() && ((at) as usize) < function.params.len() {
         for tie in ties_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask, walk) { out.push(tie); }
         if a_text_or_maybe(ask.names, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }) {
             let root = tie_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask);
@@ -3893,8 +3893,8 @@ pub(crate) fn flow_args(key: &str, args: &[Expr], given: &[Kinds], ask: &TierAsk
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut at: i64 = 0;
-    while at < args.len() as i64 && at < given.len() as i64 {
-        if at < function.params.len() as i64 {
+    while ((at) as usize) < args.len() && ((at) as usize) < given.len() {
+        if ((at) as usize) < function.params.len() {
             let owner = TextOwner::Param(nikaia_std::block::Text::from(key.to_string()), at);
             elements_handed(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }, ask, walk);
             kept_through_a_call(key, at, args, ask, walk);
@@ -3932,7 +3932,7 @@ pub(crate) fn flow_args(key: &str, args: &[Expr], given: &[Kinds], ask: &TierAsk
                 }
             }
             flow_value(&going_into(&owner, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }, vec![], false), Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) }), &kinds, ask, walk);
-            if at < function.changes.len() as i64 && *unsafe { nikaia_std::proven::read(&function.changes, (at) as usize) } { changed_in_place(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, format!("{}({})", key, tier_written(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask)), ask, walk); }
+            if ((at) as usize) < function.changes.len() && *unsafe { nikaia_std::proven::read(&function.changes, (at) as usize) } { changed_in_place(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, format!("{}({})", key, tier_written(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask)), ask, walk); }
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -5402,7 +5402,7 @@ pub(crate) fn call_kinds(func: &Expr, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
     }
     let mut at: i64 = 0;
     given.reserve(args.iter().size_hint().0); for arg in args.iter() {
-        walk.closure_owns = a_lambda(arg) && at < params.len() as i64 && code_owns_text(ask.names, Some(unsafe { nikaia_std::proven::read(&params, (at) as usize) }));
+        walk.closure_owns = a_lambda(arg) && ((at) as usize) < params.len() && code_owns_text(ask.names, Some(unsafe { nikaia_std::proven::read(&params, (at) as usize) }));
         given.push(tier_expr(arg, ask, walk));
         walk.closure_owns = false;
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -5422,7 +5422,7 @@ pub(crate) fn call_kinds(func: &Expr, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
         let lent_at = from_named_positions(func, ask, &walk);
         let mut at: i64 = 0;
         for arg in args.iter() {
-            if at < given.len() as i64 && unsafe { nikaia_std::proven::read(&given, (at) as usize) }.still && !lent_at.contains(&at) { kept_unseen(arg, ask, walk); }
+            if ((at) as usize) < given.len() && unsafe { nikaia_std::proven::read(&given, (at) as usize) }.still && !lent_at.contains(&at) { kept_unseen(arg, ask, walk); }
             if !lent_at.contains(&at) { owned_literal_lets(arg, ask, walk); }
             if !lent_at.contains(&at) {
                 let handed = handed_parameter(Some(arg), ask, &walk);

@@ -3581,9 +3581,9 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
         state.flow.statement_changes.insert(stmt.span.start as i64, (stmt.span.end as i64, changes_from, state.flow.changes_bound.len() as i64));
         state.coalesces_not_lent_are_taken(world);
         state.failing_cleanups_bound();
-        if at < last && check_core_stmt_is_a_jump(&stmt.node) { state.nothing_follows_a_jump(&stmt.node, &(&block.stmts[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]).span); } else if at < last {
+        if at < last && check_core_stmt_is_a_jump(&stmt.node) { state.nothing_follows_a_jump(&stmt.node, &(&block.stmts[(unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize]).span); } else if at < last {
             let leaves = check_core_stmt_leaves_as(world, &stmt.node, &ty);
-            let a_return_next = matches!((&block.stmts[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]).node, Stmt::Return(..));
+            let a_return_next = matches!((&block.stmts[(unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize]).node, Stmt::Return(..));
             if leaves != "" && !(leaves == "`while true`" && a_return_next) { state.nothing_follows_a_leave(&leaves, &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }.span); }
         }
         if at == last { tail = ty; }

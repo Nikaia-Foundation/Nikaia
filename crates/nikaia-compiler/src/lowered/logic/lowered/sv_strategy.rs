@@ -390,7 +390,7 @@ pub(crate) fn sv_lineality_fixed(rows: &[SvRow], columns: i64) -> Vec<bool> {
     let mut open: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(rows.len() as i64), nikaia_std::block::place::Block);
     let mut queue: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut r: i64 = 0;
-    while r < rows.len() as i64 {
+    while ((r) as usize) < rows.len() {
         { let __nikaia_pushed = unsafe { nikaia_std::proven::read(&rows, (r) as usize) }.cols.len() as i64; unsafe { nikaia_std::proven::push(&mut open, __nikaia_pushed) } };
         for c in unsafe { nikaia_std::proven::read(&rows, (r) as usize) }.cols.iter() {
             let c = *c;
@@ -486,7 +486,7 @@ pub(crate) fn sv_lineality(rows: &[SvRow], columns: i64) -> Option<SvRow> {
     let mut t: i64 = 1;
     let mut k: i64 = 0;
     while ((k) as usize) < pivots.len() {
-        let a = *(&unsafe { nikaia_std::proven::read(&pivots, (k) as usize) }[nikaia_std::index::at(f)]);
+        let a = *(&unsafe { nikaia_std::proven::read(&pivots, (k) as usize) }[(f) as usize]);
         if a != 0 {
             let p = *(&unsafe { nikaia_std::proven::read(&pivots, (k) as usize) }[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&at, (k) as usize) })]);
             let g = match sv_gcd(p, a) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -498,10 +498,10 @@ pub(crate) fn sv_lineality(rows: &[SvRow], columns: i64) -> Option<SvRow> {
     }
     let mut l: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(width));
     for _ in 0..width { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut l, __nikaia_pushed) } }; }
-    { let __nikaia_stored = t; (l)[nikaia_std::index::at(f)] = __nikaia_stored; }
+    { let __nikaia_stored = t; (l)[(f) as usize] = __nikaia_stored; }
     k = 0;
     while ((k) as usize) < pivots.len() {
-        let a = *(&unsafe { nikaia_std::proven::read(&pivots, (k) as usize) }[nikaia_std::index::at(f)]);
+        let a = *(&unsafe { nikaia_std::proven::read(&pivots, (k) as usize) }[(f) as usize]);
         if a != 0 {
             let p = *(&unsafe { nikaia_std::proven::read(&pivots, (k) as usize) }[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&at, (k) as usize) })]);
             let g = match sv_gcd(p, a) { Some(__nikaia_value) => __nikaia_value, None => return None };

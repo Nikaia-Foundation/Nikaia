@@ -302,9 +302,9 @@ impl CheckState {
             let mut at = (*unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }).len() as i64;
             while at > 0 {
                 at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-                if (&unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }[nikaia_std::index::at(at)]).name == name {
-                    if found < 0 { id = (&unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }[nikaia_std::index::at(at)]).id; }
-                    if (&unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }[nikaia_std::index::at(at)]).id != id { return found; }
+                if unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.scope, (frame_at) as usize), (at) as usize) }.name == name {
+                    if found < 0 { id = unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.scope, (frame_at) as usize), (at) as usize) }.id; }
+                    if unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.scope, (frame_at) as usize), (at) as usize) }.id != id { return found; }
                     found = frame_at as i64;
                 }
             }

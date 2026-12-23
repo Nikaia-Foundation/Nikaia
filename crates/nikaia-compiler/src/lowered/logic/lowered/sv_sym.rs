@@ -106,7 +106,7 @@ impl SvSymGraph {
 pub(crate) fn sv_sym_renumber(key: &[i64]) -> SvSymColours {
     let mut order: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut v: i64 = 0;
-    while v < key.len() as i64 {
+    while ((v) as usize) < key.len() {
         order.push_in(v, nikaia_std::block::place::Block);
         v = unsafe { nikaia_std::proven::add::<i64>(v, 1) };
     }
@@ -132,7 +132,7 @@ pub(crate) fn sv_sym_root(parent: &[i64], x: i64) -> i64 {
 #[inline(always)]
 pub(crate) fn sv_sym_join(parent: &mut Vec<i64>, map: &[u32]) {
     let mut l: i64 = 0;
-    while l < map.len() as i64 {
+    while ((l) as usize) < map.len() {
         let a = sv_sym_root(&parent, l);
         let b = sv_sym_root(&parent, *unsafe { nikaia_std::proven::read(&map, (l) as usize) } as i64);
         if a != b { { let __nikaia_stored = b; unsafe { nikaia_std::proven::write(&mut *parent, (a) as usize, __nikaia_stored) }; } }
@@ -145,7 +145,7 @@ pub(crate) fn sv_sym_generators(atoms: i64, clauses: &[Vec<u32>], budget: i64, s
     let mut there: collections::BTreeSet<Vec<u32>> = collections::BTreeSet::new();
     while (g.occurs.len() as i64) < g.lits { g.occurs.push(vec![]); }
     let mut c: i64 = 0;
-    while c < clauses.len() as i64 {
+    while ((c) as usize) < clauses.len() {
         for l in (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).iter() {
             let l = *l;
             g.occurs[nikaia_std::index::at(l as i64)].push(c);
@@ -183,7 +183,7 @@ pub(crate) fn sv_sym_generators(atoms: i64, clauses: &[Vec<u32>], budget: i64, s
         let target = unsafe { nikaia_std::proven::read(&levels, (k) as usize) }.target;
         let mut w: i64 = 0;
         while w < g.lits && g.work <= budget {
-            if w == chosen || *(&at.colours[nikaia_std::index::at(w)]) != target || sv_sym_root(&parent, w) == sv_sym_root(&parent, chosen) {
+            if w == chosen || *(&at.colours[(w) as usize]) != target || sv_sym_root(&parent, w) == sv_sym_root(&parent, chosen) {
                 w = unsafe { nikaia_std::proven::add::<i64>(w, 1) };
                 continue;
             }

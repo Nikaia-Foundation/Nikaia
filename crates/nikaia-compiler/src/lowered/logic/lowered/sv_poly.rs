@@ -67,7 +67,7 @@ pub fn sv_poly_of(monos: &[Vec<u32>], coefs: &[bigint::BigInt]) -> SvPoly {
     }
     let mut order: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut i: i64 = 0;
-    while i < sets.len() as i64 {
+    while ((i) as usize) < sets.len() {
         order.push_in(i, nikaia_std::block::place::Block);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }

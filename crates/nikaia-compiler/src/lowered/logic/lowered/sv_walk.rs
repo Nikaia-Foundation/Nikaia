@@ -211,7 +211,7 @@ pub(crate) fn sv_walk_start(query: &SvQuery, carried: &[Vec<u32>]) -> Option<SvW
         a = unsafe { nikaia_std::proven::add::<i64>(a, 1) };
     }
     let mut c: i64 = 0;
-    while c < w.clauses.len() as i64 {
+    while ((c) as usize) < w.clauses.len() {
         let mut count: i64 = 0;
         for l in (*unsafe { nikaia_std::proven::read(&w.clauses, (c) as usize) }).iter() {
             let l = *l;

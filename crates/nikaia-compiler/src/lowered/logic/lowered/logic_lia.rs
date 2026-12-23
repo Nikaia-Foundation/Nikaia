@@ -370,7 +370,7 @@ impl LgIndexed {
             let atom = (&self.atoms[nikaia_std::index::at(item.n)]);
             let mut at: i64 = 0;
             let mut placed = false;
-            while at < by_form.len() as i64 {
+            while ((at) as usize) < by_form.len() {
                 let order = lg_terms_cmp(&atom.terms, &unsafe { nikaia_std::proven::read(&by_form, (at) as usize) }.terms);
                 if order == 0 {
                     placed = true;
