@@ -89,10 +89,7 @@ pub fn fold_binary(head: Expr, tail: Vec<(BinaryOp, Expr, Span)>) -> Expr {
 
 pub fn grouped(e: Expr) -> Expr {
     match e {
-        Expr::Binary { op, lhs, rhs, span, id, .. } => {
-            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            return Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs), rhs: nikaia_std::block::Boxed::new(rhs), span, grouped: true, id };
-        },
+        Expr::Binary { op, lhs, rhs, span, id, .. } => { return Expr::Binary { op, lhs, rhs, span, grouped: true, id }; },
         other => { return other; },
     }
 }
