@@ -2297,7 +2297,7 @@ impl EmitState {
 		if !flow.in_loop {
 			throw EmitRefused {
 				message: f"`{word}` only works inside a loop, and there's none here.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		out.push(word)
@@ -2504,7 +2504,7 @@ impl EmitState {
 			else => {
 				throw EmitRefused {
 					message: "`async(detached)` takes a lambda. Write `async(detached) fn { … }`.",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			},
 		}
@@ -2561,7 +2561,7 @@ impl EmitState {
 			else => {
 				throw EmitRefused {
 					message: "`async(detached)` takes a lambda. Write `async(detached) fn { … }`.",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			},
 		}
@@ -2691,7 +2691,7 @@ impl EmitState {
 		if bound_outside && !flow.can_throw {
 			throw EmitRefused {
 				message: "`async(detached, within: d)` ends with `task::TimedOut` on running out, which the starter must be able to throw.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// **And which of the two starters**, which is the one place

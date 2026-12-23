@@ -1080,8 +1080,9 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
                 host.fail(at, Some(&nikaia_std::block::Text::from(line.to_string())));
                 return Err(nikaia_std::error::throwing(ModulesRefusal::Refused(line), &"modules_emit_reading"));
             }
-            host.fail(at, None);
-            return Err(nikaia_std::error::throwing(ModulesRefusal::Refused(error), &"modules_emit_reading"));
+            let said = format!("error: {}", error);
+            host.fail(at, Some(&said));
+            return Err(nikaia_std::error::throwing(ModulesRefusal::Refused(said), &"modules_emit_reading"));
         }
         emit_out_placed(&mut body.entries, begin, at);
         emit_out_checks_placed(&mut body.checks, begin);
