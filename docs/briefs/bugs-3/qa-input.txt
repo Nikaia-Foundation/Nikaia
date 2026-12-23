@@ -1,0 +1,246 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs-3/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/ledgers.nika -- --check
+     |
+ 713 | 	let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb.clone(), -1), why) ?? return null
+     |                                           ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+packages/logic/rod: built in 298 s
+packages/logic/rod: ledger stale
+note: `logic`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> /tmp/nikaia-scratch-32315-0-797185791/packages/logic/src/logic_horn.nika:81:18
+    |
+ 81 | pub fn lg_primed(name: ref String) -> String sync {
+    |                  ^^^^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-32315-0-797185791/packages/logic/src/logic_horn.nika:254:59
+     |
+ 254 | fn lg_horn_and(arena: ref TermArena, parts: ref Vec[i64], first: ref String) -> String {
+     |                                                           ^^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> /tmp/nikaia-scratch-32315-0-797185791/packages/logic/src/logic_lia.nika:168:16
+     |
+ 168 | fn lg_variable(name: ref String) -> LgLin {
+     |                ^^^^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1350]: `x_minus_y` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> /tmp/nikaia-scratch-32315-0-797185791/packages/logic/src/logic_lia.nika:707:41
+     |
+ 707 | 	let y_minus_x = lg_overflowed(lg_scale(x_minus_y.clone(), -1), why) ?? return null
+     |                                         ^^^^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `ra_minus_rb` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> /tmp/nikaia-scratch-32315-0-797185791/packages/logic/src/logic_lia.nika:713:43
+     |
+ 713 | 	let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb.clone(), -1), why) ?? return null
+     |                                           ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+packages/parser-generator: built in 30 s
+packages/parser-generator: ledger current
+packages/yaml: built in 2 s
+packages/yaml: ledger current
+tests/build-time: built in 27 s
+tests/build-time: ledger current
+tests/compiler: built in 1 s
+tests/compiler: ledger current
+tests/language: built in 5 s
+tests/language: ledger current
+tests/page-examples: built in 1 s
+tests/page-examples: ledger current
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+303fba227 ledgers: regenerate for the tree under test
+d5e492459 tests: the SMT-LIB dump shows a step question that still reaches the solver
+70b7fe7d1 check: a `let` that is a view of its arms does not copy a lent parameter out of one
+5c6cc5066 tests: the proofs-file probe is the one of queue/bugs-2
+05347c44f tests: the proofs-file tests that take an entry out probe what still reaches the solver
+60e49887f tests: the referendum net past the bounds budget writes its inclusive ranges as `..<`
+06f6c7b07 ledgers: regenerate for the tree under test
+d26b08d3f text tiers: a list inside an option, a list or a map, or copied, has the tier of its text
+ea07128f3 check: a text literal put into a hull is the hull's own text
+33ecb6cfe check: an arm that returns a field that moves takes the part it bound
+869c2ad87 keeps: an arm that reads a number off a part it binds leaves the parameter lent
+4e89ca3f2 docs/supervisor.md: the third bug lane, bugs-3, and its NK block
+b7bfa49c2 tests: the probes of 25 old checker and lowering bugs that no longer exist
+896f602ef queue: regenerate the generated files of priority, solver
+5ad9ecad2 tests: the NK1308 help names the joined root `root`, as #2762 writes it, in two expectations it left out
+3f9e7c064 Merge queue/solver into develop
+e3f5691a2 Merge queue/priority into develop
+aa614e9ba Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue-priority
+c992e424d ADR-registry-1 accepted: the registry of Nikaia's own replaces ADR-286 D23-D27
+f32c8d241 ADR-registry-1 D13: the registry has its own subdomain, packages.nikaia-lang.org
+8dcc2f901 ADR-registry-1 D5: owners are GitHub accounts, versions signed with an SSH key GitHub lists, the registry signs the index
+ef7860739 Merge the red batch origin/red/next into queue/solver
+4a16c33b6 logic: a bound whose constant leaves i64 is made weaker, not given up
+54ff9962f tests: re-record solver_run, solver_sample and solver_regress for this branch
+b11312ff5 The cheap tier has its own budget of 64 branches (ADR-prover-graph-v1 D6)
+1ae25e6fe Merge queue/prover 39f8bfba3 into queue/solver
+ab48ca4f4 drive: restore the brace that closes drive_watched
+370579b08 Merge queue/bv: the Tseitin encoder shares one definition per gate
+ab86c873d Merge queue/solver: BVA with Define steps and multipliers as polynomials
+56dd5fb52 Integrate the solver sub-lanes: re-bless stats, split sv_check tests, lowered fixpoint
+5a45e611a ledgers: regenerate for the tree under test
+c39f3c325 solver: the Tseitin encoder shares one definition per gate (structural hashing)
+a733d42d3 logic: multipliers proved as polynomials, by polynomial proof steps sv_check replays exactly
+39f8bfba3 Merge origin/develop into the prover queue: both sides' guards in package_graph, walk version 10.10
+11bac8e1f ledgers: regenerate for the tree under test
+7f0cf0a9a logic: SvBva's method is not named replace, so the compiler's text coalesces stay lent in lower-std
+b76857f2b A walk's book misses are searched once, not by walking the body again (ADR-prover-graph-v1 D5a)
+68cfc425c logic: bounded variable addition shrinks the formula with a fresh atom, proved by Define steps (bva=N)
+a62cc7f33 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d5114845f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+088fad5bb Merge branch 'develop' of https://github.com/nikaia-foundation/nikaia into develop
+030976a43 checker: a let over a lent view's and a made value's arms lends the made one
+c16456842 Merge queue/bv into queue/solver
+8bba610e6 Merge queue/sat-search's own minimization as superseded
+48ebde429 Merge queue/sat-search's two search modes into queue/solver
+04b56b02a Merge queue/sat-core into queue/solver
+8ba125dba tests: a let over a lent param's and a made value's arms, as a known defect
+f8d156234 Merge develop into queue/solver
+c90be1de3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ef9d07d57 logic: symmetric copies are searched once, symmetry breaking proved by Substitute steps (sym=N)
+79c56776f package_plan: find the derived preconditions largest file first, as the proofs
+7918761d2 package_graph: prove the graph's 11 index reads where their values arrive
+1d40b2b96 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+7b2d859b6 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6e95b0f6d A fold counter's field is keyed by its struct, not its name alone
+19b01b2ad ledgers: regenerate for the tree under test
+170d703a2 bounds_walk: a push into an inner list keeps every inner length as a lower bound (#4498)
+9114b0c09 Known defect: a push into an inner list forgets every inner length (#4498)
+15d7b9ab6 emit_locals: a local handed to a call by value stays never negative; only a `mut` argument spoils it (#4481)
+d92473716 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a26acdd00 A fold counter grows by the folded rule's proved range (ADR-367 D3 widening)
+d553a1123 ledgers: regenerate for the tree under test
+9ea24afc9 tests: known defect, a counter handed to a call by value loses its never-negative index in an inner store
+4154e340a logic: the Tseitin encoder, the arena's variable walk and the model check walk a wide adder on stacks of their own
+97fd4ba45 ledgers: regenerate for the tree under test
+4d382dc04 bounds_walk: a call's alike list lengths are stated once per class, not per pair (ADR-prover-walk-v1 D7)
+0521ff2fd logic: a known defect, the Tseitin encoder overflows the thread's stack on a wide adder (#4502)
+504c7aa55 Merge branch 'develop' of https://github.com/nikaia-foundation/nikaia into develop
+e16b8521f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+628c8580b tests: known defect, a call handing back many lists of one length evicts what the walk knew
+05ad88cfc Merge origin/develop into develop: the arena keeps #4256's API with lazy variable lists
+3c56e97b0 A fold counter that fits only below an input length L is proved below L, and check --bounds names L (ADR-367 D4)
+886d2b685 ledgers: regenerate for the tree under test
+ce900a351 sv_xor: the XOR gathering keys clauses by numbers, not text
+465e966a8 Merge origin/develop into the sat-core lane
+89a5141b5 solver: the SMT-LIB reader walks a term's variables on a stack of its own
+e5c4dc8ee solver: a term's variable list is made when it is asked for, not for every node (ADR-solver-bv-v1 D3, ADR-once-field-v1)
+0058ae6da An inner list's length is a length of the bounds walk (ADR-prover-walk-v1 D5)
+6235e6193 Merge branch 'develop' of https://github.com/nikaia-foundation/nikaia into develop
+23707ebad solver: a bit-vector multiplier or divider is charged the rows it builds (ADR-solver-bv-v1 D3, D7)
+e14d35666 Merge branch 'develop' of https://github.com/nikaia-foundation/nikaia into develop
+e8a23ab8d Known defect: an inner list's length is no length of the bounds walk (#4465)
+17ad4b345 solver: QF_BV against z3 on SMT-LIB, the §9 row and the research table
+2b6a279df solver-research: the crafted-cec file the two modes lost is path luck, not a regression
+7c3d351fd ledgers: regenerate for the tree under test
+aec7c73e3 docs: solver research records learned-clause minimization against the #4071 sample
+c0ae8c232 ledgers: regenerate for the tree under test
+73dea255f Merge branch 'develop' of https://github.com/nikaia-foundation/nikaia into develop
+ff1d9e908 solver-research: recursive minimisation of learned clauses on the SAT Competition 2025 sample, 24 solved against 25
+2d1262b2b logic: learned-clause minimization caches failed walks (poison), stops 1000 reasons deep, and counts its literals
+78cb5d0a1 ledgers: regenerate for the tree under test
+be709b2a3 bounds_rules: a call of a method another file declares on a type keeps the type's found rules (ADR-369 D4)
+8183e8629 logic: the SAT search minimises learned clauses recursively
+51b9fccdc ledgers: regenerate for the tree under test
+a51be4332 logic: switch off a gathered XOR component whose rows rarely propagate
+94d4aaecb Merge branch 'develop' of https://github.com/nikaia-foundation/nikaia into develop
+444b2a16f sv_sat: the assignment is one byte per literal, so lit_value is a single load
+b78b7601f sv_xor, sv_pb: the XOR and pseudo-Boolean code read the assignment through the SAT core's accessors
+a94bfdc4f solver: fetch SMT-LIB's QF_BV files, bvmul apart, and read one in a test
+9aca16de6 solver-research: the SAT search's two modes on the SAT Competition 2025 sample, 14 to 25 solved
+3ee70a2e8 sv_sat: the assignment is read and written through accessors (var_value, is_open, set_value, var_count)
+9d54041ae logic: the four a_bv_ tests record their output without the strategy table, which holds only under a step budget
+7b23372bb Merge branch 'develop' of https://github.com/nikaia-foundation/nikaia into develop
+274a70451 logic: the proof checker's tests live in sv_check_tests.nika
+12807ec48 sv_bv: bvashr through the barrel shifter with the sign bit as fill, a shift by the width or more giving every bit the sign (ADR-solver-bv-v1 D4), evaluated on words by SMT-LIB's definition (D6)
+64c671fc7 solver-research.md: the SAT core's instructions per propagation after one watch list per literal and binary clauses first
+eacf3a6f9 logic: the SAT search takes turns between a focused mode (glue restarts) and a stable mode (reluctant doubling, target phases, rephasing)
+a49feede3 sv_sat: binary clauses in a list of their own per literal, walked first
+4039e8dbb ledgers: regenerate for the tree under test
+e299319d1 sv_bv: bvshl and bvlshr as barrel shifters of ⌈log2 w⌉ stages, a shift by the width or more giving zero (ADR-solver-bv-v1 D4), evaluated on words (D6)
+41f69c591 sv_sat: one watch list per literal, each entry the clause and its blocker (SvWatch)
+ab7680eda solver-research: colouring files 19/19 within 10 s, PB 75/77, QF_LIA 578/581 (#4075 r4)
+b4a6e4dea logic: learned clauses minimized only where the core searches the whole query
+5b8bd2e61 solver-research.md: where the SAT core's memory and instructions go, on three files against kissat
+b5c71965c logic: clausal pseudo-Boolean rows as cover clauses, learned clauses minimized
+a94334f92 ADR-solver-proof-rules-v1: Define, Substitute and polynomial steps; checker limit counts code only
+9e04be498 Merge branch 'develop' of https://github.com/nikaia-foundation/nikaia into develop
+47e13fdfc supervisor: the SAT search lane in the Lanes list (Part of #4074)
+ac7a3a5a9 supervisor.md: the SAT core lane
+eb994a815 ledgers: regenerate for the tree under test
+527adfc99 logic: clause learning on at-most-one pseudo-Boolean rows, reason clauses counted
+d5425cecf tests: re-record solver_run and solver_sample for the step counts of Bland's rule from a check's first pivot
+d00c376f7 ledgers: regenerate for the tree under test
+d016a8370 logic: Bland's rule from a check's first pivot on the lattice's pick, pivots in --stats
+3bcd1c7eb ledgers: regenerate for the tree under test
+0b78f9498 logic: a pseudo-Boolean watch keeps its coefficient beside it
+e81afe2c0 logic: a pseudo-Boolean cut step reads its literals once, and a constraint implies by coefficient
+8b9c731f4 logic: a pseudo-Boolean cut is planned over the literals and written to the book only when kept
+9fb0110a5 Merge branch 'develop' of https://github.com/nikaia-foundation/nikaia into develop
+aea97c462 sv_bv: bvmul as a shift-add multiplier, bvudiv and bvurem by a fresh quotient and remainder in double width, bvsdiv, bvsrem and bvsmod from them and the signs (ADR-solver-bv-v1 D4), each evaluated on words (D6)
+be70782ea ledgers: regenerate for the tree under test
+2269003a3 logic: the certificate replay tests each assumed literal against the lemma's clause during the walk, with no list sorted
+475b54377 sv_bv: bvadd as a ripple-carry adder, bvneg and bvsub through it, the unsigned and signed orderings as one comparator from the most significant bit (ADR-solver-bv-v1 D4), each evaluated on words (D6)
+c570933c6 ledgers: regenerate for the tree under test
+dd724c800 sv_bv: the bitwise operations and bvcomp one gate per bit, extract, concat, the extensions, repeat and the rotations as wiring (ADR-solver-bv-v1 D4), each evaluated on words (D6)
+bc257a812 logic tests: re-record the bv expectations for the strategy table under a step budget
+ba95fdba1 emit: an index read inside a place's index is a value, not a mut slot
+ed6eeac17 logic: Fourier-Motzkin sorts with sort_by and reads only the eliminated variable's bounds, through an index by variable
+d07a0dfef tests: solver_regress records the RwMutex file's new case count (3234)
+f9294bd9c ledgers: regenerate for the tree under test
+34d7ae5c5 logic: a cut family's turn goes on where its last turn stopped, so the early rounds' cases are not searched again
+a3481f780 ledgers: regenerate for the tree under test
+d1fd7d442 logic: pseudo-Boolean conflicts learn and check cuts with a third less work
+bc8a1a106 ledgers: regenerate for the tree under test
+18788dee9 logic: equality elimination keeps its occurrence table across rounds
+10f73d7c2 tests: re-record solver_run and solver_sample for the lower step counts of the once-per-row-set elimination and Bland's rule
+57c70bbd6 ledgers: regenerate for the tree under test
+cae95ee58 logic: a simplex check turns to Bland's rule once a leaving variable moves again, on a conjunction with large coefficients
+e9ec4b04c logic: the equality elimination runs once per row set: a query's later searches take the preprocessing's book, and the Fourier-Motzkin check the elimination it made
+a531e9edb builder: a dependency whose Fixes commit is on the lane's HEAD is met, as the driver counts it (#4277)
+660e88ea4 drive: a pinned lane's landing runs only its package and solver_/prover_; the compiler-wide checks at --handover
+dbd266b90 drive: a wait whose Fixes is on the lane's own queue is met (MET #M on queue/<lane>); integration is collected
+ad294be28 ledgers: regenerate for the tree under test
+4469be4ed ci: the certificates job writes packages/logic's R and S certificates as Alethe and checks them with Carcara on every push
+0e673be4b logic: list reads (QF_ALIA, select), truncating quotients and the least i64 are read back and written as Alethe, so every dumped R and S certificate exports
+2e8d3e438 tests: the Rust checks of the removed Alethe writer go with it; lg_alethe_of's Nikaia test covers them
+e1da614da logic: lg_alethe_write and its search by choices removed; lg_alethe_of replaces it
+3703d0401 tools/alethe: a book's R and S certificates written as Alethe beside its dumped questions, and checked by Carcara where it is installed
+d8ae77262 logic: an R or S certificate written as Alethe, step by step (lg_alethe_of); a dumped question names its book key
+f0ad055f9 solver-workload: QF_LIA against z3 and cvc5 again, and where SMPT's and seeds' instructions go (#3901)
+18ca8b448 ledgers: regenerate for the tree under test
+4ea4f6019 logic: a theory check stops at its case share and the pre-pass and cut turns are charged what they spend; seeds that need more run under recorded budgets
+f31150911 logic: Fourier-Motzkin's bounds cap is the budget or four times the case's own bounds, so the Referendum nets past 590 voters are proved
+a1dbbf240 tests: pin the 600-voter Referendum net that the fixed FM bounds cap answers unknown as a known defect
+20542be54 tests: re-record solver_regress for the bofill step count the new elimination pivot changes
+720e1c962 ledgers: regenerate for the tree under test
+b72583e08 logic: the elimination pivots on the unit column fewest rows hold, and the presolve propagates bounds through the rows, so SMPT's Referendum nets are answered without the memory blow-up
+a7d74c781 logic: project the lineality space out by unimodular column operations, so the sage seeds find their model
+
+Briefs and reports of this batch (docs/briefs/bugs-3/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md.report.md
+/home/user/Nikaia/docs/briefs/bugs-3/issue-2623.md
+/home/user/Nikaia/docs/briefs/bugs-3/issue-2623.md.report.md
+docs/briefs/bugs-3/qa/qa-task.md
+docs/briefs/bugs-3/qa/qa-task.md.report.md
