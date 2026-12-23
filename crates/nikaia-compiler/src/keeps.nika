@@ -2063,6 +2063,29 @@ fn keep_method_options(
 	}
 }
 
+/// **A by-value parameter changed in place without `mut` is not kept** (Part I
+/// 6.5, #1215): the change is `NK1138`, and the way out it names, `mut`, lends
+/// the parameter, so no caller is told as well that its value was taken. Only
+/// where the method is known and the change is certain to be refused: not one
+/// that takes its receiver whole (`v.drain()`), the receiver, a type variable
+/// or an option, nor a parameter the author wrote `keep`.
+fn keeps_a_refused_change(
+	name: String,
+	owner: String?,
+	ours: ref CandidatesSay,
+	theirs: ref CandidatesSay,
+	context: ref KeepsBody,
+) -> bool {
+	return owner != null
+		&& name != "self"
+		&& (ours.hit || theirs.hit)
+		&& !ours.whole
+		&& !theirs.whole
+		&& !context.written_keeps.contains(name)
+		&& !context.options.contains(name)
+		&& !context.bounds.contains_key(name)
+}
+
 // **A receiver a method takes by value is moved out of.** Which entry the
 // call goes to is the type checker's answer (ADR-288); the weaker question
 // this walk can ask is whether any entry the bare name could reach takes it
@@ -2119,10 +2142,11 @@ fn keep_receiver(
 			// **A field whose type the walk knows reaches that type's method**
 			// (#3882): `r.t.start()` of `t: String` is `str::start`, which
 			// lends, not `TaskHandle::start`, which changes its receiver.
-			let owner = keeps_field_owner(receiver, method, interner, context, own, library)
+			let owner = keeps_field_owner(receiver, method, interner, context, own, library, walk)
 			let ours = receiver_taken_in(own, context.own_methods, method, owner)
 			let theirs = receiver_taken_in(library, context.library_methods, method, owner)
-			if ours.hit || theirs.hit {
+			if (ours.hit || theirs.hit)
+				&& !keeps_a_refused_change(root, owner, ours, theirs, context) {
 				walk.uses.kept.insert(root)
 			}
 			return
@@ -2144,7 +2168,11 @@ fn keep_receiver(
 	// that does take its receiver by value still says so.
 	let fails_closed = method != "clone" && (context.unresolved || (!ours.any && !theirs.any))
 	if fails_closed || ours.hit || theirs.hit {
-		walk.uses.kept.extend(names.clone())
+		for name in names {
+			if !keeps_a_refused_change(name, owner, ours, theirs, context) {
+				walk.uses.kept.insert(name.clone())
+			}
+		}
 	}
 	// **What a struct literal's local views leaves only with the local**
 	// (Part I 6.6, #3822): `l.first()` of `let mut l = L { .. }`, where this
@@ -2418,10 +2446,9 @@ fn keeps_owner_of(
 	match receiver {
 		Expr::Variable(ident, _) => {
 			let written = context.types[interner.resolve(ident)] ?? return null
-			let declared = keeps_ledger_owner(written)
-			let key = f"{declared}::{method}"
-			if own.functions.contains_key(key) || library.functions.contains_key(key) {
-				return declared
+			match keeps_ledger_owner(written, method, own, library) {
+				declared => return declared,
+				null => {},
 			}
 			// **A type variable's method is its bound's** (#1254): `c.count()`
 			// of `c: C` with `[C: Count]` is `Count::count`.
@@ -2439,9 +2466,9 @@ fn keeps_owner_of(
 	}
 }
 
-// The type whose `method` a call on the parameter's field `p.f` reaches, where
-// `context.fields` knows the field's type and a ledger has that method; else
-// `null`, and every method of the name is a candidate.
+// The type whose `method` a call on the parameter's field `p.f`, or a field of
+// that, reaches, where the field's type is known and a ledger has that method;
+// else `null`, and every method of the name is a candidate.
 fn keeps_field_owner(
 	receiver: ref Expr,
 	method: String,
@@ -2449,37 +2476,37 @@ fn keeps_field_owner(
 	context: ref KeepsBody,
 	own: ref Ledger,
 	library: ref Ledger,
+	walk: ref KeepsWalk,
 ) -> String? {
-	match receiver {
-		Expr::Field { base, name, .. } => {
-			let root = match base {
-				Expr::Variable(ident, _) => interner.resolve(ident),
-				else => return null,
-			}
-			let fields = context.fields[root] ?? return null
-			let ty = fields[interner.resolve(name)] ?? return null
-			let written = match ty {
-				Ty::Named { name, .. } => keeps_ledger_owner(name),
-				else => return null,
-			}
-			let key = f"{written}::{method}"
-			if own.functions.contains_key(key) || library.functions.contains_key(key) {
-				return written
-			}
-			return null
-		}
-		else => return null,
+	let ty = keeps_place_type(receiver, interner, context, own, library, walk.parts)
+	return match ty {
+		Ty::Named { name, .. } => keeps_ledger_owner(name, method, own, library),
+		else => null,
 	}
 }
 
-// **Text's methods are the ledger's `str::`** (#882): a `String` receiver's
-// `find` is `str::find`, which lends, and not `Seq::find`, which takes its
-// sequence whole.
-fn keeps_ledger_owner(written: String) -> String {
+// The type a ledger has `method` under for a receiver written `written`, or
+// `null` where neither has it. **Text's methods are the ledger's `str::`**
+// (#882): a `String` receiver's `find` is `str::find`, which lends, and not
+// `Seq::find`, which takes its sequence whole. What changes a text in place is
+// `String::` (`push_str`, #1215).
+fn keeps_ledger_owner(
+	written: String,
+	method: String,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> String? {
 	if written == "String" {
-		return "str"
+		let text = f"str::{method}"
+		if own.functions.contains_key(text) || library.functions.contains_key(text) {
+			return "str"
+		}
 	}
-	return written.clone()
+	let key = f"{written}::{method}"
+	if own.functions.contains_key(key) || library.functions.contains_key(key) {
+		return written.clone()
+	}
+	return null
 }
 
 // The keys of a bare method name, narrowed to one type's method when the
@@ -5457,7 +5484,7 @@ fn keeps_result_copies(view: ref ParsedView, ret_type: ref Type?) -> bool {
 		return false
 	}
 	let name = view.text(ty.name)
-	return ["i8", "i16", "i32", "i64", "isize", "usize", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "char"].contains(name)
+	return ["i8", "i16", "i32", "i64", "isize", "usize", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "char", "int", "scalar"].contains(name)
 }
 
 fn keeps_result_is_a_view(ret_type: ref Type?) -> bool {

@@ -6221,7 +6221,7 @@ pub(crate) fn tier_scalar_field(base: &Expr, field: &str, ask: &TierAsk<'_, '_, 
 pub(crate) fn tier_scalar_type(ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
     if !ty.generics.is_empty() || ty.is_view || ty.is_nullable || ty.is_tuple || ty.is_slice || (*ty.code).is_some() { return false; }
     let w = ask.names.resolve(ty.name);
-    w == "i8" || w == "i16" || w == "i32" || w == "i64" || w == "isize" || w == "u8" || w == "u16" || w == "u32" || w == "u64" || w == "usize" || w == "f32" || w == "f64" || w == "bool" || w == "char"
+    w == "int" || w == "i8" || w == "i16" || w == "i32" || w == "i64" || w == "isize" || w == "u8" || w == "u16" || w == "u32" || w == "u64" || w == "usize" || w == "f32" || w == "f64" || w == "bool" || w == "char" || w == "scalar"
 }
 
 pub(crate) fn viewed(received: &Kinds) -> Kinds {
@@ -8724,7 +8724,7 @@ pub(crate) fn hb_private_fields(items: &[Spanned<Item>], words: &winnow_grammar:
 }
 
 pub(crate) fn hb_copied_scalar(t: &Type, words: &winnow_grammar::InternerContext) -> bool {
-    let scalars = vec!["i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char"];
+    let scalars = vec!["int", "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char", "scalar"];
     let word = words.resolve(t.name); #[allow(clippy::redundant_locals)] let scalars = scalars;
     t.generics.is_empty() && !t.is_view && !t.is_mut && !t.is_slice && (*t.code).is_none() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match scalars.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { AsRef::<str>::as_ref(&(s)) == AsRef::<str>::as_ref(&(word)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
@@ -8937,7 +8937,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_473182 = nikaia_std::tether::Keep::new();
+    let __keep_473238 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

@@ -1900,7 +1900,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
         return Ty::Unknown;
     }
     let mut found: Option<CheckResolved<'_>> = resolve_method(world, &format!("{}::{}", type_name, entry));
-    if found.is_none() { found = check_core_call_on_fallback(&state, world, &on, entry); }
+    if found.is_none() { found = nikaia_std::index::or_maybe(check_core_call_on_fallback(&state, world, &on, entry), || check_core_method_on_unmarked_text(&state, world, &on, receiver, entry)); }
     if found.is_none() && entry == "clone" && args.is_empty() && (state.structs.contains_key(nikaia_std::index::as_text(&type_name)) || state.enums.contains_key(nikaia_std::index::as_text(&type_name)) || world.own.types.contains_key(nikaia_std::index::as_text(&type_name)) || check_core_call_on_library_struct(world, &type_name)) {
         if check_core_call_on_clones(&world.parts_beside, &state.structs, &state.enums, &state.enum_payloads, &state.struct_parameters, &state.type_parameters, world, &on) {
             if !state.enums.contains_key(nikaia_std::index::as_text(&type_name)) { state.facts.struct_copies.insert(id_of(receiver) as i64, nikaia_std::block::Text::from(type_name.to_string())); }

@@ -536,6 +536,36 @@ fn check_core_method_a_field_of(
 	}
 }
 
+/// **The method of a `String` a text parameter without `mut` is changed by**
+/// (#1215): such a parameter is lent, so its type here is the view, which has
+/// no `push_str`; what is wrong is the missing `mut` (`NK1138`), and `text`
+/// would have the method with it. `null` for anything else.
+fn check_core_method_on_unmarked_text(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	receiver: ref Expr,
+	name: String,
+) -> CheckResolved? sync {
+	let a_text_view = match on {
+		Ty::Named { name, args, .. } => name == "str" && args.is_empty(),
+		else => false,
+	}
+	if !a_text_view {
+		return null
+	}
+	let variable = match receiver {
+		Expr::Variable(word, _) => world.words.resolve(word),
+		else => return null,
+	}
+	let unmarked = state.binding(variable)?.without_mut?.clone() ?? return null
+	if unmarked.kind != CheckKind::Parameter {
+		return null
+	}
+	let found = resolve_method(world, f"String::{name}") ?? return null
+	return if found.contract.mutates { found } else { null }
+}
+
 /// **D3**: a method that changes its subject, called on a parameter, where
 /// every candidate for the name agrees.
 fn check_core_method_changes(
@@ -564,7 +594,8 @@ fn check_core_method_changes(
 	// calls; #1298): a user trait's `push` is no candidate for `Vec::push`.
 	// Only a receiver whose method is not found asks every candidate.
 	let typed: CheckResolved? = match on {
-		Ty::Named { name: owner, .. } => resolve_method(world, f"{owner}::{name}"),
+		Ty::Named { name: owner, .. } => resolve_method(world, f"{owner}::{name}")
+			?? check_core_method_on_unmarked_text(state, world, on, receiver, name),
 		else => null,
 	}
 	if typed != null {

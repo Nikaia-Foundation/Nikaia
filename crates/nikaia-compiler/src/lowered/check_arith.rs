@@ -293,7 +293,7 @@ pub(crate) fn arith_shown(written: &str) -> String {
     let mut shown: String = String::from("");
     let mut count = 0;
     for c in written.chars() {
-        if count < 57 { shown.push_str(&c.to_string()); }
+        if count < 57 { shown.push_str(&nikaia_std::block::Text::from(c.to_string())); }
         count += 1;
     }
     shown.push_str("...");

@@ -1723,7 +1723,7 @@ pub(crate) fn rsrc_bind_root(asked: &Asked<'_, '_, '_>, here: &Here, target: &Ex
 pub(crate) fn rsrc_scalar(asked: &Asked<'_, '_, '_>, ty: &Type) -> bool {
     if ty.is_view || !ty.generics.is_empty() { return false; }
     let name = asked.names.resolve(ty.name);
-    name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "isize" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize" || name == "f32" || name == "f64" || name == "bool" || name == "char"
+    name == "int" || name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "isize" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize" || name == "f32" || name == "f64" || name == "bool" || name == "char" || name == "scalar"
 }
 
 pub(crate) fn rsrc_position(asked: &Asked<'_, '_, '_>, ty: &Type) -> bool {
@@ -1797,7 +1797,7 @@ pub(crate) fn rsrc_type_holds_view(asked: &Asked<'_, '_, '_>, ty: &Type) -> bool
     !rsrc_plain_name(name)
 }
 
-pub(crate) fn rsrc_plain_name(name: &str) -> bool { name == "String" || name == "bool" || name == "char" || name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "isize" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize" || name == "f32" || name == "f64" || name == "Vec" || name == "Array" || name == "Option" || name == "BTreeSet" || name == "BTreeMap" || name == "HashSet" || name == "HashMap" || name == "VecDeque" || name == "Box" || name == "Tuple" || name == "Duration" || name == "Instant" || name == "scalar" || name == "bytes" }
+pub(crate) fn rsrc_plain_name(name: &str) -> bool { name == "String" || name == "int" || name == "bool" || name == "char" || name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "isize" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize" || name == "f32" || name == "f64" || name == "Vec" || name == "Array" || name == "Option" || name == "BTreeSet" || name == "BTreeMap" || name == "HashSet" || name == "HashMap" || name == "VecDeque" || name == "Box" || name == "Tuple" || name == "Duration" || name == "Instant" || name == "scalar" || name == "bytes" }
 
 pub(crate) fn rsrc_any_ty_holds_view(asked: &Asked<'_, '_, '_>, types: &[Ty]) -> bool {
     for ty in types.iter() { if rsrc_ty_holds_view(asked, ty) { return true; } }
@@ -1863,7 +1863,7 @@ pub(crate) fn rsrc_eval_node(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); rsrc_both(unit, asked, here, known, &mut &mut *own_buffer, value, fallback, flow) },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); rsrc_nothing_of(unit, asked, here, known, &mut &mut *own_buffer, lhs, rhs, flow) },
         Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); rsrc_nothing_of(unit, asked, here, known, &mut &mut *own_buffer, start, end, flow) },
-        Expr::Tuple(parts, _) => rsrc_all(unit, asked, here, known, &mut &mut *own_buffer, parts, flow),
+        Expr::Tuple(parts, _) => rsrc_parts(unit, asked, here, known, &mut &mut *own_buffer, parts, flow),
         Expr::ListRepeat { value, count, .. } => { let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count); rsrc_nothing_of(unit, asked, here, known, &mut &mut *own_buffer, value, count, flow) },
         Expr::ListLit { items, .. } => rsrc_all(unit, asked, here, known, &mut &mut *own_buffer, items, flow),
         Expr::StructLit { name, fields, .. } => { let name = *name; rsrc_struct_fields(unit, asked, here, known, &mut &mut *own_buffer, asked.names.resolve(name), fields, flow) },
@@ -1932,6 +1932,25 @@ pub(crate) fn rsrc_all(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, 
         rsrc_join(&mut out, &more);
     }
     out
+}
+
+pub(crate) fn rsrc_parts(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, parts: &[Expr], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+    let mut out = rsrc_none();
+    for part in parts.iter() {
+        let more = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, part, flow);
+        let owned = match part {
+            Expr::Variable(name, _) => { let name = *name; ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match here.declared.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.0 == name && rsrc_textless_list(unit, asked, &arg.1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+            _ => false,
+        };
+        if owned { rsrc_join(&mut out, &rsrc_moved_in(&more, &rsrc_bare_name(asked, Some(part), ""))); } else { rsrc_join(&mut out, &more); }
+    }
+    out
+}
+
+pub(crate) fn rsrc_textless_list(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ty: &Type) -> bool {
+    if (*ty.code).is_some() || ty.is_view || ty.is_tuple || ty.is_slice || ty.generics.len() != 1 { return false; }
+    if !nikaia_std::list::contains(&vec!["Vec", "List", "Array"], &asked.names.resolve(ty.name)) { return false; }
+    rsrc_textless(unit, asked, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, &vec![]) || rsrc_textless_list(unit, asked, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) })
 }
 
 pub(crate) fn rsrc_maybe(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, expr: Option<&Expr>, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
@@ -2027,7 +2046,6 @@ pub(crate) fn rsrc_struct_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
     out
 }
 
-#[inline(always)]
 pub(crate) fn rsrc_moved_in(more: &collections::BTreeSet<String>, name: &str) -> collections::BTreeSet<String> {
     let mut kept = rsrc_none();
     for entry in more.iter() {

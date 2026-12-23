@@ -3372,6 +3372,7 @@ fn check_core_call_on[H: CheckHost](
 	let mut found: CheckResolved? = resolve_method(world, f"{type_name}::{entry}")
 	if found == null {
 		found = check_core_call_on_fallback(state, world, on, entry)
+			?? check_core_method_on_unmarked_text(state, world, on, receiver, entry)
 	}
 	// **A copy of a type this program declares is the derived one**, where
 	// its parts copy: one holding a handle `.clone()` does not reach has none

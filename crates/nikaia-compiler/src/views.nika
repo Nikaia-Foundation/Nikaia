@@ -3025,7 +3025,8 @@ fn rsrc_scalar(asked: ref Asked, ty: ref Type) -> bool {
 		return false
 	}
 	let name = asked.names.resolve(ty.name)
-	return name == "i8"
+	return name == "int"
+		|| name == "i8"
 		|| name == "i16"
 		|| name == "i32"
 		|| name == "i64"
@@ -3039,6 +3040,7 @@ fn rsrc_scalar(asked: ref Asked, ty: ref Type) -> bool {
 		|| name == "f64"
 		|| name == "bool"
 		|| name == "char"
+		|| name == "scalar"
 }
 
 // **A text position points into nothing** (ADR-text-positions-v3 D1, #743): a
@@ -3149,6 +3151,7 @@ fn rsrc_type_holds_view(asked: ref Asked, ty: ref Type) -> bool {
 
 fn rsrc_plain_name(name: String) -> bool {
 	return name == "String"
+		|| name == "int"
 		|| name == "bool"
 		|| name == "char"
 		|| name == "i8"
@@ -3384,7 +3387,7 @@ fn rsrc_eval_node(
 			end,
 			flow,
 		),
-		Expr::Tuple(parts, _) => rsrc_all(unit, asked, here, known, own_buffer, parts, flow),
+		Expr::Tuple(parts, _) => rsrc_parts(unit, asked, here, known, own_buffer, parts, flow),
 		Expr::ListRepeat { value, count, .. } => rsrc_nothing_of(
 			unit,
 			asked,
@@ -3605,6 +3608,49 @@ fn rsrc_all(
 		rsrc_join(out, more)
 	}
 	return out
+}
+
+// **The parts of a tuple** (ADR-views-v5 D5, #1215): a list of numbers taken
+// by value and given to one whole moves in, as into a struct's field of its
+// type; the tuple holds no view of it.
+fn rsrc_parts(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	own_buffer: fn(ref Expr) -> bool sync,
+	parts: ref Vec[Expr],
+	mut flow: ResultSrcFlow,
+) -> collections::BTreeSet[String] {
+	let mut out = rsrc_none()
+	for part in parts {
+		let more = rsrc_eval(unit, asked, here, known, own_buffer, part, flow)
+		let owned = match part {
+			Expr::Variable(name, _) => here.declared.iter().any(fn(arg) {
+				arg.0 == name && rsrc_textless_list(unit, asked, arg.1)
+			}),
+			else => false,
+		}
+		if owned {
+			rsrc_join(out, rsrc_moved_in(more, rsrc_bare_name(asked, part, "")))
+		} else {
+			rsrc_join(out, more)
+		}
+	}
+	return out
+}
+
+// A list, written plain, whose elements hold neither text nor a view
+// (`rsrc_textless`): `Vec[int]`, `Vec[Vec[f64]]`.
+fn rsrc_textless_list(unit: ref Unit, asked: ref Asked, ty: ref Type) -> bool {
+	if ty.code != null || ty.is_view || ty.is_tuple || ty.is_slice || ty.generics.len() != 1 {
+		return false
+	}
+	if !["Vec", "List", "Array"].contains(asked.names.resolve(ty.name)) {
+		return false
+	}
+	return rsrc_textless(unit, asked, ty.generics[0], [])
+		|| rsrc_textless_list(unit, asked, ty.generics[0])
 }
 
 fn rsrc_maybe(

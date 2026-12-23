@@ -854,16 +854,18 @@ pub(crate) fn keep_option(setting: &ConfigArg, callee: Option<&str>, interner: &
 
 pub(crate) fn keep_method_options(config: &[ConfigArg], interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) { for setting in config.iter() { walk.uses.kept.extend(keeps_handed(&setting.value, interner, context, own, library, &walk)); } }
 
+pub(crate) fn keeps_a_refused_change(name: &str, owner: Option<&str>, ours: &CandidatesSay, theirs: &CandidatesSay, context: &KeepsBody<'_, '_, '_>) -> bool { owner.is_some() && name != "self" && (ours.hit || theirs.hit) && !ours.whole && !theirs.whole && !context.written_keeps.contains(nikaia_std::index::as_text(&name)) && !context.options.contains(nikaia_std::index::as_text(&name)) && !context.bounds.contains_key(nikaia_std::index::as_text(&name)) }
+
 pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     if keeps_code_field(receiver, method, interner, context).is_some() { return; }
-    #[allow(unused_mut)] let mut names: Vec<String> = vec![];
+    #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut viewed: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     let mut literal: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut viewed = viewed;
     match receiver {
         Expr::Variable(ident, _) => {
             let ident = *ident;
             if method == "clone" && context.cloned_keeps.contains(nikaia_std::index::as_text(&(interner.resolve(ident)))) { walk.uses.kept.insert(nikaia_std::block::Text::from(interner.resolve(ident).to_string())); }
-            if context.parameters.contains(nikaia_std::index::as_text(&(interner.resolve(ident)))) { names.push(nikaia_std::block::Text::from(interner.resolve(ident).to_string())); } else {
+            if context.parameters.contains(nikaia_std::index::as_text(&(interner.resolve(ident)))) { names.push_in(nikaia_std::block::Text::from(interner.resolve(ident).to_string()), nikaia_std::block::place::Block); } else {
                 literal = match *nikaia_std::index::get(&walk.literals, interner.resolve(ident)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -874,10 +876,10 @@ pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_gra
         Expr::Field { .. } => {
             let root = match keeps_field_root(receiver, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return };
             if keeps_text_view(receiver, interner, context) { return; }
-            let owner = keeps_field_owner(receiver, method, interner, context, own, library);
+            let owner = keeps_field_owner(receiver, method, interner, context, own, library, &walk);
             let ours = receiver_taken_in(own, context.own_methods, method, (owner).as_deref());
             let theirs = receiver_taken_in(library, context.library_methods, method, (owner).as_deref());
-            if ours.hit || theirs.hit { walk.uses.kept.insert(root); }
+            if (ours.hit || theirs.hit) && !keeps_a_refused_change(&root, (owner).as_deref(), &ours, &theirs, context) { walk.uses.kept.insert(root); }
             return;
         },
         _ => { },
@@ -889,7 +891,7 @@ pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_gra
     let ours = receiver_taken_in(own, context.own_methods, method, (owner).as_deref());
     let theirs = receiver_taken_in(library, context.library_methods, method, (owner).as_deref());
     let fails_closed = method != "clone" && (context.unresolved || !ours.any && !theirs.any);
-    if fails_closed || ours.hit || theirs.hit { walk.uses.kept.extend(names.iter().cloned()); }
+    if fails_closed || ours.hit || theirs.hit { for name in names.iter() { if !keeps_a_refused_change(name, (owner).as_deref(), &ours, &theirs, context) { walk.uses.kept.insert(nikaia_std::block::Text::from(name.to_string())); } } }
     let taken = if a_literal { ours.whole } else { ours.hit || theirs.hit };
     if fails_closed || taken { walk.uses.kept.extend(viewed.iter().cloned()); }
 }
@@ -1025,9 +1027,10 @@ pub(crate) fn keeps_owner_of(receiver: &Expr, method: &str, interner: &winnow_gr
         Expr::Variable(ident, _) => {
             let ident = *ident;
             let written = match *nikaia_std::index::get(&context.types, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let declared = keeps_ledger_owner(written);
-            let key = format!("{}::{}", declared, method);
-            if own.functions.contains_key(nikaia_std::index::as_text(&key)) || library.functions.contains_key(nikaia_std::index::as_text(&key)) { return Some(declared); }
+            match keeps_ledger_owner(written, method, own, library) {
+                Some(declared) => { return Some(declared); },
+                None => { },
+            }
             let bounds = match *nikaia_std::index::get(&context.bounds, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             for bound in bounds.iter() {
                 let by_bound = format!("{}::{}", bound, method);
@@ -1039,31 +1042,22 @@ pub(crate) fn keeps_owner_of(receiver: &Expr, method: &str, interner: &winnow_gr
     }
 }
 
-pub(crate) fn keeps_field_owner(receiver: &Expr, method: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger) -> Option<String> {
-    match receiver {
-        Expr::Field { base, name, .. } => {
-            let base = nikaia_std::boxed::open(base); let name = *name;
-            let root = match base {
-                Expr::Variable(ident, _) => { let ident = *ident; interner.resolve(ident) },
-                _ => return None,
-            };
-            let fields = match *nikaia_std::index::get(&context.fields, root) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let ty = match *nikaia_std::index::get(&fields, interner.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let written = match ty {
-                Ty::Named { name, .. } => keeps_ledger_owner(name),
-                _ => return None,
-            };
-            let key = format!("{}::{}", written, method);
-            if own.functions.contains_key(nikaia_std::index::as_text(&key)) || library.functions.contains_key(nikaia_std::index::as_text(&key)) { return Some(written); }
-            return None;
-        },
-        _ => return None,
+pub(crate) fn keeps_field_owner(receiver: &Expr, method: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> Option<String> {
+    let ty = keeps_place_type(receiver, interner, context, own, library, &walk.parts);
+    match ty {
+        Ty::Named { ref name, .. } => keeps_ledger_owner(name, method, own, library),
+        _ => None,
     }
 }
 
-pub(crate) fn keeps_ledger_owner(written: &str) -> String {
-    if written == "String" { return String::from("str"); }
-    nikaia_std::block::Text::from(written.to_string())
+pub(crate) fn keeps_ledger_owner(written: &str, method: &str, own: &Ledger, library: &Ledger) -> Option<String> {
+    if written == "String" {
+        let text = format!("str::{}", method);
+        if own.functions.contains_key(nikaia_std::index::as_text(&text)) || library.functions.contains_key(nikaia_std::index::as_text(&text)) { return Some(String::from("str")); }
+    }
+    let key = format!("{}::{}", written, method);
+    if own.functions.contains_key(nikaia_std::index::as_text(&key)) || library.functions.contains_key(nikaia_std::index::as_text(&key)) { return Some(nikaia_std::block::Text::from(written.to_string())); }
+    None
 }
 
 pub(crate) fn method_keys_of(methods: &MethodIndex, method: &str, owner: Option<&str>) -> Vec<String> {
@@ -2647,7 +2641,7 @@ pub(crate) fn keeps_result_copies(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
     if (*ty.code).is_some() || ty.is_slice || ty.is_view || ty.is_tuple || !ty.generics.is_empty() { return false; }
     let name = view.text(ty.name);
-    nikaia_std::list::contains(&vec!["i8", "i16", "i32", "i64", "isize", "usize", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "char"], &name)
+    nikaia_std::list::contains(&vec!["i8", "i16", "i32", "i64", "isize", "usize", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "char", "int", "scalar"], &name)
 }
 
 pub(crate) fn keeps_result_is_a_view(ret_type: Option<&Type>) -> bool {

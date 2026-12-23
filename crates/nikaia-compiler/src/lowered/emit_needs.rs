@@ -23,7 +23,7 @@ pub(crate) fn block_text_close(on: bool) -> String {
 pub(crate) fn emit_callee_is_std_text(callee: Option<&str>) -> bool {
     let key = match callee { Some(__nikaia_value) => __nikaia_value, None => return true };
     if key.starts_with("str::") || key.starts_with("String::") || key.starts_with("Vec::") { return true; }
-    for scalar in ["i64::", "i32::", "u8::", "u32::", "u64::", "int::", "f64::", "f32::", "bool::", "char::"] { if key.starts_with(AsRef::<str>::as_ref(scalar)) { return true; } }
+    for scalar in ["i64::", "i32::", "u8::", "u32::", "u64::", "int::", "f64::", "f32::", "bool::", "char::", "scalar::"] { if key.starts_with(AsRef::<str>::as_ref(scalar)) { return true; } }
     false
 }
 
