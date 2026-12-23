@@ -51,7 +51,10 @@ pub(crate) fn bindings_read_off_impls(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
     }; #[allow(unused_mut, clippy::redundant_locals)] let mut unmet = unmet;
     let callee = match world.callees.get(nikaia_std::index::as_text(&declared)) { Some(__nikaia_value) => __nikaia_value, None => return unmet };
     if !callee.bounded { return unmet; }
-    if callee.file < 0 { read_off_callee(world, &world.here, callee, bound, &mut unmet); } else { read_off_callee(world, (&world.beside[nikaia_std::index::at(callee.file)]), callee, bound, &mut unmet); }
+    if callee.file < 0 { read_off_callee(world, &world.here, callee, bound, &mut unmet); } else {
+        let beside = match world.beside.get(nikaia_std::count::of(callee.file)) { Some(__nikaia_value) => __nikaia_value, None => return unmet };
+        read_off_callee(world, beside, callee, bound, &mut unmet);
+    }
     unmet
 }
 

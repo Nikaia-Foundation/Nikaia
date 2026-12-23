@@ -217,7 +217,7 @@ pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -
         called.push_in(names, nikaia_std::block::place::Block);
     }
     let mut naming: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-    for names in called.iter() { for name in names.iter() { naming.entry(nikaia_std::block::Text::from(name.to_string())).and_modify(|__nikaia_slot| { let mut n = *__nikaia_slot; (|| { n += 1; })(); *__nikaia_slot = n; }).or_insert(1); } }
+    for names in called.iter() { for name in names.iter() { naming.entry(nikaia_std::block::Text::from(name.to_string())).and_modify(|__nikaia_slot| { let mut n = *__nikaia_slot; (|| { n = n.wrapping_add(1); })(); *__nikaia_slot = n; }).or_insert(1); } }
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (own, names) in declared.iter().zip(called.iter()) {
         for name in own.iter() {
@@ -8794,7 +8794,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_466196 = nikaia_std::tether::Keep::new();
+    let __keep_466211 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
