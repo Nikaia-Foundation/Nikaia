@@ -376,6 +376,11 @@ pub struct EmitScope {
 	/// group opens, and carried into its lambdas.
 	pub tasks_channel: String,
 	pub tasks_function: String,
+	/// **The rule whose action this is hands back both kinds of text**
+	/// (ADR-text-representation-v2 D14, #1040): a `return` in it goes in as
+	/// the view or the text of its own it is, as a function's does. A lambda
+	/// starts without it.
+	pub either_rule: bool,
 }
 
 impl EmitScope {
@@ -393,6 +398,7 @@ impl EmitScope {
 			awaited: [],
 			tasks_channel: "",
 			tasks_function: "",
+			either_rule: false,
 		}
 	}
 }

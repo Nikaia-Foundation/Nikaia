@@ -714,6 +714,22 @@ pub(crate) fn check_core_lambda_held(ty: &Ty) -> Ty {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_returned_for_nothing(state: &mut CheckState, found: &Ty, span: &Span) {
+    if state.flow.async_depth > 0 || found.is_unknown() || found.is_never() { return; }
+    let nothing = match found {
+        Ty::Tuple(parts) => parts.is_empty(),
+        _ => false,
+    };
+    if nothing { return; }
+    let who = if state.inside_an_action.is_some() { "rule" } else { "function" };
+    let known = wholly_known(found);
+    let what = if known { format!("`{}`", found.shown()) } else { String::from("a value") };
+    let written = if known { format!("`-> {}`", found.shown()) } else { String::from("`-> T`") };
+    state.findings.push(check_refusal("NK1104", span, format!("You're returning {}, but the {} declares no result.", what, who), vec![], Some(format!("Declare what it hands back, {}, or write `return` alone.", written))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: Option<&Expr>, span: &Span, in_an_expression: bool) {
     if state.flow.async_depth > 0 { state.a_return_out_of_an_async_form(span); }
     let mut lending = false;
@@ -792,10 +808,13 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         return;
     }
     check_pos_returned(state, world, value, span);
-    let expected: Ty = match match state.expected.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    let expected: Ty = match state.expected {
+        Some(ref wanted) => wanted.clone(),
+        None => {
+            check_core_returned_for_nothing(state, &found, span);
+            return;
+        },
+    };
     if expected.is_never() {
         state.findings.push(check_refusal("NK1392", span, String::from("This function is declared `-> never`, so it can't `return`."), vec![String::from("A function that says `-> never` never comes back to its caller; a `return` would (ADR-never-v1).")], Some(String::from("Leave the function another way - `throw`, `panic(…)` or a call of another `never` function - or declare the type it hands back."))));
         return;
@@ -843,7 +862,8 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         if by_use.is_some() { found = nikaia_std::index::or(by_use, || Ty::Unknown); }
     }
     if refused { return; }
-    state.expect_kept_asked(world, &found, &expected, value, "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |was, wanted| { format!("You're returning `{}`, but the function is declared to return `{}`.", was, wanted) });
+    let declares = if state.inside_an_action.is_some() { "the rule returns" } else { "the function is declared to return" };
+    state.expect_kept_asked(world, &found, &expected, value, "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |was, wanted| { format!("You're returning `{}`, but {} `{}`.", was, declares, wanted) });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

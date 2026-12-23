@@ -174,13 +174,13 @@ impl EmitState {
         let (before, after) = emit_leaf_wrapped(&self.facts.nullable_sites, at)?;
         out.push(&before);
         let is_null = matches!(value, Expr::LitNull(_));
-        self.note_owned_either_arms(world, walk, value, &scope.function);
-        let either = call_returns_either(world.words, world.items, &scope.function) && !is_null && !self.facts.mixed_choices.contains(&node_key(value)) && !never_a_value(value) && !self.note_either_arms(world, walk, value, &scope.function);
+        if !scope.either_rule { self.note_owned_either_arms(world, walk, value, &scope.function); }
+        let either = (scope.either_rule || call_returns_either(world.words, world.items, &scope.function)) && !is_null && !self.facts.mixed_choices.contains(&node_key(value)) && !never_a_value(value) && !self.note_either_arms(world, walk, value, &scope.function);
         if either { out.push("nikaia_std::either_text::either("); }
         if self.facts.lent_returns.contains(&at) { out.push("&"); }
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
         if either { out.push(")"); }
-        if self.either_into_owned(world, value, &scope.function, at) { out.push(".into()"); }
+        if !scope.either_rule && self.either_into_owned(world, value, &scope.function, at) { out.push(".into()"); }
         out.push(&after);
         Ok(())
     }

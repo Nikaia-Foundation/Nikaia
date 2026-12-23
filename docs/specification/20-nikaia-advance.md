@@ -19,7 +19,7 @@ Nikaia grammars are **scannerless**: there is no separate tokenizer stage. A gra
 **Key features:**
 *   **Commit points (`=>`)** control backtracking. Once the parser passes a commit point, it stays in that branch. A later failure is an error, not a reason to try the next alternative.
 *   **Lexical and syntactic rules.** A rule whose name starts with an uppercase letter is **lexical**: no whitespace is skipped between its parts. A rule whose name starts with a lowercase letter is **syntactic**: whitespace is skipped.
-*   **Typed actions (`-> { … }` after the pattern).** Each rule builds the program's own types directly.
+*   **Typed actions (`-> { … }` after the pattern).** Each rule builds the program's own types directly. An action is a block whose value is the rule's; `return e` ends it early with the value `e`, as in a function: the rule has matched, and the parse goes on.
 
 ```nika
 grammar Json {

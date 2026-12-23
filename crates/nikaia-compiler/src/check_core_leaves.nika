@@ -1270,6 +1270,35 @@ fn check_core_lambda_held(ty: ref Ty) -> Ty {
 	}
 }
 
+/// **A value returned where no result is declared** (`NK1104`, #1040): a
+/// function or a grammar's rule without `-> T` hands back nothing, so a
+/// `return` with a value has nowhere to go. A value that is nothing, or one
+/// whose type is not known, passes.
+fn check_core_returned_for_nothing(mut state: CheckState, found: ref Ty, span: ref Span) sync {
+	if state.flow.async_depth > 0 || found.is_unknown() || found.is_never() {
+		return
+	}
+	let nothing = match found {
+		Ty::Tuple(parts) => parts.len() == 0,
+		else => false,
+	}
+	if nothing {
+		return
+	}
+	let who = if state.inside_an_action != null { "rule" } else { "function" }
+	// `null` and `[]` do not say what they hold, so no type is named.
+	let known = wholly_known(found)
+	let what = if known { f"`{found.shown()}`" } else { "a value" }
+	let written = if known { f"`-> {found.shown()}`" } else { "`-> T`" }
+	state.findings.push(check_refusal(
+		"NK1104",
+		span,
+		f"You're returning {what}, but the {who} declares no result.",
+		[],
+		f"Declare what it hands back, {written}, or write `return` alone.",
+	))
+}
+
 /// **A `return`**: what it hands back is checked against what the function
 /// declares, after the refusals of giving away what is only borrowed
 /// (ADR-083), and a view of the subject is lent rather than given (D1).
@@ -1404,7 +1433,13 @@ fn check_core_returns[H: CheckHost](
 	}
 	// **A position handed back is of the function's text** (#743).
 	check_pos_returned(state, world, value, span)
-	let expected: Ty = state.expected?.clone() ?? return
+	let expected: Ty = match state.expected {
+		wanted => wanted.clone(),
+		null => {
+			check_core_returned_for_nothing(state, found, span)
+			return
+		},
+	}
 	// **A function that never comes back has no `return`** (ADR-never-v1
 	// D3, `NK1392`): a `return` comes back, with a value or without one.
 	if expected.is_never() {
@@ -1492,6 +1527,11 @@ fn check_core_returns[H: CheckHost](
 	if refused {
 		return
 	}
+	let declares = if state.inside_an_action != null {
+		"the rule returns"
+	} else {
+		"the function is declared to return"
+	}
 	state.expect_kept_asked(
 		world,
 		found,
@@ -1500,9 +1540,7 @@ fn check_core_returns[H: CheckHost](
 		"the function returns it, and the caller keeps it after the call ends",
 		span,
 		"returns",
-		fn(was, wanted) {
-			f"You're returning `{was}`, but the function is declared to return `{wanted}`."
-		},
+		fn(was, wanted) { f"You're returning `{was}`, but {declares} `{wanted}`." },
 	)
 }
 
