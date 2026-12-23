@@ -6118,16 +6118,21 @@ fn stored_arguments(
 		if parts.len() != 2 {
 			continue
 		}
-		let place = parameter_index(contract, parts[0]) - first
-		let k = parameter_index(contract, parts[1]) - first
+		let held = parameter_index(contract, parts[0])
+		let given = parameter_index(contract, parts[1])
+		if first < 0 || held < first || given < first {
+			continue
+		}
+		let place = held - first
+		let k = given - first
 		// A value storing its own views (`v:v`) puts no other buffer in it.
-		if place < 0 || k < 0 || place == k || place >= args.len() || k >= args.len() {
+		if place == k || place >= args.len() || k >= args.len() {
 			continue
 		}
 		let lent = if first == 0 {
 			lends_in(contract, k, copying)
 		} else {
-			lends_in_own(contract, k + first, copying)
+			lends_in_own(contract, given, copying)
 		}
 		if !lent {
 			continue

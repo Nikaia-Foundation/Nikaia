@@ -939,13 +939,16 @@ pub(crate) fn vc_kept_by(at: &Span, callee: &str, contract: &FnContract, first: 
             Ok(value) => value,
             Err(_error) => { continue; },
         };
-        let held_at = vc_param_index(signature, &place) - first;
-        let source_at = vc_param_index(signature, source) - first;
-        if held_at < 0 || source_at < 0 || held_at == source_at || held_at >= args.len() as i64 || source_at >= args.len() as i64 { continue; }
-        let holder = match root_of(ask.names, (&args[nikaia_std::index::at(held_at)])) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let root = match root_of(ask.names, (&args[nikaia_std::index::at(source_at)])) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let held = vc_param_index(signature, &place);
+        let given = vc_param_index(signature, source);
+        if first < 0 || held < first || given < first { continue; }
+        let held_at = unsafe { nikaia_std::proven::sub::<i64>(held, first) };
+        let source_at = unsafe { nikaia_std::proven::sub::<i64>(given, first) };
+        if held_at == source_at || held_at >= args.len() as i64 || source_at >= args.len() as i64 { continue; }
+        let holder = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (held_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
-        if vc_stores_its_elements(signature, held_at + first, source_at + first) { for view in views.iter() { if view.name == root { for inner in view.roots.iter() { roots.insert(nikaia_std::block::Text::from(inner.to_string())); } } } } else { roots.insert(nikaia_std::block::Text::from(root.to_string())); }
+        if vc_stores_its_elements(signature, held, given) { for view in views.iter() { if view.name == root { for inner in view.roots.iter() { roots.insert(nikaia_std::block::Text::from(inner.to_string())); } } } } else { roots.insert(nikaia_std::block::Text::from(root.to_string())); }
         if roots.is_empty() { continue; }
         let mut way_out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
         for each in roots.iter() { way_out.insert(nikaia_std::block::Text::from(each.to_string()), format!("`{}` keeps views of what it was given as `{}` in `{}`.", callee, source, place)); }
@@ -955,7 +958,7 @@ pub(crate) fn vc_kept_by(at: &Span, callee: &str, contract: &FnContract, first: 
 }
 
 pub(crate) fn vc_stores_its_elements(signature: &Signature, held_at: i64, source_at: i64) -> bool {
-    let source = (&signature.params[nikaia_std::index::at(source_at)]);
+    let source = (&signature.params[(source_at) as usize]);
     if nikaia_std::list::contains(&signature.mutable, &source.0) { return false; }
     match &source.1 {
         Ty::Named { name, args, view } => {
@@ -971,7 +974,7 @@ pub(crate) fn vc_stores_its_elements(signature: &Signature, held_at: i64, source
         },
         _ => { return false; },
     }
-    match &(&signature.params[nikaia_std::index::at(held_at)]).1 {
+    match &(&signature.params[(held_at) as usize]).1 {
         Ty::Named { name, args, .. } => {
             if name != "Vec" || args.len() != 1 { return false; }
             return match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {

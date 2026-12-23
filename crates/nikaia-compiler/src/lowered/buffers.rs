@@ -3656,20 +3656,23 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, first: i64, a
     for entry in contract.stores.iter() {
         let parts = entry.split(':').collect::<Vec<_>>();
         if parts.len() != 2 { continue; }
-        let place = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) - first;
-        let k = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) - first;
-        if place < 0 || k < 0 || place == k || place >= args.len() as i64 || k >= args.len() as i64 { continue; }
-        let lent = if first == 0 { lends_in(contract, k, &copying) } else { lends_in_own(contract, k + first, &copying) };
+        let held = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) });
+        let given = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
+        if first < 0 || held < first || given < first { continue; }
+        let place = unsafe { nikaia_std::proven::sub::<i64>(held, first) };
+        let k = unsafe { nikaia_std::proven::sub::<i64>(given, first) };
+        if place == k || place >= args.len() as i64 || k >= args.len() as i64 { continue; }
+        let lent = if first == 0 { lends_in(contract, k, &copying) } else { lends_in_own(contract, given, &copying) };
         if !lent { continue; }
-        if !makes_a_source((&args[nikaia_std::index::at(k)])) {
+        if !makes_a_source(unsafe { nikaia_std::proven::read(&args, (k) as usize) }) {
             if k < each.len() as i64 {
-                let root = match root_of(ask.names, (&args[nikaia_std::index::at(place)])) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                flow_into(&root, &(*(&each[nikaia_std::index::at(k)])).copy_owned(), walk);
+                let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (place) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                flow_into(&root, &(*unsafe { nikaia_std::proven::read(&each, (k) as usize) }).copy_owned(), walk);
             }
             continue;
         }
-        if buffers_view_call((&args[nikaia_std::index::at(k)]), ask, &mut *unaliased) { continue; }
-        let root = match root_of(ask.names, (&args[nikaia_std::index::at(place)])) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if buffers_view_call(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, ask, &mut *unaliased) { continue; }
+        let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (place) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let id = (walk.statement, format!("{}#{}", named, k));
         if !walk.sources.contains_key(&id) {
             let source = Source::Argument { at: walk.statement, callee: nikaia_std::block::Text::from(named.to_string()), index: k, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };

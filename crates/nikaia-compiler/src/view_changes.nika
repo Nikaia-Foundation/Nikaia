@@ -1774,12 +1774,15 @@ fn vc_kept_by(
 		}
 		let place = pieces[0].clone()
 		let source = entry.bytes[place.bytes.len() + 1..<entry.bytes.len()].text() catch { continue }
-		let held_at = vc_param_index(signature, place) - first
-		let source_at = vc_param_index(signature, source) - first
+		let held = vc_param_index(signature, place)
+		let given = vc_param_index(signature, source)
+		if first < 0 || held < first || given < first {
+			continue
+		}
+		let held_at = held - first
+		let source_at = given - first
 		// A value storing its own views (`v:v`) holds no view of another.
-		if held_at < 0
-			|| source_at < 0
-			|| held_at == source_at
+		if held_at == source_at
 			|| held_at >= args.len()
 			|| source_at >= args.len() {
 			continue
@@ -1787,7 +1790,7 @@ fn vc_kept_by(
 		let holder = root_of(ask.names, args[held_at]) ?? continue
 		let root = root_of(ask.names, args[source_at]) ?? continue
 		let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
-		if vc_stores_its_elements(signature, held_at + first, source_at + first) {
+		if vc_stores_its_elements(signature, held, given) {
 			for view in views {
 				if view.name == root {
 					for inner in view.roots {
