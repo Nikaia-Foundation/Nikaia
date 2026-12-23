@@ -5123,7 +5123,7 @@ pub(crate) fn bounding_inline<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
                     let term = match bounding_inline(walk, arg, env, depth, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
                     given.push(term);
                 }
-                return bounding_called(walk, &callee, &given, depth + 1, program, words);
+                return bounding_called(walk, &callee, &given, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, program, words);
             }
         },
         Expr::Binary { op, lhs, rhs, .. } => {
