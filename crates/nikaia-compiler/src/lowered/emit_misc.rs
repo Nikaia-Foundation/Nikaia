@@ -330,7 +330,7 @@ impl EmitState {
                 if segments.len() != 2 { return None; }
                 let parameter = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
                 let member = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
-                if member != "fields" && member != "variants" { return None; }
+                if member != "fields" && member != "variants" && member != "params" { return None; }
                 let bound = walk.type_names.get(nikaia_std::index::as_text(&parameter));
                 if bound.is_some() {
                     let ty = nikaia_std::block::Text::from(nikaia_std::index::or(bound, || "").to_string());
@@ -414,8 +414,7 @@ impl EmitState {
         for at in 0..signature.params.len() as i64 {
             let param = (*unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }).clone();
             if param.0 != name { continue; }
-            let is_code = matches!(param.1, Ty::Fn { .. });
-            if !is_code || nikaia_std::list::contains(&contract.keeps, &name) { continue; }
+            if !check_fn_is_code(&signature, &param.1) || nikaia_std::list::contains(&contract.keeps, &name) { continue; }
             if !emit_arg_lends_own(contract, at, world.library, &self.described) { return true; }
         }
         false

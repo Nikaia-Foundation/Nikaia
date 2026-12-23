@@ -172,6 +172,9 @@ pub struct CheckFlow {
 	/// The `let`s bound to a text a `std` read lends past a jump, by the
 	/// name's id: the `&Text` below (#4654).
 	pub got_texts: collections::BTreeSet[i64],
+	/// **The function the copy this walk is in was handed**, by its key
+	/// (ADR-function-reflection-v1 D1); `null` in the function as written.
+	pub fn_copy: String?,
 	/// This walk is one unit harvesting another's call sites (ADR-304 D2).
 	pub harvesting: bool,
 	/// Whether the walk is inside a `comptime` initialiser (ADR-310 D3).
@@ -809,6 +812,7 @@ impl CheckFlow {
 			unrolling: null,
 			value_copy: null,
 			got_texts: collections::BTreeSet(),
+			fn_copy: null,
 			harvesting: harvesting,
 			inside_a_comptime: false,
 			wants_known_text: false,

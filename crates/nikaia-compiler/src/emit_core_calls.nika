@@ -2105,7 +2105,10 @@ impl EmitState {
 		// callee's contract must **say** it can fail. A lambda's body is emitted
 		// with `Flow::PLAIN`, so a fallible call inside one never takes a `?` from
 		// the function around it.
+		// In a copy made for a function handed in, that function's own `throws`
+		// answers, not another copy's (ADR-function-reflection-v1 D1).
 		let code_fails = self.facts.run_code_fails.contains(node_key(func))
+			&& !self.a_copys_function_is_sure(world, walk, func)
 		if flow.can_throw
 			&& !flow.caught
 			&& (code_fails || call_can_fail(

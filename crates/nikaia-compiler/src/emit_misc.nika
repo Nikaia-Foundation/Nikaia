@@ -611,7 +611,7 @@ impl EmitState {
 				}
 				let parameter = world.words.resolve(segments[0])
 				let member = world.words.resolve(segments[1])
-				if member != "fields" && member != "variants" {
+				if member != "fields" && member != "variants" && member != "params" {
 					return null
 				}
 				// **A name an arm of a `match` on a kind binds** (ADR-type-kinds-v1 D4):
@@ -752,11 +752,7 @@ impl EmitState {
 			if param.0 != name {
 				continue
 			}
-			let is_code = match param.1 {
-				Ty::Fn { .. } => true,
-				else => false,
-			}
-			if !is_code || contract.keeps.contains(name) {
+			if !check_fn_is_code(signature, param.1) || contract.keeps.contains(name) {
 				continue
 			}
 			// **The function is this program's own**, so its code parameter

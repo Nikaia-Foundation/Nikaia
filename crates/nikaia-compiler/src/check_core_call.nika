@@ -1891,7 +1891,23 @@ fn check_core_call_named_call[H: CheckHost](
 			let found_one = resolved ?? return Ty::Unknown
 			expected = expected_arguments(found_one.contract)
 			key = found_one.key.clone()
-			callee = found_one.contract.clone()
+			let mut contract = found_one.contract.clone()
+			// **A function handed to `[F: Fn]`** (ADR-function-reflection-v1
+			// D1): the copy made for it takes that function's type.
+			if !key.contains("::") {
+				contract = check_fn_call(
+					state,
+					world,
+					host,
+					key,
+					node_key(func),
+					found_one.contract,
+					args,
+					span,
+				)
+				expected = expected_arguments(contract)
+			}
+			callee = contract
 		}
 	}
 	let have = callee != null

@@ -437,7 +437,7 @@ impl CheckState {
         let open = arith_a_number_literal(expr) || self.number_shaped(world, expr) || self.a_call_of_open_members(world, expr) || self.a_name_of_an_open_comptime(world, expr) || self.a_member_of_an_open_argument(world, expr) || self.a_coalesce_of_numbers(world, expr) || arith_a_named_call(world, expr, "asset");
         let said = arith_a_name(expr);
         let structural = arith_a_bare_task(expr) || arith_structural(expr) || arith_a_named_call(world, expr, "panic") || self.a_standing_member(world, expr);
-        let per_call = self.a_drivers_row(world, expr) || self.through_a_package_unread(&world.here, world, expr) || self.refused_where_it_is_lowered(world, expr);
+        let per_call = self.a_drivers_row(world, expr) || self.through_a_package_unread(&world.here, world, expr) || self.refused_where_it_is_lowered(world, expr) || check_fn_is_open_call(self, world, expr);
         let of_an_unknown = self.a_member_of_an_unknown(world, expr);
         if said || per_call || of_an_unknown {
             self.flow.unknown_said += 1;

@@ -411,12 +411,12 @@ pub fn unit_sync(
 ) {
 	for item in items {
 		match item.node {
-			Item::Fn { name, args, body, is_sync, sync_by, .. } => {
+			Item::Fn { name, generics, args, body, is_sync, sync_by, .. } => {
 				let key = key_of_function(name, "", names)
 				let mut node = sync_node(
 					seen_in(body, names, unaliased, holes_of, no_root, false),
 					items,
-					code_of(args, body, names),
+					code_of(generics, args, body, names),
 					names,
 					own,
 					library,
@@ -430,12 +430,12 @@ pub fn unit_sync(
 				let owner = names.resolve(target.name).clone()
 				for method in methods {
 					match method.node {
-						Item::Fn { name, args, body, is_sync, sync_by, .. } => {
+						Item::Fn { name, generics, args, body, is_sync, sync_by, .. } => {
 							let key = key_of_function(name, owner, names)
 							let mut node = sync_node(
 								seen_in(body, names, unaliased, holes_of, no_root, false),
 								items,
-								code_of(args, body, names),
+								code_of(generics, args, body, names),
 								names,
 								own,
 								library,
@@ -548,12 +548,23 @@ fn declared_by(
 // **The parameters that are code, and whether each may pause** (ADR-277 D6,
 // D11): a call to one of these names is not a name nothing describes.
 fn code_of(
+	generics: ref Vec[GenericParam],
 	args: ref Vec[FnArg],
 	body: ref Block,
 	names: ref winnow_grammar::InternerContext,
 ) -> collections::BTreeMap[String, bool] {
 	let mut code: collections::BTreeMap[String, bool] = collections::BTreeMap()
 	for arg in args {
+		// **A function handed to `[F: Fn]` may pause** (ADR-function-reflection-v1
+		// D1): what it is, each call says.
+		let shaped = generics.iter().any(fn(generic) {
+			generic.name == arg.ty.name && generic.bounds.iter().any(fn(bound) {
+				names.resolve(bound) == "Fn"
+			})
+		})
+		if shaped {
+			code.insert(names.resolve(arg.name).clone(), true)
+		}
 		let declared = arg.ty.code ?? continue
 		code.insert(names.resolve(arg.name).clone(), !declared.is_sync)
 	}

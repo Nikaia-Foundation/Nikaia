@@ -788,6 +788,7 @@ pub(crate) fn check_core_expr_shape_element(state: &CheckState, ty: &str, member
     for bound in bounds.iter() {
         if bound == "Struct" && member == "fields" { return String::from("meta::Field"); }
         if bound == "Enum" && member == "variants" { return String::from("$Variant"); }
+        if bound == "Fn" && member == "params" { return String::from("meta::Field"); }
     }
     String::from("")
 }

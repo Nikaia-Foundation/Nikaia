@@ -1,0 +1,25 @@
+error[NK1164]: `called` needs a `Fn` here, but `n` isn't one.
+   --> tests/a_number_is_no_fn.nika:10:2
+    |
+ 10 | 	println(called(n))
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `[F: Fn]` asks for a function whose parameters can be read while building: a lambda, or a function named directly.
+    = help: Pass a lambda, or a function by its name.
+error[NK1164]: `called` needs a `Fn` here, but `4` isn't one.
+   --> tests/a_number_is_no_fn.nika:11:2
+    |
+ 11 | 	println(called(4))
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `[F: Fn]` asks for a function whose parameters can be read while building: a lambda, or a function named directly.
+    = help: Pass a lambda, or a function by its name.
+error[NK1164]: `called` needs a `Fn` here, but `"text"` isn't one.
+   --> tests/a_number_is_no_fn.nika:12:2
+    |
+ 12 | 	println(called("text"))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `[F: Fn]` asks for a function whose parameters can be read while building: a lambda, or a function named directly.
+    = help: Pass a lambda, or a function by its name.
+3 type errors

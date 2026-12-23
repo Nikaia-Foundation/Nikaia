@@ -1064,7 +1064,12 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
             let found_one = match resolved { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             expected = expected_arguments(found_one.contract);
             key = nikaia_std::block::Text::from(found_one.key.to_string());
-            callee = Some(found_one.contract.clone());
+            let mut contract = found_one.contract.clone();
+            if !key.contains("::") {
+                contract = check_fn_call(state, world, host, &key, node_key(func), found_one.contract, args, span);
+                expected = expected_arguments(&contract);
+            }
+            callee = Some(contract);
         }
     }
     let have = callee.is_some();

@@ -70,4 +70,4 @@ pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Finding> {
 /// **A program that declares one wins.** `trait Struct { … }` beside this is
 /// an ordinary trait and every check reads the declaration first, so nothing
 /// here takes a name away from a program that wanted it.
-pub const SHAPE_BOUNDS: [&str; 2] = ["Struct", "Enum"];
+pub const SHAPE_BOUNDS: [&str; 3] = ["Struct", "Enum", "Fn"];

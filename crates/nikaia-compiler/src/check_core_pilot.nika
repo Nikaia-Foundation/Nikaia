@@ -18,7 +18,7 @@ fn check_specialised(function: String, on: String) -> String {
 	// A type with parts is spelled into a name the language below accepts
 	// (ADR-type-kinds-v1 D2): `Vec[i64]` is `Vec_i64_`, `i64?` is `i64_maybe`.
 	let mut tail: String = on.clone()
-	for (from, to) in [("::", "__"), (" -> ", "_to_"), (", ", "_"), ("[", "_"), ("]", "_"), ("(", "_of_"), (")", "_"), ("?", "_maybe"), (" ", "_")] {
+	for (from, to) in [("::", "__"), (": ", "_"), (" | ", "_or_"), (" -> ", "_to_"), (", ", "_"), ("[", "_"), ("]", "_"), ("(", "_of_"), (")", "_"), ("?", "_maybe"), (" ", "_")] {
 		tail = tail.replace(from, to)
 	}
 	return f"{function}__{tail}"
@@ -527,6 +527,10 @@ fn check_core_an_instantiation[H: CheckHost](
 		check_core_kind_test_literals(state, world, name, tested, args)
 	}
 	if !state.walks_fields.contains_key(name) {
+		return
+	}
+	// A function handed in is `check_fn_call`'s.
+	if check_fn_walked(state, world, name) != "" {
 		return
 	}
 	if args.len() == 0 {

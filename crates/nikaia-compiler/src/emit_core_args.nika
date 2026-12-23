@@ -4925,6 +4925,29 @@ impl EmitState {
 				},
 			}
 			if self.emit_call_walks(world, func, copy) {
+				let walker: String = match func {
+					Expr::Variable(name, _) => emit_text(world, name).clone(),
+					else => "",
+				}
+				// **A copy for a function handed in takes it as code**
+				// (ADR-function-reflection-v1 D1).
+				if self.takes_a_function(walker) {
+					out.push(f"{copy}(")
+					self.emit_core_args(
+						world,
+						walk,
+						out,
+						host,
+						walker,
+						args,
+						[],
+						depth,
+						flow,
+						scope,
+					)
+					out.push(")")
+					return true
+				}
 				out.push(f"{copy}(")
 				let mut at = 0
 				for arg in args {
@@ -5151,6 +5174,45 @@ impl EmitState {
 		}
 		out.push(")")
 		return true
+	}
+
+	/// Whether the walker `name` is copied per function handed in: its
+	/// parameter is bound by `Fn` (ADR-function-reflection-v1 D1).
+	fn takes_a_function(ref self, name: String) -> bool {
+		let walked = self.facts.walks_fields.get(name) ?? return false
+		let contract = self.own_contracts.functions.get(name) ?? return false
+		let signature = contract.signature ?? return false
+		return signature.bounds.iter().any(fn(bound) {
+			bound.0 == walked && bound.1.contains("Fn")
+		})
+	}
+
+	/// Whether `func` is the function a copy was made for, and that one never
+	/// fails.
+	fn a_copys_function_is_sure(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		func: ref Expr,
+	) -> bool {
+		let pair = walk.specialising ?? return false
+		if !check_fn_is_key(pair.second) || pair.second.ends_with(" throws") {
+			return false
+		}
+		let called: String = match func {
+			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			else => return false,
+		}
+		let contract = self.own_contracts.functions.get(walk.keep_function) ?? return false
+		let signature = contract.signature ?? return false
+		return signature.params.iter().any(fn(param) {
+			param.0 == called && check_fn_is_parameter(param.1, pair.first)
+		})
+	}
+
+	/// Whether the copy of `name` for `on` is one for a function handed in.
+	fn a_copy_of_a_function(ref self, name: String, on: String) -> bool {
+		return check_fn_is_key(on) && self.takes_a_function(name)
 	}
 
 	/// **Whether an argument a copy's function lends takes the `&`**

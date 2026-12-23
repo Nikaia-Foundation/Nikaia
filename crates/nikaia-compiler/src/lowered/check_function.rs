@@ -4,6 +4,7 @@
 pub(crate) fn check_function_shape_member(bound: &str) -> Option<&'static str> {
     if bound == "Struct" { return Some("fields"); }
     if bound == "Enum" { return Some("variants"); }
+    if bound == "Fn" { return Some("params"); }
     None
 }
 
@@ -130,8 +131,9 @@ pub(crate) fn check_function_field_walks(file: &ParsedView<'_, '_, '_, '_, '_, '
                     let parameter = file.text(g.name);
                     for b in g.bounds.iter() {
                         let b = *b;
-                        let member = match check_function_shape_member(&file.text(b)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        if check_function_walks_the_fields_of(file, body, &parameter, member) { walked = Some(nikaia_std::block::Text::from(parameter.to_string())); }
+                        let bound = file.text(b);
+                        let member = match check_function_shape_member(&bound) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        if bound == "Fn" || check_function_walks_the_fields_of(file, body, &parameter, member) { walked = Some(nikaia_std::block::Text::from(parameter.to_string())); }
                     }
                 }
                 for g in generics.iter() { if walked.is_none() && check_function_reflects_on(file, body, &file.text(g.name)) { walked = Some(nikaia_std::block::Text::from(file.text(g.name).to_string())); } }

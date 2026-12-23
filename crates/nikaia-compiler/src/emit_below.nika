@@ -1019,10 +1019,10 @@ impl EmitState {
 	}
 }
 
-/// Whether a bound is one the language below does not carry: `Struct` and
-/// `Enum`, when the file declares no trait of that name.
+/// Whether a bound is one the language below does not carry: `Struct`,
+/// `Enum` and `Fn`, when the file declares no trait of that name.
 fn emit_is_a_shape_bound(world: ref EmitWorld, bound: String) -> bool {
-	if bound != "Struct" && bound != "Enum" {
+	if bound != "Struct" && bound != "Enum" && bound != "Fn" {
 		return false
 	}
 	for item in world.items {

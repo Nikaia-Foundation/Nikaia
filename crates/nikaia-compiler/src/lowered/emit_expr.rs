@@ -364,7 +364,8 @@ impl EmitState {
             },
             Expr::Path(segments, _) => {
                 if !segments.is_empty() && self.facts.reflected_names.contains(&at) {
-                    out.push(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })).quoted());
+                    let named = self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
+                    out.push(&check_fn_type_text(&named).quoted());
                     return Ok(());
                 }
                 if !segments.is_empty() && self.facts.reflected_docs.contains(&at) {

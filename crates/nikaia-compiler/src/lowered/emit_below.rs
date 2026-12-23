@@ -554,7 +554,7 @@ impl EmitState {
 
 #[inline(always)]
 pub(crate) fn emit_is_a_shape_bound(world: &EmitWorld<'_, '_, '_, '_, '_>, bound: &str) -> bool {
-    if bound != "Struct" && bound != "Enum" { return false; }
+    if bound != "Struct" && bound != "Enum" && bound != "Fn" { return false; }
     for item in world.items.iter() {
         match &item.node {
             Item::Trait { name, .. } => {

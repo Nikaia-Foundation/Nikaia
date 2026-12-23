@@ -1,0 +1,676 @@
+// **A function handed to `[F: Fn]`** (ADR-function-reflection-v1 D1): which
+// arguments meet the bound, the copy made per function, and what a copy knows
+// of its parameters and its result.
+//
+// A copy is named by its **key**: the function as it was declared,
+// `fn add(a: i64, keep b: String) -> i64 throws`, a lambda without the name.
+// The key is the one thing the checker and the emitter share about a copy
+// (ADR-304 D6), so the copy's own form is read back out of it.
+
+use std::collections
+use winnow_grammar
+
+/// A key read back: the function's name, its parameters as `keep name: type`
+/// without the `keep`, which of them it keeps, and what follows the bracket.
+struct CheckFnKey {
+	name: String,
+	names: Vec[String],
+	types: Vec[String],
+	keeps: Vec[bool],
+	tail: String,
+}
+
+/// The key `on` read back; `null` where `on` is no function's.
+fn check_fn_read(on: String) -> CheckFnKey? {
+	let after = on.strip_prefix("fn") ?? return null
+	let c: Vec[scalar] = after.scalars.collect()
+	let mut open = 0
+	while open < c.len() && c[open] != '(' {
+		open += 1
+	}
+	if open >= c.len() {
+		return null
+	}
+	let close = closing(c, open + 1, ')')
+	if close < 0 {
+		return null
+	}
+	let mut read = CheckFnKey {
+		name: between(c, 0, open).trim().clone(),
+		names: [],
+		types: [],
+		keeps: [],
+		tail: between(c, close + 1, c.len()),
+	}
+	for part in split_args(between(c, open + 1, close)) {
+		let kept = part.strip_prefix("keep ")
+		let written: String = kept?.clone() ?? part.clone()
+		let (name, ty) = written.split_once(": ") ?? ("", written)
+		read.names.push(name.clone())
+		read.types.push(ty.clone())
+		read.keeps.push(kept != null)
+	}
+	return read
+}
+
+/// Whether `on` is the key of a function handed to `[F: Fn]`.
+fn check_fn_is_key(on: String) -> bool {
+	return on.starts_with("fn ") || on.starts_with("fn(")
+}
+
+/// The function type of a key as `F::name` says it: `fn(i64, i64) -> i64`.
+fn check_fn_type_text(on: String) -> String {
+	let read = check_fn_read(on) ?? return on.clone()
+	return f"fn({read.types.join(", ")}){read.tail}"
+}
+
+/// A type with a name and arguments and nothing else said.
+fn check_fn_named_type(name: winnow_grammar::Symbol, generics: Vec[Type]) -> Type {
+	return Type {
+		name: name,
+		generics: generics,
+		is_view: false,
+		is_tuple: false,
+		is_nullable: false,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+}
+
+/// `ty` as a declaration would write it; `null` where no declaration can.
+fn check_fn_written_type(words: ref winnow_grammar::InternerContext, ty: ref Ty) -> Type? {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			let mut parts: Vec[Type] = []
+			for arg in args {
+				parts.push(check_fn_written_type(words, arg) ?? return null)
+			}
+			let mut spelled: String = name.clone()
+			if name == "str" {
+				spelled = "String"
+			}
+			let mut out = check_fn_named_type(words.intern_string(spelled), parts)
+			out.is_view = view || name == "str"
+			out
+		},
+		Ty::Count(count) => {
+			let mut out = check_fn_named_type(words.intern_string(f"{count}"), [])
+			out.count = count
+			out
+		},
+		Ty::Never => check_fn_named_type(words.intern_string("never"), []),
+		Ty::Tuple(items) => {
+			let mut parts: Vec[Type] = []
+			for item in items {
+				parts.push(check_fn_written_type(words, item) ?? return null)
+			}
+			let mut out = check_fn_named_type(words.intern_string("tuple"), parts)
+			out.is_tuple = true
+			out
+		},
+		Ty::Nullable(inner) => {
+			let mut out = check_fn_written_type(words, inner) ?? return null
+			out.is_nullable = true
+			out
+		},
+		Ty::Pointed { item, slice, mutable } => {
+			let mut out = check_fn_written_type(words, item) ?? return null
+			if slice {
+				out = check_fn_named_type(words.intern_string("Array"), [out])
+				out.is_view = true
+			}
+			out.is_mut = mutable
+			out
+		},
+		Ty::Fn { params, result, is_sync, can_throw, .. } => {
+			let mut parts: Vec[Type] = []
+			let mut names: Vec[winnow_grammar::Symbol?] = []
+			let mut keeps: Vec[bool] = []
+			for param in params {
+				let part = check_fn_written_type(words, param) ?? return null
+				// What the type lends says so itself, so nothing is lent twice.
+				keeps.push(!part.is_view && !part.is_mut)
+				names.push(null)
+				parts.push(part)
+			}
+			let mut back: Type? = null
+			match result {
+				null => {},
+				held => {
+					back = check_fn_written_type(words, held) ?? return null
+				},
+			}
+			let mut out = check_fn_named_type(words.intern_string("fn"), parts)
+			out.code = Code {
+				result: back,
+				is_sync: is_sync,
+				can_throw: can_throw,
+				param_names: names,
+				result_from: [],
+				param_keeps: keeps,
+			}
+			out
+		},
+		else => null,
+	}
+}
+
+/// The function type a copy writes for `F`: the key's, never `sync`, since
+/// one copy per function does not say which of them pauses.
+fn check_fn_key_type(words: ref winnow_grammar::InternerContext, on: String) -> Type? {
+	let read = check_fn_read(on) ?? return null
+	let mut out = check_fn_written_type(words, parse(check_fn_type_text(on))) ?? return null
+	let mut code = out.code?.clone() ?? return null
+	code.param_keeps = read.keeps.clone()
+	// **What a result borrowed points into** (ADR-251 D4) is part of the type.
+	let from = read.tail.split_once("ref(")
+	if from != null {
+		let mut named: Vec[winnow_grammar::Symbol?] = []
+		for name in read.names {
+			named.push(words.intern_string(name))
+		}
+		code.param_names = named
+		let (_, rest) = from ?? ("", "")
+		let (inside, _) = rest.split_once(")") ?? ("", "")
+		let mut into: Vec[winnow_grammar::Symbol] = []
+		for one in inside.split(" | ") {
+			into.push(words.intern_string(one))
+		}
+		code.result_from = into
+	}
+	out.code = code
+	return out
+}
+
+/// `ty` with the type parameter `parameter` replaced by `by`.
+fn check_fn_filled_type(
+	words: ref winnow_grammar::InternerContext,
+	ty: ref Type,
+	parameter: String,
+	by: ref Type,
+) -> Type {
+	if ty.code == null
+		&& !ty.is_tuple
+		&& ty.generics.len() == 0
+		&& words.resolve(ty.name) == parameter {
+		let mut out = by.clone()
+		out.is_nullable = ty.is_nullable
+		return out
+	}
+	let mut out = ty.clone()
+	let mut parts: Vec[Type] = []
+	for part in ty.generics {
+		parts.push(check_fn_filled_type(words, part, parameter, by))
+	}
+	out.generics = parts
+	return out
+}
+
+/// **A copy's own form** (ADR-304 D6): the function with the type handed in
+/// written where the parameter stood. The checker's walk still asks `F::name`
+/// and `F::params` of the parameter (`keeps_parameter`), the emitter writes a
+/// function without it.
+fn check_fn_copy_item(
+	words: ref winnow_grammar::InternerContext,
+	item: ref Item,
+	parameter: String,
+	on: String,
+	keeps_parameter: bool,
+) -> Item {
+	let by = check_fn_key_type(words, on) ?? return item.clone()
+	return match item {
+		Item::Fn {
+			name,
+			generics,
+			receiver,
+			args,
+			config,
+			spread,
+			ret_type,
+			body,
+			is_sync,
+			sync_by,
+			is_public,
+			can_throw,
+			is_extern,
+			ret_from,
+		} => {
+			let mut taken: Vec[FnArg] = []
+			for arg in args {
+				let mut one = arg.clone()
+				one.ty = check_fn_filled_type(words, arg.ty, parameter, by)
+				taken.push(one)
+			}
+			let mut left: Vec[GenericParam] = []
+			for generic in generics {
+				if keeps_parameter || words.resolve(generic.name) != parameter {
+					left.push(generic.clone())
+				}
+			}
+			let answered: Type? = match ret_type {
+				null => null,
+				held => check_fn_filled_type(words, held, parameter, by),
+			}
+			Item::Fn {
+				name: name,
+				generics: left,
+				receiver: receiver?.clone(),
+				args: taken,
+				config: config.clone(),
+				spread: spread?.clone(),
+				ret_type: answered,
+				body: body.clone(),
+				is_sync: is_sync,
+				sync_by: sync_by.clone(),
+				is_public: is_public,
+				can_throw: can_throw,
+				is_extern: is_extern,
+				ret_from: ret_from.clone(),
+			}
+		},
+		else => item.clone(),
+	}
+}
+
+/// The parameter of `signature` bound by `Fn`, `""` where there is none.
+fn check_fn_bound_parameter(signature: ref Signature) -> String {
+	for (parameter, bounds) in signature.bounds {
+		if bounds.contains("Fn") {
+			return parameter.clone()
+		}
+	}
+	return ""
+}
+
+/// Whether `ty` is the type parameter `parameter` alone.
+fn check_fn_is_parameter(ty: ref Ty, parameter: String) -> bool {
+	return match ty {
+		Ty::Var { name, .. } => name == parameter,
+		Ty::Named { name, args, .. } => name == parameter && args.len() == 0,
+		else => false,
+	}
+}
+
+/// Whether an argument of this type is code: a function type, or a type
+/// parameter bound by `Fn` (ADR-function-reflection-v1 D1).
+fn check_fn_is_code(signature: ref Signature, ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Fn { .. } => true,
+		Ty::Var { name, .. } => check_fn_bound_parameter(signature) == name,
+		else => false,
+	}
+}
+
+/// The parameter `[F: Fn]` of the walker `name`, `""` where it has none.
+fn check_fn_walked(state: ref CheckState, world: ref CheckWorld, name: String) -> String sync {
+	let walked = state.walks_fields.get(name)?.clone() ?? return ""
+	if world.own.traits.contains_key("Fn") {
+		return ""
+	}
+	let contract = ledger_function(world, name) ?? return ""
+	let signature = contract.signature ?? return ""
+	for (parameter, bounds) in signature.bounds {
+		if parameter == walked && bounds.contains("Fn") {
+			return walked
+		}
+	}
+	return ""
+}
+
+/// Whether `expr` is a value of the function's own `[F: Fn]` parameter, in
+/// the body as written or in a copy of it.
+fn check_fn_is_own(state: ref CheckState, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+	let current: String = state.current?.clone() ?? return false
+	let walked = check_fn_walked(state, world, current)
+	if walked == "" {
+		return false
+	}
+	let named: String = match expr {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		else => return false,
+	}
+	let held = state.lookup(named) ?? return false
+	if state.flow.fn_copy == null {
+		return check_fn_is_parameter(held, walked)
+	}
+	let contract = ledger_function(world, current) ?? return false
+	let signature = contract.signature ?? return false
+	for param in signature.params {
+		if param.0 == named && check_fn_is_parameter(param.1, walked) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `expr` calls the function's own `[F: Fn]` parameter in the body as
+/// written, where each copy knows what the call takes and hands back.
+fn check_fn_is_open_call(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> bool sync {
+	if state.flow.fn_copy != null {
+		return false
+	}
+	return match expr {
+		Expr::Call { func, .. } => check_fn_is_own(state, world, func),
+		else => false,
+	}
+}
+
+/// How a key writes one type; `""` where the type is not known.
+fn check_fn_spelled(ty: ref Ty) -> String {
+	return match ty {
+		Ty::OpenInteger => "i64",
+		Ty::Pointed { item, slice, mutable } if mutable && !slice => {
+			let inner = check_fn_spelled(item)
+			if inner == "" { "" } else { f"mut {inner}" }
+		},
+		Ty::Unknown | Ty::Var { .. } | Ty::Seq { .. } => "",
+		else => ty.text(),
+	}
+}
+
+/// What a key says after the bracket: `-> i64 throws`; `null` where the
+/// result's type is not known.
+fn check_fn_key_tail(result: ref Ty?, from: ref Vec[String], can_throw: bool) -> String? {
+	let mut tail: String = ""
+	match result {
+		null => {},
+		held => {
+			let mut spelled = check_fn_spelled(held)
+			if spelled == "" {
+				return null
+			}
+			let viewed = spelled.strip_prefix("ref ")
+			if viewed != null && from.len() > 0 {
+				spelled = f"ref({from.join(" | ")}) {viewed ?? ""}"
+			}
+			if spelled != "()" {
+				tail = f" -> {spelled}"
+			}
+		},
+	}
+	if can_throw {
+		tail = f"{tail} throws"
+	}
+	return tail
+}
+
+/// **What an argument for `[F: Fn]` came to**: the key and the parameters, or
+/// the parameter whose type is not known (`""` for the result), or neither
+/// where the argument is no function.
+struct CheckFnGiven {
+	key: String,
+	fields: Vec[FieldContract],
+	unknown: String?,
+}
+
+fn check_fn_no_function() -> CheckFnGiven {
+	return CheckFnGiven { key: "", fields: [], unknown: null }
+}
+
+fn check_fn_untold(what: String) -> CheckFnGiven {
+	return CheckFnGiven { key: "", fields: [], unknown: what.clone() }
+}
+
+fn check_fn_parameter(name: String, ty: ref Ty, default: String) -> FieldContract {
+	return FieldContract {
+		name: name.clone(),
+		ty: ty.clone(),
+		public: true,
+		default: default.clone(),
+		attributes: [],
+	}
+}
+
+/// A function named where a function is asked for.
+fn check_fn_given_named(name: String, contract: ref FnContract) -> CheckFnGiven {
+	let signature = contract.signature ?? return check_fn_no_function()
+	let mut written: Vec[String] = []
+	let mut fields: Vec[FieldContract] = []
+	for param in signature.params {
+		let mut spelled = check_fn_spelled(param.1)
+		if spelled == "" {
+			return check_fn_untold(param.0)
+		}
+		if signature.mutable.contains(param.0) && !spelled.starts_with("mut ") {
+			spelled = f"mut {spelled}"
+		}
+		let kept = if contract.keeps.contains(param.0) { "keep " } else { "" }
+		written.push(f"{kept}{param.0}: {spelled}")
+		fields.push(check_fn_parameter(param.0, param.1, ""))
+	}
+	for option in signature.config {
+		fields.push(check_fn_parameter(option.name, option.ty, option.default))
+	}
+	let can_fail = contract.fails_with.len() > 0
+	let tail = check_fn_key_tail(signature.result, contract.borrows, can_fail)
+		?? return check_fn_untold("")
+	return CheckFnGiven {
+		key: f"fn {name}({written.join(", ")}){tail}",
+		fields: fields,
+		unknown: null,
+	}
+}
+
+/// **A lambda where a function is asked for**: its written types, and what
+/// its body comes to.
+fn check_fn_given_lambda(found: ref Ty, names: ref Vec[String]) -> CheckFnGiven {
+	return match found {
+		Ty::Fn { params, result, can_throw, spelled, .. } => {
+			let mut written: Vec[String] = []
+			let mut fields: Vec[FieldContract] = []
+			for (at, param) in params.iter().enumerate() {
+				let name: String = names.get(at)?.clone() ?? "_"
+				let ty = check_fn_spelled(param)
+				if ty == "" {
+					return check_fn_untold(name)
+				}
+				written.push(f"{name}: {ty}")
+				fields.push(check_fn_parameter(name, param, ""))
+			}
+			let tail = check_fn_key_tail(result, spelled.from, can_throw)
+				?? return check_fn_untold("")
+			CheckFnGiven {
+				key: f"fn({written.join(", ")}){tail}",
+				fields: fields,
+				unknown: null,
+			}
+		},
+		else => check_fn_no_function(),
+	}
+}
+
+/// What `arg` is where `[F: Fn]` asks for a function.
+fn check_fn_given[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	arg: ref Expr,
+	span: ref Span,
+) -> CheckFnGiven sync {
+	let named: String = match arg {
+		Expr::Closure { params, types, .. } => {
+			let mut names: Vec[String] = []
+			for param in params {
+				names.push(world.words.resolve(param).clone())
+			}
+			// Nothing but the lambda says what its parameters are.
+			for (at, name) in names.iter().enumerate() {
+				if at >= types.len() || types[at] == null {
+					return check_fn_untold(name)
+				}
+			}
+			// Walked again by the ordinary path, which says what is wrong.
+			let before = state.findings.len()
+			let found = check_core_expr(state, world, host, arg, span)
+			state.findings.truncate(before)
+			return check_fn_given_lambda(found, names)
+		},
+		Expr::Variable(name, _) => {
+			let written = world.words.resolve(name).clone()
+			if state.lookup(written) != null {
+				return check_fn_no_function()
+			}
+			written
+		},
+		Expr::Path(segments, _) => {
+			let mut parts: Vec[String] = []
+			for segment in segments {
+				parts.push(world.words.resolve(segment).clone())
+			}
+			world.here.unaliased(parts.join("::"))
+		},
+		else => return check_fn_no_function(),
+	}
+	let contract = ledger_function(world, named) ?? return check_fn_no_function()
+	return check_fn_given_named(named, contract)
+}
+
+/// What the reflection facts hold for a copy's function, so a turn of
+/// `F::params` finds each parameter as a field's is found.
+fn check_fn_record(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	on: String,
+	fields: ref Vec[FieldContract],
+) sync {
+	state.facts.type_kinds.insert(on.clone(), "Fn")
+	state.facts.type_parts.insert(on.clone(), [on.clone()])
+	state.facts.type_fields.insert(on.clone(), fields.clone())
+	for field in fields {
+		check_reflect_record(state, world, check_reflect_plain(field.ty))
+	}
+}
+
+/// `contract` with the parameter `walked` replaced by the function handed in.
+fn check_fn_filled_contract(contract: ref FnContract, walked: String, by: ref Ty) -> FnContract {
+	let mut out = contract.clone()
+	let mut signature = contract.signature?.clone() ?? return out
+	let mut params: Vec[(String, Ty)] = []
+	for param in signature.params {
+		if check_fn_is_parameter(param.1, walked) {
+			params.push((param.0.clone(), by.clone()))
+		} else {
+			params.push(param.clone())
+		}
+	}
+	signature.params = params
+	match signature.result {
+		null => {},
+		held => {
+			if check_fn_is_parameter(held, walked) {
+				signature.result = by.clone()
+			}
+		},
+	}
+	out.signature = signature
+	return out
+}
+
+/// **A call that hands a function to `[F: Fn]`** (ADR-function-reflection-v1
+/// D1): the copy for that function is kept for the emitter, and the callee's
+/// contract comes back with the function's type where `F` stood, so the rest
+/// of the call is checked as one that takes a declared function type.
+fn check_fn_call[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	call: i64,
+	contract: ref FnContract,
+	args: ref Vec[Expr],
+	span: ref Span,
+) -> FnContract sync {
+	let walked = check_fn_walked(state, world, name)
+	if walked == "" {
+		return contract.clone()
+	}
+	let signature = contract.signature ?? return contract.clone()
+	let mut slot = 0
+	while slot < signature.params.len()
+		&& !check_fn_is_parameter(signature.params[slot].1, walked) {
+		slot += 1
+	}
+	if slot >= args.len() || slot >= signature.params.len() {
+		return contract.clone()
+	}
+	let mut on: String = ""
+	if check_fn_is_own(state, world, args[slot]) {
+		// **The caller's own function handed on** is copied for each
+		// function the caller is copied for (ADR-type-kinds-v1 D11).
+		let current: String = state.current?.clone() ?? ""
+		let own = check_fn_walked(state, world, current)
+		state.facts.unrolled_calls.insert(call, check_specialised(name, own))
+		state.facts.copies_through.insert((current, name.clone()))
+		on = state.flow.fn_copy?.clone() ?? return contract.clone()
+	} else {
+		let given = check_fn_given(state, world, host, args[slot], span)
+		if given.key == "" {
+			match given.unknown {
+				null => state.no_function_for_fn(world, name, walked, args[slot], span),
+				what => state.a_function_of_untold_types(world, what, args[slot], span),
+			}
+			return check_fn_filled_contract(contract, walked, Ty::Unknown)
+		}
+		on = given.key.clone()
+		check_fn_record(state, world, on, given.fields)
+		state.facts.unrolled_calls.insert(call, check_specialised(name, on))
+		state.facts.unrolled.insert((name.clone(), on.clone()), given.fields.clone())
+	}
+	let written = check_fn_key_type(world.words, on) ?? return contract.clone()
+	return check_fn_filled_contract(contract, walked, host.type_of(written))
+}
+
+impl CheckState {
+	/// **`NK1164`: a value where `[F: Fn]` asks for a function**
+	/// (ADR-function-reflection-v1 D1): only a lambda or a function by its
+	/// name says how its parameters are called.
+	fn no_function_for_fn(
+		ref mut self,
+		world: ref CheckWorld,
+		key: String,
+		parameter: String,
+		arg: ref Expr,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1164",
+			span,
+			f"`{key}` needs a `Fn` here, but `{arith_shown(written_expression(world.words, arg))}` isn't one.",
+			[f"`[{parameter}: Fn]` asks for a function whose parameters can be read while building: a lambda, or a function named directly."],
+			"Pass a lambda, or a function by its name.",
+		))
+	}
+
+	/// **`NK1245` for a function handed to `[F: Fn]`** with a parameter, or a
+	/// result, of no known type.
+	fn a_function_of_untold_types(
+		ref mut self,
+		world: ref CheckWorld,
+		parameter: String,
+		arg: ref Expr,
+		span: ref Span,
+	) sync {
+		let shown = arith_shown(written_expression(world.words, arg))
+		let mut message = f"The compiler can't tell what type `{parameter}` of `{shown}` is."
+		let mut help = f"Write the parameter's type: `fn({parameter}: T) {{ … }}`."
+		if parameter == "" {
+			message = f"The compiler can't tell what type `{shown}` hands back."
+			help = "Pass a named function that declares what it returns."
+		}
+		self.findings.push(check_refusal(
+			"NK1245",
+			span,
+			message,
+			["A function handed to a `Fn` bound is asked for its parameters while building, so each type has to be known."],
+			help,
+		))
+	}
+}

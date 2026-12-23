@@ -55,7 +55,7 @@ impl CheckState {
             let of_the_caller = self.type_parameters.contains_key(nikaia_std::index::as_text(&actual));
             for trait_name in traits.iter() {
                 if self.answers_for(world, &actual, trait_name) { continue; }
-                let shape = (trait_name == "Struct" || trait_name == "Enum") && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name));
+                let shape = (trait_name == "Struct" || trait_name == "Enum" || trait_name == "Fn") && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name));
                 let mut message: String = String::from("");
                 let mut note: String = String::from("");
                 let mut way_out: String = String::from("");
@@ -64,7 +64,7 @@ impl CheckState {
                     if trait_name == "Enum" { article = "an"; }
                     message = format!("`{}` needs {} `{}` here, but `{}` isn't one.", key, article, trait_name, actual);
                     note = format!("`[{}: {}]` asks what a type is, not what it does, so it's answered by the declaration, not an `impl`. `{}` is {}.", parameter, trait_name, actual, self.what_shape_it_is(&actual));
-                    if of_the_caller { way_out = format!("Add it to the bound: `[{}: … + {}]`.", actual, trait_name); } else { way_out = format!("Pass a value of a type declared with `{}`, or remove the bound.", nikaia_std::block::Text::from(trait_name.to_lowercase())); }
+                    if of_the_caller { way_out = format!("Add it to the bound: `[{}: … + {}]`.", actual, trait_name); } else if trait_name == "Fn" { way_out = String::from("Pass a lambda, or a function by its name."); } else { way_out = format!("Pass a value of a type declared with `{}`, or remove the bound.", nikaia_std::block::Text::from(trait_name.to_lowercase())); }
                 } else if of_the_caller {
                     message = format!("`{}` needs a `{}` here, but `{}` isn't declared to be one.", key, trait_name, actual);
                     note = format!("`{}` is a type this function's caller picks, so it can only do what its bounds say, and `{}` isn't one of them.", actual, trait_name);

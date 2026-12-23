@@ -1286,6 +1286,9 @@ fn check_core_expr_shape_element(
 		if bound == "Enum" && member == "variants" {
 			return "$Variant"
 		}
+		if bound == "Fn" && member == "params" {
+			return "meta::Field"
+		}
 	}
 	return ""
 }

@@ -2402,6 +2402,16 @@ impl EmitState {
                 },
             }
             if self.emit_call_walks(world, func, &copy) {
+                let walker: String = match func {
+                    Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+                    _ => String::from(""),
+                };
+                if self.takes_a_function(&walker) {
+                    out.push(&format!("{}(", copy));
+                    self.emit_core_args(world, walk, out, host, &walker, args, &vec![], depth, flow, scope)?;
+                    out.push(")");
+                    return Ok(true);
+                }
                 out.push(&format!("{}(", copy));
                 let mut at = 0;
                 for arg in args.iter() {
@@ -2496,6 +2506,24 @@ impl EmitState {
         out.push(")");
         Ok(true)
     }
+    pub(crate) fn takes_a_function(&self, name: &str) -> bool {
+        let walked = match self.facts.walks_fields.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |bound| { bound.0 == *walked && nikaia_std::list::contains(&bound.1, &"Fn") }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    }
+    pub(crate) fn a_copys_function_is_sure(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, func: &Expr) -> bool {
+        let pair = match walk.specialising.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !check_fn_is_key(&pair.second) || pair.second.ends_with(" throws") { return false; }
+        let called: String = match func {
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+            _ => return false,
+        };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&walk.keep_function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { param.0 == called && check_fn_is_parameter(&param.1, &pair.first) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    }
+    pub(crate) fn a_copy_of_a_function(&self, name: &str, on: &str) -> bool { check_fn_is_key(on) && self.takes_a_function(name) }
     pub(crate) fn a_copy_lends(&self, arg: &Expr) -> bool {
         let node = node_key(arg);
         self.facts.lent_args.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node))

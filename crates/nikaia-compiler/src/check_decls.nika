@@ -457,10 +457,13 @@ impl CheckState {
 		ty: String,
 		trait_name: String,
 	) -> bool sync {
-		if (trait_name == "Struct" || trait_name == "Enum")
+		if (trait_name == "Struct" || trait_name == "Enum" || trait_name == "Fn")
 			&& !world.own.traits.contains_key(trait_name) {
 				if self.type_parameters.contains_key(ty) {
 					return self.declares_bound(ty, trait_name)
+				}
+				if trait_name == "Fn" {
+					return false
 				}
 				let is_struct = self.structs.contains_key(ty)
 				let is_enum = self.enums.contains_key(ty)

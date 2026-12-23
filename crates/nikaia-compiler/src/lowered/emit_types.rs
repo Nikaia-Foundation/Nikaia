@@ -203,6 +203,13 @@ impl EmitState {
         format!("#[derive({})]\n", nikaia_std::block::Text::from(parts.join(", ")))
     }
     pub(crate) fn field_contract(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, owner: &str, field: &str) -> Option<FieldContract> {
+        if check_fn_is_key(owner) {
+            for candidate in nikaia_std::index::or(match self.facts.type_fields.get(nikaia_std::index::as_text(&owner)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || vec![].into()) { if candidate.name == field { return Some(candidate); } }
+            return None;
+        }
         let contract = match emit_type_contract(&self.own_contracts, world.library, owner) { Some(__nikaia_value) => __nikaia_value, None => return None };
         for candidate in contract.fields.iter() { if candidate.name == field { return Some(candidate.clone()); } }
         None

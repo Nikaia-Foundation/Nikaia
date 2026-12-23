@@ -1,0 +1,13 @@
+// **What is no function doesn't meet `Fn`** (ADR-function-reflection-v1 D1,
+// #4654): a number, a literal and a text are refused at the call.
+
+fn called[F: Fn](_f: F) -> i64 {
+	return 0
+}
+
+fn main() throws {
+	let n = 3
+	println(called(n))
+	println(called(4))
+	println(called("text"))
+}

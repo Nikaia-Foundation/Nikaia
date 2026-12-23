@@ -709,7 +709,10 @@ impl EmitState {
 			Expr::Path(segments, _) => {
 				// **`T::name` is text known while building** (ADR-type-kinds-v1 D2).
 				if segments.len() > 0 && self.facts.reflected_names.contains(at) {
-					out.push(self.type_named(world, walk, emit_text(world, segments[0])).quoted())
+					let named = self.type_named(world, walk, emit_text(world, segments[0]))
+					// A function's copy is named by its key, and its type is
+					// `fn(i64) -> i64`.
+					out.push(check_fn_type_text(named).quoted())
 					return
 				}
 				// **`T::doc` is its `///` lines as text** (ADR-type-kinds-v1 D2).

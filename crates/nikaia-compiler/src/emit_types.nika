@@ -354,6 +354,15 @@ impl EmitState {
 		owner: String,
 		field: String,
 	) -> FieldContract? {
+		// **A parameter of a function handed in** (ADR-function-reflection-v1 D1).
+		if check_fn_is_key(owner) {
+			for candidate in self.facts.type_fields.get(owner)?.clone() ?? [] {
+				if candidate.name == field {
+					return candidate
+				}
+			}
+			return null
+		}
 		let contract = emit_type_contract(self.own_contracts, world.library, owner) ?? return null
 		for candidate in contract.fields {
 			if candidate.name == field {

@@ -93,7 +93,7 @@ impl CheckState {
 				}
 				// **A shape bound is a third sentence**: what answers it is
 				// the declaration, and no `impl` does.
-				let shape = (trait_name == "Struct" || trait_name == "Enum")
+				let shape = (trait_name == "Struct" || trait_name == "Enum" || trait_name == "Fn")
 					&& !world.own.traits.contains_key(trait_name)
 				let mut message: String = ""
 				let mut note: String = ""
@@ -107,6 +107,8 @@ impl CheckState {
 					note = f"`[{parameter}: {trait_name}]` asks what a type is, not what it does, so it's answered by the declaration, not an `impl`. `{actual}` is {self.what_shape_it_is(actual)}."
 					if of_the_caller {
 						way_out = f"Add it to the bound: `[{actual}: … + {trait_name}]`."
+					} else if trait_name == "Fn" {
+						way_out = "Pass a lambda, or a function by its name."
 					} else {
 						way_out = f"Pass a value of a type declared with `{trait_name.to_lowercase()}`, or remove the bound."
 					}

@@ -53,11 +53,7 @@ fn emit_argument(contract: ref FnContract, i: i64) -> EmitArg? {
 
 fn emit_runs(contract: ref FnContract, i: i64) -> bool {
 	let argument = emit_argument(contract, i) ?? return false
-	let is_code = match argument.ty {
-		Ty::Fn { .. } => true,
-		else => false,
-	}
-	if !is_code {
+	if !emit_takes_code(contract, argument.ty) {
 		return false
 	}
 	for kept in contract.keeps {
@@ -72,11 +68,14 @@ fn emit_runs(contract: ref FnContract, i: i64) -> bool {
 /// takes a `Kept` of its own.
 fn emit_keeps_code(contract: ref FnContract, i: i64) -> bool {
 	let argument = emit_argument(contract, i) ?? return false
-	let is_code = match argument.ty {
-		Ty::Fn { .. } => true,
-		else => false,
-	}
-	return is_code && !emit_runs(contract, i)
+	return emit_takes_code(contract, argument.ty) && !emit_runs(contract, i)
+}
+
+/// Whether a parameter of the type `ty` takes code: a function type, or a type
+/// parameter bound by `Fn` (ADR-function-reflection-v1 D1).
+fn emit_takes_code(contract: ref FnContract, ty: ref Ty) -> bool {
+	let signature = contract.signature ?? return false
+	return check_fn_is_code(signature, ty)
 }
 
 fn emit_changes(contract: ref FnContract, i: i64) -> bool {

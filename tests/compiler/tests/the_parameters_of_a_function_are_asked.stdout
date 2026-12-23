@@ -1,0 +1,10 @@
+fn(String, Point, Vec[String]) -> String
+  name: String, a text
+  at: Point, a struct Point
+  tags: Vec[String], a list of String
+fn(i64, bool) -> i64
+  left: i64, an integer
+  right: bool, something else
+fn() -> i64
+3
+0

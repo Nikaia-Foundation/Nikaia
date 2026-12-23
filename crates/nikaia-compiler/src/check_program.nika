@@ -283,6 +283,24 @@ fn check_program_turns[H: CheckHost](
 	on: String,
 	fields: ref Vec[FieldContract],
 ) sync {
+	// **A copy made for a function handed in** (ADR-function-reflection-v1 D1):
+	// its body is walked with that function's type, once as a whole and once
+	// per parameter.
+	let walker = state.walks_fields.get(name)?.clone() ?? "T"
+	let handed = check_fn_walked(state, world, name) != ""
+	let outer_copy: String? = state.flow.fn_copy?.clone()
+	let mut item = item.clone()
+	if handed {
+		state.flow.fn_copy = on.clone()
+		item = check_fn_copy_item(world.words, item, walker, on, true)
+		let before = state.findings.len()
+		check_function_function(state, world, host, item, span, null, false)
+		check_program_findings_since(
+			state,
+			before,
+			f"This happened in the copy of `{name}` made for `{on}`.",
+		)
+	}
 	for field in fields {
 		let before = state.findings.len()
 		let outer: CheckUnrolling? = state.flow.unrolling?.clone()
@@ -306,7 +324,10 @@ fn check_program_turns[H: CheckHost](
 			member = "variants"
 			one = "variant"
 		}
-		let walker = state.walks_fields.get(name)?.clone() ?? "T"
+		if handed {
+			member = "params"
+			one = "parameter"
+		}
 		let said = f"This happened while going through `{walker}::{member}` for `{on}`, at the {one} `{field.name}`."
 		let mut fresh: Vec[CheckFinding] = []
 		let mut next = before
@@ -323,6 +344,7 @@ fn check_program_turns[H: CheckHost](
 			state.findings.push(found.clone())
 		}
 	}
+	state.flow.fn_copy = outer_copy
 }
 
 /// **The body, once per unrolled turn** (ADR-304 D7): `field.of(value)` has a
@@ -339,6 +361,12 @@ fn check_program_unroll[H: CheckHost](
 	let mut instantiations: Vec[(String, String, Vec[FieldContract])] = []
 	for ((name, on), fields) in state.facts.unrolled {
 		instantiations.push((name.clone(), on.clone(), fields.clone()))
+	}
+	// A copy another file's call asks for brings its parameters with it.
+	for (name, on, fields) in instantiations {
+		if check_fn_walked(state, world, name) != "" {
+			check_fn_record(state, world, on, fields)
+		}
 	}
 	for (name, on, fields) in instantiations {
 		for item in world.here.items {
@@ -487,13 +515,6 @@ fn check_program_a_value_copy[H: CheckHost](
 /// What only a copy's walk said, noted as said there: what the walk of the
 /// function as written said is not said again.
 fn check_program_copy_findings(mut state: CheckState, before: i64, copy: ref CheckValueCopy) sync {
-	let mut already: collections::BTreeSet[(String, u32)] = collections::BTreeSet()
-	let mut at = 0
-	while at < before {
-		let found = state.findings.get(at) ?? break
-		already.insert((found.code.clone(), found.span.start))
-		at += 1
-	}
 	let mut values: Vec[String] = []
 	for (parameter, value) in copy.values {
 		let shown = match value {
@@ -503,7 +524,23 @@ fn check_program_copy_findings(mut state: CheckState, before: i64, copy: ref Che
 		}
 		values.push(f"`{parameter}` = {shown}")
 	}
-	let said = f"This happened in the copy of `{copy.function}` made for {values.join(", ")}."
+	check_program_findings_since(
+		state,
+		before,
+		f"This happened in the copy of `{copy.function}` made for {values.join(", ")}.",
+	)
+}
+
+/// The findings from `before` on that nothing before them said, each with
+/// the note `said`.
+fn check_program_findings_since(mut state: CheckState, before: i64, said: String) sync {
+	let mut already: collections::BTreeSet[(String, u32)] = collections::BTreeSet()
+	let mut at = 0
+	while at < before {
+		let found = state.findings.get(at) ?? break
+		already.insert((found.code.clone(), found.span.start))
+		at += 1
+	}
 	let mut fresh: Vec[CheckFinding] = []
 	let mut next = before
 	while next < state.findings.len() {
@@ -590,7 +627,10 @@ fn check_program_copies_called(mut state: CheckState, world: ref CheckWorld) syn
 		for callee in through {
 			let key: (String, String) = (callee.clone(), next.1.clone())
 			if !state.facts.unrolled.contains_key(key) {
-				let fields: Vec[FieldContract] = state.shape_of(world.here, world, next.1) ?? []
+				let mut fields: Vec[FieldContract] = state.shape_of(world.here, world, next.1) ?? []
+				if check_fn_is_key(next.1) {
+					fields = state.facts.unrolled.get(next)?.clone() ?? []
+				}
 				state.facts.unrolled.insert(key.clone(), fields)
 				pending.push(key)
 			}

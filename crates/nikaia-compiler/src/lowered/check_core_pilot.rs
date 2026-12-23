@@ -3,7 +3,7 @@
 
 pub(crate) fn check_specialised(function: &str, on: &str) -> String {
     let mut tail: String = nikaia_std::block::Text::from(on.to_string());
-    for (from, to) in [("::", "__"), (" -> ", "_to_"), (", ", "_"), ("[", "_"), ("]", "_"), ("(", "_of_"), (")", "_"), ("?", "_maybe"), (" ", "_")] { nikaia_std::search::replace_in(&mut tail, &from, &to); }
+    for (from, to) in [("::", "__"), (": ", "_"), (" | ", "_or_"), (" -> ", "_to_"), (", ", "_"), ("[", "_"), ("]", "_"), ("(", "_of_"), (")", "_"), ("?", "_maybe"), (" ", "_")] { nikaia_std::search::replace_in(&mut tail, &from, &to); }
     format!("{}__{}", function, tail)
 }
 
@@ -269,6 +269,7 @@ pub(crate) fn check_core_an_instantiation<H: CheckHost>(state: &mut CheckState, 
     }, || "".into());
     if tested != "" { check_core_kind_test_literals(state, world, name, &tested, args); }
     if !state.walks_fields.contains_key(nikaia_std::index::as_text(&name)) { return; }
+    if check_fn_walked(&state, world, name) != "" { return; }
     if args.is_empty() { return; }
     let slot = check_core_slot_index(world, name);
     if slot >= args.len() as i64 { return; }

@@ -8,13 +8,17 @@
 use std::collections
 
 /// The member a shape bound makes reachable (Part II 10.3): a `struct`'s
-/// fields under `[T: Struct]`, an `enum`'s variants under `[T: Enum]`.
+/// fields under `[T: Struct]`, an `enum`'s variants under `[T: Enum]`, a
+/// function's parameters under `[F: Fn]`.
 fn check_function_shape_member(bound: String) -> String? {
 	if bound == "Struct" {
 		return "fields"
 	}
 	if bound == "Enum" {
 		return "variants"
+	}
+	if bound == "Fn" {
+		return "params"
 	}
 	return null
 }
@@ -238,8 +242,13 @@ fn check_function_field_walks(
 					}
 					let parameter = file.text(g.name)
 					for b in g.bounds {
-						let member = check_function_shape_member(file.text(b)) ?? continue
-						if check_function_walks_the_fields_of(file, body, parameter, member) {
+						let bound = file.text(b)
+						let member = check_function_shape_member(bound) ?? continue
+						// **A function handed to `[F: Fn]` is called where its
+						// parameters are known**, so every such function is a
+						// copy per function (ADR-function-reflection-v1 D1).
+						if bound == "Fn"
+							|| check_function_walks_the_fields_of(file, body, parameter, member) {
 							walked = parameter.clone()
 						}
 					}
