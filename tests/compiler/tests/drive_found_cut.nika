@@ -1,0 +1,42 @@
+// scripts/drive.nika --found: a long finding is cut at a whole character
+// (#4645). A `Found:` line with a character of several bytes where the line is
+// cut ended the driver after the builder's run; DIR/found.txt keeps the
+// finding whole.
+use std::env
+use std::fs
+use std::process
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+// A lane of this test's own under the checkout's target/drive-test/ (#2577):
+// drive opens every name under fs::Root::Dir("."), the checkout it runs in, so
+// it gets the lane's names relative to it. The scratch directory's name keeps
+// the two runs of `--both-settings` apart.
+fn test_lane(repo: String, name: String) -> String throws {
+    let id = fs::scratch().path().file_name()?.to_text() ?? "run"
+    let lane = f"target/drive-test/{name}/{id}"
+    fs::create_dir(lane, fs::Root::Dir(repo); recursive: true)
+    return lane
+}
+
+fn main() throws {
+    let repo = root()
+    let lane = test_lane(repo.clone(), "found_cut")
+    let tmp = fs::Root::Dir(f"{repo}/{lane}")
+    let nikaia = toolchain(repo)
+    let finding = "x".repeat(140) + "⏎" + "y".repeat(30)
+    fs::write("a.md", tmp, "body\n")
+    fs::write("a.md.report.md", tmp, f"Result: done\nGate: green\nFound: {finding}\n")
+    let found = process::run(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/a.md"]; dir: repo.clone())
+    print(f"printed: {found.stdout}")
+    print("found.txt: " + fs::read_to_string("found.txt", tmp))
+    fs::remove(lane, fs::Root::Dir(repo); recursive: true)
+}

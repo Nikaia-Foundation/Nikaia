@@ -1,0 +1,97 @@
+// ADR-327 D21: a turn holds what lives at once, not the sum of what it built.
+// Six trees of 64 KiB one after the other fit a budget of four segments
+// (256 KiB), which their sum is over, and so do six of which two at a time
+// live, each crossing the next; six that live together do not, and end the
+// task with `task::OverBudget` as before.
+enum Tree { Leaf, Node(Tree, Tree) }
+
+struct Tight {}
+
+impl task::Admission for Tight {
+	fn decide(mut self, _load: task::Load) -> task::Decision sync {
+		return task::Decision { start: 1, budget: 262144 }
+	}
+}
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), build(depth - 1))
+}
+
+fn count(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + count(left) + count(right) }
+	}
+}
+
+fn sum_of(a: Tree, b: Tree, c: Tree, d: Tree, e: Tree, f: Tree) -> i64 sync {
+	return count(a) + count(b) + count(c) + count(d) + count(e) + count(f)
+}
+
+fn one_by_one(turns: i64) -> i64 {
+	let mut sum = 0
+	for _ in 0..<turns {
+		let a = build(11)
+		sum += count(a)
+		let b = build(11)
+		sum += count(b)
+		let c = build(11)
+		sum += count(c)
+		let d = build(11)
+		sum += count(d)
+		let e = build(11)
+		sum += count(e)
+		let f = build(11)
+		sum += count(f)
+	}
+	return sum
+}
+
+fn crossing(turns: i64) -> i64 {
+	let mut sum = 0
+	for _ in 0..<turns {
+		let a = build(11)
+		let b = build(11)
+		sum += count(a)
+		let c = build(11)
+		sum += count(b)
+		let d = build(11)
+		sum += count(c)
+		let e = build(11)
+		sum += count(d)
+		let f = build(11)
+		sum += count(e) + count(f)
+	}
+	return sum
+}
+
+fn together(turns: i64) -> i64 {
+	let mut sum = 0
+	for _ in 0..<turns {
+		let a = build(11)
+		let b = build(11)
+		let c = build(11)
+		let d = build(11)
+		let e = build(11)
+		let f = build(11)
+		sum += sum_of(a, b, c, d, e, f)
+	}
+	return sum
+}
+
+fn main() throws {
+	let fits = async(admission: Tight {}) one_by_one(3) catch {
+		println(f"one by one: {error}")
+		0
+	}
+	let crossed = async(admission: Tight {}) crossing(3) catch {
+		println(f"crossing: {error}")
+		0
+	}
+	let over = async(admission: Tight {}) together(3) catch {
+		println(f"together: {error}")
+		0
+	}
+	println(f"one by one: {fits}, crossing: {crossed}, together: {over}")
+}

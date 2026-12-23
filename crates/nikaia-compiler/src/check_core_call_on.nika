@@ -2726,11 +2726,16 @@ fn check_core_call_on_described[H: CheckHost](
 			&& (key == "Seq::map" || key == "Seq::filter" || key == "Seq::for_each")
 			&& args.len() == 1
 			&& !a_paused_chain(key, on)
-			&& !state.flow.paused_args.contains(id_of(args[0]) as i64)
-			&& check_core_call_on_places(state, world, host, args[0]) {
-			state.facts.blocked_lambdas.insert(id_of(args[0]) as i64)
-			seen.thrown.insert("task::OverBudget")
-			state.flow.last_lambda_fails = true
+			&& !state.flow.paused_args.contains(id_of(args[0]) as i64) {
+			// Under `FirstOk` the race takes an element's failure (D48).
+			if !race_first_ok_end {
+				state.facts.budgeted_lambdas.insert(id_of(args[0]) as i64)
+			}
+			if check_core_call_on_places(state, world, host, args[0]) {
+				state.facts.blocked_lambdas.insert(id_of(args[0]) as i64)
+				seen.thrown.insert("task::OverBudget")
+				state.flow.last_lambda_fails = true
+			}
 		}
 		state.flow.caught = outer_caught
 		state.flow.guarded = outer_guarded

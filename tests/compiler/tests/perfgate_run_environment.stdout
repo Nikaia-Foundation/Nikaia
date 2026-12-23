@@ -1,0 +1,8 @@
+Perf: basis callgrind-x86_64
+PERF r 100 0 new not recorded
+Perf: blessed 1 rows
+exit 0
+Perf: basis callgrind-x86_64
+PERF r 100 100 +0.00
+Perf: green
+exit 0
