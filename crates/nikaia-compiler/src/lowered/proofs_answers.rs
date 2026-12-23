@@ -844,8 +844,12 @@ pub struct ProofsSearch {
 }
 
 pub(crate) async fn proofs_search(normal: &logic::LgNormal, key: &str) -> ProofsSearch {
-    let path = match proofs_cached_path(key) { Some(__nikaia_value) => __nikaia_value, None => return proofs_solve(normal) };
-    let held = match fs::read_to_string(&path, &fs::Root::Anywhere).await {
+    let cache = match proofs_cached_dir() { Some(__nikaia_value) => __nikaia_value, None => return proofs_solve(normal) };
+    let name = match (hash::base85n_hex(key)).map(|x0| nikaia_std::block::Text::from(x0)) { Some(__nikaia_value) => __nikaia_value, None => return proofs_solve(normal) };
+    let shard: String = name.chars().take(2).collect();
+    let at = fs::Root::Dir(std::path::PathBuf::from(nikaia_std::block::Text::from(cache.to_string())));
+    let path = format!("{}/{}", shard, name);
+    let held = match fs::read_to_string(std::path::Path::new(&(path)), &at).await {
         Ok(value) => Some(value),
         Err(_error) => { None },
     };
@@ -870,20 +874,23 @@ pub(crate) async fn proofs_search(normal: &logic::LgNormal, key: &str) -> Proofs
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return found };
     let (kind, body) = proofs_entry_text(&entry);
-    let dir = match nikaia_std::fs::path::parent(&(path)) { Some(__nikaia_value) => __nikaia_value, None => return found };
-    match fs::create_dir(&dir, &fs::Root::Anywhere, true) {
+    match fs::create_dir(std::path::Path::new(&(cache)), &fs::Root::Anywhere, true) {
         Ok(_) => {},
         Err(_error) => { return found; },
     };
-    let partial: fs::Path = std::path::PathBuf::from(format!("{}.part", nikaia_std::fs::path::display(&(path))));
-    match fs::write(&partial, &fs::Root::Anywhere, format!("{}\n{} {}\n", PROOFS_CACHED_FORMAT, kind, body), false, true).await {
+    match fs::create_dir(std::path::Path::new(&(shard)), &at, true) {
         Ok(_) => {},
         Err(_error) => { return found; },
     };
-    match fs::rename(&partial, &path, &fs::Root::Anywhere) {
+    let partial = format!("{}.part", path);
+    match fs::write(std::path::Path::new(&(partial)), &at, format!("{}\n{} {}\n", PROOFS_CACHED_FORMAT, kind, body), false, true).await {
+        Ok(_) => {},
+        Err(_error) => { return found; },
+    };
+    match fs::rename(std::path::Path::new(&(partial)), std::path::Path::new(&(path)), &at) {
         Ok(_) => {},
         Err(_error) => {
-            match fs::remove(&partial, &fs::Root::Anywhere, false) {
+            match fs::remove(std::path::Path::new(&(partial)), &at, false) {
                 Ok(_) => {},
                 Err(_error) => { },
             };
@@ -894,9 +901,8 @@ pub(crate) async fn proofs_search(normal: &logic::LgNormal, key: &str) -> Proofs
 
 pub const PROOFS_CACHED_FORMAT: &str = "# nikaia.proofs.cached 1";
 
-pub(crate) fn proofs_cached_path(key: &str) -> Option<fs::Path> {
+pub(crate) fn proofs_cached_dir() -> Option<String> {
     if env::var("CI").is_some() || env::var("NIKAIA_NO_CACHE").is_some() { return None; }
-    let hex = match (hash::base85n_hex(key)).map(|x0| nikaia_std::block::Text::from(x0)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut dir = nikaia_std::index::or(env::var("NIKAIA_CACHE_DIR"), || "".into());
     if dir == "" {
         let xdg = nikaia_std::index::or(env::var("XDG_CACHE_HOME"), || "".into());
@@ -905,9 +911,7 @@ pub(crate) fn proofs_cached_path(key: &str) -> Option<fs::Path> {
             dir = format!("{}/.cache/nikaia", home);
         }
     }
-    let shard: String = hex.chars().take(2).collect();
-    let path: fs::Path = std::path::PathBuf::from(format!("{}/proofs/{}/{}", dir, shard, hex));
-    Some(path)
+    Some(format!("{}/proofs", dir))
 }
 
 pub(crate) fn proofs_cached_entry(text: &str) -> Option<ProofsEntry> {

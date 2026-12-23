@@ -122,7 +122,7 @@ pub fn sv_poly_holds(
 			}
 		}
 		if one {
-			sum = sum.add(p.coefs[i].clone())
+			sum = sum.add(p.coefs[i])
 		}
 		i += 1
 	}
