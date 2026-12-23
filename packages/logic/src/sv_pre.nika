@@ -174,30 +174,8 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 	for h in held {
 		sides.push(h.clone())
 	}
-	for h in sides {
-		if h.row.cols.len() != 1 {
-			continue
-		}
-		let col = h.row.cols[0]
-		if h.row.ks[0] == 1 {
-			let v = sv_mul_add(-1, h.row.constant, 0, 0) ?? return out
-			let tighter = match upper.get(col) {
-				null => true,
-				had => v < had.value,
-			}
-			if tighter {
-				upper.insert(col, SvPreSide { value: v, src: h.src.clone() })
-			}
-		} else if h.row.ks[0] == -1 {
-			let v = h.row.constant
-			let tighter = match lower.get(col) {
-				null => true,
-				had => v > had.value,
-			}
-			if tighter {
-				lower.insert(col, SvPreSide { value: v, src: h.src.clone() })
-			}
-		}
+	if !sv_pre_sides(sides, lower, upper) {
+		return out
 	}
 	// Step 3 drops only the columns the unit rows fix: a column the
 	// propagation fixes is fixed by rows step 3 rewrites, and dropped from
@@ -219,59 +197,112 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 			a += 1
 			continue
 		}
-		let width = book.atoms[a].row.cols.len()
 		let at = a.checked_u32() ?? return out
 		for negated in [false, true] {
 			let l = sv_lit(at, negated)
-			let b = book.lit_bound(l) ?? continue
-			if width == 1 {
-				// 2. A single-column literal the bounds contradict.
-				let col = b.row.cols[0]
-				let k = b.row.ks[0]
-				let side = if k > 0 { lower.get(col) } else { upper.get(col) }
-				match side {
-					null => {},
-					s => {
-						let m = k.checked_abs() ?? return out
-						let lemma = book.farkas([SvSrc::Lit(l), s.src.clone()], [1, m])
-						match lemma {
-							null => {},
-							made => out.lemmas.push(made.clone()),
-						}
-					},
-				}
+			if !sv_pre_literal(book, out, l, lower, upper, fixed_lower, fixed_upper) {
+				return out
 			}
-			// 3. The bound without its fixed columns.
-			let mut sources: Vec[SvSrc] = [SvSrc::Lit(l)]
-			let mut multipliers: Vec[i64] = [1]
-			let mut i = 0
-			while width > 1 && i < b.row.cols.len() {
-				let col = b.row.cols[i]
-				let k = b.row.ks[i]
-				let lo = fixed_lower.get(col)
-				let hi = fixed_upper.get(col)
-				if lo != null && hi != null {
-					let low = lo ?? return out
-					let high = hi ?? return out
-					if low.value == high.value {
-						let m = k.checked_abs() ?? return out
-						sources.push(if k > 0 { low.src.clone() } else { high.src.clone() })
-						multipliers.push(m)
-					}
-				}
-				i += 1
-			}
-			if sources.len() == 1 {
-				continue
-			}
-			out.fixed += 1
-			let combined = book.combine(sources, multipliers) ?? return out
-			let rounded = book.round(combined) ?? return out
-			book.pre.insert(l, rounded)
 		}
 		a += 1
 	}
 	return out
+}
+
+/// The bounds that the single-column rows of `sides` give their columns,
+/// the tightest into `lower` and `upper`; false where one leaves `i64`.
+fn sv_pre_sides(
+	sides: ref Vec[SvHeld],
+	mut lower: collections::BTreeMap[u32, SvPreSide],
+	mut upper: collections::BTreeMap[u32, SvPreSide],
+) -> bool {
+	for h in sides {
+		if h.row.cols.len() != 1 {
+			continue
+		}
+		let col = h.row.cols[0]
+		if h.row.ks[0] == 1 {
+			let v = sv_mul_add(-1, h.row.constant, 0, 0) ?? return false
+			let tighter = match upper.get(col) {
+				null => true,
+				had => v < had.value,
+			}
+			if tighter {
+				upper.insert(col, SvPreSide { value: v, src: h.src.clone() })
+			}
+		} else if h.row.ks[0] == -1 {
+			let v = h.row.constant
+			let tighter = match lower.get(col) {
+				null => true,
+				had => v > had.value,
+			}
+			if tighter {
+				lower.insert(col, SvPreSide { value: v, src: h.src.clone() })
+			}
+		}
+	}
+	return true
+}
+
+/// Steps 2 and 3 of `sv_pre` for the theory literal `l`: the lemma where the
+/// bounds contradict it, and its bound without the columns the unit rows
+/// fix; false where a step leaves `i64`.
+fn sv_pre_literal(
+	mut book: SvBook,
+	mut out: SvPre,
+	l: u32,
+	lower: ref collections::BTreeMap[u32, SvPreSide],
+	upper: ref collections::BTreeMap[u32, SvPreSide],
+	fixed_lower: ref collections::BTreeMap[u32, SvPreSide],
+	fixed_upper: ref collections::BTreeMap[u32, SvPreSide],
+) -> bool {
+	let b = book.lit_bound(l) ?? return true
+	let width = b.row.cols.len()
+	if width == 1 {
+		// 2. A single-column literal the bounds contradict.
+		let col = b.row.cols[0]
+		let k = b.row.ks[0]
+		let side = if k > 0 { lower.get(col) } else { upper.get(col) }
+		match side {
+			null => {},
+			s => {
+				let m = k.checked_abs() ?? return false
+				let lemma = book.farkas([SvSrc::Lit(l), s.src.clone()], [1, m])
+				match lemma {
+					null => {},
+					made => out.lemmas.push(made.clone()),
+				}
+			},
+		}
+	}
+	// 3. The bound without its fixed columns.
+	let mut sources: Vec[SvSrc] = [SvSrc::Lit(l)]
+	let mut multipliers: Vec[i64] = [1]
+	let mut i = 0
+	while width > 1 && i < b.row.cols.len() {
+		let col = b.row.cols[i]
+		let k = b.row.ks[i]
+		let lo = fixed_lower.get(col)
+		let hi = fixed_upper.get(col)
+		if lo != null && hi != null {
+			let low = lo ?? return false
+			let high = hi ?? return false
+			if low.value == high.value {
+				let m = k.checked_abs() ?? return false
+				sources.push(if k > 0 { low.src.clone() } else { high.src.clone() })
+				multipliers.push(m)
+			}
+		}
+		i += 1
+	}
+	if sources.len() == 1 {
+		return true
+	}
+	out.fixed += 1
+	let combined = book.combine(sources, multipliers) ?? return false
+	let rounded = book.round(combined) ?? return false
+	book.pre.insert(l, rounded)
+	return true
 }
 
 /// The empty clause learned from `lemma`, a conflict of the unit clauses'
