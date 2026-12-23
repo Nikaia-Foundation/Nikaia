@@ -870,9 +870,9 @@ fn text_constant(text: ref String) -> i64? {
 	}
 	let mut number = 0
 	for b in text.bytes {
-		number = number * 256 + (b as i64)
+		number = number.wrapping_mul(256).wrapping_add(b as i64)
 	}
-	return number * 8 + text.bytes.len()
+	return number.wrapping_mul(8).wrapping_add(text.bytes.len())
 }
 
 /// A comparison of two linear terms.

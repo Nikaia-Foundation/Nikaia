@@ -95,7 +95,8 @@ fn bindings_read_off_impls(
 	if callee.file < 0 {
 		read_off_callee(world, world.here, callee, bound, unmet)
 	} else {
-		read_off_callee(world, world.beside[callee.file], callee, bound, unmet)
+		let beside = world.beside.get(callee.file) ?? return unmet
+		read_off_callee(world, beside, callee, bound, unmet)
 	}
 	return unmet
 }

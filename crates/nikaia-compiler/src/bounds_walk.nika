@@ -3509,6 +3509,9 @@ fn bounding_nearest(
 		way -= 1
 		for j in starts[way]..<starts[way + 1] {
 			let v = names[j]
+			if v < 0 || v >= first.len() || j < 0 || j >= reads.len() || j >= next.len() {
+				continue
+			}
 			reads[j] = way
 			next[j] = first[v]
 			first[v] = j + 1
@@ -3561,8 +3564,9 @@ fn bounding_nearest(
 		let through = bounding_chain_length(next, first[v])
 		let mut place = first[v]
 		while place > 0 {
-			let k = reads[place - 1]
-			place = next[place - 1]
+			let at = place.wrapping_sub(1)
+			let k = reads.get(at) ?? break
+			place = next.get(at) ?? break
 			let step = if k < held && (lone[2 * k] == v || lone[2 * k + 1] == v) { 0 } else {
 				through
 			}
@@ -3592,8 +3596,9 @@ fn bounding_nearest(
 			let through = near[best] + bounding_chain_length(next, first[v])
 			let mut place = first[v]
 			while place > 0 {
-				let k = reads[place - 1]
-				place = next[place - 1]
+				let at = place.wrapping_sub(1)
+				let k = reads.get(at) ?? break
+				place = next.get(at) ?? break
 				if taken[k] {
 					continue
 				}
@@ -3621,8 +3626,8 @@ fn bounding_nearest(
 fn bounding_chain_length(next: ref Vec[i64], place: i64) -> i64 {
 	let mut length = 0
 	let mut at = place
-	while at > 0 {
-		length += 1
+	while at > 0 && at <= next.len() {
+		length = length.wrapping_add(1)
 		at = next[at - 1]
 	}
 	return length
@@ -19080,7 +19085,8 @@ fn bounding_returns_round(
 					// Of every position: the round keeps those asked below.
 					let mut sized_seen: collections::BTreeSet[i64] = collections::BTreeSet()
 					for k in proven.returned?.clone() ?? collections::BTreeSet() {
-						if k < walk.return_params.len()
+						if k >= 0
+							&& k < walk.return_params.len()
 							&& walk.axioms.contains_key(length_of(walk.return_params[k])) {
 							sized_seen.insert(k)
 						}
