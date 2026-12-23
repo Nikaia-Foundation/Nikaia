@@ -316,8 +316,8 @@ pub fn lost_sync_against(all: ref Vec[SyncLost], committed: ref Ledger) -> Strin
 				if number >= 1
 					&& number <= before.par_iter.len() as i64
 					&& before.par_iter[number - 1] == "pieces" {
-						out.push_str(lost.said)
-					}
+					out.push_str(lost.said)
+				}
 			},
 		}
 	}
@@ -493,6 +493,26 @@ fn as_promised(mut ledger: Ledger, another: fn(ref String) -> bool sync) {
 		entry.sync_claim = Sync::Unpromised
 		ledger.functions.insert(key.clone(), entry)
 	}
+}
+
+/// **What `ledger` says of today's bodies**, another package's as well: what
+/// the copy of a library's grammar is checked against (ADR-specialization-1
+/// D9, #3583). It is made from the source this build read, so it relies on no
+/// promise about a later one, as the grammar in its own package does not.
+pub fn contracts_of_today(ledger: ref Ledger) -> Ledger {
+	let mut today = ledger.clone()
+	let mut seen: Vec[String] = []
+	for (key, contract) in ledger.functions {
+		if contract.sync_claim == Sync::Unpromised {
+			seen.push(key.clone())
+		}
+	}
+	for key in seen {
+		let mut entry = (today.functions[key] ?? continue).clone()
+		entry.sync_claim = Sync::Inferred
+		today.functions.insert(key.clone(), entry)
+	}
+	return today
 }
 
 /// **The program's contracts as its own files are checked against them**
@@ -1606,6 +1626,9 @@ pub trait ModulesProgramHost[P: EmitHolesHost] {
 	fn unit_path(ref self, at: i64) -> fs::Path sync
 	/// The text of unit `at`.
 	fn unit_source(ref self, at: i64) -> String from self sync
+	/// Whether unit `at` holds the copy of another package's grammar
+	/// (ADR-specialization-1 D9), whose text is no source of this one.
+	fn unit_is_copy(ref self, at: i64) -> bool sync
 	/// The program's `[trust]` table (`contracts::program_trust_table`).
 	fn trust_table(ref self) -> Vec[String] sync
 	/// The inference of units `from..<to` against `library`, with the units
@@ -1645,12 +1668,16 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 		return (host.empty_ledger(), modules_noted_none())
 	}
 	let mut paths: Vec[fs::Path] = []
+	let mut own_paths: Vec[fs::Path] = []
 	let mut texts: Vec[String] = []
 	for at in from..<to {
 		paths.push(host.unit_path(at))
-		texts.push(host.unit_source(at).clone())
+		if !host.unit_is_copy(at) {
+			own_paths.push(host.unit_path(at))
+			texts.push(host.unit_source(at).clone())
+		}
 	}
-	let sources = modules_sources_of(paths, texts, host)
+	let sources = modules_sources_of(own_paths, texts, host)
 
 	let mut dependency = false
 	match package {

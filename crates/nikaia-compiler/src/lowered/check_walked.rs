@@ -162,6 +162,10 @@ pub(crate) fn check_walked_written(value: &Expr, words: &winnow_grammar::Interne
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    state.flow.copied_from = nikaia_std::index::or(match world.here.copied_from.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
     for item in world.here.items.iter() {
         match &item.node {
             Item::Grammar(def) => {

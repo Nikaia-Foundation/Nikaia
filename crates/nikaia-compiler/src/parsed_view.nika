@@ -29,6 +29,10 @@ pub struct ParsedView {
 	/// **The conditions a weight stood around**, by their nodes, `true` for
 	/// `@likely` (ADR-370 D3, `node_numbers.nika`).
 	pub weights: ref collections::BTreeMap[i64, bool],
+	/// **The library this file's items were copied from**, as its package
+	/// calls it (ADR-specialization-1 D9, #3583): what the file writes by that
+	/// name it reaches as the library itself does.
+	pub copied_from: String?,
 }
 
 impl ParsedView {

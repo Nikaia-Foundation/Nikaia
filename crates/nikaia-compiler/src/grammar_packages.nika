@@ -1,0 +1,784 @@
+// **A grammar whose rules take types, copied into the package that calls it**
+// (ADR-grammar-typed-read-v2 D1, ADR-specialization-1 D9, #3583). A call
+// `toml::Toml::read[File](text)` names a type only the calling package knows,
+// so the parser for it is made there: the grammar's item is taken from the
+// library's file, each name of the library in it written by the library's
+// path (`toml_parent` as `toml::toml_parent`), and the copies are made of it
+// as of a grammar the package declares itself (`grammar_types.nika`).
+//
+// **What is there only while the program is built is copied beside it**: a
+// `comptime`, which no other package reads, and a function with a build-time
+// parameter (`name:`'s over `meta::Field`), which is copied per value. Each
+// takes a name of its own, `toml__LIMIT`, and is written as the grammar is.
+//
+// **A name is the library's where nothing nearer binds it**: a rule's values
+// and type parameters, a pattern's labels, a `let`, a loop's, an arm's and a
+// lambda's names all stand in front of an item of the same name, as they do
+// where the grammar was written.
+
+use std::collections
+
+/// **The name a copied grammar has in the package that calls it**:
+/// `toml__Toml` for `toml::Toml`, which no item of the package is called.
+pub fn grammar_packages_copied(package: String, named: String) -> String {
+	return f"{package}__{named}"
+}
+
+/// The name of a copied `comptime` or function: `toml__wire_name`, and
+/// `TOML__LIMIT` for a constant written in capitals.
+fn grammar_packages_made_name(package: String, named: String) -> String {
+	if named.to_uppercase() == named {
+		return f"{package.to_uppercase()}__{named}"
+	}
+	return f"{package}__{named}"
+}
+
+/// The grammar an item of the package is, as a call names it: `toml::Toml` for
+/// the copy `toml__Toml`, and its own name for any other.
+pub fn grammar_packages_called(item: String) -> String {
+	return item.replacen("__", "::", 1)
+}
+
+/// The walk that writes a library's names by its path: the library as the
+/// calling package names it, the names its files declare, those of them that
+/// are copied, the names bound where the walk stands, the innermost last, and
+/// the copied names it met.
+struct GrammarPackagesWalk {
+	package: String,
+	names: collections::BTreeSet[String],
+	made: collections::BTreeSet[String],
+	bound: Vec[winnow_grammar::Symbol],
+	read: collections::BTreeSet[String],
+}
+
+impl GrammarPackagesWalk {
+	/// Whether `name` means the library's item here.
+	fn theirs(
+		ref self,
+		name: winnow_grammar::Symbol,
+		words: ref winnow_grammar::InternerContext,
+	) -> bool {
+		return self.names.contains(words.resolve(name)) && !self.bound.contains(name)
+	}
+
+	/// Whether the library's item `name` is copied, which it is then met for.
+	fn copied(ref mut self, name: String) -> bool {
+		if !self.made.contains(name) {
+			return false
+		}
+		self.read.insert(name.clone())
+		return true
+	}
+}
+
+/// **Whether a function exists only as copies**, one per build-time value it
+/// is given (ADR-specialization-1 D1, ADR-333 D3): a `comptime` or `comptime?`
+/// parameter, or one of a reflected field.
+pub fn grammar_packages_made(
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+) -> bool {
+	for arg in args {
+		if arg.is_comptime || arg.maybe_comptime {
+			return true
+		}
+		if unaliased_in(aliases, words.resolve(arg.ty.name)) == "meta::Field" {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The items of a library's file a copy in another package needs**: each
+/// `pub` grammar, `comptime` and copied function of `wanted`, named
+/// `grammar_packages_copied` and with the library's `names` written by
+/// `package`, those in `made` by their copies' names, and the file's `use`s,
+/// which they are written under. The copied names they reach go into `read`.
+pub fn grammar_packages_taken(
+	items: ref Vec[Spanned[Item]],
+	wanted: ref collections::BTreeSet[String],
+	package: String,
+	names: ref collections::BTreeSet[String],
+	made: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut read: collections::BTreeSet[String],
+) -> Vec[Spanned[Item]] {
+	let mut out: Vec[Spanned[Item]] = []
+	let mut walk = GrammarPackagesWalk {
+		package: package.clone(),
+		names: names.clone(),
+		made: made.clone(),
+		bound: [],
+		read: collections::BTreeSet(),
+	}
+	for item in items {
+		walk.bound = []
+		match item.node {
+			Item::Import { .. } => out.push(item.clone()),
+			Item::Grammar(def) => {
+				let called = f"{words.resolve(def.name)}"
+				if !def.public || !wanted.contains(called) {
+					continue
+				}
+				let mut copy = grammar_types_offered_only(def, words)
+				copy.name = intern(grammar_packages_copied(package, called))
+				copy.public = false
+				for mut rule in copy.rules {
+					grammar_packages_rule(rule, words, intern, walk)
+				}
+				let mut kept = item.clone()
+				kept.node = Item::Grammar(copy)
+				out.push(kept)
+			},
+			Item::Comptime { name, ty, value, bounds, .. } => {
+				let called = f"{words.resolve(name)}"
+				if !wanted.contains(called) {
+					continue
+				}
+				let mut own_ty: Type? = ty?.clone()
+				let mut own_value = value.clone()
+				let mut own_bounds = bounds.clone()
+				grammar_packages_maybe_type(own_ty, words, intern, walk)
+				grammar_packages_expr(own_value, words, intern, walk)
+				grammar_packages_config(own_bounds, words, intern, walk)
+				let mut kept = item.clone()
+				kept.node = Item::Comptime {
+					name: intern(grammar_packages_made_name(package, called)),
+					ty: own_ty,
+					value: own_value,
+					public: false,
+					bounds: own_bounds,
+				}
+				out.push(kept)
+			},
+			Item::Fn { name, .. } => {
+				let named = name ?? continue
+				let called = f"{words.resolve(named)}"
+				if !wanted.contains(called) || !made.contains(called) {
+					continue
+				}
+				let mut kept = item.clone()
+				grammar_packages_function(
+					kept.node,
+					intern(grammar_packages_made_name(package, called)),
+					words,
+					intern,
+					walk,
+				)
+				out.push(kept)
+			},
+			else => {},
+		}
+	}
+	read.extend(walk.read)
+	return out
+}
+
+/// A copied function: its types and body written by the library's path, under
+/// the name `named`, for the package alone.
+fn grammar_packages_function(
+	mut item: Item,
+	named: winnow_grammar::Symbol,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	match item {
+		Item::Fn { generics, args, config, ret_type, body, .. } => {
+			grammar_packages_bounds(generics, words, intern, walk)
+			for parameter in generics {
+				walk.bound.push(parameter.name)
+			}
+			grammar_packages_maybe_type(ret_type, words, intern, walk)
+			for mut arg in args {
+				grammar_packages_type(arg.ty, words, intern, walk)
+			}
+			for mut option in config {
+				grammar_packages_type(option.ty, words, intern, walk)
+				grammar_packages_expr(option.default, words, intern, walk)
+			}
+			for arg in args {
+				walk.bound.push(arg.name)
+			}
+			for option in config {
+				walk.bound.push(option.name)
+			}
+			grammar_packages_block(body, words, intern, walk)
+		},
+		else => {},
+	}
+	grammar_packages_named(item, named)
+}
+
+/// The function `item` under the name `named`, no longer `pub`.
+fn grammar_packages_named(mut item: Item, named: winnow_grammar::Symbol) {
+	match item {
+		Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } => {
+			item = Item::Fn {
+				name: named,
+				generics: generics,
+				receiver: receiver,
+				args: args,
+				config: config,
+				spread: spread,
+				ret_type: ret_type,
+				body: body,
+				is_sync: is_sync,
+				sync_by: sync_by,
+				is_public: false,
+				can_throw: can_throw,
+				is_extern: is_extern,
+				ret_from: ret_from,
+			}
+		},
+		else => {},
+	}
+}
+
+/// The traits the type parameters are bound by, by their path.
+fn grammar_packages_bounds(
+	mut generics: Vec[GenericParam],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	for mut parameter in generics {
+		let mut bounds: Vec[winnow_grammar::Symbol] = []
+		for bound in parameter.bounds {
+			bounds.push(grammar_packages_symbol(bound, words, intern, walk))
+		}
+		parameter.bounds = bounds
+	}
+}
+
+fn grammar_packages_rule(
+	mut rule: GrammarRule,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	walk.bound = []
+	grammar_packages_bounds(rule.generics, words, intern, walk)
+	for parameter in rule.generics {
+		walk.bound.push(parameter.name)
+	}
+	grammar_packages_maybe_type(rule.ret_type, words, intern, walk)
+	for mut arg in rule.args {
+		grammar_packages_type(arg.ty, words, intern, walk)
+	}
+	for mut option in rule.config {
+		grammar_packages_type(option.ty, words, intern, walk)
+		grammar_packages_expr(option.default, words, intern, walk)
+	}
+	for arg in rule.args {
+		walk.bound.push(arg.name)
+	}
+	for option in rule.config {
+		walk.bound.push(option.name)
+	}
+	grammar_packages_alts(rule.alts, words, intern, walk)
+}
+
+fn grammar_packages_alts(
+	mut alts: Vec[GrammarAlt],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	for mut alt in alts {
+		let depth = walk.bound.len()
+		// A label is bound for what follows it in its sequence, and for the
+		// alternative's action.
+		grammar_packages_pattern(alt.pattern.node, words, intern, walk)
+		grammar_packages_maybe_block(alt.action, words, intern, walk)
+		walk.bound.truncate(depth)
+	}
+}
+
+/// A name written as the library's where it is one: `toml::Entry`.
+fn grammar_packages_symbol(
+	name: winnow_grammar::Symbol,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) -> winnow_grammar::Symbol {
+	if walk.theirs(name, words) {
+		let called = f"{words.resolve(name)}"
+		if walk.copied(called) {
+			return intern(grammar_packages_made_name(walk.package, called))
+		}
+		return intern(f"{walk.package}::{called}")
+	}
+	// `Value::Text`, a type or a variant spelled as one name.
+	let text = f"{words.resolve(name)}"
+	let head = text.split("::").next() ?? return name
+	if head != text && walk.theirs(intern(head), words) {
+		return intern(f"{walk.package}::{text}")
+	}
+	return name
+}
+
+fn grammar_packages_path(
+	mut path: Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	let head = path.first()?.clone() ?? return
+	if !walk.theirs(head, words) {
+		return
+	}
+	let called = f"{words.resolve(head)}"
+	if walk.copied(called) {
+		path[0] = intern(grammar_packages_made_name(walk.package, called))
+	} else {
+		path.insert(0, intern(walk.package))
+	}
+}
+
+fn grammar_packages_type(
+	mut ty: Type,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	if !ty.is_tuple && ty.count == null {
+		ty.name = grammar_packages_symbol(ty.name, words, intern, walk)
+	}
+	for mut arg in ty.generics {
+		grammar_packages_type(arg, words, intern, walk)
+	}
+	if ty.code != null {
+		let mut code: Code = ty.code?.clone() ?? return
+		grammar_packages_maybe_type(code.result, words, intern, walk)
+		ty.code = code
+	}
+}
+
+fn grammar_packages_maybe_type(
+	mut ty: Type?,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	if ty != null {
+		grammar_packages_type(ty, words, intern, walk)
+	}
+}
+
+fn grammar_packages_patterns(
+	mut parts: Vec[Spanned[Pattern]],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	for mut part in parts {
+		grammar_packages_pattern(part.node, words, intern, walk)
+	}
+}
+
+/// A pattern's types, bounds, guards and arguments; a rule it names is the
+/// grammar's own, whatever the library declares under that name.
+fn grammar_packages_pattern(
+	mut pattern: Pattern,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	match pattern {
+		Pattern::Seq(parts) => grammar_packages_patterns(parts, words, intern, walk),
+		Pattern::Choice(parts) => grammar_packages_patterns(parts, words, intern, walk),
+		Pattern::Bind { name, pat } => {
+			grammar_packages_pattern(pat.node, words, intern, walk)
+			walk.bound.push(name)
+		},
+		Pattern::Ref { generics, args, config, .. } => {
+			for mut ty in generics {
+				grammar_packages_type(ty, words, intern, walk)
+			}
+			grammar_packages_patterns(args, words, intern, walk)
+			grammar_packages_config(config, words, intern, walk)
+		},
+		Pattern::Repeat { pat, .. } => grammar_packages_pattern(pat.node, words, intern, walk),
+		Pattern::Group(inner) => grammar_packages_pattern(inner.node, words, intern, walk),
+		Pattern::Fold(spec) => {
+			grammar_packages_all(spec.args, words, intern, walk)
+			grammar_packages_config(spec.options, words, intern, walk)
+			grammar_packages_expr(spec.init, words, intern, walk)
+			grammar_packages_expr(spec.step, words, intern, walk)
+			grammar_packages_maybe(spec.merge, words, intern, walk)
+			grammar_packages_config(spec.config, words, intern, walk)
+		},
+		Pattern::Call { generics, args, config, .. } => {
+			for mut ty in generics {
+				grammar_packages_type(ty, words, intern, walk)
+			}
+			grammar_packages_all(args, words, intern, walk)
+			grammar_packages_config(config, words, intern, walk)
+		},
+		Pattern::Counted { pat, low, high, .. } => {
+			grammar_packages_pattern(pat.node, words, intern, walk)
+			grammar_packages_expr(low, words, intern, walk)
+			grammar_packages_maybe(high, words, intern, walk)
+		},
+		Pattern::Guard { cond, .. } => grammar_packages_expr(cond, words, intern, walk),
+		// An arm names a kind, `Struct(S)`, and the names it binds.
+		Pattern::Choose { arms, .. } => {
+			for mut arm in arms {
+				let depth = walk.bound.len()
+				grammar_packages_bind(arm.pattern, walk)
+				grammar_packages_alts(arm.alts, words, intern, walk)
+				walk.bound.truncate(depth)
+			}
+		},
+		Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
+			grammar_packages_type(ty, words, intern, walk)
+			grammar_packages_pattern(key.node, words, intern, walk)
+			grammar_packages_pattern(sep.node, words, intern, walk)
+			let mut named: winnow_grammar::Symbol? = null
+			if on_name != null {
+				named = grammar_packages_symbol(on_name, words, intern, walk)
+			}
+			pattern = Pattern::Members {
+				ty: ty,
+				key: key,
+				value: value,
+				sep: sep,
+				on_null: on_null,
+				on_unknown: on_unknown,
+				on_name: named,
+				fields: fields,
+			}
+		},
+		else => {},
+	}
+}
+
+/// The names a pattern of a `match` binds, put in scope.
+fn grammar_packages_bind(pattern: ref MatchPattern, mut walk: GrammarPackagesWalk) {
+	match pattern {
+		MatchPattern::Path(path) => if path.len() == 1 {
+			walk.bound.push(path[0])
+		},
+		MatchPattern::RestNamed(name) => walk.bound.push(name),
+		MatchPattern::Tuple { parts, .. } => {
+			for part in parts {
+				grammar_packages_bind(part, walk)
+			}
+		},
+		MatchPattern::List(parts) => {
+			for part in parts {
+				grammar_packages_bind(part, walk)
+			}
+		},
+		MatchPattern::Or(parts) => {
+			for part in parts {
+				grammar_packages_bind(part, walk)
+			}
+		},
+		MatchPattern::Named { fields, .. } => {
+			for field in fields {
+				grammar_packages_bind(field.pat, walk)
+			}
+		},
+		else => {},
+	}
+}
+
+/// The types and variants a pattern of a `match` names, by their path.
+fn grammar_packages_matched(
+	mut pattern: MatchPattern,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	match pattern {
+		// One word binds, `Op::Times` names.
+		MatchPattern::Path(path) => if path.len() > 1 {
+			grammar_packages_path(path, words, intern, walk)
+		},
+		MatchPattern::Tuple { path, parts } => {
+			grammar_packages_path(path, words, intern, walk)
+			for mut part in parts {
+				grammar_packages_matched(part, words, intern, walk)
+			}
+		},
+		MatchPattern::Named { path, fields, .. } => {
+			grammar_packages_path(path, words, intern, walk)
+			for mut field in fields {
+				grammar_packages_matched(field.pat, words, intern, walk)
+			}
+		},
+		MatchPattern::List(parts) => {
+			for mut part in parts {
+				grammar_packages_matched(part, words, intern, walk)
+			}
+		},
+		MatchPattern::Or(parts) => {
+			for mut part in parts {
+				grammar_packages_matched(part, words, intern, walk)
+			}
+		},
+		else => {},
+	}
+}
+
+fn grammar_packages_block(
+	mut block: Block,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	let depth = walk.bound.len()
+	for mut stmt in block.stmts {
+		grammar_packages_stmt(stmt.node, words, intern, walk)
+	}
+	walk.bound.truncate(depth)
+}
+
+fn grammar_packages_maybe_block(
+	mut block: Block?,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	if block != null {
+		grammar_packages_block(block, words, intern, walk)
+	}
+}
+
+fn grammar_packages_stmt(
+	mut stmt: Stmt,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	match stmt {
+		Stmt::Let { names, ty, value, .. } => {
+			grammar_packages_maybe_type(ty, words, intern, walk)
+			grammar_packages_expr(value, words, intern, walk)
+			walk.bound.extend(names.clone())
+		},
+		Stmt::Comptime { name, ty, value, bounds } => {
+			grammar_packages_maybe_type(ty, words, intern, walk)
+			grammar_packages_expr(value, words, intern, walk)
+			grammar_packages_config(bounds, words, intern, walk)
+			walk.bound.push(name)
+		},
+		Stmt::Assign { target, value, .. } => {
+			grammar_packages_expr(target, words, intern, walk)
+			grammar_packages_expr(value, words, intern, walk)
+		},
+		Stmt::For { bindings, iter, body, handler, caught, .. } => {
+			grammar_packages_expr(iter, words, intern, walk)
+			let depth = walk.bound.len()
+			walk.bound.extend(bindings.clone())
+			grammar_packages_block(body, words, intern, walk)
+			walk.bound.truncate(depth)
+			walk.bound.push(caught ?? intern("error"))
+			grammar_packages_maybe_block(handler, words, intern, walk)
+			walk.bound.truncate(depth)
+		},
+		Stmt::While { cond, body } => {
+			grammar_packages_expr(cond, words, intern, walk)
+			grammar_packages_block(body, words, intern, walk)
+		},
+		Stmt::Return(value) => grammar_packages_maybe(value, words, intern, walk),
+		Stmt::Emit(value) => grammar_packages_expr(value, words, intern, walk),
+		Stmt::Expr(value) => grammar_packages_expr(value, words, intern, walk),
+		else => {},
+	}
+}
+
+fn grammar_packages_maybe(
+	mut expr: Expr?,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	if expr != null {
+		grammar_packages_expr(expr, words, intern, walk)
+	}
+}
+
+fn grammar_packages_all(
+	mut all: Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	for mut each in all {
+		grammar_packages_expr(each, words, intern, walk)
+	}
+}
+
+fn grammar_packages_config(
+	mut config: Vec[ConfigArg],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	for mut option in config {
+		grammar_packages_expr(option.value, words, intern, walk)
+	}
+}
+
+fn grammar_packages_fields(
+	mut fields: Vec[FieldInit],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	for mut field in fields {
+		grammar_packages_maybe(field.value, words, intern, walk)
+	}
+}
+
+fn grammar_packages_expr(
+	mut expr: Expr,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut walk: GrammarPackagesWalk,
+) {
+	match expr {
+		Expr::Variable(name, id) => {
+			if walk.theirs(name, words) {
+				let called = f"{words.resolve(name)}"
+				if walk.copied(called) {
+					expr = Expr::Variable(
+						intern(grammar_packages_made_name(walk.package, called)),
+						id,
+					)
+				} else {
+					let path: Vec[winnow_grammar::Symbol] = [intern(walk.package), name]
+					expr = Expr::Path(path, id)
+				}
+			}
+		},
+		Expr::Path(segments, _) => grammar_packages_path(segments, words, intern, walk),
+		Expr::StructLit { name, fields, id } => {
+			grammar_packages_fields(fields, words, intern, walk)
+			let named = grammar_packages_symbol(name, words, intern, walk)
+			expr = Expr::StructLit { name: named, fields: fields, id: id }
+		},
+		Expr::TypeArgument(ty, _) => grammar_packages_type(ty, words, intern, walk),
+		Expr::Cast { expr: inner, ty, .. } => {
+			grammar_packages_expr(inner, words, intern, walk)
+			grammar_packages_type(ty, words, intern, walk)
+		},
+		Expr::LitInterpolated { parts, .. } => {
+			for mut part in parts {
+				match part {
+					FPart::Hole { expr: inner, .. } => grammar_packages_expr(
+						inner,
+						words,
+						intern,
+						walk,
+					),
+					else => {},
+				}
+			}
+		},
+		Expr::Call { func, args, config, .. } => {
+			grammar_packages_expr(func, words, intern, walk)
+			grammar_packages_all(args, words, intern, walk)
+			grammar_packages_config(config, words, intern, walk)
+		},
+		Expr::MethodCall { receiver, types, args, config, .. } => {
+			grammar_packages_expr(receiver, words, intern, walk)
+			for mut ty in types {
+				grammar_packages_type(ty, words, intern, walk)
+			}
+			grammar_packages_all(args, words, intern, walk)
+			grammar_packages_config(config, words, intern, walk)
+		},
+		Expr::SafeMethod { receiver, args, config, .. } => {
+			grammar_packages_expr(receiver, words, intern, walk)
+			grammar_packages_all(args, words, intern, walk)
+			grammar_packages_config(config, words, intern, walk)
+		},
+		Expr::Binary { lhs, rhs, .. } => {
+			grammar_packages_expr(lhs, words, intern, walk)
+			grammar_packages_expr(rhs, words, intern, walk)
+		},
+		Expr::Unary { expr: inner, .. } => grammar_packages_expr(inner, words, intern, walk),
+		Expr::Try(inner, _) => grammar_packages_expr(inner, words, intern, walk),
+		Expr::Async(inner, _, _, _, _) => grammar_packages_expr(inner, words, intern, walk),
+		Expr::Throw(inner, _) => grammar_packages_expr(inner, words, intern, walk),
+		Expr::Return(value, _) => grammar_packages_maybe(value, words, intern, walk),
+		Expr::Field { base, .. } => grammar_packages_expr(base, words, intern, walk),
+		Expr::SafeField { base, .. } => grammar_packages_expr(base, words, intern, walk),
+		Expr::Index { base, index, .. } => {
+			grammar_packages_expr(base, words, intern, walk)
+			grammar_packages_expr(index, words, intern, walk)
+		},
+		Expr::Range { start, end, .. } => {
+			grammar_packages_expr(start, words, intern, walk)
+			grammar_packages_expr(end, words, intern, walk)
+		},
+		Expr::Select(arms, _, _, _, _, _) => {
+			for mut arm in arms {
+				grammar_packages_expr(arm.value, words, intern, walk)
+				let depth = walk.bound.len()
+				if arm.binding != null {
+					walk.bound.push(arm.binding ?? intern("error"))
+				}
+				grammar_packages_block(arm.body, words, intern, walk)
+				walk.bound.truncate(depth)
+			}
+		},
+		Expr::Tuple(items, _) => grammar_packages_all(items, words, intern, walk),
+		Expr::ListLit { items, .. } => grammar_packages_all(items, words, intern, walk),
+		Expr::ListRepeat { value, count, .. } => {
+			grammar_packages_expr(value, words, intern, walk)
+			grammar_packages_expr(count, words, intern, walk)
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			grammar_packages_expr(value, words, intern, walk)
+			grammar_packages_expr(fallback, words, intern, walk)
+		},
+		Expr::TryCatch { expr: inner, handler, .. } => {
+			grammar_packages_expr(inner, words, intern, walk)
+			let depth = walk.bound.len()
+			walk.bound.push(intern("error"))
+			grammar_packages_block(handler, words, intern, walk)
+			walk.bound.truncate(depth)
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			grammar_packages_expr(cond, words, intern, walk)
+			grammar_packages_block(then_branch, words, intern, walk)
+			grammar_packages_maybe_block(else_branch, words, intern, walk)
+		},
+		Expr::Match { value, arms, .. } => {
+			grammar_packages_expr(value, words, intern, walk)
+			for mut arm in arms {
+				let depth = walk.bound.len()
+				grammar_packages_matched(arm.pattern, words, intern, walk)
+				grammar_packages_bind(arm.pattern, walk)
+				grammar_packages_maybe(arm.guard, words, intern, walk)
+				grammar_packages_expr(arm.body, words, intern, walk)
+				walk.bound.truncate(depth)
+			}
+		},
+		Expr::With { base, fields, .. } => {
+			grammar_packages_expr(base, words, intern, walk)
+			grammar_packages_fields(fields, words, intern, walk)
+		},
+		Expr::Block(block, _) => grammar_packages_block(block, words, intern, walk),
+		Expr::AsyncGroup(block, _, _, _, _) => grammar_packages_block(block, words, intern, walk),
+		Expr::Unsafe(block, _) => grammar_packages_block(block, words, intern, walk),
+		Expr::Closure { params, types, body, .. } => {
+			for mut ty in types {
+				grammar_packages_maybe_type(ty, words, intern, walk)
+			}
+			let depth = walk.bound.len()
+			walk.bound.extend(params.clone())
+			grammar_packages_block(body, words, intern, walk)
+			walk.bound.truncate(depth)
+		},
+		Expr::Spawn { body, .. } => grammar_packages_expr(body, words, intern, walk),
+		else => {},
+	}
+}

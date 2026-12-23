@@ -133,6 +133,9 @@ pub struct CheckFlow {
 	pub raised: (u64?, u64?),
 	/// Whether this walk computes build-time values at all.
 	pub computes: bool,
+	/// The library the file's items were copied from (`ParsedView`), whose
+	/// private names they reach; empty for a file as it was written.
+	pub copied_from: String,
 	/// The addresses of the values a call names after its `;` (#455).
 	pub option_values: Vec[i64],
 	/// Which of them is a text literal, in the same order.
@@ -755,6 +758,7 @@ impl CheckFlow {
 		return CheckFlow {
 			raised: (null, null),
 			computes: computes,
+			copied_from: "",
 			option_values: Vec(),
 			option_literals: Vec(),
 			option_integers: Vec(),

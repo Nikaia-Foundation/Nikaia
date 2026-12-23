@@ -1620,6 +1620,12 @@ fn check_unit_of(
         &program.contracts,
         &checking.promised,
     );
+    let today = unit
+        .parsed
+        .copied_from
+        .is_some()
+        .then(|| nikaia_compiler::modules::contracts_of_today(contracts));
+    let contracts = today.as_ref().unwrap_or(contracts);
     crate::proofs::for_unit(&unit.path, &unit.source, unit.package.is_some(), || {
         check(
             &unit.parsed,
@@ -5124,7 +5130,8 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             // package is lowered for it with every item `pub`, under a key of
             // its own, and linked by that program alone.
             changed.build.every_item_public =
-                project_tests::project_tests_tests_of(&member.root, &project.entry());
+                project_tests::project_tests_tests_of(&member.root, &project.entry())
+                    || modules::offers_typed_rules(&member.root);
             dependency = changed;
             settings = &dependency;
         }
@@ -5389,7 +5396,10 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             .borrow()
             .iter()
             .skip(1)
-            .filter(|member| project_tests::project_tests_tests_of(&member.root, &entry))
+            .filter(|member| {
+                project_tests::project_tests_tests_of(&member.root, &entry)
+                    || modules::offers_typed_rules(&member.root)
+            })
             .map(|member| canonical(&member.root).display().to_text())
             .collect();
         if !tested.is_empty() {

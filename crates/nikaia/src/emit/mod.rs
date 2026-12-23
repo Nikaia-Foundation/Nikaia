@@ -836,6 +836,7 @@ impl<'p> Emitter<'p> {
                 trusted: provenance == crate::contracts::Provenance::Trusted,
                 crate_root: build.crate_root.to_text(),
                 offered_to_rust: build.offered_to_rust,
+                a_copy: parsed.copied_from.is_some(),
                 every_item_public: build.every_item_public,
                 environment_untrusted: crate::contracts::environment_is_untrusted(),
                 kani: build.kani,

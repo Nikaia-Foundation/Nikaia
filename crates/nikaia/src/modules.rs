@@ -239,17 +239,50 @@ impl Parsing {
             .collect();
         // **What a file says of the others' grammars** (#3583), once all the
         // files of its package are parsed.
-        for range in groups(&units) {
-            let mut files: Vec<&mut Parsed> = units[range.clone()]
-                .iter_mut()
-                .map(|unit| &mut unit.parsed)
-                .collect();
-            let completed = parser::complete_package(&mut files);
-            drop(files);
-            if let Err((at, error)) = completed {
-                let unit = &units[range.start + at];
-                return Err(a_parse_refusal(&unit.path, &unit.source, error));
-            }
+        let ranges = groups(&units);
+        let called: Vec<Vec<Option<String>>> = ranges
+            .iter()
+            .map(|of| {
+                ranges
+                    .iter()
+                    .map(|range| called_by(&units[of.start], units[range.start].package.as_ref()?))
+                    .collect()
+            })
+            .collect();
+        let mut packages = Vec::new();
+        let mut left = units.as_mut_slice();
+        for (range, called) in ranges.iter().zip(called) {
+            let (these, rest) = left.split_at_mut(range.len());
+            left = rest;
+            let files = these.iter_mut().map(|unit| &mut unit.parsed).collect();
+            packages.push(parser::PackageFiles { files, called });
+        }
+        let completed = parser::complete_packages(&mut packages);
+        drop(packages);
+        let copied = completed.map_err(|((package, file), error)| {
+            let unit = &units[ranges[package].start + file];
+            a_parse_refusal(&unit.path, &unit.source, error)
+        })?;
+        // A copy of a library's grammar is a file of the package that calls
+        // it, after its own; the last package first, so the places hold.
+        let read: Vec<(PathBuf, String)> = copied
+            .iter()
+            .map(|copy| &units[ranges[copy.from.0].start + copy.from.1])
+            .map(|from| (from.path.clone(), from.source.clone()))
+            .collect();
+        for (copy, (path, source)) in copied.into_iter().zip(read).rev() {
+            let of = &units[ranges[copy.package].start];
+            let mut unit = Unit {
+                package: of.package.clone(),
+                renames: of.renames.clone(),
+                path,
+                source,
+                parsed: copy.parsed,
+                proved: None,
+            };
+            unit.parsed.package = of.parsed.package.clone();
+            unit.parsed.package_root = of.parsed.package_root.clone();
+            units.insert(ranges[copy.package].end, unit);
         }
         // **Each package's text tiers, once all its files are parsed**
         // ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
@@ -262,6 +295,34 @@ impl Parsing {
         }
         Ok(units)
     }
+}
+
+/// What the package of `unit` calls the package the build calls `package`:
+/// its own word for it where it has one, `None` for itself.
+fn called_by(unit: &Unit, package: &String) -> Option<String> {
+    if unit.package.as_ref() == Some(package) {
+        return None;
+    }
+    let renamed = unit.renames.iter().find(|(_, is)| *is == package);
+    Some(renamed.map_or_else(|| package.clone(), |(word, _)| word.clone()))
+}
+
+/// **Whether the package at `root` offers an entry that takes types**: a
+/// program that calls it holds a copy of the grammar (ADR-specialization-1
+/// D9), which reaches what the grammar reaches, so the package is lowered for
+/// it with every item `pub`, as for the package's own tests (ADR-403 D4). The
+/// refusal of a private name stays the checker's.
+pub fn offers_typed_rules(root: &Path) -> bool {
+    let Ok(paths) = nikaia_compiler::sysroot_cache::sysroot_nika_in(&root.join("src")) else {
+        return false;
+    };
+    paths.iter().any(|path| {
+        std::fs::read_to_string(path)
+            .ok()
+            .filter(|text| text.contains("grammar"))
+            .and_then(|text| parser::parse_unrefined(&text).ok())
+            .is_some_and(|parsed| parser::offers_typed_rules(&parsed))
+    })
 }
 
 /// A refusal of one file as it was parsed or completed, rendered here where
@@ -912,6 +973,10 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
 
     fn unit_source(&self, at: i64) -> &str {
         &self.units[at as usize].source
+    }
+
+    fn unit_is_copy(&self, at: i64) -> bool {
+        self.units[at as usize].parsed.copied_from.is_some()
     }
 
     fn trust_table(&self) -> Vec<String> {

@@ -2,7 +2,8 @@
 // package than the one that declares the grammar (ADR-grammar-typed-read-v2
 // D1): with a type of the language, and with a struct the calling file
 // declares, whose fields, default and `T?` `members[S]` reads there. A `test`
-// block of the calling file calls it too. A type no arm takes is refused at
+// block of the calling file calls it too, and an `f"…"` hole. The `name:`
+// function beside the grammar runs over the calling file's struct. A type no arm takes is refused at
 // the call, in the file it stands in, and so is a value in the brackets.
 use std::env
 use std::fs
@@ -29,12 +30,12 @@ fn main() throws {
 	fs::write(
 		"app/src/j.nika",
 		tmp,
-		"pub grammar J {\n\trule WS = \"\" -> { }\n\tentry rule read[T] -> T = v:Value[T] eof -> { v }\n\trule Ch -> i64 = x:any if(x != '\"') -> { 1 }\n\trule Key -> String = \"\\\"\" s:text(Ch*) \"\\\"\" \":\" -> { s }\n\trule Null = \"null\" -> { }\n\trule Value[T] -> T = match T::kind {\n\t\tI64 => d:dec[i64](digit+) -> { d }\n\t\tText => \"\\\"\" s:text(Ch*) \"\\\"\" -> { s }\n\t\tMaybe(A) => v:Value[A] -> { v }\n\t\tStruct(_) => v:Object[T] -> { v }\n\t}\n\trule Object[S: Struct] -> S =\n\t\t\"{\" => m:members[S](Key, Value[_], \",\"; null: Null) \"}\" -> { m }\n}\n",
+		"use std::meta\n\nfn wire(f: meta::Field) -> String? {\n\tif f.name == \"y\" {\n\t\treturn \"why\"\n\t}\n\treturn f\"{f.name}\"\n}\n\npub grammar J {\n\trule WS = \"\" -> { }\n\tentry rule read[T] -> T = v:Value[T] eof -> { v }\n\trule Ch -> i64 = x:any if(x != '\"') -> { 1 }\n\trule Key -> String = \"\\\"\" s:text(Ch*) \"\\\"\" \":\" -> { s }\n\trule Null = \"null\" -> { }\n\trule Value[T] -> T = match T::kind {\n\t\tI64 => d:dec[i64](digit+) -> { d }\n\t\tText => \"\\\"\" s:text(Ch*) \"\\\"\" -> { s }\n\t\tMaybe(A) => v:Value[A] -> { v }\n\t\tStruct(_) => v:Object[T] -> { v }\n\t}\n\trule Object[S: Struct] -> S =\n\t\t\"{\" => m:members[S](Key, Value[_], \",\"; name: wire, null: Null) \"}\" -> { m }\n}\n",
 	)
 	fs::write(
 		"app/src/main.nika",
 		tmp,
-		"struct Point { x: i64, y: i64 = 5, label: String?, }\n\nfn shown(text: String) -> String throws {\n\tlet p: Point = J::read[Point](text)\n\tlet label = p.label ?? \"-\"\n\treturn f\"{p.x} {p.y} {label}\"\n}\n\ntest \"a test block calls it\" {\n\tlet n: i64 = J::read[i64](\"7\")\n\tassert(n == 7)\n\tlet said = shown(\"{\\\"y\\\":1,\\\"x\\\":2}\")\n\tassert(said == \"2 1 -\")\n}\n\nfn main() throws {\n\tlet n: i64 = J::read[i64](\"42\")\n\tprintln(f\"{n}\")\n\tprintln(shown(\"{\\\"label\\\":\\\"b\\\",\\\"x\\\":3}\"))\n}\n",
+		"struct Point { x: i64, y: i64 = 5, label: String?, }\n\nfn shown(text: String) -> String throws {\n\tlet p: Point = J::read[Point](text)\n\tlet label = p.label ?? \"-\"\n\treturn f\"{p.x} {p.y} {label}\"\n}\n\ntest \"a test block calls it\" {\n\tlet n: i64 = J::read[i64](\"7\")\n\tassert(n == 7)\n\tlet said = shown(\"{\\\"why\\\":1,\\\"x\\\":2}\")\n\tassert(said == \"2 1 -\")\n}\n\nfn main() throws {\n\tprintln(f\"{J::read[i64](\"42\")}\")\n\tprintln(shown(\"{\\\"label\\\":\\\"b\\\",\\\"x\\\":3}\"))\n}\n",
 	)
 	said(tmp, "run")
 	said(tmp, "test")

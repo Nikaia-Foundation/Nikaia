@@ -92,6 +92,7 @@ pub struct EmitState {
     pub package_grammar: bool,
     pub crate_root: String,
     pub offered_to_rust: bool,
+    pub a_copy: bool,
     pub every_item_public: bool,
     pub environment_untrusted: bool,
     pub raw_path_checks: collections::BTreeMap<i64, i64>,

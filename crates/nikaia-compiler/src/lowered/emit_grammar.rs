@@ -220,7 +220,7 @@ impl EmitState {
         }
         let readers = emit_stream_readers(def, self.offered_to_rust);
         for rule in readers.iter() { self.emit_stream_reader(world, walk, out, host, &name, rule)?; }
-        for rule in emit_stream_walks(def, self.offered_to_rust) { self.emit_stream_walk(world, walk, out, host, &name, &rule)?; }
+        for rule in emit_stream_walks(def, self.offered_to_rust, self.a_copy) { self.emit_stream_walk(world, walk, out, host, &name, &rule)?; }
         if !readers.is_empty() {
             out.push(&format!("\n#[allow(non_snake_case)]\npub mod {} {{\n    #[allow(unused_imports)]\n    pub use super::{}::{}::*;\n", name, emit_stream_grammar_module(&name), name));
             for rule in readers.iter() {
@@ -252,6 +252,7 @@ impl EmitState {
         let ty = match rule.ret_type.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let item = host.ty_named(walk, ty)?;
         let viewing = self.emit_stream_item_views(&emit_text(world, ty.name));
+        let shown = if self.a_copy { "pub(crate)" } else { "pub" };
         let mut params = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
         let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
         for i in 0..rule.args.len() as i64 {
@@ -266,7 +267,7 @@ impl EmitState {
             { handed.write_fmt_in(format_args!("__wg_option{}, ", j), nikaia_std::block::place::Block); };
         }
         if !viewing {
-            out.push(&format!("\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {}(__wg_source: ::std::result::Result<::std::string::String, ::std::vec::Vec<u8>>{}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>) -> impl Iterator<Item = {}<{}, nikaia_std::grammar::ParseError>> {{ ", emit_stream_walk_name(name, &rule_name), params, self.rust_result(), item));
+            out.push(&format!("\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\n{} fn {}(__wg_source: ::std::result::Result<::std::string::String, ::std::vec::Vec<u8>>{}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>) -> impl Iterator<Item = {}<{}, nikaia_std::grammar::ParseError>> {{ ", shown, emit_stream_walk_name(name, &rule_name), params, self.rust_result(), item));
             for j in 0..rule.config.len() as i64 {
                 out.push(&format!("let __wg_option{} = match __wg_given{} {{ ::std::option::Option::Some(__wg_value) => __wg_value, ::std::option::Option::None => ", j, j));
                 self.emit_expr(world, walk, out, host, &unsafe { nikaia_std::proven::read(&rule.config, (j) as usize) }.default, 0, EmitFlow::plain(), &EmitScope::plain())?;
@@ -279,7 +280,7 @@ impl EmitState {
             out.push(&emit_stream_batched_end("__wg_error"));
             out.push(" }\n");
         }
-        out.push(&format!("\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {}<__WgB>(__wg_source: ::std::result::Result<&str, &[u8]>{}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>, mut __wg_each: impl FnMut(&{}) -> ::std::ops::ControlFlow<__WgB>) -> {}<::std::option::Option<__WgB>, nikaia_std::grammar::ParseError> {{ ", emit_stream_each_name(name, &rule_name), params, emit_renamed_lifetime(&item, "'a", "'_"), self.rust_result()));
+        out.push(&format!("\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\n{} fn {}<__WgB>(__wg_source: ::std::result::Result<&str, &[u8]>{}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>, mut __wg_each: impl FnMut(&{}) -> ::std::ops::ControlFlow<__WgB>) -> {}<::std::option::Option<__WgB>, nikaia_std::grammar::ParseError> {{ ", shown, emit_stream_each_name(name, &rule_name), params, emit_renamed_lifetime(&item, "'a", "'_"), self.rust_result()));
         for j in 0..rule.config.len() as i64 {
             out.push(&format!("let __wg_option{} = match __wg_given{} {{ ::std::option::Option::Some(__wg_value) => __wg_value, ::std::option::Option::None => ", j, j));
             self.emit_expr(world, walk, out, host, &unsafe { nikaia_std::proven::read(&rule.config, (j) as usize) }.default, 0, EmitFlow::plain(), &EmitScope::plain())?;
@@ -828,9 +829,9 @@ pub(crate) fn emit_stream_readers(def: &GrammarDef, offered_to_rust: bool) -> Ve
     found
 }
 
-pub(crate) fn emit_stream_walks(def: &GrammarDef, offered_to_rust: bool) -> Vec<GrammarRule> {
+pub(crate) fn emit_stream_walks(def: &GrammarDef, offered_to_rust: bool, a_copy: bool) -> Vec<GrammarRule> {
     let mut found: Vec<GrammarRule> = vec![];
-    if offered_to_rust || !def.public { return found; }
+    if !a_copy && (offered_to_rust || !def.public) { return found; }
     for rule in def.rules.iter() { if rule.stream && rule.is_entry && rule.ret_type.is_some() { found.push(rule.clone()); } }
     found
 }

@@ -735,6 +735,7 @@ pub(crate) fn parsed_view_of(parsed: &Parsed) -> ParsedView<'_, '_, '_, '_, '_, 
         viewed_arms: &parsed.viewed_arms,
         given_pushes: &parsed.given_pushes,
         weights: &parsed.weights,
+        copied_from: parsed.copied_from.clone(),
     }
 }
 

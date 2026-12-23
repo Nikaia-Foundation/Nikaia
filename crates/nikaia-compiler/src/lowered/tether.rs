@@ -478,7 +478,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let arms: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let pushes: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let weights: collections::BTreeMap<i64, bool> = collections::BTreeMap::new();
-    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, weights: &weights }];
+    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, weights: &weights, copied_from: None }];
     let mut whole = own.clone();
     tether_infer(&mut whole, &units, &Ledger::blank());
     let borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();

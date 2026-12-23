@@ -11,6 +11,7 @@ pub struct ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     pub viewed_arms: &'a4 collections::BTreeSet<i64>,
     pub given_pushes: &'a5 collections::BTreeSet<i64>,
     pub weights: &'a6 collections::BTreeMap<i64, bool>,
+    pub copied_from: Option<String>,
 }
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     #[allow(dead_code)]

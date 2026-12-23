@@ -221,6 +221,10 @@ pub struct EmitState {
 	/// **The package is offered to Rust** (`artifact = "rust-library"`,
 	/// ADR-393 D1): its error sums are `pub`, as `std`'s are (#1447).
 	pub offered_to_rust: bool,
+	/// **The file holds a library's grammar copied for its caller**
+	/// (ADR-specialization-1 D9, #3583): another file walks its `@stream`
+	/// entries, as another package walks a `pub` grammar's.
+	pub a_copy: bool,
 	/// **Every item is `pub`** (ADR-403 D4): the package as it is lowered for
 	/// its own `tests/` programs, which reach its private names.
 	pub every_item_public: bool,

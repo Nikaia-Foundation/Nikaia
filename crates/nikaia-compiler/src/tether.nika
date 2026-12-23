@@ -949,6 +949,7 @@ test "the per-function tether entry gives the whole-package column" {
 		viewed_arms: arms,
 		given_pushes: pushes,
 		weights: weights,
+		copied_from: null,
 	}]
 	let mut whole = own.clone()
 	tether_infer(whole, units, Ledger::blank())

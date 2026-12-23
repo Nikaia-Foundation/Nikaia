@@ -248,6 +248,18 @@ pub(crate) fn as_promised(ledger: &mut Ledger, another: &mut impl FnMut(&str) ->
     }
 }
 
+pub fn contracts_of_today(ledger: &Ledger) -> Ledger {
+    let mut today = ledger.clone();
+    let mut seen: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for (key, contract) in ledger.functions.iter() { if contract.sync_claim == Sync::Unpromised { seen.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
+    for key in seen.iter() {
+        let mut entry = match *nikaia_std::index::get(&today.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
+        entry.sync_claim = Sync::Inferred;
+        today.functions.insert(nikaia_std::block::Text::from(key.to_string()), entry);
+    }
+    today
+}
+
 pub fn contracts_as_promised(contracts: &Ledger, theirs: &collections::BTreeMap<String, Ledger>) -> Ledger {
     let mut promised = contracts.clone();
     as_promised(&mut promised, &mut |key| { of_a_dependency(key, theirs) });
@@ -813,6 +825,7 @@ pub trait ModulesProgramHost<P: EmitHolesHost> {
     fn unit_words(&self, at: i64) -> &winnow_grammar::InternerContext;
     fn unit_path(&self, at: i64) -> fs::Path;
     fn unit_source<'r>(&'r self, at: i64) -> &'r str;
+    fn unit_is_copy(&self, at: i64) -> bool;
     fn trust_table(&self) -> Vec<String>;
     fn infer_group(&self, from: i64, to: i64, beside: &[i64], dependency: bool, library: &Ledger) -> ModulesInferred;
     fn render_finding(&self, at: i64, finding: &CheckFinding) -> String;
@@ -820,13 +833,17 @@ pub trait ModulesProgramHost<P: EmitHolesHost> {
 
 pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, dependencies: &[ProjectMembersDependency], package: Option<&str>, from: i64, to: i64, beside: &[i64], library: &Ledger) -> (Ledger, ModulesNoted) {
     if from < 0 || to < from { return (host.empty_ledger(), modules_noted_none()); }
-    let mut paths: Vec<fs::Path> = vec![];
+    let mut paths: Vec<fs::Path> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut own_paths: Vec<fs::Path> = vec![];
     let mut texts: Vec<String> = vec![];
     for at in from..to {
-        paths.push(host.unit_path(at));
-        texts.push(nikaia_std::block::Text::from(host.unit_source(at).to_string()));
+        paths.push_in(host.unit_path(at), nikaia_std::block::place::Block);
+        if !host.unit_is_copy(at) {
+            own_paths.push(host.unit_path(at));
+            texts.push(nikaia_std::block::Text::from(host.unit_source(at).to_string()));
+        }
     }
-    let sources = modules_sources_of(&paths, &texts, host);
+    let sources = modules_sources_of(&own_paths, &texts, host);
     let mut dependency = false;
     match package {
         Some(name) => {
