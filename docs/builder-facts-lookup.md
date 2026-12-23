@@ -739,6 +739,23 @@ A topic section as above: files, measure, latest figures with date and commit.
   | certificate checks, `lg_verify` (mostly in `proofs_read`) / `sv_trimmed_verified` | 6.11 G / 0.04 G | 20.6 M / 0 |
 
   Counts (`NIKAIA_BOUNDS_COUNT=1`, each passage a `nikaia-count WHAT` line on standard error, `grep nikaia-count | sort | uniq -c`; a walk's questions are the sum of `walk.answers`, `walk.obvious`, `walk.shape` and `walk.ask`, the book's the sum of its outcomes; the counters live in `bounding_asked`, `proofs_ask_as`, `proofs_ask_normal`, `proofs_search` and `sv_ask`). simplex: the walk asked 319,604 questions: 14,058 answered by `walk.answers`, 65,515 by `bounding_obvious`, 96,380 by the shape key, 143,651 handed on. The book took 151,985 (8,334 from outside the walk): 31,462 known by their written text, 10,428 asked unsearched again by their key, 86,398 normalised; 40,538 answered by a checked book entry, 18 by the thread, 69,024 left unsearched (these two split differently from run to run, 10,245 and 69,207 once, their sum stays 79,452) (a walk's question the book lacks), 515 searched. Fourier-Motzkin decided 72 (52 refuted, 20 proved); 443 reached the engine, none decided by a fast path, 3 left unknown after the elimination (`pre`), 440 unknown after the search. gate: 947 questions: 6 `walk.answers`, 144 obvious, 146 shape key, 651 handed on; book 715: 36 by text, 679 normalised, 96 book entries, 583 searched; Fourier-Motzkin decided 573 (334 refuted, 239 proved), 10 reached the engine: 1 decided by the `difference` fast path, 1 refuted after the elimination, 8 unknown. So on the package the solver is 0.27 % of the run, and the normal form with its key (21 G), the nearest facts (15 G), the shape key (10 G) and the found walk (91 G) are where the time goes. The counters cost 0.54 % (simplex, 204.59 G) and 0.58 % (gate, 1,002.5 M) with the variable unset, one `getenv` a passage: a flag kept in `BoundsWalk` or `ProofsThread` instead made lower-std refuse four index sites of `bounds_walk.nika` and `bounds_rules.nika` as values from outside the program (NK1302). (#4013, #4012)
+* **`check --bounds scripts/drive.nika`, before and after #4044's items 1, 2 and 4** (callgrind, 2026-12-23; conditions of the point above, `fast` profile, each binary in a copy of its own commit's `packages` and `scripts`). Before: a62cc7f334, the parent of b76857f2b; after: 702aaa236e. 976 commits lie between, with other walk changes, and `drive.nika` itself grew, so the difference is that of the two commits, not #4044's effect alone. Inclusive Ir, rows nest:
+
+  | Layer (function) | before | after |
+  | :--- | ---: | ---: |
+  | whole run | 37.75 G | 33.33 G (-11.7 %) |
+  | `panics::infer` | 20.42 G | 12.75 G |
+  | proof kept for report and lowering, `bounds::proven_for_lowering` | 16.15 G | 7.37 G |
+  | report's check, `bounds_report::report_keeping` | 6.95 G | 8.55 G |
+  | `prove::prove` (all callers) | 8.09 G | 10.30 G |
+  | a question, `bounding_asked` | 14.84 G | 6.70 G |
+  | the book, `proofs_ask_as` / search `proofs_search` | 14.18 G / 4.84 G | 6.26 G / 1.42 G |
+  | Fourier-Motzkin `lg_check` | 7.67 G | 2.23 G |
+  | normal form `proofs_normal` | 1.71 G | 1.53 G |
+  | indexes proved / checked | 358 / 75 | 391 / 81 |
+  | operations proved / checked | 59 / 93 | 63 / 102 |
+
+  No walk only the lowering needs shows in this measure, before or after: `proven_for_lowering` runs once, inside `panics::infer`, and `proven_taken` hands its proof on (0.01 G). `bounds::proven_run` has two more callers, both the report's: `bounds_report::unproved` (2.07 G before, 2.19 G after) and `proven_opened` (under 1 M). For `packages/logic` the count is open: natively, cold, `check --bounds src/sv_simplex.nika` took 107 s wall (312.6 s user) before (44 files, 2212 proved, 2093 checked) and 134 s (421.0 s user) after (51 files, 2909 proved, 2722 checked), against 35 s on 087fddda1, so one callgrind run now takes hours. (#4044)
 * Lock touches are named per parameter in `touch.nika` (`lock_doors`, `TouchPass`, `passed_on`) and compared by argument binding in `order.nika` `a_call_reaches` (ADR-288 D23 as amended 2026-11-30). `access_all`/`update_all`, `SafeMethod` doors and recursive units still give an unnamed `lock` touch, which collides with every lock (conservative). (edcbe9dd, #2953)
 * `MethodsCalled.resolved` keys carry no receiver: a per-receiver touch re-walks the body (`lock_doors`). Further work on per-lock touches starts in touch.nika `unit_touches`/`touches_of_unit`/`absorb`/`methods_reach`, order.nika `a_call_reaches`/`argument_named`/`OneCall` and foreign.nika `Seen::Call`. (issue-2953)
 
