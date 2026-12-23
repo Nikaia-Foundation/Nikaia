@@ -27,6 +27,15 @@ warnings red: 1 more than the census in 2 files counted
     pkg/src/x.nika:1  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
 fix each new warning; never add it to the census
 exit 1
+a package that keeps its unproved claims:
+warnings green: 0 in 1 file counted, none above the census
+exit 0
+another warning in it:
+warnings red: 1 more than the census in 1 file counted
+  claims/src/x.nika NK1261: 1, the census says 0
+    claims/src/x.nika:6  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+fix each new warning; never add it to the census
+exit 1
 the compiler's package from a report:
 warnings green: 1 in 2 files counted, none above the census
   crates/nikaia-compiler/src/c.nika NK1261: 1, the census says 2
