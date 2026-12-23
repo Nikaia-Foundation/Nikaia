@@ -10793,6 +10793,10 @@ fn check_core_built_whole(
 			},
 		}
 	}
+	// A function with a `return` the walk passed over.
+	for (_, dest) in calls {
+		whole.remove(dest.strip_prefix("*") ?? continue)
+	}
 	let mut changed = true
 	while changed {
 		changed = false
@@ -10921,7 +10925,9 @@ fn check_core_bare_part(
 }
 
 /// Every function of `candidates` that `expr` names, written down as a
-/// call whose result leaves the task from `owner`.
+/// call whose result leaves the task from `owner`. A `return` inside `expr`
+/// hands back a value the walk does not follow: `owner`'s result is not
+/// whole (`check_core_returned_passed_over`).
 fn check_core_returned_leaves(
 	world: ref CheckWorld,
 	expr: ref Expr,
@@ -10936,6 +10942,87 @@ fn check_core_returned_leaves(
 			calls.push((named.clone(), f"!{owner}"))
 		}
 	}
+	if check_core_returned_passed_over(expr) {
+		calls.push((String(), f"*{owner}"))
+	}
+}
+
+/// **What a loop's `catch` names leaves the task** (ADR-loop-failure-v2 D8,
+/// ADR-327 D17): the handler runs inside the turn of the step that failed,
+/// and may return out of it, so a result it calls for is built in no turn
+/// and no block; a value it returns is none built whole.
+fn check_core_returned_handler(
+	world: ref CheckWorld,
+	handler: ref Block,
+	owner: String,
+	candidates: ref collections::BTreeSet[String],
+	mut calls: Vec[(String, String)],
+) sync {
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in_block(handler, world.words, read)
+	for named in read {
+		if candidates.contains(named) {
+			calls.push((named.clone(), f"!{owner}"))
+		}
+	}
+	if check_core_returned_within(handler) {
+		calls.push((String(), f"*{owner}"))
+	}
+}
+
+/// Whether a `return` stands anywhere inside `expr`, such as in the handler
+/// of a `catch`. A lambda's own counts too, which only keeps a drop.
+fn check_core_returned_passed_over(expr: ref Expr) -> bool sync {
+	for one in visited_in_expr(expr) {
+		let found = match one {
+			Expr::Return(_, _) => true,
+			Expr::Block(inner, _) => check_core_returned_among(inner),
+			Expr::AsyncGroup(inner, _, _, _, _) => check_core_returned_among(inner),
+			Expr::Unsafe(inner, _) => check_core_returned_among(inner),
+			Expr::Closure { body, .. } => check_core_returned_among(body),
+			Expr::TryCatch { handler, .. } => check_core_returned_among(handler),
+			Expr::Select(arms, _, _, _, _, _) => arms.iter().any(
+				fn(arm) { check_core_returned_among(arm.body) },
+			),
+			Expr::If { then_branch, else_branch, .. } => check_core_returned_among(then_branch)
+				|| match else_branch {
+				null => false,
+				given => check_core_returned_among(given),
+			},
+			else => false,
+		}
+		if found {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether a `return` stands anywhere inside `block`.
+fn check_core_returned_within(block: ref Block) -> bool sync {
+	return check_core_returned_among(block)
+		|| visited_in_block(block).iter().any(fn(one) { check_core_returned_passed_over(one) })
+}
+
+/// Whether a statement of `block`, or of the loops among its statements, is
+/// a `return`.
+fn check_core_returned_among(block: ref Block) -> bool sync {
+	for stmt in block.stmts {
+		let found = match stmt.node {
+			Stmt::Return(_) => true,
+			Stmt::For { body, handler, .. } => check_core_returned_among(body)
+				|| match handler {
+				null => false,
+				given => check_core_returned_among(given),
+			},
+			Stmt::While { body, .. } => check_core_returned_among(body),
+			else => false,
+		}
+		if found {
+			return true
+		}
+	}
+	return false
 }
 
 /// **The candidates the other files of the package name**, in a body, a
@@ -11154,7 +11241,11 @@ fn check_core_returned_block(
 					),
 				}
 			},
-			Stmt::For { iter, body, .. } => {
+			Stmt::For { iter, body, handler, .. } => {
+				match handler {
+					null => {},
+					given => check_core_returned_handler(world, given, owner, candidates, calls),
+				}
 				check_core_returned_expr(
 					state,
 					world,

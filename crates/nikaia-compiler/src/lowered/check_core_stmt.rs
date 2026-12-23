@@ -6175,6 +6175,7 @@ pub(crate) fn check_core_built_whole(state: &CheckState, turned: &collections::B
             Some(owner) => { whole.remove(nikaia_std::index::as_text(&owner)); },
         }
     }
+    for (_, dest) in calls.iter() { whole.remove(nikaia_std::index::as_text(&(match dest.strip_prefix('*') { Some(__nikaia_value) => __nikaia_value, None => continue }))); }
     let mut changed = true;
     while changed {
         changed = false;
@@ -6274,6 +6275,63 @@ pub(crate) fn check_core_returned_leaves(world: &CheckWorld<'_, '_, '_, '_, '_, 
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, world.words, &mut read);
     for named in read.iter() { if candidates.contains(nikaia_std::index::as_text(&named)) { calls.push((nikaia_std::block::Text::from(named.to_string()), format!("!{}", owner))); } }
+    if check_core_returned_passed_over(expr) { calls.push((String::new(), format!("*{}", owner))); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_returned_handler(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, handler: &Block, owner: &str, candidates: &collections::BTreeSet<String>, calls: &mut Vec<(String, String)>) {
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    names_in_block(handler, world.words, &mut read);
+    for named in read.iter() { if candidates.contains(nikaia_std::index::as_text(&named)) { calls.push((nikaia_std::block::Text::from(named.to_string()), format!("!{}", owner))); } }
+    if check_core_returned_within(handler) { calls.push((String::new(), format!("*{}", owner))); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_returned_passed_over(expr: &Expr) -> bool {
+    for one in visited_in_expr(expr) {
+        let found = match one {
+            Expr::Return(_, _) => true,
+            Expr::Block(inner, _) => check_core_returned_among(inner),
+            Expr::AsyncGroup(inner, _, _, _, _) => check_core_returned_among(inner),
+            Expr::Unsafe(inner, _) => check_core_returned_among(inner),
+            Expr::Closure { body, .. } => check_core_returned_among(body),
+            Expr::TryCatch { handler, .. } => check_core_returned_among(handler),
+            Expr::Select(arms, _, _, _, _, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { check_core_returned_among(&arm.body) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Expr::If { then_branch, else_branch, .. } => check_core_returned_among(then_branch) || match else_branch {
+                None => false,
+                Some(given) => check_core_returned_among(given),
+            },
+            _ => false,
+        };
+        if found { return true; }
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_returned_within(block: &Block) -> bool { check_core_returned_among(block) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(block).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { check_core_returned_passed_over(one) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_returned_among(block: &Block) -> bool {
+    for stmt in block.stmts.iter() {
+        let found = match &stmt.node {
+            Stmt::Return(_) => true,
+            Stmt::For { body, handler, .. } => check_core_returned_among(body) || match handler {
+                None => false,
+                Some(given) => check_core_returned_among(given),
+            },
+            Stmt::While { body, .. } => check_core_returned_among(body),
+            _ => false,
+        };
+        if found { return true; }
+    }
+    false
 }
 
 pub(crate) fn check_core_returned_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, candidates: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
@@ -6388,7 +6446,11 @@ pub(crate) fn check_core_returned_block(state: &CheckState, world: &CheckWorld<'
                     Some(given) => { check_core_returned_expr(state, world, given, owner, &result, candidates, calls, sites, turn); },
                 }
             },
-            Stmt::For { iter, body, .. } => {
+            Stmt::For { iter, body, handler, .. } => {
+                match handler {
+                    None => { },
+                    Some(given) => { check_core_returned_handler(world, given, owner, candidates, calls); },
+                }
                 check_core_returned_expr(state, world, iter, owner, &leaves, candidates, calls, sites, turn);
                 let opened = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.start as i64;
                 check_core_returned_block(state, world, body, owner, "=", candidates, calls, sites, opened);
