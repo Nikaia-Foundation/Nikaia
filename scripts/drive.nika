@@ -250,7 +250,8 @@
 // `--docs-only` prints `docs`/`code` for each path on standard input and
 // `docs-only` or `suite`; `--scripts-only` prints `scripts`/`docs`/`code`
 // and `scripts-only` or `suite`; `--named-filters` prints the filters of the
-// named tests; `--merge-check BASE` runs a landing's short checks of HEAD
+// named tests; `--cache-limit FREE HELD` the cache limit for so many MB
+// (drive_cache_limit_for); `--merge-check BASE` runs a landing's short checks of HEAD
 // and prints `CHECK green` or `CHECK red` (exit 1) with every red step;
 // `--local-tests` runs them and prints `LOCAL green` or `LOCAL
 // red` and the output (for tests).
@@ -2177,7 +2178,7 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 	}
 	if exe == "" || args.len() == 3 { return "" }
 	drive_log(f"LOCAL warnings ({args.len() - 3} .nika files)")
-	let out = process::command(exe, args).env("NIKAIA_CACHE_LIMIT", "2G").run()
+	let out = process::command(exe, args).env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
 	if out.ok { return "" }
 	return "nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)\n" + drive_tail(out.stdout + out.stderr, 60)
 }
@@ -2247,13 +2248,13 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	drive_judged(reds, "cargo test -p nikaia --lib", unit.ok, said, drive_tail(said, 60), began)
 	began = drive_now()
 	drive_log("LOCAL nikaia test --std")
-	let std = process::command("sh", ["-c", f"'{exe}' test --std 2>&1"]).run()
+	let std = process::command("sh", ["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std 2>&1"]).run()
 	said = std.stdout + std.stderr
 	drive_judged(reds, "nikaia test --std", std.ok, said, drive_tail(said, 60), began)
 	if drive_guide_touched(paths) {
 		began = drive_now()
 		drive_log("LOCAL page examples")
-		let pages = process::command("sh", ["-c", f"PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1"]).run()
+		let pages = process::command("sh", ["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1"]).run()
 		said = pages.stdout + pages.stderr
 		drive_judged(reds, "nikaia test --project tests/page-examples", pages.ok, said, drive_tail(said, 60), began)
 	}
@@ -2273,7 +2274,7 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 		beside.push(drive_beside_start(
 			"unproved",
 			"nikaia run scripts/unproved.nika -- --check",
-			f"'{exe}' run scripts/unproved.nika -- --check",
+			f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' run scripts/unproved.nika -- --check",
 		))
 	}
 	if drive_perf_touched(paths) {
@@ -2281,7 +2282,7 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 		beside.push(drive_beside_start(
 			"perfgate",
 			f"nikaia run scripts/perfgate.nika -- --only {drive_perf_rows()}",
-			f"'{exe}' run scripts/perfgate.nika -- --running --only {drive_perf_rows()}",
+			f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' run scripts/perfgate.nika -- --running --only {drive_perf_rows()}",
 		))
 	}
 	// `--check` answers nothing new for a directory whose refresh failed, and
@@ -2311,7 +2312,7 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 		let log = drive_abs(drive_work_log())
 		let mut check = drive_step_start(
 			"ledgers",
-			f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}'",
+			f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}'",
 		)
 		while check.try_wait() == null {
 			drive_beside_judged(late, beside)
@@ -2733,7 +2734,7 @@ fn drive_passed(out: String) -> String {
 // `nikaia test` inside PACKAGE with the compiler EXE (an absolute path):
 // "" and the passed count, or the output when red.
 fn drive_package_tests(exe: String, package: String) -> (String, String) throws {
-	let ran = process::command(exe, ["test"]).dir(package).env("NIKAIA_CACHE_LIMIT", "2G").run()
+	let ran = process::command(exe, ["test"]).dir(package).env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
 	let out = ran.stdout + ran.stderr
 	if !ran.ok {
 		if out.trim() == "" { return (f"nikaia test in {package} exited with code {ran.code}", "") }
@@ -2756,7 +2757,7 @@ fn drive_pin_tests(dir: String, sha: String) -> String throws {
 	let exe = drive_abs(bin)
 	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
 	if failed != "" { return failed }
-	let ran = process::command(exe, ["test", "--filter", "solver_", "--filter", "prover_"]).dir("tests/compiler").env("NIKAIA_CACHE_LIMIT", "2G").run()
+	let ran = process::command(exe, ["test", "--filter", "solver_", "--filter", "prover_"]).dir("tests/compiler").env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
 	let out = ran.stdout + ran.stderr
 	if !ran.ok {
 		if out.trim() == "" { return f"nikaia test --filter solver_ --filter prover_ in tests/compiler exited with code {ran.code}" }
@@ -2904,13 +2905,13 @@ fn drive_handover(dir: String) -> bool throws {
 		if !watched.ok { why = "cargo test --test it (the watched tests)\n" + drive_tail(watched.stdout + watched.stderr, 30) }
 	}
 	if why == "" {
-		let std = process::command("sh", ["-c", f"cd '{wt}' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --std 2>&1"]).run()
+		let std = process::command("sh", ["-c", f"cd '{wt}' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std 2>&1"]).run()
 		if !std.ok { why = "nikaia test --std\n" + drive_tail(std.stdout + std.stderr, 30) }
 	}
 	if why == "" {
 		let ran = process::command(
 			"sh",
-			["-c", f"cd '{wt}/tests/compiler' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --filter solver_ --filter prover_ --filter lowered_digest_names_its_set 2>&1"],
+			["-c", f"cd '{wt}/tests/compiler' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --filter solver_ --filter prover_ --filter lowered_digest_names_its_set 2>&1"],
 		).run()
 		if !ran.ok {
 			let mut names: Vec[String] = []
@@ -4098,7 +4099,7 @@ fn drive_known_own() -> i64 throws {
 		return 0
 	}
 	let exe = process::command("realpath", [own.clone() + "/nikaia"]).run().stdout.trim().clone()
-	let commits = drive_known(f"NIKAIA_CACHE_LIMIT=2G '{exe}' test --known")
+	let commits = drive_known(f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --known")
 	process::command("rm", ["-rf", own]).run()
 	return commits
 }
@@ -5308,12 +5309,12 @@ fn drive_tests_once(own: String, args: String) -> String throws {
 	if args.contains("'solver_") {
 		process::command(
 			"sh",
-			["-c", f"NIKAIA_CACHE_LIMIT=2G '{exe}' run scripts/solver.nika -- build 2>&1"],
+			["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' run scripts/solver.nika -- build 2>&1"],
 		).run()
 	}
 	let out = process::command(
 		"sh",
-		["-c", f"cd tests/compiler && NIKAIA_CACHE_LIMIT=2G '{exe}' test{args} 2>&1"],
+		["-c", f"cd tests/compiler && NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test{args} 2>&1"],
 	).run()
 	if out.ok { return "" }
 	return out.stdout + out.stderr
@@ -5699,6 +5700,24 @@ fn drive_cycle(exe: String, dir: String, lines_file: String) -> String throws {
 	let c = process::command(exe, ["run", "scripts/cycle.nika", "--", dir]).run()
 	if !c.ok { drive_escalate("cycle.nika failed") }
 	return c.stdout
+}
+
+// The limit the driver's compiler runs give the user's cache (its place: see
+// `nikaia cache`), which each run prunes to when it ends: 16G where at least
+// 12 GB stay free with the cache that full, else 2G. A round's compiler tests
+// fill about 12 GB of builds of `std`; under 2G each build was removed two
+// minutes after it was made, and the next round made it again (2026-12-23:
+// 1223 s, against 819 s with nothing removed). FREE and HELD are MB.
+fn drive_cache_limit_for(free: i64, held: i64) -> String {
+	return if free + held >= 28 * 1024 { "16G" } else { "2G" }
+}
+
+fn drive_cache_limit() -> String throws {
+	let held = process::command(
+		"sh",
+		["-c", "du -sm \"${NIKAIA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nikaia}\" 2>/dev/null | cut -f1"],
+	).run().stdout
+	return drive_cache_limit_for(drive_free(), text::parse_i64(held.trim()) ?? 0)
 }
 
 // Free disk in MB, as agent.nika reads it (`fs::free_space` of /);
@@ -9222,6 +9241,10 @@ fn main() throws {
 	}
 	if args.len() == 2 && args[1] == "--slow-lines" {
 		println(drive_slow_lines(drive_stdin()))
+		return
+	}
+	if args.len() == 4 && args[1] == "--cache-limit" {
+		println(drive_cache_limit_for(text::parse_i64(args[2]) ?? 0, text::parse_i64(args[3]) ?? 0))
 		return
 	}
 	if args.len() == 2 && args[1] == "--named-filters" {
