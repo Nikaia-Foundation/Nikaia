@@ -378,7 +378,8 @@ test "the farkas rule's claim holds on an accepted step" {
 	let assumed: Vec[u32]? = [logic::sv_check_test_pos(0), logic::sv_check_test_pos(1)]
 	let lits = [logic::sv_check_test_neg(0), logic::sv_check_test_neg(1)]
 	for xs in [[0], [5]] {
-		assert(sv_sound_farkas(bounds.atoms, got, assumed, lits, [1, 1], 1, sv_sound_test_a(xs)))
+		let held = sv_sound_farkas(bounds.atoms, got, assumed, lits, [1, 1], 1, sv_sound_test_a(xs))
+		assert(held)
 	}
 }
 
@@ -389,7 +390,8 @@ test "the farkas rule's claim holds on an accepted strict step" {
 	let assumed: Vec[u32]? = [logic::sv_check_test_pos(0), logic::sv_check_test_pos(1)]
 	let lits = [logic::sv_check_test_neg(0), logic::sv_check_test_neg(1)]
 	for xs in [[0], [5]] {
-		assert(sv_sound_farkas(strict.atoms, got, assumed, lits, [1, 1], 2, sv_sound_test_a(xs)))
+		let held = sv_sound_farkas(strict.atoms, got, assumed, lits, [1, 1], 2, sv_sound_test_a(xs))
+		assert(held)
 	}
 }
 
@@ -427,7 +429,8 @@ test "the combine rule's claim holds on an accepted step" {
 	for xs in [[5, 0, 2], [5, 9, 2]] {
 		let below = sv_sound_test_sum(logic::sv_check_test_le([1, 0, -2], -1))
 		let five = sv_sound_test_sum(parity.atoms[1])
-		assert(sv_sound_combine(parity.atoms, [below, five], [1, -1], sv_sound_test_a(xs)))
+		let held = sv_sound_combine(parity.atoms, [below, five], [1, -1], sv_sound_test_a(xs))
+		assert(held)
 	}
 }
 
@@ -462,7 +465,7 @@ test "the clause bound rule's claim holds on an accepted step" {
 		sv_sound_test_sum(logic::sv_check_test_le([0, -1], 0)),
 	]
 	for xs in [[1, 0], [0, 3]] {
-		assert(sv_sound_clause_bound(
+		let held = sv_sound_clause_bound(
 			ones,
 			either,
 			0,
@@ -471,7 +474,8 @@ test "the clause bound rule's claim holds on an accepted step" {
 			guard_got,
 			[1, 1],
 			sv_sound_test_a(xs),
-		))
+		)
+		assert(held)
 	}
 }
 

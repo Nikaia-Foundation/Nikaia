@@ -355,7 +355,7 @@ fn gate_test_all(dry: bool) -> String throws {
     let exe = process::command("realpath", ["target/fast/nikaia"]).run().stdout.trim().clone()
     process::command("mkdir", ["-p", "target/nikaia-project-tests"]).run()
     let cache = process::command("realpath", ["target/nikaia-project-tests"]).run().stdout.trim().clone()
-    let suite_exe = exe.clone()
+    let suite_exe = exe
     let suite_cache = cache.clone()
     let package = async(detached) fn { gate_package_suite(suite_exe, suite_cache) }
     let cargo = gate_cargo_failed(["test", "--workspace", "--profile", "fast", "--no-fail-fast", "--", "--skip", skip], "4G")
@@ -364,7 +364,7 @@ fn gate_test_all(dry: bool) -> String throws {
     if compiler != "" { red.push(f"tests/compiler: {compiler}") }
     // The soundness claims of logic's `st:` checker, built at warn outside
     // the compiler (ADR-270 D30, #4310); CI runs them beside `test --std`.
-    let sound = process::command(exe, ["test", "--project", "packages/logic-sound"]).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_CACHE_LIMIT", "4G").env_remove("CARGO_TARGET_DIR").env_remove("RUST_BACKTRACE").run()
+    let sound = process::command("target/fast/nikaia", ["test", "--project", "packages/logic-sound"]).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_CACHE_LIMIT", "4G").env_remove("CARGO_TARGET_DIR").env_remove("RUST_BACKTRACE").run()
     if sound.code != 0 { red.push("packages/logic-sound") }
     if red.len() == 0 { return "green" }
     return "red " + gate_cap(red.join(" "))
