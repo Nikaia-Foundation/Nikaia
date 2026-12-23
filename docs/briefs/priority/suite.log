@@ -1,0 +1,6 @@
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --digests
+DIGEST check.drive output ffe3ced77f2aa3f1, recorded 818f8c13aa86e1f2
+DIGEST check.gate bb497b1bbbf77925
+DIGEST check.chain 2054319fd1bdb88a
+Perf: red check.drive
