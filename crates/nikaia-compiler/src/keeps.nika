@@ -145,7 +145,7 @@ pub fn uses_in(
 	keeps_block_from(
 		body,
 		0,
-		context.hands_back_its_last,
+		context.hands_back_its_last || context.returns_a_view,
 		interner,
 		holes_of,
 		context,
@@ -217,7 +217,7 @@ fn keeps_block_from(
 	}
 	if hands_back && block.stmts.len() > 0 {
 		match block.stmts[block.stmts.len() - 1].node {
-			Stmt::Expr(value) => hand_over(value, interner, holes_of, context, own, library, walk),
+			Stmt::Expr(value) => hand_back(value, interner, holes_of, context, own, library, walk),
 			else => {},
 		}
 	}
@@ -387,13 +387,14 @@ fn keeps_statement(
 			walk.uses.kept.extend(keeps_viewed_of(value, interner, context, own, library, walk))
 		}
 		Stmt::Return(value) => {
-			if !context.returns_a_view {
-				hand_over_maybe(value, interner, holes_of, context, own, library, walk)
+			match value {
+				back => hand_back(back, interner, holes_of, context, own, library, walk),
+				null => {},
 			}
 		}
 		// **A `let` does not keep**: it binds a second name inside this body,
 		// and what happens to that name decides.
-		Stmt::Let { names, value, mutable, ty, .. } => {
+		Stmt::Let { names, shape, value, mutable, ty, .. } => {
 			let reached = reached_of(value, interner, context, own, library, walk, true)
 			// **An option written into a `let` of an owned type is moved
 			// into it** (#892, #1256): `let s: P = if p != null { p } ..`
@@ -406,15 +407,27 @@ fn keeps_statement(
 					}
 				}
 			}
-			let viewed = keeps_viewed_of(value, interner, context, own, library, walk)
-			let held = keeps_held_of(value, interner, context, own, walk)
+			// **A `let` that takes a tuple apart binds each name to its own
+			// element** (ADR-views-v5 D2, #4497): what the last name reaches
+			// says nothing of the first.
+			let width = if shape.is_empty() { names.len() } else { 1 }
+			let viewed: Vec[collections::BTreeSet[String]] = (0..<names.len()).map(fn(k) {
+				keeps_by_position(value, k, width, fn(part) {
+					keeps_viewed_of(part, interner, context, own, library, walk)
+				})
+			}).collect()
+			let held: Vec[collections::BTreeSet[String]] = (0..<names.len()).map(fn(k) {
+				keeps_by_position(value, k, width, fn(part) {
+					keeps_held_of(part, interner, context, own, walk)
+				})
+			}).collect()
 			let bytes_of = if mutable || names.len() != 1 {
 				null
 			} else {
 				keeps_bytes_source(value, interner, context)
 			}
 			let from_part = walk.parts.contains_key(field_root(value, interner) ?? "")
-			for bound in names {
+			for (k, bound) in names.iter().enumerate() {
 				if from_part || walk.parts.contains_key(interner.resolve(bound)) {
 					let ty = if names.len() == 1 {
 						keeps_place_type(value, interner, context, own, library, walk.parts)
@@ -426,8 +439,8 @@ fn keeps_statement(
 				walk.literals.remove(interner.resolve(bound))
 				walk.bytes_of.remove(interner.resolve(bound))
 				walk.held.remove(interner.resolve(bound))
-				if held.len() > 0 {
-					walk.held.insert(interner.resolve(bound).clone(), held.clone())
+				if held[k].len() > 0 {
+					walk.held.insert(interner.resolve(bound).clone(), held[k].clone())
 				}
 				match bytes_of {
 					text => walk.bytes_of.insert(interner.resolve(bound).clone(), text.clone()),
@@ -506,15 +519,179 @@ fn keeps_statement(
 					}
 				}
 			}
-			if viewed.len() > 0 {
-				for bound in names {
-					alias(interner.resolve(bound).clone(), viewed, walk.views)
+			for (k, bound) in names.iter().enumerate() {
+				if viewed[k].len() > 0 {
+					alias(interner.resolve(bound).clone(), viewed[k], walk.views)
+				}
+			}
+			// **A reference put into a tuple the `let` takes apart at once is
+			// the name bound to it** (ADR-views-v5 D2, #4497): `let (_, l) =
+			// cut ?? ("", name)` is `let l = name` there, which keeps `name`
+			// only where `l` leaves.
+			if width > 1 && !mutable && !owned_declared {
+				keeps_lent_into_parts(value, width, interner, context, walk.declared_views)
+				for (k, bound) in names.iter().enumerate() {
+					let lent = keeps_by_position(value, k, width, fn(part) {
+						keeps_a_lent_name(part, interner, context)
+					})
+					if lent.len() > 0 {
+						alias(interner.resolve(bound).clone(), lent, walk.aliases)
+					}
 				}
 			}
 		}
 		else => {}
 	}
 	keeps_statement_parts(stmt, interner, holes_of, context, own, library, walk)
+}
+
+/// **What `of` says of the value at position `k`** of a tuple `width` wide
+/// that a `let` takes apart (#4497): of the element alone where a tuple is
+/// written, through a `??`, an `if`, a `match` or a block; of the whole value
+/// anywhere else, and where `width` is 1.
+fn keeps_by_position(
+	value: ref Expr,
+	k: i64,
+	width: i64,
+	of: fn(ref Expr) -> collections::BTreeSet[String] sync,
+) -> collections::BTreeSet[String] {
+	if width < 2 {
+		return of(value)
+	}
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	match value {
+		Expr::Tuple(items, _) => {
+			if items.len() != width {
+				return of(value)
+			}
+			return of(items[k])
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			found.extend(keeps_by_position(value, k, width, of))
+			found.extend(keeps_by_position(fallback, k, width, of))
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			found.extend(keeps_last_by_position(then_branch, k, width, of))
+			let otherwise = else_branch ?? return found
+			found.extend(keeps_last_by_position(otherwise, k, width, of))
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				found.extend(keeps_by_position(arm.body, k, width, of))
+			}
+		},
+		Expr::Block(block, _) => return keeps_last_by_position(block, k, width, of),
+		else => return of(value),
+	}
+	return found
+}
+
+fn keeps_last_by_position(
+	block: ref Block,
+	k: i64,
+	width: i64,
+	of: fn(ref Expr) -> collections::BTreeSet[String] sync,
+) -> collections::BTreeSet[String] {
+	if block.stmts.len() > 0 {
+		match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Expr(value) => return keeps_by_position(value, k, width, of),
+			else => {},
+		}
+	}
+	return collections::BTreeSet()
+}
+
+/// The elements of a tuple a `let` takes apart that are a lent parameter's
+/// name (`keeps_a_lent_name`), marked as lent there, not kept (#4497): the
+/// tuples `keeps_by_position` reads.
+fn keeps_lent_into_parts(
+	value: ref Expr,
+	width: i64,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	mut marked: collections::BTreeSet[i64],
+) {
+	match value {
+		Expr::Tuple(items, _) => {
+			if items.len() != width {
+				return
+			}
+			for item in items {
+				if keeps_a_lent_name(item, interner, context).len() > 0 {
+					marked.insert(id_of(item) as i64)
+				}
+			}
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			keeps_lent_into_parts(value, width, interner, context, marked)
+			keeps_lent_into_parts(fallback, width, interner, context, marked)
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			keeps_lent_into_last_parts(then_branch, width, interner, context, marked)
+			let otherwise = else_branch ?? return
+			keeps_lent_into_last_parts(otherwise, width, interner, context, marked)
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				keeps_lent_into_parts(arm.body, width, interner, context, marked)
+			}
+		},
+		Expr::Block(block, _) => {
+			keeps_lent_into_last_parts(block, width, interner, context, marked)
+		},
+		else => {},
+	}
+}
+
+fn keeps_lent_into_last_parts(
+	block: ref Block,
+	width: i64,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	mut marked: collections::BTreeSet[i64],
+) {
+	if block.stmts.len() > 0 {
+		match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Expr(value) => keeps_lent_into_parts(value, width, interner, context, marked),
+			else => {},
+		}
+	}
+}
+
+/// The parameter `expr` names, where it is a reference already
+/// (`keeps_a_lent_item`); none otherwise.
+fn keeps_a_lent_name(
+	expr: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+) -> collections::BTreeSet[String] {
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	let name = parameter_named(expr, interner, context) ?? return found
+	if keeps_a_lent_item(name, context) {
+		found.insert(name)
+	}
+	return found
+}
+
+/// **A parameter that is a reference already** - written `ref`, or lent by the
+/// tiers - put into a tuple or a list (ADR-views-v5 D2, #4497). Not the
+/// receiver, an option, or a `Bytes`, which is kept with its owner
+/// (ADR-373 D4).
+fn keeps_a_lent_item(name: String, context: ref KeepsBody) -> bool {
+	return name != "self"
+		&& context.parameters.contains(name)
+		&& context.lent.contains(name)
+		&& !context.options.contains(name)
+		&& !context.cloned_keeps.contains(name)
+}
+
+/// A parameter a tuple or a list literal lends while it stays in the function,
+/// where the `keep` marks are judged (`literals_lend`): one handed over
+/// (`keeps_held_by_a_literal`, #3935), or one that is a reference already
+/// (#4497).
+fn keeps_held_item(name: String, context: ref KeepsBody) -> bool {
+	return keeps_held_by_a_literal(name, context)
+		|| (context.literals_lend && keeps_a_lent_item(name, context))
 }
 
 // Every expression of the statement, each classified where it stands, then
@@ -777,8 +954,12 @@ fn alias(
 	into.insert(name, all)
 }
 
-fn hand_over_maybe(
-	expr: ref Expr?,
+/// **What leaves the call as its value** (ADR-views-v5 D2): handed over, but
+/// for a result that is a view, which keeps nothing by returning. **A tuple or
+/// a list a lent parameter was put into still keeps it there** (#3935, #4497):
+/// what is handed back is the literal, not a view of the parameter alone.
+fn hand_back(
+	expr: ref Expr,
 	interner: ref winnow_grammar::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	context: ref KeepsBody,
@@ -786,7 +967,15 @@ fn hand_over_maybe(
 	library: ref Ledger,
 	mut walk: KeepsWalk,
 ) {
-	hand_over(expr ?? return, interner, holes_of, context, own, library, walk)
+	if !context.returns_a_view {
+		hand_over(expr, interner, holes_of, context, own, library, walk)
+		return
+	}
+	for held in keeps_held_of(expr, interner, context, own, walk) {
+		if context.lent.contains(held) {
+			walk.uses.kept.insert(held)
+		}
+	}
 }
 
 // This expression's value leaves the call, so every parameter it may be is
@@ -856,6 +1045,11 @@ fn keeps_held_of(
 				found.extend(keeps_held_of(arm.body, interner, context, own, walk))
 			}
 		}
+		// What `a ?? b` gives is either side (#4497).
+		Expr::Coalesce { value, fallback, .. } => {
+			found.extend(keeps_held_of(value, interner, context, own, walk))
+			found.extend(keeps_held_of(fallback, interner, context, own, walk))
+		}
 		Expr::Block(block, _) => held_by_last(block, interner, context, own, walk, found),
 		else => {},
 	}
@@ -871,7 +1065,7 @@ fn held_items(
 ) {
 	for item in items {
 		let held = parameter_named(item, interner, context) ?? continue
-		if keeps_held_by_a_literal(held, context) {
+		if keeps_held_item(held, context) {
 			found.insert(held)
 		}
 	}
@@ -1114,6 +1308,13 @@ fn keeps_viewed_of(
 		Expr::Variable(ident, _) => {
 			let viewing = walk.views[interner.resolve(ident)] ?? return found
 			found.extend(viewing.clone())
+		}
+		// **An element of a list literal's local is what the literal was
+		// given** (`literals_lend`, #3935, #4497): `let l = [text]`, then
+		// `all.push(l[0])` hands `text` on, as a `for` over `l` does.
+		Expr::Index { base: Expr::Variable(ident, _), .. } => {
+			let held = walk.held[interner.resolve(ident)] ?? return found
+			found.extend(held.clone())
 		}
 		Expr::Field { base, .. } => return keeps_viewed_of(
 			base,
@@ -1534,8 +1735,9 @@ fn keeps_expression(
 		// **A `return` inside an expression hands back as the statement
 		// does** (ADR-views-v5 D2, #2285): `p.find(";") ?? return p` keeps `p`.
 		Expr::Return(value, _) => {
-			if !context.returns_a_view {
-				hand_over_maybe(value, interner, holes_of, context, own, library, walk)
+			match value {
+				back => hand_back(back, interner, holes_of, context, own, library, walk),
+				null => {},
 			}
 			keeps_maybe(value, interner, holes_of, context, own, library, walk)
 		}
@@ -1748,7 +1950,7 @@ fn classify(
 		Expr::ListLit { items, .. } => {
 			for item in items {
 				if !walk.declared_views.contains(id_of(item) as i64)
-					&& !keeps_held_by_a_literal(
+					&& !keeps_held_item(
 						parameter_named(item, interner, context) ?? "",
 						context,
 					) {
@@ -1760,7 +1962,7 @@ fn classify(
 		Expr::Tuple(items, _) => {
 			for item in items {
 				if !walk.declared_views.contains(id_of(item) as i64)
-					&& !keeps_held_by_a_literal(
+					&& !keeps_held_item(
 						parameter_named(item, interner, context) ?? "",
 						context,
 					) {

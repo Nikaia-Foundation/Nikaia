@@ -1,0 +1,39 @@
+// The name a `let` takes out of a tuple, stored past the call, keeps the
+// `ref` parameter it stands for, whatever the way (#4497): each is `NK2302`. So does the
+// tuple itself, handed back.
+struct Names { last: Vec[ref String] }
+
+fn hold(mut all: Vec[String], keep s: String) {
+	all.push(s)
+}
+
+fn put(mut names: Names, name: ref String) {
+	let (_, l) = name.rsplit_once("::") ?? ("", name)
+	names.last.push(l)
+}
+
+fn chosen(mut names: Names, name: ref String, first: bool) {
+	let (_, l) = if first { ("", "") } else { ("", name) }
+	names.last.push(l)
+}
+
+fn listed(mut names: Names, name: ref String) {
+	let one = [name]
+	names.last.push(one[0])
+}
+
+fn paired(mut names: Names, name: ref String) {
+	let pair = ("", name)
+	names.last.push(pair.1)
+}
+
+fn handed_back(name: ref String) -> (String, int) {
+	let pair = (name, 1)
+	return pair
+}
+
+fn main() throws {
+	let mut names = Names { last: [] }
+	put(names, "a::b")
+	println(names.last.len())
+}
