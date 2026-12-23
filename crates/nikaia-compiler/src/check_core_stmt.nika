@@ -11573,6 +11573,14 @@ fn check_core_returned_expr(
 				}
 			}
 			for field in fields {
+				if field.value == null && parts.starts_with("<") {
+					// `Node { left, right }`: the field's name is the part.
+					sites.push((
+						node_key(expr),
+						f"{world.words.resolve(field.name)}",
+						f"*{owner}",
+					))
+				}
 				check_core_returned_expr(
 					state,
 					world,

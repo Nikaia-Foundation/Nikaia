@@ -6616,7 +6616,10 @@ pub(crate) fn check_core_returned_expr(state: &CheckState, world: &CheckWorld<'_
                     }
                 }
             }
-            for field in fields.iter() { check_core_returned_expr(state, world, match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, owner, &parts, candidates, calls, sites, turn); }
+            for field in fields.iter() {
+                if field.value.is_none() && parts.starts_with('<') { sites.push((node_key(expr), format!("{}", world.words.resolve(field.name)), format!("*{}", owner))); }
+                check_core_returned_expr(state, world, match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, owner, &parts, candidates, calls, sites, turn);
+            }
         },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
