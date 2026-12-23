@@ -3591,7 +3591,7 @@ pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 fn method_keys(index: ref MethodIndex, method: String) -> Vec[String] {
 	// The last segment of `::{method}` is the method's own: no text is made
 	// for a name no key ends in (#727).
-	let last = after_last_path(method)
+	let last = method.rsplit(':').next() ?? ""
 	let bucket = index.keys[last] ?? return []
 	let suffix = f"::{method}"
 	let mut out: Vec[String] = []
