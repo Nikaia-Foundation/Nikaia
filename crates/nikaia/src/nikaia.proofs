@@ -4,3 +4,8 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
+trace !#)y`:_ON^gYBZ.tL[?^O%=aKvLeM{?-0Q@=0%`l
+1I.x67Ga^tH-[-ajmed:}HMq3R^?{UvcO~?2??zA invariant bounds_run.nika:BoundsHash/rules/found/2dbab99e4a0d865a6ab87422c56da6ef5b37bb9de2d60a1124e85ee995ee95e2 -
+MdL7svL#s(t=L(E+3Vl:E^^+03kI*-P^#0w6M0EM unknown fourier-motzkin-2+sv-1
+d#h_1ByaXAMFC+mgy6-DUJbIHmtFZEcC@T!dr.UM invariant bounds_run.nika:BoundsHash/rules/proven/2dbab99e4a0d865a6ab87422c56da6ef5b37bb9de2d60a1124e85ee995ee95e2 -
+q_z@iILeOA6~d3i`b!vY)w]oL.Nr]iplRj:bq4@d unknown fourier-motzkin-2+sv-1

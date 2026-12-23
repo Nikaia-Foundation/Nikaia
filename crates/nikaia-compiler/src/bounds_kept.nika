@@ -19,19 +19,30 @@ pub fn bounds_proven_text(proven: ref BoundsAllProven, recorded: String) -> Stri
 	bf_numbers(out, "c", proven.conversions)
 	bf_numbers(out, "o", proven.appends_open)
 	for ((start, end, count), names) in proven.nonnegative_locals {
-		bf_set(out, f"l {start} {end} {count}", names)
+		out.push_str(f"l {start} {end} {count}")
+		bf_set(out, "", names)
 	}
 	for (at, key) in proven.calls {
-		out.push_str(f"k {at} {bf_word(key)}\n")
+		out.push_str(f"k {at} ")
+		bf_put(out, key)
+		out.push_str("\n")
 	}
 	for derived in proven.derived {
-		out.push_str(f"d {bf_word(derived)}\n")
+		out.push_str("d ")
+		bf_put(out, derived)
+		out.push_str("\n")
 	}
 	for (function, gate) in proven.gates {
-		out.push_str(f"f {bf_word(function)} {bf_word(gate)}\n")
+		out.push_str("f ")
+		bf_put(out, function)
+		out.push_str(" ")
+		bf_put(out, gate)
+		out.push_str("\n")
 	}
 	for (callee, proved) in proven.across {
-		bf_list(out, f"x {bf_word(callee)}", proved)
+		out.push_str("x ")
+		bf_put(out, callee)
+		bf_list(out, "", proved)
 	}
 	out.push_str(f"recorded\n{recorded}")
 	return out
@@ -76,26 +87,18 @@ fn bk_numbers(rest: String, mut set: collections::BTreeSet[i64]) -> bool {
 	return true
 }
 
-/// The words of `rest` from the first, each as it was before `bf_word`:
-/// none where there is no `rest`.
-fn bk_words(rest: String?) -> Vec[String] {
-	let words = rest ?? return []
-	return words.split(" ").map(fn(word) { bf_unword(word) }).collect()
-}
-
-/// `rest` cut after its first word, and what follows it, if anything does.
-fn bk_first(rest: String) -> (String, String?) {
-	let (first, after) = rest.split_once(" ") ?? return (rest.clone(), null)
-	return (first.clone(), after.clone())
+/// The words of `rest` after its first, each as it was before `bf_word`.
+fn bk_words(rest: String) -> Vec[String] {
+	return rest.split(" ").skip(1).map(fn(word) { bf_unword(word) }).collect()
 }
 
 /// The counters of one body, by its key.
 fn bk_locals(rest: String, mut out: BoundsAllProven) -> bool {
 	let (start, after) = rest.split_once(" ") ?? return false
 	let (end, counted) = after.split_once(" ") ?? return false
-	let (count, names) = bk_first(counted)
+	let (count, _) = counted.split_once(" ") ?? (counted, "")
 	let mut known: collections::BTreeSet[String] = collections::BTreeSet()
-	known.extend(bk_words(names))
+	known.extend(bk_words(counted))
 	let key = (
 		text::parse_u32(start) ?? return false,
 		text::parse_u32(end) ?? return false,
@@ -127,7 +130,7 @@ fn bk_gate(rest: String, mut out: BoundsAllProven) -> bool {
 
 /// What the calls proved of another file's function.
 fn bk_across(rest: String, mut out: BoundsAllProven) -> bool {
-	let (callee, proved) = bk_first(rest)
-	out.across.insert(bf_unword(callee), bk_words(proved))
+	let (callee, _) = rest.split_once(" ") ?? (rest, "")
+	out.across.insert(bf_unword(callee), bk_words(rest))
 	return true
 }

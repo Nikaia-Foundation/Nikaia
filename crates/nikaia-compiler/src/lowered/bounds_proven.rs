@@ -5,7 +5,12 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "10.8";
+pub const WALK_VERSION: &str = "10.9";
+
+pub fn bounds_walk_line() -> String {
+    let (major, _) = nikaia_std::index::or(WALK_VERSION.split_once('.'), || (WALK_VERSION, ""));
+    format!("walk {}\n", major)
+}
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { format!("v {}\n{}", WALK_VERSION, recorded) }
 
@@ -335,14 +340,20 @@ pub(crate) fn bf_numbers(out: &mut String, tag: &str, set: &collections::BTreeSe
 
 pub(crate) fn bf_list(out: &mut String, tag: &str, list: &[String]) {
     out.push_str(tag);
-    for word in list.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!(" {}", bf_word(word))); }; }
+    for word in list.iter() {
+        out.push_str(" ");
+        bf_put(out, word);
+    }
     out.push_str("\n");
 }
 
 #[inline(always)]
 pub(crate) fn bf_set(out: &mut String, tag: &str, set: &collections::BTreeSet<String>) {
     out.push_str(tag);
-    for word in set.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!(" {}", bf_word(word))); }; }
+    for word in set.iter() {
+        out.push_str(" ");
+        bf_put(out, word);
+    }
     out.push_str("\n");
 }
 
@@ -360,8 +371,11 @@ pub(crate) fn bf_rest(words: &[String]) -> Vec<String> {
 
 pub(crate) fn bf_word(text: &str) -> String { nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(text.replace("\\", "\\\\")), &" ", &"\\s"), &"\n", &"\\n") }
 
+pub(crate) fn bf_put(out: &mut String, word: &str) { if word.contains("\\") || word.contains(' ') || word.contains("\n") { out.push_str(&bf_word(word)); } else { out.push_str(word); } }
+
 #[inline(always)]
 pub(crate) fn bf_unword(word: &str) -> String {
+    if !word.contains("\\") { return nikaia_std::block::Text::from(word.to_string()); }
     let mut out: String = String::from("");
     let mut escaped = false;
     for c in word.chars() {
@@ -427,14 +441,14 @@ pub(crate) fn bp_returned(context: &mut BoundsContext, returned: &collections::B
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bp_context(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, kani: bool, measures: &MeasuresAsked, trace: &[i64], opened: bool, read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> BoundsContext {
     let around = bounds_around(program, beside, foreign, taken, ledgers, &facts.std_receivers, &facts.simd_loads, opened, words);
-    let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple35970| {
-        let (_, kind) = __nikaia_tuple35970;
+    let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple36545| {
+        let (_, kind) = __nikaia_tuple36545;
         match kind {
             FactNarrowing::Integer => true,
             FactNarrowing::FromFloat => false,
         }
-    }).map(|__nikaia_tuple36096| {
-        let (at, _) = __nikaia_tuple36096; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple36671| {
+        let (at, _) = __nikaia_tuple36671; let at = nikaia_std::num::value(at);
         at
     }).collect(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), array_lengths: facts.array_lengths.copy_owned(), through_loops, kani, measures: measures.clone(), measuring: String::from(""), trace: trace.copy_owned(), decided: bp_decided(program, words, &facts.comptime_values), computed: bp_computed(program, words, &facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] };
     bp_summed(&mut context, &facts.summaries);

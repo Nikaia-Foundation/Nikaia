@@ -27,6 +27,25 @@ use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
 use nikaia_std::text::TextQuoted as _;
 #[allow(unused_imports)]
 use nikaia_std::raw::Address as _;
+#[allow(unused_imports)]
+use nikaia_std::collections;
+#[allow(unused_imports)]
+use nikaia_std::env;
+#[allow(unused_imports)]
+use nikaia_std::fs;
+#[allow(unused_imports)]
+use nikaia_std::hash;
+
+#[allow(unsafe_code)]
+mod bounds_run_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/bounds_run.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_run_lowered::*;
 
 #[allow(unsafe_code)]
 mod cache_lowered {
@@ -50,6 +69,10 @@ mod parsed_lowered {
 #[allow(unused_imports)]
 pub use parsed_lowered::*;
 
+pub mod bounds_run {
+    #[allow(unused_imports)]
+    pub use super::{Across, BoundsHeld, bounds_set_across, bounds_add_taken, bounds_found_rows, bounds_walked, bounds_shown, bounds_measured, bounds_for_lowering, bounds_taken, bounds_kept_or_walked, bounds_hand_over, bounds_opened, bounds_found_or_kept, BoundsHashed, BoundsStd};
+}
 pub mod cache {
     #[allow(unused_imports)]
     pub use super::{cache_prune};
@@ -64,4 +87,4 @@ pub use nikaia_compiler as compiler;
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "59305140e006729b6c36decbb427b8b0e91db4139c862eb410ef740f5d947d31";
+pub const LOWERED_DIGEST: &str = "6924aee7ae098639e827adb839e66f455b0c986c25ac49203b0a6f93113176ea";

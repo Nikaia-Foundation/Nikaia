@@ -160,7 +160,7 @@ pub fn proven_counters(parsed: &Parsed, arithmetic: &BTreeMap<i64, String>) -> B
                 let at = rule.span.start as i64;
                 out.extend(crate::proofs::in_function(
                     parsed.text(rule.name),
-                    at as usize,
+                    at,
                     || {
                         fb_fold_counters(
                             &host, &ix, &uses, &source, grammar, at, spec, known, arithmetic,

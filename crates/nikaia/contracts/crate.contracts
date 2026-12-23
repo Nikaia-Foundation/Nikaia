@@ -9,6 +9,7 @@ inference = "described"
 # What the parser hands back: the tree, its interner and the tiers' refusals.
 [type."parser::Parsed"]
 pub = false
+fields = ["pub program: compiler::Program", "pub interner: winnow_grammar::InternerContext", "pub bounds: BoundsHeld"]
 
 # A failure of the Rust left in the crate, already rendered for the reader.
 [type."anyhow::Error"]
@@ -127,3 +128,190 @@ sync = true
 touches = ["env read", "file write"]
 throws = []
 signature = "()"
+
+# **The proofs of a file, `bounds_run.nika`** (ADR-prover-loops-v1 D16, D19):
+# the Rust it asks, reviewed against `src/bounds.rs`, `src/proofs.rs`,
+# `src/prove.rs`, `src/fold_bound.rs`, `src/project.rs` and `src/sysroot.rs`.
+
+# What this file says to the bounds walk of another file of its package,
+# read once.
+[fn."parser::Parsed::bounds_beside"]
+pub = false
+sync = true
+touches = []
+throws = []
+returns = "from self"
+signature = "(self: ref parser::Parsed) -> ref(self) compiler::BoundsBeside"
+
+# Where the items of a parsed file stand in memory: the same for as long as
+# the tree lives, whoever holds it.
+[fn."bounds::unit_of"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref parser::Parsed) -> i64"
+
+# One more unit walked through loops, for `NIKAIA_PROVER_COUNTS`.
+[fn."bounds::count_walk"]
+pub = false
+panics = false
+sync = true
+throws = []
+signature = "()"
+
+# Whether this run walks every file afresh (`lower-std`).
+[fn."bounds::walks_afresh"]
+pub = false
+panics = false
+sync = true
+throws = []
+signature = "() -> bool"
+
+# What a walk reads of `std`'s ledger, made once in this process; `null` for
+# any other ledger.
+[fn."bounds::std_hashed"]
+pub = false
+sync = true
+touches = []
+throws = []
+returns = "from ledger"
+signature = "(ledger: ref compiler::Ledger) -> ref(ledger) BoundsStd?"
+
+# The text hashed by Rust's own hasher with its fixed keys, plain and with
+# `one` and `two` after it: the same in every process of one Rust version.
+[fn."bounds::hashed_thrice"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(text: ref String) -> (u64, u64, u64)"
+
+# Whether `--kani` was asked of this process.
+[fn."project::kani_asked"]
+pub = false
+panics = false
+sync = true
+throws = []
+signature = "() -> bool"
+
+# The conditions of `text` over `names`, read back as terms.
+[fn."prove::condition_nodes"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(text: ref String, names: ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm]"
+
+# The counters of every fold over a grammar's input proved in range.
+[fn."fold_bound::proven_counters"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref parser::Parsed, arithmetic: ref collections::BTreeMap[i64, String]) -> collections::BTreeSet[i64]"
+
+# A text the user cache keeps under `root` by `key`, marked as used.
+[fn."sysroot::kept_get"]
+pub = false
+sync = true
+throws = []
+signature = "(root: ref fs::Path, key: ref String) -> String?"
+
+[fn."sysroot::kept_put"]
+pub = false
+sync = true
+throws = []
+signature = "(root: ref fs::Path, key: ref String, text: ref String)"
+
+# **The thread's book of `nikaia.proofs`** (`proofs.rs`): whether this run is
+# `--locked` or `--search-unproved`, whether a book is open, the file proved
+# now, the package's files with their texts' digests, and the rules the book
+# holds of the file's types.
+[fn."proofs::locked"]
+pub = false
+panics = false
+sync = true
+throws = []
+signature = "() -> bool"
+
+[fn."proofs::searching_unproved"]
+pub = false
+panics = false
+sync = true
+throws = []
+signature = "() -> bool"
+
+[fn."proofs::book_open"]
+pub = false
+sync = true
+throws = []
+signature = "() -> bool"
+
+[fn."proofs::file_here"]
+pub = false
+sync = true
+throws = []
+signature = "() -> String"
+
+[fn."proofs::units_digests_here"]
+pub = false
+sync = true
+throws = []
+signature = "() -> Vec[(fs::Path, String)]"
+
+[fn."proofs::rules_here"]
+pub = false
+sync = true
+throws = []
+signature = "() -> collections::BTreeMap[String, String]"
+
+# What the book was asked that it holds an answer for, as text, and that text
+# marked asked again; `false` where the book no longer holds an answer.
+[fn."proofs::recorded"]
+pub = false
+sync = true
+throws = []
+signature = "() -> String"
+
+[fn."proofs::keep_recorded"]
+pub = false
+sync = true
+throws = []
+signature = "(recorded: ref String) -> bool"
+
+# Whether the facts imply the goal: `ask` a question of its own, `ask_walk` a
+# bounds walk's, `walked` what its proof rests on.
+[fn."proofs::ask"]
+pub = false
+sync = true
+throws = []
+signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> compiler::ProofsAsked"
+
+[fn."proofs::ask_walk"]
+pub = false
+sync = true
+throws = []
+signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, how: i64) -> compiler::ProofsAsked"
+
+[fn."proofs::walked"]
+pub = false
+sync = true
+throws = []
+signature = "(texts: ref Vec[String], how: i64) -> bool"
+
+# `run` with its questions placed in the function `name`, which starts at
+# byte `at`, and `run` with no book open.
+[fn."proofs::in_function"]
+pub = false
+sync = "sync(run)"
+throws = []
+signature = "[R](name: ref String, at: i64, run: fn() -> R) -> R"
+
+[fn."proofs::apart"]
+pub = false
+sync = "sync(run)"
+throws = []
+signature = "[R](run: fn() -> R) -> R"

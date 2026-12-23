@@ -57,7 +57,7 @@ pub fn reports(
             .map(|(_, other)| *other)
             .collect();
         let published = crate::prove::with_published(own, &checked[at].facts.published);
-        let found = crate::bounds::proven_measured(
+        let found = crate::bounds_measured(
             units[at],
             &beside,
             &checked[at].facts,

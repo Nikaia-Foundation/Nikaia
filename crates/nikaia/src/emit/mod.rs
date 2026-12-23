@@ -998,12 +998,8 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
     ) -> nikaia_compiler::emit_contracts::EmitContractsProven {
         // **The ledger's proof of the unit, where it asked the same**
         // (ADR-prover-loops-v1 D16), else proved here.
-        let proven = crate::bounds::proven_taken(
-            self.parsed,
-            self.beside,
-            facts,
-            &[published, std_ledger()],
-        );
+        let proven =
+            crate::bounds_taken(self.parsed, self.beside, facts, &[published, std_ledger()]);
         *self.nonnegative_locals.borrow_mut() = proven.nonnegative_locals;
         nikaia_compiler::emit_contracts::EmitContractsProven {
             indices: proven.indices,

@@ -424,6 +424,8 @@ pub struct Parsed {
     /// files** (`bounds_beside`, #1581): read at the first walk that has it
     /// beside, once the tree is final, and not again for each other file.
     bounds_beside: std::sync::OnceLock<nikaia_compiler::bounds_frame::BoundsBeside>,
+    /// What this file's proofs were handed and hold (`bounds_run.nika`).
+    pub(crate) bounds: crate::BoundsHeld,
     /// **The next id this file has not given**
     /// ([ADR-340](../../../docs/specification/adr/adr-340.md) D1): where the
     /// parse of the file stopped counting, and where a hole parsed later
@@ -601,6 +603,7 @@ impl Parsed {
             holes: Default::default(),
             kept_calls: Default::default(),
             bounds_beside: Default::default(),
+            bounds: crate::BoundsHeld::none(),
             next_id: std::sync::Mutex::new(*self.next_id.lock().expect("a hole parse panicked")),
             expr_spans: self.expr_spans.clone(),
             weights: self.weights.clone(),
@@ -965,6 +968,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         holes: Default::default(),
         kept_calls: Default::default(),
         bounds_beside: Default::default(),
+        bounds: crate::BoundsHeld::none(),
         next_id: std::sync::Mutex::new(after_ids),
         expr_spans,
         weights,

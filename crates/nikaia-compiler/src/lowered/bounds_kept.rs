@@ -11,15 +11,32 @@ pub fn bounds_proven_text(proven: &BoundsAllProven, recorded: &str) -> String {
     bf_numbers(&mut out, "o", &proven.appends_open);
     for ((start, end, count), names) in proven.nonnegative_locals.iter() {
         let start = *start;let end = *end;let count = *count;
-        bf_set(&mut out, &format!("l {} {} {}", start, end, count), names);
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("l {} {} {}", start, end, count)); };
+        bf_set(&mut out, "", names);
     }
     for (at, key) in proven.calls.iter() {
         let at = *at;
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("k {} {}\n", at, bf_word(key))); };
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("k {} ", at)); };
+        bf_put(&mut out, key);
+        out.push_str("\n");
     }
-    for derived in proven.derived.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("d {}\n", bf_word(derived))); }; }
-    for (function, gate) in proven.gates.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("f {} {}\n", bf_word(function), bf_word(gate))); }; }
-    for (callee, proved) in proven.across.iter() { bf_list(&mut out, &format!("x {}", bf_word(callee)), proved); }
+    for derived in proven.derived.iter() {
+        out.push_str("d ");
+        bf_put(&mut out, derived);
+        out.push_str("\n");
+    }
+    for (function, gate) in proven.gates.iter() {
+        out.push_str("f ");
+        bf_put(&mut out, function);
+        out.push_str(" ");
+        bf_put(&mut out, gate);
+        out.push_str("\n");
+    }
+    for (callee, proved) in proven.across.iter() {
+        out.push_str("x ");
+        bf_put(&mut out, callee);
+        bf_list(&mut out, "", proved);
+    }
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("recorded\n{}", recorded)); };
     out
 }
@@ -54,23 +71,15 @@ pub(crate) fn bk_numbers(rest: &str, set: &mut collections::BTreeSet<i64>) -> bo
     true
 }
 
-pub(crate) fn bk_words(rest: Option<String>) -> Vec<String> {
-    let words = match rest { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-    words.split(' ').map(|word| { bf_unword(word) }).collect::<Vec<_>>()
-}
-
-pub(crate) fn bk_first(rest: &str) -> (String, Option<String>) {
-    let (first, after) = match rest.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return (nikaia_std::block::Text::from(rest.to_string()), None) };
-    (nikaia_std::block::Text::from(first.to_string()), Some(nikaia_std::block::Text::from(after.to_string())))
-}
+pub(crate) fn bk_words(rest: &str) -> Vec<String> { rest.split(' ').skip(1).map(|word| { bf_unword(word) }).collect::<Vec<_>>() }
 
 pub(crate) fn bk_locals(rest: &str, out: &mut BoundsAllProven) -> bool {
     let (start, after) = match rest.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return false };
     let (end, counted) = match after.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let (count, names) = bk_first(counted);
+    let (count, _) = nikaia_std::index::or(counted.split_once(' '), || (counted, ""));
     let mut known: collections::BTreeSet<String> = collections::BTreeSet::new();
-    known.extend(bk_words(names));
-    let key = (match text::parse_u32(start) { Some(__nikaia_value) => __nikaia_value, None => return false }, match text::parse_u32(end) { Some(__nikaia_value) => __nikaia_value, None => return false }, match text::parse_i64(&count) { Some(__nikaia_value) => __nikaia_value, None => return false });
+    known.extend(bk_words(counted));
+    let key = (match text::parse_u32(start) { Some(__nikaia_value) => __nikaia_value, None => return false }, match text::parse_u32(end) { Some(__nikaia_value) => __nikaia_value, None => return false }, match text::parse_i64(count) { Some(__nikaia_value) => __nikaia_value, None => return false });
     out.nonnegative_locals.insert(key, known);
     true
 }
@@ -93,8 +102,8 @@ pub(crate) fn bk_gate(rest: &str, out: &mut BoundsAllProven) -> bool {
 }
 
 pub(crate) fn bk_across(rest: &str, out: &mut BoundsAllProven) -> bool {
-    let (callee, proved) = bk_first(rest);
-    out.across.insert(bf_unword(&callee), bk_words(proved));
+    let (callee, _) = nikaia_std::index::or(rest.split_once(' '), || (rest, ""));
+    out.across.insert(bf_unword(callee), bk_words(rest));
     true
 }
 

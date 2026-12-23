@@ -1180,7 +1180,7 @@ fn lower_package_in_book(
                 // proof found them: a file that calls one is lowered by it.
                 let found: Vec<(String, String)> = units
                     .iter()
-                    .flat_map(|unit| crate::bounds::found_rows(unit))
+                    .flat_map(|unit| crate::bounds_found_rows(unit))
                     .collect();
                 if let Some(key) = ledger_key.as_deref()
                     && let Some(text) =

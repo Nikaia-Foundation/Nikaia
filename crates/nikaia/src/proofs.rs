@@ -226,11 +226,11 @@ pub fn for_unit<R>(path: &Path, source: &str, dependency: bool, run: impl FnOnce
 
 /// `run` with every question it asks placed in the function `name`, whose
 /// declaration starts at byte `at` of the file.
-pub fn in_function<R>(name: &str, at: usize, run: impl FnOnce() -> R) -> R {
+pub fn in_function<R>(name: &str, at: i64, run: impl FnOnce() -> R) -> R {
     let outer = THREAD.with(|t| {
         let mut t = t.borrow_mut();
         let name = t.function.replace(name.to_text());
-        (name, std::mem::replace(&mut t.function_at, at as i64))
+        (name, std::mem::replace(&mut t.function_at, at))
     });
     let out = run();
     THREAD.with(|t| {
@@ -524,7 +524,7 @@ mod tests {
         let source = "// one\nfn f() {}\n";
         let ((), book) = with_book(Book::default(), || {
             in_file(&root.join("src/a.nika"), source, || {
-                in_function("f", source.find("fn").expect("the fn"), ask_two)
+                in_function("f", source.find("fn").expect("the fn") as i64, ask_two)
             })
         });
         let shown: Vec<String> = book

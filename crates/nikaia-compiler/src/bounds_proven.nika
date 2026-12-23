@@ -45,7 +45,13 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "10.8"
+pub comptime WALK_VERSION: ref String = "10.9"
+
+/// The first line of a kept walk's key: the `x` of [`WALK_VERSION`].
+pub fn bounds_walk_line() -> String {
+	let (major, _) = WALK_VERSION.split_once(".") ?? (WALK_VERSION, "")
+	return f"walk {major}\n"
+}
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -806,7 +812,8 @@ fn bf_numbers(mut out: String, tag: String, set: ref collections::BTreeSet[i64])
 fn bf_list(mut out: String, tag: String, list: ref Vec[String]) {
 	out.push_str(tag)
 	for word in list {
-		out.push_str(f" {bf_word(word)}")
+		out.push_str(" ")
+		bf_put(out, word)
 	}
 	out.push_str("\n")
 }
@@ -815,7 +822,8 @@ fn bf_list(mut out: String, tag: String, list: ref Vec[String]) {
 fn bf_set(mut out: String, tag: String, set: ref collections::BTreeSet[String]) {
 	out.push_str(tag)
 	for word in set {
-		out.push_str(f" {bf_word(word)}")
+		out.push_str(" ")
+		bf_put(out, word)
 	}
 	out.push_str("\n")
 }
@@ -843,8 +851,21 @@ fn bf_word(text: String) -> String {
 	return text.replace("\\", "\\\\").replace(" ", "\\s").replace("\n", "\\n")
 }
 
+/// [`bf_word`] of `word` put at the end of `out`: as it stands where nothing
+/// of it is escaped, which is nearly every word.
+fn bf_put(mut out: String, word: String) {
+	if word.contains("\\") || word.contains(" ") || word.contains("\n") {
+		out.push_str(bf_word(word))
+	} else {
+		out.push_str(word)
+	}
+}
+
 /// A word [`bf_word`] wrote, read back.
 fn bf_unword(word: String) -> String {
+	if !word.contains("\\") {
+		return word.clone()
+	}
 	let mut out = ""
 	let mut escaped = false
 	for c in word.scalars {

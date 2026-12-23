@@ -373,7 +373,7 @@ impl CheckWalkedPasses for Host<'_> {
     }
 
     fn nonnegative(&self, facts: &CheckFacts, nodes: &BTreeSet<i64>) -> BTreeSet<i64> {
-        crate::bounds::proven(
+        crate::bounds_walked(
             self.parsed,
             self.beside,
             facts,
