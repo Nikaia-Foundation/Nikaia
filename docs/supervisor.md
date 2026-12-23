@@ -369,6 +369,9 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     build ends it), so QA gets the defects of a batch together; the log has each
     step's verdict when it ends (`LOCAL GREEN`, `LOCAL RED` with the failing
     tests and first errors), so a repair can begin before the round is over;
+    a compiler test that ran into its time limit runs once more alone, with the
+    same limit, and that decides for it (`TIMEOUT under load, alone: ok` or
+    `RED`);
     `drive.nika --merge-check BASE` runs the same round on HEAD and pushes
     nothing;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
