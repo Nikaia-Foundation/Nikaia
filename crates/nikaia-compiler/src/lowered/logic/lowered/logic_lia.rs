@@ -253,7 +253,7 @@ pub(crate) fn lg_linear(arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<L
         },
         SolverTerm::Read(_, _) => {
             if !why.reads.contains(&id) { why.reads.push(id); }
-            Some(lg_variable(&format!("read#{}", id)))
+            Some(lg_variable(&lg_read_name(id)))
         },
         _ => {
             why.unknown = LgUnknown::OutsideTheTheory;
@@ -459,6 +459,7 @@ pub fn lg_indexed(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWhy) 
 
 pub(crate) fn lg_definitions(arena: &TermArena, why: &mut LgWhy) -> Option<Vec<LgFormula>> {
     let mut all: Vec<LgFormula> = vec![];
+    let mut rows: collections::BTreeMap<i64, LgLin> = collections::BTreeMap::new();
     let mut q: i64 = 0;
     let mut r: i64 = 0;
     while ((q) as usize) < why.quotients.len() || ((r) as usize) < why.reads.len() {
@@ -466,40 +467,122 @@ pub(crate) fn lg_definitions(arena: &TermArena, why: &mut LgWhy) -> Option<Vec<L
             all.push(match lg_quotient(arena, *unsafe { nikaia_std::proven::read(&why.quotients, (q) as usize) }, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
             q = unsafe { nikaia_std::proven::add::<i64>(q, 1) };
         } else {
-            let mut earlier: i64 = 0;
-            while earlier < r {
-                let made = match lg_congruence(arena, *(&why.reads[(earlier) as usize]), *(&why.reads[(r) as usize]), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                if made.len() == 1 { all.push((*unsafe { nikaia_std::proven::read(&made, (0) as usize) }).clone()); }
-                earlier = unsafe { nikaia_std::proven::add::<i64>(earlier, 1) };
+            let pairs = match lg_read_pairs(arena, r, &mut rows, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            all.reserve(pairs.iter().size_hint().0); for pair in pairs.iter() {
+                let pair = *pair;
+                all.push(match lg_congruent(&pair, &rows, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
             }
-            r += 1;
+            r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
         }
     }
     Some(all)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct LgReadPair {
+    pub(crate) a: i64,
+    pub(crate) b: i64,
+}
+
+pub(crate) fn lg_read_pairs(arena: &TermArena, r: i64, rows: &mut collections::BTreeMap<i64, LgLin>, why: &mut LgWhy) -> Option<Vec<LgReadPair>> {
+    let mut pairs: Vec<LgReadPair> = vec![];
+    let b = *(&why.reads[(r) as usize]);
+    let (list, _) = match lg_read_at(arena, b) { Some(__nikaia_value) => __nikaia_value, None => return Some(pairs) };
+    let mut earlier: i64 = 0;
+    while earlier < r {
+        let a = *(&why.reads[(earlier) as usize]);
+        earlier = unsafe { nikaia_std::proven::add::<i64>(earlier, 1) };
+        let (other, _) = match lg_read_at(arena, a) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if lg_same_list(arena, other, list) {
+            for read in [a, b] {
+                if !rows.contains_key(&read) {
+                    let (_, index) = match lg_read_at(arena, read) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    rows.insert(read, match lg_linear(arena, index, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
+                }
+            }
+            pairs.push(LgReadPair { a, b });
+        }
+    }
+    Some(pairs)
+}
+
+pub(crate) fn lg_read_at(arena: &TermArena, id: i64) -> Option<(i64, i64)> {
+    match (&arena.nodes[nikaia_std::index::at(id)]) {
+        SolverTerm::Read(list, index) => { let index = *index; let list = *list; Some((list, index)) },
+        _ => None,
+    }
+}
+
 pub(crate) fn lg_congruence(arena: &TermArena, a: i64, b: i64, why: &mut LgWhy) -> Option<Vec<LgFormula>> {
-    let (la, ia) = match (&arena.nodes[nikaia_std::index::at(a)]) {
-        SolverTerm::Read(l, i) => { let i = *i; let l = *l; (l, i) },
-        _ => return Some(vec![]),
-    };
-    let (lb, ib) = match (&arena.nodes[nikaia_std::index::at(b)]) {
-        SolverTerm::Read(l, i) => { let i = *i; let l = *l; (l, i) },
-        _ => return Some(vec![]),
-    };
+    let (la, ia) = match lg_read_at(arena, a) { Some(__nikaia_value) => __nikaia_value, None => return Some(vec![]) };
+    let (lb, ib) = match lg_read_at(arena, b) { Some(__nikaia_value) => __nikaia_value, None => return Some(vec![]) };
     if !lg_same_list(arena, la, lb) { return Some(vec![]); }
-    let x = match lg_linear(arena, ia, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let y = match lg_linear(arena, ib, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let x_minus_y = match lg_overflowed(lg_sub(x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let y_minus_x = match lg_overflowed(lg_scale(&x_minus_y.clone(), -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut rows: collections::BTreeMap<i64, LgLin> = collections::BTreeMap::new();
+    rows.insert(a, match lg_linear(arena, ia, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
+    rows.insert(b, match lg_linear(arena, ib, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
+    Some(vec![match lg_congruent(&LgReadPair { a, b }, &rows, why) { Some(__nikaia_value) => __nikaia_value, None => return None }])
+}
+
+pub(crate) fn lg_congruent(pair: &LgReadPair, rows: &collections::BTreeMap<i64, LgLin>, why: &mut LgWhy) -> Option<LgFormula> {
+    let x = match rows.get(&pair.a) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let y = match rows.get(&pair.b) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let x_minus_y = match lg_overflowed(lg_sub(x.clone(), y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let y_minus_x = match lg_overflowed(lg_scale(&x_minus_y, -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let below = match lg_overflowed(lg_add_constant_checked(&x_minus_y, 1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let above = match lg_overflowed(lg_add_constant_checked(&y_minus_x, 1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let ra = lg_variable(&format!("read#{}", a));
-    let rb = lg_variable(&format!("read#{}", b));
+    let ra = lg_variable(&lg_read_name(pair.a));
+    let rb = lg_variable(&lg_read_name(pair.b));
     let ra_minus_rb = match lg_overflowed(lg_sub(ra, &rb), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let rb_minus_ra = match lg_overflowed(lg_scale(&ra_minus_rb.clone(), -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let rb_minus_ra = match lg_overflowed(lg_scale(&ra_minus_rb, -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let equal = LgFormula::And(vec![LgFormula::Le(ra_minus_rb), LgFormula::Le(rb_minus_ra)]);
-    Some(vec![LgFormula::Or(vec![LgFormula::Le(below), LgFormula::Le(above), equal])])
+    Some(LgFormula::Or(vec![LgFormula::Le(below), LgFormula::Le(above), equal]))
+}
+
+pub(crate) fn lg_read_name(id: i64) -> String { format!("read#{}", id) }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LgDeferred {
+    pub(crate) indexed: LgIndexed,
+    pub(crate) pairs: Vec<LgReadPair>,
+    pub(crate) rows: collections::BTreeMap<i64, LgLin>,
+}
+
+pub(crate) fn lg_deferred(arena: &TermArena, facts: &[i64], goal: i64) -> Option<LgDeferred> {
+    let mut why = lg_why();
+    let mut all: Vec<LgFormula> = vec![];
+    all.reserve(facts.iter().size_hint().0); for fact in facts.iter() {
+        let fact = *fact;
+        all.push(match lg_formula(arena, fact, true, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return None });
+    }
+    all.push(match lg_formula(arena, goal, false, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return None });
+    let mut q: i64 = 0;
+    while ((q) as usize) < why.quotients.len() {
+        all.push(match lg_quotient(arena, *unsafe { nikaia_std::proven::read(&why.quotients, (q) as usize) }, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return None });
+        q = unsafe { nikaia_std::proven::add::<i64>(q, 1) };
+    }
+    let mut rows: collections::BTreeMap<i64, LgLin> = collections::BTreeMap::new();
+    let mut pairs: Vec<LgReadPair> = vec![];
+    let mut r: i64 = 0;
+    while ((r) as usize) < why.reads.len() {
+        pairs.extend(match lg_read_pairs(arena, r, &mut rows, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return None });
+        r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
+    }
+    if why.quotients.len() > ((q) as usize) || !lg_small_rows(&rows) { return None; }
+    let mut indexed = LgIndexed { atoms: vec![], ors: vec![], top: vec![] };
+    indexed.top = indexed.items(LgFormula::And(all));
+    Some(LgDeferred { indexed, pairs, rows })
+}
+
+pub(crate) fn lg_small_rows(rows: &collections::BTreeMap<i64, LgLin>) -> bool {
+    let most: i64 = 1i64 << 60i64;
+    for row in rows.values() {
+        if row.constant >= most || row.constant <= -most { return false; }
+        for k in row.terms.values() {
+            let k = *k;
+            if k >= most || k <= -most { return false; }
+        }
+    }
+    true
 }
 
 pub(crate) fn lg_same_list(arena: &TermArena, a: i64, b: i64) -> bool {
