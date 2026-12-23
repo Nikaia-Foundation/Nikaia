@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 }
 
 fn sh(dir: String, line: String) throws {
-	let ran = process::run("sh", ["-c", line]; dir: dir)
+	let ran = process::command("sh", ["-c", line]).dir(dir).run()
 	if !ran.ok {
 		println(ran.stderr)
 	}
@@ -23,7 +23,7 @@ fn sh(dir: String, line: String) throws {
 
 fn built(dir: String, what: String) throws {
 	let vars = [("PKG_CONFIG_PATH", f"{dir}/c"), ("LD_LIBRARY_PATH", f"{dir}/c")]
-	let build = process::run(toolchain(), ["build"]; dir: dir, env: vars)
+	let build = process::command(toolchain(), ["build"]).dir(dir).envs(vars).run()
 	println(f"{what}: built {build.ok}, warned {build.stderr.contains("NK1266")}")
 	for line in build.stderr.lines() {
 		if line.contains("NK1266")
@@ -33,10 +33,7 @@ fn built(dir: String, what: String) throws {
 		}
 	}
 	if build.ok {
-		let ran = process::run(
-			f"{dir}/target/nikaia/bin/app",
-			[]; dir: dir, env: [("LD_LIBRARY_PATH", f"{dir}/c")],
-		)
+		let ran = process::command(f"{dir}/target/nikaia/bin/app", []).dir(dir).env("LD_LIBRARY_PATH", f"{dir}/c").run()
 		print(ran.stdout)
 	}
 }

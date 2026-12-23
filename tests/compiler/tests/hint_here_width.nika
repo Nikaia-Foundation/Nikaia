@@ -16,14 +16,14 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"wide\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"src/main.nika",
 		tmp,
 		"use std::hint\nuse std::simd\n\nfn main() throws {\n    let wide: simd::Fixed[u8, 32] = simd::splat(7)\n    hint::here(wide)\n    println(f\"lane {wide.lane(31)}\")\n}\n",
 	)
-	let arch = process::run("uname", ["-m"]).stdout.trim().clone()
+	let arch = process::command("uname", ["-m"]).run().stdout.trim().clone()
 	let cpu = fs::read_to_string("/proc/cpuinfo", fs::Root::Anywhere) catch { "" }
 	for (level, mark, line) in [
 		("x86-64", "fpu", "NK1420, a register of 16 bytes"),
@@ -33,11 +33,7 @@ fn main() throws {
 			println(f"{level}: {line}")
 			continue
 		}
-		let out = process::run(
-			nikaia,
-			["run", f"--cpu={level}"]; dir: tmp.path().to_text(),
-			env: [("RUST_BACKTRACE", "0")],
-		)
+		let out = process::command(nikaia, ["run", f"--cpu={level}"]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 		if out.code == 0 {
 			print(f"{level}: {out.stdout}")
 		} else if out.stderr.contains("NK1420") && out.stderr.contains("holds 16 bytes") {

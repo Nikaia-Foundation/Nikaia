@@ -1489,7 +1489,7 @@ stop the program. `time::sleep` pauses, and gives the thread up while it does.
 **`http` — a package, not a module of `std`**
 An HTTP/1.1 server: `GET` and `POST`, bodies by `Content-Length`, connections kept alive between requests. Chunked bodies, TLS, HTTP/2 and a client are not built. `http` is not part of `std`: it is a package reached by path, `http = { path = "../http" }`.
 
-`http::listen` stands on `net::serve`: each connection is a task, on one thread at `user-pool = 1` and on the pool at more. A panic in a handler ends its connection with `500` where the response has not begun, and the server goes on. `http::serve(listener, handler; …)` does the same on a listener the program bound with `net::listen`: it can read the address first (port `0`), and a client it starts after the bind is never refused for coming too early ([ADR-326](adr/adr-326.md) D10).
+`http::listen` stands on `net::serve`: each connection is a task, on one thread at `user-pool = 1` and on the pool at more. A panic in a handler ends its connection with `500` where the response has not begun, and the server goes on. `http::serve(listener, handler; …)` does the same on a listener the program bound with `net::listen`: it can read the address first (port `0`), and a client it starts after the bind is never refused for coming too early ([ADR-net-serve-v1](adr/adr-net-serve-v1.md) D11).
 
 ```nika
 use http

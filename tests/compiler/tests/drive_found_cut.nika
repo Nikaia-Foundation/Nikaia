@@ -35,7 +35,7 @@ fn main() throws {
     let finding = "x".repeat(140) + "⏎" + "y".repeat(30)
     fs::write("a.md", tmp, "body\n")
     fs::write("a.md.report.md", tmp, f"Result: done\nGate: green\nFound: {finding}\n")
-    let found = process::run(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/a.md"]; dir: repo.clone())
+    let found = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/a.md"]).dir(repo.clone()).run()
     print(f"printed: {found.stdout}")
     print("found.txt: " + fs::read_to_string("found.txt", tmp))
     fs::remove(lane, fs::Root::Dir(repo); recursive: true)

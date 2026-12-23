@@ -13,10 +13,10 @@ fn toolchain() -> String throws {
 }
 
 fn main() throws {
-	let target = process::run(
+	let target = process::command(
 		"sh",
 		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
-	)
+	).run()
 	for (lanes, line) in [(16, "built"), (32, "NK1420, a register of 16 bytes")] {
 		if target.code != 0 {
 			println(f"{lanes}: {line}")
@@ -24,7 +24,7 @@ fn main() throws {
 		}
 		let tmp = fs::scratch()
 		let dir = tmp.path().to_text()
-		process::run("mkdir", ["-p", f"{dir}/src"])
+		process::command("mkdir", ["-p", f"{dir}/src"]).run()
 		fs::write(
 			"nikaia.toml",
 			tmp,
@@ -35,11 +35,7 @@ fn main() throws {
 			tmp,
 			f"use std::hint\nuse std::simd\n\npub extern fn twice(n: i64) -> i64 sync {{\n\tlet both: simd::Fixed[u8, {lanes}] = simd::splat(2)\n\thint::here(both)\n\tlet out = n * (both.lane(0) as i64)\n\thint::here(out)\n\treturn out\n}}\n",
 		)
-		let built = process::run(
-			toolchain(),
-			["build"]; dir: dir,
-			env: [("RUST_BACKTRACE", "0")],
-		)
+		let built = process::command(toolchain(), ["build"]).dir(dir).env("RUST_BACKTRACE", "0").run()
 		if built.code == 0 {
 			println(f"{lanes}: built")
 		} else if built.stderr.contains("NK1420") && built.stderr.contains("holds 16 bytes") {
