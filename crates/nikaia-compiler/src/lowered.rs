@@ -3226,6 +3226,17 @@ mod wait_order_lowered {
 pub use wait_order_lowered::*;
 
 #[allow(unsafe_code)]
+mod walker_digest_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/walker_digest.rs");
+}
+#[allow(unused_imports)]
+pub use walker_digest_lowered::*;
+
+#[allow(unsafe_code)]
 mod written_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3271,7 +3282,7 @@ pub mod bounds_matched {
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
-    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bounds_work_again, bp_comptimes_read};
+    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bounds_work_again, bp_comptimes_read};
 }
 pub mod bounds_reasons {
     #[allow(unused_imports)]
@@ -4130,6 +4141,10 @@ pub mod views {
     pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_checked, views_checked_in, FieldsHeld, carrying, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
 }
 pub mod wait_order {}
+pub mod walker_digest {
+    #[allow(unused_imports)]
+    pub use super::{WalkerToken, WalkerFile, WalkerItem, walker_tokens, walker_items, walker_stem, WalkerHost, walker_digest, walker_digest_of};
+}
 pub mod written {
     #[allow(unused_imports)]
     pub use super::{written_expression};
@@ -4170,6 +4185,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(toml_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(touch_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(ty_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(walker_digest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(logic::nikaia_tests().into_iter().map(|(test, run)| (format!("logic::{test}"), run)));
     all
 }
@@ -4211,4 +4227,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "86172c8d8ee0d30e1cb1fc37a4baa3c3abfe6a0c104e3b3d4b747e49a6470abe";
+pub const LOWERED_DIGEST: &str = "6fbef832319045d508b4a96978b2f43b633a04c41b1e8bd3330aa651464bf46a";
