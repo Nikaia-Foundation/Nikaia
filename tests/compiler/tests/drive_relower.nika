@@ -22,7 +22,10 @@
 // `runtime/lowered.rs`, which `lower-std` writes too, is re-lowered, not
 // escalated as a source (#2256). The proofs book `nikaia.proofs` the
 // lowering rewrites beside the lowered files is copied into the merge with
-// them, not left as git merged its text (#3117).
+// them, not left as git merged its text (#3117). The ledger step of the merge
+// leaves the lowered files in the tree worktree as the lowering wrote them,
+// not written again with new times, for which the next merge's `cargo build`
+// would compile the whole compiler.
 use std::env
 use std::fs
 use std::process
@@ -157,6 +160,7 @@ fn case_built(nikaia: String, repo: String, tmp: ref fs::Root, name: String, kin
     let state = sh(work, "git log --format=%s -1; git log --format=%p -1 | wc -w; test -f .git/MERGE_HEAD && echo merge open || echo no merge open; git status --porcelain --untracked-files=all; git show --format= --name-only HEAD | sort; cat crates/nikaia-compiler/src/lowered/a.rs; cat crates/nikaia-compiler/src/lowered.rs; cat crates/nikaia-std/src/runtime/lowered.rs 2>/dev/null || true; cat assets/badges/self-hosted.svg; echo; cat notes.txt; cat examples/a/nikaia.contracts 2>/dev/null || true")
     println(state)
     if kind.starts_with("example") { println("cargo runs: " + sh(work, "cat target/cargo-runs 2>/dev/null | wc -l")) }
+    if name == "clean, an example, merge build" { println("lowered files after the ledgers: " + sh(work, "cd target/ledger-tree; stat -c '%n %i %y' crates/nikaia-compiler/src/lowered/*.rs > ../after; cmp -s ../lowered-stat ../after && echo untouched || echo written again")) }
     if name == "the book" { println("book: " + sh(work, "cat crates/nikaia-compiler/src/nikaia.proofs | tr '\\n' ' '")) }
 }
 
@@ -176,7 +180,7 @@ fn main() throws {
     case(nikaia, repo, tmp, "clean, docs only", "docs", lower.clone())
     case(nikaia, repo, tmp, "clean, lowering fails", "clean", f"echo new > {low}/new.rs; false")
     case(nikaia, repo, tmp, "clean, an example", "example", lower.clone())
-    case(nikaia, repo, tmp, "clean, an example, merge build", "example built", lower.clone())
+    case(nikaia, repo, tmp, "clean, an example, merge build", "example built", f"{lower}; stat -c '%n %i %y' {low}/*.rs > ../lowered-stat")
     // The stub lowering of the index: its digest from the sources.
     case(nikaia, repo, tmp, "index only", "index", f"{lower}; cat crates/src/*.nika | wc -l > {low}.rs")
     // A lowering that writes a new `LOWERED_DIGEST` line each round (#2154):

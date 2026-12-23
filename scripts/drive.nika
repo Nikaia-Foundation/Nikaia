@@ -1803,6 +1803,7 @@ fn drive_queue_regenerate(base: String, lanes: Vec[String], tips: Vec[String], l
 		}
 	}
 	if changed.len() > 0 { process::command("git", add).run() }
+	drive_tree_stage(wt, changed)
 	let staged = drive_operand(process::command("git", ["write-tree"]).run().stdout.trim().clone())
 	let mut at = drive_now()
 	for svg in drive_merge_badges("regenerating the queue's batch", "", staged, badges) { changed.push(svg) }
@@ -4003,6 +4004,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	if changed.len() > 0 && !process::command("git", add).run().ok {
 		drive_merge_abort_paths(cause, unmerged, "re-lowering failed (git add of the lowered files)")
 	}
+	drive_tree_stage(wt.clone(), changed)
 	// The tests whose bounds expectations conflicted are blessed in the
 	// worktree with the compiler the lowering settled on; only their
 	// `.bounds` and `.loops.bounds` may change there. Any other file the
@@ -4868,6 +4870,19 @@ fn drive_tree_move(tree: String, why: String) -> String throws {
 	for p in drive_lowered_paths() { clean.push("./" + p) }
 	process::command("git", clean).run()
 	return want
+}
+
+// Takes the files PATHS, which a regeneration just wrote in the tree worktree
+// WT, into its index. Else drive_tree_move to the regenerated tree (the
+// ledgers, in the same merge) finds the index behind and writes the same
+// contents again with new times, and the next merge's build compiles the whole
+// compiler for it (about 350 s, 2026-12-23). `update-index`, not `add`: a path
+// gone from both is no error. A failure costs only that build.
+fn drive_tree_stage(wt: String, paths: Vec[String]) throws {
+	if paths.len() == 0 { return }
+	let mut args: Vec[String] = ["-C", wt, "update-index", "--add", "--remove", "--"]
+	for p in paths { args.push("./" + p) }
+	process::command("git", args).run()
 }
 
 // Builds the compiler of the git tree TREE in a detached worktree of its own,

@@ -32,6 +32,7 @@ a.nika
 s.nika
 queue-bugs-issue-7.report.md
 Changelog: The work.
+lowered files the worktree's index lacks: 0
 == merged again
 QUEUE-MERGED bugs <the bugs lane work> (already in HEAD): 1 reports
 QUEUE HEAD <queue: regenerate the generated files of bugs, solver>
