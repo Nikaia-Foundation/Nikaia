@@ -20,7 +20,7 @@ fn middle(c: String) -> String throws {
 }
 
 fn bottom(exe: String) -> String throws {
-	return process::run(exe, []).stdout
+	return process::command(exe, []).run().stdout
 }
 
 fn main() throws {

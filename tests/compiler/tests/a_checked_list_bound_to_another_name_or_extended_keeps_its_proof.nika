@@ -10,7 +10,7 @@ fn show(words: Vec[String]) throws {
 	for word in words {
 		args.push(word.clone())
 	}
-	print(process::run("echo", args).stdout)
+	print(process::command("echo", args).run().stdout)
 }
 
 fn main() throws {
