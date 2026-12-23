@@ -106,7 +106,7 @@ In this order:
 
 There is no work list for a type with several fields that reach it. Its drop
 stays recursive, so a very deep, one-sided tree that 1 and 2 do not cover can
-still overflow the stack; that is left open (#4595).
+still overflow the stack; that is left open (#4774).
 
 ### D2 — Clone, comparison and hash
 
