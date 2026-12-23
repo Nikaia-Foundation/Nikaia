@@ -4,10 +4,11 @@
 // ([ADR-347](../../../docs/specification/adr/adr-347.md)): `Exit(c)` is
 // `Exit::Code(c)`, at the value and in a pattern. The short form is rewritten
 // to the long one right after parsing, so the checker, every analysis and the
-// lowering only ever see the long form (D1). A short form of an enum with
-// several variants is `NK1252` (D3), handed back as an `OvRefusal` for the
-// adapter (`crates/nikaia/src/one_variant.rs`) to raise. Moved from Rust
-// (ADR-294, #125).
+// lowering only ever see the long form (D1). A pattern's module alias (`use
+// std::process as proc`) is resolved in the same walk. A short form of an
+// enum with several variants is `NK1252` (D3), handed back as an `OvRefusal`
+// for the adapter (`crates/nikaia/src/one_variant.rs`) to raise. Moved from
+// Rust (ADR-294, #125).
 
 use std::collections
 use std::node_id
@@ -693,12 +694,14 @@ fn ov_pattern(
 			if path.len() > 0 {
 				ov_widen(path, id, words, intern, aliases, enums, found)
 			}
+			ov_unalias(path, words, intern, aliases)
 		},
 		MatchPattern::Named { path, fields, .. } => {
 			for mut field in fields {
 				ov_pattern(field.pat, id, words, intern, aliases, enums, found)
 			}
 			ov_widen(path, id, words, intern, aliases, enums, found)
+			ov_unalias(path, words, intern, aliases)
 		},
 		// A bare name binds (ADR-347 D2); only a path with `::` can name a
 		// unit variant's enum.
@@ -711,6 +714,7 @@ fn ov_pattern(
 					else => {},
 				}
 			}
+			ov_unalias(path, words, intern, aliases)
 		},
 		MatchPattern::Or(alternatives) => {
 			for mut alternative in alternatives {
@@ -724,6 +728,24 @@ fn ov_pattern(
 		},
 		else => {},
 	}
+}
+
+/// **A pattern's path names its module, not the file's alias of it** (ADR-286
+/// D12, #4034): after `use std::process as proc`, `proc::Exit::Code(c)` is
+/// `process::Exit::Code(c)` for the checker, every analysis and the lowering,
+/// which read a pattern's path as it stands in the tree. A bare name binds,
+/// so only a path with `::` has a module in front.
+fn ov_unalias(
+	mut path: Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+) sync {
+	if path.len() < 2 {
+		return
+	}
+	let module = aliases.get(words.resolve(path[0])) ?? return
+	path[0] = intern(module)
 }
 
 fn ov_widen(

@@ -460,10 +460,12 @@ pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar
         MatchPattern::Tuple { path, parts } => {
             for part in parts.iter_mut() { ov_pattern(&mut *part, id, words, &mut &mut *intern, aliases, enums, found); }
             if !path.is_empty() { ov_widen(&mut *path, id, words, &mut &mut *intern, aliases, enums, found); }
+            ov_unalias(&mut *path, words, &mut &mut *intern, aliases);
         },
         MatchPattern::Named { path, fields, .. } => {
             for field in fields.iter_mut() { ov_pattern(&mut (*field).pat, id, words, &mut &mut *intern, aliases, enums, found); }
             ov_widen(&mut *path, id, words, &mut &mut *intern, aliases, enums, found);
+            ov_unalias(&mut *path, words, &mut &mut *intern, aliases);
         },
         MatchPattern::Path(path) => {
             if path.len() >= 2 {
@@ -472,11 +474,20 @@ pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar
                     _ => { },
                 }
             }
+            ov_unalias(&mut *path, words, &mut &mut *intern, aliases);
         },
         MatchPattern::Or(alternatives) => { for alternative in alternatives.iter_mut() { ov_pattern(&mut *alternative, id, words, &mut &mut *intern, aliases, enums, found); } },
         MatchPattern::List(alternatives) => { for alternative in alternatives.iter_mut() { ov_pattern(&mut *alternative, id, words, &mut &mut *intern, aliases, enums, found); } },
         _ => { },
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn ov_unalias(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>) {
+    if path.len() < 2 { return; }
+    let module = match aliases.get(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { Some(__nikaia_value) => __nikaia_value, None => return };
+    { let __nikaia_stored = intern(&module); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
