@@ -10089,7 +10089,7 @@ fn check_core_lives_of(
 		}
 		let mut nested = true
 		let mut inside = at
-		while inside <= last && nested {
+		while inside <= last && inside < count && nested {
 			let stmt = block.stmts[inside].node
 			nested = check_core_life_stmt(state, world, stmt, life)
 			// **Another such `let` ends no later**: else its place, cut
@@ -10102,7 +10102,7 @@ fn check_core_lives_of(
 			}
 			inside += 1
 		}
-		if nested {
+		if nested && last >= 0 && last < count {
 			state.facts.given_back_early.insert(key, block.stmts[last].span.start as i64)
 			state.facts.box_sites.insert(
 				key,

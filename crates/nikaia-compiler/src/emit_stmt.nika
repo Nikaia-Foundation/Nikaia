@@ -627,17 +627,23 @@ impl EmitState {
 		let count = order.len()
 		for begun in 0..<count {
 			let at = order[begun]
+			if at < 0 || at >= block.stmts.len() as i64 {
+				continue
+			}
 			match block.stmts[at].node {
 				Stmt::Let { value, .. } => {
 					let ends = self.facts.given_back_early.get(node_key(value)) ?? continue
 					let mut pos = begun
-					while pos < count
-						&& order[pos] == at + pos - begun
-						&& block.stmts[order[pos]].span.start as i64 != ends {
+					while pos < count {
+						let here = order[pos]
+						if here != at + (pos - begun) || here < 0 || here >= block.stmts.len() as i64 {
+							break
+						}
+						if block.stmts[here].span.start as i64 == ends {
+							marks.insert(0, (here, emit_stmt_turn_mark(value)))
+							break
+						}
 						pos += 1
-					}
-					if pos < count && order[pos] == at + pos - begun {
-						marks.insert(0, (order[pos], emit_stmt_turn_mark(value)))
 					}
 				},
 				else => {},

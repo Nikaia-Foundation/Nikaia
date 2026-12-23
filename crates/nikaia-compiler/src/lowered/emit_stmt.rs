@@ -316,12 +316,20 @@ impl EmitState {
         let count = order.len() as i64;
         for begun in 0..count {
             let at = *unsafe { nikaia_std::proven::read(&order, (begun) as usize) };
-            match &(&block.stmts[nikaia_std::index::at(at)]).node {
+            if at < 0 || at >= block.stmts.len() as i64 { continue; }
+            match &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node {
                 Stmt::Let { value, .. } => {
                     let ends = match self.facts.given_back_early.get(&node_key(value)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
                     let mut pos = begun;
-                    while pos < count && *unsafe { nikaia_std::proven::read(&order, (pos) as usize) } == unsafe { nikaia_std::proven::sub::<i64>(at + pos, begun) } && ((&block.stmts[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&order, (pos) as usize) })]).span.start as i64) != ends { pos = unsafe { nikaia_std::proven::add::<i64>(pos, 1) }; }
-                    if pos < count && *unsafe { nikaia_std::proven::read(&order, (pos) as usize) } == unsafe { nikaia_std::proven::sub::<i64>(at + pos, begun) } { marks.insert(0, (*unsafe { nikaia_std::proven::read(&order, (pos) as usize) }, emit_stmt_turn_mark(value))); }
+                    while pos < count {
+                        let here = *unsafe { nikaia_std::proven::read(&order, (pos) as usize) };
+                        if here != unsafe { nikaia_std::proven::add::<i64>(at, nikaia_std::proven::sub::<i64>(pos, begun)) } || here < 0 || here >= block.stmts.len() as i64 { break; }
+                        if (unsafe { nikaia_std::proven::read(&block.stmts, (here) as usize) }.span.start as i64) == ends {
+                            marks.insert(0, (here, emit_stmt_turn_mark(value)));
+                            break;
+                        }
+                        pos = unsafe { nikaia_std::proven::add::<i64>(pos, 1) };
+                    }
                 },
                 _ => { },
             }

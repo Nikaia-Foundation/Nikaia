@@ -5752,8 +5752,8 @@ pub(crate) fn check_core_lives_of(state: &mut CheckState, world: &CheckWorld<'_,
         if last == unsafe { nikaia_std::proven::sub::<i64>(count, 1) } { continue; }
         let mut nested = true;
         let mut inside = at;
-        while inside <= last && nested {
-            let stmt = &(&block.stmts[nikaia_std::index::at(inside)]).node;
+        while inside <= last && inside < count && nested {
+            let stmt = &unsafe { nikaia_std::proven::read(&block.stmts, (inside) as usize) }.node;
             nested = check_core_life_stmt(&state, world, stmt, life);
             match check_core_life_begun(&state, world, stmt) {
                 None => { },
@@ -5761,8 +5761,8 @@ pub(crate) fn check_core_lives_of(state: &mut CheckState, world: &CheckWorld<'_,
             }
             inside = unsafe { nikaia_std::proven::add::<i64>(inside, 1) };
         }
-        if nested {
-            state.facts.given_back_early.insert(key, (&block.stmts[nikaia_std::index::at(last)]).span.start as i64);
+        if nested && last >= 0 && last < count {
+            state.facts.given_back_early.insert(key, unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.span.start as i64);
             state.facts.box_sites.insert(key, format!("{}: `{}` is not dropped box by box: it is only lent, and its place is given back after its last use (ADR-327 D21)", owner, name));
         }
     }
