@@ -3087,7 +3087,10 @@ fn drive_shared_or_restart(exe: String, dir: String, when: String) throws {
 		drive_pull_unless_pinned(exe, dir, when)
 		return
 	}
-	drive_restart_with(exe, drive_take_shared(dir, when, drive_develop_state(), drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py"))
+	let state = drive_develop_state()
+	// Before drive_merge_lower, which may build the compiler of HEAD.
+	drive_merge_lock(f"merging the shared state {when}")
+	drive_restart_with(exe, drive_take_shared(dir, when, state, drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py"))
 }
 
 // The driver goes on with SCRIPTS, the `scripts/*.nika` a merge brought ("":
