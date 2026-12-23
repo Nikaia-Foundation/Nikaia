@@ -1,0 +1,48 @@
+// #4035: `throw db::NotIdentifier { .. }` raises `db::NotIdentifier`, no variant of a
+// `db`, so one arm closes the `match` (Part I 7.1, ADR-023 D1); so does it
+// through `use db as d` (ADR-286 D12), and so does what `d::raw` throws where
+// it checks a part under `raw-sinks = "warn"` (ADR-raw-sinks-1 D7).
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn said(label: String, named: String, module: String) throws {
+	let root_dir = fs::scratch()
+	let tmp = f"{root_dir.path().display()}"
+	fs::create_dir("src", root_dir)
+	fs::write(
+		"nikaia.toml",
+		root_dir,
+		f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[dependencies]\ndb = {{ path = \"{root()}/packages/db\" }}\n\n[build]\nraw-sinks = \"warn\"\n",
+	)
+	fs::write(
+		"src/main.nika",
+		root_dir,
+		f"{named}\nuse std::io\n\nfn made() -> i64 throws {{\n\tthrow {module}::NotIdentifier {{ part: \"x\" }}\n}}\n\nfn asked(name: String) -> i64 throws {{\n\tlet _s = {module}::raw(f\"select {{name}}\")\n\treturn 1\n}}\n\nfn main() throws {{\n\tlet name = io::read_line() ?? \"\"\n\tlet a = made() catch {{\n\t\tmatch error {{\n\t\t\t{module}::NotIdentifier {{ .. }} => 1,\n\t\t}}\n\t}}\n\tlet b = asked(name) catch {{\n\t\tmatch error {{\n\t\t\t{module}::NotIdentifier {{ .. }} => 2,\n\t\t}}\n\t}}\n\tprintln(f\"{{a}} {{b}}\")\n}}\n",
+	)
+	let out = process::command(
+		toolchain(),
+		["run"],
+	).dir(tmp).stdin(process::Input::Text("a b\n")).run()
+	println(f"-- {label}: exit {out.code}")
+	print(out.stdout)
+	for line in out.stderr.lines() {
+		if line.starts_with("error") {
+			println(line)
+		}
+	}
+}
+
+fn main() throws {
+	said("the package's name", "use db", "db")
+	said("an alias of it", "use db as d", "d")
+}

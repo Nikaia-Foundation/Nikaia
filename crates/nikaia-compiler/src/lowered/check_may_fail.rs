@@ -36,7 +36,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_raw_sink_checked<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, func: &Expr, args: &[Expr]) {
         if !world.raw_sinks_warn || self.flow.guarded.is_none() { return; }
-        let (error, given) = match raw_sink_error(func, args.len() as i64, world.words) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let (error, given) = match raw_sink_error(func, args.len() as i64, world.words, world.here.aliases) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut parted = false;
         for k in 0..given { parted = parted || check_raw_sink_has_a_part(host, (&args[(k) as usize])); }
         if !parted { return; }

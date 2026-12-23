@@ -75,7 +75,12 @@ impl CheckState {
 		if !world.raw_sinks_warn || self.flow.guarded == null {
 			return
 		}
-		let (error, given) = raw_sink_error(func, args.len(), world.words) ?? return
+		let (error, given) = raw_sink_error(
+			func,
+			args.len(),
+			world.words,
+			world.here.aliases,
+		) ?? return
 		let mut parted = false
 		for k in 0..<given {
 			parted = parted || check_raw_sink_has_a_part(host, args[k])

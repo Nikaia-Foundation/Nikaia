@@ -1213,16 +1213,13 @@ impl EmitState {
             return Ok(());
         }
         if self.sum_in(scope).is_some() {
-            let mut thrown: String = nikaia_std::index::or(match host.error_type(inner).as_ref() {
+            let thrown: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.thrown_types, &(node_key(inner))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || "".into());
-            if thrown == "" {
-                thrown = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.thrown_types, &(node_key(inner))) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                }, || "".into());
-            }
+            }, || nikaia_std::index::or(match host.error_type(inner).as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into()).into());
             let own = thrown != "" && self.name_of_error(world, &thrown) != 0;
             if own {
                 let owned = scope.function == "" && self.borrowing.contains(nikaia_std::index::as_text(&(self.emit_core_thrown_struct(world, host, inner))));
@@ -1254,10 +1251,13 @@ impl EmitState {
         Ok(())
     }
     pub(crate) fn emit_core_thrown_struct<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, host: &H, inner: &Expr) -> String {
-        let written: String = nikaia_std::index::or(match host.error_type(inner).as_ref() {
+        let written: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.thrown_types, &(node_key(inner))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || "".into());
+        }, || nikaia_std::index::or(match host.error_type(inner).as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()).into());
         if written != "" { return written; }
         let key: String = match inner {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {

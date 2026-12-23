@@ -1,4 +1,3 @@
-// Known defect: a function that throws through a `use ... as` alias is not matched exhaustively by its catch (#4035)
 // The type a `throw` raises is read through the file's aliases (ADR-286 D12,
 // ADR-140 D5): a variant, the short form of a one-variant enum, a function
 // failing with two types, and a lambda handed to a function that fails as it
