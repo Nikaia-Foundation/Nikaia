@@ -724,7 +724,7 @@ impl CheckState {
 				continue
 			}
 			// The arm's own frame is the innermost still open.
-			let local = self.binding(name.clone()) ?? continue
+			let local = self.binding(name) ?? continue
 			if local.lent
 				|| self.narrowing.in_place_refs.contains(local.id)
 				|| self.narrowing.lent_part_refs.contains(local.id)
