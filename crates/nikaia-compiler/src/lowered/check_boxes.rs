@@ -401,7 +401,7 @@ impl CheckState {
         }, || collections::BTreeSet::new().into());
         for name in self.boxes_bound_whole(world, pattern) {
             if guarded.contains(nikaia_std::index::as_text(&name)) || lent.contains(nikaia_std::index::as_text(&name)) || self.facts.changed_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) || self.facts.copied_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) || self.facts.cloned_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) { continue; }
-            let local = match self.binding(&nikaia_std::block::Text::from(name.to_string())) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if local.lent || self.narrowing.in_place_refs.contains(&local.id) || self.narrowing.lent_part_refs.contains(&local.id) || self.narrowing.got_refs.contains(&local.id) || self.narrowing.option_refs.contains(&local.id) { continue; }
             let mut kept: Vec<i64> = vec![];
             for (id, arg) in self.facts.boxes_moved_in.iter() {
