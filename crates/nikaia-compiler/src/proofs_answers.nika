@@ -130,6 +130,11 @@ pub struct ProofsBook {
 	/// The keys of `beneath` whose entry this book removed: they read as
 	/// missing.
 	pub dropped: collections::BTreeSet[String],
+	/// **The keys the cheap tier left open in this build** (ADR-prover-graph-v1
+	/// D6): the build's passes ask most questions again, and the tier's answer
+	/// depends on the question alone (D7), so it is not run on them again.
+	/// Never written into the file.
+	pub left_open: collections::BTreeSet[String],
 }
 
 /// **The answers a worker's book reads beneath its own** (#4173).
@@ -137,6 +142,7 @@ pub struct ProofsShelf {
 	pub entries: collections::BTreeMap[String, ProofsEntry],
 	pub invariants: collections::BTreeMap[String, String],
 	pub traces: collections::BTreeSet[String],
+	pub left_open: collections::BTreeSet[String],
 }
 
 /// A shelf with nothing on it.
@@ -145,6 +151,7 @@ fn proofs_shelf_empty() -> ProofsShelf {
 		entries: collections::BTreeMap(),
 		invariants: collections::BTreeMap(),
 		traces: collections::BTreeSet(),
+		left_open: collections::BTreeSet(),
 	}
 }
 
@@ -188,6 +195,12 @@ fn proofs_book_holds_trace(book: ref ProofsBook, trace: String) -> bool {
 	return book.traces.contains(trace) || book.beneath.traces.contains(trace)
 }
 
+/// Whether the cheap tier left `key` open before in this build, as far as
+/// `book` knows.
+fn proofs_book_left_open(book: ref ProofsBook, key: String) -> bool {
+	return book.left_open.contains(key) || book.beneath.left_open.contains(key)
+}
+
 /// A book with nothing in it, and no project.
 pub fn proofs_book_empty() -> ProofsBook {
 	return ProofsBook {
@@ -205,6 +218,7 @@ pub fn proofs_book_empty() -> ProofsBook {
 		missed: collections::BTreeSet(),
 		beneath: Shared(proofs_shelf_empty()),
 		dropped: collections::BTreeSet(),
+		left_open: collections::BTreeSet(),
 	}
 }
 
@@ -1033,7 +1047,8 @@ fn proofs_searched(
 /// the book, which a walk reads only; none where it does not decide. It is
 /// kept apart from what a search found (`cheap ` before the key), so the
 /// answer depends on the question alone (D7), never on what this thread
-/// searched before.
+/// searched before. What it leaves open the build's book remembers for every
+/// pass and thread (`left_open`).
 fn proofs_cheap(
 	mut t: ProofsThread,
 	normal: ref logic::LgNormal,
@@ -1044,9 +1059,21 @@ fn proofs_cheap(
 	if again != null {
 		return again
 	}
+	let open = match t.book {
+		null => false,
+		book => proofs_book_left_open(book, key),
+	}
+	if open {
+		logic::sv_count("book.open")
+		return null
+	}
 	let found = proofs_solved(normal, true)
 	match found.asked {
-		ProofsAsked::Unknown => return null
+		ProofsAsked::Unknown => {
+			let mut book = t.book ?? return null
+			book.left_open.insert(key.clone())
+			return null
+		}
 		else => {}
 	}
 	proofs_remember(t, apart, found.asked, found.entry)
@@ -1767,6 +1794,10 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 			traces.insert(trace.clone())
 		}
 	}
+	let mut left_open = book.beneath.left_open.clone()
+	for key in book.left_open.iter() {
+		left_open.insert(key.clone())
+	}
 	return ProofsBook {
 		entries: collections::BTreeMap(),
 		asked: collections::BTreeSet(),
@@ -1780,8 +1811,14 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 		traced: collections::BTreeSet(),
 		search_unproved: book.search_unproved,
 		missed: collections::BTreeSet(),
-		beneath: Shared(ProofsShelf { entries: entries, invariants: invariants, traces: traces }),
+		beneath: Shared(ProofsShelf {
+			entries: entries,
+			invariants: invariants,
+			traces: traces,
+			left_open: left_open,
+		}),
 		dropped: collections::BTreeSet(),
+		left_open: collections::BTreeSet(),
 	}
 }
 
@@ -1849,6 +1886,9 @@ pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 	}
 	for trace in part.traced.iter() {
 		into.traced.insert(trace.clone())
+	}
+	for key in part.left_open.iter() {
+		into.left_open.insert(key.clone())
 	}
 }
 
