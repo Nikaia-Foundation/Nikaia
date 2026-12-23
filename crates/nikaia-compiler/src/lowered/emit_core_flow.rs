@@ -1136,7 +1136,7 @@ impl EmitState {
     pub(crate) fn emit_core_jump(&self, out: &mut EmitOut, is_break: bool, flow: &EmitFlow) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut word: &'static str = "continue";
         if is_break { word = "break"; }
-        if !flow.in_loop { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` only works inside a loop, and there's none here.", word), at: Some(flow.statement) }, &"emit_core_jump")); }
+        if !flow.in_loop { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` only works inside a loop, and there's none here.", word), at: flow.refused_at() }, &"emit_core_jump")); }
         out.push(word);
         Ok(())
     }
@@ -1257,7 +1257,7 @@ impl EmitState {
     pub(crate) fn emit_core_spawn<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, lambda: &Expr, started: i64, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match lambda {
             Expr::Closure { body, .. } => { self.emit_flow_task(world, walk, out, host, node_key(lambda), started, body, depth, &flow, scope)?; },
-            _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached)` takes a lambda. Write `async(detached) fn { … }`."), at: Some(flow.statement) }, &"emit_core_spawn")); },
+            _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached)` takes a lambda. Write `async(detached) fn { … }`."), at: flow.refused_at() }, &"emit_core_spawn")); },
         }
         Ok(())
     }
@@ -1274,7 +1274,7 @@ impl EmitState {
                 let wrapped = Block { stmts: vec![Spanned::new(Stmt::Expr(caught), Span { start: at, end: at })] };
                 self.emit_flow_task(world, walk, out, host, node_key(lambda), id_of(task) as i64, &wrapped, depth, &flow, scope)?;
             },
-            _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached)` takes a lambda. Write `async(detached) fn { … }`."), at: Some(flow.statement) }, &"emit_core_spawn_fallback")); },
+            _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached)` takes a lambda. Write `async(detached) fn { … }`."), at: flow.refused_at() }, &"emit_core_spawn_fallback")); },
         }
         Ok(())
     }
@@ -1342,7 +1342,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |handle| { nikaia_std::block::
             if admission != "" { out.push(&format!("let __nikaia_admission = nikaia_std::task::admitted_sent({}); ", admission)); }
         }
         let bound_outside = deadline != "" && !fallback_inside;
-        if bound_outside && !flow.can_throw { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached, within: d)` ends with `task::TimedOut` on running out, which the starter must be able to throw."), at: Some(flow.statement) }, &"emit_flow_task")); }
+        if bound_outside && !flow.can_throw { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached, within: d)` ends with `task::TimedOut` on running out, which the starter must be able to throw."), at: flow.refused_at() }, &"emit_flow_task")); }
         let alone = !flow.can_throw && self.task_fails_alone(&scope.function, started);
         let mut channel: String = nikaia_std::block::Text::from(scope.channel.to_string());
         if alone { channel = String::from("std::boxed::Box<dyn std::error::Error>"); }

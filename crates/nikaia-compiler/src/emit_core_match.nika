@@ -1520,7 +1520,7 @@ impl EmitState {
 		if listed == null {
 			throw EmitRefused {
 				message: f"There's no error set called `{sum}`.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		let members = listed ?? return
@@ -1563,7 +1563,7 @@ impl EmitState {
 				if !home.contains(at) {
 					throw EmitRefused {
 						message: f"This `match error` doesn't handle `{members[at]}`: add an arm for it, or `else => …` for everything else.",
-						at: flow.statement,
+						at: flow.refused_at(),
 					}
 				}
 			}

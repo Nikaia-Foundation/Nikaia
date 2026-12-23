@@ -1427,7 +1427,7 @@ impl EmitState {
 			else => {
 				throw EmitRefused {
 					message: "The compiler can't translate this expression yet: an `asm` block in expression position",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			},
 		}
@@ -1495,7 +1495,7 @@ impl EmitState {
 						},
 						else => throw EmitRefused {
 							message: "`async(handle)` takes a lambda. Write `async(handle) fn { … }`.",
-							at: flow.statement,
+							at: flow.refused_at(),
 						},
 					}
 				},
@@ -1546,7 +1546,7 @@ impl EmitState {
 				// (D21, D22).
 				Expr::Async(_, _, _, _, on) if on != null => throw EmitRefused {
 					message: "The compiler can't translate `async(on: s) e catch { … }` yet: the task's fallback would run off the stepper.",
-					at: emit_async_at(flow.statement),
+					at: flow.refused_at(),
 				},
 				Expr::Async(task, aid, within, admission, _) if self.emit_async_kind(aid.get())
 					== "spawn" => {
@@ -1724,7 +1724,7 @@ impl EmitState {
 				if on != null && kind != "spawn" {
 					throw EmitRefused {
 						message: "The compiler can't translate `async(on: s)` where its value is read yet: write it as a statement.",
-						at: emit_async_at(flow.statement),
+						at: flow.refused_at(),
 					}
 				}
 				walk.async_on = self.emit_async_option(world, walk, host, on, depth, flow, scope)
@@ -1765,7 +1765,7 @@ impl EmitState {
 				} else {
 					throw EmitRefused {
 						message: "The compiler can't translate `async e` yet where its value is waited for at a later statement but it is not a `let` of its own.",
-						at: emit_async_at(flow.statement),
+						at: flow.refused_at(),
 					}
 				}
 			},
@@ -1929,7 +1929,7 @@ impl EmitState {
 		let kept = self.kept_calls.get((key.clone(), arity))
 			?? throw EmitRefused {
 				message: f"no kept call was built for `{key}`",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		let mut names: Vec[String] = []
 		for n in kept.names {

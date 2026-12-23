@@ -2401,15 +2401,6 @@ fn emit_async_group_name(group: i64) -> String {
 	return f"__group_{group}"
 }
 
-/// Where a refusal of `async` stands: the statement's start, or nowhere
-/// where the walk knows none (`-1`).
-fn emit_async_at(statement: i64) -> i64? {
-	if statement < 0 {
-		return null
-	}
-	return statement
-}
-
 /// **A name of a pending value two tasks or more read** (D8, #986), as the
 /// read without its brackets, `*__task_N.join_now()?`; empty for any other
 /// argument.
@@ -3088,7 +3079,7 @@ impl EmitState {
 		if !walk.async_groups.contains(group) {
 			throw EmitRefused {
 				message: "The compiler can't translate `async e` yet where its group's block is not lowered as a group: put it in `async { … }`.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		let outer = emit_call_tasks_channel(flow, scope)
@@ -3096,7 +3087,7 @@ impl EmitState {
 		if flow.handled_here {
 			throw EmitRefused {
 				message: "The compiler can't translate `async e` under a `catch` yet.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		// **A task that fails in the function's channel** (D35, #1355): its
@@ -3460,7 +3451,7 @@ impl EmitState {
 		if deferred && (kind != "handle" || (paused && !walk.async_keeps)) {
 			throw EmitRefused {
 				message: "The compiler can't translate `async(deferred)` here yet: bind its handle with a `let`, and start it at a later statement.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		// **A task on a stepper runs in its ticks** (ADR-steps-v1 D1, D3,
@@ -3474,7 +3465,7 @@ impl EmitState {
 			if kind != "spawn" || deferred || !walk.async_pausing {
 				throw EmitRefused {
 					message: "The compiler can't translate `async(on: s)` here yet: write it as a statement of a function that may pause.",
-					at: emit_async_at(flow.statement),
+					at: flow.refused_at(),
 				}
 			}
 			let cell = f"__steps_{id}"
@@ -3505,7 +3496,7 @@ impl EmitState {
 			} else if admission != "" {
 				throw EmitRefused {
 					message: "The compiler can't translate `async(deferred, admission: s)` outside a group's gate yet.",
-					at: emit_async_at(flow.statement),
+					at: flow.refused_at(),
 				}
 			}
 			walk.async_kept.push(cell.clone())
@@ -3662,7 +3653,7 @@ impl EmitState {
 			if enter != "" {
 				throw EmitRefused {
 					message: "The compiler can't translate `async(deferred)` under `limit:` or `admission:` in a function that never pauses yet.",
-					at: emit_async_at(flow.statement),
+					at: flow.refused_at(),
 				}
 			}
 			out.push_around(
@@ -3805,7 +3796,7 @@ impl EmitState {
 		if kind == "" {
 			throw EmitRefused {
 				message: "The compiler can't translate `async(handle)` here yet: put it in `async { … }` or in the function's own body.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		return kind
@@ -3843,7 +3834,7 @@ impl EmitState {
 		if flow.handled_here {
 			throw EmitRefused {
 				message: "The compiler can't translate `async { … }` under a `catch` yet.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		let outer = emit_call_tasks_channel(flow, scope)
@@ -3960,7 +3951,7 @@ impl EmitState {
 		if body.buf.contains("return ") || (body.buf.contains(".await") && !walk.async_pausing) {
 			throw EmitRefused {
 				message: "The compiler can't translate `async { … }` yet where it holds a `return` or a pause.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		// **A group in a function that pauses** (D20, #1226): its function is
@@ -4315,7 +4306,7 @@ impl EmitState {
 			Stmt::Let { value, .. } => if emit_async_on_bound(value) {
 				throw EmitRefused {
 					message: "The compiler can't translate `let x = async(on: s) …` yet: write the task as a statement.",
-					at: emit_async_at(flow.statement),
+					at: flow.refused_at(),
 				}
 			},
 			else => {},
