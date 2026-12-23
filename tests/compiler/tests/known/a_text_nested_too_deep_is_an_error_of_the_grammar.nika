@@ -1,0 +1,23 @@
+// Known defect: A grammar on deeply nested text ends the program instead of throwing (#4794)
+grammar Nest {
+	entry rule top -> i64 = v:level eof -> { v }
+	rule level -> i64 = "[" v:level "]" -> { (v + 1) % 1000000 }
+		| "x" -> { 0 }
+}
+
+fn text(n: i64) -> String {
+	let mut s = String()
+	for _ in 0..<n { s.push_str("[") }
+	s.push_str("x")
+	for _ in 0..<n { s.push_str("]") }
+	return s
+}
+
+fn main() throws {
+	println(Nest::top(text(100)))
+	let deep = Nest::top(text(1000000)) catch {
+		println("too deep, handled")
+		return
+	}
+	println(deep)
+}
