@@ -29,6 +29,10 @@ Paths: `parser`, `Expr::`, `AsyncGroup`, `syntax tree`
 
 Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, `cargo test`, `fails-before`
 
+* After rewording a diagnostic, grep the `.stdout` tests that print the compiler's own help: pre-push's expectations step does not cover them. (qa http)
+* A `.nika` fix changes nothing until `lower-std` ran, so a fails-before run needs the old lowered set too. (qa http)
+* `cargo test --lib` with `ledger::` or `types::` matches 0 tests; the ledger tests run with `cargo test --test it -- ledger_spelling:: ledger_determinism:: map_ledger:: function_types::`. (issue-4654)
+* Run `scripts/warnings.nika` and `nikaia fmt` on new tests and changed `.nika` files before the last build cycle, not first in pre-push. (issue-4654)
 * **One program alone**: `nikaia test --project tests/compiler --filter NAME`
   (several `--filter`s allowed, #1238). Without `--filter` it runs everything:
   write the output to a file and grep it, never `| tail` (b933).
@@ -274,6 +278,7 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
 
 Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 
+* `LOWERED_DIGEST` covers the whole source set: independent `.nika` fixes need one `lower-std` per commit, so commit each before starting the next. (issue-4654)
 * nikaia-std is `#![deny(unsafe_code)]`: a raw-pointer buffer goes in a new `crates/unsafe/<crate>` with its README, the four checks (miri among them) and a row in ADR-218 D4. (issue-3838)
 * **Check lowered tools code with `cargo check --profile fast -p
   nikaia-compiler --message-format short`** right after the first
@@ -406,6 +411,20 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * A new `[build]` key is edited along: `manifest` -> `project_settings` (words, cache key, env) -> `project_drive` (`PROJECT_DRIVE_RAN_VARS` and its array size, else NK1157) -> `emit_host`/`EmitWalk` -> `project.rs` `std_features` and `runtime_dependencies`. (issue-3748)
 * **A read-only `self` of a small copy is taken by value** (supervisor decision 2026-12-16, #3939, one rule since #3995): in a type's own `impl` (no trait), on a copy of at most 16 bytes (`CheckState::copy_layout`), the checker's `lent_by_value` (`check_copies.nika`) records the method in `facts.by_value_self` and the body reads `self` as an owned copy; `emit_function.nika` writes `self`. Not where the result holds a view (`copy_holds_a_view`), nor a result that does not copy on a copy that holds views, nor with a `mut` parameter `from self`. There is no `__lent` twin any more. (issue-3939, issue-3995)
 
+### Function values
+
+Paths: `function value`, `emit_core_args.nika`, `function_as_a_value`, `emit_arg_lent_params`, `keeps_by_value`
+
+* Key files: `emit_core_args.nika` (`emit_arg_lent_params`, `emit_arg_called`, `emit_arg_params`), `check_decls.nika` (`function_as_a_value`), `check_arguments.nika` (`lends_where_a_function_type_reads`), `keeps.nika` (`keeps_by_value`); test with `nikaia test --both-settings --project tests/compiler --filter function_value`. (issue-4653)
+* A method named as a function value keeps its parameters by value only where a grammar's `fold`/`par_fold` names it or it holds a view (`keeps.nika`). (issue-4653)
+
+### Function reflection
+
+Paths: `reflection`, `F::result`, `F::params`, `check_reflect_fn.nika`, `check_core_pilot.nika`, `parameter_attributes`
+
+* Key files: `check_reflect_fn.nika` (function keys, `F::result`), `check_core_pilot.nika` (walks, kinds), `emit_misc.nika` (`type_asked`), `comptime_tree.nika`, `ledger_items.nika` (`parameter_attributes`). (issue-4654)
+* Only one shape-bound type parameter of a free function is walked; a second one, or one in a method, draws NK1171 with a misleading help until #4711 is built. (issue-4654)
+
 ### Grammar
 
 Paths: `grammar`, `parser`
@@ -453,6 +472,7 @@ Paths: `grammar`, `parser`
 
 Paths: `nikaia.toml`, `nikaia.lock`, `nikaia.proofs`, `ledgers`, `packages/`, `examples/`, `artifact`, `nikaia build`
 
+* `nikaia test --project tests/compiler` rewrites the toolchain line of `tests/compiler/nikaia.lock` when the local rustc differs; put it back before committing. (issue-4653)
 * **A test that reads another package's type**: `tests/compiler` is the package
   `compiler_tests`; its `pub` items in `src/main.nika` are reached with `use
   compiler_tests` (#1037).
@@ -710,6 +730,10 @@ older one.
 
 Paths: `ledger`, `bounds_walk`, `bounds_proven`, `proven_taken`, `panics::infer`, `Ledger::infer`, `bounds proof`
 
+* When `ledgers.nika` says a `--locked` build failed, its 40-line head can cut off the reason, the last `Error:` block: run `nikaia build --locked` in a copy of the project. (qa http)
+* Worker entries reach the book through `proofs_book_found` / `proofs_book_merge`; a regression test of that needs two source files. (qa http)
+* A proved `st:` log stops replaying when the CNF encoding changes; print `sv_check_trimmed`'s reason in `sv_trimmed_verified` to see it. (qa http)
+* A test that needs an entry in `nikaia.proofs` needs a check the cheap tier cannot decide (for example the parity of numbers that are plus or minus 1). (qa http)
 A topic section as above: files, measure, latest figures with date and commit.
 
 * Files: `crates/nikaia-compiler/src/ledger*.nika` (the ledger and its first search), `panics.nika` (`panics::infer`, asks `bounds::proven_for_lowering`), `bounds_*.nika` (the proof; `bounds_proven.nika` keeps a unit's `Proven` with a digest, `bounds::proven_taken` reuses it when the digest matches). There is no `compiler/contracts/` directory. (5651724e)
