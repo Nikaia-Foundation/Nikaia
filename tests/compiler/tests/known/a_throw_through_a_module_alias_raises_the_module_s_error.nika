@@ -1,0 +1,60 @@
+// Known defect: a function that throws through a `use ... as` alias is not matched exhaustively by its catch (#4035)
+// The type a `throw` raises is read through the file's aliases (ADR-286 D12,
+// ADR-140 D5): a variant, the short form of a one-variant enum, a function
+// failing with two types, and a lambda handed to a function that fails as it
+// does each close the `match` over the caught error.
+use std::io as i
+use std::process
+use std::process as proc
+
+fn leave(code: i64) -> i64 throws {
+	throw proc::Exit::Code(code)
+}
+
+fn short(code: i64) -> i64 throws {
+	throw proc::Exit(code)
+}
+
+fn either(code: i64) -> String throws {
+	if code == 1 {
+		throw i::IoError::Other("no")
+	}
+	throw proc::Exit::Code(code)
+}
+
+fn run(f: fn(i64) -> i64 throws, n: i64) -> i64 throws {
+	return f(n)
+}
+
+fn main() throws {
+	let a = leave(3) catch {
+		match error {
+			process::Exit::Code(c) => c + 20,
+		}
+	}
+	let b = short(4) catch {
+		match error {
+			proc::Exit::Code(c) => c + 20,
+		}
+	}
+	println(f"{a} {b}")
+	for n in 1..2 {
+		let text = either(n) catch {
+			match error {
+				i::IoError::Other(what) => f"other {what}",
+				i::IoError => "io",
+				process::Exit::Code(c) => f"exit {c}",
+			}
+		}
+		println(text)
+	}
+	let d = run(fn(code) {
+		let next = code + 1
+		throw proc::Exit::Code(next)
+	}, 5) catch {
+		match error {
+			process::Exit::Code(c) => c + 20,
+		}
+	}
+	println(f"{d}")
+}
