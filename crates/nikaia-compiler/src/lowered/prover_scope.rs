@@ -79,12 +79,21 @@ impl ProverScope {
         let index = format!("[{}]", name);
         let mut parts: collections::BTreeSet<String> = collections::BTreeSet::new();
         let own = length_of(name);
-        for n in self.ints.iter() { if (n.starts_with(&*under) || n.starts_with(&*element) || n.ends_with(&*index)) && *n != own { parts.insert(nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(n)).to_string())); } else if n.ends_with(')') && property_reads(n, name) { parts.insert(nikaia_std::block::Text::from(n.to_string())); } }
+        let marked = value_key(name);
+        for n in self.ints.iter() {
+            let named = nikaia_std::index::or(n.strip_suffix(" ="), || "");
+            if !named.is_empty() {
+                if named.starts_with(&*under) || named.starts_with(&*element) || named.ends_with(&*index) { parts.insert(nikaia_std::block::Text::from(named.to_string())); }
+                continue;
+            }
+            if (n.starts_with(&*under) || n.starts_with(&*element) || n.ends_with(&*index)) && *n != own { parts.insert(nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(n)).to_string())); } else if n.ends_with(')') && property_reads(n, name) { parts.insert(nikaia_std::block::Text::from(n.to_string())); }
+        }
         for part in parts.iter() { self.rebind_keeping(arena, part, keep_ints); }
         let length = own;
         if !keep_ints {
             self.ints.remove(nikaia_std::index::as_text(&name));
             self.ints.remove(nikaia_std::index::as_text(&length));
+            self.ints.remove(nikaia_std::index::as_text(&marked));
         }
         self.tainted.remove(nikaia_std::index::as_text(&name));
         self.carried.remove(nikaia_std::index::as_text(&name));

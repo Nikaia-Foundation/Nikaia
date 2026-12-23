@@ -33,7 +33,7 @@ fn main() throws {
     for words in runs {
         let mut argv: Vec[String] = ["run", f"{repo}/scripts/analysis_scale.nika", "--"]
         for w in words { argv.push(w.clone()) }
-        let out = process::run(nikaia.clone(), argv; dir: tmp.path().to_text())
+        let out = process::command(nikaia.clone(), argv).dir(tmp.path().to_text()).run()
         println(f"exit {out.code}")
         print(out.stdout.replace(tmp.path().to_text(), "T"))
     }

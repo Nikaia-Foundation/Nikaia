@@ -1,5 +1,4 @@
 use std::collections
-use std::env
 use std::fs
 use std::hash
 use compiler
@@ -275,8 +274,9 @@ pub fn bounds_measured(
 /// lowering** (ADR-prover-loops-v1 D16): the ledger's panics inference asks
 /// it here, and the lowering takes the answer ([`bounds_taken`]) where it
 /// would ask the same question. A walk the user cache kept for the same
-/// question is taken, where it may be read ([`bounds_kept_text`]). `known`:
-/// the hashes of the ledger before the last ([`BoundsHashed`]).
+/// question is taken, where it may be read ([`bounds_kept_text`]), and its
+/// work logged again. `hashed`: the last two of `ledgers`, the package's and
+/// the library, read once for the package ([`BoundsHashed`]).
 /// `book_written`: whether this build writes the package's `nikaia.proofs`
 /// after.
 pub fn bounds_for_lowering(
@@ -284,19 +284,25 @@ pub fn bounds_for_lowering(
 	beside: ref Vec[ref Parsed],
 	facts: ref compiler::CheckFacts,
 	ledgers: ref Vec[ref compiler::Ledger],
-	known: ref BoundsHashed?,
+	hashed: ref BoundsHashed,
 	book_written: bool,
 ) -> compiler::BoundsAllProven sync {
 	// The key and the question read the facts and the ledgers alike: one
 	// pass for both (#3942).
-	let asked = bounds_asked_of(facts, ledgers, known)
+	let asked = bounds_asked_of(facts, ledgers, hashed)
 	let key = bounds_walk_key(parsed, asked)
-	let proven = bounds_walk_kept(key, book_written) ?? {
+	let kept = bounds_walk_kept(key, book_written)
+	match kept {
+		null => {},
+		kept => compiler::bounds_work_again(kept.work),
+	}
+	let proven = kept ?? {
 		let walked = bounds_walked(parsed, beside, facts, ledgers, collections::BTreeSet(), true)
 		bounds_keep_text(key, fn(recorded) { compiler::bounds_proven_text(walked, recorded) })
 		walked
 	}
-	bounds_keep(parsed, bounds_question(parsed, beside, asked), proven)
+	let reads = bounds_ledger_reads(ledgers, hashed)
+	bounds_keep(parsed, bounds_question(parsed, beside, asked, reads), proven)
 	return proven
 }
 
@@ -456,10 +462,10 @@ pub fn bounds_found_or_kept(
 	beside: ref Vec[ref Parsed],
 	facts: ref compiler::CheckFacts,
 	ledgers: ref Vec[ref compiler::Ledger],
-	known: ref BoundsHashed?,
+	hashed: ref BoundsHashed,
 	book_written: bool,
 ) -> compiler::BoundsFound sync {
-	let walk = bounds_walk_key(parsed, bounds_asked_of(facts, ledgers, known))
+	let walk = bounds_walk_key(parsed, bounds_asked_of(facts, ledgers, hashed))
 	let key: String? = match walk {
 		null => null,
 		walk => f"found-{walk}",
@@ -516,18 +522,16 @@ fn bounds_keep_text(key: ref String?, write: fn(ref String) -> String sync) sync
 /// walks every file afresh, as does a `--locked` or `--search-unproved`
 /// build, a run where `CI` is set and one where `NIKAIA_FRESH_WALKS` is, or
 /// that counts the walks (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`); they
-/// still keep what they walk. A kept walk holds no loop's Kani invariant
-/// (#3869).
+/// still keep what they walk. A run that vouches for its cache
+/// (`NIKAIA_RUN_WALKS`) shares its own walks (`compiler::bounds_walks_read`).
+/// A kept walk holds no loop's Kani invariant (#3869).
 fn bounds_walks_read() -> bool sync {
-	if bounds::walks_afresh()
-		|| project::kani_asked()
-		|| proofs::locked()
-		|| proofs::searching_unproved() {
-		return false
-	}
-	return ["CI", "NIKAIA_FRESH_WALKS", "NIKAIA_WORK_LOG", "NIKAIA_PROVER_COUNTS"]
-		.iter()
-		.all(fn(name) { env::var(name) == null })
+	return compiler::bounds_walks_read(
+		bounds::walks_afresh(),
+		project::kani_asked(),
+		proofs::locked(),
+		proofs::searching_unproved(),
+	)
 }
 
 /// Where the user cache keeps the walks.
@@ -570,7 +574,8 @@ fn bounds_walk_kept(key: ref String?, book_written: bool) -> compiler::BoundsAll
 
 /// **What the user cache kept under `key`**, before its line `recorded`,
 /// where this run may take a kept walk ([`bounds_walks_read`]). Where the
-/// build writes the book after (`book_written`), only if the book still holds
+/// build writes the book after (`book_written`), or the run vouches for its
+/// cache (`compiler::bounds_walk_record_read`), only if the book still holds
 /// every answer the walk asked and none of the questions it left open
 /// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931), and this
 /// walker's `x.y` asked them (`bounds_walk_record_ours`, #4401): those it
@@ -590,7 +595,7 @@ fn bounds_kept_text(key: ref String?, book_written: bool) -> String? sync {
 		null => false,
 		ours => proofs::keep_recorded(ours),
 	}
-	if !held && book_written {
+	if !held && compiler::bounds_walk_record_read(book_written) {
 		return null
 	}
 	return f"{facts}\n"
@@ -636,25 +641,38 @@ struct BoundsAsked {
 	ledgers: Vec[BoundsHash],
 }
 
-/// **A ledger's functions hashed apart, and their sum** (#4224): what a
-/// question reads of the package's ledger, worked out once per proof of the
-/// package rather than once per unit.
+/// **The package's ledger and the library after it, read once** for every
+/// unit's questions (#4224): both are fixed while the package is proved, and
+/// reading them again for each unit made the questions quadratic in the
+/// package's size.
 pub struct BoundsHashed {
-	each: collections::BTreeMap[String, BoundsHash],
+	/// The package's functions, hashed and summed ([`bounds_layers_hash`]).
 	sum: BoundsHash,
+	/// What the walk reads of each function of the two, by its key, where it
+	/// reads any, and the sum ([`bounds_ledger_reads`]).
+	reads: collections::BTreeMap[String, u64],
+	read: u64,
 }
 
 impl BoundsHashed {
-	/// The hashes of `ledger`'s functions.
-	pub fn of(ledger: ref compiler::Ledger) -> BoundsHashed sync {
-		let mut each: collections::BTreeMap[String, BoundsHash] = collections::BTreeMap()
-		let mut sum = BoundsHash { plain: 0, one: 0, two: 0 }
-		for (key, contract) in ledger.functions {
-			let hash = bounds_function_hash(key, contract)
-			sum = sum.plus(hash)
-			each.insert(key.clone(), hash)
+	/// `own`, the package's ledger, before `library`.
+	pub fn of(own: ref compiler::Ledger, library: ref compiler::Ledger) -> BoundsHashed sync {
+		let layers = [own, library]
+		let mut reads: collections::BTreeMap[String, u64] = collections::BTreeMap()
+		let mut read: u64 = 0
+		for layer in layers {
+			for (key, _) in layer.functions {
+				if reads.contains_key(key) {
+					continue
+				}
+				let part = bounds_key_reads(key, layers)
+				if part != 0 {
+					read = read.wrapping_add(part)
+					reads.insert(key.clone(), part)
+				}
+			}
 		}
-		return BoundsHashed { each: each, sum: sum }
+		return BoundsHashed { sum: bounds_functions_hash(own), reads: reads, read: read }
 	}
 }
 
@@ -697,27 +715,26 @@ fn bounds_function_hash(key: String, c: ref compiler::FnContract) -> BoundsHash 
 	return BoundsHash::of(text)
 }
 
-/// What a walk of `facts` and `ledgers` reads, hashed; `known`, where given,
-/// the hashes of the ledger before the last, worked out once for the package
-/// (#4224).
+/// What a walk of `facts` and `ledgers` reads, hashed; `hashed`, where given,
+/// holds the last two ledgers ([`BoundsHashed`]).
 fn bounds_asked_of(
 	facts: ref compiler::CheckFacts,
 	ledgers: ref Vec[ref compiler::Ledger],
-	known: ref BoundsHashed?,
+	hashed: ref BoundsHashed?,
 ) -> BoundsAsked sync {
 	let read = BoundsHash::of(bounds_read(facts, ledgers))
-	let mut hashed: Vec[BoundsHash] = []
+	let mut layers: Vec[BoundsHash] = []
 	// **The ledgers before the last read as one** (#4174): a unit's
 	// published contracts before the package's ledger ask what the
 	// package's ledger with them added asks, as the lowering hands it.
 	if ledgers.len() > 1 {
-		hashed.push(bounds_layers_hash(ledgers, ledgers.len() - 1, known))
+		layers.push(bounds_layers_hash(ledgers, ledgers.len() - 1, hashed))
 	}
 	match ledgers.last() {
 		null => {},
-		last => hashed.push(bounds_ledger_hash(last)),
+		last => layers.push(bounds_ledger_hash(last)),
 	}
-	return BoundsAsked { read: read, ledgers: hashed }
+	return BoundsAsked { read: read, ledgers: layers }
 }
 
 /// What a walk reads of one ledger; `std`'s, the same in every question,
@@ -734,28 +751,77 @@ fn bounds_ledger_hash(ledger: ref compiler::Ledger) -> BoundsHash sync {
 /// A layer before another holds that one's functions with only their
 /// contracts added to (`prove_run::published_only`, #4174), so the
 /// signatures the walk reads of every layer are those it reads of the first.
-/// `known`, where given, is the last layer's (#4224): the layers before it
-/// then cost only their own functions.
+/// Where `hashed` holds the last layer (#4224), only the functions a layer
+/// before it shadows are hashed again, and taken out of its sum.
 fn bounds_layers_hash(
 	ledgers: ref Vec[ref compiler::Ledger],
 	count: i64,
-	known: ref BoundsHashed?,
+	hashed: ref BoundsHashed?,
 ) -> BoundsHash sync {
-	let mut sum = known?.sum?.clone() ?? BoundsHash { plain: 0, one: 0, two: 0 }
-	let own = if known != null { count - 1 } else { count }
-	for at in 0..<own {
+	let mut sum = hashed?.sum?.clone() ?? BoundsHash { plain: 0, one: 0, two: 0 }
+	let before = if hashed != null { count - 1 } else { count }
+	for at in 0..<before {
 		for (key, contract) in ledgers[at].functions {
-			if ledgers[..<at].iter().any(fn(before) { before.functions.contains_key(key) }) {
+			if bounds_shadowed(key, ledgers, at) {
 				continue
 			}
 			sum = sum.plus(bounds_function_hash(key, contract))
-			match known?.each?.get(key) {
-				null => {},
-				hash => sum = sum.minus(hash),
+			if hashed != null {
+				match ledgers[before].functions.get(key) {
+					null => {},
+					shadowed => sum = sum.minus(bounds_function_hash(key, shadowed)),
+				}
 			}
 		}
 	}
 	return sum
+}
+
+/// Whether one of the first `at` of `ledgers` has a function `key`.
+fn bounds_shadowed(key: String, ledgers: ref Vec[ref compiler::Ledger], at: i64) -> bool sync {
+	return ledgers[..<at].iter().any(fn(before) { before.functions.contains_key(key) })
+}
+
+/// **What a walk reads of `ledgers`, layers and all** (#4276): each function
+/// by its key, as `bm_key_reads` reads its entries in every layer, hashed
+/// apart and summed, one that reads as nothing left out. So two lists that
+/// hand the walk the same functions read alike, however they are split into
+/// layers: the ledger's proof hands a unit's published contracts, the
+/// package's ledger and the library apart, its lowering the package's ledger
+/// with the published contracts and the dependencies in it and `std` after;
+/// the described functions only the first hands read as nothing. Where
+/// `hashed` holds the last two layers, only the keys of the layers before
+/// them are read again (#4224).
+fn bounds_ledger_reads(
+	ledgers: ref Vec[ref compiler::Ledger],
+	hashed: ref BoundsHashed?,
+) -> u64 sync {
+	let mut sum = hashed?.read ?? 0
+	let before = if hashed != null { ledgers.len() - 2 } else { ledgers.len() }
+	for at in 0..<before {
+		for (key, _) in ledgers[at].functions {
+			if bounds_shadowed(key, ledgers, at) {
+				continue
+			}
+			let held = hashed?.reads?.get(key) ?? 0
+			sum = sum.wrapping_sub(held).wrapping_add(bounds_key_reads(key, ledgers))
+		}
+	}
+	return sum
+}
+
+/// What a walk reads of the function `key` in every one of `ledgers`,
+/// hashed with its key; 0 where it reads nothing.
+fn bounds_key_reads(key: String, ledgers: ref Vec[ref compiler::Ledger]) -> u64 sync {
+	let entries: Vec[ref compiler::FnContract] = ledgers
+		.iter()
+		.filter_map(fn(ledger) { ledger.functions.get(key) })
+		.collect()
+	let text = compiler::bm_key_reads(key, entries)
+	if text.is_empty() {
+		return 0
+	}
+	return BoundsHash::of(f"{key}\n{text}").plain
 }
 
 /// Whether the walk reads a `String` method of `ledgers` as its `str` twin:
@@ -802,12 +868,15 @@ fn bounds_read(
 
 /// **What a proof of `parsed` reads**: the unit and the files beside it, by
 /// where their trees stand, what the package's other files handed it, the
-/// facts `bounds_proven.nika` reads, and of the ledgers, in order, what
-/// `bounds_matched.nika` reads of a function.
+/// facts `bounds_proven.nika` reads, and `reads`, what the walk reads of the
+/// ledgers, however they are split ([`bounds_ledger_reads`]): the lowering,
+/// which hands the package's ledger with its dependencies in it, asks what
+/// the ledger's proof, handed them apart, answered (#4276).
 fn bounds_question(
 	parsed: ref Parsed,
 	beside: ref Vec[ref Parsed],
 	asked: ref BoundsAsked,
+	reads: u64,
 ) -> Vec[u64] sync {
 	let here = bounds::unit_of(parsed)
 	let mut files = f"{here} {parsed.program.items.len()}"
@@ -818,11 +887,7 @@ fn bounds_question(
 			files.push_str(f" {at}")
 		}
 	}
-	let mut question = [BoundsHash::of(files).plain, asked.read.plain]
-	for ledger in asked.ledgers {
-		question.push(ledger.plain)
-	}
-	return question
+	return [BoundsHash::of(files).plain, asked.read.plain, reads]
 }
 
 /// What of `across` a question reads, put after `files`: what the other
@@ -846,5 +911,6 @@ fn bounds_question_of(
 	facts: ref compiler::CheckFacts,
 	ledgers: ref Vec[ref compiler::Ledger],
 ) -> Vec[u64] sync {
-	return bounds_question(parsed, beside, bounds_asked_of(facts, ledgers, null))
+	let asked = bounds_asked_of(facts, ledgers, null)
+	return bounds_question(parsed, beside, asked, bounds_ledger_reads(ledgers, null))
 }

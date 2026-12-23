@@ -191,10 +191,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                 };
             } else if args.len() > 1 { return; }
             let ty = check_core_expr(state, world, host, value, span);
-            let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return };
-            let a_list_end = (key == "Vec::first" || key == "Vec::last") && args.is_empty();
-            let a_get = (key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get") && args.len() == 1;
-            if !a_list_end && !a_get { return; }
+            if !check_core_reads_an_element_by_name(&state, receiver, args.len() as i64) { return; }
             let held_ty: Ty = match ty {
                 Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
                 _ => return,
@@ -566,18 +563,55 @@ pub(crate) fn check_core_lambda_lends_a_view<H: CheckHost>(state: &mut CheckStat
     if inside == 0 { return false; }
     let wanted: Ty = (*unsafe { nikaia_std::proven::read(&state.flow.lambda_views, (nikaia_std::proven::sub::<i64>(inside, 1)) as usize) }).clone();
     if wanted.is_unknown() { return false; }
-    let a_place = matches!(value, Expr::Field { .. } | Expr::Index { .. });
-    if !a_place { return false; }
-    let root = match state.rooted_at(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let held = match value {
+        Expr::Field { .. } => state.rooted_at(world, value),
+        Expr::Index { .. } => state.rooted_at(world, value),
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
+            if name != "first" && name != "last" && name != "get" { return false; }
+            state.rooted_at(world, receiver)
+        },
+        _ => None,
+    };
+    let root = match held { Some(__nikaia_value) => __nikaia_value, None => return false };
     let frame = state.frame_of(&root);
     if inside > state.flow.lambda_frames.len() as i64 { return false; }
     let outside = frame >= 0 && frame <= *unsafe { nikaia_std::proven::read(&state.flow.lambda_frames, (nikaia_std::proven::sub::<i64>(inside, 1)) as usize) };
     if root == "self" || !outside || !state.lent_here(&root) { return false; }
     let ty = check_core_expr(state, world, host, value, span);
+    let an_option = match value {
+        Expr::MethodCall { receiver, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            if !check_core_reads_an_element_by_name(&state, receiver, args.len() as i64) { return false; }
+            true
+        },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); state.facts.map_indices.contains(&(id_of(base) as i64)) },
+        _ => false,
+    };
+    if an_option {
+        return match ty {
+            Ty::Nullable(ref item) => { let item = nikaia_std::boxed::open(item); state.does_not_copy(world, item) && !is_text_type(item) && item.as_a_view().text() == wanted.text() },
+            _ => false,
+        };
+    }
     if ty.is_unknown() || ty.is_a_view() || ty.as_a_view().text() != wanted.text() { return false; }
     if is_text_type(&ty) { return false; }
     state.facts.lent_reads.insert(node_key(value));
     true
+}
+
+pub(crate) fn check_core_reads_an_element_by_name(state: &CheckState, receiver: &Expr, count: i64) -> bool {
+    let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if key == "Vec::first" || key == "Vec::last" { return count == 0; }
+    count == 1 && (key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get")
+}
+
+pub(crate) fn check_core_lambda_lent(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Nullable(item) => { let item = nikaia_std::boxed::open(item); Ty::Nullable(nikaia_std::block::Boxed::new(item.as_a_view())) },
+        _ => ty.as_a_view(),
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -613,7 +647,7 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
     state.flow.views_wanted = None;
     if !asked.is_unknown() { state.flow.views_wanted = Some(asked.clone()); }
     let mut tail: Ty = walked.clone();
-    if state.flow.lambda_lent_tail { tail = walked.as_a_view(); }
+    if state.flow.lambda_lent_tail { tail = check_core_lambda_lent(walked); }
     state.flow.lambda_lent_tail = false;
     state.flow.last_lambda_returns = returns.copy_owned();
     let mut ends_in_a_return = false;
@@ -788,7 +822,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             written.push(given.clone());
         }
-        if lambda_view { found = found.as_a_view(); }
+        if lambda_view { found = check_core_lambda_lent(&found); }
         (*unsafe { nikaia_std::proven::slot(&mut state.flow.lambda_returns, (nikaia_std::proven::sub::<i64>(inside, 1)) as usize) }).push(CheckLambdaReturn { ty: found, at: Span { start: span.start, end: span.end }, value: written });
         return;
     }

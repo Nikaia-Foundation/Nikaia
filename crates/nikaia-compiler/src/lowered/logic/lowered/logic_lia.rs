@@ -31,7 +31,9 @@ impl nikaia_std::block::DeepSize for LgWhy {
     }
 }
 
-pub(crate) fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotients: vec![], reads: vec![], weakened: false } }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotients: vec![], reads: vec![], weakened: false } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LgBudget {
@@ -166,7 +168,9 @@ pub(crate) fn lg_variable(name: &str) -> LgLin {
     LgLin { terms, constant: 0 }
 }
 
-pub(crate) fn lg_add(a: LgLin, b: &LgLin) -> Option<LgLin> {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_add(a: LgLin, b: &LgLin) -> Option<LgLin> {
     let constant = match a.constant.checked_add(b.constant) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut terms = a.terms;
     for (name, k) in b.terms.iter() {
@@ -178,7 +182,9 @@ pub(crate) fn lg_add(a: LgLin, b: &LgLin) -> Option<LgLin> {
     Some(LgLin { terms, constant })
 }
 
-pub(crate) fn lg_scale(a: &LgLin, k: i64) -> Option<LgLin> {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_scale(a: &LgLin, k: i64) -> Option<LgLin> {
     if k == 0 { return Some(lg_constant(0)); }
     let mut terms: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (name, c) in a.terms.iter() {
@@ -208,7 +214,9 @@ pub(crate) fn lg_gcd(a: i64, b: i64) -> i64 {
     lg_gcd(b, a % b)
 }
 
-pub(crate) fn lg_tightened(a: &LgLin) -> LgLin {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_tightened(a: &LgLin) -> LgLin {
     let mut g: i64 = 0;
     for (_, k) in a.terms.iter() {
         let k = *k;
@@ -517,7 +525,9 @@ impl LgIndexed {
     }
 }
 
-pub(crate) fn lg_indexed(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWhy) -> Option<LgIndexed> {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_indexed(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWhy) -> Option<LgIndexed> {
     let mut all: Vec<LgFormula> = vec![];
     all.reserve(facts.iter().size_hint().0); for fact in facts.iter() {
         let fact = *fact;
@@ -1027,9 +1037,7 @@ pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed
             for (other, c) in bound.terms.iter() {
                 let c = *c;
                 if other != name {
-                    let value = values.get(nikaia_std::index::as_text(&other));
-                    if value.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
-                    let product = c.checked_mul(nikaia_std::index::or(value, || 0));
+                    let product = c.checked_mul(nikaia_std::index::or(values.get(nikaia_std::index::as_text(&other)), || 0));
                     if product.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
                     let total = rest.checked_add(nikaia_std::index::or(product, || 0));
                     if total.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }

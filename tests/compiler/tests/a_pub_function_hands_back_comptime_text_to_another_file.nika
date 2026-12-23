@@ -16,7 +16,7 @@ fn toolchain() -> String throws {
 
 fn main() throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"texts\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"src/texts.nika",
@@ -28,7 +28,7 @@ fn main() throws {
 		tmp,
 		"fn main() throws {\n\tlet mut own = whole()\n\town.push_str(\"!\")\n\tprintln(own)\n\tprintln(f\"{chosen(0)} {chosen(1)} {chosen(2)}\")\n\tprintln(f\"{Held { n: 1 }.text()} {Held { n: 0 }.text()}\")\n}\n",
 	)
-	let out = process::run(toolchain(), ["run", "src/main.nika"]; dir: tmp.path().to_text())
+	let out = process::command(toolchain(), ["run", "src/main.nika"]).dir(tmp.path().to_text()).run()
 	print(out.stdout)
 	print(out.stderr)
 }

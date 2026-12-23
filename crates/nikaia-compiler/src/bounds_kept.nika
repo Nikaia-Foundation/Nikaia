@@ -48,6 +48,11 @@ pub fn bounds_proven_text(proven: ref BoundsAllProven, recorded: String) -> Stri
 	for (at, length) in proven.below {
 		out.push_str(f"b {at} {length}\n")
 	}
+	if !proven.work.is_empty() {
+		out.push_str("w ")
+		bf_put(out, proven.work)
+		out.push_str("\n")
+	}
 	out.push_str(f"recorded\n{recorded}")
 	return out
 }
@@ -72,6 +77,7 @@ pub fn bounds_proven_of_text(facts: String) -> BoundsAllProven? {
 			"f" => bk_gate(rest, out),
 			"x" => bk_across(rest, out),
 			"b" => bk_below(rest, out),
+			"w" => bk_work(rest, out),
 			else => false,
 		}
 		if !read {
@@ -144,5 +150,11 @@ fn bk_across(rest: String, mut out: BoundsAllProven) -> bool {
 fn bk_below(rest: String, mut out: BoundsAllProven) -> bool {
 	let (at, length) = rest.split_once(" ") ?? return false
 	out.below.insert(text::parse_i64(at) ?? return false, text::parse_u64(length) ?? return false)
+	return true
+}
+
+/// The walk's `WORK` line.
+fn bk_work(rest: String, mut out: BoundsAllProven) -> bool {
+	out.work = bf_unword(rest)
 	return true
 }

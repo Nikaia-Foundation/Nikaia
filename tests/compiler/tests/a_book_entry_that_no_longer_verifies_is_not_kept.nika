@@ -38,36 +38,25 @@ fn program() -> String {
 }
 
 fn sh(dir: ref fs::Root, script: String) -> String throws {
-	return process::run(
-		"sh",
-		["-c", script.clone()]; dir: dir.path().to_text(),
-	).stdout.trim().clone()
+	return process::command("sh", ["-c", script.clone()]).dir(dir.path().to_text()).run().stdout.trim().clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"parity\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, program())
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	let logs = sh(p, "grep -c ' proved st:' nikaia.proofs")
 	println(f"fresh: {first.code}, a certificate is a log: {logs != "0"}")
 	sh(p, "sed -i 's/ proved st:.*/ proved st:f0.0/' nikaia.proofs")
 	let bent = sh(p, "grep ' proved st:' nikaia.proofs | sort > bent; wc -l < bent")
-	let again = process::run(
-		nikaia,
-		["build", "--no-cache"]; dir: p.path().to_text(),
-		env: env.clone(),
-	)
+	let again = process::command(nikaia, ["build", "--no-cache"]).dir(p.path().to_text()).envs(env.clone()).run()
 	let kept = sh(p, "grep ' proved st:' nikaia.proofs | sort | comm -12 - bent | wc -l")
 	println(f"bent: {bent != "0"}, built again: {again.code}, bent lines kept: {kept}")
-	let locked = process::run(
-		nikaia,
-		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
-		env: env,
-	)
+	let locked = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(p.path().to_text()).envs(env).run()
 	println(f"--locked: {locked.code}")
 }

@@ -37,13 +37,13 @@ fn main() throws {
     fs::write("q.nika", tmp, trusted)
     // Standard input holds a line feed, ESC and U+202E; the environment ESC.
     fs::write("run.sh", tmp, "printf 'bob\\n\\033[2J\\342\\200\\256x\\\\y' | HTTP_PROBE=\"$(printf 'e\\033v')\" \"$1\" run \"$2\" 2>&1 >/dev/null | cat -A\n")
-    let p = process::run("sh", [f"{tmp.path().to_text()}/run.sh", nikaia.clone(), "p.nika"]; dir: tmp.path().to_text())
+    let p = process::command("sh", [f"{tmp.path().to_text()}/run.sh", nikaia.clone(), "p.nika"]).dir(tmp.path().to_text()).run()
     shown("standard input and the environment, untrusted", p.stdout, tmp)
-    let q = process::run("sh", [f"{tmp.path().to_text()}/run.sh", nikaia.clone(), "q.nika"]; dir: tmp.path().to_text())
+    let q = process::command("sh", [f"{tmp.path().to_text()}/run.sh", nikaia.clone(), "q.nika"]).dir(tmp.path().to_text()).run()
     shown("a trusted program, as written", q.stdout, tmp)
-    let r = process::run("sh", [f"{tmp.path().to_text()}/run.sh", nikaia.clone(), "r.nika"]; dir: tmp.path().to_text())
+    let r = process::command("sh", [f"{tmp.path().to_text()}/run.sh", nikaia.clone(), "r.nika"]).dir(tmp.path().to_text()).run()
     shown("an uncaught error", r.stdout, tmp)
-    let report = process::run(nikaia, ["lower", "--trust", "-o", "p.rs", "p.nika"]; dir: tmp.path().to_text())
+    let report = process::command(nikaia, ["lower", "--trust", "-o", "p.rs", "p.nika"]).dir(tmp.path().to_text()).run()
     let mut listed = false
     let mut lines: Vec[String] = []
     for line in report.stdout.lines() {

@@ -367,11 +367,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				return
 			}
 			let ty = check_core_expr(state, world, host, value, span)
-			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return
-			let a_list_end = (key == "Vec::first" || key == "Vec::last") && args.len() == 0
-			let a_get = (key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get")
-				&& args.len() == 1
-			if !a_list_end && !a_get {
+			if !check_core_reads_an_element_by_name(state, receiver, args.len() as i64) {
 				return
 			}
 			let held_ty: Ty = match ty {
@@ -1003,15 +999,19 @@ fn check_core_lambda_lends_a_view[H: CheckHost](
 	}
 	// A place of a lent name bound outside the lambda's body: its own
 	// parameter or one it sees, not a name of a body that ends with it.
-	let a_place = match value {
-		Expr::Field { .. } => true,
-		Expr::Index { .. } => true,
-		else => false,
+	let held = match value {
+		Expr::Field { .. } => state.rooted_at(world, value),
+		Expr::Index { .. } => state.rooted_at(world, value),
+		Expr::MethodCall { receiver, method, .. } => {
+			let name = world.words.resolve(method).clone()
+			if name != "first" && name != "last" && name != "get" {
+				return false
+			}
+			state.rooted_at(world, receiver)
+		},
+		else => null,
 	}
-	if !a_place {
-		return false
-	}
-	let root = state.rooted_at(world, value) ?? return false
+	let root = held ?? return false
 	let frame = state.frame_of(root)
 	if inside > state.flow.lambda_frames.len() as i64 {
 		return false
@@ -1021,6 +1021,26 @@ fn check_core_lambda_lends_a_view[H: CheckHost](
 		return false
 	}
 	let ty = check_core_expr(state, world, host, value, span)
+	// **An element read that may find nothing** (`m.get(k)`, `m[k]` of a map,
+	// `xs.first()`) is the option of a view already: nothing is written.
+	let an_option = match value {
+		Expr::MethodCall { receiver, args, .. } => {
+			if !check_core_reads_an_element_by_name(state, receiver, args.len() as i64) {
+				return false
+			}
+			true
+		},
+		Expr::Index { base, .. } => state.facts.map_indices.contains(id_of(base) as i64),
+		else => false,
+	}
+	if an_option {
+		return match ty {
+			Ty::Nullable(item) => state.does_not_copy(world, item)
+				&& !is_text_type(item)
+				&& item.as_a_view().text() == wanted.text(),
+			else => false,
+		}
+	}
 	if ty.is_unknown() || ty.is_a_view() || ty.as_a_view().text() != wanted.text() {
 		return false
 	}
@@ -1031,6 +1051,30 @@ fn check_core_lambda_lends_a_view[H: CheckHost](
 	}
 	state.facts.lent_reads.insert(node_key(value))
 	return true
+}
+
+/// Whether a checked method call reads one element of a list or a map in
+/// place: `xs.first()`, `xs.last()`, `xs.get(i)`, `m.get(k)`.
+fn check_core_reads_an_element_by_name(
+	state: ref CheckState,
+	receiver: ref Expr,
+	count: i64,
+) -> bool {
+	let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return false
+	if key == "Vec::first" || key == "Vec::last" {
+		return count == 0
+	}
+	return count == 1
+		&& (key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get")
+}
+
+/// The type of a value a lambda lent as the view asked (#4365): the view, or
+/// the option of it where the read may find nothing.
+fn check_core_lambda_lent(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Nullable(item) => Ty::Nullable(item.as_a_view()),
+		else => ty.as_a_view(),
+	}
 }
 
 /// **Into a lambda's body** (#758): a `return` there is the lambda's, not
@@ -1071,7 +1115,7 @@ fn check_core_lambda_leave(
 	}
 	let mut tail: Ty = walked.clone()
 	if state.flow.lambda_lent_tail {
-		tail = walked.as_a_view()
+		tail = check_core_lambda_lent(walked)
 	}
 	state.flow.lambda_lent_tail = false
 	state.flow.last_lambda_returns = returns.clone()
@@ -1396,7 +1440,7 @@ fn check_core_returns[H: CheckHost](
 			written.push(given.clone())
 		}
 		if lambda_view {
-			found = found.as_a_view()
+			found = check_core_lambda_lent(found)
 		}
 		state.flow.lambda_returns[inside - 1].push(CheckLambdaReturn {
 			ty: found,

@@ -373,9 +373,10 @@ impl ProverState {
             outcome.findings.push(Finding { code: String::from("NK1202"), span, message: format!("`{}` is a claim about data from outside the program.", written), notes: vec![format!("`{}` comes from outside the program, so nothing the compiler can see says what it holds.", first), String::from("That it is wrong is a case the program has to handle, not a defect an `assert` catches.")], help: Some(help), warning: false, labels: vec![] });
             return outcome;
         }
-        let refuted_values = nikaia_std::index::or(refuted, || collections::BTreeMap::new().into()); #[allow(unused_mut, clippy::redundant_locals)] let mut through_summaries = through_summaries;
+        let refuted_values = nikaia_std::index::or(refuted, || collections::BTreeMap::new().into());
+        let refuted_said = values_said(&refuted_values, &scope); #[allow(unused_mut, clippy::redundant_locals)] let mut through_summaries = through_summaries;
         if is_refuted && !self.collecting {
-            let mut notes: Vec<String> = vec![format!("What is known before it rules the claim out: {}.", shown(&refuted_values))];
+            let mut notes: Vec<String> = vec![format!("What is known before it rules the claim out: {}.", refuted_said)];
             notes.extend(through_summaries);
             if message.is_some() { notes.push(format!("The claim says: {}", nikaia_std::index::or(message, || ""))); }
             outcome.findings.push(Finding { code: String::from("NK1207"), span, message: format!("`{}` is false every time it is reached.", written), notes, help: Some(String::from("If the claim is right, the code before it is wrong; if the code is right, the claim is.")), warning: false, labels: vec![] });
@@ -390,7 +391,7 @@ impl ProverState {
             outcome.findings.push(Finding { code: String::from("NK1207"), span, message: format!("`{}` is false when {}.", written, shown(&sometimes_values)), notes: sometimes_notes, help: Some(String::from("If the claim is right, the code before it is wrong; if the code is right, the claim is.")), warning: false, labels: vec![] });
         }
         let mut why = String::from("nothing before it shows it");
-        if rejected.is_some() { why = nikaia_std::index::or(rejected, || "".into()); } else if is_refuted { why = format!("it is false every time it is reached ({})", shown(&refuted_values)); } else if is_sometimes { why = format!("it is false when {}", shown(&sometimes_values)); } else if loop_open {
+        if rejected.is_some() { why = nikaia_std::index::or(rejected, || "".into()); } else if is_refuted { why = format!("it is false every time it is reached ({})", refuted_said); } else if is_sometimes { why = format!("it is false when {}", shown(&sometimes_values)); } else if loop_open {
             let mut asked_through = scope.loops.copy_owned();
             asked_through.extend(scope.around.iter().cloned());
             why = loop_open_text(&asked_through);
@@ -759,7 +760,7 @@ pub(crate) fn summed_read(arena: &logic::TermArena, scope: &ProverScope, claim: 
             let fact = *fact;
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut read);
-            if summed_ties(&read, &names) { names.extend(read.iter().cloned()); }
+            if summed_ties(&read, &names) { names.extend(read); }
         }
         for (bound, alts) in scope.summed.iter() {
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -787,7 +788,7 @@ pub(crate) fn leaned_notes(arena: &logic::TermArena, scope: &ProverScope, names:
             let fact = *fact;
             let mut fact_names: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut fact_names);
-            if summed_ties(&fact_names, &read) { read.extend(fact_names.iter().cloned()); }
+            if summed_ties(&fact_names, &read) { read.extend(fact_names); }
         }
         grown = (read.len() as i64) != before;
     }
@@ -881,6 +882,16 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
+            if args.is_empty() {
+                return match func {
+                    Expr::Variable(callee, _) => {
+                        let callee = *callee;
+                        let named = words.resolve(callee);
+                        if named == "Vec" && !scope.locals.contains(nikaia_std::index::as_text(&named)) { Some(arena.int(0)) } else { None }
+                    },
+                    _ => None,
+                };
+            }
             if args.len() != 1 { return None; }
             match func {
                 Expr::Variable(callee, _) => {
@@ -1187,5 +1198,15 @@ pub(crate) fn checks_over_parameters(arena: &logic::TermArena, callee: &str, cla
         checks.push(PreconditionCheck { rust: rust_text(arena, claim.term, &mut *escape), written: claim.failure(callee), message: claim_text_of((claim.message).as_deref()), operands });
     }
     checks
+}
+
+pub(crate) fn values_said(values: &collections::BTreeMap<String, i64>, scope: &ProverScope) -> String {
+    let mut kept: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    for (name, value) in values.iter() {
+        let value = *value;
+        if !scope.ints.contains(nikaia_std::index::as_text(&(value_key(name)))) { kept.insert(nikaia_std::block::Text::from(name.to_string()), value); }
+    }
+    if kept.is_empty() && !values.is_empty() { return String::from("the value written before it is not the one it names"); }
+    shown(&kept)
 }
 

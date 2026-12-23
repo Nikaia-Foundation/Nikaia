@@ -23,7 +23,7 @@ fn blocked_index(
 	index: ref Expr,
 	args: ref Vec[FnArg],
 	body: ref Block,
-	holders: ref collections::BTreeMap[i64, i64],
+	sites: ref SiteIndex,
 	words: ref winnow_grammar::InternerContext,
 	source: String,
 	gate: String,
@@ -72,7 +72,7 @@ fn blocked_index(
 		names_read(index, words),
 		args,
 		body,
-		holders,
+		sites,
 		id_of(index),
 		words,
 		source,
@@ -221,7 +221,7 @@ fn blocked_operation(
 	rhs: ref Expr,
 	args: ref Vec[FnArg],
 	body: ref Block,
-	holders: ref collections::BTreeMap[i64, i64],
+	index: ref SiteIndex,
 	words: ref winnow_grammar::InternerContext,
 	source: String,
 	gate: String,
@@ -240,7 +240,7 @@ fn blocked_operation(
 		}
 	}
 	let site = id_of(lhs)
-	let named = binding_named(names, args, body, holders, site, words, source, gate)
+	let named = binding_named(names, args, body, index, site, words, source, gate)
 	if named != "" {
 		return named
 	}
@@ -249,7 +249,7 @@ fn blocked_operation(
 	if a_field_path(lhs) && (is_int_literal(rhs) || a_field_path(rhs)) {
 		return counter_field()
 	}
-	let lacks = binding_lacks(names, args, body, holders, site, words, source, gate, 0)
+	let lacks = binding_lacks(names, args, body, index, site, words, source, gate, 0)
 	if lacks != "" {
 		return lacks
 	}
@@ -292,13 +292,13 @@ fn from_binding(
 	names: ref Vec[String],
 	args: ref Vec[FnArg],
 	body: ref Block,
-	holders: ref collections::BTreeMap[i64, i64],
+	index: ref SiteIndex,
 	site: u32,
 	words: ref winnow_grammar::InternerContext,
 	source: String,
 	gate: String,
 ) -> String {
-	let found = reason_of(names, args, body, holders, site, words, source, gate, 0)
+	let found = reason_of(names, args, body, index, site, words, source, gate, 0)
 	if found == "" {
 		return unbounded()
 	}
@@ -311,18 +311,18 @@ fn reason_of(
 	names: ref Vec[String],
 	args: ref Vec[FnArg],
 	body: ref Block,
-	holders: ref collections::BTreeMap[i64, i64],
+	index: ref SiteIndex,
 	site: u32,
 	words: ref winnow_grammar::InternerContext,
 	source: String,
 	gate: String,
 	depth: i64,
 ) -> String {
-	let named = binding_named(names, args, body, holders, site, words, source, gate)
+	let named = binding_named(names, args, body, index, site, words, source, gate)
 	if named != "" {
 		return named
 	}
-	return binding_lacks(names, args, body, holders, site, words, source, gate, depth)
+	return binding_lacks(names, args, body, index, site, words, source, gate, depth)
 }
 
 /// Of a function its callers bound (`gate` is `""`), a parameter, or a
@@ -332,7 +332,7 @@ fn binding_named(
 	names: ref Vec[String],
 	args: ref Vec[FnArg],
 	body: ref Block,
-	holders: ref collections::BTreeMap[i64, i64],
+	index: ref SiteIndex,
 	site: u32,
 	words: ref winnow_grammar::InternerContext,
 	source: String,
@@ -346,7 +346,8 @@ fn binding_named(
 			name,
 			-1,
 			site,
-			holding(holders, site),
+			holding(index, site),
+			index,
 			words,
 			source,
 		)
@@ -358,7 +359,7 @@ fn binding_named(
 				}
 			return found
 		}
-		if !bound_in(body, name, words) {
+		if !index.bound.contains(name) {
 			for arg in args {
 				if words.resolve(arg.name) == name {
 					if callers {
@@ -381,7 +382,7 @@ fn binding_lacks(
 	names: ref Vec[String],
 	args: ref Vec[FnArg],
 	body: ref Block,
-	holders: ref collections::BTreeMap[i64, i64],
+	index: ref SiteIndex,
 	site: u32,
 	words: ref winnow_grammar::InternerContext,
 	source: String,
@@ -399,8 +400,8 @@ fn binding_lacks(
 			name,
 			-1,
 			site,
-			holding(holders, site),
-			holders,
+			holding(index, site),
+			index,
 			args,
 			words,
 			source,
@@ -420,7 +421,7 @@ fn binding_lacks(
 /// What the binding of `name` in `block`, or a change to it, lacks; empty
 /// where none says. `loop_at` as in [`binding_reason`]; `deeper` is the
 /// depth of the names a `let` is followed to.
-/// `at` as in [`scope_of`], `holders` of `top` ([`site_holders`]).
+/// `at` as in [`scope_of`], `index` of `top` ([`site_index`]).
 fn lacks_in(
 	top: ref Block,
 	block: ref Block,
@@ -428,7 +429,7 @@ fn lacks_in(
 	loop_at: i64,
 	site: u32,
 	at: i64,
-	holders: ref collections::BTreeMap[i64, i64],
+	index: ref SiteIndex,
 	args: ref Vec[FnArg],
 	words: ref winnow_grammar::InternerContext,
 	source: String,
@@ -449,7 +450,7 @@ fn lacks_in(
 							looped,
 							site,
 							-2,
-							holders,
+							index,
 							args,
 							words,
 							source,
@@ -473,7 +474,7 @@ fn lacks_in(
 					value_lacks(
 						value,
 						top,
-						holders,
+						index,
 						id_of(value),
 						args,
 						words,
@@ -491,7 +492,7 @@ fn lacks_in(
 						names_read(iter, words),
 						args,
 						top,
-						holders,
+						index,
 						id_of(iter),
 						words,
 						source,
@@ -514,6 +515,10 @@ fn lacks_in(
 		if here != "" {
 			return here
 		}
+		// Only `top` is walked with its statement known (`at`), -2 below it.
+		if at != -2 && !(index.with_blocks.get(k) ?? true) {
+			continue
+		}
 		let looped = loop_around(stmt, loop_at)
 		for inner in check_visit_stmt_blocks(stmt.node) {
 			let found = lacks_in(
@@ -523,7 +528,7 @@ fn lacks_in(
 				looped,
 				site,
 				-2,
-				holders,
+				index,
 				args,
 				words,
 				source,
@@ -543,7 +548,7 @@ fn lacks_in(
 fn value_lacks(
 	value: ref Expr,
 	top: ref Block,
-	holders: ref collections::BTreeMap[i64, i64],
+	index: ref SiteIndex,
 	site: u32,
 	args: ref Vec[FnArg],
 	words: ref winnow_grammar::InternerContext,
@@ -567,7 +572,7 @@ fn value_lacks(
 					names_read(receiver, words),
 					args,
 					top,
-					holders,
+					index,
 					site,
 					words,
 					source,
@@ -590,7 +595,7 @@ fn value_lacks(
 			names_read(value, words),
 			args,
 			top,
-			holders,
+			index,
 			site,
 			words,
 			source,
@@ -601,7 +606,7 @@ fn value_lacks(
 			names_read(value, words),
 			args,
 			top,
-			holders,
+			index,
 			site,
 			words,
 			source,
@@ -612,7 +617,7 @@ fn value_lacks(
 			names_read(value, words),
 			args,
 			top,
-			holders,
+			index,
 			site,
 			words,
 			source,
@@ -750,7 +755,7 @@ fn counter_to_parameter(
 /// What the binding of `name` in `block`, or a change to it, says; empty
 /// where none does. `loop_at` is the first byte of the innermost loop
 /// around `block`, -1 outside every loop.
-/// `at` as in [`scope_of`].
+/// `at` as in [`scope_of`], `index` of `top` ([`site_index`]).
 fn binding_reason(
 	top: ref Block,
 	block: ref Block,
@@ -758,6 +763,7 @@ fn binding_reason(
 	loop_at: i64,
 	site: u32,
 	at: i64,
+	index: ref SiteIndex,
 	words: ref winnow_grammar::InternerContext,
 	source: String,
 ) -> String {
@@ -768,7 +774,17 @@ fn binding_reason(
 				let looped = loop_around(stmt, loop_at)
 				for inner in check_visit_stmt_blocks(stmt.node) {
 					if holds_site(inner, site) {
-						return binding_reason(top, inner, name, looped, site, -2, words, source)
+						return binding_reason(
+							top,
+							inner,
+							name,
+							looped,
+							site,
+							-2,
+							index,
+							words,
+							source,
+						)
 					}
 				}
 			}
@@ -784,9 +800,13 @@ fn binding_reason(
 		if here != "" {
 			return here
 		}
+		// Only `top` is walked with its statement known (`at`), -2 below it.
+		if at != -2 && !(index.with_blocks.get(k) ?? true) {
+			continue
+		}
 		let looped = loop_around(stmt, loop_at)
 		for inner in check_visit_stmt_blocks(stmt.node) {
-			let found = binding_reason(top, inner, name, looped, site, -2, words, source)
+			let found = binding_reason(top, inner, name, looped, site, -2, index, words, source)
 			if found != "" {
 				return found
 			}
@@ -832,7 +852,7 @@ impl Scope {
 /// site (the whole block where none) up to the next one after it; in
 /// another block, up to its first `let` of the name, which shadows it.
 /// `at` is the statement of `block` that holds the site where the caller
-/// knows it (-1 for none, [`site_holders`]), -2 where it does not.
+/// knows it (-1 for none, [`site_index`]), -2 where it does not.
 fn scope_of(
 	block: ref Block,
 	name: String,
@@ -1142,36 +1162,78 @@ fn length_of_other(
 	}
 }
 
-/// **The statement of `body` that holds each node** (#3768), by node id:
-/// built once per function, so that a site's reason does not walk the
-/// body again to find its statement, which cost each site a walk of the
-/// whole function.
-pub fn site_holders(body: ref Block) -> collections::BTreeMap[i64, i64] {
-	let mut holders: collections::BTreeMap[i64, i64] = collections::BTreeMap()
-	for (k, stmt) in body.stmts.iter().enumerate() {
-		holders_of(stmt.node, k as i64, holders)
-	}
-	return holders
+/// **What a site's reason asks of the whole function** (#3768, #4580),
+/// built once per function ([`site_index`]): a site then does not walk the
+/// body again for it, which made a function's reasons quadratic in its
+/// statements.
+pub struct SiteIndex {
+	/// The statement of the body that holds each node, by node id.
+	holders: collections::BTreeMap[i64, i64],
+	/// Whether each statement of the body holds a block.
+	with_blocks: Vec[bool],
+	/// The names a `let` or a `for` binds anywhere in the body, as
+	/// [`bound_in`] finds them.
+	bound: collections::BTreeSet[String],
 }
 
-/// Every node of `stmt`, its blocks' included, as held by statement `k`.
-fn holders_of(stmt: ref Stmt, k: i64, mut holders: collections::BTreeMap[i64, i64]) {
+/// The index of no function.
+pub fn site_index_empty() -> SiteIndex {
+	return SiteIndex {
+		holders: collections::BTreeMap(),
+		with_blocks: [],
+		bound: collections::BTreeSet(),
+	}
+}
+
+/// The index of the function whose body is `body`.
+pub fn site_index(body: ref Block, words: ref winnow_grammar::InternerContext) -> SiteIndex {
+	let mut index = site_index_empty()
+	for (k, stmt) in body.stmts.iter().enumerate() {
+		index.with_blocks.push(!check_visit_stmt_blocks(stmt.node).is_empty())
+		index_statement(stmt.node, k as i64, words, index)
+	}
+	return index
+}
+
+/// Every node of `stmt`, its blocks' included, as held by statement `k`, and
+/// every name it binds.
+fn index_statement(
+	stmt: ref Stmt,
+	k: i64,
+	words: ref winnow_grammar::InternerContext,
+	mut index: SiteIndex,
+) {
+	match stmt {
+		Stmt::Let { names, .. } => index_names(names, words, index),
+		Stmt::For { bindings, .. } => index_names(bindings, words, index),
+		else => {},
+	}
 	for e in check_visit_stmt(stmt) {
 		let key = id_of(e) as i64
-		if !holders.contains_key(key) {
-			holders.insert(key, k)
+		if !index.holders.contains_key(key) {
+			index.holders.insert(key, k)
 		}
 	}
 	for inner in check_visit_stmt_blocks(stmt) {
 		for each in inner.stmts {
-			holders_of(each.node, k, holders)
+			index_statement(each.node, k, words, index)
 		}
 	}
 }
 
+fn index_names(
+	symbols: ref Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+	mut index: SiteIndex,
+) {
+	for s in symbols {
+		index.bound.insert(words.resolve(s).clone())
+	}
+}
+
 /// The statement of the function's body that holds `site`, -1 for none.
-fn holding(holders: ref collections::BTreeMap[i64, i64], site: u32) -> i64 {
-	return holders.get(site as i64) ?? -1
+fn holding(index: ref SiteIndex, site: u32) -> i64 {
+	return index.holders.get(site as i64) ?? -1
 }
 
 /// Whether the expression with node id `site` stands in `block`.

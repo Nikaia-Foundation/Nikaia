@@ -41,7 +41,7 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, lane: String, name: Str
 fn case_with(nikaia: String, repo: String, tmp: ref fs::Root, lane: String, name: String, cycle: String, flag: String) throws {
     fs::write("lines", tmp, cycle.replace("%T", lane.clone()) + "\n")
     fs::write("drive.log", tmp, "")
-    let out = process::run(nikaia, ["run", "scripts/drive.nika", "--", lane.clone(), "--lines", f"{lane}/lines", flag]; dir: repo, env_remove: ["NIKAIA_SUITE_DIR"])
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", lane.clone(), "--lines", f"{lane}/lines", flag]).dir(repo).env_remove("NIKAIA_SUITE_DIR").run()
     println(f"== {name} (exit {out.code})")
     // The driver's log (#3069), then what it printed on standard output: only
     // the WAKE lines but PUSHED and a dry run's last DRY-RUN line.

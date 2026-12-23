@@ -41,21 +41,21 @@ fn main() throws {
 		"}",
 		"",
 		"fn main() throws {",
-		f"    let tmp = process::run(\"{mk}\", [\"-d\"]).stdout.trim().clone()",
+		f"    let tmp = process::command(\"{mk}\", [\"-d\"]).run().stdout.trim().clone()",
 		"    let sub = f\"{tmp}/sub\"",
 		"    fs::write(f\"{tmp}/a.txt\", fs::Root::Anywhere, \"hi\")",
-		"    let out = process::run(\"cat\", [\"a.txt\"]; dir: tmp)",
+		"    let out = process::command(\"cat\", [\"a.txt\"]).dir(tmp).run()",
 		"    println(fs::read_to_string(f\"{tmp}/a.txt\", fs::Root::Anywhere))",
 		"    put(tmp, \"b\")",
-		f"    let one = process::run(\"{mk}\", []).stdout.trim().clone()",
-		"    process::run(\"rm\", [\"-rf\", tmp])",
+		f"    let one = process::command(\"{mk}\", []).run().stdout.trim().clone()",
+		"    process::command(\"rm\", [\"-rf\", tmp]).run()",
 		"}",
 	]
 	fs::write("old.nika", dir, old.join("\n") + "\n")
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["run", "scratch-root.nika", "--", "old.nika"]; dir: dir.path().to_text(),
-	)
+		["run", "scratch-root.nika", "--", "old.nika"],
+	).dir(dir.path().to_text()).run()
 	println(out.stdout.trim())
 	if !out.stderr.trim().is_empty() {
 		println(out.stderr.trim())

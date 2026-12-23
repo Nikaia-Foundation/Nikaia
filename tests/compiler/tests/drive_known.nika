@@ -21,7 +21,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
 	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
 	return out.stdout.trim().clone()
 }
@@ -72,10 +72,10 @@ fn stub(tmp: ref fs::Root) -> String throws {
 
 fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, command: String) throws {
 	let work = setup(tmp, name.replace(" ", "-"))
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["run", f"{repo}/scripts/drive.nika", "--", "--known", command]; dir: work.clone(),
-	)
+		["run", f"{repo}/scripts/drive.nika", "--", "--known", command],
+	).dir(work).run()
 	println(f"== {name}")
 	for line in out.stdout.trim().split("\n") {
 		// The seconds a run takes vary.

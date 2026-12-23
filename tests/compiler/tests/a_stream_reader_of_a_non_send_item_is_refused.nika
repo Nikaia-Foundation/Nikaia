@@ -20,10 +20,10 @@ fn toolchain() -> String throws {
 /// `field`, and says how it ended.
 fn built(nikaia: String, root: String, field: String, made: String) throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, f"[package]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n\n[features]\nstream = [\"{root}\"]\n")
     fs::write("src/demo.nika", tmp, f"pub struct Inner {{\n\tpub text: SharedMut[String],\n}}\n\npub struct Item {{\n\tpub word: {field},\n}}\n\npub grammar G {{\n\t@stream entry rule doc -> Item = item*\n\trule item -> Item = w:until(\";\") \";\" -> {{ Item {{ word: {made} }} }}\n}}\n")
-    let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("CARGO_TERM_COLOR", "never")])
+    let out = process::command(nikaia, ["build"]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").env("CARGO_TERM_COLOR", "never").run()
     println(f"exit {out.code}")
     println(out.stderr.trim().replace(tmp.path().to_text(), "TMP"))
 }

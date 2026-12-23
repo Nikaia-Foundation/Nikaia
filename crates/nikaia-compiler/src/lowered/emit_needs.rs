@@ -50,7 +50,7 @@ impl nikaia_std::block::DeepSize for EmitNeeds {
 
 impl EmitNeeds {
     pub fn none() -> EmitNeeds { EmitNeeds { uses_grammar: false, driver: false, uses_std: false, fails: false, foreign_traits: collections::BTreeSet::new() } }
-    pub fn of(world: &EmitWorld<'_, '_, '_, '_, '_>) -> EmitNeeds {
+    pub fn of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>) -> EmitNeeds {
         let mut grammars: collections::BTreeMap<String, GrammarDef> = collections::BTreeMap::new();
         let mut uses_std = false;
         let mut fails = false;

@@ -72,6 +72,10 @@ impl CheckState {
                 options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("nikaia_std::text::Pos::START")));
                 continue;
             }
+            if option.default == "null" {
+                options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("None")));
+                continue;
+            }
             options.push((nikaia_std::block::Text::from(option.name.to_string()), nikaia_std::block::Text::from(option.default.to_string())));
         }
         if options.is_empty() { return; }

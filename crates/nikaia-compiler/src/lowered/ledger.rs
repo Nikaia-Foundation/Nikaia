@@ -259,6 +259,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                     ledger_borrows_in_order(&mut function);
                     ledger_step_errors(&mut function);
                     ledger_pauses_on_checked(&function, &current)?;
+                    ledger_throws_sum_checked(&function, &current)?;
                     ledger.functions.insert(nikaia_std::block::Text::from(current.to_string()), function);
                     function = FnContract::empty();
                 }
@@ -301,6 +302,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                     ledger_borrows_in_order(&mut function);
                     ledger_step_errors(&mut function);
                     ledger_pauses_on_checked(&function, &current)?;
+                    ledger_throws_sum_checked(&function, &current)?;
                     ledger.functions.insert(nikaia_std::block::Text::from(current.to_string()), function);
                     function = FnContract::empty();
                 }
@@ -343,6 +345,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
         ledger_borrows_in_order(&mut function);
         ledger_step_errors(&mut function);
         ledger_pauses_on_checked(&function, &current)?;
+        ledger_throws_sum_checked(&function, &current)?;
         ledger.functions.insert(nikaia_std::block::Text::from(current.to_string()), function);
     }
     if section == Section::Kind { ledger.types.insert(current, a_type); }
@@ -489,7 +492,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         let said = unquoted(value, n)?;
         if said != "stream" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `iterates` on a fn is `stream` and nothing else, not `{}` - a sequence that reads no stream says nothing", n, said)), &"function_key")); }
         entry.streams = true;
-    } else if key == "step_throws" { entry.step_throws = entries(value, n)?; } else if key == "resumes" { entry.resumes = entries(value, n)?; } else if key == "consumers" { entry.consumers = entries(value, n)?; } else if key == "requires" { entry.requires = entries(value, n)?; } else if key == "ensures" { entry.ensures = entries(value, n)?; } else if key == "ensures_each" { entry.ensures_each = entries(value, n)?; } else if key == "inferred" { entry.inferred = entries(value, n)?; } else if key == "from" { entry.from = entries(value, n)?; } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unknown key `{}` on a fn", n, key)), &"function_key")); }
+    } else if key == "step_throws" { entry.step_throws = entries(value, n)?; } else if key == "throws_sum" { entry.throws_sum = entries(value, n)?; } else if key == "resumes" { entry.resumes = entries(value, n)?; } else if key == "consumers" { entry.consumers = entries(value, n)?; } else if key == "requires" { entry.requires = entries(value, n)?; } else if key == "ensures" { entry.ensures = entries(value, n)?; } else if key == "ensures_each" { entry.ensures_each = entries(value, n)?; } else if key == "inferred" { entry.inferred = entries(value, n)?; } else if key == "from" { entry.from = entries(value, n)?; } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unknown key `{}` on a fn", n, key)), &"function_key")); }
     Ok(())
 }
 
@@ -612,6 +615,18 @@ pub(crate) fn ledger_step_errors(entry: &mut FnContract) {
         _ => return,
     });
     entry.signature = Some(signature);
+}
+
+pub(crate) fn ledger_sum_member(entry: &FnContract, theirs: &str) -> Option<String> {
+    match entry.fails_with.iter().chain(entry.step_throws.iter()).find(|&ours| { AsRef::<str>::as_ref(&(ours)) == AsRef::<str>::as_ref(&(theirs)) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(ours)), AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) }) {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }
+}
+
+pub(crate) fn ledger_throws_sum_checked(entry: &FnContract, key: &str) -> Result<(), nikaia_std::error::Thrown<Refused>> {
+    for theirs in entry.throws_sum.iter() { if ledger_sum_member(entry, theirs).is_none() { return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}`: `throws_sum` names `{}`, which neither `throws` nor `step_throws` does", key, theirs)), &"ledger_throws_sum_checked")); } }
+    Ok(())
 }
 
 pub(crate) fn ledger_borrows_in_order(entry: &mut FnContract) {

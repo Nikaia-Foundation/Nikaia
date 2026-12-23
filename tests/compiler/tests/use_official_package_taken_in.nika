@@ -14,15 +14,15 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/app/src", f"{tmp.path().to_text()}/own/src", f"{tmp.path().to_text()}/mine/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/app/src", f"{tmp.path().to_text()}/own/src", f"{tmp.path().to_text()}/mine/src"]).run()
     let program = "use json\n\nfn main() throws {\n    let v = json::parse(\"[1, {\\\"a\\\": true}]\")\n    println(json::to_string(v))\n}\n"
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
     fs::write("app/src/main.nika", tmp, program)
-    let out = process::run(toolchain(), ["run", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["run", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     print(out.stdout)
     if out.code != 0 { print(out.stderr.replace(tmp.path().to_text(), "TMP")) }
     println(f"exit {out.code}")
-    let lock = process::run("cat", [f"{tmp.path().to_text()}/app/nikaia.lock"]).stdout
+    let lock = process::command("cat", [f"{tmp.path().to_text()}/app/nikaia.lock"]).run().stdout
     // The `[[dependencies]]` entry of `json`: its name and the version taken.
     let mut in_json = false
     for line in lock.lines() {
@@ -35,7 +35,7 @@ fn main() throws {
     fs::write("mine/src/main.nika", tmp, "pub fn parse(text: String) -> String throws {\n    return f\"mine {text}\"\n}\n\npub fn to_string(text: String) -> String {\n    return text\n}\n")
     fs::write("own/nikaia.toml", tmp, "[package]\nname = \"own\"\nversion = \"0.1.0\"\n\n[dependencies]\njson = { path = \"../mine\" }\n")
     fs::write("own/src/main.nika", tmp, program)
-    let declared = process::run(toolchain(), ["run", "src/main.nika"]; dir: f"{tmp.path().to_text()}/own")
+    let declared = process::command(toolchain(), ["run", "src/main.nika"]).dir(f"{tmp.path().to_text()}/own").run()
     print(declared.stdout)
     if declared.code != 0 { print(declared.stderr.replace(tmp.path().to_text(), "TMP")) }
     println(f"exit {declared.code}")

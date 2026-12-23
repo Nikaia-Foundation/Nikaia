@@ -509,10 +509,7 @@ pub(crate) fn loop_grown(stmt: &Stmt, words: &winnow_grammar::InternerContext, a
                 },
                 _ => return (String::from(""), 0),
             };
-            let list = match receiver {
-                Expr::Variable(s, _) => { let s = *s; nikaia_std::block::Text::from(words.resolve(s).to_string()) },
-                _ => return (String::from(""), 0),
-            };
+            let list = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return (String::from(""), 0) };
             let none: collections::BTreeSet<String> = collections::BTreeSet::new();
             if changes_length_in_expr(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &list, &none, words) { return (String::from(""), 0); }
             (list, by)

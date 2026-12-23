@@ -3,10 +3,12 @@
 // then searched once (`book.left`); where no search proved one
 // (`book.left.proved`) and no miss lost its normal form (`book.left.lost`),
 // that walk is the path a searching walk takes and the body is not walked
-// again. `pick` is changed after the first build: its `a + b` gets a new
-// key, the book holds no entry for it, and its search refutes it (`a` may
-// be 2^62). The check from the first build's book searches it once and keeps
-// the walk; its report is the one the check from the book the changed
+// again. `pick` is changed after the first build: the questions of its last
+// sum get new keys, the book holds no entry for them, and no search proves
+// one (`x` may be 5). Seven numbers, each 1 or -1, are more than the 64
+// branches of the cheap tier (ADR-prover-graph-v1 D6), which would answer
+// a smaller question itself and leave nothing to search. The check from the
+// first build's book searches each once and keeps the walk; its report is the one the check from the book the changed
 // program's build writes, which adopts every walk (both with what that
 // build derived). Before, `pick` was walked a second time, searching.
 use std::env
@@ -23,7 +25,8 @@ fn toolchain() -> String throws {
 }
 
 fn program(extra: String) -> String {
-	return f"fn pick(a: i64, b: i64) -> i64 sync {{\n\tif (a == 4611686018427387904 || a == 1) && b >= 0 && b <= 10 {{\n{extra}\t\treturn a + b\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(0)\n}}\n"
+	let signs = "(a == 1 || a == -1) && (b == 1 || b == -1) && (c == 1 || c == -1) && (d == 1 || d == -1) && (e == 1 || e == -1) && (f == 1 || f == -1) && (g == 1 || g == -1)"
+	return f"fn pick(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, x: i64) -> i64 sync {{\n\tif {signs} && (a + b + c + d + e + f + g == 0 || x > 1) && x >= 0 && x <= 5 {{\n{extra}\t\treturn 9223372036854775804 + x\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(0)\n}}\n"
 }
 
 /// The report of `check --bounds` and how often each counter of
@@ -36,11 +39,9 @@ fn counted(
 ) -> (String, Vec[i64]) throws {
 	let mut with_count = env.clone()
 	with_count.push(("NIKAIA_BOUNDS_COUNT", "1"))
-	let checked = process::run(
+	let checked = process::command(
 		nikaia,
-		["check", "--bounds", "src/main.nika"]; dir: p.path().to_text(),
-		env: with_count,
-	)
+		["check", "--bounds", "src/main.nika"]).dir(p.path().to_text()).envs(with_count).run()
 	let mut counts: Vec[i64] = []
 	for name in names {
 		let mut n = 0
@@ -58,23 +59,23 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	let dir = p.path().to_text()
 	fs::write("nikaia.toml", p, "[package]\nname = \"once\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, program(""))
-	let first = process::run(nikaia, ["build"]; dir: dir.clone(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(dir).envs(env.clone()).run()
 	println(f"built: {first.code}")
-	process::run("cp", ["nikaia.proofs", "first.proofs"]; dir: dir.clone())
-	fs::write("src/main.nika", p, program("\t\tlet y = b + 1\n"))
-	let again = process::run(nikaia, ["build", "--no-cache"]; dir: dir.clone(), env: env.clone())
+	process::command("cp", ["nikaia.proofs", "first.proofs"]).dir(dir).run()
+	fs::write("src/main.nika", p, program("\t\tif x == 3 {\n\t\t\treturn 1\n\t\t}\n"))
+	let again = process::command(nikaia, ["build", "--no-cache"]).dir(dir).envs(env.clone()).run()
 	println(f"built again: {again.code}")
 	// Both checks read what the second build derived; only the book differs.
-	process::run("cp", ["nikaia.proofs", "again.proofs"]; dir: dir.clone())
-	process::run("cp", ["first.proofs", "nikaia.proofs"]; dir: dir.clone())
+	process::command("cp", ["nikaia.proofs", "again.proofs"]).dir(dir).run()
+	process::command("cp", ["first.proofs", "nikaia.proofs"]).dir(dir).run()
 	let names = ["book.left", "book.left.proved", "book.left.lost"]
 	let (stale, left) = counted(nikaia, p, env, names)
-	process::run("cp", ["again.proofs", "nikaia.proofs"]; dir: dir)
+	process::command("cp", ["again.proofs", "nikaia.proofs"]).dir(dir).run()
 	let (adopted, _) = counted(nikaia, p, env, names)
 	print(stale)
 	println(f"the report of the adopted walks: {stale == adopted}")

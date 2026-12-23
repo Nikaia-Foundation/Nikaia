@@ -113,7 +113,7 @@ pub fn grammar_run_compile_and_run[H: GrammarRunHost](
 			throw CheckWall::Unwritable { dir: at.display() }
 		}
 	}
-	let built = process::run(
+	let built = process::command(
 		cargo,
 		[
 			"build",
@@ -124,8 +124,8 @@ pub fn grammar_run_compile_and_run[H: GrammarRunHost](
 			target.display(),
 			"--target",
 			triple.clone(),
-		]; dir: host.where_tools_start().display(),
-	) catch {
+		],
+	).dir(host.where_tools_start().display()).run() catch {
 		throw CheckWall::DidNotBuild { detail: f"running cargo: {error}" }
 	}
 	if !built.ok {
@@ -143,7 +143,7 @@ pub fn grammar_run_compile_and_run[H: GrammarRunHost](
 	}
 
 	let binary = target.join(triple).join("debug").join(f"p{key}")
-	let ran = process::run(binary.display(), [input_path.display()]) catch {
+	let ran = process::command(binary.display(), [input_path.display()]).run() catch {
 		fs::remove(input_path, fs::Root::Anywhere) catch {}
 		throw CheckWall::DidNotBuild { detail: f"running {binary.display()}: {error}" }
 	}

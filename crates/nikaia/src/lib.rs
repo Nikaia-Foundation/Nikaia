@@ -18,6 +18,7 @@
     clippy::deref_addrof,
     clippy::explicit_auto_deref,
     clippy::explicit_counter_loop,
+    clippy::for_kv_map,
     clippy::let_and_return,
     clippy::manual_map,
     clippy::manual_ok_err,

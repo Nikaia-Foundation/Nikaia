@@ -114,13 +114,13 @@ fn main() throws {
 	let tmp = fs::scratch()
 	fs::write("main.nika", tmp, PROGRAM)
 	let dir = tmp.path().to_text()
-	let out = process::run(toolchain(), ["check", "--terminates", "main.nika"]; dir: dir)
+	let out = process::command(toolchain(), ["check", "--terminates", "main.nika"]).dir(dir).run()
 	for line in out.stdout.lines() {
 		println(line)
 	}
-	process::run(toolchain(), ["lower", "--terminates", "main.nika"]; dir: dir)
+	process::command(toolchain(), ["lower", "--terminates", "main.nika"]).dir(dir).run()
 	let asked = fs::read_to_string("main.rs", tmp)
-	process::run(toolchain(), ["lower", "main.nika"]; dir: dir)
+	process::command(toolchain(), ["lower", "main.nika"]).dir(dir).run()
 	let plain = fs::read_to_string("main.rs", tmp)
 	println(f"same lowering: {asked == plain}")
 }

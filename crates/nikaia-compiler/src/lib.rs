@@ -128,6 +128,7 @@
 #![allow(
     unused_unsafe,
     clippy::if_same_then_else,
+    clippy::needless_bool,
     clippy::match_single_binding,
     clippy::blocks_in_conditions,
     clippy::get_first,

@@ -164,15 +164,21 @@ pub fn bounds_measured(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn bounds_for_lowering(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], known: Option<&BoundsHashed>, book_written: bool) -> compiler::BoundsAllProven {
-    let asked = bounds_asked_of(facts, ledgers, known);
+pub fn bounds_for_lowering(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], hashed: &BoundsHashed, book_written: bool) -> compiler::BoundsAllProven {
+    let asked = bounds_asked_of(facts, ledgers, Some(hashed));
     let key = bounds_walk_key(parsed, &asked);
-    let proven = nikaia_std::index::or(bounds_walk_kept((key).as_deref(), book_written), || {
+    let kept = bounds_walk_kept((key).as_deref(), book_written);
+    match kept {
+        None => { },
+        Some(ref kept) => { compiler::bounds_work_again(&kept.work); },
+    }
+    let proven = nikaia_std::index::or(kept, || {
         let walked = bounds_walked(parsed, beside, facts, ledgers, &collections::BTreeSet::new(), true);
         bounds_keep_text((key).as_deref(), &mut |recorded| { compiler::bounds_proven_text(&walked, recorded) });
         walked
     }.into());
-    bounds_keep(parsed, bounds_question(parsed, beside, &asked), &proven);
+    let reads = bounds_ledger_reads(ledgers, Some(hashed));
+    bounds_keep(parsed, bounds_question(parsed, beside, &asked, reads), &proven);
     proven
 }
 
@@ -267,8 +273,8 @@ pub(crate) fn bounds_opened_before(held: &BoundsOpened, question: &[u64]) -> Opt
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn bounds_found_or_kept(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], known: Option<&BoundsHashed>, book_written: bool) -> compiler::BoundsFound {
-    let walk = bounds_walk_key(parsed, &bounds_asked_of(facts, ledgers, known));
+pub fn bounds_found_or_kept(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], hashed: &BoundsHashed, book_written: bool) -> compiler::BoundsFound {
+    let walk = bounds_walk_key(parsed, &bounds_asked_of(facts, ledgers, Some(hashed)));
     let key: Option<String> = match walk {
         None => None,
         Some(ref walk) => Some(format!("found-{}", walk)),
@@ -298,10 +304,7 @@ pub(crate) fn bounds_keep_text(key: Option<&str>, write: &mut impl FnMut(&str) -
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_walks_read() -> bool {
-    if bounds::walks_afresh() || project::kani_asked() || proofs::locked() || proofs::searching_unproved() { return false; }
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match vec!["CI", "NIKAIA_FRESH_WALKS", "NIKAIA_WORK_LOG", "NIKAIA_PROVER_COUNTS"].iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { env::var(name).is_none() }) { __nikaia_found = false; break; } } __nikaia_found } } })
-}
+pub(crate) fn bounds_walks_read() -> bool { compiler::bounds_walks_read(bounds::walks_afresh(), project::kani_asked(), proofs::locked(), proofs::searching_unproved()) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -340,7 +343,7 @@ pub(crate) fn bounds_kept_text(key: Option<&str>, book_written: bool) -> Option<
         None => false,
         Some(ref ours) => proofs::keep_recorded(ours),
     };
-    if !held && book_written { return None; }
+    if !held && compiler::bounds_walk_record_read(book_written) { return None; }
     Some(format!("{}\n", facts))
 }
 
@@ -386,28 +389,36 @@ impl nikaia_std::block::DeepSize for BoundsAsked {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsHashed {
-    pub(crate) each: collections::BTreeMap<String, BoundsHash>,
     pub(crate) sum: BoundsHash,
+    pub(crate) reads: collections::BTreeMap<String, u64>,
+    pub(crate) read: u64,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for BoundsHashed {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.each) + nikaia_std::__nikaia_deep_size!(self.sum)
+        nikaia_std::__nikaia_deep_size!(self.sum) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.read)
     }
 }
 
 impl BoundsHashed {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn of(ledger: &compiler::Ledger) -> BoundsHashed {
-        let mut each: collections::BTreeMap<String, BoundsHash> = collections::BTreeMap::new();
-        let mut sum = BoundsHash { plain: 0, one: 0, two: 0 };
-        for (key, contract) in ledger.functions.iter() {
-            let hash = bounds_function_hash(key, contract);
-            sum = sum.plus(&hash);
-            each.insert(nikaia_std::block::Text::from(key.to_string()), hash);
-        }
-        BoundsHashed { each, sum }
+    pub fn of(own: &compiler::Ledger, library: &compiler::Ledger) -> BoundsHashed {
+        let layers = vec![own, library];
+        let mut reads: collections::BTreeMap<String, u64> = collections::BTreeMap::new();
+        let mut read: u64 = 0u64;
+        for layer in layers.iter() {
+            let layer = *layer;
+            for (key, _) in layer.functions.iter() {
+                if reads.contains_key(nikaia_std::index::as_text(&key)) { continue; }
+                let part = bounds_key_reads(key, &layers);
+                if part != 0u64 {
+                    read = read.wrapping_add(part);
+                    reads.insert(nikaia_std::block::Text::from(key.to_string()), part);
+                }
+            }
+        } ::core::mem::drop(layers);
+        BoundsHashed { sum: bounds_functions_hash(own), reads, read }
     }
 }
 
@@ -451,15 +462,15 @@ pub(crate) fn bounds_function_hash(key: &str, c: &compiler::FnContract) -> Bound
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_asked_of(facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], known: Option<&BoundsHashed>) -> BoundsAsked {
+pub(crate) fn bounds_asked_of(facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], hashed: Option<&BoundsHashed>) -> BoundsAsked {
     let read = BoundsHash::of(&bounds_read(facts, ledgers));
-    let mut hashed: Vec<BoundsHash> = vec![];
-    if ledgers.len() > 1 { hashed.push(bounds_layers_hash(ledgers, unsafe { nikaia_std::proven::sub::<i64>(ledgers.len() as i64, 1) }, known)); }
+    let mut layers: Vec<BoundsHash> = vec![];
+    if ledgers.len() > 1 { layers.push(bounds_layers_hash(ledgers, unsafe { nikaia_std::proven::sub::<i64>(ledgers.len() as i64, 1) }, hashed)); }
     match ledgers.last() {
         None => { },
-        Some(last) => { hashed.push(bounds_ledger_hash(last)); },
+        Some(last) => { layers.push(bounds_ledger_hash(last)); },
     }
-    BoundsAsked { read, ledgers: hashed }
+    BoundsAsked { read, ledgers: layers }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -473,26 +484,56 @@ pub(crate) fn bounds_ledger_hash(ledger: &compiler::Ledger) -> BoundsHash {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_layers_hash(ledgers: &[&compiler::Ledger], count: i64, known: Option<&BoundsHashed>) -> BoundsHash {
-    let mut sum = nikaia_std::index::or(match known.as_ref().map(|__nikaia_it| &__nikaia_it.sum) {
+pub(crate) fn bounds_layers_hash(ledgers: &[&compiler::Ledger], count: i64, hashed: Option<&BoundsHashed>) -> BoundsHash {
+    let mut sum = nikaia_std::index::or(match hashed.as_ref().map(|__nikaia_it| &__nikaia_it.sum) {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     }, || BoundsHash { plain: 0, one: 0, two: 0 });
-    let own = if known.is_some() { unsafe { nikaia_std::proven::sub::<i64>(count, 1) } } else { count };
-    for at in 0..own {
+    let before = if hashed.is_some() { unsafe { nikaia_std::proven::sub::<i64>(count, 1) } } else { count };
+    for at in 0..before {
         for (key, contract) in (&ledgers[(at) as usize]).functions.iter() {
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&ledgers, nikaia_std::index::at(0..at)).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |before| { before.functions.contains_key(nikaia_std::index::as_text(&key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            if bounds_shadowed(key, ledgers, at) { continue; }
             sum = sum.plus(&bounds_function_hash(key, contract));
-            match match known.as_ref().map(|__nikaia_it| &__nikaia_it.each) {
-                Some(__nikaia_it) => __nikaia_it.get(nikaia_std::index::as_text(&key)),
-                None => None,
-            } {
-                None => { },
-                Some(hash) => { sum = sum.minus(&hash); },
+            if hashed.is_some() {
+                match (&ledgers[nikaia_std::index::at(before)]).functions.get(nikaia_std::index::as_text(&key)) {
+                    None => { },
+                    Some(shadowed) => { sum = sum.minus(&bounds_function_hash(key, shadowed)); },
+                }
             }
         }
     }
     sum
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn bounds_shadowed(key: &str, ledgers: &[&compiler::Ledger], at: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&ledgers, nikaia_std::index::at(0..at)).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |before| { before.functions.contains_key(nikaia_std::index::as_text(&key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn bounds_ledger_reads(ledgers: &[&compiler::Ledger], hashed: Option<&BoundsHashed>) -> u64 {
+    let mut sum = nikaia_std::index::or(hashed.as_ref().map(|__nikaia_it| __nikaia_it.read), || 0u64);
+    let before = if hashed.is_some() { unsafe { nikaia_std::proven::sub::<i64>(ledgers.len() as i64, 2) } } else { ledgers.len() as i64 };
+    for at in 0..before {
+        for (key, _) in unsafe { nikaia_std::proven::read(&ledgers, (at) as usize) }.functions.iter() {
+            if bounds_shadowed(key, ledgers, at) { continue; }
+            let held = nikaia_std::index::or(match hashed.as_ref().map(|__nikaia_it| &__nikaia_it.reads) {
+                Some(__nikaia_it) => __nikaia_it.get(nikaia_std::index::as_text(&key)),
+                None => None,
+            }, || 0u64);
+            sum = sum.wrapping_sub(held).wrapping_add(bounds_key_reads(key, ledgers));
+        }
+    }
+    sum
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn bounds_key_reads(key: &str, ledgers: &[&compiler::Ledger]) -> u64 {
+    let entries: Vec<&compiler::FnContract> = ledgers.iter().filter_map(move |ledger| { ledger.functions.get(nikaia_std::index::as_text(&key)) }).collect::<Vec<_>>();
+    let text = compiler::bm_key_reads(key, &entries); ::core::mem::drop(entries);
+    if text.is_empty() { return 0u64; }
+    BoundsHash::of(&format!("{}\n{}", key, text)).plain
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -529,7 +570,7 @@ pub(crate) fn bounds_read(facts: &compiler::CheckFacts, ledgers: &[&compiler::Le
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_question(parsed: &Parsed, beside: &[&Parsed], asked: &BoundsAsked) -> Vec<u64> {
+pub(crate) fn bounds_question(parsed: &Parsed, beside: &[&Parsed], asked: &BoundsAsked, reads: u64) -> Vec<u64> {
     let here = bounds::unit_of(parsed);
     let mut files = format!("{} {}", here, parsed.program.items.len() as i64);
     parsed.bounds.state.access(|state| { bounds_across_put(&mut files, &state.across) });
@@ -538,12 +579,7 @@ pub(crate) fn bounds_question(parsed: &Parsed, beside: &[&Parsed], asked: &Bound
         let at = bounds::unit_of(other);
         if at != here { { use ::core::fmt::Write as _; let _ = files.write_fmt(format_args!(" {}", at)); }; }
     }
-    let mut question = vec![BoundsHash::of(&files).plain, asked.read.plain];
-    question.reserve(asked.ledgers.iter().size_hint().0); for ledger in asked.ledgers.iter() {
-        let ledger = *ledger;
-        question.push(ledger.plain);
-    }
-    question
+    vec![BoundsHash::of(&files).plain, asked.read.plain, reads]
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -559,5 +595,8 @@ pub(crate) fn bounds_across_put(files: &mut String, across: &Across) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_question_of(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> Vec<u64> { bounds_question(parsed, beside, &bounds_asked_of(facts, ledgers, None)) }
+pub(crate) fn bounds_question_of(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> Vec<u64> {
+    let asked = bounds_asked_of(facts, ledgers, None);
+    bounds_question(parsed, beside, &asked, bounds_ledger_reads(ledgers, None))
+}
 

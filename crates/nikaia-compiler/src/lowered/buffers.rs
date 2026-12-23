@@ -259,7 +259,13 @@ pub(crate) struct BufferWalk {
     pub(crate) last_seen: collections::BTreeMap<String, Local>,
     pub(crate) holders: collections::BTreeMap<i64, String>,
     pub(crate) hoisted: collections::BTreeMap<i64, i64>,
+    pub(crate) tails: collections::BTreeMap<i64, collections::BTreeSet<(i64, String)>>,
+    pub(crate) arm_tail: bool,
     pub(crate) mutated: collections::BTreeMap<i64, Mutated>,
+    pub(crate) pointers: collections::BTreeMap<String, (i64, String, bool)>,
+    pub(crate) pointer_uses: collections::BTreeMap<i64, PointerUses>,
+    pub(crate) changes: collections::BTreeMap<i64, Vec<(i64, i64)>>,
+    pub(crate) spans: collections::BTreeMap<i64, Span>,
     pub(crate) value_tail: i64,
     pub(crate) wholes: collections::BTreeMap<(i64, String), i64>,
     pub(crate) plain: collections::BTreeSet<(i64, String)>,
@@ -279,7 +285,23 @@ pub(crate) struct BufferWalk {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for BufferWalk {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.escapes) + nikaia_std::__nikaia_deep_size!(self.sheds) + nikaia_std::__nikaia_deep_size!(self.lent_mut) + nikaia_std::__nikaia_deep_size!(self.puts_into) + nikaia_std::__nikaia_deep_size!(self.struct_puts) + nikaia_std::__nikaia_deep_size!(self.field_widths) + nikaia_std::__nikaia_deep_size!(self.copied_into) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.reassigned) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.captured) + nikaia_std::__nikaia_deep_size!(self.statement) + nikaia_std::__nikaia_deep_size!(self.held_bases) + nikaia_std::__nikaia_deep_size!(self.result_carries) + nikaia_std::__nikaia_deep_size!(self.last_seen) + nikaia_std::__nikaia_deep_size!(self.holders) + nikaia_std::__nikaia_deep_size!(self.hoisted) + nikaia_std::__nikaia_deep_size!(self.mutated) + nikaia_std::__nikaia_deep_size!(self.value_tail) + nikaia_std::__nikaia_deep_size!(self.wholes) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.struct_items) + nikaia_std::__nikaia_deep_size!(self.field_puts) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.stream_loops) + nikaia_std::__nikaia_deep_size!(self.stream_lets) + nikaia_std::__nikaia_deep_size!(self.stream_how) + nikaia_std::__nikaia_deep_size!(self.stream_span) + nikaia_std::__nikaia_deep_size!(self.stream_keeps) + nikaia_std::__nikaia_deep_size!(self.stream_gathers) + nikaia_std::__nikaia_deep_size!(self.made_structs) + nikaia_std::__nikaia_deep_size!(self.stream_sends) + nikaia_std::__nikaia_deep_size!(self.reads)
+        nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.escapes) + nikaia_std::__nikaia_deep_size!(self.sheds) + nikaia_std::__nikaia_deep_size!(self.lent_mut) + nikaia_std::__nikaia_deep_size!(self.puts_into) + nikaia_std::__nikaia_deep_size!(self.struct_puts) + nikaia_std::__nikaia_deep_size!(self.field_widths) + nikaia_std::__nikaia_deep_size!(self.copied_into) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.reassigned) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.captured) + nikaia_std::__nikaia_deep_size!(self.statement) + nikaia_std::__nikaia_deep_size!(self.held_bases) + nikaia_std::__nikaia_deep_size!(self.result_carries) + nikaia_std::__nikaia_deep_size!(self.last_seen) + nikaia_std::__nikaia_deep_size!(self.holders) + nikaia_std::__nikaia_deep_size!(self.hoisted) + nikaia_std::__nikaia_deep_size!(self.tails) + nikaia_std::__nikaia_deep_size!(self.arm_tail) + nikaia_std::__nikaia_deep_size!(self.mutated) + nikaia_std::__nikaia_deep_size!(self.pointers) + nikaia_std::__nikaia_deep_size!(self.pointer_uses) + nikaia_std::__nikaia_deep_size!(self.changes) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.value_tail) + nikaia_std::__nikaia_deep_size!(self.wholes) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.struct_items) + nikaia_std::__nikaia_deep_size!(self.field_puts) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.stream_loops) + nikaia_std::__nikaia_deep_size!(self.stream_lets) + nikaia_std::__nikaia_deep_size!(self.stream_how) + nikaia_std::__nikaia_deep_size!(self.stream_span) + nikaia_std::__nikaia_deep_size!(self.stream_keeps) + nikaia_std::__nikaia_deep_size!(self.stream_gathers) + nikaia_std::__nikaia_deep_size!(self.made_structs) + nikaia_std::__nikaia_deep_size!(self.stream_sends) + nikaia_std::__nikaia_deep_size!(self.reads)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct PointerUses {
+    pub(crate) name: String,
+    pub(crate) place: String,
+    pub(crate) place_at: i64,
+    pub(crate) made: Span,
+    pub(crate) taken: i64,
+    pub(crate) uses: Vec<(i64, Span)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PointerUses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.place_at) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.uses)
     }
 }
 
@@ -409,6 +431,7 @@ pub(crate) fn plan_of(item: &Item, target: Option<String>, ask: &BufferAsk<'_, '
         _ => { },
     }
     late_puts(&walk, &mut plan);
+    pointers_past_puts(&walk, &mut plan);
     places(&walk, &mut plan);
     keeps_count(item, &owner, &walk, &mut plan, ask, &mut *holes_of);
     task_stream_plans(body, &mut plan, ask, &mut *holes_of, &mut *unaliased);
@@ -515,6 +538,7 @@ pub(crate) fn task_stream_plans(body: &Block, plan: &mut BufferPlan, ask: &Buffe
         let streamed = match walked_body((no_receiver).as_ref(), &no_args, task, None, false, true, ask, &mut *holes_of, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => continue };
         stream_plan(&streamed, &mut found, task, false, ask, &mut *holes_of, &mut *unaliased);
         late_puts(&walk, &mut found);
+        pointers_past_puts(&walk, &mut found);
         places(&walk, &mut found);
         joined_plan(found, plan);
     }
@@ -1401,7 +1425,7 @@ pub(crate) fn walked(item: &Item, target: Option<String>, carries: bool, streams
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walked_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Block, target: Option<String>, carries: bool, streams: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) -> Option<BufferWalk> {
-    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), lent_mut: collections::BTreeSet::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), copied_into: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, held_bases: collections::BTreeSet::new(), result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), mutated: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), struct_items: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_lets: collections::BTreeSet::new(), stream_how: String::from(""), stream_span: Span { start: 0, end: 0 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new(), made_structs: collections::BTreeMap::new() };
+    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), lent_mut: collections::BTreeSet::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), copied_into: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, held_bases: collections::BTreeSet::new(), result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), tails: collections::BTreeMap::new(), arm_tail: false, mutated: collections::BTreeMap::new(), pointers: collections::BTreeMap::new(), pointer_uses: collections::BTreeMap::new(), changes: collections::BTreeMap::new(), spans: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), struct_items: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_lets: collections::BTreeSet::new(), stream_how: String::from(""), stream_span: Span { start: 0, end: 0 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new(), made_structs: collections::BTreeMap::new() };
     open_scope(&mut walk);
     for arg in args.iter() {
         let parameter = Local { at: 0, path: vec![], origins: collections::BTreeSet::new(), ty: Some(arg.ty.clone()), parameter: true, keeps: arg.mutable && ask.context.carries(ask.names, &arg.ty), buffer: false, text: false, number: false, parts: vec![], shape: None };
@@ -1587,13 +1611,200 @@ pub(crate) fn late_puts(walk: &BufferWalk, plan: &mut BufferPlan) {
     }
 }
 
-pub(crate) fn note_change(root: &str, at: i64, walk: &mut BufferWalk) {
+pub(crate) fn note_change(root: &str, at: i64, walk: &mut BufferWalk) { note_change_through(root, at, -1, walk); }
+
+pub(crate) fn note_change_through(root: &str, at: i64, through: i64, walk: &mut BufferWalk) {
     let local = match local_of(root, &walk) { Some(__nikaia_value) => __nikaia_value, None => return };
     if local.parameter || local.at <= 0 { return; }
     let depth = local.path.len() as i64;
     let mut after = at;
     if (walk.path.len() as i64) > depth { after = unsafe { nikaia_std::proven::read(&walk.path, (depth) as usize) }.0; }
     walk.mutated.insert(local.at, Mutated { after, last: at, name: nikaia_std::block::Text::from(root.to_string()) });
+    if !walk.pointers.is_empty() {
+        let mut seen = nikaia_std::index::or(match *nikaia_std::index::get(&walk.changes, &local.at) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        seen.push((after, through));
+        walk.changes.insert(local.at, seen);
+    }
+}
+
+pub(crate) fn note_address_mut(func: &Expr, args: &[Expr], at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut BufferWalk) {
+    let called = match func {
+        Expr::Path(segments, _) => path_text(segments, ask.names),
+        _ => String::from(""),
+    };
+    if args.is_empty() || called != "raw::address_mut" && called != "raw::with_address_mut" { return; }
+    let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return };
+    note_change(&root, at, walk);
+}
+
+pub(crate) fn note_pointer_write(receiver: &Expr, method: &str, at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut BufferWalk) {
+    if method != "write" { return; }
+    let found = match pointer_place(receiver, ask, &walk) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if found.1 {
+        let named = match pointer_name(receiver, ask) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let held = match walk.pointers.get(nikaia_std::index::as_text(&named)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let through = held.0;
+        note_change_through(&found.0, at, through, walk);
+    }
+}
+
+pub(crate) fn pointer_name(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(ask.names.resolve(name).to_string())) },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); pointer_name(receiver, ask) },
+        _ => None,
+    }
+}
+
+pub(crate) fn note_pointer_let(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut BufferWalk) {
+    let at = span.start as i64;
+    match stmt {
+        Stmt::Let { names, value, .. } => {
+            if names.len() != 1 { return; }
+            let found = match pointer_place(value, ask, &walk) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let name = nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+            walk.pointers.insert(nikaia_std::block::Text::from(name.to_string()), (at, nikaia_std::block::Text::from(found.0.to_string()), found.1));
+            walk.spans.insert(at, span.clone());
+            let place = match local_of(&found.0, &walk) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if place.parameter || place.at <= 0 { return; }
+            let depth = place.path.len() as i64;
+            let mut taken = at;
+            if (walk.path.len() as i64) > depth { taken = unsafe { nikaia_std::proven::read(&walk.path, (depth) as usize) }.0; }
+            walk.pointer_uses.insert(at, PointerUses { name, place: found.0, place_at: place.at, made: span.clone(), taken, uses: vec![] });
+        },
+        _ => { },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn note_pointer_uses(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, walk: &mut BufferWalk) {
+    let at = span.start as i64;
+    walk.spans.insert(at, span.clone());
+    let mut found: Vec<(i64, (i64, Span))> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    found.reserve_in(walk.pointers.iter().size_hint().0, nikaia_std::block::place::Block); for (name, held) in walk.pointers.iter() {
+        if held.0 >= at { continue; }
+        let pointer = match *nikaia_std::index::get(&walk.pointer_uses, &held.0) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let bound = match local_of(name, &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let place = match local_of(&pointer.place, &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if bound.at != held.0 || place.at != pointer.place_at { continue; }
+        if !stmt_mentions_name(stmt, name, ask.names, &mut *holes_of) { continue; }
+        let depth = place.path.len() as i64;
+        let mut enclosing = at;
+        if (walk.path.len() as i64) > depth { enclosing = unsafe { nikaia_std::proven::read(&walk.path, (depth) as usize) }.0; }
+        found.push_in((held.0, (enclosing, span.clone())), nikaia_std::block::place::Block);
+    }
+    for (bound, used) in found {
+        let mut pointer = match match *nikaia_std::index::get(&walk.pointer_uses, &bound) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        pointer.uses.push(used);
+        walk.pointer_uses.insert(bound, pointer);
+    }
+}
+
+pub(crate) fn pointers_past_puts(walk: &BufferWalk, plan: &mut BufferPlan) {
+    let mut refused: Vec<Finding> = vec![];
+    for (at, late) in plan.late_puts.iter() {
+        let at = *at;
+        for (bound, pointer) in walk.pointer_uses.iter() {
+            let bound = *bound;
+            if pointer.place_at != at || pointer.taken > late.after || changed_another_way(at, pointer, bound, walk) { continue; }
+            for (enclosing, used) in pointer.uses.iter() {
+                let enclosing = *enclosing;let used = *used;
+                if enclosing > late.after {
+                    refused.push(pointer_past_put(at, pointer, late, &used, walk, &plan));
+                    break;
+                }
+            }
+        }
+    }
+    plan.refusals.extend(refused);
+}
+
+#[inline(always)]
+pub(crate) fn changed_another_way(at: i64, pointer: &PointerUses, bound: i64, walk: &BufferWalk) -> bool {
+    let seen = match walk.changes.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for (after, through) in seen.iter() {
+        let after = *after;let through = *through;
+        if after > pointer.taken && through != bound { return true; }
+    }
+    false
+}
+
+pub(crate) fn pointer_past_put(at: i64, pointer: &PointerUses, late: &LatePut, used: &Span, walk: &BufferWalk, plan: &BufferPlan) -> Finding {
+    let root = nikaia_std::block::Text::from(late.name.to_string());
+    let name = nikaia_std::block::Text::from(pointer.name.to_string());
+    let why = put_reason(at, plan);
+    let put = nikaia_std::index::or(match *nikaia_std::index::get(&walk.spans, &late.after) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || used.clone());
+    let mut found = refusal("NK2306", put, format!("`{}` moves into the keep after this statement, but the raw pointer `{}` into it is used later.", root, name), vec![format!("The compiler moves `{}` into the keep after its last change, since {} (ADR-tether-v1 D23), and a pointer into `{}` holds until `{}` is moved, changed other than through the pointer, or ends.", root, why, root, root)], format!("Use `{}` before `{}` moves, in the statement of its last change or before it, or take a new pointer into `{}` after it with `raw::address`.", name, root, root));
+    found.labels = vec![CheckLabel { span: put, word: nikaia_std::block::Text::from(root.to_string()), text: format!("`{}` moves into the keep after this statement, since {}", root, why), main: true }, CheckLabel { span: pointer.made.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: format!("`{}` is taken here, a pointer into `{}`", name, root), main: false }, CheckLabel { span: used.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: format!("`{}` is used here, after it", name), main: false }];
+    found
+}
+
+#[inline(always)]
+pub(crate) fn put_reason(put_at: i64, plan: &BufferPlan) -> String {
+    for (source, way) in plan.escapes.iter() {
+        let made = match source {
+            Source::Buffer { at, .. } => { let at = *at; at },
+            _ => -1,
+        };
+        if made != put_at { continue; }
+        return match way {
+            Escape::Returned => String::from("a view of it is handed back"),
+            Escape::Param(keeper) => format!("a view of it is kept by `{}`", keeper),
+            Escape::Outer(keeper) => format!("a view of it is kept by `{}`, which outlives it", keeper),
+            Escape::Task => String::from("a view of it is given to a task"),
+        };
+    }
+    String::from("a view of it outlives its name")
+}
+
+pub(crate) fn pointer_place(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<(String, bool)> {
+    match expr {
+        Expr::Call { func, args, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let called = match func {
+                Expr::Path(segments, _) => path_text(segments, ask.names),
+                _ => String::from(""),
+            };
+            if args.len() != 1 || called != "raw::address" && called != "raw::address_mut" { return None; }
+            let place = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            return Some((place, called == "raw::address_mut"));
+        },
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let pointer = ask.names.resolve(name);
+            let held = match walk.pointers.get(nikaia_std::index::as_text(&pointer)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let local = match local_of(pointer, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if local.at != held.0 { return None; }
+            return Some((nikaia_std::block::Text::from(held.1.to_string()), held.2));
+        },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let made = ask.names.resolve(method);
+            if made != "offset" && made != "reading" && made != "writing" && made != "cast" { return None; }
+            let found = match pointer_place(receiver, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            return Some((found.0, found.1 && made != "reading" || made == "writing"));
+        },
+        Expr::Unsafe(block, _) => return block_pointer_place(block, ask, walk),
+        Expr::Block(block, _) => return block_pointer_place(block, ask, walk),
+        _ => return None,
+    }
+}
+
+pub(crate) fn block_pointer_place(block: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<(String, bool)> {
+    if block.stmts.is_empty() { return None; }
+    match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
+        Stmt::Expr(last) => pointer_place(last, ask, walk),
+        _ => None,
+    }
 }
 
 pub(crate) fn carries_maybe(ty: Option<&Type>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
@@ -1608,10 +1819,23 @@ pub(crate) fn names_a_library_struct_of_views(ty: &Type, ask: &BufferAsk<'_, '_,
 }
 
 pub(crate) fn buffer_block(block: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, walk: &mut BufferWalk) {
+    let arm = walk.arm_tail;
+    walk.arm_tail = false;
     open_scope(walk);
     for stmt in block.stmts.iter() {
         walk.statement = stmt.span.start as i64;
         buffer_statement(&stmt.node, &stmt.span, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+    }
+    if arm && !block.stmts.is_empty() {
+        let last = unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) };
+        match &last.node {
+            Stmt::Expr(value) => {
+                walk.statement = last.span.start as i64;
+                let origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+                walk.tails.insert(last.span.start as i64, origins);
+            },
+            _ => { },
+        }
     }
     close_scope(walk);
 }
@@ -1625,6 +1849,7 @@ pub(crate) fn nested(at: i64, looping: bool, block: &Block, ask: &BufferAsk<'_, 
 pub(crate) fn buffer_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, walk: &mut BufferWalk) {
     let outer = walk.stream_span.clone();
     walk.stream_span = span.clone();
+    if !walk.pointers.is_empty() { note_pointer_uses(stmt, span, ask, &mut &mut *holes_of, walk); }
     walked_statement(stmt, span, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
     walk.stream_span = outer;
 }
@@ -1637,6 +1862,7 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             spawns_in(value, ask, &mut &mut *holes_of, walk);
             nested_blocks(value, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             let_statement(stmt, span, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            note_pointer_let(stmt, span, ask, walk);
         },
         Stmt::Assign { target, op, value } => {
             spawns_in(value, ask, &mut &mut *holes_of, walk);
@@ -1787,10 +2013,11 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
                 _ => { },
             }
             match expr {
-                Expr::MethodCall { receiver, .. } => {
-                    let receiver = nikaia_std::boxed::open(receiver);
+                Expr::MethodCall { receiver, method, .. } => {
+                    let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                     let root = root_of(ask.names, receiver);
                     if root.is_some() && at != walk.value_tail { note_change(nikaia_std::index::or(root.as_deref(), || ""), at, walk); }
+                    note_pointer_write(receiver, ask.names.resolve(method), at, ask, walk);
                 },
                 _ => { },
             }
@@ -1808,14 +2035,7 @@ pub(crate) fn overwrites_by_key(receiver: &Expr, method: &str, args: &[Expr], as
     container != "Vec" && container != "List" && container != "VecDeque" && container != "Deque"
 }
 
-pub(crate) fn shed(root: &str, walk: &mut BufferWalk) {
-    let mut paths: Vec<Vec<(i64, bool)>> = nikaia_std::index::or(match *nikaia_std::index::get(&walk.sheds, root) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into());
-    paths.push(walk.path.copy_owned());
-    walk.sheds.insert(nikaia_std::block::Text::from(root.to_string()), paths);
-}
+pub(crate) fn shed(root: &str, walk: &mut BufferWalk) { walk.sheds.entry(nikaia_std::block::Text::from(root.to_string())).or_insert(vec![]).push(walk.path.copy_owned()); }
 
 pub(crate) fn reads_a_file(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn FnMut(&str) -> String) -> bool {
     match value {
@@ -2105,12 +2325,16 @@ pub(crate) fn field_type_name(owner: &str, field: &str, ask: &BufferAsk<'_, '_, 
 }
 
 pub(crate) fn struct_made_by(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn FnMut(&str) -> String) -> Option<String> {
-    let func = match value {
-        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+    let named = match value {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match written_callee(ask.names, func, &mut &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let of = match std_chain_type(receiver, ask, &mut &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            format!("{}::{}", of, ask.names.resolve(method))
+        },
         Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return struct_made_by(expr, ask, &mut &mut *unaliased) },
         _ => return None,
     };
-    let named = match written_callee(ask.names, func, &mut &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let contract = match *nikaia_std::index::get(&ask.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     if takes_a_keep(contract) { return None; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -2126,6 +2350,25 @@ pub(crate) fn struct_made_by(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
     let found = match *nikaia_std::index::get(&ask.own.types, &name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, &name) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     for field in found.fields.iter() { if text_of_a_field(&field.ty).is_some() { return Some(name); } }
     None
+}
+
+pub(crate) fn std_chain_type(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn FnMut(&str) -> String) -> Option<String> {
+    let named = match value {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match written_callee(ask.names, func, &mut &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let of = match std_chain_type(receiver, ask, &mut &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            format!("{}::{}", of, ask.names.resolve(method))
+        },
+        _ => return None,
+    };
+    let contract = match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match result {
+        Ty::Named { name, args, .. } => if args.is_empty() && ask.library.types.contains_key(nikaia_std::index::as_text(&name)) { Some(nikaia_std::block::Text::from(name.to_string())) } else { None },
+        _ => None,
+    }
 }
 
 pub(crate) fn struct_made_here(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
@@ -2528,6 +2771,7 @@ pub(crate) fn nested_blocks(expr: &Expr, at: i64, ask: &BufferAsk<'_, '_, '_, '_
         Expr::Closure { body, .. } => { nested_keeping_statement(at, body, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
+            note_address_mut(func, args, at, ask, walk);
             nested_blocks(func, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             for arg in args.iter() { nested_blocks(arg, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
             for setting in config.iter() { nested_blocks(&setting.value, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
@@ -2571,6 +2815,7 @@ pub(crate) fn nested_arm(at: i64, block: &Block, ask: &BufferAsk<'_, '_, '_, '_,
             _ => { },
         }
     }
+    walk.arm_tail = true;
     nested_keeping_statement(at, block, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
 }
 
@@ -3128,7 +3373,10 @@ pub(crate) fn method_origins(call: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
         return out;
     }
     let on_std = buffers_on_std(receiver, ask);
-    let keeping = if on_std { None } else { keeping_method_key(ask.own, ask.own_methods, (walk.target).as_deref(), on_self, &method) };
+    let keeping = if on_std { None } else {
+        let owner = receiver_written_type(receiver, ask, &walk);
+        keeping_method_key(ask.own, ask.own_methods, (walk.target).as_deref(), on_self, &method, (owner).as_deref())
+    };
     if keeping.is_some() { add_all(&call_source(nikaia_std::index::or(keeping.as_deref(), || ""), walk), &mut out); }
     if hands_back_its_own(&method) || method == "clone" && clones_text(receiver, ask, &walk) || keeping.is_none() && !on_std && owned_by_every_method(ask.own, ask.own_methods, &method) {
         for arg in args.iter() { origins_of(arg, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
@@ -3571,8 +3819,9 @@ pub(crate) fn tail_origins(block: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
         Stmt::Expr(value) => {
             let outer = walk.statement;
             walk.statement = last.span.start as i64;
-            let origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            let mut origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             walk.statement = outer;
+            for each in nikaia_std::index::or(walk.tails.get(&(last.span.start as i64)), || &none) { origins.insert(each.clone()); }
             origins
         },
         _ => none,

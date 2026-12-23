@@ -585,18 +585,21 @@ pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
 }
 
 pub(crate) fn changes_length_in_statement(stmt: &Stmt, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+    if list.contains('.') { return seek_statement(stmt, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words); }
     let mut changes = tally();
     tally_statement(stmt, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
 }
 
 pub(crate) fn changes_length_in_expr(expr: &Expr, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+    if list.contains('.') { return seek_expr(expr, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words); }
     let mut changes = tally();
     tally_expr(expr, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
 }
 
 pub(crate) fn changes_length_in(body: &Block, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+    if list.contains('.') { return seek_block(body, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words); }
     let mut changes = tally();
     tally_block(body, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0

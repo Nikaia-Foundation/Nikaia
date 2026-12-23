@@ -376,7 +376,7 @@ fn text_of(path: String, root: fs::Root) -> String throws {
 // The construct kinds `nikaia check --constructs` reads in `path`, the
 // file's own unit only.
 fn kinds_of(nikaia: String, path: String, dir: String) -> Vec[String] throws {
-	let out = process::run(nikaia, ["check", "--constructs", path.clone()]; dir: dir)
+	let out = process::command(nikaia, ["check", "--constructs", path.clone()]).dir(dir).run()
 	let mut kinds: Vec[String] = []
 	let mut mine = true
 	for line in out.stdout.lines() {

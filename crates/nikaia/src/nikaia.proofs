@@ -4,7 +4,7 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
-trace !#)y`:_ON^gYBZ.tL[?^O%=aKvLeM{?-0Q@=0%`l
+!/LMC-}vRB:(kV^/WL1$aci@E2EswkMI0%2X5_-h unknown fourier-motzkin-3+sv-1
 !4~tr(Bj-vPyX_l^-tkg/BQq9x_Cb%?q~ec6CAfy refuted b9.ed0
 !A$ybM*BNXj?99%tIkBy0h65{OKRvh29/1T@v!6E proved R(h7,h22,c1:1:0:1)
 ):]J1-YSkhJX%}fr5?xczf`:udT3[]Wb196nCS9z unknown fourier-motzkin-3+sv-1
@@ -33,7 +33,6 @@ Gy2m]/}mrfu^eHOt-8L58T7^Z27NJ]=wh^s6?iD~ refuted d-1,0,0
 Hh5jBhAz}`sjpF^.pOAW52[eaILYet3tUYAFB30@ proved R(h5,h26,c1:1:0:1)
 JiNt:ct+)eP-.=A[/`?[@OH4j]Yw$]i1l{l4DJ5% proved R(h1,h3,c0:1:1:1)
 M!.kaXK^#HA){niV?vq:Mt3GYERJ0OR^=2}wnu4} refuted d-1,0,0,0,0,-1,0,0,-1
-MdL7svL#s(t=L(E+3Vl:E^^+03kI*-P^#0w6M0EM unknown fourier-motzkin-2+sv-1
 MhJrvEjXJoAGtk-X71GgFHcHD6cvhS=R8i!d{}~` proved R(h1,h4,c1:1:0:1)
 R/u05]myA[1jeNvjJ+-2V%%5WeHork^B[+jOm-d_ proved R(h6,h28,c1:1:0:1)
 RQ.eJ)vOf+mK1%6k-B#i80}qS(QOKZaN1{$TZr)J proved R(h0,h13,c0:1:1:1)
@@ -57,7 +56,6 @@ etCocmJn=hEXVBGb=a9(ZX)w)5RRO?30JMHTR+zW proved R(h9,h28,c1:1:0:1)
 ezMvolC4lu/tB2X?7-^R?J525]hP=!V)8)d^N/OF proved R(h10,h30,c1:1:0:1)
 trace fsqJEGfZM(*Z-s8nnT*jHjW)!]!%0eX0QP@_x{te
 h]KBHTB57}uY[ikppyz%dQN5v+[)Fc^%6ENHNwxe proved R(h1,h16,c1:1:0:1)
-q_z@iILeOA6~d3i`b!vY)w]oL.Nr]iplRj:bq4@d unknown fourier-motzkin-3+sv-1
 rBuDCkaV/us4:9y`JYBX{}^~#qj{-b./kDl/tNZD proved R(h7,h22,c1:1:0:1)
 v81@9VAAL}q_{{1`3jeCupW4wKca~/BQ^EOk@:P6 proved R(h1,h4,c1:1:0:1)
 trace xOJMpyt0:3jmZa3be?wvzm2tX+J49t[[5Z6f?efT

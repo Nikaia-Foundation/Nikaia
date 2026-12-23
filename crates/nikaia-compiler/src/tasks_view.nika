@@ -19,7 +19,7 @@ pub fn tasks_view_show(pid: i64) -> String throws {
 	let name = f"nikaia-tasks-{pid}.txt"
 	let path = temp.join(name)
 	fs::remove(name, root) catch {}
-	let sent = process::run("kill", ["-QUIT", f"{pid}"]) catch {
+	let sent = process::command("kill", ["-QUIT", f"{pid}"]).run() catch {
 		throw Refused::Because(f"`kill` could not be run to ask process {pid} for its tasks: {error}")
 	}
 	if !sent.ok {

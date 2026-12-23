@@ -22,7 +22,7 @@ fn root() -> String throws {
 // `slowred` runs past it every time (it stays red).
 fn case(nikaia: String, repo: String, name: String, mode: String) throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/target/fast", f"{tmp.path().to_text()}/tests/compiler/tests"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/target/fast", f"{tmp.path().to_text()}/tests/compiler/tests"]).run()
     fs::write("tests/compiler/tests/drive_x.nika", tmp, "fn main() {}\n")
     let stub = "#!/bin/sh\n"
         + f"case \"$0\" in */target/drive-*/nikaia) echo copy >> {tmp.path().to_text()}/ran ;; *) echo shared >> {tmp.path().to_text()}/ran ;; esac\n"
@@ -32,15 +32,15 @@ fn case(nikaia: String, repo: String, name: String, mode: String) throws {
         + f"if [ {mode} = red ]; then echo 'program \"drive_x\" ... FAILED'; exit 1; fi\n"
         + "echo ok\n"
     fs::write("target/fast/nikaia", tmp, stub)
-    process::run("chmod", ["+x", f"{tmp.path().to_text()}/target/fast/nikaia"])
-    process::run("sh", ["-c", "git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x"]; dir: tmp.path().to_text())
-    let sha = process::run("git", ["rev-parse", "--short=8", "HEAD"]; dir: tmp.path().to_text()).stdout.trim().clone()
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--local-tests"]; dir: tmp.path().to_text(), stdin: process::Input::Text("scripts/drive.nika\n"))
+    process::command("chmod", ["+x", f"{tmp.path().to_text()}/target/fast/nikaia"]).run()
+    process::command("sh", ["-c", "git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x"]).dir(tmp.path().to_text()).run()
+    let sha = process::command("git", ["rev-parse", "--short=8", "HEAD"]).dir(tmp.path().to_text()).run().stdout.trim().clone()
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--local-tests"]).dir(tmp.path().to_text()).stdin(process::Input::Text("scripts/drive.nika\n")).run()
     println(f"== {name}")
     println(out.stdout.trim().replace(sha, "<sha8>"))
-    let ran = process::run("sh", ["-c", f"cat {tmp.path().to_text()}/ran | tr '\\n' ' '"]).stdout.trim().clone()
+    let ran = process::command("sh", ["-c", f"cat {tmp.path().to_text()}/ran | tr '\\n' ' '"]).run().stdout.trim().clone()
     println(f"compiler runs: {ran}")
-    let left = process::run("sh", ["-c", f"ls -d {tmp.path().to_text()}/target/drive-* 2>/dev/null | wc -l"]).stdout.trim().clone()
+    let left = process::command("sh", ["-c", f"ls -d {tmp.path().to_text()}/target/drive-* 2>/dev/null | wc -l"]).run().stdout.trim().clone()
     println(f"copies left: {left}")
 }
 

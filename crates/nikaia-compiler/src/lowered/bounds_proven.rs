@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "12.3";
+pub const WALK_VERSION: &str = "17.0";
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { format!("v {}\n{}", WALK_VERSION, recorded) }
 
@@ -13,6 +13,19 @@ pub fn bounds_walk_record_ours(recorded: &str) -> Option<String> {
     let rest = match recorded.strip_prefix(&*format!("v {}\n", WALK_VERSION)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(nikaia_std::block::Text::from(rest.to_string()))
 }
+
+pub const RUN_WALKS: &str = "NIKAIA_RUN_WALKS";
+
+pub(crate) fn bounds_walks_set(name: &str) -> bool { env::var(name).is_some() }
+
+pub fn bounds_walks_read(afresh: bool, kani: bool, locked: bool, unproved: bool) -> bool {
+    if afresh || kani || unproved { return false; }
+    if bounds_walks_set("NIKAIA_FRESH_WALKS") || bounds_walks_set("NIKAIA_PROVER_COUNTS") { return false; }
+    if bounds_walks_set(RUN_WALKS) { return true; }
+    !locked && !bounds_walks_set("CI") && !bounds_walks_set(WORK_LOG)
+}
+
+pub fn bounds_walk_record_read(book_written: bool) -> bool { book_written || bounds_walks_set(RUN_WALKS) }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsAllProven {
@@ -34,16 +47,17 @@ pub struct BoundsAllProven {
     pub measures: collections::BTreeMap<String, i64>,
     pub ended: collections::BTreeMap<i64, String>,
     pub nonnegative_locals: collections::BTreeMap<(u32, u32, i64), collections::BTreeSet<String>>,
+    pub work: String,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for BoundsAllProven {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.indices) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.nonnegative) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.conversions) + nikaia_std::__nikaia_deep_size!(self.appends_open) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.gates) + nikaia_std::__nikaia_deep_size!(self.across) + nikaia_std::__nikaia_deep_size!(self.trace) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.below) + nikaia_std::__nikaia_deep_size!(self.kani_loops) + nikaia_std::__nikaia_deep_size!(self.measures) + nikaia_std::__nikaia_deep_size!(self.ended) + nikaia_std::__nikaia_deep_size!(self.nonnegative_locals)
+        nikaia_std::__nikaia_deep_size!(self.indices) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.nonnegative) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.conversions) + nikaia_std::__nikaia_deep_size!(self.appends_open) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.gates) + nikaia_std::__nikaia_deep_size!(self.across) + nikaia_std::__nikaia_deep_size!(self.trace) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.below) + nikaia_std::__nikaia_deep_size!(self.kani_loops) + nikaia_std::__nikaia_deep_size!(self.measures) + nikaia_std::__nikaia_deep_size!(self.ended) + nikaia_std::__nikaia_deep_size!(self.nonnegative_locals) + nikaia_std::__nikaia_deep_size!(self.work)
     }
 }
 
 impl BoundsAllProven {
-    pub fn none() -> BoundsAllProven { BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), across: collections::BTreeMap::new(), trace: vec![], rules: vec![], opened: collections::BTreeMap::new(), below: collections::BTreeMap::new(), kani_loops: collections::BTreeMap::new(), measures: collections::BTreeMap::new(), ended: collections::BTreeMap::new(), nonnegative_locals: collections::BTreeMap::new() } }
+    pub fn none() -> BoundsAllProven { BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), across: collections::BTreeMap::new(), trace: vec![], rules: vec![], opened: collections::BTreeMap::new(), below: collections::BTreeMap::new(), kani_loops: collections::BTreeMap::new(), measures: collections::BTreeMap::new(), ended: collections::BTreeMap::new(), nonnegative_locals: collections::BTreeMap::new(), work: String::from("") } }
 }
 
 pub fn bounds_body_key(body: &Block) -> Option<(u32, u32, i64)> {
@@ -61,7 +75,8 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
         run = bp_proven_run(program, words, beside, foreign, taken, handed, found, returned, facts, ledgers, nonnegative, through_loops, kani, measures, trace, rules_asked, opened, file, &more, &mut *read, &mut *ask, &mut *ask_in, &mut *keep, &mut *folded);
     }
     if !run.seen.is_empty() { keep("", 0, &run.seen, BP_RULES_KEEP); }
-    bp_work_log(file, &run.work, opened);
+    run.out.work = bp_work_line(file, &run.work, opened);
+    bounds_work_again(&run.out.work);
     run.out
 }
 
@@ -459,15 +474,15 @@ pub(crate) fn bp_returned(context: &mut BoundsContext, returned: &collections::B
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bp_context(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, kani: bool, measures: &MeasuresAsked, trace: &[i64], opened: bool, read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> BoundsContext {
     let around = bounds_around(program, beside, foreign, taken, ledgers, &facts.std_receivers, &facts.simd_loads, opened, words);
-    let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), handed: Some(handed_mut(facts)), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple37345| {
-        let (_, kind) = __nikaia_tuple37345;
+    let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), handed: Some(handed_mut(facts)), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple39197| {
+        let (_, kind) = __nikaia_tuple39197;
         match kind {
             FactNarrowing::Integer => true,
             FactNarrowing::FromFloat => false,
             FactNarrowing::IntoLanes(_) => true,
         }
-    }).map(|__nikaia_tuple37513| {
-        let (at, kind) = __nikaia_tuple37513; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple39365| {
+        let (at, kind) = __nikaia_tuple39365; let at = nikaia_std::num::value(at);
         let lanes = match kind {
             FactNarrowing::IntoLanes(lane) => nikaia_std::block::Text::from(lane.to_string()),
             _ => String::from(""),
@@ -737,12 +752,17 @@ pub(crate) fn bp_work_add(work: &mut BpWork, name: &str, walked: &BoundsProven) 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bp_work_log(file: &str, work: &BpWork, opened: bool) { nikaia_std::cleanup::settle_with_sync::<nikaia_std::cleanup::Sent, _, _>(async {
-    let log = match env::var(WORK_LOG) { Some(__nikaia_value) => __nikaia_value, None => return };
-    if log.is_empty() || file.is_empty() { return; }
-    if opened && work.walks == 0 { return; }
+pub(crate) fn bp_work_line(file: &str, work: &BpWork, opened: bool) -> String {
+    if file.is_empty() || opened && work.walks == 0 { return String::from(""); }
     let marked = if opened { format!("{} opened", file) } else { nikaia_std::block::Text::from(file.to_string()) };
-    let line = format!("WORK {} walks {} asks {} worst {} {}\n", marked, work.walks, work.asks, work.worst, work.most);
+    format!("WORK {} walks {} asks {} worst {} {}", marked, work.walks, work.asks, work.worst, work.most)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn bounds_work_again(line: &str) { nikaia_std::cleanup::settle_with_sync::<nikaia_std::cleanup::Sent, _, _>(async {
+    let log = match env::var(WORK_LOG) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if log.is_empty() || line.is_empty() { return; }
     let mut out = match fs::open(std::path::Path::new(&(log)), &fs::Root::Anywhere, true, true, true, false) {
         Ok(value) => value,
         Err(error) => {
@@ -753,7 +773,7 @@ pub(crate) fn bp_work_log(file: &str, work: &BpWork, opened: bool) { nikaia_std:
             return;
         },
     };
-    match out.write(line) {
+    match out.write(format!("{}\n", line)) {
         Ok(_) => {},
         Err(error) => {
             match nikaia_std::io::eprintln(format_args!("{}: {}: {}", nikaia_std::text::escape_control(&format!("{}", WORK_LOG)), nikaia_std::text::escape_control(&format!("{}", log)), nikaia_std::text::escape_control(&format!("{}", error)))) {

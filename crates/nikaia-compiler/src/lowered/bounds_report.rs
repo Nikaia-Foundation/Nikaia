@@ -55,12 +55,12 @@ pub(crate) struct BoundsReportWalk {
     pub(crate) sites: Vec<BoundsReportSite>,
     pub(crate) gate: String,
     pub(crate) at: Span,
-    pub(crate) holders: collections::BTreeMap<i64, i64>,
+    pub(crate) index: SiteIndex,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for BoundsReportWalk {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.gate) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.holders)
+        nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.gate) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.index)
     }
 }
 
@@ -135,7 +135,7 @@ pub fn bounds_report_unproved(program: &Program, words: &winnow_grammar::Interne
 }
 
 pub(crate) fn bounds_report_sites(program: &Program, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Vec<BoundsReportSite> {
-    let mut walk = BoundsReportWalk { seen: collections::BTreeSet::new(), sites: vec![], gate: bounds_report_no_function(), at: Span { start: 0, end: 0 }, holders: collections::BTreeMap::new() };
+    let mut walk = BoundsReportWalk { seen: collections::BTreeSet::new(), sites: vec![], gate: bounds_report_no_function(), at: Span { start: 0, end: 0 }, index: site_index_empty() };
     let none: Vec<FnArg> = vec![];
     for item in program.items.iter() {
         match &item.node {
@@ -226,7 +226,7 @@ pub(crate) fn bounds_report_spaces(text: &str, width: i64) -> String {
 }
 
 pub(crate) fn bounds_report_function(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
-    walk.holders = site_holders(body);
+    walk.index = site_index(body, words);
     bounds_report_block(body, args, body, words, source, facts, &mut *holes_of, walk);
 }
 
@@ -355,7 +355,7 @@ pub(crate) fn bounds_report_stmt(stmt: &Stmt, span: &Span, args: &[FnArg], body:
             if bounds_report_checked_op(&which) && bounds_report_seen(facts, at) {
                 let proved = facts.proven_arithmetic.contains(&at);
                 let mut blocked: Option<String> = None;
-                if !proved { blocked = Some(nikaia_std::index::or(bounds_report_below(facts, at), || blocked_operation(&which, target, value, args, body, &walk.holders, words, source, &walk.gate).into())); }
+                if !proved { blocked = Some(nikaia_std::index::or(bounds_report_below(facts, at), || blocked_operation(&which, target, value, args, body, &walk.index, words, source, &walk.gate).into())); }
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, at), text: format!("{} {}= {}", written_expression(words, target), bounds_report_symbol(&which), written_expression(words, value)), index: false, proved, blocked, span: Span { start: span.start, end: span.end }, keeps: bounds_report_keeps(&which), guard: bounds_report_operation_guard(&which, words, target, value), opened: None });
             }
         },
@@ -406,7 +406,7 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
                 let proved = facts.proven_indices.contains(&key);
                 let mut blocked: Option<String> = None;
                 if !proved {
-                    blocked = Some(blocked_index(base, index, args, body, &walk.holders, words, source, &walk.gate));
+                    blocked = Some(blocked_index(base, index, args, body, &walk.index, words, source, &walk.gate));
                     blocked = bounds_report_opened(facts, key, blocked);
                 }
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, base, index), opened: bounds_report_opened_fields(facts, key, proved) });
@@ -420,7 +420,7 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
                 let proved = facts.proven_indices.contains(&key);
                 let mut blocked: Option<String> = None;
                 if !proved {
-                    blocked = Some(blocked_index(unsafe { nikaia_std::proven::read(&given, (0) as usize) }, unsafe { nikaia_std::proven::read(&given, (1) as usize) }, args, body, &walk.holders, words, source, &walk.gate));
+                    blocked = Some(blocked_index(unsafe { nikaia_std::proven::read(&given, (0) as usize) }, unsafe { nikaia_std::proven::read(&given, (1) as usize) }, args, body, &walk.index, words, source, &walk.gate));
                     blocked = bounds_report_opened(facts, key, blocked);
                 }
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, unsafe { nikaia_std::proven::read(&given, (0) as usize) }, unsafe { nikaia_std::proven::read(&given, (1) as usize) }), opened: bounds_report_opened_fields(facts, key, proved) });
@@ -436,7 +436,7 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
                 if appends && !proved && !facts.open_appends.contains(&key) { return; }
                 let mut blocked: Option<String> = None;
                 if appends && !proved { blocked = Some(String::from("the room the list had does not hold here")); } else if !proved {
-                    blocked = Some(blocked_index(receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }, args, body, &walk.holders, words, source, &walk.gate));
+                    blocked = Some(blocked_index(receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }, args, body, &walk.index, words, source, &walk.gate));
                     blocked = bounds_report_opened(facts, key, blocked);
                 }
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }), opened: bounds_report_opened_fields(facts, key, proved) });
@@ -448,7 +448,7 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
             if bounds_report_checked_op(op) && bounds_report_seen(facts, at) {
                 let proved = facts.proven_arithmetic.contains(&at);
                 let mut blocked: Option<String> = None;
-                if !proved { blocked = Some(nikaia_std::index::or(bounds_report_below(facts, at), || blocked_operation(op, lhs, rhs, args, body, &walk.holders, words, source, &walk.gate).into())); }
+                if !proved { blocked = Some(nikaia_std::index::or(bounds_report_below(facts, at), || blocked_operation(op, lhs, rhs, args, body, &walk.index, words, source, &walk.gate).into())); }
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, at), text: written_expression(words, expr), index: false, proved, blocked, span: Span { start: span.start, end: span.end }, keeps: bounds_report_keeps(op), guard: bounds_report_operation_guard(op, words, lhs, rhs), opened: None });
             }
         },

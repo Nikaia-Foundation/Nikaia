@@ -1961,6 +1961,7 @@ fn check_core_method[H: CheckHost](
 	let listed = mapped && check_core_stmt_a_list_type(walked)
 	let floats = listed && check_core_method_float_list(walked)
 	let found = check_core_method_deadline(state, world, receiver, config, walked)
+	check_core_method_command(state, world, host, receiver, args, span)
 	state.flow.method_passed.remove(id_of(receiver) as i64)
 	// **What an option keeps, it is given** (#1595), as at a function's.
 	for (name, ty, to) in state.flow.method_moved.remove(id_of(receiver) as i64) ?? [] {
@@ -1998,6 +1999,73 @@ fn check_core_method[H: CheckHost](
 	check_core_method_stream_kept(state, world, receiver, name, found, span)
 	check_core_method_stream_stored(state, world, receiver, name, args)
 	return found
+}
+
+/// **A command that cannot start, written so** (ADR-process-command-v1 D2,
+/// D3): `NK2730` refuses a stream of a `process::Command` sent into itself,
+/// `.stdout(process::Stream::IntoStdout)` or `.stderr(process::Stream::IntoStderr)`;
+/// `NK2731` a `spawn` of a command whose chain sets a deadline, since a
+/// spawned child is ended with `kill`. One the program computes is the
+/// ending's to refuse when it runs. `NK1286` refuses an environment entry
+/// written invalid at `env`, `env_remove`, `envs` or `env_removes`.
+fn check_core_method_command[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	span: ref Span,
+) sync {
+	let key = state.facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? return
+	state.an_environment_link_invalid(world, host, key, args, span)
+	if (key == "process::Command::stdout" || key == "process::Command::stderr") && args.len() == 1 {
+		let own = if key == "process::Command::stdout" { "stdout" } else { "stderr" }
+		let itself = if own == "stdout" { "IntoStdout" } else { "IntoStderr" }
+		let named = match args[0] {
+			Expr::Path(parts, _) => parts.len() >= 2
+				&& world.words.resolve(parts[parts.len() - 2]) == "Stream"
+				&& world.words.resolve(parts[parts.len() - 1]) == itself,
+			else => false,
+		}
+		if named {
+			let at = check_span_at(world, args[0], span)
+			let note: String = "`IntoStdout` and `IntoStderr` send a stream where the other one goes, a shell's `2>&1` and `1>&2`; sent into itself it goes nowhere."
+			state.findings.push(check_refusal(
+				"NK2730",
+				at,
+				f"The {own} of this command is sent into itself (`process::Stream::{itself}`).",
+				[note],
+				f"Send {own} where it should go: `Captured`, `Inherited`, `Discarded`, `File(path)`, `Append(path)`, `Tee(path)`, or the other stream.",
+			))
+		}
+		return
+	}
+	if key != "process::Command::spawn" {
+		return
+	}
+	let mut link: Expr = receiver.clone()
+	while true {
+		let inner: Expr = match link {
+			Expr::MethodCall { receiver, .. } => receiver.clone(),
+			else => return,
+		}
+		let named = state.facts.method_callees.get(id_of(inner) as i64)?.clone() ?? return
+		if !named.starts_with("process::Command::") {
+			return
+		}
+		if named == "process::Command::within" {
+			let note: String = "A deadline ends what an ending waits for; `spawn` hands the program back running and waits for nothing."
+			state.findings.push(check_refusal(
+				"NK2731",
+				check_span_at(world, link, span),
+				"This command is spawned, and a spawned program has no deadline (`within`).",
+				[note],
+				"Take `.within(..)` out and end the child with `kill`, or wait for it with `child.wait(within: d)`; or end the command with `run` or `text`, which keep the deadline.",
+			))
+			return
+		}
+		link = inner
+	}
 }
 
 /// **A line of a stream handed on by `map` or `fold` outlives its turn**

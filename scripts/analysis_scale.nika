@@ -59,7 +59,7 @@ fn lines_of(path: String) -> i64 throws {
 // `lower-std --findings` run here.
 fn read_report(path: String) -> String throws {
     if !path.is_empty() { return fs::read_to_string(path, fs::Root::Dir(".")) }
-    let out = process::run("sh", ["-c", "NIKAIA_CACHE_LIMIT=2G target/fast/nikaia lower-std --findings"])
+    let out = process::command("sh", ["-c", "NIKAIA_CACHE_LIMIT=2G target/fast/nikaia lower-std --findings"]).run()
     if out.code != 0 {
         eprintln(out.stderr)
         eprintln(f"lower-std --findings: exit {out.code}")
@@ -99,7 +99,7 @@ fn main() throws {
         report_path = word
         k += 1
     }
-    let here = process::run("pwd", []).stdout.trim().clone()
+    let here = process::command("pwd", []).run().stdout.trim().clone()
     let report = read_report(report_path)
     let prefix = f"{here}/"
     let mut files = 0

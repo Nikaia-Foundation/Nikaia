@@ -26,7 +26,7 @@ fn root() -> String throws {
 fn run(repo: String, nikaia: String, script: String, args: Vec[String]) throws {
     let mut all: Vec[String] = ["run", script, "--"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: repo)
+    let out = process::command(nikaia, all).dir(repo).run()
     println(out.stdout.trim())
     println(f"exit {out.code}")
 }
@@ -35,7 +35,7 @@ fn run(repo: String, nikaia: String, script: String, args: Vec[String]) throws {
 fn run_stdin(repo: String, nikaia: String, body: String, args: Vec[String]) throws {
     let mut all: Vec[String] = ["run", "scripts/issue-check.nika", "--", "--body", "-"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: repo, stdin: process::Input::Text(body))
+    let out = process::command(nikaia, all).dir(repo).stdin(process::Input::Text(body)).run()
     println(out.stdout.trim())
     println(f"exit {out.code}")
 }
@@ -45,7 +45,7 @@ fn run_stdin(repo: String, nikaia: String, body: String, args: Vec[String]) thro
 fn run_check(repo: String, nikaia: String, check: String, args: Vec[String]) throws {
     let mut all: Vec[String] = ["run", "scripts/drive.nika", "--"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: repo, env: [("NIKAIA_DRIVE_ISSUE_CHECK", check)])
+    let out = process::command(nikaia, all).dir(repo).env("NIKAIA_DRIVE_ISSUE_CHECK", check).run()
     println(out.stdout.trim())
     println(f"exit {out.code}")
 }

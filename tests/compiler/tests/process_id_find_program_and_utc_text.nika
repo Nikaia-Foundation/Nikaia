@@ -7,7 +7,7 @@ use std::time
 
 fn main() throws {
     let me = process::id()
-    let seen = process::run("sh", ["-c", "echo $PPID"]).stdout.trim().clone()
+    let seen = process::command("sh", ["-c", "echo $PPID"]).run().stdout.trim().clone()
     println(f"pid seen by a child: {seen == f"{me}"}")
     println(f"parent differs: {process::parent_id() != me && process::parent_id() > 0}")
     let sh = process::find_program("sh")

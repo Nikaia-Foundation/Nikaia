@@ -1,0 +1,10 @@
+lib built: 0
+app built: 0
+lib --locked: current
+app --locked in the same run: current
+lib's walk taken and logged: true
+app --locked, not vouched: current
+lib walked again: true
+lib's book lost entries: true
+lib --locked without its entries: refused
+app --locked after it: refused

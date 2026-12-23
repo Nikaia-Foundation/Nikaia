@@ -7,7 +7,7 @@ fn main() throws {
     let mut said: String = "nothing yet"
     println(said)
     for word in ["out", "again"] {
-        let out = process::run("echo", [word.clone()])
+        let out = process::command("echo", [word.clone()]).run()
         said = if out.ok { out.stdout } else { out.stderr }
         print(said)
     }

@@ -16,8 +16,8 @@ impl nikaia_std::block::DeepSize for SvRel {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvAtom {
-    pub(crate) row: SvRow,
-    pub(crate) rel: SvRel,
+    pub row: SvRow,
+    pub rel: SvRel,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SvAtom {
@@ -28,12 +28,12 @@ impl nikaia_std::block::DeepSize for SvAtom {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvQuery {
-    pub(crate) atoms: Vec<SvAtom>,
-    pub(crate) clauses: Vec<Vec<u32>>,
-    pub(crate) columns: u32,
-    pub(crate) reals: Vec<u32>,
-    pub(crate) xors: Vec<SvXor>,
-    pub(crate) apps: Vec<SvApp>,
+    pub atoms: Vec<SvAtom>,
+    pub clauses: Vec<Vec<u32>>,
+    pub columns: u32,
+    pub reals: Vec<u32>,
+    pub xors: Vec<SvXor>,
+    pub apps: Vec<SvApp>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SvQuery {

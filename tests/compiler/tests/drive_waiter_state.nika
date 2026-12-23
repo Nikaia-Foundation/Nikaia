@@ -18,7 +18,7 @@ fn root() -> String throws {
 }
 
 fn case(nikaia: String, repo: String, dir: String, name: String) throws {
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--waiter-state", "abc"]; dir: dir)
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--waiter-state", "abc"]).dir(dir).run()
     println(f"{name}: {out.stdout.trim()}")
 }
 
@@ -28,13 +28,13 @@ fn main() throws {
     let repo = root()
     let nikaia = toolchain()
     let lock = f"{dir}/target/suite.lock"
-    process::run("mkdir", ["-p", lock.clone()])
+    process::command("mkdir", ["-p", lock.clone()]).run()
     case(nikaia.clone(), repo.clone(), dir.clone(), "no pid file")
-    let live = process::run("sh", ["-c", "sleep 60 > /dev/null 2>&1 & echo $!"]).stdout.trim().clone()
+    let live = process::command("sh", ["-c", "sleep 60 > /dev/null 2>&1 & echo $!"]).run().stdout.trim().clone()
     fs::write(f"{lock}/wait-abc.pid", fs::Root::Anywhere, live.clone() + "\n")
     case(nikaia.clone(), repo.clone(), dir.clone(), "waiter running")
-    process::run("kill", [live])
-    let dead = process::run("sh", ["-c", "echo $$"]).stdout.trim().clone()
+    process::command("kill", [live]).run()
+    let dead = process::command("sh", ["-c", "echo $$"]).run().stdout.trim().clone()
     fs::write(f"{lock}/wait-abc.pid", fs::Root::Anywhere, dead + "\n")
     case(nikaia.clone(), repo.clone(), dir.clone(), "waiter ended without a result")
     fs::write(f"{lock}/exit-abc", fs::Root::Anywhere, "0\n")

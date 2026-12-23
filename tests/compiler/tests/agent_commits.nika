@@ -18,20 +18,20 @@ fn root() -> String throws {
 }
 
 fn commit(tmp: ref fs::Root, message: String) throws {
-    process::run("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message]; dir: tmp.path().to_text())
+    process::command("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message]).dir(tmp.path().to_text()).run()
 }
 
 fn main() throws {
     let repo = root()
     let nikaia = toolchain()
     let tmp = fs::scratch()
-    process::run("git", ["init", "-q"]; dir: tmp.path().to_text())
+    process::command("git", ["init", "-q"]).dir(tmp.path().to_text()).run()
     commit(tmp, "drive: a first step\n\nPart of #1665")
     commit(tmp, "drive: another issue\n\nFixes #16650")
     commit(tmp, "drive: the rest\n\nFixes #1500, #1665")
     for n in ["1665", "1500", "1400"] {
         let cmd = f"{nikaia} run {repo}/scripts/agent.nika -- --commits {n} 2>/dev/null | sed -E 's/[0-9a-f]{{7,}}/SHA/g'"
-        let out = process::run("sh", ["-c", cmd]; dir: tmp.path().to_text())
+        let out = process::command("sh", ["-c", cmd]).dir(tmp.path().to_text()).run()
         println(f"[{n}]")
         println(out.stdout.trim())
     }

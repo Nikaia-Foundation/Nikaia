@@ -45,7 +45,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "12.3"
+pub comptime WALK_VERSION: ref String = "17.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -65,6 +65,43 @@ pub fn bounds_walk_recorded(recorded: String) -> String {
 pub fn bounds_walk_record_ours(recorded: String) -> String? {
 	let rest = recorded.strip_prefix(f"v {WALK_VERSION}\n") ?? return null
 	return rest.clone()
+}
+
+/// **The variable by which a caller vouches for the user cache** (D19 as
+/// amended on 2026-12-22): set, every walk in it was made in the caller's own
+/// run by this compiler, as `scripts/ledgers.nika` makes a cache of its own
+/// for each run.
+pub comptime RUN_WALKS: ref String = "NIKAIA_RUN_WALKS"
+
+/// Whether the environment names `name`, whatever its value.
+fn bounds_walks_set(name: String) -> bool {
+	return env::var(name) != null
+}
+
+/// **Whether a kept walk may be read** (D19): never in a run told to walk
+/// `afresh`, for `--kani` (a kept walk holds no loop's Kani invariant, #3869),
+/// under `--search-unproved` (`unproved`), or where `NIKAIA_FRESH_WALKS` or
+/// `NIKAIA_PROVER_COUNTS` is set. Under `--locked`, where `CI` is set and
+/// where the walks' work is logged, only where the caller vouches for the
+/// cache ([`RUN_WALKS`]): what is read is then this run's own walk.
+pub fn bounds_walks_read(afresh: bool, kani: bool, locked: bool, unproved: bool) -> bool {
+	if afresh || kani || unproved {
+		return false
+	}
+	if bounds_walks_set("NIKAIA_FRESH_WALKS") || bounds_walks_set("NIKAIA_PROVER_COUNTS") {
+		return false
+	}
+	if bounds_walks_set(RUN_WALKS) {
+		return true
+	}
+	return !locked && !bounds_walks_set("CI") && !bounds_walks_set(WORK_LOG)
+}
+
+/// **Whether a kept walk's record must agree with the open book** (D19):
+/// where the build writes or checks the book after (`book_written`), and in
+/// every build of a run that vouches for its cache ([`RUN_WALKS`]).
+pub fn bounds_walk_record_read(book_written: bool) -> bool {
+	return book_written || bounds_walks_set(RUN_WALKS)
 }
 
 /// **What the walks proved** over one file: index nodes, arithmetic
@@ -119,6 +156,10 @@ pub struct BoundsAllProven {
 	/// the body a second time, from the parse proved or from the same file
 	/// parsed again with its tests as functions (#3756).
 	pub nonnegative_locals: collections::BTreeMap[(u32, u32, i64), collections::BTreeSet[String]],
+	/// **The walk's `WORK` line** (#2897), empty where it has none: kept
+	/// with the walk, and logged again where the walk is taken
+	/// ([`bounds_work_again`]).
+	pub work: String,
 }
 
 impl BoundsAllProven {
@@ -143,6 +184,7 @@ impl BoundsAllProven {
 			measures: collections::BTreeMap(),
 			ended: collections::BTreeMap(),
 			nonnegative_locals: collections::BTreeMap(),
+			work: "",
 		}
 	}
 }
@@ -257,7 +299,8 @@ pub fn bounds_proven(
 	if !run.seen.is_empty() {
 		keep("", 0, run.seen, BP_RULES_KEEP)
 	}
-	bp_work_log(file, run.work, opened)
+	run.out.work = bp_work_line(file, run.work, opened)
+	bounds_work_again(run.out.work)
 	return run.out
 }
 
@@ -1553,27 +1596,34 @@ fn bp_work_add(mut work: BpWork, name: String, walked: ref BoundsProven) {
 	}
 }
 
-/// **The `WORK` line of one file**, appended where `WORK_LOG` names a log
-/// and the host named the file. A log that cannot be written is said once
-/// and skipped: the count is a gate's input, never the build's.
-/// A failed write to standard error is not written again (ADR-392 D2).
-fn bp_work_log(file: String, work: ref BpWork, opened: bool) sync {
-	let log = env::var(WORK_LOG) ?? return
-	if log.is_empty() || file.is_empty() {
-		return
-	}
-	// The opened walk (#4221) has a line of its own, `opened` after the
-	// file, and none where it walked nothing.
-	if opened && work.walks == 0 {
-		return
+/// **The `WORK` line of one file**, without its line break; empty where the
+/// host named no file. The opened walk (#4221) has a line of its own,
+/// `opened` after the file, and none where it walked nothing.
+fn bp_work_line(file: String, work: ref BpWork, opened: bool) -> String sync {
+	if file.is_empty() || (opened && work.walks == 0) {
+		return ""
 	}
 	let marked = if opened { f"{file} opened" } else { file.clone() }
-	let line = f"WORK {marked} walks {work.walks} asks {work.asks} worst {work.worst} {work.most}\n"
+	return f"WORK {marked} walks {work.walks} asks {work.asks} worst {work.worst} {work.most}"
+}
+
+/// **A walk's `WORK` line, appended** where `WORK_LOG` names a log: as the
+/// walk ends, and again where a kept walk is taken in its place (D19 as
+/// amended on 2026-12-22), so the log holds what the build would have walked
+/// and the work gate's sums do not depend on what was shared. A log that
+/// cannot be written is said once and skipped: the count is a gate's input,
+/// never the build's.
+/// A failed write to standard error is not written again (ADR-392 D2).
+pub fn bounds_work_again(line: String) sync {
+	let log = env::var(WORK_LOG) ?? return
+	if log.is_empty() || line.is_empty() {
+		return
+	}
 	let mut out = fs::open(log, fs::Root::Anywhere; write: true, append: true, create: true) catch {
 		eprintln(f"{WORK_LOG}: {log}: {error}") catch {}
 		return
 	}
-	out.write(line) catch { eprintln(f"{WORK_LOG}: {log}: {error}") catch {} }
+	out.write(f"{line}\n") catch { eprintln(f"{WORK_LOG}: {log}: {error}") catch {} }
 	out.close() catch { eprintln(f"{WORK_LOG}: {log}: {error}") catch {} }
 }
 

@@ -18,7 +18,7 @@ fn toolchain() -> String throws {
 
 fn main() throws {
 	let tmp = fs::scratch()
-	process::run("mkfifo", ["-m", "600", f"{tmp.path().to_text()}/fifo"])
+	process::command("mkfifo", ["-m", "600", f"{tmp.path().to_text()}/fifo"]).run()
 	fs::write(
 		"runtime.toml",
 		tmp,
@@ -29,10 +29,10 @@ fn main() throws {
 		tmp,
 		"use std::fs\n\nfn main() throws {\n\tasync(detached) fn {\n\t\tlet bytes = fs::read(\"fifo\", fs::Root::Anywhere) catch { return }\n\t\tprintln(f\"read {bytes.len()}\")\n\t}\n\tprintln(\"main ends\")\n}\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")],
-	)
+		["run", "child.nika"],
+	).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml").run()
 	println(out.stdout.trim())
 	println(f"exit {out.code}")
 	let said = out.stderr.contains("1 pending I/O operation(s) did not finish within the 0.05s cleanup deadline and were abandoned")
