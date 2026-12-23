@@ -660,9 +660,16 @@ fn check_core_places_code_into[H: CheckHost](
 			let thrown = thrown_by(
 				body,
 				world.words,
+				world.here.aliases,
 				fn(literal) { host.literal_holes(literal) },
-				fn(_) {
-					Contribution { call: null, given: [], errors: [], fatal: [], result: null }
+				fn(expr) {
+					Contribution {
+						call: null,
+						given: [],
+						errors: [],
+						fatal: [],
+						result: state.facts.thrown_types[id_of(expr) as i64]?.clone(),
+					}
 				},
 			)
 			stored.thrown.extend(thrown.direct.clone())

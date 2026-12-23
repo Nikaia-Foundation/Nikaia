@@ -41,7 +41,7 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, parsed) = __nikaia_item; 
         let facts = if at < checked.len() as i64 { &(&checked[nikaia_std::index::at(at)]).facts } else { &empty };
         let tasks = task_facts(facts);
-        compiler::unit_throws(&parsed.program, &parsed.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |expr| {
+        compiler::unit_throws(&parsed.program, &parsed.interner, &parsed.aliases, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |expr| {
             match expr {
                 compiler::Expr::Async(task, _, _, _, _) => crashed(parsed, task, &tasks, &ledger, library),
                 _ => contribution(parsed, expr, &ledger, library, &fatal, &facts.thrown_types),
@@ -54,8 +54,8 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn task_facts(facts: &compiler::CheckFacts) -> compiler::PanicFacts {
-    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple6346| {
-        let (key, _) = __nikaia_tuple6346; let key = nikaia_std::num::value(key);
+    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple6362| {
+        let (key, _) = __nikaia_tuple6362; let key = nikaia_std::num::value(key);
         key
     }).collect(), proven_indices: collections::BTreeSet::new(), proven_arithmetic: collections::BTreeSet::new(), proven_negations: collections::BTreeSet::new(), placed: facts.placed_in_block.copy_owned() }
 }
@@ -125,8 +125,8 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
             Some(__nikaia_it) => Some(__nikaia_it.iter()),
             None => None,
         } {
-            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple10117| {
-                let (p, _) = __nikaia_tuple10117;
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple10133| {
+                let (p, _) = __nikaia_tuple10133;
                 p == param
             }).map(|at| at as i64),
             None => None,

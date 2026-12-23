@@ -2451,10 +2451,9 @@ impl EmitState {
 			// path or literal names, `errs[0].clone()` or a local, is this
 			// package's error as much as `GErr { .. }` is, and goes in the
 			// envelope that picks its variant.
-			let mut thrown: String = host.error_type(inner)?.clone() ?? ""
-			if thrown == "" {
-				thrown = self.facts.thrown_types[node_key(inner)]?.clone() ?? ""
-			}
+			let thrown: String = self.facts.thrown_types[node_key(inner)]?.clone()
+				?? host.error_type(inner)?.clone()
+				?? ""
 			let own = thrown != "" && self.name_of_error(world, thrown) != 0
 			if own {
 				// A struct of views raised in a lambda owns its text, as one
@@ -2513,7 +2512,9 @@ impl EmitState {
 		host: ref H,
 		inner: ref Expr,
 	) -> String {
-		let written: String = host.error_type(inner)?.clone() ?? ""
+		let written: String = self.facts.thrown_types[node_key(inner)]?.clone()
+			?? host.error_type(inner)?.clone()
+			?? ""
 		if written != "" {
 			return written
 		}

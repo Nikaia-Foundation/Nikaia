@@ -138,7 +138,7 @@ impl EmitHost for Emitter<'_> {
     }
 
     fn error_type(&self, node: &Expr) -> Option<String> {
-        nikaia_compiler::throws::error_type(&self.parsed.interner, node)
+        nikaia_compiler::throws::error_type(&self.parsed.interner, &self.parsed.aliases, node)
     }
 
     fn overlaps_user_code(&self) -> bool {

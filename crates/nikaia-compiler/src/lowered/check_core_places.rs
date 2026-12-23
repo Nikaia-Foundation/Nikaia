@@ -398,7 +398,12 @@ pub(crate) fn check_core_places_code_into<H: CheckHost>(state: &CheckState, worl
     match v {
         Expr::Closure { body, .. } => {
             stored.free.extend(host.free_calls(body));
-            let thrown = thrown_by(body, world.words, &mut |literal| { host.literal_holes(literal) }, &mut |_| { Contribution { call: None, given: vec![], errors: vec![], fatal: vec![], result: None } });
+            let thrown = thrown_by(body, world.words, world.here.aliases, &mut |literal| { host.literal_holes(literal) }, &mut |expr| {
+                Contribution { call: None, given: vec![], errors: vec![], fatal: vec![], result: match *nikaia_std::index::get(&state.facts.thrown_types, &(id_of(expr) as i64)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } }
+            });
             stored.thrown.extend(thrown.direct.iter().cloned());
         },
         Expr::Variable(named, _) => {
