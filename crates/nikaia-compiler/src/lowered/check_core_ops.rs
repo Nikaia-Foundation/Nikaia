@@ -51,6 +51,10 @@ pub(crate) fn check_core_ops_lit_str(value: &Expr) -> bool { matches!(value, Exp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_a_choice(value: &Expr) -> bool { matches!(value, Expr::If { .. } | Expr::Match { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_a_coalesce(value: &Expr) -> bool { matches!(value, Expr::Coalesce { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -807,6 +811,16 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
             state.facts.lent_list_reads.insert(id_of(expr) as i64);
             return check_core_ops_view("str");
         }
+    }
+    if nullable && check_core_ops_a_choice(fallback) && ends_in_text(fallback) {
+        let of_a_list = !from_a_map && check_core_ops_index(value);
+        let of_its_owner = inner == check_core_ops_named("String") && (from_a_map || of_a_list || state.flow.list_ends.contains(&(id_of(value) as i64)));
+        if of_its_owner {
+            state.facts.view_coalesces.insert(id_of(expr) as i64);
+            if of_a_list { state.facts.lent_list_reads.insert(id_of(expr) as i64); }
+            return check_core_ops_view("str");
+        }
+        if inner == check_core_ops_view("str") && !check_core_ops_a_kept_stream_answer(&state, world, value) { state.facts.view_coalesces.insert(id_of(expr) as i64); }
     }
     if nullable && !from_a_map && check_core_ops_view_of_a_list(&inner) && check_core_ops_empty_list(fallback) {
         state.facts.view_fallbacks.insert(id_of(fallback) as i64);
