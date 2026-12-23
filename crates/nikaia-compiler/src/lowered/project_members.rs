@@ -281,7 +281,7 @@ pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember
         for other in 0..needs.len() as i64 {
             if (*unsafe { nikaia_std::proven::read(&needs, (other) as usize) }).contains(&at) {
                 left[nikaia_std::index::at(other)] -= 1;
-                if *(&left[nikaia_std::index::at(other)]) == 0 { ready.push(other); }
+                if *(&left[(other) as usize]) == 0 { ready.push(other); }
             }
         }
     }

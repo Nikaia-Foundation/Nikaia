@@ -255,6 +255,60 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn views_and_made_arms_bound(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        if !is_a_choice(value) { return false; }
+        let mut views = 0;
+        let mut made: Vec<i64> = vec![];
+        let mut bound_views: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        match value {
+            Expr::Match { value: subject, arms, .. } => {
+                let subject = nikaia_std::boxed::open(subject);
+                if self.a_view_name(world, subject) {
+                    for arm in arms.iter() {
+                        let names = pattern_names(world, &arm.pattern);
+                        for leaf in self.value_leaves(world, &arm.body) {
+                            match check_peeled(leaf) {
+                                Expr::Variable(name, _) => {
+                                    let name = *name;
+                                    if nikaia_std::list::contains(&names, &world.words.resolve(name)) { bound_views.insert(node_key(leaf)); }
+                                },
+                                _ => { },
+                            }
+                        }
+                    }
+                }
+            },
+            _ => { },
+        }
+        for leaf in self.value_leaves(world, value) {
+            let peeled = check_peeled(leaf);
+            if ends_in_null(peeled) { return false; }
+            let ty = match self.arm_type_of(leaf) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if is_text_type(&ty) || a_copy_by_value(&unviewed_type(&ty)) { return false; }
+            let a_name = matches!(peeled, Expr::Variable(_, _));
+            if a_name {
+                if self.facts.copied_views.contains(&node_key(peeled)) { return false; }
+                if !ty.is_a_view() && !bound_views.contains(&node_key(leaf)) && !self.a_view_name(world, peeled) { return false; }
+                views += 1;
+            } else if check_arm_is_a_place(peeled) || ty.is_a_view() { return false; } else { made.push(node_key(leaf)); }
+        }
+        if views == 0 || made.is_empty() { return false; }
+        for node in self.choice_nodes(world, value) { self.arm_disagreements.remove(&node); }
+        self.facts.lent_reads.extend(made);
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_view_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let name = match value {
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            _ => return false,
+        };
+        let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        found.ty.is_a_view() || self.a_name_that_is_lent(world, value) || self.a_lent_parameter(world, value)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_lent_text_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty) -> bool { !is_a_choice(value) && *found == a_string_type() && self.a_place_of_a_lent_parameter(world, value) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -495,7 +549,7 @@ impl CheckState {
         let c = match world.own.functions.get(nikaia_std::index::as_text(&current)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut at: i64 = 0;
-        while at < signature.params.len() as i64 {
+        while ((at) as usize) < signature.params.len() {
             if unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0 == name {
                 return match &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1 {
                     Ty::Named { name: n, args, .. } => args.is_empty() && n == "Bytes" && !nikaia_std::list::contains(&signature.mutable, &name) && !keeps_its_bytes(c, at),

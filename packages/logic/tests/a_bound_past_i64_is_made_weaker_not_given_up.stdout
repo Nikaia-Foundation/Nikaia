@@ -1,0 +1,13 @@
+x = 0, x + 1 < min: unsat
+x = 0, 8 * x < min: unsat
+x = 0, x + 1 > max: unsat
+x = 0, x - 1 < min: unsat
+x = 0, x + 1 out of range: unsat
+min <= x: sat
+min <= x + 1: sat
+x + 1 in range: sat
+x <= min: unknown Overflow
+x + 1 = min: unknown Overflow
+x + 1 < min: unknown Overflow
+x <= -2^62, x + 1 < min: unknown Overflow
+min <= x + 1, x + 5 < min: unknown Overflow

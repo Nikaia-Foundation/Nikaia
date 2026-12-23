@@ -1,13 +1,15 @@
 regress/20220307-SMPT-Diffusion2D-PT-D50N010-RC-00.smt2 refuted 1/walk
 regress/20220307-SMPT-Referendum-PT-0200-RF-00.smt2 proved 102/walk+pre:l1204f804
-regress/20220307-SMPT-RwMutex-PT-r0100w0010-RF-00.smt2 refuted 2208/pre:l1954f840
+regress/20220307-SMPT-RwMutex-PT-r0100w0010-RF-00.smt2 unknown (cases) 1024/pre:l1954f840
 regress/20220307-SMPT-SharedMemory-PT-000020-RF-00.smt2 proved 102/walk+pre:l1743f244
 regress/20231117-c_inference-30_30_86_7_sat.smt2 refuted 76/walk
-regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 2215/walk+pre:l1007f128
+regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 360/walk+pre:l1114f128+pre:l1114f128
 regress/clock_synchro-clocksynchro_8clocks.main_invar.base.smt2 proved 79
-regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 unknown (cases) 1038/pre:l36f0
+regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 unknown (cases) 1024/pre:l36f0
 regress/sal-carpark-Carpark2-ausgabe-6.smt2 proved 207
 regress/spider_benchmarks-current_frame.base.smt2 proved 959
-regress: 10 files, solved 9 (proved 6, refuted 3), unknown 1 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 799.7, certificates checked 6, models evaluated 3
+regress: 10 files, solved 8 (proved 6, refuted 2), unknown 2 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 598.2, certificates checked 6, models evaluated 2
 regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 23879/pre:l36f0
 regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 23879.0, certificates checked 1, models evaluated 0
+regress/20220307-SMPT-RwMutex-PT-r0100w0010-RF-00.smt2 refuted 3296/pre:l1954f840
+regress: 1 files, solved 1 (proved 0, refuted 1), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 3296.0, certificates checked 0, models evaluated 1

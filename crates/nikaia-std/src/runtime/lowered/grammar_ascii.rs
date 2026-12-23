@@ -75,12 +75,12 @@ impl<'a> AsciiClass<'a> {
     #[inline(never)]
     pub(crate) fn run_words(self, b: &[u8]) -> i64 {
         let mut n: i64 = 0;
-        while unsafe { nikaia_std::proven::add::<i64>(n, 8) } <= b.len() as i64 {
+        while ((unsafe { nikaia_std::proven::add::<i64>(n, 8) }) as usize) <= b.len() {
             let out = self.out_mask(u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&b, (n) as usize) }));
             if out != 0u64 { return unsafe { nikaia_std::proven::add::<i64>(n, out.trailing_zeros() as i64 / 8) }; }
             n = unsafe { nikaia_std::proven::add::<i64>(n, 8) };
         }
-        while n < b.len() as i64 && self.contains(*unsafe { nikaia_std::proven::read(&b, (n) as usize) }) { n = unsafe { nikaia_std::proven::add::<i64>(n, 1) }; }
+        while ((n) as usize) < b.len() && self.contains(*unsafe { nikaia_std::proven::read(&b, (n) as usize) }) { n = unsafe { nikaia_std::proven::add::<i64>(n, 1) }; }
         n
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -89,12 +89,12 @@ impl<'a> AsciiClass<'a> {
     pub fn run_not(self, b: &[u8]) -> i64 {
         if b.is_empty() || self.contains(*unsafe { nikaia_std::proven::read(&b, (0) as usize) }) { return 0; }
         let mut n: i64 = 0;
-        while unsafe { nikaia_std::proven::add::<i64>(n, 8) } <= b.len() as i64 {
+        while ((unsafe { nikaia_std::proven::add::<i64>(n, 8) }) as usize) <= b.len() {
             let inside = !self.out_mask(u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&b, (n) as usize) })) & HIGH;
             if inside != 0u64 { return unsafe { nikaia_std::proven::add::<i64>(n, inside.trailing_zeros() as i64 / 8) }; }
             n = unsafe { nikaia_std::proven::add::<i64>(n, 8) };
         }
-        while n < b.len() as i64 && !self.contains(*unsafe { nikaia_std::proven::read(&b, (n) as usize) }) { n = unsafe { nikaia_std::proven::add::<i64>(n, 1) }; }
+        while ((n) as usize) < b.len() && !self.contains(*unsafe { nikaia_std::proven::read(&b, (n) as usize) }) { n = unsafe { nikaia_std::proven::add::<i64>(n, 1) }; }
         n
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

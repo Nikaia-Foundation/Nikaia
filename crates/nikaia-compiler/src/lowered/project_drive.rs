@@ -1158,7 +1158,7 @@ pub(crate) async fn project_drive_rust_library<H: ProjectDriveHost>(host: &H, me
     let mut checked: Option<FeaturesMade> = None;
     for at in 0..members.len() as i64 {
         let crate_name = project_drive_rust_crate(&unsafe { nikaia_std::proven::read(&members, (at) as usize) }.name);
-        let mut manifest = project_drive_rust_manifest(&host.member_manifest(at, (&rust[nikaia_std::index::at(at)]))?, &crate_name, members);
+        let mut manifest = project_drive_rust_manifest(&host.member_manifest(at, (&rust[(at) as usize]))?, &crate_name, members);
         let mut lowered = features_readers_dropped(unsafe { nikaia_std::proven::read(&rust, (at) as usize) });
         if at == 0 && !features.is_empty() {
             let applied = match features_applied(unsafe { nikaia_std::proven::read(&rust, (at) as usize) }, &manifest, &features, &unsafe { nikaia_std::proven::read(&members, (0) as usize) }.name) {

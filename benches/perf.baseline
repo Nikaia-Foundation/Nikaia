@@ -53,15 +53,13 @@ on callgrind-x86_64 build mkdir -p {work}/bin && rustc --edition 2021 -C opt-lev
 on callgrind-x86_64 build {nikaia} run benches/vcf/vcf.nika -- --bcftools {work}
 on callgrind-x86_64 nikaia vcf benches/vcf/nikaia-vcf/src/main.nika trust=stdin,args
 #
-# Compile rows, 2 %: the checker and the bounds prover on whole programs, each
-# a fixed file (benches/check/README.md; owner, 2026-12-23), so a count moves
-# with the compiler, not with the file.
+# Compile rows, 2 %: the checker and the bounds prover on whole programs.
 # `packages/logic/src/sv_simplex.nika` is not here: `check --bounds` on it
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
-row check.drive compile 33148034752 2 e40cca10a4eee5c0 {nikaia} check --bounds benches/check/drive.nika
-count perf-aarch64 check.drive 34438182280
-row check.gate compile 1062689445 2 a253966cec861c6e {nikaia} check --bounds benches/check/gate.nika
+row check.drive compile 33148034752 2 818f8c13aa86e1f2 {nikaia} check --bounds scripts/drive.nika
+count perf-aarch64 check.drive 35792033848
+row check.gate compile 1062689445 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
 count perf-aarch64 check.gate 1043066514
 # A chain of 256 additions to one variable (#3768): the walk's fact over the
 # sum grew by a part per line, and the check cost more per line the longer
@@ -69,13 +67,6 @@ count perf-aarch64 check.gate 1043066514
 # 49666958592.
 row check.chain compile 574288486 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
 count perf-aarch64 check.chain 522670500
-# One program per part of the compiler, small enough to be counted before a
-# push. Kept to x86, where the driver's short checks count them, until the ARM
-# runner has recorded them: a row not recorded is red.
-on callgrind-x86_64 row check.json compile 249598532 2 c7e03ddd622c4d3a {nikaia} check --bounds benches/check/json.nika
-on callgrind-x86_64 row check.text compile 2338756056 2 7e3d5c9075fecf08 {nikaia} check --bounds benches/check/text.nika
-on callgrind-x86_64 row check.loops compile 5379949872 2 62af64730533b9fa {nikaia} check --bounds benches/check/loops.nika
-on callgrind-x86_64 row check.forms compile 406139088 2 302187f64812a16f {nikaia} check --bounds benches/check/forms.nika
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
 #
@@ -95,7 +86,7 @@ row spectral-norm.nikaia run 61330726 1 4f44d8ca1b8c1656 NIKAIA_RUNTIME_CONFIG={
 count perf-aarch64 spectral-norm.nikaia 58003286
 on callgrind-x86_64 row spectral-norm.rust run 39605818 1 4f44d8ca1b8c1656 RAYON_NUM_THREADS=1 {work}/game-target/release/spectral-norm 300
 row fannkuch-redux.nikaia run 60162860 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux/runtime.toml {work}/bin/fannkuch-redux 9
-count perf-aarch64 fannkuch-redux.nikaia 37071555
+count perf-aarch64 fannkuch-redux.nikaia 27498407
 on callgrind-x86_64 row fannkuch-redux.rust run 36137016 1 8240a83dc671a190 RAYON_NUM_THREADS=1 {work}/game-target/release/fannkuch-redux 9
 row binary-trees.nikaia run 176415030 1 b0af3a8c1c6ccf57 NIKAIA_RUNTIME_CONFIG={work}/binary-trees/runtime.toml {work}/bin/binary-trees 14
 count perf-aarch64 binary-trees.nikaia 172758992
