@@ -49,6 +49,9 @@ pub struct VcAnswer {
 /// the id of the `??` or of its fallback (`vc_coalesced`).
 pub struct VcAsk {
 	pub names: ref winnow_grammar::InternerContext,
+	/// The names a `use` gave the packages, by alias: the ledgers are keyed
+	/// by the package's own (`vc_key`).
+	pub aliases: ref collections::BTreeMap[String, String],
 	pub items: ref Vec[Spanned[Item]],
 	pub own: ref Ledger,
 	pub library: ref Ledger,
@@ -579,7 +582,7 @@ fn vc_call_at(
 				roots.push(root_of(ask.names, arg))
 				names.push(vc_variable(arg, ask))
 			}
-			let callee = vc_variable(func, ask)
+			let callee = vc_callee(func, ask)
 			let mut lent_and_read: Vec[String] = []
 			let mut lent_mut: Vec[(String, String)] = []
 			let mut lent_at: Vec[i64] = []
@@ -628,6 +631,19 @@ fn vc_variable(expr: ref Expr, ask: ref VcAsk) -> String? {
 		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
 		else => null,
 	}
+}
+
+/// The function a call names, as the program wrote it: `plain`, a path into
+/// a package or a type (`xlib::plain`, `Bag::of`, #3794), or `first` of
+/// `first[i64](v)`.
+fn vc_callee(func: ref Expr, ask: ref VcAsk) -> String? {
+	return called_name(ask.names, func)
+}
+
+/// The ledgers' key of the function a call names, its package's alias
+/// spelled out.
+fn vc_key(callee: String, ask: ref VcAsk) -> String {
+	return unaliased_in(ask.aliases, callee)
 }
 
 fn vc_names_in(
@@ -908,7 +924,8 @@ fn vc_changes(
 /// that parameter `mut`, or the ledgers do not know the callee.
 fn vc_changes_argument(callee: String?, index: i64, ask: ref VcAsk) -> bool {
 	let name = callee ?? return true
-	let contract = ask.own.functions[name] ?? ask.library.functions[name] ?? return true
+	let key = vc_key(name, ask)
+	let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return true
 	let signature = contract.signature ?? return true
 	if index >= signature.params.len() {
 		return true
@@ -1000,7 +1017,8 @@ fn vc_block_reads_path(
 /// the argument is lent `&mut` for the whole call.
 fn vc_lent_mut(callee: String?, index: i64, ask: ref VcAsk) -> bool {
 	let name = callee ?? return false
-	let contract = ask.own.functions[name] ?? ask.library.functions[name] ?? return false
+	let key = vc_key(name, ask)
+	let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return false
 	let signature = contract.signature ?? return false
 	if index >= signature.params.len() {
 		return false
@@ -1127,11 +1145,12 @@ fn vc_view_beside_mut(
 /// Whether a function the ledgers know lends its parameter `index` by
 /// reference.
 fn vc_fn_lends(callee: String, index: i64, ask: ref VcAsk) -> bool {
-	match ask.own.functions[callee] {
+	let key = vc_key(callee, ask)
+	match ask.own.functions[key] {
 		null => {}
 		contract => return lends_in_own(contract ?? return false, index, [ask.library]),
 	}
-	let contract = ask.library.functions[callee] ?? return false
+	let contract = ask.library.functions[key] ?? return false
 	return lends_in(contract, index, [ask.library])
 }
 
@@ -1256,7 +1275,8 @@ fn vc_changes_in(
 			}
 			continue
 		}
-		let contract = ask.own.functions[callee] ?? ask.library.functions[callee] ?? continue
+		let key = vc_key(callee, ask)
+		let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? continue
 		for index in 0..<call.names.len() {
 			let name = call.names[index] ?? continue
 			if vc_owns(contract, index) {
@@ -1339,8 +1359,9 @@ fn vc_view_of(
 			return vc_place_view(at, name, left, outer, ask)
 		}
 		Expr::Call { func, args, .. } => {
-			let callee = vc_variable(func, ask) ?? return null
-			let contract = ask.own.functions[callee] ?? ask.library.functions[callee] ?? return null
+			let callee = vc_callee(func, ask) ?? return null
+			let key = vc_key(callee, ask)
+			let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return null
 			let signature = contract.signature ?? return null
 			let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
 			let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1666,8 +1687,9 @@ fn vc_kept_in_places(
 	views: ref Vec[VcView],
 	ask: ref VcAsk,
 ) -> Vec[VcView] {
-	let callee = vc_variable(func, ask) ?? return []
-	let contract = ask.own.functions[callee] ?? ask.library.functions[callee] ?? return []
+	let callee = vc_callee(func, ask) ?? return []
+	let key = vc_key(callee, ask)
+	let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return []
 	let signature = contract.signature ?? return []
 	let mut out: Vec[VcView] = []
 	for entry in contract.stores {
@@ -2548,7 +2570,7 @@ fn vc_literal_moves(value: ref Expr, ask: ref VcAsk) -> Vec[(String, i64, String
 			}
 		}
 		Expr::Call { func, args, .. } => {
-			let callee = vc_variable(func, ask) ?? root_of(ask.names, func) ?? ""
+			let callee = vc_callee(func, ask) ?? root_of(ask.names, func) ?? ""
 			for arg in args {
 				let moved = vc_variable(arg, ask) ?? continue
 				out.push((moved, node_key(arg), f"{callee}("))
@@ -3381,14 +3403,7 @@ fn vc_pointer_escapes(
 				}
 			}
 			Expr::Call { func, args, .. } => {
-				let callee = match func {
-					Expr::Path(segments, _) => path_text(segments, ask.names),
-					Expr::Variable(name, _) => ask.names.resolve(name).clone(),
-					else => "",
-				}
-				if callee == "" {
-					continue
-				}
+				let callee = vc_callee(func, ask) ?? continue
 				let to_c = walk.externs.contains(callee)
 				for i in 0..<args.len() {
 					let keeps = vc_callee_keeps(callee, i, ask)
@@ -3419,7 +3434,8 @@ fn vc_pointer_escapes(
 /// Whether `callee`'s contract keeps its `i`th argument (ADR-pointers-v1
 /// D6): a pointer handed there outlives the call.
 fn vc_callee_keeps(callee: String, i: i64, ask: ref VcAsk) -> bool {
-	let contract = ask.own.functions[callee] ?? ask.library.functions[callee] ?? return false
+	let key = vc_key(callee, ask)
+	let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return false
 	let signature = contract.signature ?? return false
 	return i < signature.params.len() && contract.keeps.contains(signature.params[i].0)
 }

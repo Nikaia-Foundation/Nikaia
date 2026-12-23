@@ -435,6 +435,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	let mut_viewed = vc_mut_viewed(state.facts)
 	let ask = VcAsk {
 		names: words,
+		aliases: units[0].aliases,
 		items: items,
 		own: state.own_contracts,
 		library: library,

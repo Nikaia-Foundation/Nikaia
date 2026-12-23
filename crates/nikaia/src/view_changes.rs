@@ -39,6 +39,7 @@ pub fn analyse(
     use nikaia_compiler::view_changes::{VcAsk, vc_analyse};
     let ask = VcAsk {
         names: &parsed.interner,
+        aliases: &parsed.aliases,
         items: &parsed.program.items,
         own,
         library,

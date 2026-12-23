@@ -534,6 +534,7 @@ pub fn keep_buffer_plans_indexed(
 	let no_positions: collections::BTreeMap[i64, Vec[(String, compiler::Expr)]] = collections::BTreeMap()
 	let asked = compiler::VcAsk {
 		names: parsed.interner,
+		aliases: parsed.aliases,
 		items: parsed.program.items,
 		own: ledger,
 		library: library,
