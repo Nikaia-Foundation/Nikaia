@@ -276,6 +276,7 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::text::TextNormalized as _;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::text::TextPositions as _;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Hasher;\n");
+    rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Ordering;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::text::TextQuoted as _;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::raw::Address as _;\n");
@@ -339,7 +340,7 @@ pub(crate) fn sysroot_package_tests(package: &[(String, String)], dependencies: 
     text.push_str("    if list {\n        for (name, _) in &wanted {\n            println!(\"{name}\");\n        }\n        return !wanted.is_empty();\n    }\n");
     text.push_str("    let (mut passed, mut failed) = (0usize, 0usize);\n");
     text.push_str("    for (name, run) in &wanted {\n");
-    text.push_str("        match std::panic::catch_unwind(*run) {\n");
+    text.push_str("        match nikaia_std::rt::caught(*run) {\n");
     text.push_str("            Ok(Ok(())) => {\n                passed += 1;\n                println!(\"test {name} ... ok\");\n            }\n");
     text.push_str("            Ok(Err(e)) => {\n                failed += 1;\n                println!(\"test {name} ... FAILED: {e}\");\n            }\n");
     text.push_str("            Err(_) => {\n                failed += 1;\n                println!(\"test {name} ... FAILED: it panicked\");\n            }\n");

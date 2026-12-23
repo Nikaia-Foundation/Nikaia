@@ -72,7 +72,7 @@ pub(crate) fn check_core_call_on_reached(state: &mut CheckState, key: Option<&st
             calls.swallowed.insert(nikaia_std::block::Text::from(written.to_string()), kept);
         }
         calls.resolved.insert(nikaia_std::block::Text::from(written.to_string()));
-        if inside_a_task { calls.in_a_task.resolved.insert(nikaia_std::block::Text::from(written.to_string())); }
+        if inside_a_task { calls.in_a_task.resolved.insert(written); }
     } else {
         calls.unresolved = true;
         calls.unanswered += 1;
@@ -601,10 +601,10 @@ pub(crate) fn check_core_call_on_retyped(state: &mut CheckState, bound_name: &st
         let mut at = (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).len() as i64;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            if (&unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }[nikaia_std::index::at(at)]).name == bound_name {
+            if unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&state.scope, (frame) as usize), (at) as usize) }.name == bound_name {
                 let mut new_name: String = String::from("");
                 let mut new_view = false;
-                match &(&unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }[nikaia_std::index::at(at)]).ty {
+                match &unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&state.scope, (frame) as usize), (at) as usize) }.ty {
                     Ty::Named { name, view, .. } => {
                         let view = *view;
                         new_name = nikaia_std::block::Text::from(name.to_string());
@@ -612,7 +612,7 @@ pub(crate) fn check_core_call_on_retyped(state: &mut CheckState, bound_name: &st
                     },
                     _ => { },
                 }
-                if !new_name.is_empty() { (*unsafe { nikaia_std::proven::slot(&mut state.scope, (frame) as usize) })[nikaia_std::index::at(at)].ty = Ty::Named { name: new_name, args: parts, view: new_view }; }
+                if !new_name.is_empty() { (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (frame) as usize)), (at) as usize) }).ty = Ty::Named { name: new_name, args: parts, view: new_view }; }
                 return;
             }
         }
@@ -818,7 +818,7 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
                     if (gave.len() as i64) != held.len() as i64 { return; }
                     let mut parts: Vec<Ty> = vec![];
                     let mut p: i64 = 0;
-                    while p < held.len() as i64 {
+                    while ((p) as usize) < held.len() {
                         if check_core_args_plain_name(unsafe { nikaia_std::proven::read(&gave, (p) as usize) }) == "String" && check_core_args_plain_name(unsafe { nikaia_std::proven::read(&held, (p) as usize) }) != "String" {
                             built.push_in(p, nikaia_std::block::place::Block);
                             parts.push(text.clone());
@@ -833,7 +833,7 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
         _ => {
             if check_core_args_plain_name(&given) == "String" && check_core_args_plain_name(&element) != "String" {
                 built.push_in(-1, nikaia_std::block::place::Block);
-                retyped = text.clone();
+                retyped = text;
             }
         },
     }
@@ -916,11 +916,11 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
         let mut at = (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).len() as i64;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            if (&unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }[nikaia_std::index::at(at)]).name == pushed_name {
+            if unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&state.scope, (frame) as usize), (at) as usize) }.name == pushed_name {
                 let mut is_named = false;
                 let mut new_name: String = String::from("");
                 let mut new_view = false;
-                match &(&unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }[nikaia_std::index::at(at)]).ty {
+                match &unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&state.scope, (frame) as usize), (at) as usize) }.ty {
                     Ty::Named { name, view, .. } => {
                         let view = *view;
                         is_named = true;
@@ -931,7 +931,7 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
                 }
                 if is_named {
                     let renamed: String = nikaia_std::index::or(kind, || new_name.into());
-                    (*unsafe { nikaia_std::proven::slot(&mut state.scope, (frame) as usize) })[nikaia_std::index::at(at)].ty = Ty::Named { name: renamed, args: elements, view: new_view };
+                    (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (frame) as usize)), (at) as usize) }).ty = Ty::Named { name: renamed, args: elements, view: new_view };
                 }
                 return;
             }
@@ -1914,7 +1914,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
     if resolved.contract.twin_of != "" {
         for a in args.iter() { check_core_expr(state, world, host, a, span); }
         check_core_call_on_reached(state, None);
-        let twin_of = nikaia_std::block::Text::from(resolved.contract.twin_of.to_string());
+        let twin_of = &resolved.contract.twin_of;
         state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1171"), message: format!("`{}` has no method called `{}`.", type_name, entry), notes: vec![format!("`{}` is the lowering of `{}`: the emitter writes it where the receiver is not read again (ADR-text-representation-v2 D6).", entry, twin_of)], help: Some(format!("Write `{}`.", twin_of)), labels: vec![], edit: None });
         return Ty::Unknown;
     }
@@ -2027,7 +2027,8 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
         let widened: Option<Ty> = state.wide_method(world, expr, &inner, &name, span);
         if widened.is_some() { reached = nikaia_std::index::or(widened, || Ty::Unknown); }
     }
-    if is_seq && name == "count" && given.is_empty() { state.facts.counted.insert(id_of(receiver) as i64); }
+    let counts = name == "count" && given.is_empty() || name == "position" && given.len() == 1 || name == "enumerate" && given.is_empty();
+    if is_seq && counts { state.facts.counted.insert(id_of(receiver) as i64); }
     let mut a_view = reached.is_a_view();
     let mut flattened = false;
     let mut unknown = false;

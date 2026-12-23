@@ -170,7 +170,7 @@ fn copy_run_in(
 	}
 }
 
-fn copy_run_said(t: ref String, a: ref String, b: ref String, inclusive: bool) -> String sync {
+fn copy_run_said(t: String, a: String, b: String, inclusive: bool) -> String sync {
 	let kind = if inclusive { "incl" } else { "" }
 	return f"{t},{a},{b},{kind}"
 }
@@ -255,7 +255,7 @@ fn copy_run_counter(words: ref winnow_grammar::InternerContext, stmt: ref Stmt) 
 fn copy_run_steps(
 	words: ref winnow_grammar::InternerContext,
 	stmt: ref Stmt,
-	i: ref String,
+	i: String,
 ) -> bool sync {
 	match stmt {
 		Stmt::Assign { target, op, value } => {
@@ -280,8 +280,8 @@ fn copy_run_steps(
 fn copy_run_push(
 	words: ref winnow_grammar::InternerContext,
 	stmt: ref Stmt,
-	out: ref String,
-	i: ref String,
+	out: String,
+	i: String,
 ) -> String sync {
 	match stmt {
 		Stmt::Expr(value) => {
@@ -316,7 +316,7 @@ fn copy_run_bound(
 	words: ref winnow_grammar::InternerContext,
 	end: ref Expr,
 	params: ref collections::BTreeSet[String],
-	t: ref String,
+	t: String,
 ) -> String? sync {
 	match end {
 		Expr::Variable(name, _) => {
@@ -450,7 +450,7 @@ fn copy_run_site(world: ref CheckWorld, value: ref Expr) -> String sync {
 	}
 }
 
-fn copy_run_param_at(signature: ref Signature, name: ref String) -> i64 sync {
+fn copy_run_param_at(signature: ref Signature, name: String) -> i64 sync {
 	let mut at = 0
 	for (named, _) in signature.params {
 		if named == name {
@@ -462,7 +462,7 @@ fn copy_run_param_at(signature: ref Signature, name: ref String) -> i64 sync {
 }
 
 /// An end of `copies_run` as the call's: `a3`, `n5`, `len`; "" else.
-fn copy_run_end_at(signature: ref Signature, end: ref String) -> String sync {
+fn copy_run_end_at(signature: ref Signature, end: String) -> String sync {
 	if end == "len" {
 		return "len"
 	}
@@ -480,7 +480,7 @@ fn copy_run_end_at(signature: ref Signature, end: ref String) -> String sync {
 }
 
 /// The list a copy of a run copies from: the variable it names.
-fn copy_run_original(world: ref CheckWorld, value: ref Expr, site: ref String) -> String sync {
+fn copy_run_original(world: ref CheckWorld, value: ref Expr, site: String) -> String sync {
 	if site == "clone" {
 		match value {
 			Expr::MethodCall { receiver, .. } => {
@@ -507,7 +507,7 @@ fn copy_run_original(world: ref CheckWorld, value: ref Expr, site: ref String) -
 
 /// **How often `expr` names `x`**, counted where the walk knows the form; a
 /// form it does not walk counts 1000 where it names `x` at all.
-fn copy_run_mentions(world: ref CheckWorld, expr: ref Expr, x: ref String) -> i64 sync {
+fn copy_run_mentions(world: ref CheckWorld, expr: ref Expr, x: String) -> i64 sync {
 	match expr {
 		Expr::Variable(name, _) => return if world.words.resolve(name) == x { 1 } else { 0 },
 		Expr::Call { func, args, config, .. } => {
@@ -544,14 +544,14 @@ fn copy_run_mentions(world: ref CheckWorld, expr: ref Expr, x: ref String) -> i6
 	}
 }
 
-fn copy_run_unwalked(world: ref CheckWorld, expr: ref Expr, x: ref String) -> i64 sync {
+fn copy_run_unwalked(world: ref CheckWorld, expr: ref Expr, x: String) -> i64 sync {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in(expr, world.words, named)
 	return if named.contains(x) { 1000 } else { 0 }
 }
 
 /// Whether a statement names `x`, its blocks included.
-fn copy_run_names(world: ref CheckWorld, stmt: ref Stmt, x: ref String) -> bool sync {
+fn copy_run_names(world: ref CheckWorld, stmt: ref Stmt, x: String) -> bool sync {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in_statement(stmt, world.words, named)
 	return named.contains(x)
@@ -563,7 +563,7 @@ fn copy_run_names(world: ref CheckWorld, stmt: ref Stmt, x: ref String) -> bool 
 fn copy_run_only_read(
 	world: ref CheckWorld,
 	expr: ref Expr,
-	c: ref String,
+	c: String,
 	elements: bool,
 ) -> bool sync {
 	match expr {
@@ -641,7 +641,7 @@ fn copy_run_only_read(
 fn copy_run_stmt_only_reads(
 	world: ref CheckWorld,
 	stmt: ref Stmt,
-	c: ref String,
+	c: String,
 	elements: bool,
 ) -> bool sync {
 	match stmt {
@@ -678,7 +678,7 @@ fn copy_run_stmt_only_reads(
 fn copy_run_block_only_reads(
 	world: ref CheckWorld,
 	block: ref Block,
-	c: ref String,
+	c: String,
 	elements: bool,
 ) -> bool sync {
 	for inner in block.stmts {
@@ -873,8 +873,8 @@ impl CheckState {
 		world: ref CheckWorld,
 		stmt: ref Stmt,
 		copy: ref Expr,
-		site: ref String,
-		x: ref String,
+		site: String,
+		x: String,
 	) -> bool sync {
 		let n = match stmt {
 			Stmt::Let { names, value, .. } => {
@@ -916,8 +916,8 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		value: ref Expr,
-		site: ref String,
-		x: ref String,
+		site: String,
+		x: String,
 		span: ref Span,
 	) sync {
 		let at = check_span_at(world, value, span)
@@ -951,8 +951,8 @@ impl CheckState {
 fn copy_run_view_written(
 	world: ref CheckWorld,
 	value: ref Expr,
-	site: ref String,
-	x: ref String,
+	site: String,
+	x: String,
 ) -> String sync {
 	match value {
 		Expr::MethodCall { receiver, .. } => return check_walked_written(receiver, world.words),
@@ -970,8 +970,8 @@ fn copy_run_view_written(
 fn copy_run_end_written(
 	world: ref CheckWorld,
 	args: ref Vec[Expr],
-	end: ref String,
-	x: ref String,
+	end: String,
+	x: String,
 ) -> String sync {
 	if end == "len" {
 		return f"{x}.len()"
@@ -997,7 +997,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		node: ref Expr,
-		site: ref String,
+		site: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -1032,7 +1032,7 @@ impl EmitState {
 		host: ref H,
 		args: ref Vec[Expr],
 		t: i64,
-		end: ref String,
+		end: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,

@@ -171,7 +171,7 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
                 let name = *name;
                 let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let spelled = world.here.text(written);
-                if state.walks_fields.contains_key(nikaia_std::index::as_text(&spelled)) { mine.insert(nikaia_std::block::Text::from(spelled.to_string())); }
+                if state.walks_fields.contains_key(nikaia_std::index::as_text(&spelled)) { mine.insert(spelled); }
             },
             _ => { },
         }

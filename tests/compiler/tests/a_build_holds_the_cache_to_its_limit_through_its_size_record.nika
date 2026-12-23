@@ -1,0 +1,81 @@
+// #4298: a build that adds an entry to the user cache holds the cache to
+// `NIKAIA_CACHE_LIMIT`, but walks every entry only where the cache may be over
+// it. The cache's size record (`.nikaia-size`, `<bytes> <settles>`) says what
+// the entries came to at the last walk plus what each build added since.
+//
+// Each case builds a program in a cache of its own holding three entries used
+// days ago (4 KiB each, which the record leaves out) and a record that says
+// the cache is empty:
+// * under a limit the record and the new entries stay within, the build does
+//   not walk: the old entries stay, and the record grows by what it added;
+// * under a limit the new entries pass, it walks: the old entries go, and the
+//   record holds what the walk left;
+// * with the record at its last settle before a walk is due, it walks however
+//   far below the limit the record says the cache is.
+use std::env
+use std::fs
+use std::process
+use std::text
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// An entry as a build leaves it: 4 KiB of output, stamped as used days ago.
+fn old_entry(cache: ref fs::Root, key: String) throws {
+	let entry = f"{cache.path().to_text()}/run/{key}"
+	process::run("mkdir", ["-p", entry.clone()])
+	process::run("dd", ["if=/dev/zero", f"of={entry}/program", "bs=4096", "count=1"])
+	process::run("touch", ["-d", "3 days ago", f"{entry}/.nikaia-used"])
+}
+
+/// Builds the program in `p` with the cache `name` under `tmp`, its old
+/// entries and `record` made first; says what is left of the old entries and
+/// what the record holds after.
+fn build(nikaia: String, tmp: ref fs::Root, name: String, limit: String, record: String) throws {
+	let cache = tmp.join(name)
+	for key in ["a", "b", "c"] {
+		old_entry(cache, key)
+	}
+	fs::write(".nikaia-size", cache, record)
+	let mut env: Vec[(String, String)] = []
+	env.push(("NIKAIA_CACHE_DIR", cache.path().to_text()))
+	env.push(("NIKAIA_CACHE_LIMIT", limit))
+	let built = process::run(nikaia, ["build"]; dir: f"{tmp.path().to_text()}/p", env: env)
+	if built.code != 0 {
+		eprintln(f"build failed: {built.stderr}")
+	}
+	let mut left = 0
+	for key in ["a", "b", "c"] {
+		if fs::exists(f"run/{key}", cache) {
+			left += 1
+		}
+	}
+	let held = fs::read_to_string(".nikaia-size", cache).trim().clone()
+	let found = held.find(" ")
+	if found == null {
+		println(f"{name}: {left} of 3 old entries left, no record: {held}")
+		return
+	}
+	let at = found ?? return
+	let size = text::parse_i64(held.before(at.start)) ?? 0
+	let settles = held.after(at.end).clone()
+	println(f"{name}: {left} of 3 old entries left; record: settles {settles}, size above 12 KiB {size > 12288}, size 0 {size == 0}")
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"held_to_its_limit\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"hi\")\n}\n")
+	build(nikaia, tmp, "within", "1T", "0 0\n")
+	build(nikaia, tmp, "over", "9K", "0 0\n")
+	build(nikaia, tmp, "due", "1T", "0 31\n")
+}

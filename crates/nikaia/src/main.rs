@@ -1399,7 +1399,7 @@ pub fn main() -> std::process::ExitCode {
     let code = main_run();
     let _ = nikaia_std::io::out_flush();
     // What this run added to the user cache is held to its limit (#724).
-    orchestrator::cache::settle();
+    nikaia::cache_settle();
     prover_counts();
     code
 }
@@ -1557,7 +1557,7 @@ fn run() -> Result<()> {
         }
         command => {
             let code = project_command(&args, command)?;
-            orchestrator::cache::settle();
+            nikaia::cache_settle();
             prover_counts();
             std::process::exit(code);
         }

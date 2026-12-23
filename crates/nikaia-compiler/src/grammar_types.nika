@@ -33,7 +33,7 @@ pub struct GrammarTypesCall {
 /// spelled as a function's copy is (`check_specialised`).
 fn grammar_types_copy_name(
 	words: ref winnow_grammar::InternerContext,
-	rule: ref String,
+	rule: String,
 	types: ref Vec[Type],
 ) -> String {
 	let mut spelled: Vec[String] = []
@@ -236,7 +236,7 @@ fn grammar_types_has_members(pattern: ref Spanned[Pattern]) -> bool {
 /// A call of a rule with types, as the program writes it: `Value[f64?]`.
 fn grammar_types_called(
 	words: ref winnow_grammar::InternerContext,
-	rule: ref String,
+	rule: String,
 	types: ref Vec[Type],
 ) -> String {
 	let mut spelled: Vec[String] = []
@@ -389,7 +389,7 @@ fn grammar_types_bounds(
 /// where no call led there.
 fn grammar_types_refuse(
 	mut work: GrammarTypesWork,
-	code: ref String,
+	code: String,
 	span: Span?,
 	message: String,
 	note: String,
@@ -431,7 +431,7 @@ fn grammar_types_kind(
 /// The types an arm's names stand for: `A` of `Maybe(A)` and `List(A)`,
 /// `K` and `V` of `Map(K, V)`, the type itself for `Struct(S)`, `Enum(E)`
 /// and `Opaque(T)`.
-fn grammar_types_parts(ty: ref Type, kind: ref String) -> Vec[Type] {
+fn grammar_types_parts(ty: ref Type, kind: String) -> Vec[Type] {
 	let mut parts: Vec[Type] = []
 	if kind == "Maybe" {
 		let mut inner = ty.clone()
@@ -503,7 +503,7 @@ fn grammar_types_rule(
 fn grammar_types_alts(
 	alts: ref Vec[GrammarAlt],
 	bound: ref collections::BTreeMap[String, Type],
-	rule: ref String,
+	rule: String,
 	generic: ref collections::BTreeMap[String, GrammarRule],
 	owner: winnow_grammar::Symbol,
 	words: ref winnow_grammar::InternerContext,
@@ -560,7 +560,7 @@ fn grammar_types_choose(
 	arms: ref Vec[GrammarArm],
 	span: ref Span,
 	bound: ref collections::BTreeMap[String, Type],
-	rule: ref String,
+	rule: String,
 	generic: ref collections::BTreeMap[String, GrammarRule],
 	owner: winnow_grammar::Symbol,
 	words: ref winnow_grammar::InternerContext,
@@ -1179,7 +1179,7 @@ fn grammar_types_named(name: winnow_grammar::Symbol, generics: Vec[Type]) -> Typ
 /// **A value in a rule's brackets** (`NK1230`, ADR-grammar-typed-read-v2 D1), said at
 /// `span`, the part that is a value: a rule that takes types takes them as a
 /// function's type parameters are written.
-fn grammar_types_value_refused(callee: ref String, span: ref Span) -> GrammarTypesRefusal {
+fn grammar_types_value_refused(callee: String, span: ref Span) -> GrammarTypesRefusal {
 	return GrammarTypesRefusal {
 		code: "NK1230",
 		call: -1,

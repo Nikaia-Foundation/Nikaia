@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct ProverWalk {
     pub state: ProverState,
     pub arena: logic::TermArena,
@@ -407,7 +407,7 @@ pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut Pro
                 continue;
             }
         }
-        if walk.state.collecting && unsafe { nikaia_std::proven::add::<i64>(index, 1) } < block.stmts.len() as i64 {
+        if walk.state.collecting && ((unsafe { nikaia_std::proven::add::<i64>(index, 1) }) as usize) < block.stmts.len() {
             let mut next = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
             while unsafe { nikaia_std::proven::add::<i64>(next, 1) } < block.stmts.len() as i64 && prover_a_claim_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, words) { next = unsafe { nikaia_std::proven::add::<i64>(next, 1) }; }
             let returned = prover_returned_name(&unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, words);
@@ -748,14 +748,14 @@ pub(crate) fn prover_resumed_throw(walk: &mut ProverWalk, value: &Expr, span: Sp
     let written = written_of(value);
     if !prover_resumed_error(&written, &resumable.names) { return; }
     let mut goal: Option<i64> = None;
-    let mut unproved = "no field of `self` is shown to hold a value other than the one `next` found in it";
+    let mut unproved: String = String::from("no field of `self` is shown to hold a value other than the one `next` found in it");
     if resumable.sized {
-        unproved = "`len()` is not shown one less than `next` found it";
+        unproved = String::from("`len()` is not shown one less than `next` found it");
         let len = match match resumable.len.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => {
-            prover_resumed_refused(walk, &resumable, &written, unproved, span);
+            prover_resumed_refused(walk, &resumable, &written, &unproved, span);
             return;
         } };
         let now = lin_term(&len, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { None }, &mut walk.arena.nodes);
@@ -785,12 +785,12 @@ pub(crate) fn prover_resumed_throw(walk: &mut ProverWalk, value: &Expr, span: Sp
         if !changed.is_empty() { goal = Some(walk.arena.or(changed)); }
     }
     let asked = match goal { Some(__nikaia_value) => __nikaia_value, None => {
-        prover_resumed_refused(walk, &resumable, &written, unproved, span);
+        prover_resumed_refused(walk, &resumable, &written, &unproved, span);
         return;
     } };
     match ask(&walk.arena, &scope.with_history(), asked) {
         SolverAnswer::Proved => { },
-        _ => { prover_resumed_refused(walk, &resumable, &written, unproved, span); },
+        _ => { prover_resumed_refused(walk, &resumable, &written, &unproved, span); },
     }
 }
 
@@ -3474,6 +3474,7 @@ pub(crate) fn raw_sink_finding(walk: &mut ProverWalk, sink: &ParamSink, shown: &
     let first = written_of(part);
     let source = outside_source(part, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of);
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![outside_note(&first, (source).as_deref())];
+    let root = joined_root_name(&first); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     let mut help: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if sink.kind == "markup" {
         notes.push(String::from("Markup from outside can carry a script that runs in the page of whoever opens it."));
@@ -3483,10 +3484,10 @@ pub(crate) fn raw_sink_finding(walk: &mut ProverWalk, sink: &ParamSink, shown: &
         help = format!("Hand it to the statement as a value, a hole `:name` in the text and `{}` under `\"name\"` in `execute`'s `parameters`; or, where it names a table or a column, check it where it arrives: `throw BadInput({}) if !db::is_identifier({})`, after which it is proved. If the program means to send SQL from outside, `untrusted-sql = true` under `[allow]` in the manifest builds it.", first, first, first);
     } else if sink.kind == "option" {
         notes.push(String::from("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` before it ends only the `-` options."));
-        help = format!("Check it where it arrives: `if !process::is_operand({}) {{ process::exit(2) }}` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `\"./\" + {}` or as the path of a root it is joined under (`dir.join({}).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.", first, first, first);
+        help = format!("Check it where it arrives: `if !process::is_operand({}) {{ process::exit(2) }}` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `\"./\" + {}` or as the path of a root it is joined under (`{}.join({}).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.", first, first, root, first);
     } else if sink.kind == "options" || sink.kind == "element" {
         notes.push(String::from("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` in it ends only the `-` options."));
-        help = format!("Push into `{}` only values checked where they arrive, `if !process::is_operand(name) {{ process::exit(2) }}`, which refuses a leading `-` and `/`, or files as `\"./\" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.", first);
+        help = format!("Push into `{}` only values checked where they arrive, `if !process::is_operand(name) {{ process::exit(2) }}`, which refuses a leading `-` and `/`, or files as `\"./\" + name` or as the paths of a root they are joined under (`{}.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.", first, root);
     } else {
         notes.push(String::from("No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file."));
         help = String::from("Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var(\"EDITOR\") ?? \"\" { \"vim\" => \"vim\", \"nano\" => \"nano\", else => \"vi\", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.");
@@ -7244,5 +7245,13 @@ pub(crate) fn prover_mutable_fields(walk: &mut ProverWalk, scope: &mut ProverSco
             _ => { },
         }
     }
+}
+
+pub(crate) fn joined_root_name(written: &str) -> String {
+    let words: Vec<String> = written.split(|c: scalar| { !(c.is_alphanumeric() || c == '_') }).map(|w| { nikaia_std::block::Text::from(w.to_string()) }).collect::<Vec<_>>();
+    for name in ["root", "base", "top"] { if !nikaia_std::list::contains(&words, &name) { return nikaia_std::block::Text::from(name.to_string()); } }
+    let mut at = 2;
+    while nikaia_std::list::contains(&words, &format!("root{}", at)) { at += 1; }
+    format!("root{}", at)
 }
 

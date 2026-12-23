@@ -9,16 +9,16 @@
 //! this decides is whose message it is — and Part I 3.4's own first sentence had
 //! been promising the rule the whole time.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn refusals(source: &str) -> Vec<nikaia::check::Finding> {
+fn refusals(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code == "NK1151")

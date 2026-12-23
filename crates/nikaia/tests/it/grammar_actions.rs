@@ -16,16 +16,16 @@
 //! the contract carried no `sync`, so every function that parses became
 //! `async`. Both answers were answers to a question nobody had asked.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD, Sync};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library).findings
+    nikaia::testing::check::check(&parsed, &own, &library).findings
 }
 
 fn ledger_for(source: &str) -> Ledger {
@@ -106,7 +106,7 @@ fn a_pause_through_the_accumulators_method_is_refused() {
 "
         )
     };
-    let refusals = |source: String| -> Vec<nikaia::check::Finding> {
+    let refusals = |source: String| -> Vec<nikaia::testing::check::Finding> {
         findings(&source)
             .into_iter()
             .filter(|f| f.code == "NK2209" || f.code == "NK2206")

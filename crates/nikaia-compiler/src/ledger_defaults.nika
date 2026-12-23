@@ -11,7 +11,7 @@ use std::collections
 
 /// The type contract a name reaches: this package's, or a dependency's by the
 /// name the program writes.
-fn ld_type_named(ledger: ref Ledger, library: ref Ledger, name: ref String) -> TypeContract? {
+fn ld_type_named(ledger: ref Ledger, library: ref Ledger, name: String) -> TypeContract? {
 	let direct = ledger.types[name]
 	if direct != null {
 		return direct?.clone()
@@ -29,8 +29,8 @@ fn ld_type_named(ledger: ref Ledger, library: ref Ledger, name: ref String) -> T
 fn ld_variant_named(
 	ledger: ref Ledger,
 	library: ref Ledger,
-	name: ref String,
-	word: ref String,
+	name: String,
+	word: String,
 ) -> String? {
 	let held = ld_type_named(ledger, library, name) ?? return null
 	for variant in held.variants {
@@ -80,7 +80,7 @@ pub fn attribute_value(
 	ledger: ref Ledger,
 	library: ref Ledger,
 	words: ref winnow_grammar::InternerContext,
-	name: ref String,
+	name: String,
 	attribute: ref Attribute,
 	computed: fn(ref Ty, ref Expr) -> String? sync,
 ) -> String? {
@@ -152,7 +152,7 @@ fn computed_options(item: ref Item) -> Vec[i64] {
 
 /// Where each attribute value goes: the type itself (0), a field (1) or a
 /// variant (2), by its place.
-fn apply_attribute(mut ledger: Ledger, owner: ref String, kind: i64, at: i64, text: String) {
+fn apply_attribute(mut ledger: Ledger, owner: String, kind: i64, at: i64, text: String) {
 	let mut entry = ledger.types[owner] ?? return
 	if kind == 0 {
 		entry.attributes.push(text)
@@ -167,7 +167,7 @@ fn apply_attribute(mut ledger: Ledger, owner: ref String, kind: i64, at: i64, te
 
 /// Writes a computed default's text where it goes: a struct's field (`field`,
 /// `key` is the type) or a function's option.
-fn set_default(mut ledger: Ledger, key: ref String, at: i64, field: bool, text: String) {
+fn set_default(mut ledger: Ledger, key: String, at: i64, field: bool, text: String) {
 	if field {
 		let mut entry = ledger.types[key] ?? return
 		if at < entry.fields.len() {

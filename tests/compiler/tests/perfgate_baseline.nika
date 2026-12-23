@@ -17,7 +17,9 @@
 // count. A line after `on <basis>` is
 // read on that basis only: the `.rust` row, kept to `callgrind-x86_64`, is
 // neither counted nor given a `count` line on `perf-aarch64`, and a build
-// line of a third basis never runs.
+// line of a third basis never runs. `--digests` runs only the `compile`
+// rows, uncounted and with no build line, and is red where an output's
+// digest differs from the recorded one.
 use std::env
 use std::fs
 use std::process
@@ -88,11 +90,12 @@ fn main() throws {
 	let nikaia = toolchain()
 	sh(f"mkdir -p {work}/w/counts")
 	// The stand-in valgrind: skips its options, writes the row's count as the
-	// totals of the output file it was given and runs the rest.
+	// `summary:` and the `totals:` line of the output file it was given, as
+	// callgrind does (the gate sums one of them, #2904), and runs the rest.
 	fs::write(
 		f"{work}/valgrind",
 		fs::Root::Anywhere,
-		"#!/bin/sh\nout=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --callgrind-out-file=*) out=${1#*=} ;;\n    --*) ;;\n    *) break ;;\n  esac\n  shift\ndone\nrow=$(basename \"$out\" .%p.callgrind)\nfile=$(echo \"$out\" | sed \"s/%p/$$/\")\nprintf 'events: Ir\\nsummary: %s\\n' \"$(cat $(dirname \"$out\")/../counts/$row)\" > \"$file\"\nexec \"$@\"\n",
+		"#!/bin/sh\nout=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --callgrind-out-file=*) out=${1#*=} ;;\n    --*) ;;\n    *) break ;;\n  esac\n  shift\ndone\nrow=$(basename \"$out\" .%p.callgrind)\nfile=$(echo \"$out\" | sed \"s/%p/$$/\")\nn=$(cat $(dirname \"$out\")/../counts/$row)\nprintf 'events: Ir\\nsummary: %s\\ntotals: %s\\n' \"$n\" \"$n\" > \"$file\"\nexec \"$@\"\n",
 	)
 	// The stand-in perf: `stat -x, -e instructions:u --append -o <file>`,
 	// appends the row's count (1 for a row without one) in perf's CSV and runs
@@ -131,6 +134,7 @@ exec \"$@\"
 	gate(nikaia, repo, work, "bless", ["--bless"], false)
 	println(sh(f"cat {work}/perf.baseline"))
 	gate(nikaia, repo, work, "within", [], false)
+	gate(nikaia, repo, work, "digests", ["--digests"], false)
 	counts(work, "900", "460", "359")
 	gate(nikaia, repo, work, "under", [], false)
 	counts(work, "1031", "500", "407")
@@ -154,6 +158,7 @@ exec \"$@\"
 	sh(f"cd {work}; sed -i 's/echo one/echo uno/' perf.baseline")
 	counts(work, "1000", "500", "400")
 	gate(nikaia, repo, work, "another output", [], false)
+	gate(nikaia, repo, work, "digests: another output", ["--digests"], false)
 	sh(f"cd {work}; sed -i 's/^build .*/build false/' perf.baseline")
 	gate(nikaia, repo, work, "a build fails", [], false)
 }

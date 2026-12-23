@@ -16,14 +16,14 @@
 //! What the constants hold when the program runs is
 //! `tests/build-time/src/comptime_item.nika`.
 use crate::common;
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::check;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::Build;
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::Build;
+use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str) -> Vec<check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -36,7 +36,7 @@ fn lowered(source: &str) -> String {
     let found = findings(source);
     assert!(found.is_empty(), "a correct program: {found:#?}");
     let parsed = parse_to_ast(source).expect("the source parses");
-    nikaia::emit::emit_program_reading(&parsed, Build::default(), &common::reads())
+    nikaia::testing::emit::emit_program_reading(&parsed, Build::default(), &common::reads())
         .expect("the source lowers")
         .rust
 }

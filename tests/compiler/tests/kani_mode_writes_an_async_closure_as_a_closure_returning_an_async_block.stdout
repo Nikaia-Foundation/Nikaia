@@ -1,0 +1,4 @@
+kani mode, an async closure: false
+kani mode, a closure returning an async block: true
+plain, an async closure: true
+plain, a closure returning an async block: false

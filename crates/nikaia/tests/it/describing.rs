@@ -14,12 +14,12 @@
 //! A test that only showed the cases it gets right would be describing a
 //! different tool.
 
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
 
-use nikaia::describe::draft;
+use nikaia::testing::describe::draft;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -887,13 +887,13 @@ fn a_crate_a_description_and_a_refusal() {
     .expect("write the description");
 
     let source = std::fs::read_to_string(root.join("src/main.nika")).expect("the program");
-    let parsed = nikaia::parser::parse_to_ast(&source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let foreign = nikaia::project::foreign_of(&root);
-    let library =
-        nikaia::project::foreign_library(&foreign).expect("std's ledger and the description");
+    let parsed = nikaia::testing::parser::parse_to_ast(&source).expect("the source parses");
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let foreign = nikaia::testing::project::foreign_of(&root);
+    let library = nikaia::testing::project::foreign_library(&foreign)
+        .expect("std's ledger and the description");
     let modules = foreign.packages(&std::collections::BTreeSet::new());
-    let found = nikaia::check::check_program(&parsed, &own, &library, &modules).findings;
+    let found = nikaia::testing::check::check_program(&parsed, &own, &library, &modules).findings;
     let _ = std::fs::remove_dir_all(&root);
 
     let refusal = found

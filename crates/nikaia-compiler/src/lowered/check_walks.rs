@@ -398,7 +398,7 @@ pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BT
     let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(&value, words, &mut mentions);
     let handle = CheckWalksHandle { file, append };
-    handles.insert(nikaia_std::block::Text::from(name.to_string()), handle.clone());
+    handles.insert(name, handle.clone());
     Some(CheckWalksOpened { operation: Operation { binds: None, mentions, reaches: vec![reach], callee: key }, handle })
 }
 
@@ -424,7 +424,7 @@ pub(crate) fn check_walks_appends(value: &Expr, words: &winnow_grammar::Interner
 pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles: &collections::BTreeMap<String, CheckWalksHandle>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
     let (receiver, method, args, config) = match value {
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return check_walks_handle_door(state, inner, handles, words, walking) },
-        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver.clone(), method.copy_owned(), args.copy_owned(), config.copy_owned()) },
+        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver.clone(), method, args.copy_owned(), config.copy_owned()) },
         _ => return CheckWalksDoor::NotADoor,
     };
     if !config.is_empty() { return CheckWalksDoor::NotADoor; }
@@ -473,7 +473,7 @@ pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &wi
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let door = nikaia_std::block::Text::from(words.resolve(method).to_string());
             if config.is_empty() {
-                let locked = check_walks_door_on(state, value, receiver, &nikaia_std::block::Text::from(door.to_string()), args, words, walking);
+                let locked = check_walks_door_on(state, value, receiver, &door, args, words, walking);
                 match locked {
                     CheckWalksDoor::NotADoor => { },
                     _ => { return locked; },
@@ -799,7 +799,7 @@ pub(crate) fn check_walks_note_races(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 pub(crate) fn check_walks_race_warnings(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, task: &Span, beside: &Span, rows: &[CheckRace], from: i64, out: &mut Vec<CheckFinding>) {
     let mut at = from;
     while at < rows.len() as i64 {
-        let row = (*unsafe { nikaia_std::proven::read(&rows, (at) as usize) }).clone();
+        let row = unsafe { nikaia_std::proven::read(&rows, (at) as usize) };
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if !row.status.starts_with("allowed") { continue; }
         let mut key = nikaia_std::block::Text::from(row.kind.to_string());
@@ -1289,9 +1289,9 @@ impl CheckState {
             let target = format!("{}::{}", arg.callee, arg.param);
             if at_once.contains(nikaia_std::index::as_text(&target)) {
                 if arg.changes != "" {
-                    let name = nikaia_std::block::Text::from(arg.changes.to_string());
-                    let callee = nikaia_std::block::Text::from(arg.callee.to_string());
-                    let param = nikaia_std::block::Text::from(arg.param.to_string());
+                    let name = &arg.changes;
+                    let callee = &arg.callee;
+                    let param = &arg.param;
                     self.findings.push(check_refusal("NK2104", &arg.span, format!("This lambda changes `{}`, but `{}` runs `{}` from tasks that run at once.", name, callee, param), vec![format!("Each of those tasks would change `{}` at the same time.", name), String::from("Code a body runs one call at a time may change what it captures; code it runs from tasks at once may not (Part I 8.1.2).")], Some(format!("Return a value from the lambda and combine the results afterwards, or keep `{}` in a `SharedMut` and change it through `update`.", name))));
                 }
                 continue;

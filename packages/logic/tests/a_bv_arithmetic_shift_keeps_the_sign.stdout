@@ -1,0 +1,9 @@
+#x8 shifted by one is #xc: proved 0
+a negative shifted past the width is all ones: proved 1
+a non-negative shifted past the width is zero: proved 1
+the sign is kept: proved 0
+on a non-negative it is bvlshr: proved 1
+it is the complement of bvlshr of the complement: proved 1
+it differs from bvlshr on a negative: refuted 3
+a shift to minus one: refuted 3
+bvashr of three operands: malformed (bvashr of 3 operands: (bvashr x y x), in assertion 1) 0

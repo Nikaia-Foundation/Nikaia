@@ -1282,9 +1282,9 @@ pub(crate) fn sharing_option(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, hol
 pub(crate) fn sharing_admission(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     let strategy = match expr { Some(__nikaia_value) => __nikaia_value, None => return };
     sharing_expression(strategy, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-    let why = "an `admission:` strategy is asked from a thread of the pool";
+    let why: String = String::from("an `admission:` strategy is asked from a thread of the pool");
     match strategy {
-        Expr::Variable(name, _) => { let name = *name; a_crossing_reaches(asked.names.resolve(name), why, None, asked, walk); },
+        Expr::Variable(name, _) => { let name = *name; a_crossing_reaches(asked.names.resolve(name), &why, None, asked, walk); },
         _ => { for field in shared_fields(&match held_type(strategy, asked) { Some(__nikaia_value) => __nikaia_value, None => return }, asked) { walk.slots.force(FIELDS, &field, nikaia_std::block::Text::from(why.to_string()), None); } },
     }
 }

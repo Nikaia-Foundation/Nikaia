@@ -371,7 +371,7 @@ fn project_check_let_raw_sinks_through(
 fn project_check_pointers_admitted(
 	operations: Vec[CheckFinding],
 	allow: ref Vec[String],
-	package: ref String,
+	package: String,
 ) -> Vec[CheckFinding] {
 	let mut refused: Vec[CheckFinding] = []
 	if package.is_empty() || project_check_pointers_allowed(allow, package) {
@@ -389,7 +389,7 @@ fn project_check_pointers_admitted(
 /// **Whether the application admits `package`'s pointer code**
 /// (ADR-pointers-v1 D10): `NAME:unsafe-pointers` among the words of its
 /// `[allow.packages.NAME]` and `--allow`.
-pub fn project_check_pointers_allowed(allow: ref Vec[String], package: ref String) -> bool {
+pub fn project_check_pointers_allowed(allow: ref Vec[String], package: String) -> bool {
 	let word = f"{package}:unsafe-pointers"
 	return allow.iter().any(fn(given) { given == word })
 }
@@ -398,7 +398,7 @@ pub fn project_check_pointers_allowed(allow: ref Vec[String], package: ref Strin
 /// (ADR-raw-sinks-1 D15), read from its help: `untrusted-paths-read` and
 /// `args` from ``untrusted-paths-read = ["args"]``; the source empty where
 /// the help says `true`.
-fn project_check_raw_sink_key(help: ref String) -> (String, String) {
+fn project_check_raw_sink_key(help: String) -> (String, String) {
 	let mut key: String = ""
 	for known in raw_sinks_allow_keys() {
 		if help.contains(f"`{known} = ") {
@@ -425,9 +425,9 @@ fn project_check_raw_sink_key(help: ref String) -> (String, String) {
 /// `untrusted-paths-anywhere` stands for each path key; a dependency's
 /// (`package` is its name) by the application's `NAME:key` alone.
 fn project_check_raw_sink_allowed(
-	help: ref String,
+	help: String,
 	allow: ref Vec[String],
-	package: ref String,
+	package: String,
 ) -> bool {
 	let (key, source) = project_check_raw_sink_key(help)
 	let mut keys: Vec[String] = [key.clone()]
@@ -453,9 +453,9 @@ fn project_check_raw_sink_allowed(
 /// which refuses each.
 pub fn project_check_raw_path_checks(
 	sites: ref collections::BTreeMap[i64, RawPathCheck],
-	raw_sinks: ref String,
+	raw_sinks: String,
 	allow: ref Vec[String],
-	package: ref String,
+	package: String,
 ) -> collections::BTreeMap[i64, i64] {
 	let mut out: collections::BTreeMap[i64, i64] = collections::BTreeMap()
 	if raw_sinks != "warn" {
@@ -654,7 +654,7 @@ pub trait ProjectCheckHost {
 	fn in_the_wrapper(ref self) -> bool sync
 	/// `text` on standard error, as it is: a rendered finding ends in its
 	/// own newline.
-	fn eprint(ref self, text: ref String) sync
+	fn eprint(ref self, text: String) sync
 }
 
 /// **What the check said**: the warnings as they were said, suppressed or
@@ -847,7 +847,7 @@ pub trait ProjectCheckExplainHost {
 	/// The report `kind` (`overlaps`, `sharing`, `tethers`, `asserts`,
 	/// `bounds`, `trust`, `order-free`, `constructs`, `terminates`, `stack`, `races`) of unit `at`; `races` is
 	/// the rows of `CheckFacts::races_rows`.
-	fn explain_report(ref self, kind: ref String, at: i64) -> String sync
+	fn explain_report(ref self, kind: String, at: i64) -> String sync
 }
 
 /// **Print the explanations a run asked for**, over every file of the
@@ -903,7 +903,7 @@ pub fn project_check_explain[H: ProjectCheckExplainHost](
 /// asked - `asked` is `races`, the kind or `kind:resource`, the status,
 /// the module and `json` or `text`, split by `\u{1f}`, each empty where
 /// not asked - as lines or as one JSON array.
-pub fn project_check_races(rows: ref String, asked: ref String) -> String {
+pub fn project_check_races(rows: String, asked: String) -> String {
 	let parts: Vec[String] = asked.split("\u{1f}").collect()
 	let wanted = if parts.len() > 1 { parts[1].clone() } else { "" }
 	let status = if parts.len() > 2 { parts[2].clone() } else { "" }
@@ -960,7 +960,7 @@ pub fn project_check_races(rows: ref String, asked: ref String) -> String {
 }
 
 // `text` as a JSON string, quoted.
-fn project_check_json(text: ref String) -> String {
+fn project_check_json(text: String) -> String {
 	let mut out = "\""
 	for c in text.scalars {
 		if c == '"' {

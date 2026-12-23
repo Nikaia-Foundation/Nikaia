@@ -93,17 +93,17 @@ pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::Interner
             match &item.node {
                 Item::Fn { name, .. } => {
                     let name = *name;
-                    let key = key_of_function((name).as_ref(), "", *(&words[nikaia_std::index::at(file)]));
+                    let key = key_of_function((name).as_ref(), "", *(&words[(file) as usize]));
                     if key == "main" { around.outside = false; }
                     around.bodies.insert(key);
                 },
                 Item::Impl { target, methods, .. } => {
-                    let owner = nikaia_std::block::Text::from((*(&words[nikaia_std::index::at(file)])).resolve(target.name).to_string());
+                    let owner = nikaia_std::block::Text::from((*(&words[(file) as usize])).resolve(target.name).to_string());
                     for method in methods.iter() {
                         match &method.node {
                             Item::Fn { name, .. } => {
                                 let name = *name;
-                                around.bodies.insert(key_of_function((name).as_ref(), &owner, *(&words[nikaia_std::index::at(file)])));
+                                around.bodies.insert(key_of_function((name).as_ref(), &owner, *(&words[(file) as usize])));
                             },
                             _ => { },
                         }
@@ -111,9 +111,9 @@ pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::Interner
                 },
                 Item::Trait { name, is_public, methods: wanted, .. } => {
                     let is_public = *is_public; let name = *name;
-                    let named = nikaia_std::block::Text::from((*(&words[nikaia_std::index::at(file)])).resolve(name).to_string());
+                    let named = nikaia_std::block::Text::from((*(&words[(file) as usize])).resolve(name).to_string());
                     for method in wanted.iter() {
-                        let called = nikaia_std::block::Text::from((*(&words[nikaia_std::index::at(file)])).resolve(method.node.name).to_string());
+                        let called = nikaia_std::block::Text::from((*(&words[(file) as usize])).resolve(method.node.name).to_string());
                         rec_listed(&mut around.asked, called, nikaia_std::block::Text::from(named.to_string()));
                     }
                     if is_public { around.public_traits.insert(named); } else { around.private_traits.insert(named); }
@@ -142,16 +142,16 @@ pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::Interner
     let mut inner: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut starts: Vec<Vec<i64>> = vec![];
     for file in 0..programs.len() as i64 {
-        starts.push(rec_starts(*(&sources[nikaia_std::index::at(file)])));
+        starts.push(rec_starts(*(&sources[(file) as usize])));
         for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() {
             match &item.node {
-                Item::Fn { .. } => { functions.push(rec_function(item, "", "", file, *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, *(&words[nikaia_std::index::at(file)]), *(&facts[nikaia_std::index::at(file)]), methods, stored, own, library, &around, &mut |e| { holes_of(file, e) }, &mut inner)); },
+                Item::Fn { .. } => { functions.push(rec_function(item, "", "", file, *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, *(&words[(file) as usize]), *(&facts[(file) as usize]), methods, stored, own, library, &around, &mut |e| { holes_of(file, e) }, &mut inner)); },
                 Item::Impl { target, trait_name, methods: written, .. } => {
                     let trait_name = *trait_name;
-                    let owner = nikaia_std::block::Text::from((*(&words[nikaia_std::index::at(file)])).resolve(target.name).to_string());
+                    let owner = nikaia_std::block::Text::from((*(&words[(file) as usize])).resolve(target.name).to_string());
                     let mut answers: String = String::from("");
-                    if trait_name.is_some() { answers = nikaia_std::block::Text::from((*(&words[nikaia_std::index::at(file)])).resolve(match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string()); }
-                    functions.reserve(written.iter().size_hint().0); for method in written.iter() { functions.push(rec_function(method, &owner, &answers, file, *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, *(&words[nikaia_std::index::at(file)]), *(&facts[nikaia_std::index::at(file)]), methods, stored, own, library, &around, &mut |e| { holes_of(file, e) }, &mut inner)); }
+                    if trait_name.is_some() { answers = nikaia_std::block::Text::from((*(&words[(file) as usize])).resolve(match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string()); }
+                    functions.reserve(written.iter().size_hint().0); for method in written.iter() { functions.push(rec_function(method, &owner, &answers, file, *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, *(&words[(file) as usize]), *(&facts[(file) as usize]), methods, stored, own, library, &around, &mut |e| { holes_of(file, e) }, &mut inner)); }
                 },
                 _ => { },
             }
@@ -986,8 +986,8 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger) -> Vec<MeasureForm
     let mut lists: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut out: Vec<MeasureForm> = vec![];
     for k in 0..function.params.len() as i64 {
-        if !*(&function.fixed[nikaia_std::index::at(k)]) { continue; }
-        let ty = (&function.types[nikaia_std::index::at(k)]);
+        if !*(&function.fixed[(k) as usize]) { continue; }
+        let ty = (&function.types[(k) as usize]);
         let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (k) as usize) }).to_string());
         if is_whole_number(ty) {
             numbers.push_in(k, nikaia_std::block::place::Block);
@@ -1189,7 +1189,7 @@ pub(crate) fn rec_tuple(graph: &RecGraph, members: &[i64], steps: &[RecStep], fo
 pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections::BTreeMap<String, i64>], own: &Ledger) -> RecAnswer {
     let mut members: Vec<i64> = vec![];
     let mut through: String = String::from("");
-    for k in 0..graph.known.len() as i64 { if *unsafe { nikaia_std::proven::read(&graph.known, (k) as usize) } == component { if k < graph.functions.len() as i64 { members.push(k); } else if through.is_empty() { through = nikaia_std::block::Text::from((*(&graph.places[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(k, graph.functions.len() as i64) })])).to_string()); } } }
+    for k in 0..graph.known.len() as i64 { if *unsafe { nikaia_std::proven::read(&graph.known, (k) as usize) } == component { if ((k) as usize) < graph.functions.len() { members.push(k); } else if through.is_empty() { through = nikaia_std::block::Text::from((*(&graph.places[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(k, graph.functions.len() as i64) })])).to_string()); } } }
     let mut steps: Vec<RecStep> = vec![];
     let mut forms: collections::BTreeMap<i64, Vec<MeasureForm>> = collections::BTreeMap::new();
     let mut tail = through.is_empty();
@@ -1313,7 +1313,7 @@ pub fn recursion_terminates_report(graph: &RecGraph, levels: &[collections::BTre
             rows[nikaia_std::index::at(unit)].push((line, said));
         }
         let line = rec_line((&graph.starts[nikaia_std::index::at(unit)]), function.at);
-        let answer = answers.get((&graph.known[nikaia_std::index::at(k)]));
+        let answer = answers.get((&graph.known[(k) as usize]));
         if answer.is_none() { continue; }
         if told.contains(unsafe { nikaia_std::proven::read(&graph.known, (k) as usize) }) { continue; }
         told.insert(*unsafe { nikaia_std::proven::read(&graph.known, (k) as usize) });

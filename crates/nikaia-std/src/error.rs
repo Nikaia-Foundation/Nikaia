@@ -1076,7 +1076,7 @@ struct SumProbe {
 
 /// The program's error sums, for a box that holds one: `main` registers each
 /// before its first statement.
-static SUMS: std::sync::Mutex<Vec<SumProbe>> = std::sync::Mutex::new(Vec::new());
+static SUMS: crate::rt::sync::Mutex<Vec<SumProbe>> = crate::rt::sync::Mutex::new(Vec::new());
 
 /// **Register a program's error sum** (#1372) so that [`holds`], [`opened`]
 /// and [`handed`] see its members through a box.

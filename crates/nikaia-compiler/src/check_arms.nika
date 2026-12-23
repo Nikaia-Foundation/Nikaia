@@ -442,7 +442,7 @@ fn arms_that_disagree(arms: ref Vec[CheckArm], is_if: bool, span: ref Span) -> C
 		if index + 1 == shown.len() {
 			listed = f"{listed} and {one}"
 		} else if index == 0 {
-			listed = one.clone()
+			listed = one
 		} else {
 			listed = f"{listed}, {one}"
 		}

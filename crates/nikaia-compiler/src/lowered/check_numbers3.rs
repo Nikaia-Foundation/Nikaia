@@ -190,7 +190,7 @@ impl CheckState {
                 }
             }
             if decided.is_some() || typed {
-                let ty = nikaia_std::block::Text::from(held.to_string());
+                let ty = held;
                 if sums.contains_key(&head_at) {
                     for receiver in nikaia_std::index::or(match *nikaia_std::index::get(&sums, &head_at) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),

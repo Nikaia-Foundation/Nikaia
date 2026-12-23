@@ -183,7 +183,7 @@ pub struct Child {
 pub struct PoolChild {
     body: crate::func::Kept<dyn Fn() -> crate::func::SendBoxed<Outcome> + Send + Sync>,
     kind: Kind,
-    policy: std::sync::Mutex<Box<dyn Restart + Send>>,
+    policy: crate::rt::sync::Mutex<Box<dyn Restart + Send>>,
 }
 
 /// `supervisor::child(fn { … }; restart: …, policy: …)`.
@@ -208,7 +208,7 @@ pub fn child_on_pool(
     PoolChild {
         body,
         kind: restart,
-        policy: std::sync::Mutex::new(Box::new(policy)),
+        policy: crate::rt::sync::Mutex::new(Box::new(policy)),
     }
 }
 

@@ -1,0 +1,12 @@
+bvshl by the width is zero: proved 0
+bvlshr past the width is zero: proved 0
+bvshl by any amount from 4 is zero: proved 1
+bvlshr by any amount from 4 is zero: proved 1
+bvshl by one doubles: proved 0
+bvshl is a product by a power of two: proved 1
+bvlshr then bvshl clears the low bit: proved 0
+bvlshr is a quotient by a power of two: proved 1
+a shift that lands on the top bit: refuted 2
+a shift that keeps a bit: refuted 3
+bvshl of one operand: malformed (bvshl of 1 operands: (bvshl x), in assertion 1) 0
+widths 4 and 3: malformed (bit-vectors of widths 4 and 3: (bvlshr x #b001), in assertion 1) 0

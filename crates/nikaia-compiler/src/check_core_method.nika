@@ -15,12 +15,12 @@
 use std::collections
 
 /// A type by its bare name.
-fn check_core_method_named(name: ref String) -> Ty {
+fn check_core_method_named(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: false }
 }
 
 /// The last segment of a path, `ty::base`.
-fn check_core_method_base(name: ref String) -> String {
+fn check_core_method_base(name: String) -> String {
 	let parts: Vec[ref String] = name.split("::").collect()
 	if parts.len() == 0 {
 		return name.clone()
@@ -87,7 +87,7 @@ fn check_core_method_pushed_into(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	count: i64,
 ) -> String? sync {
 	let push = method == "push" && count == 1
@@ -129,7 +129,7 @@ fn check_core_method_pushed_into(
 }
 
 /// A map type with no parts written as one of two parts not yet said.
-fn check_core_method_map_opened(mut state: CheckState, name: ref String) sync {
+fn check_core_method_map_opened(mut state: CheckState, name: String) sync {
 	let local: CheckLocal = state.binding(name) ?? return
 	let bare = match local.ty {
 		Ty::Named { name, args, .. } => a_map_type(name) && args.len() == 0,
@@ -148,7 +148,7 @@ fn check_core_method_an_empty_map_read(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 ) -> i64 sync {
 	let counts = method == "len" || method == "is_empty" || method == "clear"
 	let reads = counts
@@ -190,7 +190,7 @@ fn check_core_method_an_empty_map_read(
 /// (ADR-external-waits-v1 D4); `-1` none.
 fn check_core_method_witness(
 	world: ref CheckWorld,
-	method: ref String,
+	method: String,
 	config: ref Vec[ConfigArg],
 ) -> i64 sync {
 	let mut wanted: String = ""
@@ -215,7 +215,7 @@ fn check_core_method_witness(
 /// a `within:` (ADR-async-v7 D17).
 fn check_core_method_on_timeout(
 	world: ref CheckWorld,
-	method: ref String,
+	method: String,
 	config: ref Vec[ConfigArg],
 	witness: i64,
 ) -> i64 sync {
@@ -344,7 +344,7 @@ fn check_core_method_ledger_type(on: ref Ty, bytes: bool) -> String {
 fn check_core_method_own_type(
 	world: ref CheckWorld,
 	on: ref Ty,
-	written: ref String,
+	written: String,
 ) -> String sync {
 	return match on {
 		Ty::Named { name, .. } => {
@@ -397,7 +397,7 @@ fn check_core_method_own(ty: Ty) -> Ty {
 }
 
 /// Of a pair, only the half the name says.
-fn check_core_method_own_item(which: ref String, item: Ty) -> Ty {
+fn check_core_method_own_item(which: String, item: Ty) -> Ty {
 	if which == "either_items" {
 		return check_core_method_own(item)
 	}
@@ -424,7 +424,7 @@ fn check_core_method_own_item(which: ref String, item: Ty) -> Ty {
 
 /// `either_items` and its kin over a sequence: the items as text of their
 /// own.
-fn check_core_method_either_items(which: ref String, on: Ty) -> Ty {
+fn check_core_method_either_items(which: String, on: Ty) -> Ty {
 	match on {
 		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => {
 			return Ty::Seq {
@@ -434,7 +434,7 @@ fn check_core_method_either_items(which: ref String, on: Ty) -> Ty {
 				fails: fails.clone(),
 				resumes: resumes.clone(),
 				parallel: parallel,
-				shape: shape.clone(),
+				shape: shape,
 			}
 		},
 		else => {},
@@ -443,7 +443,7 @@ fn check_core_method_either_items(which: ref String, on: Ty) -> Ty {
 }
 
 /// What `field.attribute(X)` and `attributes(X)` answer (ADR-331 D6).
-fn check_core_method_attribute(named: ref String, read: ref String) -> Ty {
+fn check_core_method_attribute(named: String, read: String) -> Ty {
 	if named == "attribute" {
 		return Ty::Nullable(check_core_method_named(read))
 	}
@@ -484,7 +484,7 @@ fn check_core_method_task_handle(ty: ref Ty) -> bool {
 /// Whether some entry of the ledgers takes `self` and is written
 /// `X::{method}(within)`: a `within:` on such a call may be its witness
 /// (ADR-external-waits-v1 D4).
-fn check_core_method_a_within_form(world: ref CheckWorld, method: ref String) -> bool sync {
+fn check_core_method_a_within_form(world: ref CheckWorld, method: String) -> bool sync {
 	let form = f"{method}(within)"
 	return ledger_candidates(world.library, world.library_methods, form).len() > 0
 		|| ledger_candidates(world.own, world.own_methods, form).len() > 0
@@ -496,7 +496,7 @@ fn check_core_method_a_within_form(world: ref CheckWorld, method: ref String) ->
 fn check_core_method_within_entry(
 	world: ref CheckWorld,
 	ty: ref Ty,
-	method: ref String,
+	method: String,
 ) -> bool sync {
 	return match ty {
 		Ty::Named { name, .. } => resolve_method(world, f"{name}::{method}(within)") != null,
@@ -520,7 +520,7 @@ fn check_core_method_a_field_of(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	on: ref Ty,
-	name: ref String,
+	name: String,
 ) -> bool sync {
 	return match on {
 		Ty::Named { name: owner, .. } => {
@@ -543,7 +543,7 @@ fn check_core_method_changes(
 	world: ref CheckWorld,
 	on: ref Ty,
 	receiver: ref Expr,
-	name: ref String,
+	name: String,
 	span: ref Span,
 ) sync {
 	// A call of a field that holds code is no method call: `runner.go(f)`
@@ -636,7 +636,7 @@ fn check_core_method_text_searched(
 	on: ref Ty,
 	receiver: ref Expr,
 	args: ref Vec[Expr],
-	last: ref String?,
+	last: String?,
 ) sync {
 	// The callee recorded for this receiver: a method called in the argument
 	// resolved after it and took `last_resolved`, `names.contains(g.trim())`.
@@ -684,7 +684,7 @@ fn check_core_method_text_searched(
 fn check_core_method_copied_receiver(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	receiver: ref Expr,
 	args: ref Vec[Expr],
 ) sync {
@@ -772,7 +772,7 @@ fn check_core_method_collects_a_list(on: ref Ty, value: ref Ty) -> bool {
 /// The number type a sequence's `sum` hands back, or `""` where the call is
 /// no `sum` of a sequence or what it hands back is no number Part I 2.2
 /// offers (#1007).
-fn check_core_method_summed(name: ref String, on: ref Ty, value: ref Ty) -> String {
+fn check_core_method_summed(name: String, on: ref Ty, value: ref Ty) -> String {
 	if name != "sum" {
 		return ""
 	}
@@ -790,6 +790,18 @@ fn check_core_method_summed(name: ref String, on: ref Ty, value: ref Ty) -> Stri
 			return ""
 		},
 		else => return "",
+	}
+}
+
+/// The `T` of a `T??`, where a list's end hands one back (#4539); `null`
+/// for any other result.
+fn check_core_method_held_by_a_flat_end(value: ref Ty) -> Ty? {
+	return match value {
+		Ty::Nullable(inner) => match inner {
+			Ty::Nullable(held) => held.clone(),
+			else => null,
+		},
+		else => null,
 	}
 }
 
@@ -821,7 +833,7 @@ fn check_core_method_text_receiver(on: ref Ty) -> bool {
 /// entry another's `@twin_of` names (D43, `bigint::BigInt`'s `add` and
 /// `add_own`), which the emitter writes (`emit_call_consuming_twin`). Not a
 /// view, which owns nothing.
-pub fn check_core_method_consumes(world: ref CheckWorld, on: ref Ty, name: ref String) -> bool {
+pub fn check_core_method_consumes(world: ref CheckWorld, on: ref Ty, name: String) -> bool {
 	return match on {
 		Ty::Named { name: type_name, args, view } => {
 			if view || args.len() != 0 {
@@ -898,7 +910,7 @@ fn check_core_method_called[H: CheckHost](
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
 	args: ref Vec[Expr],
-	written: ref String,
+	written: String,
 	span: ref Span,
 ) -> Ty sync {
 	let name: String = f"{world.words.resolve(method)}"
@@ -1374,7 +1386,7 @@ fn check_core_method_called[H: CheckHost](
 			// **Of an open number too** (#594): every number type copies.
 			// **Of pairs of them** (#2942): `zip` of two such walks.
 			if a_tuple(item) && walk_pair.len() > 0 {
-				state.flow.open_pair_walks.insert(id_of(expr) as i64, walk_pair.clone())
+				state.flow.open_pair_walks.insert(id_of(expr) as i64, walk_pair)
 			}
 			if item.is_open() && walk_open != null {
 				state.flow.open_walks.insert(id_of(expr) as i64, walk_open ?? 0)
@@ -1391,18 +1403,21 @@ fn check_core_method_called[H: CheckHost](
 					fails: fails.clone(),
 					resumes: resumes.clone(),
 					parallel: parallel,
-					shape: shape.clone(),
+					shape: shape,
 				}
 			} else if a_run != null
 				&& name == "iter"
 				&& args.len() == 0
-				&& item.is_unknown()
-				&& a_copy_by_value(a_run ?? Ty::Unknown) {
+				&& item.is_unknown() {
 					// **A run's `iter` lends its numbers as a list's does**
 					// (ADR-231 D1, ADR-views-v5 D11, #4256): `Array::iter`'s
 					// `T` is bound by nothing on a `ref Array[i64]` parameter
 					// or result, which is Rust's `&[i64]`, whose walk hands
 					// `&i64` out. The walk is of the run's numbers, read out.
+					// **Of any other element, views of it** (ADR-231 D1,
+					// #4183): a `ref Array[(String, i64)]` walks its pairs as
+					// a `ref Vec[(String, i64)]` does.
+					let copies = a_copy_by_value(a_run ?? Ty::Unknown)
 					walked = Ty::Seq {
 						item: a_run ?? Ty::Unknown,
 						is_sync: is_sync,
@@ -1412,7 +1427,9 @@ fn check_core_method_called[H: CheckHost](
 						parallel: parallel,
 						shape: shape,
 					}
-					state.facts.copied_walks.insert(id_of(expr) as i64)
+					if copies {
+						state.facts.copied_walks.insert(id_of(expr) as i64)
+					}
 				}
 		},
 		else => {},
@@ -1478,7 +1495,24 @@ fn check_core_method_called[H: CheckHost](
 		let lent_walk = state.flow.lent_walks.contains(id_of(receiver) as i64)
 		walked = check_core_method_cloned(state, expr, on, walked, lent_walk)
 	}
-	if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
+	// **A list's end over `T?` elements is one `T?`** (Part I 3.5, #4539):
+	// `check_core_expr_flat_get` flattens it, and an element that copies is
+	// copied out of the flat view, as a `get`'s is (`flat(…).copied()`).
+	let an_end = (key == "Vec::first" || key == "Vec::last") && args.len() == 0
+	let held: Ty? = if an_end {
+		check_core_method_held_by_a_flat_end(value)
+	} else {
+		null
+	}
+	if held != null {
+		let element: Ty = held ?? Ty::Unknown
+		if a_copy_by_value(element)
+			|| state.a_word_by_its_kind(world, element)
+			|| state.a_tuple_of_copies(world, element)
+			|| (element.is_a_view() && is_text_type(element)) {
+			let added = state.facts.copied_reads.insert(id_of(expr) as i64)
+		}
+	} else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
 		match value {
 			Ty::Nullable(inner) => {
 				// **So is an element that is a view of text** (#1189): a
@@ -1663,6 +1697,7 @@ fn check_core_method_called[H: CheckHost](
 	state.a_lane_method_not_offered(lanes, name, span)
 	state.a_shuffle_out_of_lanes(world, lanes, name, args, span)
 	state.a_lookup_out_of_lanes(world, lanes, name, args, span)
+	state.a_lane_read(world, lanes, name, expr, receiver)
 	// **A `Wide[T]`'s method** (Part I 2.2, #2619): the halves and the
 	// magnitude in the unsigned type of `T`'s width.
 	let widened: Ty? = state.wide_method(world, expr, on, name, span)
@@ -1773,7 +1808,7 @@ fn check_core_method_cloned(
 			fails: fails.clone(),
 			resumes: resumes.clone(),
 			parallel: parallel,
-			shape: shape.clone(),
+			shape: shape,
 		},
 		else => walked,
 	}
@@ -1835,7 +1870,7 @@ fn check_core_method_float_list(ty: ref Ty) -> bool {
 
 /// A step of a sequence that keeps its lambda and runs it later, item by
 /// item (Part II, `Seq`): the step is a value until something ends it.
-fn check_core_method_a_lazy_step(name: ref String) -> bool {
+fn check_core_method_a_lazy_step(name: String) -> bool {
 	return name == "filter"
 		|| name == "map"
 		|| name == "take_while"
@@ -1846,7 +1881,7 @@ fn check_core_method_a_lazy_step(name: ref String) -> bool {
 }
 
 /// A walk's method whose lambda is handed one item, and nothing beside it.
-fn check_core_method_one_item(name: ref String) -> bool {
+fn check_core_method_one_item(name: String) -> bool {
 	return name == "filter"
 		|| name == "find"
 		|| name == "take_while"
@@ -1973,7 +2008,7 @@ fn check_core_method_stream_kept(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	found: ref Ty,
 	span: ref Span,
 ) sync {
@@ -2006,7 +2041,7 @@ fn check_core_method_stream_stored(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	args: ref Vec[Expr],
 ) sync {
 	if !check_core_a_view_step(method) || !check_core_a_lent_walk(state, world, receiver) {
@@ -2155,7 +2190,7 @@ fn check_core_stream_reads_a_line(
 fn check_core_method_stream_walked(
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	on: Ty,
 ) -> Ty sync {
 	if !check_core_a_stream_walk(world, receiver) || check_core_a_view_step(method) {
@@ -2169,7 +2204,7 @@ fn check_core_method_stream_walked(
 			fails: fails.clone(),
 			resumes: resumes.clone(),
 			parallel: parallel,
-			shape: shape.clone(),
+			shape: shape,
 		},
 		else => on,
 	}
@@ -2177,7 +2212,7 @@ fn check_core_method_stream_walked(
 
 /// Whether a method on a stream's lines walks them as views of its pool
 /// (ADR-stream-buffers-v1 D1): the loop or the state the emitter writes (ADR-chain-loop-v2 D6, D7).
-fn check_core_a_view_step(method: ref String) -> bool sync {
+fn check_core_a_view_step(method: String) -> bool sync {
 	return ["map", "filter", "take", "skip", "step_by", "count", "join", "fold", "any", "all", "cloned"].contains(method)
 }
 
@@ -2304,7 +2339,7 @@ fn check_core_method_code_lent(mut state: CheckState, world: ref CheckWorld, arg
 /// no method of the type's own (ADR-iterator-v2 D2); `on` otherwise.
 fn check_core_method_declared_walk(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	on: Ty,
 	bound: ref collections::BTreeMap[String, Ty],
 ) -> Ty sync {
@@ -2766,7 +2801,7 @@ fn check_core_method_a_handle_taken(
 	world: ref CheckWorld,
 	on: ref Ty,
 	receiver: ref Expr,
-	name: ref String,
+	name: String,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: ref Span,
@@ -2809,7 +2844,7 @@ fn check_core_method_a_handle_taken(
 /// takes as any pattern (`sep: ?`, a `&str`, a `char` or a test of one), as
 /// that contract says, not a list of names kept beside it: a method the list
 /// missed (`split_once`) counted its pattern as kept (`NK2105`).
-fn check_core_method_pattern_at(world: ref CheckWorld, name: ref String) -> i64 {
+fn check_core_method_pattern_at(world: ref CheckWorld, name: String) -> i64 {
 	let found = resolve_method(world, f"str::{name}") ?? return -1
 	let signature = found.contract.signature ?? return -1
 	let mut at = -1

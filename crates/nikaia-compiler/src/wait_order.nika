@@ -416,14 +416,14 @@ fn wait_order_started(value: ref Expr) -> ref Expr sync {
 
 /// Whether `value` calls `channel::<made>` (`bounded` or `reply`), with its
 /// type in brackets or without.
-fn wait_order_made_by(world: ref CheckWorld, value: ref Expr, made: ref String) -> bool sync {
+fn wait_order_made_by(world: ref CheckWorld, value: ref Expr, made: String) -> bool sync {
 	return match value {
 		Expr::Call { func, .. } => wait_order_callee_is(world, func, made),
 		else => false,
 	}
 }
 
-fn wait_order_callee_is(world: ref CheckWorld, func: ref Expr, made: ref String) -> bool sync {
+fn wait_order_callee_is(world: ref CheckWorld, func: ref Expr, made: String) -> bool sync {
 	return match func {
 		Expr::Path(segments, _) => segments.len() == 2
 			&& world.words.resolve(segments[0]) == "channel"
@@ -441,7 +441,7 @@ fn wait_order_variable(walk: ref WaitOrderWalk, world: ref CheckWorld, expr: ref
 	}
 }
 
-fn wait_order_lookup(walk: ref WaitOrderWalk, name: ref String) -> i64 sync {
+fn wait_order_lookup(walk: ref WaitOrderWalk, name: String) -> i64 sync {
 	let mut at = walk.names.len()
 	while at > walk.floor && at > 0 {
 		at -= 1
@@ -705,7 +705,7 @@ fn wait_order_method(
 	world: ref CheckWorld,
 	expr: ref Expr,
 	id: i64,
-	method: ref String,
+	method: String,
 ) sync {
 	let site = walk.ends[id].site.clone()
 	let name = walk.ends[id].name.clone()
@@ -942,7 +942,7 @@ fn wait_order_owed(end: ref WaitOrderEnd) -> String sync {
 
 /// D2's one exemption: room and data of the same channel never block each
 /// other.
-fn wait_order_exempt(end: ref WaitOrderEnd, waited: ref String) -> bool sync {
+fn wait_order_exempt(end: ref WaitOrderEnd, waited: String) -> bool sync {
 	return match end.kind {
 		WaitOrderKind::Sender => waited == f"space:{end.site}",
 		WaitOrderKind::Receiver => waited == f"data:{end.site}",
@@ -1083,7 +1083,7 @@ fn wait_order_visit(
 	return false
 }
 
-fn wait_order_index(nodes: ref Vec[String], node: ref String) -> i64 sync {
+fn wait_order_index(nodes: ref Vec[String], node: String) -> i64 sync {
 	let mut k = 0
 	while k < nodes.len() {
 		if nodes[k] == node {

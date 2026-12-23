@@ -273,7 +273,7 @@ pub(crate) fn check_core_method_either_items(which: &str, on: Ty) -> Ty {
     match on {
         Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => {
             let item = nikaia_std::boxed::open(item);
-            return Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_method_own_item(which, item.clone())), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() };
+            return Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_method_own_item(which, item.clone())), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
         },
         _ => { },
     }
@@ -491,6 +491,16 @@ pub(crate) fn check_core_method_summed(name: &str, on: &Ty, value: &Ty) -> Strin
             return String::from("");
         },
         _ => return String::from(""),
+    }
+}
+
+pub(crate) fn check_core_method_held_by_a_flat_end(value: &Ty) -> Option<Ty> {
+    match value {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); Some(held.clone()) },
+            _ => None,
+        } },
+        _ => None,
     }
 }
 
@@ -834,17 +844,18 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     match value {
         Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => {
             let item = nikaia_std::boxed::open(item);
-            if a_tuple(item) && !walk_pair.is_empty() { state.flow.open_pair_walks.insert(id_of(expr) as i64, walk_pair.copy_owned()); }
+            if a_tuple(item) && !walk_pair.is_empty() { state.flow.open_pair_walks.insert(id_of(expr) as i64, walk_pair); }
             if item.is_open() && walk_open.is_some() {
                 state.flow.open_walks.insert(id_of(expr) as i64, nikaia_std::index::or(walk_open, || 0));
                 if state.flow.walk_view { state.facts.copied_walks.insert(id_of(expr) as i64); }
             }
             if copies_as_a_view(item) {
                 state.facts.copied_walks.insert(id_of(expr) as i64);
-                walked = Ty::Seq { item: nikaia_std::block::Boxed::new(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() };
-            } else if a_run.is_some() && name == "iter" && args.is_empty() && item.is_unknown() && a_copy_by_value(nikaia_std::index::or(a_run.as_ref(), || &Ty::Unknown)) {
+                walked = Ty::Seq { item: nikaia_std::block::Boxed::new(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
+            } else if a_run.is_some() && name == "iter" && args.is_empty() && item.is_unknown() {
+                let copies = a_copy_by_value(nikaia_std::index::or(a_run.as_ref(), || &Ty::Unknown));
                 walked = Ty::Seq { item: nikaia_std::block::Boxed::new(nikaia_std::index::or(a_run, || Ty::Unknown)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
-                state.facts.copied_walks.insert(id_of(expr) as i64);
+                if copies { state.facts.copied_walks.insert(id_of(expr) as i64); }
             }
         },
         _ => { },
@@ -878,7 +889,12 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         let lent_walk = state.flow.lent_walks.contains(&(id_of(receiver) as i64));
         walked = check_core_method_cloned(state, expr, &on, walked, lent_walk);
     }
-    if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
+    let an_end = (key == "Vec::first" || key == "Vec::last") && args.is_empty();
+    let held: Option<Ty> = if an_end { check_core_method_held_by_a_flat_end(&value) } else { None };
+    if held.is_some() {
+        let element: Ty = nikaia_std::index::or(held, || Ty::Unknown);
+        if a_copy_by_value(&element) || state.a_word_by_its_kind(world, &element) || state.a_tuple_of_copies(world, &element) || element.is_a_view() && is_text_type(&element) { let added = state.facts.copied_reads.insert(id_of(expr) as i64); }
+    } else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
         match value {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
@@ -993,6 +1009,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     state.a_lane_method_not_offered(&lanes, &name, span);
     state.a_shuffle_out_of_lanes(world, &lanes, &name, args, span);
     state.a_lookup_out_of_lanes(world, &lanes, &name, args, span);
+    state.a_lane_read(world, &lanes, &name, expr, receiver);
     let widened: Option<Ty> = state.wide_method(world, expr, &on, &name, span);
     if widened.is_some() { return check_core_method_restamped(nikaia_std::index::or(widened, || Ty::Unknown), restamp); }
     let changed: Option<Ty> = check_simd_method_result(&lanes, &name);
@@ -1044,7 +1061,7 @@ pub(crate) fn check_core_method_cloned(state: &mut CheckState, expr: &Expr, on: 
     if !lent && !item.is_unknown() && !state.facts.copied_walks.contains(&(id_of(expr) as i64)) { state.facts.owned_clones.insert(id_of(expr) as i64); }
     if copies_as_a_view(&item) { state.facts.owned_clones.insert(id_of(expr) as i64); }
     match walked {
-        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_method_cloned_item(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_method_cloned_item(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape } },
         _ => walked,
     }
 }
@@ -1230,7 +1247,7 @@ pub(crate) fn check_core_stream_reads_a_line(world: &CheckWorld<'_, '_, '_, '_, 
 pub(crate) fn check_core_method_stream_walked(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str, on: Ty) -> Ty {
     if !check_core_a_stream_walk(world, receiver) || check_core_a_view_step(method) { return on; }
     match on {
-        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape } },
         _ => on,
     }
 }

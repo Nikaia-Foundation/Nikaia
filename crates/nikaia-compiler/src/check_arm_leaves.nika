@@ -186,6 +186,51 @@ impl CheckState {
 		return true
 	}
 
+	/// **A `let` over a choice whose arms are places, one of them read
+	/// through something lent** (ADR-views-v5 D5, #4322): `let c = if k {
+	/// all[i].names } else { empty.names }` over `all: ref Vec[F]` is a view
+	/// of the place it comes to, as `let c = all[i].names` is, so each arm is
+	/// lent where it stands (`lent_reads`); one read through a `ref` cannot be
+	/// moved out. An arm that is a view already goes in as it is. False where
+	/// an arm is no place, ends in `null`, reads a name the arm itself
+	/// binds, or no arm is read through something lent.
+	fn lent_choice_of_places(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		found: ref Ty,
+	) -> bool sync {
+		if !is_a_choice(value) || !self.takes_away(world, found) {
+			return false
+		}
+		let mut lent: Vec[i64] = []
+		let mut through_a_lent = 0
+		for leaf in self.value_leaves(world, value) {
+			if ends_in_null(check_peeled(leaf)) || !check_arm_is_a_place(leaf) {
+				return false
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			if ty.is_a_view() {
+				continue
+			}
+			// The arm's own names are gone when the choice ends.
+			let root = self.rooted_at(world, leaf) ?? return false
+			if root != "self" && self.binding(root) == null {
+				return false
+			}
+			if self.a_place_of_a_lent_parameter(world, leaf)
+				|| self.a_place_of_a_lent_let(world, leaf) {
+				through_a_lent += 1
+			}
+			lent.push(node_key(leaf))
+		}
+		if through_a_lent == 0 {
+			return false
+		}
+		self.facts.lent_reads.extend(lent)
+		return true
+	}
+
 	/// **An `if` or a `match` whose arms are views and text of their own, going
 	/// into a position both kinds flow into** (#562): the lowering wraps each
 	/// leaf on its own (`either(…)`, `either_maybe(…)` in a `T?`, `null`
@@ -397,6 +442,104 @@ impl CheckState {
 		return self.choice_of_views_and_text(world, value, true, true) != null
 	}
 
+	/// **A `let` over arms that are views and values made there** (#4427,
+	/// ADR-277 D17): `let got = if f { p } else { Inner::B }` with `p` lent.
+	/// Each made value is lent where it stands (`&Inner::B`), and lives as
+	/// long as the name (Rust extends a temporary lent in an arm of a `let`'s
+	/// `if` or `match`), so every arm is the view and the name is one; nothing
+	/// is copied. Text keeps its own rule (`EitherText`,
+	/// ADR-text-representation-v2 D13). False where an arm is `null`, a
+	/// place, a name that is not a view, or no arm is a view or none is made.
+	fn views_and_made_arms_bound(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+	) -> bool sync {
+		if !is_a_choice(value) {
+			return false
+		}
+		let mut views = 0
+		let mut made: Vec[i64] = []
+		// **A name a `match` over a lent value binds is a view of it**
+		// (`inner` of `Outer::Has(inner)` over `o: &Outer` is `&Inner`).
+		let mut bound_views: collections::BTreeSet[i64] = collections::BTreeSet()
+		match value {
+			Expr::Match { value: subject, arms, .. } => {
+				if self.a_view_name(world, subject) {
+					for arm in arms {
+						let names = pattern_names(world, arm.pattern)
+						for leaf in self.value_leaves(world, arm.body) {
+							match check_peeled(leaf) {
+								Expr::Variable(name, _) => {
+									if names.contains(world.words.resolve(name)) {
+										bound_views.insert(node_key(leaf))
+									}
+								},
+								else => {},
+							}
+						}
+					}
+				}
+			},
+			else => {},
+		}
+		for leaf in self.value_leaves(world, value) {
+			let peeled = check_peeled(leaf)
+			if ends_in_null(peeled) {
+				return false
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			if is_text_type(ty) || a_copy_by_value(unviewed_type(ty)) {
+				return false
+			}
+			let a_name = match peeled {
+				Expr::Variable(_, _) => true,
+				else => false,
+			}
+			if a_name {
+				// One that copies is already copied out beside a value of its
+				// own (#4393), so every arm is a value and stays one.
+				if self.facts.copied_views.contains(node_key(peeled)) {
+					return false
+				}
+				// A name is a view below where it is one or the `match`
+				// binds it over one, though its type here may be the value's.
+				if !ty.is_a_view()
+					&& !bound_views.contains(node_key(leaf))
+					&& !self.a_view_name(world, peeled) {
+					return false
+				}
+				views += 1
+			} else if check_arm_is_a_place(peeled) || ty.is_a_view() {
+				return false
+			} else {
+				made.push(node_key(leaf))
+			}
+		}
+		if views == 0 || made.len() == 0 {
+			return false
+		}
+		for node in self.choice_nodes(world, value) {
+			self.arm_disagreements.remove(node)
+		}
+		self.facts.lent_reads.extend(made)
+		return true
+	}
+
+	/// Whether a name is a view below: typed one, bound lent, or a
+	/// parameter the function only lends (`p: &Inner`), whose type here is
+	/// the value's.
+	fn a_view_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let name = match value {
+			Expr::Variable(name, _) => world.words.resolve(name).clone(),
+			else => return false,
+		}
+		let found = self.binding(name) ?? return false
+		return found.ty.is_a_view()
+			|| self.a_name_that_is_lent(world, value)
+			|| self.a_lent_parameter(world, value)
+	}
+
 	/// Whether a value is a `String` field or element read through a `ref`
 	/// parameter (`found` is what it came to), not a choice.
 	fn a_lent_text_place(
@@ -477,7 +620,7 @@ impl CheckState {
 	}
 }
 
-fn map_key_message(found: ref String, want: ref String) -> String sync {
+fn map_key_message(found: String, want: String) -> String sync {
 	return f"This key is `{found}`, but the map's keys are `{want}`."
 }
 
@@ -567,7 +710,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		value: ref Expr,
 		ty: ref Ty,
-		to: ref String,
+		to: String,
 		span: ref Span,
 	) sync {
 		self.hands_over_read_at(world, value, ty, to, span, span.start as i64)
@@ -584,7 +727,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		value: ref Expr,
 		ty: ref Ty,
-		to: ref String,
+		to: String,
 		span: ref Span,
 		read_at: i64,
 	) sync {
@@ -670,7 +813,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		block: ref Block,
 		ty: ref Ty,
-		to: ref String,
+		to: String,
 		span: ref Span,
 	) sync {
 		if block.stmts.len() == 0 {
@@ -697,7 +840,7 @@ impl CheckState {
 	}
 
 	/// Whether `name` is bound by a `let` to a text's own bytes (ADR-320 D11).
-	fn a_text_bytes_name(ref self, name: ref String) -> bool sync {
+	fn a_text_bytes_name(ref self, name: String) -> bool sync {
 		let local = self.binding(name) ?? return false
 		return self.text_bytes_lets.contains(local.id)
 	}
@@ -987,8 +1130,8 @@ impl CheckState {
 	fn a_view_kept_in_a_tuple_part(
 		ref mut self,
 		world: ref CheckWorld,
-		key: ref String,
-		name: ref String,
+		key: String,
+		name: String,
 		value: ref Expr,
 		found: ref Ty,
 		want: ref Ty,
@@ -1010,7 +1153,7 @@ impl CheckState {
 			return false
 		}
 		for (k, part) in found_parts.iter().enumerate() {
-			let whole = wanted[k].clone()
+			let whole = wanted[k]
 			if a_text_literal_expr(given[k])
 				|| !(views_into_text(
 					part,
@@ -1046,8 +1189,8 @@ impl CheckState {
 	fn a_tuple_of_views_kept(
 		ref mut self,
 		world: ref CheckWorld,
-		key: ref String,
-		name: ref String,
+		key: String,
+		name: String,
 		found: ref Ty,
 		want: ref Ty,
 		span: ref Span,
@@ -1097,8 +1240,8 @@ impl CheckState {
 	fn a_lent_tuple_kept(
 		ref mut self,
 		world: ref CheckWorld,
-		key: ref String,
-		name: ref String,
+		key: String,
+		name: String,
 		given: ref Expr,
 		found: ref Ty,
 		want: ref Ty,
@@ -1162,7 +1305,7 @@ impl CheckState {
 	fn a_view_kept_where_the_receiver_says_text(
 		ref mut self,
 		world: ref CheckWorld,
-		key: ref String,
+		key: String,
 		contract: ref FnContract,
 		given: ref Vec[Expr],
 		found: ref Vec[Ty],
@@ -1178,7 +1321,7 @@ impl CheckState {
 			at += 1
 			let name = signature.params[i + offset].0.clone()
 			let generic = a_type_variable(signature.params[i + offset].1)
-			let want = expected[i].clone()
+			let want = expected[i]
 			let position = i + offset
 			let lends = if own { lends_in_own(contract, position, [world.library]) } else {
 				lends_in(contract, position, [world.library])
@@ -1222,7 +1365,7 @@ impl CheckState {
 			// which the caller has already recorded.
 			let mut ty = found_here.clone()
 			if i < given.len() {
-				ty = self.text_literal(world, want, given[i], true) ?? found_here.clone()
+				ty = self.text_literal(world, want, given[i], true) ?? found_here
 			}
 			if !views_into_text(ty, want) {
 				continue
@@ -1340,10 +1483,10 @@ impl CheckState {
 		found: ref Ty,
 		want: ref Ty,
 		value: ref Expr?,
-		keeper: ref String,
+		keeper: String,
 		span: ref Span,
 		at: ref Span,
-		what: ref String,
+		what: String,
 		message: fn(ref String, ref String) -> String sync,
 	) sync {
 		let pushed = self.findings.len() as i64
@@ -1362,9 +1505,9 @@ impl CheckState {
 		found: ref Ty,
 		want: ref Ty,
 		value: ref Expr?,
-		keeper: ref String,
+		keeper: String,
 		span: ref Span,
-		what: ref String,
+		what: String,
 		message: fn(ref String, ref String) -> String sync,
 	) sync {
 		let mut arms: Vec[CheckArm] = []

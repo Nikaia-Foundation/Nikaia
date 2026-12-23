@@ -1,0 +1,76 @@
+// Known defect: The SAT core's watch loop forgets an inner list's length at a push into another inner list (#4498)
+//
+// ADR-prover-walk-v1 D5 makes an element `xs[f]` a name of the walk and D3
+// its length one; a method that may change an element forgets what is known
+// of every element. A push only grows a list, so, as ADR-prover-found-facts-v1
+// D16 keeps a length a callee only grows, the walk keeps each inner length
+// it knew as a lower bound past `xs[k].push(v)` at an index it cannot tell
+// from `f`, in the turn and at the loop's head: `i < len <= xs[f].len()`
+// still holds. A `pop` shortens a list and still forgets the length.
+struct S {
+	ws: Vec[Vec[u32]],
+}
+
+impl S {
+	fn walk(ref mut self, f: i64) -> i64 sync {
+		let len = self.ws[f].len()
+		let mut i = 0
+		let mut t: i64 = 0
+		while i < len {
+			let w = self.ws[f][i]
+			i += 1
+			self.ws[0].push(w)
+			t += w as i64
+		}
+		return t
+	}
+
+	fn own(ref mut self, f: i64) -> i64 sync {
+		let len = self.ws[f].len()
+		let mut i = 0
+		let mut t: i64 = 0
+		while i < len {
+			let w = self.ws[f][i]
+			self.ws[f].push(w)
+			let v = self.ws[f][i]
+			i += 1
+			t += v as i64
+		}
+		return t
+	}
+
+	fn popped(ref mut self, f: i64) -> i64 sync {
+		let len = self.ws[f].len()
+		let mut i = 0
+		let mut t: i64 = 0
+		while i < len {
+			let w = self.ws[f][i]
+			i += 1
+			self.ws[0].pop()
+			t += w as i64
+		}
+		return t
+	}
+}
+
+fn pushed(mut ws: Vec[Vec[u32]], f: i64) -> i64 sync {
+	let len = ws[f].len()
+	let mut i = 0
+	let mut t: i64 = 0
+	while i < len {
+		let w = ws[f][i]
+		ws[1].push(w)
+		i += 1
+		t += w as i64
+	}
+	return t
+}
+
+fn main() throws {
+	let mut s = S { ws: [[1, 2, 3], [4]] }
+	let a = s.walk(1)
+	let b = s.own(1)
+	let c = s.popped(1)
+	let d = pushed([[1, 2], [3]], 0)
+	println(f"{a} {b} {c} {d}")
+}

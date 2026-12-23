@@ -164,7 +164,7 @@ fn copied_bytes(ty: ref Ty) -> i64 {
 }
 
 /// The bytes of a number, a `bool` or a `char`; 0 for any other name.
-fn number_bytes(name: ref String) -> i64 {
+fn number_bytes(name: String) -> i64 {
 	return match name {
 		"u8" | "i8" | "bool" => 1,
 		"u16" | "i16" => 2,
@@ -200,7 +200,7 @@ pub fn a_ledger_copies(ty: ref Ty, copying: ref Vec[ref Ledger]) -> bool {
 	}
 }
 
-fn described_as_copying(name: ref String, copying: ref Vec[ref Ledger]) -> bool {
+fn described_as_copying(name: String, copying: ref Vec[ref Ledger]) -> bool {
 	for ledger in copying {
 		let described = ledger.types[name] ?? continue
 		if described.copies {
@@ -226,7 +226,7 @@ pub fn moves(ty: ref Ty) -> bool {
 	}
 }
 
-fn a_name_that_moves(name: ref String, args: ref Vec[Ty], view: bool) -> bool {
+fn a_name_that_moves(name: String, args: ref Vec[Ty], view: bool) -> bool {
 	let base = base_name(name)
 	if base == ARRAY {
 		return any_moves(args)
@@ -313,8 +313,8 @@ fn kept_by(
 
 fn keeps_already(
 	kept: ref collections::BTreeMap[String, collections::BTreeSet[String]],
-	name: ref String,
-	parameter: ref String,
+	name: String,
+	parameter: String,
 ) -> bool {
 	let parameters = kept[name] ?? return false
 	return parameters.contains(parameter)
@@ -322,8 +322,8 @@ fn keeps_already(
 
 fn add_kept(
 	mut kept: collections::BTreeMap[String, collections::BTreeSet[String]],
-	name: ref String,
-	parameter: ref String,
+	name: String,
+	parameter: String,
 ) {
 	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
 	if kept.contains_key(name) {
@@ -341,7 +341,7 @@ fn add_kept(
 // position the signature does not have, which is a call read wrongly, and
 // reading it wrongly is not a licence to assume.
 pub fn keeps_its(
-	callee: ref String,
+	callee: String,
 	at: i64,
 	settling: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	own: ref Ledger,
@@ -388,7 +388,7 @@ fn parameter_at(contract: ref FnContract, at: i64) -> String? {
 
 /// The position `parameter_at` gives the option `name`: after every
 /// parameter, in the order the options are declared.
-fn option_at(contract: ref FnContract, name: ref String) -> i64? {
+fn option_at(contract: ref FnContract, name: String) -> i64? {
 	let signature = contract.signature ?? return null
 	let mut position = signature.params.len()
 	for option in signature.config {

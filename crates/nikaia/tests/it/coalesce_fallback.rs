@@ -13,7 +13,7 @@
 //! like `true`. That is a silent wrong value, which is the worst thing in
 //! `docs/README.md`'s list, so it stopped being a suspicion.
 
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -21,7 +21,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 /// finding it carries adds under it.
 fn everything_said(refused: &anyhow::Error) -> String {
     let mut said = refused.to_text();
-    if let Some(finding) = nikaia::diagnostics::refused_finding(refused) {
+    if let Some(finding) = nikaia::testing::diagnostics::refused_finding(refused) {
         for note in &finding.notes {
             said.push_str("\nnote: ");
             said.push_str(note);

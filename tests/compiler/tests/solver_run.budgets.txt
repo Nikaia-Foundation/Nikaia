@@ -1,0 +1,41 @@
+# The case budgets of the unbd-sage and cut_lemma seed files that no longer
+# solve within the build-time 1024 cases since a theory check stops at the
+# share its search has left (#4089): each line is the smallest power of four
+# (`--cases`) that solves the file, then the file. `solver_run` runs the lines
+# under `tests/solver/` with their budget; the others are the 67 files of
+# `target/smtlib/qflia/seeds` (2026-12-20: 34 solve at 1024, 32 below, and
+# unsat-cut_lemma_02_005 at none up to 262144).
+4096 tests/solver/exact/unsat-seeds-cut_lemma_03_011.smt2
+16384 tests/solver/exact/sat-seeds-unbd-sage2.smt2
+4096 target/smtlib/qflia/seeds/sat-unbd-sage17.smt2
+4096 target/smtlib/qflia/seeds/sat-unbd-sage3.smt2
+4096 target/smtlib/qflia/seeds/sat-unbd-sage5.smt2
+4096 target/smtlib/qflia/seeds/sat-unbd-sage6.smt2
+4096 target/smtlib/qflia/seeds/unsat-cut_lemma_01_014.smt2
+4096 target/smtlib/qflia/seeds/unsat-cut_lemma_01_016.smt2
+4096 target/smtlib/qflia/seeds/unsat-cut_lemma_03_007.smt2
+4096 target/smtlib/qflia/seeds/unsat-cut_lemma_03_011.smt2
+16384 target/smtlib/qflia/seeds/sat-unbd-sage1.smt2
+16384 target/smtlib/qflia/seeds/sat-unbd-sage11.smt2
+16384 target/smtlib/qflia/seeds/sat-unbd-sage12.smt2
+16384 target/smtlib/qflia/seeds/sat-unbd-sage2.smt2
+16384 target/smtlib/qflia/seeds/unsat-cut_lemma_01_004.smt2
+16384 target/smtlib/qflia/seeds/unsat-cut_lemma_01_006.smt2
+16384 target/smtlib/qflia/seeds/unsat-cut_lemma_03_003.smt2
+16384 target/smtlib/qflia/seeds/unsat-cut_lemma_03_005.smt2
+16384 target/smtlib/qflia/seeds/unsat-cut_lemma_03_010.smt2
+16384 target/smtlib/qflia/seeds/unsat-cut_lemma_03_012.smt2
+16384 target/smtlib/qflia/seeds/unsat-cut_lemma_03_014.smt2
+65536 target/smtlib/qflia/seeds/unsat-cut_lemma_01_005.smt2
+65536 target/smtlib/qflia/seeds/unsat-cut_lemma_01_007.smt2
+65536 target/smtlib/qflia/seeds/unsat-cut_lemma_01_010.smt2
+65536 target/smtlib/qflia/seeds/unsat-cut_lemma_01_011.smt2
+65536 target/smtlib/qflia/seeds/unsat-cut_lemma_01_013.smt2
+65536 target/smtlib/qflia/seeds/unsat-cut_lemma_02_002.smt2
+65536 target/smtlib/qflia/seeds/unsat-cut_lemma_02_006.smt2
+262144 target/smtlib/qflia/seeds/unsat-cut_lemma_01_002.smt2
+262144 target/smtlib/qflia/seeds/unsat-cut_lemma_01_009.smt2
+262144 target/smtlib/qflia/seeds/unsat-cut_lemma_02_003.smt2
+262144 target/smtlib/qflia/seeds/unsat-cut_lemma_02_008.smt2
+262144 target/smtlib/qflia/seeds/unsat-cut_lemma_02_009.smt2
+262144 target/smtlib/qflia/seeds/unsat-cut_lemma_02_013.smt2

@@ -372,14 +372,14 @@ pub(crate) fn check_core_arguments_given<H: CheckHost>(state: &mut CheckState, w
     let mut at: i64 = 0;
     for arg in args.iter() {
         if check_core_args_slot(callee, at) { out.push(Ty::Unknown); } else if check_core_args_is_lambda(arg, expected, at) {
-            let wanted = if declared_here && !bound.is_empty() { substitute((&expected[nikaia_std::index::at(at)]), &bound) } else { (*(&expected[nikaia_std::index::at(at)])).clone() };
+            let wanted = if declared_here && !bound.is_empty() { substitute((&expected[(at) as usize]), &bound) } else { (*(&expected[(at) as usize])).clone() };
             out.push(check_core_args_lambda(state, world, host, arg, &wanted, declared_here, callee, at, false, span));
         } else {
-            if at < expected.len() as i64 { state.flow.lambda_expected = check_simd_wanted(world, arg, Some(unsafe { nikaia_std::proven::read(&expected, (at) as usize) })); }
+            if ((at) as usize) < expected.len() { state.flow.lambda_expected = check_simd_wanted(world, arg, Some(unsafe { nikaia_std::proven::read(&expected, (at) as usize) })); }
             out.push(check_core_args_other(state, world, host, arg, expected, declared_here, callee, at, false, span));
             state.flow.lambda_expected = None;
         }
-        if declared_here && at < expected.len() as i64 { bind(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, unsafe { nikaia_std::proven::read(&out, (at) as usize) }, &mut bound); }
+        if declared_here && ((at) as usize) < expected.len() { bind(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, unsafe { nikaia_std::proven::read(&out, (at) as usize) }, &mut bound); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     out
@@ -391,9 +391,9 @@ pub(crate) fn check_core_arguments_to_code<H: CheckHost>(state: &mut CheckState,
     let mut out: Vec<Ty> = vec![];
     let mut at: i64 = 0;
     for arg in args.iter() {
-        if check_core_args_is_lambda(arg, expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[nikaia_std::index::at(at)]), false, None, at, true, span)); } else {
+        if check_core_args_is_lambda(arg, expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), false, None, at, true, span)); } else {
             let found = check_core_args_other(state, world, host, arg, expected, false, None, at, true, span);
-            if at < expected.len() as i64 { check_core_argument_to_code_fits(state, world, host, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, span); }
+            if ((at) as usize) < expected.len() { check_core_argument_to_code_fits(state, world, host, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, span); }
             out.push(found);
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -430,7 +430,7 @@ pub(crate) fn check_core_argument_to_code_fits<H: CheckHost>(state: &mut CheckSt
         return;
     }
     if state.fits_through_deref(world, &found, want) { return; }
-    let mut handed = found.clone();
+    let mut handed = found;
     if is_a_view_of_a_string(&handed) { handed = Ty::Named { name: String::from("str"), args: vec![], view: true }; }
     let mut wanted = want.clone();
     let plain = unviewed_type(want);
@@ -445,12 +445,12 @@ pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, w
     let mut out: Vec<Ty> = vec![];
     let mut at: i64 = 0;
     for arg in args.iter() {
-        if check_core_args_slot(callee, at) { out.push(Ty::Unknown); } else if check_core_args_is_lambda(arg, &expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[nikaia_std::index::at(at)]), declared_here, callee, at, false, span)); } else {
-            if at < expected.len() as i64 { state.flow.lambda_expected = check_simd_wanted(world, arg, Some(unsafe { nikaia_std::proven::read(&expected, (at) as usize) })); }
+        if check_core_args_slot(callee, at) { out.push(Ty::Unknown); } else if check_core_args_is_lambda(arg, &expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), declared_here, callee, at, false, span)); } else {
+            if ((at) as usize) < expected.len() { state.flow.lambda_expected = check_simd_wanted(world, arg, Some(unsafe { nikaia_std::proven::read(&expected, (at) as usize) })); }
             out.push(check_core_args_other(state, world, host, arg, &expected, declared_here, callee, at, false, span));
             state.flow.lambda_expected = None;
         }
-        if at < patterns.len() as i64 {
+        if ((at) as usize) < patterns.len() {
             let before = bound.len() as i64;
             bind(unsafe { nikaia_std::proven::read(&patterns, (at) as usize) }, unsafe { nikaia_std::proven::read(&out, (at) as usize) }, bound);
             if (bound.len() as i64) > before {
@@ -822,7 +822,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             let kind: String = nikaia_std::block::Text::from(nikaia_std::index::or(shape.as_deref(), || "").to_string());
             if !has_kind {
                 has_kind = true;
-                first_kind = nikaia_std::block::Text::from(kind.to_string());
+                first_kind = kind;
                 first_written = if found.is_open() { String::from("") } else { found.shown() };
             } else if first_kind != kind && !said {
                 said = true;
@@ -873,10 +873,10 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     if common != "" && a_written_integer_type(&common) {
         let mut m: i64 = 0;
         for item in items.iter() {
-            let own = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&integers, (m) as usize) }).to_string());
+            let own = unsafe { nikaia_std::proven::read(&integers, (m) as usize) };
             m = unsafe { nikaia_std::proven::add::<i64>(m, 1) };
-            if own != "" && own != common && !is_a_literal(item) {
-                let met: String = nikaia_std::block::Text::from(nikaia_std::index::or(common_integer(&own, &common), || "".into()).to_string());
+            if own != "" && *own != common && !is_a_literal(item) {
+                let met: String = nikaia_std::block::Text::from(nikaia_std::index::or(common_integer(own, &common), || "".into()).to_string());
                 if met == common { state.facts.wrapped.insert(id_of(item) as i64, FactWrap::Widen(nikaia_std::block::Text::from(common.to_string()))); }
             }
         }
@@ -896,9 +896,13 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_list_repeat<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, count: &Expr, span: &Span) -> Ty {
     let wanted: Option<Ty> = check_core_args_array_element((state.flow.lambda_expected).as_ref());
+    let declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
     state.flow.lambda_expected = None;
     let inner_array = wanted.is_some() && is_a_list_literal(value);
-    if inner_array { state.flow.lambda_expected = wanted; }
+    if inner_array { state.flow.lambda_expected = wanted; } else { state.flow.lambda_expected = check_simd_wanted(world, value, (check_simd_element((declared).as_ref())).as_ref()); }
     let element = check_core_expr(state, world, host, value, span);
     state.flow.lambda_expected = None;
     check_core_expr(state, world, host, count, span);

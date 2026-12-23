@@ -163,13 +163,13 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], foreign: &
         for item in program.items.iter() {
             match &item.node {
                 Item::Fn { .. } => {
-                    if derived_again(&mut derived, &item.node, at, false, (&handed[nikaia_std::index::at(at)]), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
+                    if derived_again(&mut derived, &item.node, at, false, (&handed[(at) as usize]), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 },
                 Item::Impl { trait_name, methods, .. } => {
                     let trait_name = *trait_name;
                     for method in methods.iter() {
-                        if trait_name.is_none() && derived_again(&mut derived, &method.node, at, true, (&handed[nikaia_std::index::at(at)]), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
+                        if trait_name.is_none() && derived_again(&mut derived, &method.node, at, true, (&handed[(at) as usize]), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
                         at += 1;
                     }
                 },
@@ -321,7 +321,7 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
             let mut params: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let across = across;
             params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
             let leaves = derived_leaves(&claims, &counted);
-            derived.functions.insert(nikaia_std::block::Text::from(text.to_string()), DerivedFunction { name: nikaia_std::block::Text::from(text.to_string()), key, position, params, claims, sites: sites.copy_owned(), leaves, across });
+            derived.functions.insert(nikaia_std::block::Text::from(text.to_string()), DerivedFunction { name: text, key, position, params, claims, sites, leaves, across });
         },
         _ => { },
     }

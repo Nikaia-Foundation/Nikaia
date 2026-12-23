@@ -98,7 +98,7 @@ impl<T: SvTh> SvUf<T> {
         }
         let mut of_rep: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
         for i in 0..n {
-            let col = *(&self.col_of[nikaia_std::index::at(i)]);
+            let col = *(&self.col_of[(i) as usize]);
             if !*(&self.arith[nikaia_std::index::at(col as i64)]) { continue; }
             let v = nikaia_std::index::or(values.get(nikaia_std::index::as_text(&(*(&self.names[nikaia_std::index::at(col as i64)])))), || 0);
             let r = self.eg.find(i);
@@ -215,6 +215,7 @@ impl<T: SvTh> SvTh for SvUf<T> {
     fn real_values(&self) -> collections::BTreeMap<String, SvRat> { sv_rat_values(&self.values) }
     fn shared(&self) -> Vec<u32> { self.inner.shared() }
     fn pivots(&self) -> i64 { self.inner.pivots() }
+    fn stop_after(&mut self, n: i64) { self.inner.stop_after(n); }
     fn overflows(&self) -> i64 { self.inner.overflows() }
     fn resumed(&self) -> i64 { self.inner.resumed() }
 }

@@ -167,7 +167,7 @@ pub(crate) fn foreign_from(contract: &FnContract, shape: ForeignShape, requires:
         let term = *unsafe { nikaia_std::proven::read(&requires, (at) as usize) };
         if term < 0 { continue; }
         let written = assert_of(contract, at);
-        let text = (&contract.requires[nikaia_std::index::at(at)]);
+        let text = (&contract.requires[(at) as usize]);
         let mut computed: Option<String> = None;
         if written != *text { computed = Some(nikaia_std::block::Text::from(text.to_string())); }
         foreign.requires.push(PreClaim { term, written, computed, message: None, origin: None, site: None });

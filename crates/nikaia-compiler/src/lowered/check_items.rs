@@ -606,7 +606,7 @@ pub(crate) fn item_held_inline(parsed: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
     }
     let generic = match generics.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
     if (generic.params.len() as i64) != ty.generics.len() as i64 { return; }
-    out.insert(nikaia_std::block::Text::from(name.to_string()));
+    out.insert(name);
     for member in generic.members.iter() { item_held_through(generic, member, parsed, &ty.generics, generics, out); }
 }
 

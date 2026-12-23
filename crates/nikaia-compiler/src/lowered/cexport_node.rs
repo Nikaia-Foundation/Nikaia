@@ -78,13 +78,13 @@ impl CxNode {
         let mut place: i64 = 0;
         while ((place) as usize) < entry.arg_names.len() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
-            let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&entry.arg_names, (place) as usize) }).to_string());
-            let ty = (*(&entry.arg_types[(place) as usize])).clone();
+            let name = unsafe { nikaia_std::proven::read(&entry.arg_names, (place) as usize) };
+            let ty = (&entry.arg_types[(place) as usize]);
             place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
             let at: i64 = position;
             position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
             let value = format!("argv[{}]", at);
-            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, &ty);
+            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, ty);
             if taken.is_none() { continue; }
             let kind_taken = match taken { Some(__nikaia_value) => __nikaia_value, None => continue };
             match kind_taken {
@@ -103,7 +103,7 @@ impl CxNode {
                         let kind = cx_node_scalar(&CxByValue { rust: nikaia_std::block::Text::from(rust.to_string()), c: nikaia_std::block::Text::from(c.to_string()), scalar: false });
                         locals.push_in(format!("{} *p{} = NULL;", c, at), nikaia_std::block::place::Block);
                         locals.push_in(format!("uint32_t p{}_len = 0;", at), nikaia_std::block::place::Block);
-                        steps.push_in(cx_node_run(&value, &name, at, &format!("if (!nk_{}(env, one, \"{}\", &p{}[i])) goto done;", kind, name, at)), nikaia_std::block::place::Block);
+                        steps.push_in(cx_node_run(&value, name, at, &format!("if (!nk_{}(env, one, \"{}\", &p{}[i])) goto done;", kind, name, at)), nikaia_std::block::place::Block);
                     }
                     args.push(format!("p{}", at));
                     args.push(format!("p{}_len", at));
@@ -121,13 +121,13 @@ impl CxNode {
                     args.push(format!("({}_{})p{}", prefix, (&ctx.plains[nikaia_std::index::at(which)]).name, at));
                 },
                 CxIn::Handle(which) => {
-                    let ty = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(which)]).name.to_string());
+                    let ty = &(&ctx.handles[nikaia_std::index::at(which)]).name;
                     locals.push_in(format!("{}_{} *p{} = NULL;", prefix, ty, at), nikaia_std::block::place::Block);
                     steps.push_in(format!("if (!nk_held_{}(env, {}, \"{}\", &p{})) goto done;", ty, value, name, at), nikaia_std::block::place::Block);
                     args.push(format!("p{}", at));
                 },
                 CxIn::AbsentHandle(which) => {
-                    let ty = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(which)]).name.to_string());
+                    let ty = &(&ctx.handles[nikaia_std::index::at(which)]).name;
                     locals.push_in(format!("{}_{} *p{} = NULL;", prefix, ty, at), nikaia_std::block::place::Block);
                     steps.push_in(format!("if (!nk_absent(env, {}) && !nk_held_{}(env, {}, \"{}\", &p{})) goto done;", value, ty, value, name, at), nikaia_std::block::place::Block);
                     args.push(format!("p{}", at));
@@ -140,16 +140,16 @@ impl CxNode {
                     args.push(format!("p{}_len", at));
                 },
                 CxIn::Record(which) => {
-                    let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(which)]).name.to_string());
+                    let ty = &(&ctx.records[nikaia_std::index::at(which)]).name;
                     locals.push_in(format!("{}_{} p{};", prefix, ty, at), nikaia_std::block::place::Block);
                     steps.push_in(format!("if (!nk_in_{}(env, {}, \"{}\", &p{})) goto done;", ty, value, name, at), nikaia_std::block::place::Block);
                     args.push(format!("p{}", at));
                 },
                 CxIn::Records { record, .. } => {
-                    let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(record)]).name.to_string());
+                    let ty = &(&ctx.records[nikaia_std::index::at(record)]).name;
                     locals.push_in(format!("{}_{} *p{} = NULL;", prefix, ty, at), nikaia_std::block::place::Block);
                     locals.push_in(format!("uint32_t p{}_len = 0;", at), nikaia_std::block::place::Block);
-                    steps.push_in(cx_node_run(&value, &name, at, &format!("if (!nk_in_{}(env, one, \"{}\", &p{}[i])) goto done;", ty, name, at)), nikaia_std::block::place::Block);
+                    steps.push_in(cx_node_run(&value, name, at, &format!("if (!nk_in_{}(env, one, \"{}\", &p{}[i])) goto done;", ty, name, at)), nikaia_std::block::place::Block);
                     args.push(format!("p{}", at));
                     args.push(format!("p{}_len", at));
                 },
@@ -230,11 +230,11 @@ impl CxNode {
                         again.push(String::from("&written"));
                         body.push_in(format!("status = {}({});", symbol, nikaia_std::block::Text::from(asked.join(", "))), nikaia_std::block::place::Block);
                         body.push_in(format!("if (status == -2) {{\n        room = nk_keep(env, &kept, written);\n        if (!room) goto done;\n        status = {}({});\n    }}", symbol, nikaia_std::block::Text::from(again.join(", "))), nikaia_std::block::place::Block);
-                        body.push_in(nikaia_std::block::Text::from(check.to_string()), nikaia_std::block::place::Block);
+                        body.push_in(check, nikaia_std::block::place::Block);
                         if text_out { body.push_in(String::from("napi_create_string_utf8(env, (const char *)room, written, &result);"), nikaia_std::block::place::Block); } else { body.push_in(String::from("napi_create_buffer_copy(env, written, room, NULL, &result);"), nikaia_std::block::place::Block); }
                     },
                     CxOut::Records(_) => {
-                        let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(cx_out_index(out))]).name.to_string());
+                        let ty = &(&ctx.records[nikaia_std::index::at(cx_out_index(out))]).name;
                         locals.push_in(format!("{}_{} small[16];", prefix, ty), nikaia_std::block::place::Block);
                         locals.push_in(format!("{}_{} *room = small;", prefix, ty), nikaia_std::block::place::Block);
                         locals.push_in(String::from("size_t written = 0;"), nikaia_std::block::place::Block);
@@ -248,7 +248,7 @@ impl CxNode {
                         again.push(String::from("&written"));
                         body.push_in(format!("status = {}({});", symbol, nikaia_std::block::Text::from(asked.join(", "))), nikaia_std::block::place::Block);
                         body.push_in(format!("if (status == -2) {{\n        room = nk_keep(env, &kept, sizeof *room * written);\n        if (!room) goto done;\n        status = {}({});\n    }}", symbol, nikaia_std::block::Text::from(again.join(", "))), nikaia_std::block::place::Block);
-                        body.push_in(nikaia_std::block::Text::from(check.to_string()), nikaia_std::block::place::Block);
+                        body.push_in(check, nikaia_std::block::place::Block);
                         body.push_in(format!("napi_create_array_with_length(env, written, &result);\n    for (size_t i = 0; i < written; i++) {{\n        napi_set_element(env, result, (uint32_t)i, nk_out_{}(env, &room[i]));\n    }}", ty), nikaia_std::block::place::Block);
                     },
                     _ => {
@@ -267,7 +267,7 @@ impl CxNode {
                             asked.push(String::from("&present"));
                         }
                         body.push_in(format!("status = {}({});", symbol, nikaia_std::block::Text::from(asked.join(", "))), nikaia_std::block::place::Block);
-                        body.push_in(nikaia_std::block::Text::from(check.to_string()), nikaia_std::block::place::Block);
+                        body.push_in(check, nikaia_std::block::place::Block);
                         if !constructor {
                             has_finish = true;
                             finish_c = Some(nikaia_std::block::Text::from(c.to_string()));
@@ -280,7 +280,7 @@ impl CxNode {
             },
             _ => {
                 body.push_in(format!("status = {};", call_text), nikaia_std::block::place::Block);
-                body.push_in(nikaia_std::block::Text::from(check.to_string()), nikaia_std::block::place::Block);
+                body.push_in(check, nikaia_std::block::place::Block);
                 body.push_in(String::from("napi_get_undefined(env, &result);"), nikaia_std::block::place::Block);
                 has_finish = true;
                 finish_back = String::from("napi_get_undefined(env, &result);");
@@ -328,7 +328,7 @@ impl CxNode {
             if takes > 0 { { use ::core::fmt::Write as _; let _ = async_text.write_fmt(format_args!("    if (argc < {}) {{\n        napi_throw_type_error(env, NULL, \"`{}` takes {} arguments\");\n        goto done;\n    }}\n", takes, written, takes)); }; }
             for step in steps.iter() { { use ::core::fmt::Write as _; let _ = async_text.write_fmt(format_args!("    {}\n", step)); }; }
             if !out_arg.is_empty() { async_text.push_str("    out = nk_keep(env, &kept, sizeof *out);\n    if (!out) goto done;\n    memset(out, 0, sizeof *out);\n"); }
-            #[allow(unused_mut)] let mut handed_args = args.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out_arg = out_arg;
+            #[allow(unused_mut)] let mut handed_args = args; #[allow(unused_mut, clippy::redundant_locals)] let mut out_arg = out_arg;
             handed_args.extend(out_arg);
             handed_args.push(String::from("nk_landed"));
             handed_args.push(String::from("job"));
@@ -379,8 +379,8 @@ impl CxNode {
         }
         let mut exported: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut at: i64 = 0;
-        while at < ctx.handles.len() as i64 {
-            if *(&held[nikaia_std::index::at(at)]) { exported.push_in(at, nikaia_std::block::place::Block); }
+        while ((at) as usize) < ctx.handles.len() {
+            if *(&held[(at) as usize]) { exported.push_in(at, nikaia_std::block::place::Block); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let mut state_fields: String = String::from("    int none;\n");
@@ -409,14 +409,14 @@ impl CxNode {
         }
         for place in exported.iter() {
             let place = *place;
-            let ty = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.handles, (place) as usize) }.name.to_string());
-            let made_by = *nikaia_std::index::get(&self.constructors, &ty);
+            let ty = &unsafe { nikaia_std::proven::read(&ctx.handles, (place) as usize) }.name;
+            let made_by = *nikaia_std::index::get(&self.constructors, ty);
             let mut made = format!("napi_throw_type_error(env, NULL, \"{} has no constructor: the library makes it\");\n    return NULL;", ty);
             if made_by.is_some() {
                 let function = nikaia_std::index::or(made_by, || "");
                 made = format!("return {}(env, info);", function);
             }
-            out.push_str(&cx_node_class(&ty, &made));
+            out.push_str(&cx_node_class(ty, &made));
         }
         out.push_str(&cx_node_init(prefix));
         let mut functions: Vec<String> = nikaia_std::block::List::from_array_in([String::from("{ \"init\", NULL, nk_init, NULL, NULL, NULL, napi_enumerable, NULL }"), String::from("{ \"shutdown\", NULL, nk_shutdown, NULL, NULL, NULL, napi_enumerable, NULL }")], nikaia_std::block::place::Block);
@@ -424,9 +424,9 @@ impl CxNode {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    {{\n        napi_property_descriptor functions[] = {{\n            {}\n        }};\n        napi_define_properties(env, exports, sizeof functions / sizeof *functions, functions);\n    }}\n", nikaia_std::block::Text::from(functions.join(",\n            ")))); };
         for place in exported.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start(); let place = *place;
-            let ty = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.handles, (place) as usize) }.name.to_string());
+            let ty = &unsafe { nikaia_std::proven::read(&ctx.handles, (place) as usize) }.name;
             #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::List::from_array_in([format!("{{ \"close\", NULL, nk_close_{}, NULL, NULL, NULL, napi_default_method, NULL }}", ty)], nikaia_std::block::place::Turn);
-            let own = *nikaia_std::index::get(&self.members, &ty); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
+            let own = *nikaia_std::index::get(&self.members, ty); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
             if own.is_some() {
                 let held = match own { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
                 members.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for one in held.iter() { members.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Block); }
@@ -460,25 +460,25 @@ pub(crate) fn cx_node_back(out: &CxOut, ctx: &CxCtx, constructor: bool, owner: &
         CxOut::AbsentValue(shape) => (nikaia_std::block::Text::from(shape.c.to_string()), cx_node_absent(&format!("result = nk_from_{}(env, out);", cx_node_scalar(shape)))),
         CxOut::AbsentRecord(which) => {
             let which = *which;
-            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(which)]).name.to_string());
+            let ty = &(&ctx.records[nikaia_std::index::at(which)]).name;
             (format!("{}_{}", prefix, ty), cx_node_absent(&format!("result = nk_out_{}(env, &out);", ty)))
         },
         CxOut::Choice(which) => { let which = *which; (format!("{}_{}", prefix, (&ctx.plains[nikaia_std::index::at(which)]).name), nikaia_std::block::Text::from("result = nk_from_i32(env, (int32_t)out);")) },
         CxOut::Record(which) => {
             let which = *which;
-            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(which)]).name.to_string());
+            let ty = &(&ctx.records[nikaia_std::index::at(which)]).name;
             (format!("{}_{}", prefix, ty), format!("result = nk_out_{}(env, &out);", ty))
         },
         CxOut::Handle(which) => {
             let which = *which;
-            let ty = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(which)]).name.to_string());
+            let ty = &(&ctx.handles[nikaia_std::index::at(which)]).name;
             let mut back = format!("result = nk_made_{}(env, out);", ty);
             if constructor && owner == ty { back = format!("result = nk_adopt_{}(env, self, out);", ty); }
             (format!("{}_{} *", prefix, ty), back)
         },
         CxOut::AbsentHandle(which) => {
             let which = *which;
-            let ty = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(which)]).name.to_string());
+            let ty = &(&ctx.handles[nikaia_std::index::at(which)]).name;
             (format!("{}_{} *", prefix, ty), format!("if (out) {{\n        result = nk_made_{}(env, out);\n    }} else {{\n        napi_get_null(env, &result);\n    }}", ty))
         },
         _ => (nikaia_std::block::Text::from(""), nikaia_std::block::Text::from("")),

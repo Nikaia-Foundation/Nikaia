@@ -1,0 +1,22 @@
+// `t.occ[form[at]].push(place)`: the position `form[at]` is read, never
+// lent `mut` as the place around it is (#4356: NK1343 from rustc before).
+struct Table {
+	occ: Vec[Vec[i64]],
+}
+
+fn admit(mut t: Table, forms: ref Vec[Vec[i64]], place: i64) {
+	let form = forms[place]
+	let mut at = 0
+	while at < form.len() {
+		t.occ[form[at]].push(place)
+		at += 1
+	}
+}
+
+fn main() throws {
+	let mut t = Table { occ: [[], [], []] }
+	let forms: Vec[Vec[i64]] = [[0, 2], [1]]
+	admit(t, forms, 0)
+	admit(t, forms, 1)
+	println(f"{t.occ[0].len()} {t.occ[1].len()} {t.occ[2].len()}")
+}

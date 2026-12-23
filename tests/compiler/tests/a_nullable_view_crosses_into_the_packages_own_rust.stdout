@@ -1,0 +1,5 @@
+exit 0
+running 1 test
+test "a nullable view crosses into the package's own Rust" (src/demo.nika:14) ... ok
+
+test result: ok. 1 passed; 0 failed

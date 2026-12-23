@@ -136,7 +136,7 @@ pub fn empty() -> Surface {
 ///
 /// The file's `use` items are read first, because a call is resolved against
 /// them and one may stand below the function that needs it (ADR-rust-boundary-1 D9).
-pub fn read_items(mut surface: Surface, relative: ref String, items: ref Vec[RustItem]) {
+pub fn read_items(mut surface: Surface, relative: String, items: ref Vec[RustItem]) {
 	let found = module_of(relative)
 	if found == null {
 		return
@@ -240,7 +240,7 @@ pub fn resolve(mut surface: Surface) {
 
 /// Whether a caller outside the crate may write this path: every module on
 /// the way to it was declared `pub`.
-pub fn offered(surface: ref Surface, path: ref String) -> bool {
+pub fn offered(surface: ref Surface, path: String) -> bool {
 	let mut parts: Vec[String] = []
 	for part in path.split("::") {
 		parts.push(part.clone())
@@ -258,7 +258,7 @@ pub fn offered(surface: ref Surface, path: ref String) -> bool {
 
 /// Where a `use` path could resolve, most specific first: each base `bases`
 /// gives, with the name after it.
-pub fn candidates(export: ref Export, name: ref String) -> Vec[String] {
+pub fn candidates(export: ref Export, name: String) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for base in bases(export) {
 		if base.is_empty() {
@@ -290,7 +290,7 @@ fn imported(items: ref Vec[RustItem], mut out: collections::BTreeMap[String, Str
 }
 
 // The names one `use` brings in, by what the file calls them.
-fn imports_of(text: ref String, mut out: collections::BTreeMap[String, String]) {
+fn imports_of(text: String, mut out: collections::BTreeMap[String, String]) {
 	for one in exported("", text) {
 		if one.name == null {
 			continue
@@ -308,7 +308,7 @@ fn imports_of(text: ref String, mut out: collections::BTreeMap[String, String]) 
 fn walk(
 	mut surface: Surface,
 	items: ref Vec[RustItem],
-	at: ref String,
+	at: String,
 	imports: ref collections::BTreeMap[String, String],
 ) {
 	for item in items {
@@ -420,7 +420,7 @@ fn walk(
 // receiver and Rust signature, and its associated types.
 fn trait_of(
 	g: ref Group,
-	at: ref String,
+	at: String,
 	imports: ref collections::BTreeMap[String, String],
 ) -> RustTrait {
 	let mut supers: Vec[String] = []
@@ -467,7 +467,7 @@ fn trait_of(
 }
 
 // The parts of a `+` list at the top level: `Named + Clone` is two.
-fn split_bounds(written: ref String) -> Vec[String] {
+fn split_bounds(written: String) -> Vec[String] {
 	let mut out: Vec[String] = []
 	let mut depth = 0
 	let mut one: String = ""
@@ -496,8 +496,8 @@ fn split_bounds(written: ref String) -> Vec[String] {
 // the file's `use` items, `crate::`/`self::` taken off; a bare name is the
 // module's own item. A path outside the crate stays as written.
 fn crate_path_of(
-	written: ref String,
-	at: ref String,
+	written: String,
+	at: String,
 	imports: ref collections::BTreeMap[String, String],
 ) -> String {
 	let name = written.trim()
@@ -522,7 +522,7 @@ fn crate_path_of(
 
 // The text between a path's angle brackets: `Store<u8>` is `u8`, `Store`
 // is empty.
-fn angled_text(written: ref String) -> String {
+fn angled_text(written: String) -> String {
 	let (_, rest) = written.split_once("<") ?? return ""
 	return (rest.strip_suffix(">") ?? rest).trim().clone()
 }
@@ -565,7 +565,7 @@ fn function_of(f: ref Fun, imports: ref collections::BTreeMap[String, String]) -
 }
 
 // What stands after `under` in `path`, where nothing deeper does.
-fn directly_under(path: ref String, under: ref String) -> String? {
+fn directly_under(path: String, under: String) -> String? {
 	if !path.starts_with(under) {
 		return null
 	}
@@ -579,7 +579,7 @@ fn directly_under(path: ref String, under: ref String) -> String? {
 }
 
 // The text before the first `:`, trimmed.
-fn before_colon(written: ref String) -> String {
+fn before_colon(written: String) -> String {
 	let c: Vec[scalar] = written.scalars.collect()
 	let mut end = c.len()
 	for at in 0..<c.len() {
@@ -594,7 +594,7 @@ fn before_colon(written: ref String) -> String {
 // The last `::` segment of a path.
 // A type as an `impl` names it, without what it was given: `Handle<T>` is
 // `Handle`.
-fn before_generics(written: ref String) -> String {
+fn before_generics(written: String) -> String {
 	let mut out: String = ""
 	for c in written.scalars {
 		if c == '<' {
@@ -605,6 +605,6 @@ fn before_generics(written: ref String) -> String {
 	return out
 }
 
-fn last_segment(written: ref String) -> String {
+fn last_segment(written: String) -> String {
 	return (written.rsplit("::").next() ?? "").clone()
 }

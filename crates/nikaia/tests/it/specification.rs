@@ -21,7 +21,7 @@
 //! lowering shows up as a changed line, and so does one that starts.
 
 use crate::common;
-use nikaia::specbook::{self, Stage};
+use nikaia::testing::specbook::{self, Stage};
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
@@ -273,10 +273,11 @@ fn what_lowers_is_handed_to_rustc_and_the_verdicts_are_the_recorded_ones() {
         }
         let source = specbook::reading(&v.block.code, v.reading)
             .expect("the reading that got furthest is one of the readings");
-        let parsed = nikaia::parser::parse_to_ast(&source).expect("it parsed once already");
-        let rust = nikaia::emit::emit_program_reading(
+        let parsed =
+            nikaia::testing::parser::parse_to_ast(&source).expect("it parsed once already");
+        let rust = nikaia::testing::emit::emit_program_reading(
             &parsed,
-            nikaia::emit::Build::default(),
+            nikaia::testing::emit::Build::default(),
             &common::reads(),
         )
         .expect("it lowered once already")

@@ -226,34 +226,37 @@ struct SvArrFacts {
 	apps: Vec[SvUfTerm],
 	unames: collections::BTreeSet[String],
 	made: i64,
+	/// The column of each `select(b, j)` of `apps`, by `[b, j]`.
+	selects: collections::BTreeMap[Vec[String], String],
+	/// The place in `apps` of each application, by `[func, name]`.
+	named: collections::BTreeMap[Vec[String], i64],
 }
 
 impl SvArrFacts {
 	/// The column of `select(b, j)`: the application there is, else a fresh
 	/// one, named by its place among the fresh.
 	fn select_at(ref mut self, b: String, j: String, sort: ref SvArraySort) -> String {
-		for app in self.apps {
-			if app.func == sv_arr_select() && app.args[0] == b && app.args[1] == j {
-				return app.name.clone()
-			}
+		match self.selects.get([b.clone(), j.clone()]) {
+			null => {},
+			name => return name.clone(),
 		}
 		let name = f"|sv!|ar:sel:{self.made}"
 		self.made += 1
 		if sort.element != "Int" {
 			self.unames.insert(name.clone())
 		}
+		self.selects.insert([b.clone(), j.clone()], name.clone())
+		self.named.insert([sv_arr_select(), name.clone()], self.apps.len() as i64)
 		self.apps.push(SvUfTerm { name: name.clone(), func: sv_arr_select(), args: [b, j] })
 		return name
 	}
 
 	/// The application `name` of `func`, where there is one.
 	fn app(ref self, func: String, name: String) -> SvUfTerm? {
-		for app in self.apps {
-			if app.func == func && app.name == name {
-				return app.clone()
-			}
+		match self.named.get([func.clone(), name.clone()]) {
+			null => return null,
+			at => return self.apps[at].clone(),
 		}
-		return null
 	}
 }
 
@@ -268,7 +271,25 @@ fn sv_array_facts(
 	arrays: ref collections::BTreeMap[String, SvArraySort],
 	unames: ref collections::BTreeSet[String],
 ) -> SvArrFacts? {
-	let mut out = SvArrFacts { facts: facts.clone(), apps: apps.clone(), unames: unames.clone(), made: 0 }
+	let mut out = SvArrFacts {
+		facts: facts.clone(),
+		apps: apps.clone(),
+		unames: unames.clone(),
+		made: 0,
+		selects: collections::BTreeMap(),
+		named: collections::BTreeMap(),
+	}
+	let mut at = 0
+	while at < apps.len() {
+		let app = apps[at]
+		if app.func == sv_arr_select() && !out.selects.contains_key([app.args[0].clone(), app.args[1].clone()]) {
+			out.selects.insert([app.args[0].clone(), app.args[1].clone()], app.name.clone())
+		}
+		if !out.named.contains_key([app.func.clone(), app.name.clone()]) {
+			out.named.insert([app.func.clone(), app.name.clone()], at as i64)
+		}
+		at = at + 1
+	}
 	for l in lemmas {
 		if l.kind == "miss" {
 			let st = out.app(sv_arr_store(), l.x) ?? return null
@@ -592,7 +613,7 @@ test "integer arrays: indices and elements of the arithmetic" {
 		"int sat new-fm: refuted 8",
 		"int sat new-simplex: refuted 9",
 		"int ite new: proved 19",
-		"int ite new-fm: unknown (no contradiction) 7",
+		"int ite new-fm: proved 13",
 		"int ite new-simplex: proved 19",
 	]
 	assert(out == expected.join("\n") + "\n")

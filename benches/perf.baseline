@@ -16,6 +16,12 @@
 # the owner accepts (2026-12-02) over a second build. The Nikaia projects and
 # the game's references are built with one codegen unit.
 #
+# The x86 counts are instructions since 2026-12-21: the gate had summed
+# callgrind's `summary:` and `totals:` line of each file, twice the count,
+# and every row it blessed was halved. check.gate, recorded by plain
+# callgrind, was re-recorded 24 % under its line; check.chain's x86 row
+# follows the raise of its ARM row (owner, 2026-12-19, 7d647f766).
+#
 # The compiler, the measured one.
 build CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia --manifest-path {repo}/Cargo.toml
 # The Rust references: brc's in the workspace, the
@@ -51,15 +57,15 @@ on callgrind-x86_64 nikaia vcf benches/vcf/nikaia-vcf/src/main.nika trust=stdin,
 # `packages/logic/src/sv_simplex.nika` is not here: `check --bounds` on it
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
-row check.drive compile 66296069504 2 646bb919010bd400 {nikaia} check --bounds scripts/drive.nika
-count perf-aarch64 check.drive 34438182280
-row check.gate compile 2125378890 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
+row check.drive compile 33148034752 2 818f8c13aa86e1f2 {nikaia} check --bounds scripts/drive.nika
+count perf-aarch64 check.drive 35792033848
+row check.gate compile 1062689445 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
 count perf-aarch64 check.gate 1043066514
 # A chain of 256 additions to one variable (#3768): the walk's fact over the
 # sum grew by a part per line, and the check cost more per line the longer
 # the chain. Recorded at fad3d8f95: x86 by `--bless`, arm64 from CI run
 # 49666958592.
-row check.chain compile 1148576972 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
+row check.chain compile 574288486 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
 count perf-aarch64 check.chain 522670500
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
@@ -70,27 +76,27 @@ count perf-aarch64 check.chain 522670500
 # refuses the absolute `{work}/measurements.txt`, so the program printed nothing
 # (#3123). `$PERFGATE_CALLGRIND` is the counter (callgrind or perf), placed
 # after the `cd`.
-row brc.nikaia run 32240962 1 7d24c091bebf342a cd {work} && NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml $PERFGATE_CALLGRIND {work}/bin/brc measurements.txt
+row brc.nikaia run 16120481 1 7d24c091bebf342a cd {work} && NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml $PERFGATE_CALLGRIND {work}/bin/brc measurements.txt
 count perf-aarch64 brc.nikaia 17440013
-on callgrind-x86_64 row brc.rust run 129897756 1 7d24c091bebf342a {repo}/target/release/naive {work}/measurements.txt
-row n-body.nikaia run 173899952 1 9f7da97662c75f74 NIKAIA_RUNTIME_CONFIG={work}/n-body/runtime.toml {work}/bin/n-body 200000
+on callgrind-x86_64 row brc.rust run 67782118 1 7d24c091bebf342a {repo}/target/release/naive {work}/measurements.txt
+row n-body.nikaia run 87251238 1 9f7da97662c75f74 NIKAIA_RUNTIME_CONFIG={work}/n-body/runtime.toml {work}/bin/n-body 200000
 count perf-aarch64 n-body.nikaia 65089974
-on callgrind-x86_64 row n-body.rust run 1038643736 1 9f7da97662c75f74 RAYON_NUM_THREADS=1 {work}/game-target/release/n-body 200000
-row spectral-norm.nikaia run 122480374 1 4f44d8ca1b8c1656 NIKAIA_RUNTIME_CONFIG={work}/spectral-norm/runtime.toml {work}/bin/spectral-norm 300
+on callgrind-x86_64 row n-body.rust run 519436568 1 9f7da97662c75f74 RAYON_NUM_THREADS=1 {work}/game-target/release/n-body 200000
+row spectral-norm.nikaia run 61330726 1 4f44d8ca1b8c1656 NIKAIA_RUNTIME_CONFIG={work}/spectral-norm/runtime.toml {work}/bin/spectral-norm 300
 count perf-aarch64 spectral-norm.nikaia 58003286
-on callgrind-x86_64 row spectral-norm.rust run 78973180 1 4f44d8ca1b8c1656 RAYON_NUM_THREADS=1 {work}/game-target/release/spectral-norm 300
-row fannkuch-redux.nikaia run 619300260 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux/runtime.toml {work}/bin/fannkuch-redux 9
-count perf-aarch64 fannkuch-redux.nikaia 37071555
-on callgrind-x86_64 row fannkuch-redux.rust run 72032416 1 8240a83dc671a190 RAYON_NUM_THREADS=1 {work}/game-target/release/fannkuch-redux 9
-row binary-trees.nikaia run 348471662 1 b0af3a8c1c6ccf57 NIKAIA_RUNTIME_CONFIG={work}/binary-trees/runtime.toml {work}/bin/binary-trees 14
+on callgrind-x86_64 row spectral-norm.rust run 39605818 1 4f44d8ca1b8c1656 RAYON_NUM_THREADS=1 {work}/game-target/release/spectral-norm 300
+row fannkuch-redux.nikaia run 60162860 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux/runtime.toml {work}/bin/fannkuch-redux 9
+count perf-aarch64 fannkuch-redux.nikaia 27498407
+on callgrind-x86_64 row fannkuch-redux.rust run 36137016 1 8240a83dc671a190 RAYON_NUM_THREADS=1 {work}/game-target/release/fannkuch-redux 9
+row binary-trees.nikaia run 176415030 1 b0af3a8c1c6ccf57 NIKAIA_RUNTIME_CONFIG={work}/binary-trees/runtime.toml {work}/bin/binary-trees 14
 count perf-aarch64 binary-trees.nikaia 172758992
-on callgrind-x86_64 row binary-trees.rust run 275393182 1 b0af3a8c1c6ccf57 RAYON_NUM_THREADS=1 {work}/game-target/release/binary-trees 14
-row kernels.nikaia run 1718731996 1 b7e637ab2b93b722 NIKAIA_RUNTIME_CONFIG={work}/kernels/runtime.toml {work}/bin/kernels 20000 all
+on callgrind-x86_64 row binary-trees.rust run 141858267 1 b0af3a8c1c6ccf57 RAYON_NUM_THREADS=1 {work}/game-target/release/binary-trees 14
+row kernels.nikaia run 798219624 1 b7e637ab2b93b722 NIKAIA_RUNTIME_CONFIG={work}/kernels/runtime.toml {work}/bin/kernels 20000 all
 count perf-aarch64 kernels.nikaia 900390229
-on callgrind-x86_64 row kernels.rust run 2317409654 1 b7e637ab2b93b722 {work}/bin/kernels.rust 20000 all
+on callgrind-x86_64 row kernels.rust run 1154748408 1 b7e637ab2b93b722 {work}/bin/kernels.rust 20000 all
 # nikaia-vcf beside the same algorithm in Rust and `bcftools stats` (#4145),
 # each reading the generated input; bcftools in {work} with a relative path,
 # as its report names the file it read.
-on callgrind-x86_64 row vcf.nikaia run 176408322 1 84a32947e4a2fd7f NIKAIA_RUNTIME_CONFIG={work}/vcf/runtime.toml {work}/bin/vcf --stats < {work}/vcf.input
-on callgrind-x86_64 row vcf.rust run 197085186 1 84a32947e4a2fd7f {work}/bin/vcf.rust --stats < {work}/vcf.input
-on callgrind-x86_64 row vcf.bcftools run 2241314180 1 ddccadf4bb56f725 cd {work} && $PERFGATE_CALLGRIND {work}/bin/bcftools stats vcf.input
+on callgrind-x86_64 row vcf.nikaia run 59954674 1 84a32947e4a2fd7f NIKAIA_RUNTIME_CONFIG={work}/vcf/runtime.toml {work}/bin/vcf --stats < {work}/vcf.input
+on callgrind-x86_64 row vcf.rust run 96706084 1 84a32947e4a2fd7f {work}/bin/vcf.rust --stats < {work}/vcf.input
+on callgrind-x86_64 row vcf.bcftools run 1120659039 1 ddccadf4bb56f725 cd {work} && $PERFGATE_CALLGRIND {work}/bin/bcftools stats vcf.input

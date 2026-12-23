@@ -85,6 +85,8 @@ grammar! {
             -> { "trait" }
           | "impl"
             -> { "impl" }
+          | "const"
+            -> { "const" }
 
         rule SP =
             SPACE*
@@ -212,6 +214,7 @@ pub(crate) enum Section {
     Sources,
     Trait,
     Impl,
+    Constant,
 }
 
 pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>> {
@@ -267,7 +270,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                     if !ledger.traits.contains_key(nikaia_std::index::as_text(&current)) { ledger.traits.insert(nikaia_std::block::Text::from(current.to_string()), collections::BTreeSet::new()); }
                     traits.push_in(nikaia_std::block::Text::from(current.to_string()), nikaia_std::block::place::Block);
                     section = Section::Trait;
-                } else {
+                } else if kind == "const" { section = Section::Constant; } else {
                     let (trait_name, answering) = implemented(&current, n)?;
                     if current.contains('[') { ledger.impl_keys.insert(format!("{} for {}", trait_name, answering), nikaia_std::block::Text::from(current.to_string())); }
                     impl_key = format!("{} for {}", trait_name, answering);
@@ -291,7 +294,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
             },
             LedgerLine::Pair { key, value } => {
                 let key = *key; let value = *value;
-                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "types" { ledger.trait_types.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "rust_types" {
+                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Constant && key == "type" { ledger.constants.insert(nikaia_std::block::Text::from(current.to_string()), parse(&unquoted(value, n)?)); } else if section == Section::Constant { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `const` table's one key is its `type`, not `{}`", n, key)), &"read")); } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "types" { ledger.trait_types.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "rust_types" {
                     let mut bounds: Vec<(String, String)> = vec![];
                     for one in entries(value, n)? {
                         let (name, bound) = match one.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `rust_types` entry is `Name: Rust bound`, not `{}`", n, one)), &"read")) };
@@ -1362,7 +1365,7 @@ pub(crate) fn parameter_name(part: &str) -> String {
     while rest.starts_with("mut ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let mut end: i64 = 0;
-    while end < c.len() as i64 && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
+    while ((end) as usize) < c.len() && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
     slice(&c, 0, end)
 }
 
@@ -1387,7 +1390,7 @@ pub(crate) fn is_named(part: &str) -> bool {
     while rest.starts_with("mut ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let mut end: i64 = 0;
-    while end < c.len() as i64 && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
+    while ((end) as usize) < c.len() && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
     if end == 0 || !(is_lower(*unsafe { nikaia_std::proven::read(&c, (0) as usize) }) || *unsafe { nikaia_std::proven::read(&c, (0) as usize) } == '_') { return false; }
     let after = trimmed_start(&slice(&c, end, c.len() as i64));
     after.starts_with(':') && !after.starts_with("::")

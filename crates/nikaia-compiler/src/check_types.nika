@@ -8,7 +8,7 @@
 // needs a ledger or the program stays with the checker.
 
 /// The numbers Part I 2.2 offers, by name.
-fn a_number_name(name: ref String) -> bool {
+fn a_number_name(name: String) -> bool {
 	return name == "i8"
 		|| name == "i16"
 		|| name == "i32"
@@ -26,18 +26,18 @@ fn a_number_name(name: ref String) -> bool {
 /// **The integers a program writes** (Part I 2.2): `i64`, `i32`, `u8`,
 /// `u64` and `u32`. The others `a_number_name` knows are a described Rust
 /// type's.
-fn a_written_integer_type(name: ref String) -> bool sync {
+fn a_written_integer_type(name: String) -> bool sync {
 	return name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64"
 }
 
 /// **The numbers a program writes** (Part I 2.2): those integers and the
 /// two floats.
-fn a_written_number_type(name: ref String) -> bool sync {
+fn a_written_number_type(name: String) -> bool sync {
 	return a_written_integer_type(name) || name == "f32" || name == "f64"
 }
 
 /// Every integer `a_number_name` knows: every number but a float.
-fn an_integer_name(name: ref String) -> bool {
+fn an_integer_name(name: String) -> bool {
 	return a_number_name(name) && name != "f32" && name != "f64"
 }
 
@@ -65,7 +65,7 @@ fn an_integer_literal(expr: ref Expr) -> bool {
 /// says where the name is *reached from* and the last segment is the type, so
 /// a rule that names a type by hand asks this rather than the written name.
 /// `pub` for the Rust host's tests (`contracts/send.rs`).
-pub fn type_last_segment(name: ref String) -> String {
+pub fn type_last_segment(name: String) -> String {
 	return (name.rsplit("::").next() ?? name).clone()
 }
 
@@ -375,7 +375,7 @@ fn is_text_type(ty: ref Ty) -> bool {
 
 /// `Shared[T]`, `SharedMut[T]`, `Locked[T]`: a value held where more than
 /// one place may reach it.
-fn is_a_hull(name: ref String) -> bool {
+fn is_a_hull(name: String) -> bool {
 	return name == "Shared" || name == "SharedMut" || name == "Locked"
 }
 
@@ -495,7 +495,7 @@ fn way_out_of_a_mismatch(found: ref Ty, want: ref Ty) -> String {
 	// kept one `keep`, never the boundary's `ref`.
 	let keeps_where_lent = code_keeps_where_lent(found, want)
 	let found_written = if keeps_where_lent { code_as_written(found) ?? found_text } else {
-		found_text.clone()
+		found_text
 	}
 	let shown = if keeps_where_lent { code_as_written(want) ?? want.owned().text() } else {
 		want.owned().text()
@@ -752,14 +752,14 @@ fn wholly_known(ty: ref Ty) -> bool {
 /// The map types whose key and value a first `insert` decides (#543).
 /// By the last segment: the type is `collections::HashMap` where the `use`
 /// named the module.
-fn a_map_type(name: ref String) -> bool {
+fn a_map_type(name: String) -> bool {
 	let last = type_last_segment(name)
 	return last == "HashMap" || last == "BTreeMap" || last == "Map"
 }
 
 /// A literal of another kind than `kind` (`bool` or `text`): a number, a
 /// character and `null` are never what a truth value or text wants.
-fn is_a_literal_other_than(expr: ref Expr, kind: ref String) -> bool {
+fn is_a_literal_other_than(expr: ref Expr, kind: String) -> bool {
 	return match expr {
 		Expr::LitBool(_, _) => kind != "bool",
 		Expr::LitStr { .. } => kind != "text",
@@ -792,7 +792,7 @@ fn a_copied_part(ty: ref Ty, copies: ref collections::BTreeSet[String]) -> bool 
 	}
 }
 
-fn a_copied_scalar(name: ref String) -> bool {
+fn a_copied_scalar(name: String) -> bool {
 	return match name {
 		"i32" | "i64" | "u8" | "u32" | "u64" | "f32" | "f64" | "bool" | "char" | "scalar" => true,
 		else => false,

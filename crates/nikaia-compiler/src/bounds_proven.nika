@@ -45,7 +45,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "10.10"
+pub comptime WALK_VERSION: ref String = "12.2"
 
 /// The first line of a kept walk's key: the `x` of [`WALK_VERSION`].
 pub fn bounds_walk_line() -> String {
@@ -107,6 +107,10 @@ pub struct BoundsAllProven {
 	/// a walk asked `opened`, the index node and the `pub` fields of the
 	/// rules its body read (`T.f`, joined with `, `); empty else.
 	pub opened: collections::BTreeMap[i64, String],
+	/// **The fold counters proved only for an input shorter than a length**
+	/// (ADR-367 D4), by the statement's first byte, with that length: their
+	/// check stays above it.
+	pub below: collections::BTreeMap[i64, u64],
 	/// **Each loop's invariant for Kani** (ADR-proof-kani-v1 D2, #3869), by
 	/// the loop's node, where `--kani` asked (`BoundsProven::kani_loops`).
 	pub kani_loops: collections::BTreeMap[i64, String],
@@ -140,6 +144,7 @@ impl BoundsAllProven {
 			trace: [],
 			rules: [],
 			opened: collections::BTreeMap(),
+			below: collections::BTreeMap(),
 			kani_loops: collections::BTreeMap(),
 			measures: collections::BTreeMap(),
 			ended: collections::BTreeMap(),
@@ -191,7 +196,7 @@ pub fn bounds_proven(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
-	folded: fn() -> collections::BTreeSet[i64] sync,
+	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> (collections::BTreeSet[i64], collections::BTreeMap[i64, u64]) sync,
 ) -> BoundsAllProven {
 	// **A trial where a type has no rules in the book** (ADR-369 D4 as
 	// amended on 2026-12-16): a search from every candidate asks what a
@@ -297,7 +302,7 @@ fn bp_proven_run(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
-	folded: fn() -> collections::BTreeSet[i64] sync,
+	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> (collections::BTreeSet[i64], collections::BTreeMap[i64, u64]) sync,
 ) -> BpProvenRun {
 	let mut out = BoundsAllProven::none()
 	// **Opened, nothing to walk in a program or a library without a
@@ -396,7 +401,7 @@ fn bp_proven_run(
 				// arena it grows, within the function it walks.
 				let function = bp_name(name, words)
 				let at = item.span.start as i64
-				let counters = bp_names(nonnegative_locals(body), words)
+				let counters = bp_names(nonnegative_locals(body, context.handed), words)
 				bp_counted(out, counted, k, body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
@@ -411,7 +416,7 @@ fn bp_proven_run(
 					ask_in,
 					keep,
 				)
-				let owned = if owners[k].is_empty() { function.clone() } else {
+				let owned = if owners[k].is_empty() { function } else {
 					f"{owners[k]}.{function}"
 				}
 				bp_work_add(work, owned, walked)
@@ -476,7 +481,7 @@ fn bp_proven_run(
 				let held = context.around.derived.entry.get(key) ?? continue
 				let floored = derived_floored_params(args, body, held, words)
 				if !floored.is_empty() {
-					let mut counters = nonnegative_locals(body)
+					let mut counters = nonnegative_locals(body, context.handed)
 					counters.extend(floored)
 					bp_counted(out, counted, k, body, bp_names(counters, words))
 				}
@@ -496,7 +501,9 @@ fn bp_proven_run(
 				for at in basic_indices(body, words) {
 					out.indices.insert(at)
 				}
-				let counters = bp_names(nonnegative_locals(body), words)
+				// The checker walks no `test` block, so which of its
+				// arguments go to a `mut` parameter is not known (#4481).
+				let counters = bp_names(nonnegative_locals(body, null), words)
 				bp_counted(out, counted, -1 - k, body, counters)
 				let walked = bp_walk_adopted(
 					none,
@@ -540,6 +547,7 @@ fn bp_proven_run(
 	// A grammar's walks search from every candidate: what they keep is not
 	// in the book.
 	context.around.rule_phase = "grammar"
+	let mut handed: collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]] = collections::BTreeMap()
 	for item in program.items {
 		match item.node {
 			Item::Grammar(def) => {
@@ -548,6 +556,10 @@ fn bp_proven_run(
 					rules.insert(words.resolve(rule.name).clone())
 				}
 				let ranges = bp_rule_ranges(def, rules, context, program, words, ask)
+				handed.insert(
+					words.resolve(def.name).clone(),
+					bp_rule_values(def, rules, ranges, words),
+				)
 				for rule in def.rules {
 					let function = words.resolve(rule.name).clone()
 					let at = rule.span.start as i64
@@ -563,7 +575,7 @@ fn bp_proven_run(
 						let walked = bp_walk_adopted(
 							none,
 							action,
-							bp_names(nonnegative_locals(action), words),
+							bp_names(nonnegative_locals(action, null), words),
 							inner,
 							program,
 							words,
@@ -580,10 +592,11 @@ fn bp_proven_run(
 			else => {},
 		}
 	}
-	// **A fold's counters, proved from the input's length** (ADR-367 D3).
-	for at in folded() {
-		out.arithmetic.insert(at)
-	}
+	// **A fold's counters, proved from the input's length** (ADR-367 D3),
+	// and from what each rule is proved to hand back.
+	let (sites, below) = folded(handed)
+	out.arithmetic.extend(sites)
+	out.below = below
 	return BpProvenRun { out: out, seen: seen, unseeded: unseeded, work: work }
 }
 
@@ -1051,10 +1064,12 @@ fn bp_context(
 		std_receivers: facts.std_receivers.clone(),
 		wide_calls: facts.wide_calls.clone(),
 		simd_loads: facts.simd_loads.clone(),
+		simd_lanes: facts.simd_lanes.clone(),
 		shifts: facts.shifts.clone(),
 		divisions: facts.divisions.clone(),
 		arithmetic: facts.arithmetic.clone(),
 		nonnegative: nonnegative.clone(),
+		handed: handed_mut(facts),
 		given: collections::BTreeMap(),
 		negations: facts.negations.clone(),
 		conversions: facts.narrowing_casts
@@ -1063,8 +1078,15 @@ fn bp_context(
 				match kind {
 					FactNarrowing::Integer => true,
 					FactNarrowing::FromFloat => false,
+					FactNarrowing::IntoLanes(_) => true,
 				}
-			}).map(fn((at, _)) { at }).collect(),
+			}).map(fn((at, kind)) {
+				let lanes = match kind {
+					FactNarrowing::IntoLanes(lane) => lane.clone(),
+					else => "",
+				}
+				(at, lanes)
+			}).collect(),
 		classes: collections::BTreeMap(),
 		text_lengths: collections::BTreeMap(),
 		text_classes: collections::BTreeMap(),
@@ -1238,7 +1260,7 @@ fn bp_rules_again(
 			Item::Fn { name, args, config, body, .. } => {
 				let function = bp_name(name, words)
 				let at = item.span.start as i64
-				let counters = bp_names(nonnegative_locals(body), words)
+				let counters = bp_names(nonnegative_locals(body, context.handed), words)
 				bp_counted(out, counted, k, body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
@@ -1253,7 +1275,7 @@ fn bp_rules_again(
 					ask_in,
 					keep,
 				)
-				let owned = if owners[k].is_empty() { function.clone() } else {
+				let owned = if owners[k].is_empty() { function } else {
 					f"{owners[k]}.{function}"
 				}
 				bp_work_add(work, owned, walked)
@@ -1298,6 +1320,12 @@ fn bp_counted(
 /// book holds alone, nothing searched, or searching what it does not.
 comptime BP_BOOK_ALONE: i64 = 0
 comptime BP_SEARCH: i64 = 1
+/// **The misses of the walk with the book alone, searched once**
+/// (ADR-prover-graph-v1 D5a, #4044): asks nothing of its question, true
+/// where a search proved one, so a searching walk may take another path
+/// and the body is walked again; false where the walk with the book alone
+/// is the path a searching walk takes, and it is kept as that walk.
+comptime BP_SEARCH_LEFT: i64 = 2
 /// **A walk's trace** (ADR-270 D19 as amended on 2026-11-30), the digest of
 /// the keys of the questions it keeps, in order (its accepted path, no
 /// rejected guess): started afresh before a walk, asked whether it adopts
@@ -1314,8 +1342,9 @@ comptime BP_NOTHING_HELD: i64 = 8
 /// (ADR-270 D19 as amended on #2977, on the gap of #2971 and on
 /// 2026-11-30): as [`bp_walk_adopted`] walks a body, first with the book
 /// alone, nothing searched, adopted where the book holds its trace; else
-/// from the same start again, searching, whose questions, entries read and
-/// trace are written.
+/// its misses are searched once (D5a) and, where none was proved, it is
+/// kept as the searching walk; else from the same start again, searching,
+/// whose questions, entries read and trace are written.
 fn bp_pre_walks(
 	mut context: BoundsContext,
 	program: ref Program,
@@ -1346,6 +1375,11 @@ fn bp_pre_walks(
 			context.questions = []
 			return
 		}
+		if !ask_in(whole, 0, BP_SEARCH_LEFT, logic::TermArena::empty(), [], 0) {
+			keep(whole, 0, context.questions, BP_TRACE_WRITE)
+			context.questions = []
+			return
+		}
 	}
 	context.around = around
 	context.returns = returns
@@ -1372,8 +1406,10 @@ fn bp_pre_walks(
 /// nothing searched. That walk is adopted where the book holds its trace
 /// (the digest of the keys of the questions it keeps, in order): then it
 /// kept the path the searching walk kept, and each kept question without
-/// an entry was searched and not proved. Else the body is walked
-/// searching. Either walk keeps the questions its proof rests on (a
+/// an entry was searched and not proved. Else what the book left open
+/// is searched once (ADR-prover-graph-v1 D5a): where no search proved
+/// one, the walk is the searching walk's path and is kept as it; else the
+/// body is walked searching, reading what was found. Either walk keeps the questions its proof rests on (a
 /// check's whatever it answers) and its trace, nothing of a guess it
 /// rejected: the next build's walk with the book alone rejects that guess
 /// again at its first question without an entry, keeps the same path and
@@ -1407,6 +1443,13 @@ fn bp_walk_adopted(
 			fn(arena, known, goal) { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) },
 		)
 		if keep(function, at, first.questions, BP_TRACE_ADOPT) {
+			return first
+		}
+		// Each site is asked once (ADR-prover-graph-v1 D5a, #4044): what
+		// the book left open is searched, and only a search that proved
+		// one walks the body again, reading what it found.
+		if !ask_in(function, at, BP_SEARCH_LEFT, logic::TermArena::empty(), [], 0) {
+			keep(function, at, first.questions, BP_TRACE_WRITE)
 			return first
 		}
 		walks = first.walks
@@ -1454,7 +1497,7 @@ fn bp_measures(
 				let walked = bounds_aggressive(
 					walked_params(args, config),
 					body,
-					bp_names(nonnegative_locals(body), words),
+					bp_names(nonnegative_locals(body, context.handed), words),
 					inner,
 					program,
 					words,
@@ -1598,6 +1641,78 @@ fn bp_rule_ranges(
 		}
 		if !added {
 			break
+		}
+	}
+	return out
+}
+
+/// **What each rule of a grammar hands back, as far as the walk proves it**
+/// (ADR-367 D3): its interval (`bp_rule_ranges`), and for a rule whose every
+/// action is a struct literal, the interval of each field written from a
+/// binding with one, in every alternative.
+fn bp_rule_values(
+	def: ref GrammarDef,
+	rules: ref collections::BTreeSet[String],
+	ranges: ref collections::BTreeMap[String, Range],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, FbGiven] {
+	let mut out: collections::BTreeMap[String, FbGiven] = collections::BTreeMap()
+	for rule in def.rules {
+		let name = words.resolve(rule.name).clone()
+		let mut fields: collections::BTreeMap[String, Range]? = null
+		for alt in rule.alts {
+			let mut here: collections::BTreeMap[String, Range] = collections::BTreeMap()
+			if alt.action == null {
+				fields = collections::BTreeMap()
+				break
+			}
+			let action = alt.action ?? break
+			if action.stmts.len() == 1 {
+				match action.stmts[0].node {
+					Stmt::Expr(value) => {
+						match value {
+							Expr::StructLit { fields: written, .. } => {
+								let mut found = bm_empty()
+								bm_matched(words, rules, alt.pattern.node, found)
+								let given = bp_given(found, ranges)
+								for init in written {
+									let field = words.resolve(init.name).clone()
+									let mut bound = field.clone()
+									if init.value != null {
+										let value = init.value ?? continue
+										match value {
+											Expr::Variable(held, _) => {
+												bound = words.resolve(held).clone()
+											},
+											else => continue,
+										}
+									}
+									let range = given.get(bound) ?? continue
+									here.insert(field, range.clone())
+								}
+							},
+							else => {},
+						}
+					},
+					else => {},
+				}
+			}
+			fields = match fields {
+				null => here,
+				before => {
+					let mut both: collections::BTreeMap[String, Range] = collections::BTreeMap()
+					for (field, range) in before {
+						let other = here.get(field) ?? continue
+						both.insert(field.clone(), range.join(other))
+					}
+					both
+				},
+			}
+		}
+		let range = ranges.get(name)?.clone()
+		let kept = fields ?? collections::BTreeMap()
+		if range != null || !kept.is_empty() {
+			out.insert(name, FbGiven { range: range, fields: kept })
 		}
 	}
 	return out

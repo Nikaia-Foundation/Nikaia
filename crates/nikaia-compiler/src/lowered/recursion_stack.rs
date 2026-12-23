@@ -16,7 +16,7 @@ pub fn recursion_stack_report(graph: &RecGraph, levels: &[collections::BTreeMap<
         let function = unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) };
         let mut class: String = String::from("A");
         let mut reason: String = String::from("not recursive");
-        let answer = answers.get((&graph.known[nikaia_std::index::at(k)]));
+        let answer = answers.get((&graph.known[(k) as usize]));
         if answer.is_some() {
             let found = match answer { Some(__nikaia_value) => __nikaia_value, None => continue };
             class = nikaia_std::block::Text::from(found.class.to_string());

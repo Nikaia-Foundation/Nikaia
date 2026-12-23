@@ -1,0 +1,28 @@
+// Known defect: the checker lends a `for` over an owned `let` when an earlier binding made from the name is read after the loop, even a copy i64 (#4364)
+// ADR-views-v5 D34: nothing reads `found` after the loop head, and `c`, the
+// number filled from it before, cannot view its elements, so the `for` takes
+// them and `each.key` is handed to `insert`.
+use std::collections
+
+struct F {
+	key: String,
+	n: i64,
+}
+
+fn count(found: ref Vec[F]) -> i64 {
+	return found.len()
+}
+
+fn make() -> Vec[F] {
+	return [F { key: "a" + "", n: 1 }]
+}
+
+fn main() throws {
+	let found = make()
+	let c = count(found)
+	let mut shapes: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for each in found {
+		shapes.insert(each.key, each.n)
+	}
+	println(c + shapes.len())
+}

@@ -134,11 +134,11 @@ impl EmitHost for Emitter<'_> {
     }
 
     fn block_mentions(&self, block: &Block, name: &str) -> bool {
-        crate::contracts::order::block_mentions(self.parsed, block, name)
+        crate::ledger_columns::block_mentions(self.parsed, block, name)
     }
 
     fn error_type(&self, node: &Expr) -> Option<String> {
-        crate::contracts::throws::error_type(self.parsed, node)
+        nikaia_compiler::throws::error_type(&self.parsed.interner, node)
     }
 
     fn overlaps_user_code(&self) -> bool {
@@ -159,14 +159,10 @@ impl EmitHost for Emitter<'_> {
 
     fn seeds_shape(&self, key: &str) -> Option<EmitSeedsShape> {
         self.seeds.shape(key).map(|shape| EmitSeedsShape {
-            groups: shape.groups.iter().map(|g| *g as i64).collect(),
-            within: shape
-                .within
-                .iter()
-                .map(|w| w.map_or(-1, |j| j as i64))
-                .collect(),
-            start: shape.start as i64,
-            into_result: shape.into_result.iter().map(|i| *i as i64).collect(),
+            groups: shape.groups.clone(),
+            within: shape.within.iter().map(|w| w.unwrap_or(-1)).collect(),
+            start: shape.start,
+            into_result: shape.into_result.clone(),
         })
     }
 

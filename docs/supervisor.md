@@ -250,6 +250,16 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   only refs that touch what is red; a ref that merges clean and touches no
   compiler, `std` or test source (a website page, a document) is landed
   while the red fix runs.
+* **`red/next` holds the integrator's newest state** (owner, 2026-12-22).
+  `--queue-merge` force-pushes HEAD to `red/next` once the batch is merged
+  and regenerated, and `--land` sets it to `develop`'s head after the push
+  and the release (`RED-NEXT <sha>` in the output). A lane rebases or merges
+  its queue onto `origin/red/next`, not onto `develop`, so the next batch
+  starts from the state the integrator already regenerated and its merge
+  makes the generated files again in fewer rounds. When a queue is dropped
+  from a batch after `red/next` was published, the red session pushes
+  `red/next` again without it; a lane that rebased onto the old `red/next`
+  rebases again.
 * **The solver lane works against a pinned compiler** (owner, 2026-12-19).
   `packages/logic` is built and tested with a compiler binary held fixed in
   `target/pin/solver/nikaia` (its commit in `target/pin/solver/commit`), not
@@ -266,7 +276,31 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   commit and the pin is renewed once it is on `develop`. The compiler's own
   prover tests see a solver change only at integration, so the lane runs
   `solver_` and `prover_` before it hands its ref over. The driver mode is
-  built by #4192.
+  built by #4192. A landing checks only what the lane changes (owner,
+  2026-12-20, "A und B jetzt", #4278): a change that leaves `crates/`,
+  `std/` and the Cargo manifests and locks alone is short-checked with the
+  pin by the package's `nikaia test` and the compiler tests `solver_` and
+  `prover_` (`SUITE <sha8> pinned: N passed`); one that touches them gets
+  the full short checks. The compiler-wide checks run at the handover:
+  `--handover DIR` builds HEAD's compiler and runs the watched tests of
+  `it`, `nikaia test --std`, `lowered_digest_names_its_set` and `solver_`
+  and `prover_`; red stops the handover.
+* **A lane's own queue meets its waits; integration is collected** (owner,
+  2026-12-20, "A und B jetzt", #4277). An issue counts as done for its own
+  lane once its fixing commit (`Fixes #M`) is on the lane's line: on
+  `origin/queue/<lane>` or, outside the integrator, on the lane's HEAD, and
+  not yet on `develop`. The driver then queues and starts M's dependants in
+  that lane without waiting for an integration round, and logs `MET #M on
+  queue/<lane> (<sha8>)` once (drive_met_on_queue; `nikaia run
+  scripts/drive.nika -- --queue-met DIR M...` shows it). M itself stays open
+  until its commit reaches `develop`, where the driver closes it as before.
+  A fix on another lane's `queue/<other>` meets nothing: that wait holds
+  until the red lane integrates it. So a lane need not hand its ref over
+  after each landing: the landing still moves `queue/<lane>`, but the lane
+  hands the ref over for integration when it chooses, at least once a day
+  and whenever another lane needs a fix from it, with `--handover DIR` run
+  before (the pinned lane's compiler-wide checks, above), and tells the
+  red session so. The red session integrates a handed-over ref as any other.
 * **The solver session integrates its own sub-lanes; two queues with two
   priorities** (owner, 2026-12-21). The solver lane's sub-lanes (`sat-search`,
   `bv`, the former `sat-core`) do not go to the red lane: the solver session
@@ -840,6 +874,13 @@ own driver run:
 * **Bug lane, `docs/briefs/bugs/`**: `ready` defects (kind 3 of `CLAUDE.md`,
   *A missing form stops the work*). A brief with a `Blocks:` line goes before
   the lane's own picks. Its own `NK` block, no version raise (`--no-bump`).
+* **Second bug lane, `docs/briefs/bugs-2/`** (owner, 2026-12-22): the `ready`
+  defects labelled `bugs-2`, beside the bug lane: the prover's walk and the
+  books, Kani, `throws`/`catch`, tasks, `comptime`, `use ... as`, `lower-std`
+  and its caches, the driver, `fmt` and the tools. Views, ownership, lending
+  and copying, and the lowering of text and lists stay the bug lane's. The
+  label says whose an issue is; the driver files each `Found:` as `bugs`, so
+  the session relabels its topics. No version raise (`--no-bump`).
 * **Improvement lane, `docs/briefs/improve/`** (owner, 2026-11-15): the
   issues labelled `improve`, which the supervisor files by hand from the
   reports' `Issue:`, `Needs:` and `Friction:` when a point recurs or is worth
@@ -938,6 +979,11 @@ own driver run:
   callgrind (`docs/measuring.md`) and won back in the compiler, `std` or
   `speed.nika`. Other `performance` issues are not this lane's (owner,
   2026-12-13: "nicht 1brc, sondern reverse complement").
+* **Fannkuch lane, `docs/briefs/fannkuch/`** (owner, 2026-12-20): the issues
+  labelled `fannkuch`, which make `benches/game/fannkuch-redux` count less
+  than every entry it is measured against (safe `speed.nika` against Rust #4,
+  `speed-unsafe.nika` against Rust #6, both against C #6 and C++ #6), at
+  `x86-64` and `x86-64-v3`, won back in the compiler, `std` or the program.
 * **1BRC lane, `docs/briefs/1brc/`** (owner, 2026-12-13): the issues
   labelled `1brc`: `examples/1brc.nika` closer to `fast.nika` and
   `fast-unsafe.nika`, and the performance page's 1BRC comparisons. It starts
@@ -967,11 +1013,25 @@ own driver run:
   issues labelled `bv`: QF_BV by bit-blasting (ADR-solver-bv-v1, ADR-270
   D13), its code in `packages/logic/src/sv_bv*.nika`; a change to a shared
   solver file is its own small commit, announced to the solver lane first.
+* **SAT core lane, `docs/briefs/sat-core/`** (solver lane, 2026-12-20): the
+  issues labelled `sat-core`: the SAT core's propagation, watch lists, clause
+  arena and compaction in `sv_sat.nika`, and the memory of reading and
+  preprocessing, against kissat (#4432, #4433); search heuristics and
+  inprocessing are the sat-search lane's (#4074), a shared layout change is
+  agreed with it first.
+* **SAT search lane, `docs/briefs/sat-search/`** (solver lane, 2026-12-20):
+  the issues labelled `sat-search`: the search of the SAT core (#4074):
+  modes and phases, minimisation, inprocessing in `sv_inproc.nika`,
+  chronological backtracking; propagation and the arena stay sat-core's.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose
   work is done, prepares or takes the decisions that hold issues back
   (*Language decisions*), and does small items that are done quickly.
+* **Quick lane, `docs/briefs/quick/`** (owner, 2026-12-21): the issues
+  labelled `quick`: `ready` issues that no other lane holds, that wait long,
+  need no decision and have a short *To build*. Its session picks them from
+  the free `ready` issues, oldest first, and sets the label.
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
   one of them first.

@@ -21,11 +21,11 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 
-use nikaia::contracts::ty::Ty;
-use nikaia::contracts::ty::TyOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit;
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::ty::Ty;
+use nikaia::testing::contracts::ty::parse as parse_ty;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit;
+use nikaia::testing::parser::parse_to_ast;
 
 fn rust(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -38,7 +38,7 @@ fn rust(source: &str) -> String {
 /// word of the ledger rather than a flag in this compiler (Part III, 13.5).
 #[test]
 fn a_sequence_says_whether_its_step_pauses() {
-    let pausing = Ty::parse("Seq[String] pauses throws");
+    let pausing = parse_ty("Seq[String] pauses throws");
     assert!(
         matches!(
             &pausing,
@@ -55,7 +55,7 @@ fn a_sequence_says_whether_its_step_pauses() {
 
     // The two states it is told apart from.
     assert!(matches!(
-        Ty::parse("Seq[i64] sync"),
+        parse_ty("Seq[i64] sync"),
         Ty::Seq {
             is_sync: true,
             pauses: false,
@@ -63,7 +63,7 @@ fn a_sequence_says_whether_its_step_pauses() {
         }
     ));
     assert!(matches!(
-        Ty::parse("Seq[i64]"),
+        parse_ty("Seq[i64]"),
         Ty::Seq {
             is_sync: false,
             pauses: false,
@@ -78,11 +78,11 @@ fn a_sequence_says_whether_its_step_pauses() {
 #[test]
 fn a_step_does_not_both_pause_and_not() {
     assert!(
-        !matches!(Ty::parse("Seq[i64] sync pauses"), Ty::Seq { .. }),
+        !matches!(parse_ty("Seq[i64] sync pauses"), Ty::Seq { .. }),
         "both words is not a sequence"
     );
     assert!(
-        !matches!(Ty::parse("Seq[i64] pauses sync"), Ty::Seq { .. }),
+        !matches!(parse_ty("Seq[i64] pauses sync"), Ty::Seq { .. }),
         "and the order does not make it one"
     );
 }
@@ -92,8 +92,8 @@ fn a_step_does_not_both_pause_and_not() {
 /// that did not say it would.
 #[test]
 fn a_pausing_step_does_not_fit_where_nothing_said_it_would() {
-    let pausing = Ty::parse("Seq[String] pauses");
-    let quiet = Ty::parse("Seq[String]");
+    let pausing = parse_ty("Seq[String] pauses");
+    let quiet = parse_ty("Seq[String]");
     assert!(!pausing.fits(&quiet));
     assert!(quiet.fits(&pausing));
     assert!(pausing.fits(&pausing));
@@ -207,7 +207,7 @@ fn a_walk_of_a_failing_sequence_makes_the_function_say_so() {
     let findings = |source: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
         let own = Ledger::infer(&parsed);
-        nikaia::check::check_program(&parsed, &own, &library, &BTreeSet::new()).findings
+        nikaia::testing::check::check_program(&parsed, &own, &library, &BTreeSet::new()).findings
     };
 
     let found = findings(

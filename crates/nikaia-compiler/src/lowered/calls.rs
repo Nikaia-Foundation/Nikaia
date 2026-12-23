@@ -62,8 +62,8 @@ pub(crate) fn names_a_variant(names: &winnow_grammar::InternerContext, name: &st
     if library.types.contains_key(nikaia_std::index::as_text(&declared)) || own.types.contains_key(nikaia_std::index::as_text(&declared)) { return true; }
     for item in items.iter() {
         let symbol = match &item.node {
-            Item::Enum { name, .. } => { let name = *name; name.copy_owned() },
-            Item::Struct { name, .. } => { let name = *name; name.copy_owned() },
+            Item::Enum { name, .. } => { let name = *name; name },
+            Item::Struct { name, .. } => { let name = *name; name },
             _ => continue,
         };
         if names.resolve(symbol) == declared { return true; }

@@ -1,0 +1,14 @@
+halves joined: proved 0
+the high half of a concat: proved 0
+rotations undone: proved 0
+rotate_left 3 is rotate_right 1: proved 0
+zero_extend fills zeros: proved 0
+sign_extend copies the sign: refuted 2
+sign_extend of a positive word: proved 0
+repeat: refuted 2
+repeat of two halves: proved 0
+rotate_left 1: refuted 2
+extract past the width: malformed (((_ extract 4 0) x), in assertion 1) 0
+extract with i below j: malformed (((_ extract 0 1) x), in assertion 1) 0
+repeat 0: malformed (((_ repeat 0) x), in assertion 1) 0
+an unknown indexed function: unknown (unreadable) 0

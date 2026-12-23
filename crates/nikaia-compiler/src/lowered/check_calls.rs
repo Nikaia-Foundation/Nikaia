@@ -290,7 +290,7 @@ pub(crate) fn walks_by_value(contract: &FnContract) -> bool {
 
 pub(crate) fn shape_through(contract: &FnContract, receiver: &Ty, found: &[Ty], result: Ty) -> Ty {
     let (item, is_sync, pauses, fails, resumes, parallel, written) = match result {
-        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); (item.clone(), is_sync, pauses, fails.copy_owned(), resumes.copy_owned(), parallel, shape.clone()) },
+        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); (item.clone(), is_sync, pauses, fails.copy_owned(), resumes.copy_owned(), parallel, shape) },
         _ => return result,
     };
     let mut ends = true;

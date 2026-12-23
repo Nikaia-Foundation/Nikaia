@@ -183,7 +183,7 @@ impl CheckState {
 			if joining.len() == 0 {
 				break
 			}
-			copies.extend(joining.clone())
+			copies.extend(joining)
 		}
 		// What the emitter derives `Copy` for: the program's own types.
 		let mut in_package: collections::BTreeSet[String] = collections::BTreeSet()
@@ -203,7 +203,7 @@ impl CheckState {
 
 /// The bytes a number, `bool` or `char` takes, which is its alignment too;
 /// 0 for any other name.
-fn copies_scalar_bytes(name: ref String) -> i64 sync {
+fn copies_scalar_bytes(name: String) -> i64 sync {
 	return match name {
 		"u8" | "i8" | "bool" => 1,
 		"u16" | "i16" => 2,
@@ -234,7 +234,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		host: ref H,
 		receiver: ref Receiver?,
-		target: ref String?,
+		target: String?,
 		args: ref Vec[FnArg],
 		ret_type: ref Type?,
 	) -> bool sync {

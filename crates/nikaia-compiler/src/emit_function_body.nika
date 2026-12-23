@@ -144,8 +144,8 @@ impl EmitState {
 		throws_: bool,
 		returns_value: bool,
 		awaited: ref Vec[winnow_grammar::Symbol],
-		key: ref String,
-		channel: ref String,
+		key: String,
+		channel: String,
 		counts_steps: bool,
 		skip_free_at_exit: bool,
 	) sync throws {
@@ -164,7 +164,7 @@ impl EmitState {
 		let known = host.known_nonnegative(body)
 		match known {
 			null => {
-				for symbol in nonnegative_locals(body) {
+				for symbol in nonnegative_locals(body, handed_mut(self.facts)) {
 					locals.insert(emit_text(world, symbol))
 				}
 			},
@@ -385,7 +385,7 @@ impl EmitState {
 				// only a pointer to the next, so a function with N handles
 				// needs stack independent of N (#3258).
 				let line = emit_async_line(walk.async_gates)
-				out.push(f"{inner_pad}let __nikaia_rested_{frames.len()} = std::boxed::Box::pin((async ||{framing} {{ let {line} = nikaia_std::task::Waiting::within(&{line});\n")
+				out.push(f"{inner_pad}let __nikaia_rested_{frames.len()} = std::boxed::Box::pin(({self.emit_async_head(framing)}{{ let {line} = nikaia_std::task::Waiting::within(&{line});\n")
 				frames.push(base)
 				base = walk.async_rests.len()
 			}
@@ -405,7 +405,7 @@ impl EmitState {
 		}
 		while frames.len() > 0 {
 			let below = frames.pop() ?? break
-			out.push(f"{inner_pad}}})()).await;\n")
+			out.push(f"{inner_pad}}}{self.emit_async_shut(framing)})()).await;\n")
 			out.push(emit_stmt_finish_rests(walk, below, inner_pad))
 			out.push(f"{inner_pad}__nikaia_rested_{frames.len()}\n")
 		}

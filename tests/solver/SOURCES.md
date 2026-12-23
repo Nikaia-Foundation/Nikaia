@@ -95,26 +95,31 @@ ci lane checks each run and files what it finds (`docs/supervisor.md`,
 `nikaia run scripts/solver.nika -- fetch [DIR]` (default `target/smtlib`)
 clones each source below at its fixed commit (blobless, sparse: only the
 listed paths), and copies into `DIR/qflia/FAMILY/`, `DIR/qflra/FAMILY/`,
-`DIR/qfuf/FAMILY/`, `qfuflia/`, `qfax/` and `qfalia/` every `.smt2` whose
-`set-logic` is one of `QF_LIA`, `QF_LRA`, `QF_UF`, `QF_UFLIA`, `QF_AX` and
-`QF_ALIA` (`solver_fetch_logics`) with exactly one
+`DIR/qfuf/FAMILY/`, `qfuflia/`, `qfax/`, `qfalia/` and `qfbv/PART/FAMILY/`
+every `.smt2` whose `set-logic` is one of `QF_LIA`, `QF_LRA`, `QF_UF`,
+`QF_UFLIA`, `QF_AX`, `QF_ALIA` and `QF_BV` (`solver_fetch_logics`) with exactly one
 `check-sat`, no `push`/`pop`/`check-sat-assuming`, a `:status` of `sat` or
 `unsat`, and at most 1 MiB (a larger file is refused before it is read). A
 file whose content an earlier source already gave is left out. FAMILY is the
 SMT-LIB family directory (below `non-incremental/LOGIC/`), else the source's
-name. The run prints, per source, how many it took and why it left the others
+name. PART, for QF_BV only, is `mul` where the file holds a `bvmul` and
+`plain` where not, so that `compare` totals the multipliers apart (the
+baseline of #4449). The run prints, per source, how many it took and why it left the others
 out. Fetched on 2026-11-17: 578 QF_LIA, 519 QF_LRA; the four logics of
 the EUF lane (#3895, #3897) on 2026-12-20: 24 QF_UF, 25 QF_UFLIA, 346 QF_AX,
-31 QF_ALIA (the Taken column counts the 2026-11-17 run).
+31 QF_ALIA; QF_BV (#4254) on 2026-12-21: 285 files, 74 in `mul/` (all
+from vik's sample) and 211 in `plain/` (25 p4dfa and 20 grsbits of the
+2023 submission, 166 of vik's sample); the 22 files of the 2022 submission's
+`20220315-ecrw` carry no status (the Taken column counts the 2026-11-17 run).
 
 | Source | Repository, commit | Paths | Taken | Licence |
 | :--- | :--- | :--- | ---: | :--- |
 | `seeds` | <https://github.com/testsmt/semantic-fusion-seeds>, `93029d5e832fbba80dcda7e6032e60fbc861ed39` | `QF_LIA/*`, `QF_LRA/*`, `QF_AX/*`, `QF_ALIA/*` | 663 | no licence file; most files are SMT-LIB's and carry `:license` CC BY 4.0 |
-| `smtlib-2022` | <https://github.com/SMT-LIB/benchmark-submission-2022>, `81a39628827f61fbd74c6f3e67feb5c1b740d2f0` | `non-incremental/QF_LIA/20220307-SMPT/*/RC-00.smt2`, `RF-00.smt2` (one file of each kind per model) | 362 | CC BY 4.0 (each file's `:license`) |
-| `smtlib-2023` | <https://github.com/SMT-LIB/benchmark-submission-2023>, `7f993a017850ba547c6ea19a1bf3b54adf54a449` | `non-incremental/QF_LIA/*`, `QF_LRA/*`, `QF_UFLIA/*`, `QF_ALIA/*` | 0 (2 without status) | CC BY 4.0 |
+| `smtlib-2022` | <https://github.com/SMT-LIB/benchmark-submission-2022>, `81a39628827f61fbd74c6f3e67feb5c1b740d2f0` | `non-incremental/QF_LIA/20220307-SMPT/*/RC-00.smt2`, `RF-00.smt2` (one file of each kind per model), `QF_BV/*` | 362 | CC BY 4.0 (each file's `:license`) |
+| `smtlib-2023` | <https://github.com/SMT-LIB/benchmark-submission-2023>, `7f993a017850ba547c6ea19a1bf3b54adf54a449` | `non-incremental/QF_LIA/*`, `QF_LRA/*`, `QF_UFLIA/*`, `QF_ALIA/*`, `QF_BV/*` | 0 (2 without status) | CC BY 4.0 |
 | `smtlib-2024` | <https://github.com/SMT-LIB/benchmark-submission-2024>, `02e00a1ad661405c438059820d82a5cf5ef11569` | `non-incremental/QF_LIA/*`, `QF_LRA/*` | 31 (49 over 1 MiB) | CC BY 4.0 |
 | `z3test` | <https://github.com/Z3Prover/z3test>, `b09a2011aabe656b4a4f22c3bf13c883563fa8e1` | `regressions/smtlib-sample/QF_LIA/*`, `QF_LRA/*`, `QF_UF/*`, `QF_UFLIA/*`, `QF_AX/*` | 41 | MIT (`LICENSE.txt`); the files are SMT-LIB's, CC BY 4.0 |
-| `vik` | <https://github.com/epfl-lara/vik>, `27e1d9912668cfa37c1ec95e871a96712af00c74` | `corpus/QF_LIA/smt-lib/pb2010__*`, `pidgeons__*`: the pseudo-Boolean set (#4018), every row over 0/1 columns | 3 | Apache-2.0 (`LICENSE`); the files are SMT-LIB 2025's, unchanged, CC BY 4.0 |
+| `vik` | <https://github.com/epfl-lara/vik>, `27e1d9912668cfa37c1ec95e871a96712af00c74` | `corpus/QF_LIA/smt-lib/pb2010__*`, `pidgeons__*`: the pseudo-Boolean set (#4018), every row over 0/1 columns; `corpus/QF_BV/smt-lib/*`: its sample of SMT-LIB's QF_BV library, one to a few files per family (#4254) | 3 | Apache-2.0 (`LICENSE`); the files are SMT-LIB 2025's, unchanged, CC BY 4.0 |
 
 QF_LIA reaches 500 only with the SMPT family: 362 of its 578 files are SMPT
 (Petri-net reachability, RC and RF of each model). The 2022 submission holds more

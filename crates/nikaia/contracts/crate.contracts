@@ -9,7 +9,6 @@ inference = "described"
 # What the parser hands back: the tree, its interner and the tiers' refusals.
 [type."parser::Parsed"]
 pub = false
-fields = ["pub program: compiler::Program", "pub interner: winnow_grammar::InternerContext", "pub bounds: BoundsHeld"]
 
 # A failure of the Rust left in the crate, already rendered for the reader.
 [type."anyhow::Error"]
@@ -23,6 +22,63 @@ sync = true
 touches = []
 throws = ["anyhow::Error"]
 signature = "(input: ref String) -> parser::Parsed"
+
+# **The values `build.rs` fixes** (ADR-host-primitives-v1 D1, #4181 m1):
+# one accessor each, `env!` inside, reviewed against `src/build_env.rs`.
+
+# The triple this compiler is built for: the machine it runs on.
+[fn."build_env::host_triple"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# `rustc --version` of the toolchain that built this compiler, or `unknown`.
+[fn."build_env::rustc_version"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# The `rustc` Cargo built this compiler with.
+[fn."build_env::rustc"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# The fingerprint `build.rs` takes of the sources that decide the output.
+[fn."build_env::compiler_fingerprint"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# The workspace's `winnow` dependency, as one inline-table line.
+[fn."build_env::runtime_winnow"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# The workspace's `winnow-grammar` dependency, as one inline-table line.
+[fn."build_env::runtime_winnow_grammar"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
 
 # **The build cache, `orchestrator::cache`** (#4181 m6): a crate of its own
 # that `crates/nikaia` links, reached from its Nikaia by the crate's name,
@@ -68,7 +124,7 @@ panics = false
 sync = true
 touches = []
 throws = []
-signature = "(text: String) -> u64?"
+signature = "(text: ref String) -> u64?"
 
 # A size as a person reads it: `1.5 GiB`, `312 MiB`, `12 B`.
 [fn."orchestrator::cache::show_size"]
@@ -121,27 +177,39 @@ touches = ["file(dir) write"]
 throws = []
 signature = "(dir: ref fs::Path)"
 
-# Prunes the user cache to its limit once this process added an entry.
-[fn."orchestrator::cache::settle"]
+# The entries this process started since the last call, each once: what a
+# settle counts against the cache's size record (#4298).
+[fn."orchestrator::cache::take_added"]
 pub = false
+panics = false
 sync = true
-touches = ["env read", "file write"]
+touches = []
 throws = []
-signature = "()"
+signature = "() -> Vec[fs::Path]"
 
-# **The proofs of a file, `bounds_run.nika`** (ADR-prover-loops-v1 D16, D19):
-# the Rust it asks, reviewed against `src/bounds.rs`, `src/proofs.rs`,
-# `src/prove.rs`, `src/fold_bound.rs`, `src/project.rs` and `src/sysroot.rs`.
+# What the files under the directory `dir` come to, each file counted once
+# however many names it has; links are not followed.
+[fn."orchestrator::cache::size_of"]
+pub = false
+panics = false
+sync = true
+touches = ["file(dir) read"]
+throws = []
+signature = "(dir: ref fs::Path) -> u64"
 
-# What this file says to the bounds walk of another file of its package,
-# read once.
-[fn."parser::Parsed::bounds_beside"]
+# **The holes of a template or an `f"…"`**, parsed into the expressions
+# they are (`emit/mod.rs`, `tools/emit_holes.nika`): a hole that does not
+# parse yields nothing.
+[fn."emit::literal_expressions"]
 pub = false
 sync = true
 touches = []
 throws = []
-returns = "from self"
-signature = "(self: ref parser::Parsed) -> ref(self) compiler::BoundsBeside"
+signature = "(parsed: ref Parsed, expr: ref compiler::Expr) -> Vec[compiler::Expr]"
+
+# **The proofs of a file, `bounds_run.nika`** (ADR-prover-loops-v1 D16, D19):
+# the Rust it asks, reviewed against `src/bounds.rs`, `src/proofs.rs`,
+# `src/prove.rs`, `src/fold_bound.rs`, `src/project.rs` and `src/sysroot.rs`.
 
 # Where the items of a parsed file stand in memory: the same for as long as
 # the tree lives, whoever holds it.
@@ -151,7 +219,7 @@ panics = false
 sync = true
 touches = []
 throws = []
-signature = "(parsed: ref parser::Parsed) -> i64"
+signature = "(parsed: ref Parsed) -> i64"
 
 # One more unit walked through loops, for `NIKAIA_PROVER_COUNTS`.
 [fn."bounds::count_walk"]
@@ -211,7 +279,7 @@ pub = false
 sync = true
 touches = []
 throws = []
-signature = "(parsed: ref parser::Parsed, arithmetic: ref collections::BTreeMap[i64, String]) -> collections::BTreeSet[i64]"
+signature = "(parsed: ref Parsed, arithmetic: ref collections::BTreeMap[i64, String], handed: ref collections::BTreeMap[String, collections::BTreeMap[String, compiler::FbGiven]]) -> (collections::BTreeSet[i64], collections::BTreeMap[i64, u64])"
 
 # A text the user cache keeps under `root` by `key`, marked as used.
 [fn."sysroot::kept_get"]
@@ -316,17 +384,30 @@ sync = "sync(run)"
 throws = []
 signature = "[R](run: fn() -> R) -> R"
 
-# **What the reports over recursion read** (`recursion_run.nika`), reviewed
-# against `src/check/mod.rs` and `src/emit/mod.rs`: what one pass of the
-# checker learned of a file.
+# **What one pass of the checker learned** (`check/mod.rs`): its findings,
+# the facts the emitter reads, and what each function calls through a
+# method or a stored function field.
 [type."check::Checked"]
 pub = false
 fields = ["pub findings: Vec[compiler::CheckFinding]", "pub facts: compiler::CheckFacts", "pub methods: collections::BTreeMap[String, compiler::CheckMethodCalls]", "pub stored_code: collections::BTreeMap[String, compiler::CheckStoredCode]"]
 
-# The holes of a literal, parsed.
-[fn."emit::literal_expressions"]
+# Whether this build is at `raw-sinks = "warn"` (ADR-raw-sinks-1 D3, D7):
+# set once when the settings are resolved.
+[fn."contracts::raw_sinks_are_warn"]
 pub = false
+panics = false
 sync = true
 touches = []
 throws = []
-signature = "(parsed: ref parser::Parsed, expr: ref compiler::Expr) -> Vec[compiler::Expr]"
+signature = "() -> bool"
+
+# This compiler's name and version, as a ledger's header records it: the
+# Cargo package's version, which only the Rust host knows
+# (ADR-platform-layer-v1).
+[fn."contracts::toolchain"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"

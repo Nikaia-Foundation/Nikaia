@@ -191,6 +191,16 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
         every_field.insert(nikaia_std::block::Text::from(owner.to_string()), all);
     }
     let mut quiet = frame_context(context.around.clone(), &context.std_receivers, &context.simd_loads);
+    for other in beside.iter() {
+        let other = *other;
+        for (key, frame) in other.frames.iter() {
+            let at = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !lists.contains_key(nikaia_std::index::as_text(&({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }))) { continue; }
+            let mut kept = frame.clone();
+            kept.values.remove("#self");
+            quiet.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), kept);
+        }
+    }
     let mut dropped: collections::BTreeSet<String> = collections::BTreeSet::new();
     #[allow(unused_mut)] let mut results: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in program.items.iter() {
@@ -2123,7 +2133,7 @@ pub(crate) fn rules_seed_place(owner: &str, context: &BoundsContext, phase: &str
         }
     }
     let short = nikaia_std::block::Text::from(hash::sha256_base85n(&text.bytes().collect::<Vec<_>>()));
-    let digest = nikaia_std::index::or((hash::base85n_hex(&short)).map(|x0| nikaia_std::block::Text::from(x0)), || nikaia_std::block::Text::from(short.to_string()).into());
+    let digest = nikaia_std::index::or((hash::base85n_hex(&short)).map(|x0| nikaia_std::block::Text::from(x0)), || short.into());
     format!("{}/rules/{}/{}", owner, phase, digest)
 }
 

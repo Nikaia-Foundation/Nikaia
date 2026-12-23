@@ -1208,7 +1208,7 @@ impl Error for FmtRefusal {
 pub trait FmtHost {
 	/// The file in the one style, or why it cannot be formatted: the parse,
 	/// `fmt_source` and the guard (D2, D3).
-	fn formatted(ref self, source: ref String) -> String sync throws
+	fn formatted(ref self, source: String) -> String sync throws
 	/// The root of the package whose `nikaia.toml` is found walking up from
 	/// `start`, or none outside a package.
 	fn package_root(ref self, start: ref fs::Path) -> fs::Path? sync

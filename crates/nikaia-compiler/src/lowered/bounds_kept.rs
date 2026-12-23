@@ -37,6 +37,10 @@ pub fn bounds_proven_text(proven: &BoundsAllProven, recorded: &str) -> String {
         bf_put(&mut out, callee);
         bf_list(&mut out, "", proved);
     }
+    for (at, length) in proven.below.iter() {
+        let at = *at;let length = *length;
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("b {} {}\n", at, length)); };
+    }
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("recorded\n{}", recorded)); };
     out
 }
@@ -58,6 +62,7 @@ pub fn bounds_proven_of_text(facts: &str) -> Option<BoundsAllProven> {
             "d" => bk_derived(rest, &mut out),
             "f" => bk_gate(rest, &mut out),
             "x" => bk_across(rest, &mut out),
+            "b" => bk_below(rest, &mut out),
             _ => false,
         };
         if !read { return None; }
@@ -104,6 +109,12 @@ pub(crate) fn bk_gate(rest: &str, out: &mut BoundsAllProven) -> bool {
 pub(crate) fn bk_across(rest: &str, out: &mut BoundsAllProven) -> bool {
     let (callee, _) = nikaia_std::index::or(rest.split_once(' '), || (rest, ""));
     out.across.insert(bf_unword(callee), bk_words(rest));
+    true
+}
+
+pub(crate) fn bk_below(rest: &str, out: &mut BoundsAllProven) -> bool {
+    let (at, length) = match rest.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return false };
+    out.below.insert(match text::parse_i64(at) { Some(__nikaia_value) => __nikaia_value, None => return false }, match text::parse_u64(length) { Some(__nikaia_value) => __nikaia_value, None => return false });
     true
 }
 

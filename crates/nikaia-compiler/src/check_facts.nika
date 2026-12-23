@@ -48,10 +48,13 @@ pub enum FactViewed {
 	Plain,
 }
 
-/// A cast that narrows.
+/// A cast that narrows. `IntoLanes` is no cast but an `i64` splatted into
+/// lanes of a type only lanes have (`i8`, `u16`, `i16`), named here, and
+/// converted as an integer cast is (ADR-377 D7, #4372).
 pub enum FactNarrowing {
 	Integer,
 	FromFloat,
+	IntoLanes(String),
 }
 
 /// What a lambda that pauses is rewritten to: the word, as a function, a lent
@@ -491,6 +494,10 @@ pub struct CheckFacts {
 	/// `Lanes` reads on any CPU level where its count is the build's. A
 	/// store (D14), three arguments to a load's two, by the bytes it writes.
 	pub simd_loads: collections::BTreeMap[i64, i64],
+	/// **A lane read of a byte vector whose lanes are proved at most `c`**
+	/// (ADR-377 D10, #4299), by the method call's node, with `c`: the bounds
+	/// walk reads it as a number from 0 to `c`.
+	pub simd_lanes: collections::BTreeMap[i64, i64],
 	/// **`raw::alloc` and `raw::free`** (ADR-pointers-v1 D7), by the node of
 	/// the called path: the name, which the emitter writes around the call
 	/// as the allocation or the release of the block and its header.
@@ -1203,6 +1210,10 @@ pub struct CheckFacts {
 	/// **A value lent into a `ref` field of a struct literal** (D37), by the
 	/// value: the counterpart of `lent_args` for a call.
 	pub lent_fields: collections::BTreeSet[i64],
+	/// **Of those, a `T?` of its own lent inside its option** (Part I 2.3,
+	/// #4290), by the value, with how it is opened below: `.as_deref()` or
+	/// `.as_ref()`, written in place of the `&`.
+	pub opened_fields: collections::BTreeMap[i64, String],
 	pub lookup_keys: collections::BTreeSet[i64],
 	pub boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]],
 	pub boxed_reads: collections::BTreeSet[i64],
@@ -1511,7 +1522,7 @@ pub struct CheckRace {
 }
 
 // The 1-based line of a byte offset of `source`.
-fn check_facts_line_of(source: ref String, offset: i64) -> i64 {
+fn check_facts_line_of(source: String, offset: i64) -> i64 {
 	let mut line = 1
 	let mut start = 0
 	for text in source.split("\n") {
@@ -1539,9 +1550,9 @@ impl CheckFacts {
 	/// the line it was opened on.
 	pub fn races_rows(
 		ref self,
-		source: ref String,
-		path: ref String,
-		module: ref String,
+		source: String,
+		path: String,
+		module: String,
 	) -> String {
 		let mut out = ""
 		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1589,9 +1600,9 @@ impl CheckFacts {
 	/// admits a dependency's.
 	pub fn pointer_operations_report(
 		ref self,
-		source: ref String,
-		path: ref String,
-		package: ref String,
+		source: String,
+		path: String,
+		package: String,
 		admitted: bool,
 	) -> String {
 		let whose = if package.is_empty() {
@@ -1735,6 +1746,7 @@ impl CheckFacts {
 			bound_at: collections::BTreeMap(),
 			declared_at: collections::BTreeMap(),
 			simd_loads: collections::BTreeMap(),
+			simd_lanes: collections::BTreeMap(),
 			raw_calls: collections::BTreeMap(),
 			static_runs: collections::BTreeMap(),
 			raw_methods: collections::BTreeMap(),
@@ -1942,6 +1954,7 @@ impl CheckFacts {
 			emitting_entries: collections::BTreeSet(),
 			emitting_rules: collections::BTreeSet(),
 			lent_fields: collections::BTreeSet(),
+			opened_fields: collections::BTreeMap(),
 			lookup_keys: collections::BTreeSet(),
 			boxed_members: collections::BTreeMap(),
 			boxed_reads: collections::BTreeSet(),
@@ -2045,7 +2058,7 @@ impl CheckFacts {
 	/// **The type parameters of `key` that are weighed** (ADR-327 D9,
 	/// #1559): those a std operation in its body weighs, and those it hands
 	/// to a generic callee that weighs them, to a fixed point.
-	fn weighed_of(ref self, key: ref String) -> collections::BTreeSet[String] {
+	fn weighed_of(ref self, key: String) -> collections::BTreeSet[String] {
 		let mut all: collections::BTreeMap[String, collections::BTreeSet[String]] = self.weighed.clone()
 		let mut changed = true
 		while changed {
@@ -2135,8 +2148,8 @@ fn check_claim_refused(held: ref ClaimHeld?) -> String? {
 /// found, with what found it, or not found, with what broke it.
 pub fn check_claims_report(
 	claims: ref collections::BTreeMap[(i64, i64), FactClaim],
-	source: ref String,
-	path: ref String,
+	source: String,
+	path: String,
 	published: ref collections::BTreeMap[String, Published],
 	derived: ref Vec[String],
 	rules: ref Vec[String],
@@ -2296,7 +2309,7 @@ pub fn check_claims_report(
 /// **The rule a claim checks** (ADR-369 D2): `the rule of `T`` and its
 /// message, as `type_rules.nika` wrote it into the claim's `message:`;
 /// nothing for any other claim.
-fn check_claim_rule(written: ref String) -> String? {
+fn check_claim_rule(written: String) -> String? {
 	let at = written.find("message: \"the rule of `") ?? return null
 	let said = written.after(at.end)
 	let message = said.strip_suffix("\")") ?? return null
@@ -2308,10 +2321,10 @@ fn check_claim_rule(written: ref String) -> String? {
 /// a `throw` of one, a construction, a write to a field, or a call that may
 /// fail out of a method that changes it (`before_call`).
 fn check_claim_point(
-	source: ref String,
+	source: String,
 	start: i64,
 	line: i64,
-	rule: ref String,
+	rule: String,
 	before_call: bool,
 ) -> String {
 	if before_call {
@@ -2342,7 +2355,7 @@ fn check_claim_point(
 }
 
 /// The colour of a claim's row by how it is held, as its group has it.
-fn check_claim_paint(how: ref String, held: bool) -> String {
+fn check_claim_paint(how: String, held: bool) -> String {
 	if how == "proved"
 		|| how.starts_with("proved")
 		|| (how.starts_with("precondition") && how.contains("proved at every call")) {
@@ -2358,7 +2371,7 @@ fn check_claim_paint(how: ref String, held: bool) -> String {
 }
 
 /// Each row on a line of its own, in `paint` where `colour` asks for it.
-fn check_report_rows(rows: ref Vec[String], paint: ref String, colour: bool) -> String {
+fn check_report_rows(rows: ref Vec[String], paint: String, colour: bool) -> String {
 	let mut out: String = ""
 	for row in rows {
 		if colour {

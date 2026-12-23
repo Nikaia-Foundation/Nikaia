@@ -415,7 +415,7 @@ pub fn modules_test_wrappers(titles: &[String], stem: &str, pausing: &[bool]) ->
             } else { gap = true; }
         }
         let mut run = test_function(k);
-        if k < pausing.len() as i64 && *unsafe { nikaia_std::proven::read(&pausing, (k) as usize) } {
+        if ((k) as usize) < pausing.len() && *unsafe { nikaia_std::proven::read(&pausing, (k) as usize) } {
             { use ::core::fmt::Write as _; let _ = shims.write_fmt(format_args!("\nfn {}_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {{\n    nikaia_std::rt::exec::block_on({}())?;\n    Ok(())\n}}\n", run, run)); };
             run = format!("{}_to_its_end", run);
         }
@@ -632,6 +632,7 @@ pub async fn modules_collect_program_test<H: ModulesHost>(entry: &std::path::Pat
 pub(crate) async fn modules_dependency_units<H: ModulesHost>(dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
     let mut units: Vec<ModulesUnit> = vec![];
     for dependency in dependencies.iter() {
+        if dependency.lowered.is_some() { continue; }
         let src = nikaia_std::fs::path::join(&(dependency.root), std::path::Path::new(&(MODULES_SRC)));
         if !modules_is_dir(&src) { return Err(nikaia_std::error::throwing(ModulesRefusal::Refused(format!("`{}` is a dependency by path, but {} doesn't exist.\nA package is a directory with a `{}/` folder in it.", dependency.name, nikaia_std::fs::path::display(&(src)), MODULES_SRC)), &"modules_dependency_units")); }
         let package: Option<String> = Some(nikaia_std::block::Text::from(dependency.name.to_string()));

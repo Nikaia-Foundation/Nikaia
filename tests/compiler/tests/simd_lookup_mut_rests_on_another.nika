@@ -1,0 +1,27 @@
+// A `let mut` byte vector assigned a lookup from another `let mut` vector
+// keeps its bound where that one keeps its own: the flip of fannkuch-redux
+// carries the first item in every lane beside the permutation, each a lookup
+// of the other, and both index a lookup with no mask (ADR-377 D10, #4417).
+use std::simd
+
+fn flips(start: simd::Fixed[u8, 16]) -> i64 sync {
+    let ramp: simd::Fixed[u8, 16] = simd::Fixed::from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    let low: simd::Fixed[u8, 16] = simd::splat(15)
+    let mut flip = start & low
+    let mut first = (start & low).lookup(simd::splat(0))
+    let mut count = 0
+    while first.lane(0) != 0 {
+        let back = first.wrapping_sub(ramp) & low
+        let at = simd::select(ramp.le(first), back, ramp)
+        first = flip.lookup(first)
+        flip = flip.lookup(at)
+        count += 1
+    }
+    return count
+}
+
+fn main() throws {
+    println(flips(simd::Fixed::from([3, 1, 0, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])))
+    println(flips(simd::Fixed::from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])))
+    println(flips(simd::Fixed::from([1, 2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])))
+}

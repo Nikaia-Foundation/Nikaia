@@ -18,7 +18,7 @@ impl CheckState {
 		op: BinaryOp,
 		lhs: ref Expr,
 		rhs: ref Expr,
-		reach: ref String?,
+		reach: String?,
 		span: ref Span,
 	) sync {
 		let here = span.start as i64
@@ -831,8 +831,8 @@ fn check_overflow_a_nullable(ty: ref Ty) -> bool sync {
 fn check_unsigned_slot_refused(slot: ref CheckUnsignedSlot) -> CheckFinding sync {
 	let found = slot.found.shown()
 	let want = slot.want.shown()
-	let value = slot.written.clone()
-	let into = slot.into.clone()
+	let value = slot.written
+	let into = slot.into
 	let mut finding = slot.refusal?.clone()
 		?? check_refusal(
 			"NK1102",

@@ -1,0 +1,24 @@
+// **A harness that reads a map unwinds to the run's bound** (#4358,
+// ADR-proof-kani-v1 D5 amendment 1): every map read goes through `std`'s
+// group load, whose lane loops run 16 turns, and Kani needs one turn past a
+// loop's end. `stored` has no contract (nothing it does asks anything of
+// its argument), so its harness is a plain
+// `kani::proof` with `#[kani::unwind(17)]`; `nikaia run tools/kani.nika
+// -- a_map_read_unwinds_to_the_run_bound` proves it; at the earlier bound of
+// 9 it failed an unwinding assertion in `simd::Fixed<u8, 16>::from_bytes`.
+use std::collections
+
+fn stored(value: i64) -> i64 {
+	let mut h: collections::HashMap[i64, i64] = collections::HashMap()
+	h.insert(7, value)
+	let got = h.get(7) ?? -1
+	if got == value {
+		let picks = [1, 2]
+		return picks[1]
+	}
+	return 0
+}
+
+fn main() throws {
+	println(f"{stored(7)} {stored(0)}")
+}

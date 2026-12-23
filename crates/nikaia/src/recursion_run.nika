@@ -10,7 +10,7 @@ use compiler
 /// What the reports read of a package's files and of their checks: `paths`
 /// and `sources` file by file, beside `units`.
 pub fn recursion_over(
-	units: ref Vec[ref parser::Parsed],
+	units: ref Vec[ref Parsed],
 	sources: ref Vec[ref String],
 	paths: ref Vec[String],
 	checked: ref Vec[check::Checked],
@@ -47,7 +47,7 @@ pub fn recursion_over(
 
 /// The files in the order their walks start: the largest first, so none is
 /// waited for at the end.
-pub fn recursion_order(units: ref Vec[ref parser::Parsed]) -> Vec[i64] sync {
+pub fn recursion_order(units: ref Vec[ref Parsed]) -> Vec[i64] sync {
 	let mut order: Vec[i64] = (0..<units.len()).collect()
 	order.sort_by_key(fn(at) { -units[at].program.items.len() })
 	return order
@@ -57,7 +57,7 @@ pub fn recursion_order(units: ref Vec[ref parser::Parsed]) -> Vec[i64] sync {
 /// recursive call's arguments fall, and what each loop ends by, the loops
 /// only where `loops` asks.
 pub fn recursion_measured(
-	units: ref Vec[ref parser::Parsed],
+	units: ref Vec[ref Parsed],
 	at: i64,
 	facts: ref compiler::CheckFacts,
 	graph: ref compiler::RecGraph,

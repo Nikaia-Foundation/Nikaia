@@ -206,7 +206,7 @@ fn asked<'a>(
 /// read, so a view cut from that text is a view of the text.
 fn own_buffer(parsed: &Parsed, value: &Expr, own: &Ledger, library: &Ledger) -> bool {
     matches!(
-        crate::contracts::tether::makes_a_buffer(parsed, value, own, library),
-        crate::contracts::tether::Buffer::Named(_)
+        crate::ledger_columns::tether_makes_a_buffer(parsed, value, own, library),
+        nikaia_compiler::tether::Buffer::Named(_)
     )
 }

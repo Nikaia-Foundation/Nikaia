@@ -41,8 +41,8 @@ pub trait SysrootPackageHost {
 /// findings cost ten cycles when only the first was reported, and each cycle
 /// can be a rebuild.
 pub fn sysroot_package_every_refusal[H: SysrootPackageHost](
-	path: ref String,
-	source: ref String,
+	path: String,
+	source: String,
 	refusals: ref Vec[ref CheckFinding],
 	host: ref H,
 ) -> String {
@@ -85,7 +85,7 @@ fn sysroot_package_bodies(item: ref Spanned[Item], mut cut: Vec[(i64, i64)]) syn
 }
 
 /// Whether `word` stands in `text` at byte `at`.
-fn sysroot_package_at(text: ref String, at: i64, word: ref String) -> bool {
+fn sysroot_package_at(text: String, at: i64, word: String) -> bool {
 	let n = word.bytes.len()
 	if at < 0 || at + n > text.bytes.len() {
 		return false
@@ -106,7 +106,7 @@ fn sysroot_package_word_byte(b: i64) -> bool {
 
 /// Whether the head of the item at `at`, up to its first `{`, has ` for `: a
 /// trait impl.
-fn sysroot_package_has_for(text: ref String, at: i64) -> bool {
+fn sysroot_package_has_for(text: String, at: i64) -> bool {
 	let n = text.bytes.len()
 	let mut end = at
 	while end < n && text.bytes[end] != 123 {
@@ -120,7 +120,7 @@ fn sysroot_package_has_for(text: ref String, at: i64) -> bool {
 /// to it. Every top-level `fn`, `const`, `static`, `struct`, `enum`, `type`
 /// and `trait` that stands at the start of a line outside any string, comment
 /// or brace becomes `pub(crate)`.
-fn sysroot_package_shared(text: ref String) -> String {
+fn sysroot_package_shared(text: String) -> String {
 	let keywords: Vec[String] = [
 		"fn ",
 		"const ",
@@ -250,7 +250,7 @@ fn sysroot_package_shared(text: ref String) -> String {
 
 /// Where a raw string (`r"…"`, `r#"…"#`, `br"…"`) that starts at `at` ends:
 /// the index of its last byte.
-fn sysroot_package_raw_string(text: ref String, at: i64) -> i64? {
+fn sysroot_package_raw_string(text: String, at: i64) -> i64? {
 	let n = text.bytes.len()
 	let mut i = at
 	if text.bytes[i] == 98 {
@@ -282,7 +282,7 @@ fn sysroot_package_raw_string(text: ref String, at: i64) -> i64? {
 /// **One file's names, as a path into the package**: `pub mod ty { pub use
 /// super::{Ty, …}; }`. What the file declares `pub`, its grammars, and what
 /// `lib.rs` writes for it by hand (`SYSROOT_PACKAGE_HAND_WRITTEN`).
-fn sysroot_package_facade(file: ref String, unit: ref ParsedView) -> String {
+fn sysroot_package_facade(file: String, unit: ref ParsedView) -> String {
 	let mut names: Vec[String] = []
 	for item in unit.items {
 		let name: String = match item.node {
@@ -398,6 +398,9 @@ pub fn sysroot_package_assemble(
 	// **What an `impl Hash`'s `hash` feeds** (ADR-010 D12), as the prelude
 	// has it: a tools file's `mut into: Hasher` names it bare (#2007).
 	rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Hasher;\n")
+	// **How `Ord`'s `compare` answers** (ADR-traits-order-v1 D1), as the
+	// prelude has it: a package file's `-> Ordering` names it bare.
+	rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Ordering;\n")
 	// **How a false `assert` prints its operands** (ADR-269 D2): the lowering
 	// writes `.shown()` on each, and a dependency's index (`lowered/<name>/`,
 	// #2020) has no `lib.rs` module around it that brings the traits.
@@ -536,7 +539,7 @@ fn sysroot_package_tests(
 	text.push_str("    if list {\n        for (name, _) in &wanted {\n            println!(\"{name}\");\n        }\n        return !wanted.is_empty();\n    }\n")
 	text.push_str("    let (mut passed, mut failed) = (0usize, 0usize);\n")
 	text.push_str("    for (name, run) in &wanted {\n")
-	text.push_str("        match std::panic::catch_unwind(*run) {\n")
+	text.push_str("        match nikaia_std::rt::caught(*run) {\n")
 	text.push_str("            Ok(Ok(())) => {\n                passed += 1;\n                println!(\"test {name} ... ok\");\n            }\n")
 	text.push_str("            Ok(Err(e)) => {\n                failed += 1;\n                println!(\"test {name} ... FAILED: {e}\");\n            }\n")
 	text.push_str("            Err(_) => {\n                failed += 1;\n                println!(\"test {name} ... FAILED: it panicked\");\n            }\n")
@@ -550,7 +553,7 @@ fn sysroot_package_tests(
 /// **The digest of a lowered set** (#1610): SHA-256 over the index and each
 /// file's path and its own digest, in the order written, so two sets differ
 /// in it exactly when a file of them does.
-fn sysroot_package_digest(index: ref String, files: ref Vec[(String, String)]) -> String {
+fn sysroot_package_digest(index: String, files: ref Vec[(String, String)]) -> String {
 	let mut all: String = ""
 	all.push_str(hash::sha256_hex(index.bytes().collect()))
 	all.push_str("\n")

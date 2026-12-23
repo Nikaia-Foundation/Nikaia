@@ -96,7 +96,7 @@ impl EmitState {
 	fn pointer_for(
 		ref self,
 		world: ref EmitWorld,
-		callee: ref String,
+		callee: String,
 		ty: ref Type,
 	) -> EmitPointer? {
 		let name = world.words.resolve(ty.name)
@@ -219,7 +219,7 @@ impl EmitState {
 		crossings: bool,
 		overlaps: bool,
 		ty: ref Type,
-		name: ref String,
+		name: String,
 		lifetimes: EmitLifetimes,
 		count: Count,
 	) -> String {

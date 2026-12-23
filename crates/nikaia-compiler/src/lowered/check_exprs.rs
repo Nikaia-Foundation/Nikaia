@@ -64,7 +64,7 @@ impl CheckState {
         let found = width_dependent(world, value, into);
         if found.len() < 2 { return false; }
         let what = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).to_string());
-        let before = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&found, (1) as usize) }).to_string());
+        let before = unsafe { nikaia_std::proven::read(&found, (1) as usize) };
         let whole = written_expression(world.words, value);
         let message = format!("This {} is computed in a narrower type than the `{}` it is put into.", what, into);
         let note = format!("The result of {} depends on the width, so widening before it and after it give different numbers.", what);
@@ -150,7 +150,7 @@ impl CheckState {
                 #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 let mut index: i64 = 0;
-                while index < parts.len() as i64 {
+                while ((index) as usize) < parts.len() {
                     let letter = check_exprs_part_name(index);
                     holes.push_in(format!("`{{{}}}`", letter), nikaia_std::block::place::Block);
                     names.push_in(letter, nikaia_std::block::place::Block);

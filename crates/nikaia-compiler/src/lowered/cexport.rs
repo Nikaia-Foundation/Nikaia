@@ -568,10 +568,10 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
     }
     let mut params = CxParams { rust_params: rust_params.copy_owned(), c_params: c_params.copy_owned(), checks: nikaia_std::block::Text::from(checks.to_string()), call_args: call_args.copy_owned() };
     let mut position: i64 = 0;
-    while position < entry.arg_names.len() as i64 {
+    while ((position) as usize) < entry.arg_names.len() {
         let param = unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) };
         let local = cx_escaped(param);
-        let ty = (&entry.arg_types[nikaia_std::index::at(position)]);
+        let ty = (&entry.arg_types[(position) as usize]);
         let taken = match cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, ty) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&written, &format!("parameter `{}`", param))), &"cx_wrapper")) };
         cx_parameter(ctx, contracts, &key, position, param, &local, &taken, &mut params, &mut build.crossing);
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
@@ -623,8 +623,8 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
         handed_back = cx_replace_first(&cx_replace_first(&handed_back, "Ok(", "Ok(Ok("), ") =>", ")) =>");
         failed = format!("\n        Ok(Err(thrown)) => {{\n            __nikaia_failed(thrown.full());\n            {}\n        }}", matched);
     }
-    let mut ran = format!("match std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {}))", call);
-    if pauses { ran = format!("let __nikaia_ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {}));\n    let __nikaia_ran = match __nikaia_ran {{\n        Ok(Some(value)) => Ok(value),\n        Ok(None) => {{\n            __nikaia_failed(String::from(\"the call was cancelled\"));\n            return -7;\n        }}\n        Err(panic) => Err(panic),\n    }};\n    match __nikaia_ran", call); }
+    let mut ran = format!("match nikaia_std::rt::caught(move || {})", call);
+    if pauses { ran = format!("let __nikaia_ran = nikaia_std::rt::caught(move || {});\n    let __nikaia_ran = match __nikaia_ran {{\n        Ok(Some(value)) => Ok(value),\n        Ok(None) => {{\n            __nikaia_failed(String::from(\"the call was cancelled\"));\n            return -7;\n        }}\n        Err(panic) => Err(panic),\n    }};\n    match __nikaia_ran", call); }
     let hosted = pauses && ctx.module;
     let returning = if ctx.module { "    let _returning = nikaia_std::rt::hosted::Returning;\n" } else { "" };
     if !hosted { build.rust.push_str(&format!("\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n{}{}    {} {{\n        {}{}\n        Err(_) => {{\n            __NIKAIA_POISONED.store(true, std::sync::atomic::Ordering::SeqCst);\n            __nikaia_failed(String::from(\"the library panicked; it answers E_PANICKED until shutdown and init have run\"));\n            -4\n        }}\n    }}\n}}\n", symbol, nikaia_std::block::Text::from(rust_params.join(", ")), returning, checks, ran, handed_back, failed)); }

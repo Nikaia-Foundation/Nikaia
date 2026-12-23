@@ -416,7 +416,7 @@ impl EmitState {
         let key = format!("{}::{}", function, value);
         if instance && self.instancing.values.contains(nikaia_std::index::as_text(&key)) { return Count::Atomic; }
         let found = match self.shared.get(nikaia_std::index::as_text(&key)).copied() { Some(__nikaia_value) => __nikaia_value, None => return Count::Atomic };
-        found.clone()
+        found
     }
     pub(crate) fn quiet_lock(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, scope: &EmitScope, lock: &Expr) -> bool {
         let function = if scope.function != "" { nikaia_std::block::Text::from(scope.function.to_string()) } else { nikaia_std::block::Text::from(walk.keep_function.to_string()) };

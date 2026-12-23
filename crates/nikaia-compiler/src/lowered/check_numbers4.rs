@@ -206,7 +206,7 @@ impl CheckState {
         let at = match self.constant_of(world, index) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if at.value.negative || at.value.magnitude >= elements.len() as i64 as u64 { return None; }
         let found = (*(&elements[nikaia_std::index::at(i64::try_from(at.value.magnitude).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")))])).clone();
-        Some(CheckConstant { value: found.value.clone(), beyond: false, pinned: None })
+        Some(CheckConstant { value: found.value, beyond: false, pinned: None })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

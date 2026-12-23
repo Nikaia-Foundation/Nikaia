@@ -20,12 +20,19 @@ pub const SV_LOG_PREFIX: &str = "sv:";
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn sv_ask_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvEngineRun {
+    let none: collections::BTreeSet<String> = collections::BTreeSet::new();
+    nikaia_std::index::or(sv_smt_engine_set(arena, facts, goal, budget, String::from("both"), &none, "table=false"), || sv_engine_unknown(LgUnknown::NoContradiction, 0).into())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn sv_ask(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvDriven {
     let fm = lg_check(arena, facts, goal, budget);
     if env::var(SV_ASK_COMPARE).is_some() { return sv_ask_compared(arena, facts, goal, budget, fm); }
     if env::var(SV_ASK_COUNT).is_some() { return sv_ask_counted(arena, facts, goal, budget, fm); }
     match fm {
-        LgAnswer::Unknown { .. } => sv_smt_engine(arena, facts, goal, budget, String::from("both")).driven,
+        LgAnswer::Unknown { .. } => sv_ask_engine(arena, facts, goal, budget).driven,
         _ => SvDriven::Answer(fm),
     }
 }
@@ -67,7 +74,7 @@ pub(crate) fn sv_ask_counted(arena: &TermArena, facts: &[i64], goal: i64, budget
         LgAnswer::Proved { .. } => { sv_count("solver.fm proved"); },
         LgAnswer::Refuted { .. } => { sv_count("solver.fm refuted"); },
         LgAnswer::Unknown { .. } => {
-            let run = sv_smt_engine(arena, facts, goal, budget, String::from("both"));
+            let run = sv_ask_engine(arena, facts, goal, budget);
             let kind = match run.driven {
                 SvDriven::Proved(_, _) => "proved",
                 SvDriven::RealModel(_) => "real-model",
@@ -87,7 +94,7 @@ pub(crate) fn sv_ask_counted(arena: &TermArena, facts: &[i64], goal: i64, budget
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn sv_ask_compared(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, fm: LgAnswer) -> SvDriven {
-    let new = sv_smt_engine(arena, facts, goal, budget, String::from("both")).driven;
+    let new = sv_ask_engine(arena, facts, goal, budget).driven;
     let fm_kind = sv_ask_fm_kind(arena, facts, goal, &fm);
     let new_kind = sv_ask_new_kind(arena, facts, goal, &new);
     if fm_kind != "unknown" && new_kind != "unknown" && fm_kind != new_kind { panic(format!("sv_ask: Fourier-Motzkin says {}, the new engine {}, on {}", nikaia_std::text::escape_control(&format!("{}", fm_kind)), nikaia_std::text::escape_control(&format!("{}", new_kind)), nikaia_std::text::escape_control(&format!("{}", lg_normal_of(arena, facts, goal).text())))); }
@@ -181,7 +188,15 @@ pub(crate) fn sv_step_text(step: &SvStep) -> String {
             let parity = if odd { 1 } else { 0 };
             format!("G{}/{}/{}", sv_u32s_text(vars), parity, sv_u32s_text(ids))
         },
+        SvStep::Substitute(lits, witness) => format!("u{}/{}", sv_u32s_text(lits), sv_u32s_text(witness)),
         SvStep::EufClause(lits) => format!("E{}", sv_u32s_text(lits)),
+        SvStep::Define(atom, flat, hints) => { let atom = *atom; format!("D{}/{}/{}", atom, sv_u32s_text(flat), sv_u32s_text(hints)) },
+        SvStep::PolyClause(id) => { let id = *id; format!("p{}", id) },
+        SvStep::PolySum(ids, ks) => format!("a{}/{}", sv_u32s_text(ids), sv_bigs_text(ks)),
+        SvStep::PolyMul(id, q) => { let id = *id; format!("m{}/{}", id, sv_poly_text(q)) },
+        SvStep::PolyMod(id, m) => { let id = *id; format!("q{}/{}", id, m.to_text()) },
+        SvStep::PolyExtend(v, q) => { let v = *v; format!("e{}/{}", v, sv_poly_text(q)) },
+        SvStep::PolyLemma(lits, id) => { let id = *id; format!("L{}/{}", sv_u32s_text(lits), id) },
     }
 }
 
@@ -203,7 +218,6 @@ pub(crate) fn sv_i64s_text(items: &[i64]) -> String {
     nikaia_std::block::Text::from(words.join("."))
 }
 
-#[inline(always)]
 pub(crate) fn sv_bigs_text(items: &[bigint::BigInt]) -> String {
     let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() { words.push_in(item.to_text(), nikaia_std::block::place::Block); }
@@ -236,7 +250,7 @@ pub fn sv_log_of(text: &str) -> Option<Vec<SvStep>> {
 
 #[inline(always)]
 pub(crate) fn sv_step_of(word: &str) -> Option<SvStep> {
-    for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "E"] {
+    for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "u", "E", "D", "p", "a", "m", "q", "e", "L"] {
         let rest = match word.strip_prefix(AsRef::<str>::as_ref(letter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let fields: Vec<&str> = rest.split('/').collect::<Vec<_>>();
         return sv_step_from(letter, &fields);
@@ -257,6 +271,14 @@ pub(crate) fn sv_step_from(kind: &str, fields: &[&str]) -> Option<SvStep> {
     if kind == "X" && fields.len() == 1 { return Some(SvStep::XorInput(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "S" && fields.len() == 1 { return Some(SvStep::XorSum(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "C" && fields.len() == 2 { return Some(SvStep::XorClause(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "u" && fields.len() == 2 { return Some(SvStep::Substitute(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "p" && fields.len() == 1 { return Some(SvStep::PolyClause(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "a" && fields.len() == 2 { return Some(SvStep::PolySum(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_bigs_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "m" && fields.len() == 2 { return Some(SvStep::PolyMul(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_poly_from(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "q" && fields.len() == 2 { return Some(SvStep::PolyMod(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match bigint::BigInt::parse(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "e" && fields.len() == 2 { return Some(SvStep::PolyExtend(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_poly_from(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "L" && fields.len() == 2 { return Some(SvStep::PolyLemma(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "D" && fields.len() == 3 { return Some(SvStep::Define(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "G" && fields.len() == 3 {
         let parity = match text::parse_i64(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if parity != 0 && parity != 1 { return None; }
@@ -286,7 +308,6 @@ pub(crate) fn sv_i64s_of(word: &str) -> Option<Vec<i64>> {
     Some(out)
 }
 
-#[inline(always)]
 pub(crate) fn sv_bigs_of(word: &str) -> Option<Vec<bigint::BigInt>> {
     let mut out: Vec<bigint::BigInt> = vec![];
     if word.is_empty() { return Some(out); }

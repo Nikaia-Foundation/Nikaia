@@ -1,0 +1,37 @@
+// A value fixed when a crate is built (`env!`) is read through one Rust
+// accessor in that crate, described in its `crate.contracts`, and used from
+// Nikaia (ADR-host-primitives-v1 D1, #4181): no language form for it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	process::run("cp", ["-r", f"{repo}/tests/compiler/own_rust/built", tmp.path().to_text()])
+	let built = tmp.join("built")
+	let source = fs::read_to_string("src/built.nika", built)
+	let tested: String = "\ntest \"the build constant comes through the accessor\" {\n\tassert(build_env::package_version() == \"0.1.0\")\n\tassert(built_as() == \"built as version 0.1.0\")\n}\n"
+	fs::write("src/built.nika", built, f"{source}{tested}")
+	fs::write("src/main.nika", built, "// The entry of the package.\n")
+	let done = process::run(
+		nikaia,
+		["test"]; dir: f"{tmp.path().to_text()}/built",
+		env: [("CARGO_TERM_COLOR", "never")],
+	)
+	println(f"exit {done.code}")
+	for line in f"{done.stdout}{done.stderr}".lines() {
+		if line.starts_with("test ") { println(line) }
+	}
+}

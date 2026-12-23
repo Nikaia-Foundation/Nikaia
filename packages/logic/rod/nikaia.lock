@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.97.0 (2d8144b78 2026-07-07)"
 
 [units."src/main.nika"]
-source = "3b497a9bb4208e5984951eb2699718acd8ba74b9ffd0e767c2a01a8be883bfe9"
+source = "522db5adfdbe5e34edfe7a722c95f4f695c50921b2cc4837fa2e37b12da6b159"
 
 [[dependencies]]
 name = "ahash"
@@ -431,6 +431,7 @@ dependencies = [
  "rustls-native-certs",
  "sha256-ni",
  "shared-bytes",
+ "single-lock",
  "sockets",
  "stand-in",
  "task-block",
@@ -774,6 +775,10 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[dependencies]]
+name = "single-lock"
+version = "0.1.0"
 
 [[dependencies]]
 name = "smallvec"

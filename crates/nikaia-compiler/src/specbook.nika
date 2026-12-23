@@ -23,7 +23,7 @@ pub struct SpecBlock {
 }
 
 /// Every ```nika block of one page, in line order.
-pub fn blocks_in(text: ref String) -> Vec[SpecBlock] {
+pub fn blocks_in(text: String) -> Vec[SpecBlock] {
 	let mut lines: Vec[String] = []
 	for line in text.split("\n") {
 		lines.push(line.clone())
@@ -62,7 +62,7 @@ pub fn blocks_in(text: ref String) -> Vec[SpecBlock] {
 /// block's own text rather than off a marker somebody has to remember to add.
 /// A page that discusses a refusal names the code, says *"Invalid"*, or says
 /// *"error"* - in either language, since Part I is written in both.
-pub fn discusses_a_refusal(code: ref String) -> bool {
+pub fn discusses_a_refusal(code: String) -> bool {
 	let lower = code.to_lowercase()
 	for mark in ["error[nk", "// invalid", "// ungültig", "// fehler", "// error", "// compiler error", "refused", "does not parse"] {
 		if lower.contains(mark) {
@@ -80,7 +80,7 @@ pub fn discusses_a_refusal(code: ref String) -> bool {
 /// Whether an elision stands where code would. `...args` is not one: three
 /// dots against a name are the typed spread of ADR-grammar-build-time-v1 D12, which a driver
 /// writes as code.
-pub fn is_a_sketch(code: ref String) -> bool {
+pub fn is_a_sketch(code: String) -> bool {
 	let c: Vec[scalar] = code.scalars.collect()
 	let mut at = 0
 	while at < c.len() {
@@ -109,7 +109,7 @@ pub struct Reading {
 /// The readings a block can have. Best-case first is **not** the order: each
 /// is tried and the furthest wins, because a block that parses as written may
 /// still be a body that would check if it had a function around it.
-pub fn readings(code: ref String) -> Vec[Reading] {
+pub fn readings(code: String) -> Vec[Reading] {
 	let mut all: Vec[Reading] = [Reading { name: "as written", source: code.clone() }]
 	if code.contains("fn main") {
 		return all
@@ -132,7 +132,7 @@ pub fn readings(code: ref String) -> Vec[Reading] {
 }
 
 /// A body inside a `main`, every line that says something indented.
-fn wrapped(body: ref String) -> String {
+fn wrapped(body: String) -> String {
 	let mut out: String = "fn main() throws {\n"
 	let mut first = true
 	for line in body.trim_end().split("\n") {
@@ -154,7 +154,7 @@ fn wrapped(body: ref String) -> String {
 // that may not parse at all, which is the case it exists for: a line at depth
 // zero that starts with an item keyword, a comment, or nothing extends the
 // head; the first line at depth zero that does not is where the body begins.
-fn split_at_the_first_statement(code: ref String) -> Vec[String] {
+fn split_at_the_first_statement(code: String) -> Vec[String] {
 	let mut lines: Vec[String] = []
 	for line in code.trim_end().split("\n") {
 		lines.push(line.clone())
@@ -192,7 +192,7 @@ fn split_at_the_first_statement(code: ref String) -> Vec[String] {
 	return [before, after]
 }
 
-fn an_item(line: ref String) -> bool {
+fn an_item(line: String) -> bool {
 	for word in ["use ", "struct ", "enum ", "impl ", "trait ", "fn ", "grammar ", "const ", "comptime ", "pub "] {
 		if line.starts_with(word) {
 			return true
@@ -202,7 +202,7 @@ fn an_item(line: ref String) -> bool {
 }
 
 // How many braces a line opens, less how many it closes.
-fn braces(line: ref String) -> i64 {
+fn braces(line: String) -> i64 {
 	let mut depth = 0
 	for c in line.scalars {
 		if c == '{' {
@@ -216,7 +216,7 @@ fn braces(line: ref String) -> i64 {
 
 /// The block's first line of code, as the thing a reader recognises it by:
 /// trimmed and cut, because this is an anchor and not the content.
-pub fn opening(code: ref String) -> String {
+pub fn opening(code: String) -> String {
 	for line in code.split("\n") {
 		let trimmed = line.trim()
 		if trimmed.is_empty() {
@@ -247,7 +247,7 @@ pub struct SpecReached {
 /// The compiler's side of a walk: one source taken through parsing, the
 /// checker and the lowering, which only it can do.
 pub trait SpecHost {
-	fn reach(ref self, source: ref String) -> SpecReached sync
+	fn reach(ref self, source: String) -> SpecReached sync
 }
 
 /// The reading of a block that got furthest, and how far.
@@ -260,7 +260,7 @@ pub struct SpecBest {
 /// Take a block as far as it goes: each reading is tried and the furthest
 /// wins, the first of equals; one that lowers ends the search. A block no
 /// reading parses is a fragment, as written.
-pub fn specbook_furthest[H: SpecHost](code: ref String, host: ref H) -> SpecBest sync {
+pub fn specbook_furthest[H: SpecHost](code: String, host: ref H) -> SpecBest sync {
 	let mut best = SpecBest { stage: 0, reading: "as written", codes: [] }
 	for reading in readings(code) {
 		let reached = host.reach(reading.source)

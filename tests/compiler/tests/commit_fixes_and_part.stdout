@@ -1,0 +1,14 @@
+hunks of the listed sources (each must be yours: a file with another agent's hunk goes under Partial: with only yours staged):
+  a.txt new file
+git add a.txt
+a subject
+
+Fixes #3639
+Part of #3605
+Part of #3606
+
+Co-Authored-By: Test <t@example.com>
+true
+REFUSED: cannot read the report
+a REPORT lies below the working directory (docs/briefs/...) or below the temporary directory TMP (a session's scratchpad)
+1

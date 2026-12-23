@@ -13,10 +13,10 @@
 //! without a refusal here the message would be `rustc`'s, about a file nobody
 //! wrote (Part III, C.1).
 
-use nikaia::check::{self, Finding};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -423,11 +423,11 @@ fn a_bare_binary_fallback_is_refused_in_a_head_too() {
         "fn f(a: i64?) -> i64 {\n    if a ?? 0 > 3 {\n        return 1\n    }\n    return 0\n}\n",
         "fn f(a: i64?) -> i64 {\n    while a ?? 0 > 3 {\n        return 1\n    }\n    return 0\n}\n",
     ] {
-        let refused = nikaia::parser::parse_to_ast(shape)
+        let refused = nikaia::testing::parser::parse_to_ast(shape)
             .expect_err("a bare binary fallback is refused wherever it stands");
-        let finding = nikaia::diagnostics::refused_finding(&refused)
+        let finding = nikaia::testing::diagnostics::refused_finding(&refused)
             .expect("a parse error carries its finding");
-        let said = nikaia::diagnostics::render_finding(finding, "f.nika", shape);
+        let said = nikaia::testing::diagnostics::render_finding(finding, "f.nika", shape);
         assert!(
             said.contains("The fallback after `??` is a single value unless you use brackets"),
             "and says the same thing in every position:\n{said}"

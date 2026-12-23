@@ -44,6 +44,10 @@ pub fn bounds_proven_text(proven: ref BoundsAllProven, recorded: String) -> Stri
 		bf_put(out, callee)
 		bf_list(out, "", proved)
 	}
+	// ADR-367 D4: a fold counter proved below an input length, with it.
+	for (at, length) in proven.below {
+		out.push_str(f"b {at} {length}\n")
+	}
 	out.push_str(f"recorded\n{recorded}")
 	return out
 }
@@ -67,6 +71,7 @@ pub fn bounds_proven_of_text(facts: String) -> BoundsAllProven? {
 			"d" => bk_derived(rest, out),
 			"f" => bk_gate(rest, out),
 			"x" => bk_across(rest, out),
+			"b" => bk_below(rest, out),
 			else => false,
 		}
 		if !read {
@@ -132,5 +137,12 @@ fn bk_gate(rest: String, mut out: BoundsAllProven) -> bool {
 fn bk_across(rest: String, mut out: BoundsAllProven) -> bool {
 	let (callee, _) = rest.split_once(" ") ?? (rest, "")
 	out.across.insert(bf_unword(callee), bk_words(rest))
+	return true
+}
+
+/// A fold counter proved below an input length.
+fn bk_below(rest: String, mut out: BoundsAllProven) -> bool {
+	let (at, length) = rest.split_once(" ") ?? return false
+	out.below.insert(text::parse_i64(at) ?? return false, text::parse_u64(length) ?? return false)
 	return true
 }

@@ -1,0 +1,42 @@
+// A lane read of a byte vector proved below 16 indexes a table of 16 with
+// no check, through a `let mut` vector a lookup of itself permutes (ADR-377
+// D10, #4299).
+use std::simd
+
+// How many prefix reversals bring 0 to the front, as fannkuch-redux counts
+// them: every lane of `flip` stays below 16 (it starts as the constants and
+// each lookup picks lanes of `flip` itself), so `flip.lane(0)` indexes the
+// 16 tables.
+fn flips() -> i64 sync {
+    let reverse: Array[simd::Fixed[u8, 16], 16] = [
+        simd::Fixed::from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([2, 1, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([3, 2, 1, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([4, 3, 2, 1, 0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([5, 4, 3, 2, 1, 0, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([6, 5, 4, 3, 2, 1, 0, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([7, 6, 5, 4, 3, 2, 1, 0, 8, 9, 10, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([8, 7, 6, 5, 4, 3, 2, 1, 0, 9, 10, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 10, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 12, 13, 14, 15]),
+        simd::Fixed::from([11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 12, 13, 14, 15]),
+        simd::Fixed::from([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 13, 14, 15]),
+        simd::Fixed::from([13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 14, 15]),
+        simd::Fixed::from([14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 15]),
+        simd::Fixed::from([15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]),
+    ]
+    let mut flip: simd::Fixed[u8, 16] = simd::Fixed::from([3, 1, 2, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    let mut flips = 0
+    let mut k = flip.lane(0) as i64
+    while k != 0 {
+        flip = flip.lookup(reverse[k])
+        flips = flips + 1
+        k = flip.lane(0) as i64
+    }
+    return flips
+}
+
+fn main() throws {
+    println(f"{flips()}")
+}

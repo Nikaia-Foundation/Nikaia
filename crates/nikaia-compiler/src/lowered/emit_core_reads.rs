@@ -267,7 +267,7 @@ impl EmitState {
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         if signature.takes_a_receiver() { return Ok(()); }
         for i in 0..args.len() as i64 {
-            if i >= signature.params.len() as i64 || !nikaia_std::list::contains(&borrows, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) { continue; }
+            if ((i) as usize) >= signature.params.len() || !nikaia_std::list::contains(&borrows, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) { continue; }
             let arg = unsafe { nikaia_std::proven::read(&args, (i) as usize) };
             let made = match arg {
                 Expr::Call { .. } => true,
@@ -557,7 +557,7 @@ impl EmitState {
             if shares { out.push(".clone()"); }
             return Ok(());
         }
-        if self.map_key(index, false).is_none() { self.check_index(out, base, if slicing { "cut" } else { "index" }); }
+        if self.map_key(index, false).is_none() { self.check_index(out, base, &if slicing { String::from("cut") } else { String::from("index") }); }
         if nested {
             out.push("nikaia_std::index::get(");
             self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)?;
@@ -675,7 +675,7 @@ impl EmitState {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&scope.function)) { Some(__nikaia_value) => __nikaia_value, None => return true };
         let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
         let mut at: i64 = 0;
-        while at < signature.params.len() as i64 {
+        while ((at) as usize) < signature.params.len() {
             if unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0 == name {
                 return match &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1 {
                     Ty::Named { name: n, args, .. } => !(args.is_empty() && n == "Bytes") || keeps_its_bytes(c, at),

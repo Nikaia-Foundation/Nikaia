@@ -3,11 +3,11 @@
 
 // use compiler
 #[allow(unused_imports)]
-use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, EmitSeedsHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, KeepsHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _};
+use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _};
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn recursion_over(units: &[&parser::Parsed], sources: &[&str], paths: &[String], checked: &[check::Checked], own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::RecGraph {
+pub fn recursion_over(units: &[&Parsed], sources: &[&str], paths: &[String], checked: &[check::Checked], own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::RecGraph {
     let mut methods: collections::BTreeMap<String, compiler::CheckMethodCalls> = collections::BTreeMap::new();
     let mut codes: Vec<collections::BTreeMap<String, compiler::CheckStoredCode>> = vec![];
     let mut facts: Vec<&compiler::CheckFacts> = vec![];
@@ -28,7 +28,7 @@ pub fn recursion_over(units: &[&parser::Parsed], sources: &[&str], paths: &[Stri
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn recursion_order(units: &[&parser::Parsed]) -> Vec<i64> {
+pub fn recursion_order(units: &[&Parsed]) -> Vec<i64> {
     let mut order: Vec<i64> = (nikaia_std::range::span(0, units.len() as i64)).collect::<Vec<_>>();
     order.sort_by_key(|&at| { -((&units[nikaia_std::index::at(at)]).program.items.len() as i64) });
     order
@@ -36,7 +36,7 @@ pub fn recursion_order(units: &[&parser::Parsed]) -> Vec<i64> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn recursion_measured(units: &[&parser::Parsed], at: i64, facts: &compiler::CheckFacts, graph: &compiler::RecGraph, own: &compiler::Ledger, library: &compiler::Ledger, loops: bool) -> RecursionMeasured {
+pub fn recursion_measured(units: &[&Parsed], at: i64, facts: &compiler::CheckFacts, graph: &compiler::RecGraph, own: &compiler::Ledger, library: &compiler::Ledger, loops: bool) -> RecursionMeasured {
     let published = compiler::prove_with_published(own, &facts.published);
     let found = bounds_measured(*(&units[nikaia_std::index::at(at)]), units, facts, &published, library, &compiler::recursion_asked(graph, own, at, loops));
     RecursionMeasured { levels: found.measures, ended: found.ended }

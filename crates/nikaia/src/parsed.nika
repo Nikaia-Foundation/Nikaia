@@ -1,3 +1,154 @@
+use std::fs
+use std::collections
+use std::lock
+use compiler
+
+/// **A parsed program together with the interner that produced its
+/// identifiers** (#4182, ADR-294 D23): identifiers in the tree are `Symbol`
+/// handles, which are only meaningful with the `InternerContext` they were
+/// interned into, so the two travel together. `parser::parse_to_ast` builds
+/// it; the methods that parse a hole or build a kept call into it are the
+/// Rust beside the parser (`parser/mod.rs`).
+pub struct Parsed {
+	pub program: compiler::Program,
+	pub interner: winnow_grammar::InternerContext,
+	/// What this file calls a package, to what the package is called
+	/// (ADR-286 D12): an alias is local to one file, so resolving it is
+	/// reading the file's own dictionary, part of what was parsed.
+	pub aliases: collections::BTreeMap[String, String],
+	/// What the text tiers decided about a `String` field or result that is
+	/// not text of its own below, one line each, for `--tethers`
+	/// (ADR-text-representation-v2 D26).
+	pub text_tiers: Vec[String],
+	/// **The positions the text tiers made a view**, by the word their walk
+	/// keys them with (`field T f`, `result f`, `param f 0`, `let 12`):
+	/// written `String`, not `ref String`, so `NK1261` passes them by
+	/// (ADR-text-representation-v2 D2).
+	pub text_views: collections::BTreeSet[String],
+	/// **The package this file is a part of**, where a build of several
+	/// packages read it as a dependency's, and `null` for the program's own
+	/// (ADR-321 D13).
+	pub package: String?,
+	/// **The directory of the package this file is a part of**, beside
+	/// `package` and `null` with it: where a build-time run reads the ledger
+	/// the package shipped (ADR-321 D8).
+	pub package_root: fs::Path?,
+	/// **What goes into a mixed position from inside an `f"…"` hole**, by the
+	/// byte the hole's `{` stands at: the id of each value and the method it
+	/// is handed over with (ADR-229 D1).
+	pub hole_wraps: collections::BTreeMap[u32, Vec[(i64, winnow_grammar::Symbol)]],
+	/// **The arms the text tiers took as a view of the name they are**, by
+	/// their nodes (ADR-text-representation-v2 D13, #712).
+	pub viewed_arms: collections::BTreeSet[i64],
+	/// **The cuts the text tiers took as text of their own**, by their nodes
+	/// (ADR-text-representation-v2 D32, #2291).
+	pub given_pushes: collections::BTreeSet[i64],
+	/// **The values of the `let mut`s that grow a view**, made text of their
+	/// own, by their nodes (ADR-text-representation-v2 D32, #3632).
+	pub grown_lets: collections::BTreeSet[i64],
+	/// **The names moved into a literal's position that must hold text of
+	/// their own while a view of them is still used**, by their nodes
+	/// (ADR-views-v5 D9): `view_changes` refuses each (`NK2305`).
+	pub refused_moves: collections::BTreeMap[i64, compiler::TierRefusal],
+	/// **Every hole this file's readers parsed, by its site and text**: a
+	/// hole parses to the same tree into the same interner every time, so
+	/// the second answer is the first one copied (`Parsed::hole`).
+	holes: Locked[collections::BTreeMap[(u32, String), compiler::Expr]],
+	/// **The call a named function stands for where a function value is
+	/// kept**, by the function's name and its arity: one tree for the checker
+	/// and the emitter, so the ids they look the call up by agree.
+	kept_calls: Locked[collections::BTreeMap[(String, i64), (Vec[winnow_grammar::Symbol], compiler::Expr)]],
+	/// **What this file says to the bounds walks of the package's other
+	/// files** (#1581): read at the first walk that has it beside, once the
+	/// tree is final (ADR-once-field-v1).
+	bounds_beside: lock::Once[compiler::BoundsBeside],
+	/// What this file's proofs were handed and hold (`bounds_run.nika`).
+	pub bounds: BoundsHeld,
+	/// **The next id this file has not given** (ADR-340 D1): where a hole
+	/// parsed later goes on, so no two nodes of the file share one; a lock,
+	/// because a hole's nodes take a run of numbers together.
+	next_id: Locked[u32],
+	/// **The span of each expression the parser made**, by its id's number
+	/// (#107, ADR-340).
+	pub expr_spans: collections::BTreeMap[u32, compiler::Span],
+	/// **The conditions a weight stood around**, by their nodes, `true` for
+	/// `@likely` (ADR-370 D3): only the emitter writes them.
+	pub weights: collections::BTreeMap[i64, bool],
+	/// **Every comment of the file, in order**, by the bytes it stands on
+	/// (ADR-337 D2): beside the tree and not in it.
+	pub comments: Vec[compiler::Span],
+	/// **The text this file was parsed from, kept only for the sweep of
+	/// accepted programs** (#705): `null` unless `NIKAIA_DUMP_ACCEPTED` names
+	/// a directory.
+	pub dumped_source: String?,
+}
+
+impl Parsed {
+	/// What this file says to the bounds walk of another file of its package
+	/// (`bounds_frame.nika`'s `bounds_beside`), read once.
+	pub fn bounds_beside(ref self) -> ref compiler::BoundsBeside sync {
+		return self.bounds_beside.get(fn() { compiler::bounds_beside(self.program, self.interner) })
+	}
+
+	/// Where the expression `id` was written, if the parser made it.
+	pub fn span_of(ref self, id: u32) -> compiler::Span? sync {
+		return compiler::parsed_span_of(self.expr_spans, id)
+	}
+
+	/// **What a kept function's call is cached by**: the name, or the path
+	/// joined with `::` (`Parsed::kept_function_call`).
+	pub fn kept_function_text(ref self, func: ref compiler::Expr) -> String sync {
+		return compiler::parsed_kept_function_text(func, self.interner)
+	}
+
+	/// Every hole parsed so far, by the site and the text: what the emitter
+	/// is handed once the checker has read the file.
+	pub fn cached_holes(ref self) -> collections::BTreeMap[(u32, String), compiler::Expr] sync {
+		return self.holes.access(fn(holes) { holes.clone() })
+	}
+
+	/// Every call built for a function kept as a value, by name and arity.
+	pub fn cached_kept_calls(
+		ref self,
+	) -> collections::BTreeMap[(String, i64), (Vec[winnow_grammar::Symbol], compiler::Expr)] sync {
+		return self.kept_calls.access(fn(calls) { calls.clone() })
+	}
+
+	/// The text an identifier was interned from.
+	pub fn text(ref self, sym: winnow_grammar::Symbol) -> ref String sync {
+		return self.interner.resolve(sym)
+	}
+
+	/// A qualified name with this file's aliases resolved: `h::Request` is
+	/// `http::Request` where the file wrote `use http as h`. Only the head
+	/// segment, because only a package is aliased.
+	pub fn unaliased(ref self, name: ref String) -> String sync {
+		return compiler::unaliased_in(self.aliases, name)
+	}
+
+	/// **What the checker reads of this file, borrowed**
+	/// (`parsed_view.nika`): the names, the aliases, the items, the package
+	/// and the tier pass's marks, each a view of this record.
+	pub fn view(ref self) -> compiler::ParsedView sync {
+		return compiler::ParsedView {
+			words: self.interner,
+			aliases: self.aliases,
+			items: self.program.items,
+			package: self.package,
+			spans: self.expr_spans,
+			viewed_arms: self.viewed_arms,
+			given_pushes: self.given_pushes,
+			weights: self.weights,
+		}
+	}
+
+	/// The type a declaration of this file names (`declared.nika`'s
+	/// `written_ty`), with the file's aliases.
+	pub fn written_ty(ref self, ty: ref compiler::Type) -> compiler::Ty sync {
+		return compiler::written_ty(self.interner, self.aliases, ty)
+	}
+}
+
 /// Whether `source` parses (#4182 probe).
 pub fn parses(source: String) -> bool sync {
 	return parsed_or_null(source) != null

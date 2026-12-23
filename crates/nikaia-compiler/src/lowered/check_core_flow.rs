@@ -360,6 +360,30 @@ pub(crate) fn check_core_flow_if<H: CheckHost>(state: &mut CheckState, world: &C
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_copied_lent_arms(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) {
+    let leaves = state.value_leaves(world, expr);
+    let mut lent: Vec<i64> = vec![];
+    let mut a_value = false;
+    for leaf in leaves.iter() {
+        let leaf = *leaf;
+        let named = check_peeled(leaf);
+        if state.flow.lent_copy_reads.contains(&node_key(named)) {
+            lent.push(id_of(named) as i64);
+            continue;
+        }
+        match named {
+            Expr::LitNull(_) => { continue; },
+            Expr::Variable(..) => { if state.flow.lent_name_reads.contains(&node_key(named)) || state.flow.lent_value_reads.contains_key(&node_key(named)) { continue; } },
+            _ => { },
+        }
+        let ty = match state.arm_type_of(named) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !ty.is_a_view() && !check_core_flow_unknown(&ty) { a_value = true; }
+    } ::core::mem::drop(leaves);
+    if a_value { state.facts.copied_views.extend(lent); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_core_flow_member(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, members: &[Ty], pattern: &MatchPattern) -> Ty {
     let path: Vec<winnow_grammar::Symbol> = match pattern {
@@ -436,8 +460,8 @@ pub(crate) fn check_core_flow_guard<H: CheckHost>(state: &mut CheckState, world:
     if last >= 0 {
         for at in 0..saved.len() as i64 {
             if at < (*(&state.scope[nikaia_std::index::at(last)])).len() as i64 && nikaia_std::list::contains(&boxed, &unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.name) {
-                (*unsafe { nikaia_std::proven::slot(&mut state.scope, (last) as usize) })[nikaia_std::index::at(at)].ty = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.ty.clone();
-                (*unsafe { nikaia_std::proven::slot(&mut state.scope, (last) as usize) })[nikaia_std::index::at(at)].lent = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.lent;
+                (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (last) as usize)), (at) as usize) }).ty = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.ty.clone();
+                (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (last) as usize)), (at) as usize) }).lent = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.lent;
             }
         }
     }
@@ -613,7 +637,7 @@ pub(crate) fn check_core_flow_set_tuple(state: &mut CheckState, world: &CheckWor
     for i in 0..types.len() as i64 {
         let nullable = matches!(*unsafe { nikaia_std::proven::read(&types, (i) as usize) }, Ty::Nullable(_));
         let mut covered = false;
-        if nullable && check_core_flow_a_bare_name(&state, world, (&parts[nikaia_std::index::at(i)]), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) {
+        if nullable && check_core_flow_a_bare_name(&state, world, (&parts[(i) as usize]), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) {
             let mut before: i64 = 0;
             while before < at && !covered {
                 let arm = unsafe { nikaia_std::proven::read(&arms, (before) as usize) };
@@ -622,7 +646,7 @@ pub(crate) fn check_core_flow_set_tuple(state: &mut CheckState, world: &CheckWor
                 let earlier: Vec<MatchPattern> = match check_core_flow_tuple_parts(&arm.pattern, count) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 covered = check_core_flow_covers_null_at(&state, world, &earlier, &parts, i, &types);
             }
-        } else if nullable && check_core_flow_a_value_part(&state, world, (&parts[nikaia_std::index::at(i)]), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) { covered = true; }
+        } else if nullable && check_core_flow_a_value_part(&state, world, (&parts[(i) as usize]), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) { covered = true; }
         if covered {
             set.push(i);
             narrowed.push(check_core_flow_inside(unsafe { nikaia_std::proven::read(&types, (i) as usize) }));
@@ -1235,7 +1259,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let lent_subject = state.facts.lent_scrutinees.contains(&(id_of(value) as i64)) && !state.facts.text_scrutinees.contains(&(id_of(value) as i64));
     let by_reference = through_the_reference || a_list || a_map_read || listed || lent_subject || name != "" && (on.is_a_view() || state.got_past_a_jump.contains(nikaia_std::index::as_text(&name)));
     check_core_flow_lent_parts(state, world, host, &arm.body, &parts, handed_from, changed_from, by_reference, a_list);
-    let place = if name != "" { nikaia_std::block::Text::from(name.to_string()) } else { nikaia_std::index::or(dotted_path(world, value), || "".into()) };
+    let place = if name != "" { name } else { nikaia_std::index::or(dotted_path(world, value), || "".into()) };
     if mut_subject.is_none() && !by_reference && place != "" && !typed.is_a_view() { check_core_flow_subject_taken(state, world, &place, typed, &parts, &arm.body, span); }
     check_core_flow_unlend_views(state, world, &arm.pattern, typed, &arm.body);
     let leaves = state.exits(world, &arm.body);
