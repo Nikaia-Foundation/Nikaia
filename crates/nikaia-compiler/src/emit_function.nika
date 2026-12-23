@@ -2151,6 +2151,9 @@ impl EmitState {
 					)
 					let mut handed = signed.clone()
 					handed.push("__here: &nikaia_std::block::Block")
+					// The twin's name is this compiler's too (#4640).
+					out.push("#[allow(non_snake_case)]\n")
+					out.push(pad)
 					if handed.len() > 7 {
 						out.push("#[allow(clippy::too_many_arguments)]\n")
 						out.push(pad)
