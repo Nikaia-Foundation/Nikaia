@@ -84,8 +84,7 @@ Sources of the others:
 Koka (Perceus §2.4) and Lean (reset/reuse) turn `match t { Node(l, v, r) =>
 Node(f(l), v + 1, f(r)) }` into a write into the matched node when it is
 unique. Nikaia's open note #577 asks for this and holds it back until a
-measurement; ADR-094 §4 (`docs/history/adr/adr-094.md:206-208`) leaves it to
-the lowering, "measured before it is built". The spike #2795 estimated the
+measurement; the archived record 094 (section 4) left it to the lowering, "measured before it is built". The spike #2795 estimated the
 box reuse on a tree rewrite at about 61 % of the instructions.
 
 P1b (`keep` written so that the parameter could be consumed):

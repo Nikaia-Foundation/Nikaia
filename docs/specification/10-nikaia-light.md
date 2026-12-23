@@ -3258,7 +3258,10 @@ over the call graph and fails closed, so a use it cannot follow counts as
 keeping. It checks the signature against that: a body that keeps a parameter
 not marked `keep` is refused with `NK2302`, with a help that adds the word,
 and a `keep` on a parameter the body never keeps is a warning, `NK1334`. The
-ledger records each parameter's `keep` (6.7).
+ledger records each parameter's `keep` (6.7). A function that rebuilds a lent
+list or tree may write its result into the argument's memory where the call is
+the argument's last use; no program can tell, and nothing is written for it
+([ADR-views-v5](adr/adr-views-v5.md) D36).
 
 **The receiver follows the same rule**: `self` is lent, `mut self` is changed
 in place, `keep self` consumes the object.
