@@ -65,12 +65,18 @@ fn main() throws {
 		println(report.join("\n"))
 		println(f"exit {out.code}, steps run: {sh(work, "wc -l < ran")}")
 	}
-	// Nothing logic-sound is built from changed: its tests do not run.
+	// A step runs only where the batch changes what it reads.
 	fs::write("red", tmp, "")
-	sh(work, "rm -f ran; echo a > notes.nika; git add notes.nika; git commit -q -m script")
-	process::command(
-		toolchain(),
-		["run", drive, "--", "--merge-check", "HEAD~1"],
-	).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
-	println(f"== a change beside it: logic-sound asked {sh(work, "grep -c logic-sound ran || true")} times")
+	for file in ["notes.nika", "tests/samples/a.nika", "crates/nikaia-std/a.rs"] {
+		sh(work, f"rm -f ran; mkdir -p $(dirname {file}); echo a > {file}; git add {file}; git commit -q -m one")
+		process::command(
+			toolchain(),
+			["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
+		).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
+		let mut asked: Vec[String] = []
+		for step in ["check-adr-refs", "fmt", "interpret", "page-examples", "logic-sound", "workspace", "clippy", "wasm32"] {
+			if sh(work, f"grep -c -e {step} ran || true") != "0" { asked.push(step) }
+		}
+		println(f"== {file}: {asked.join(" ")}")
+	}
 }

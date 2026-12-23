@@ -2432,9 +2432,12 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // `crates/`, the ratchet of std's unproved checks (#4102,
 // `scripts/unproved.nika -- --check`, about 4 minutes); where it touched
 // `crates/`, packages/logic or packages/logic-sound, the tests of
-// packages/logic-sound (drive_sound_touched). More go by PATHS
+// packages/logic-sound (drive_sound_touched). What only CI found and costs
+// little runs too, each where the batch changes what it reads (2026-12-23):
+// the ADR citations (every batch), `cargo fmt`, the samples, the tests of the
+// workspace's other crates, clippy, std for wasm32. More go by PATHS
 // (owner, 2026-12-06): the prover's files (drive_prover_touched) run every
-// compiler test with a `.bounds` file (drive_round_filters), guide/ the page examples, and the
+// compiler test with a `.bounds` file (drive_round_filters), guide/ or `crates/` the page examples, and the
 // compiler, std's runtime or a Cargo manifest or lock (drive_perf_touched)
 // count `brc.nikaia`, `check.gate`, `check.chain` and the two x86-64-v3 rows
 // `fannkuch-redux-v3.nikaia` and `reverse-complement-v3.nikaia` (no other run
@@ -2453,6 +2456,16 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	let mut reds: Vec[(String, String)] = []
 	let exe = drive_exe()
+	// The quick ones first, one after the other: some 10 seconds in all.
+	drive_plain(reds, "nikaia run scripts/check-adr-refs.nika", f"'{exe}' run scripts/check-adr-refs.nika")
+	if drive_rust_touched(paths) { drive_plain(reds, "cargo fmt --all --check", "cargo fmt --all --check") }
+	if drive_samples_touched(paths) {
+		drive_plain(
+			reds,
+			"nikaia interpret tests/samples/*.nika",
+			f"for s in tests/samples/*.nika; do '{exe}' interpret \"$s\" || {{ echo \"error: $s\"; exit 1; }}; done",
+		)
+	}
 	let mut began = drive_now()
 	drive_log("LOCAL perfgate --digests")
 	let digests = process::command("sh", ["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"]).run()
@@ -2493,7 +2506,7 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	let std = process::command("sh", ["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std 2>&1"]).run()
 	said = std.stdout + std.stderr
 	drive_judged(reds, "nikaia test --std", std.ok, said, drive_tail(said, 60), began)
-	if drive_guide_touched(paths) {
+	if drive_guide_touched(paths) || drive_crates_touched(paths) {
 		began = drive_now()
 		drive_log("LOCAL page examples")
 		let pages = process::command("sh", ["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1"]).run()
@@ -2534,6 +2547,30 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 			"perfgate",
 			f"nikaia run scripts/perfgate.nika -- --only {drive_perf_rows()}",
 			f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' run scripts/perfgate.nika -- --running --only {drive_perf_rows()}",
+		))
+	}
+	// Three Cargo runs: where two want one target directory, Cargo's lock makes
+	// the second wait.
+	if drive_workspace_touched(paths) {
+		drive_log("LOCAL tests of the other workspace crates")
+		beside.push(drive_beside_start(
+			"workspace",
+			"cargo test --workspace --exclude nikaia",
+			"cargo test -q --workspace --exclude nikaia --profile fast --tests",
+		))
+		drive_log("LOCAL clippy")
+		beside.push(drive_beside_start(
+			"clippy",
+			"cargo clippy --all-targets",
+			"cargo clippy -q --all-targets -- -D warnings",
+		))
+	}
+	if drive_wasm_touched(paths) {
+		drive_log("LOCAL std for wasm32")
+		beside.push(drive_beside_start(
+			"wasm",
+			"cargo check -p nikaia-std --target wasm32-unknown-unknown",
+			"CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS='--cfg getrandom_backend=\"custom\"' cargo check -q -p nikaia-std --no-default-features --features reentrancy-check --target wasm32-unknown-unknown",
 		))
 	}
 	// `--check` answers nothing new for a directory whose refresh failed, and
@@ -2598,6 +2635,15 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	}
 	for red in late { reds.push(red) }
 	return reds
+}
+
+// Runs the shell COMMAND, the step TITLE of a round, to its end and judges it
+// (drive_judged). A tool that is not there is an error of the command: red.
+fn drive_plain(mut reds: ref Vec[(String, String)], title: String, command: String) throws {
+	let began = drive_now()
+	drive_log(f"LOCAL {title}")
+	let out = process::command("sh", ["-c", f"{{ {command}; }} 2>&1"]).run()
+	drive_judged(reds, title, out.ok, out.stdout, drive_tail(out.stdout, 60), began)
 }
 
 // The step TITLE of a round is over: its verdict and its seconds in the log at
@@ -2780,6 +2826,43 @@ fn drive_perf_touched(paths: Vec[String]) -> bool throws {
 	for p in paths {
 		if p == "Cargo.lock" || p.ends_with("Cargo.toml") { return true }
 		if p.starts_with("crates/nikaia-std/src/") || p.starts_with("crates/nikaia-compiler/src/") { return true }
+	}
+	return false
+}
+
+// Whether PATHS touch the Rust of the workspace, its manifests or toolchain:
+// what `cargo fmt --all --check` reads.
+fn drive_rust_touched(paths: ref Vec[String]) -> bool {
+	for p in paths {
+		if p.ends_with(".rs") || p.ends_with("Cargo.toml") { return true }
+		if p == "rust-toolchain.toml" || p.ends_with("rustfmt.toml") { return true }
+	}
+	return false
+}
+
+// Whether PATHS touch what a member of the Cargo workspace is built from: its
+// tests but those of crate nikaia, and clippy, are CI's `it-0` and `lint`.
+fn drive_workspace_touched(paths: ref Vec[String]) -> bool {
+	for p in paths {
+		if p.starts_with("crates/") || p == "Cargo.lock" { return true }
+		if p.starts_with(".cargo/") || p.ends_with("clippy.toml") { return true }
+	}
+	return drive_rust_touched(paths)
+}
+
+// Whether PATHS touch what std is built from for wasm32 (CI's `lint`).
+fn drive_wasm_touched(paths: ref Vec[String]) -> bool {
+	for p in paths {
+		if p.starts_with("crates/nikaia-std/") || p.starts_with("crates/unsafe/") { return true }
+		if p == "Cargo.lock" || p == "Cargo.toml" || p == "rust-toolchain.toml" { return true }
+	}
+	return false
+}
+
+// Whether PATHS touch the samples or the compiler and std that run them.
+fn drive_samples_touched(paths: ref Vec[String]) -> bool {
+	for p in paths {
+		if p.starts_with("crates/") || p.starts_with("tests/samples/") { return true }
 	}
 	return false
 }
