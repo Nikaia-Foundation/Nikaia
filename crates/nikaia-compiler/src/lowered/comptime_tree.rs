@@ -123,29 +123,32 @@ pub(crate) fn comptime_element_of(ty: &Ty) -> Option<Ty> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named: &str, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Item {
-    let every = turn.field == "";
-    let mut list = comptime_plain("Vec", &mut *intern);
-    if every { list = returns.clone(); } else {
-        let mut element = returns.clone();
-        element.is_view = false;
-        list.generics = vec![element];
-    }
-    let kept = intern("__nikaia_turned");
     let local = intern(&turn.local);
     let t = intern("T");
     #[allow(unused_mut)] let mut nowhere: nikaia_std::func::Kept<dyn Fn(Stmt) -> Spanned<Stmt> + std::marker::Send + std::marker::Sync> = nikaia_std::func::Kept(std::sync::Arc::new(move |node| { Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] } }));
-    let mut pushed = turn.value.clone();
-    if every { pushed = Expr::Call { func: nikaia_std::block::Boxed::new(turn.value.clone()), args: vec![Expr::Variable(local, fresh_id())], config: vec![], id: fresh_id() }; }
-    let push = Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(Expr::Variable(kept, fresh_id())), method: intern("push"), types: vec![], args: vec![pushed], config: vec![], id: fresh_id() };
-    let at_field = Expr::Binary { op: BinaryOp::Eq, lhs: nikaia_std::block::Boxed::new(Expr::Field { base: nikaia_std::block::Boxed::new(Expr::Variable(local, fresh_id())), name: intern("name"), id: fresh_id() }), rhs: nikaia_std::block::Boxed::new(Expr::LitStr { text: nikaia_std::block::Text::from(turn.field.to_string()), id: fresh_id() }), span: Span::nowhere(), grouped: false, id: fresh_id() };
-    let mut pick = Expr::If { cond: nikaia_std::block::Boxed::new(at_field), then_branch: Block { stmts: vec![nowhere(Stmt::Expr(push.clone()))] }, else_branch: None, id: fresh_id() };
-    if every { pick = push; }
-    let each = Stmt::For { bindings: vec![local], shape: vec![], mutable: false, mut_names: vec![], iter: Expr::Path(vec![t, intern("fields")], fresh_id()), body: Block { stmts: vec![nowhere(Stmt::Expr(pick))] }, handler: None, caught: None, armed: false };
-    let start = Stmt::Let { names: vec![kept], shape: vec![], mutable: true, mut_names: vec![], deep: false, ty: Some(list.clone()), value: Expr::ListLit { items: vec![], id: fresh_id() } };
-    let stmts: Vec<Spanned<Stmt>> = vec![nowhere(start), nowhere(each), nowhere(Stmt::Return(Some(Expr::Variable(kept, fresh_id()))))];
+    let mut handed = returns.clone();
+    let mut stmts: Vec<Spanned<Stmt>> = vec![];
+    if turn.field == "" {
+        let kept = intern("__nikaia_turned");
+        let push = Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(Expr::Variable(kept, fresh_id())), method: intern("push"), types: vec![], args: vec![Expr::Call { func: nikaia_std::block::Boxed::new(turn.value.clone()), args: vec![Expr::Variable(local, fresh_id())], config: vec![], id: fresh_id() }], config: vec![], id: fresh_id() };
+        stmts.push(nowhere(Stmt::Let { names: vec![kept], shape: vec![], mutable: true, mut_names: vec![], deep: false, ty: Some(returns.clone()), value: Expr::ListLit { items: vec![], id: fresh_id() } }));
+        stmts.push(nowhere(comptime_every_field(local, t, Stmt::Expr(push), &mut *intern)));
+        stmts.push(nowhere(Stmt::Return(Some(Expr::Variable(kept, fresh_id())))));
+    } else {
+        handed.is_view = false;
+        let at_field = Expr::Binary { op: BinaryOp::Eq, lhs: nikaia_std::block::Boxed::new(Expr::Field { base: nikaia_std::block::Boxed::new(Expr::Variable(local, fresh_id())), name: intern("name"), id: fresh_id() }), rhs: nikaia_std::block::Boxed::new(Expr::LitStr { text: nikaia_std::block::Text::from(turn.field.to_string()), id: fresh_id() }), span: Span::nowhere(), grouped: false, id: fresh_id() };
+        let pick = Expr::If { cond: nikaia_std::block::Boxed::new(at_field), then_branch: Block { stmts: vec![nowhere(Stmt::Return(Some(turn.value.clone())))] }, else_branch: None, id: fresh_id() };
+        let missing = Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(intern("panic"), fresh_id())), args: vec![Expr::LitStr { text: String::from("no field of this name"), id: fresh_id() }], config: vec![], id: fresh_id() };
+        stmts.push(nowhere(comptime_every_field(local, t, Stmt::Expr(pick), &mut *intern)));
+        stmts.push(nowhere(Stmt::Expr(missing)));
+    }
     let generics: Vec<GenericParam> = vec![GenericParam { name: t, bounds: vec![intern("Struct")], bound_args: vec![], fixes: vec![] }];
-    Item::Fn { name: Some(intern(named)), generics, receiver: None, args: vec![], config: vec![], spread: None, ret_type: Some(list), body: Block { stmts }, is_sync: true, sync_by: vec![], is_public: false, can_throw: false, is_extern: false, ret_from: vec![] }
+    Item::Fn { name: Some(intern(named)), generics, receiver: None, args: vec![], config: vec![], spread: None, ret_type: Some(handed), body: Block { stmts }, is_sync: true, sync_by: vec![], is_public: false, can_throw: false, is_extern: false, ret_from: vec![] }
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn comptime_every_field(local: winnow_grammar::Symbol, t: winnow_grammar::Symbol, turn: Stmt, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Stmt { Stmt::For { bindings: vec![local], shape: vec![], mutable: false, mut_names: vec![], iter: Expr::Path(vec![t, intern("fields")], fresh_id()), body: Block { stmts: vec![Spanned { node: turn, span: Span::nowhere(), doc: None, attributes: vec![] }] }, handler: None, caught: None, armed: false } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -156,9 +159,7 @@ pub(crate) fn comptime_turn_call(turn: &ComptimeTurn, named: &str, intern: &mut 
         false => Expr::Path(path, fresh_id()),
     };
     let instance = Expr::Index { base: nikaia_std::block::Boxed::new(Expr::Variable(intern(named), fresh_id())), index: nikaia_std::block::Boxed::new(on), id: fresh_id() };
-    let called = Expr::Call { func: nikaia_std::block::Boxed::new(instance), args: vec![], config: vec![], id: fresh_id() };
-    if turn.field == "" { return called; }
-    Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(called), method: intern("remove"), types: vec![], args: vec![Expr::LitInt { value: 0, negative: false, id: fresh_id() }], config: vec![], id: fresh_id() }
+    Expr::Call { func: nikaia_std::block::Boxed::new(instance), args: vec![], config: vec![], id: fresh_id() }
 }
 
 pub(crate) fn comptime_constants_as_lets(source: &[Spanned<Item>], words: &winnow_grammar::InternerContext, bound: &str, known: &mut impl FnMut(&str) -> Option<BuildValue>, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Vec<Spanned<Stmt>> {

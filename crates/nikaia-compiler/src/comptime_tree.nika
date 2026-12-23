@@ -212,9 +212,10 @@ fn comptime_element_of(ty: ref Ty) -> Ty? sync {
 	}
 }
 
-// `fn __nikaia_comptime_turn[T: Struct]() -> Vec[R] sync`: each turn over
-// `T::fields` that stands at the field pushes the value. A list, not a
-// `return` in the turn, so the function needs no end that is never reached.
+// `fn __nikaia_comptime_turn[T: Struct]() -> R sync`: the turn over
+// `T::fields` that stands at the field returns the value, and a `panic` ends
+// the function, which no field the checker hands reaches. For an empty field
+// it is `-> Vec[E]`, and each turn pushes what the function gave for it.
 // `named` is its name: `TURN_MARK`, or one of its own in a batch.
 fn comptime_turn_function(
 	turn: ref ComptimeTurn,
@@ -222,84 +223,68 @@ fn comptime_turn_function(
 	named: String,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Item sync {
-	let every = turn.field == ""
-	let mut list = comptime_plain("Vec", intern)
-	if every {
-		list = returns.clone()
-	} else {
-		let mut element = returns.clone()
-		element.is_view = false
-		list.generics = [element]
-	}
-	let kept = intern("__nikaia_turned")
 	let local = intern(turn.local)
 	let t = intern("T")
 	let nowhere: fn(keep Stmt) -> Spanned[Stmt] sync = fn(node) {
 		Spanned { node: node, span: Span::nowhere(), doc: null, attributes: [] }
 	}
-	let mut pushed = turn.value.clone()
-	if every {
-		pushed = Expr::Call {
-			func: turn.value.clone(),
-			args: [Expr::Variable(local, fresh_id())],
+	let mut handed = returns.clone()
+	let mut stmts: Vec[Spanned[Stmt]] = []
+	if turn.field == "" {
+		let kept = intern("__nikaia_turned")
+		let push = Expr::MethodCall {
+			receiver: Expr::Variable(kept, fresh_id()),
+			method: intern("push"),
+			types: [],
+			args: [Expr::Call {
+				func: turn.value.clone(),
+				args: [Expr::Variable(local, fresh_id())],
+				config: [],
+				id: fresh_id(),
+			}],
 			config: [],
 			id: fresh_id(),
 		}
-	}
-	let push = Expr::MethodCall {
-		receiver: Expr::Variable(kept, fresh_id()),
-		method: intern("push"),
-		types: [],
-		args: [pushed],
-		config: [],
-		id: fresh_id(),
-	}
-	let at_field = Expr::Binary {
-		op: BinaryOp::Eq,
-		lhs: Expr::Field {
-			base: Expr::Variable(local, fresh_id()),
-			name: intern("name"),
+		stmts.push(nowhere(Stmt::Let {
+			names: [kept],
+			shape: [],
+			mutable: true,
+			mut_names: [],
+			deep: false,
+			ty: returns.clone(),
+			value: Expr::ListLit { items: [], id: fresh_id() },
+		}))
+		stmts.push(nowhere(comptime_every_field(local, t, Stmt::Expr(push), intern)))
+		stmts.push(nowhere(Stmt::Return(Expr::Variable(kept, fresh_id()))))
+	} else {
+		handed.is_view = false
+		let at_field = Expr::Binary {
+			op: BinaryOp::Eq,
+			lhs: Expr::Field {
+				base: Expr::Variable(local, fresh_id()),
+				name: intern("name"),
+				id: fresh_id(),
+			},
+			rhs: Expr::LitStr { text: turn.field.clone(), id: fresh_id() },
+			span: Span::nowhere(),
+			grouped: false,
 			id: fresh_id(),
-		},
-		rhs: Expr::LitStr { text: turn.field.clone(), id: fresh_id() },
-		span: Span::nowhere(),
-		grouped: false,
-		id: fresh_id(),
+		}
+		let pick = Expr::If {
+			cond: at_field,
+			then_branch: Block { stmts: [nowhere(Stmt::Return(turn.value.clone()))] },
+			else_branch: null,
+			id: fresh_id(),
+		}
+		let missing = Expr::Call {
+			func: Expr::Variable(intern("panic"), fresh_id()),
+			args: [Expr::LitStr { text: "no field of this name", id: fresh_id() }],
+			config: [],
+			id: fresh_id(),
+		}
+		stmts.push(nowhere(comptime_every_field(local, t, Stmt::Expr(pick), intern)))
+		stmts.push(nowhere(Stmt::Expr(missing)))
 	}
-	let mut pick = Expr::If {
-		cond: at_field,
-		then_branch: Block { stmts: [nowhere(Stmt::Expr(push.clone()))] },
-		else_branch: null,
-		id: fresh_id(),
-	}
-	if every {
-		pick = push
-	}
-	let each = Stmt::For {
-		bindings: [local],
-		shape: [],
-		mutable: false,
-		mut_names: [],
-		iter: Expr::Path([t, intern("fields")], fresh_id()),
-		body: Block { stmts: [nowhere(Stmt::Expr(pick))] },
-		handler: null,
-		caught: null,
-		armed: false,
-	}
-	let start = Stmt::Let {
-		names: [kept],
-		shape: [],
-		mutable: true,
-		mut_names: [],
-		deep: false,
-		ty: list.clone(),
-		value: Expr::ListLit { items: [], id: fresh_id() },
-	}
-	let stmts: Vec[Spanned[Stmt]] = [
-		nowhere(start),
-		nowhere(each),
-		nowhere(Stmt::Return(Expr::Variable(kept, fresh_id()))),
-	]
 	let generics: Vec[GenericParam] = [GenericParam {
 		name: t,
 		bounds: [intern("Struct")],
@@ -313,7 +298,7 @@ fn comptime_turn_function(
 		args: [],
 		config: [],
 		spread: null,
-		ret_type: list,
+		ret_type: handed,
 		body: Block { stmts: stmts },
 		is_sync: true,
 		sync_by: [],
@@ -324,8 +309,29 @@ fn comptime_turn_function(
 	}
 }
 
-// `__nikaia_comptime_turn[On]().remove(0)`: the one value the turn pushed;
-// every turn's list, for an empty field.
+// `for <local> in T::fields { <turn> }`, the loop unrolled per field.
+fn comptime_every_field(
+	local: winnow_grammar::Symbol,
+	t: winnow_grammar::Symbol,
+	turn: Stmt,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Stmt sync {
+	return Stmt::For {
+		bindings: [local],
+		shape: [],
+		mutable: false,
+		mut_names: [],
+		iter: Expr::Path([t, intern("fields")], fresh_id()),
+		body: Block {
+			stmts: [Spanned { node: turn, span: Span::nowhere(), doc: null, attributes: [] }],
+		},
+		handler: null,
+		caught: null,
+		armed: false,
+	}
+}
+
+// `__nikaia_comptime_turn[On]()`: the turn's value, or every turn's list.
 fn comptime_turn_call(
 	turn: ref ComptimeTurn,
 	named: String,
@@ -343,18 +349,7 @@ fn comptime_turn_call(
 		index: on,
 		id: fresh_id(),
 	}
-	let called = Expr::Call { func: instance, args: [], config: [], id: fresh_id() }
-	if turn.field == "" {
-		return called
-	}
-	return Expr::MethodCall {
-		receiver: called,
-		method: intern("remove"),
-		types: [],
-		args: [Expr::LitInt { value: 0, negative: false, id: fresh_id() }],
-		config: [],
-		id: fresh_id(),
-	}
+	return Expr::Call { func: instance, args: [], config: [], id: fresh_id() }
 }
 
 /// **An earlier `comptime` that holds a `std` type's value**, as a `let` at

@@ -1,0 +1,10 @@
+// A `sync` function may `panic()`, but a code parameter of that name may
+// pause, so running it breaks the promise (Part I 7.2, Part II 12.1, #1108).
+
+fn pick(panic: fn(i64) -> i64, n: i64) -> i64 sync {
+	return panic(n)
+}
+
+fn main() throws {
+	println(f"{pick(fn(x) { x + 1 }, 3)}")
+}

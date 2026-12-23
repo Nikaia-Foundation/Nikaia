@@ -1,0 +1,10 @@
+// A code parameter named `panic` is the caller's code, not the language's word
+// (Part I 7.2, #1108): a function that runs one which may pause may pause.
+
+fn pick(panic: fn(i64) -> i64, n: i64) -> i64 {
+	return panic(n)
+}
+
+fn main() throws {
+	println(f"{pick(fn(x) { x + 1 }, 3)}")
+}

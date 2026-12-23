@@ -128,7 +128,7 @@ pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::Inte
                 let key = key_of_function((name).as_ref(), "", names);
                 let mut reach = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![] };
                 let doors = lock_doors(args, body, names, &mut *holes_of, own);
-                reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), items, names, own, library, &handed_on(&doors), &mut reach);
+                reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, items, names, own, library, &handed_on(&doors), &mut reach);
                 methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &doors, &mut reach);
                 graph.reaches.insert(key, reach);
             },
@@ -141,7 +141,7 @@ pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::Inte
                             let key = key_of_function((name).as_ref(), &owner, names);
                             let mut reach = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![] };
                             let doors = lock_doors(args, body, names, &mut *holes_of, own);
-                            reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), items, names, own, library, &handed_on(&doors), &mut reach);
+                            reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, items, names, own, library, &handed_on(&doors), &mut reach);
                             methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &doors, &mut reach);
                             graph.reaches.insert(key, reach);
                         },
@@ -155,7 +155,7 @@ pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::Inte
                 for rule in def.rules.iter() {
                     for alt in rule.alts.iter() {
                         let action = match alt.action.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        reached_by(&seen_in(action, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), items, names, own, library, &none, &mut whole);
+                        reached_by(&seen_in(action, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), &vec![], action, items, names, own, library, &none, &mut whole);
                     }
                 }
                 rules_into(def, names, &whole, own, library, graph);
@@ -379,10 +379,11 @@ pub(crate) fn rules_into(def: &GrammarDef, names: &winnow_grammar::InternerConte
     }
 }
 
-pub(crate) fn reached_by(seen: &[Seen], items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn reached_by(seen: &[Seen], args: &[FnArg], body: &Block, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
     for one in seen.iter() {
         match one {
-            Seen::Call { name, literals, bindings, .. } => { reached_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), literals, bindings, own, library, locks, reach); },
+            Seen::Call { name, literals, bindings, .. } => { reached_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), literals, bindings, args, body, names, own, library, locks, reach); },
             Seen::Spawn { .. } => { reach.unknown = true; },
             Seen::Opaque { .. } => { reach.unknown = true; },
             _ => { },
@@ -390,7 +391,8 @@ pub(crate) fn reached_by(seen: &[Seen], items: &[Spanned<Item>], names: &winnow_
     }
 }
 
-pub(crate) fn reached_call(callee: Option<&Callee>, literals: &[Option<String>], bindings: &[Option<String>], own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn reached_call(callee: Option<&Callee>, literals: &[Option<String>], bindings: &[Option<String>], args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, locks: &collections::BTreeSet<String>, reach: &mut Reach) {
     let known = match callee { Some(__nikaia_value) => __nikaia_value, None => return };
     match known {
         Callee::Own(name) => {
@@ -398,7 +400,7 @@ pub(crate) fn reached_call(callee: Option<&Callee>, literals: &[Option<String>],
             reach.passes.push(TouchPass { callee: nikaia_std::block::Text::from(name.to_string()), params: locks_handed(*nikaia_std::index::get(&own.functions, name), bindings, locks) });
         },
         Callee::Library { key, .. } => { absorb(*nikaia_std::index::get(&library.functions, key), literals, &locks_handed(*nikaia_std::index::get(&library.functions, key), bindings, locks), reach); },
-        Callee::Opaque(_) => { reach.unknown = true; },
+        Callee::Opaque(name) => { if !reach.unknown && !a_stop((name).as_deref(), &code_of(args, body, names)) { reach.unknown = true; } },
         _ => { },
     }
 }
