@@ -344,7 +344,11 @@ pub(crate) fn check_walks_values_operations(state: &CheckState, stmts: &mut Vec<
         let typed = check_walks_typed(state, &value, words, walking);
         let found = accounted_beside(&Stmt::Expr(value), words, walking, &typed);
         match found {
-            Accounted::Operation(ref operation) => { out.push(operation.clone()); },
+            Accounted::Operation(ref operation) => {
+                let mut marked = operation.clone();
+                check_walks_mark_any_order(state, &mut marked.reaches);
+                out.push(marked);
+            },
             Accounted::NotAnOperation => { },
             _ => { return None; },
         }
@@ -567,7 +571,24 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
         let inside = match check_walks_task_operations(state, &option.value, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
         for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
     }
+    check_walks_mark_any_order(state, &mut reaches);
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: key })
+}
+
+#[inline(always)]
+pub(crate) fn check_walks_mark_any_order(state: &CheckState, reaches: &mut Vec<Reached>) {
+    for reached in reaches.iter_mut() {
+        if (*reached).kind != "lock" || !(*reached).write { continue; }
+        let name = match match (*reached).named.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let marked = match state.binding(&name) {
+            Some(ref bound) => state.flow.any_order_locks.contains(&bound.id),
+            None => false,
+        };
+        if marked { (*reached).how = String::from("any_order"); }
+    }
 }
 
 #[inline(always)]
@@ -590,7 +611,7 @@ pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &E
         Some(ref bound) => state.flow.any_order_locks.contains(&bound.id),
         None => false,
     };
-    let how: String = if lock == "SharedMut" && write && marked { String::from("any_order") } else if lock == "SharedMut" && door == "update" && args.len() == 1 { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &check_walks_held_name(&held), words) } else { String::from("") };
+    let how: String = if lock == "SharedMut" && write && marked { String::from("any_order") } else if lock == "SharedMut" && door == "update" && args.len() == 1 { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &check_walks_held_name(&held), words) } else if door == "wait_until" { String::from("wait") } else { String::from("") };
     let mut reaches: Vec<Reached> = vec![Reached { kind: String::from("lock"), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write, how }];
     for arg in args.iter() {
         let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
@@ -1081,10 +1102,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_guard_reading_inside_a_box<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &MatchPattern, body: &Expr, guard: &Expr) {
-        #[allow(unused_mut)] let mut inside: Vec<String> = vec![];
+        let mut inside: Vec<String> = vec![];
         self.names_inside_boxes(world, pattern, &mut inside);
         if inside.is_empty() { return; }
-        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut inside = inside;
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         for each in check_visit_preorder(guard) { check_walks_reads(world, host, each, &inside, &mut read); }
         if read.is_empty() { return; }
         self.facts.guards_reading_boxes.insert(id_of(body) as i64, read.copy_owned());

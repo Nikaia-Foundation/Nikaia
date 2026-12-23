@@ -206,7 +206,7 @@ fn expectations_source(path: String) -> bool {
 // that gains a line. A `.stdout` holds the program's own output.
 fn expectations_tests(copy: String) -> Vec[String] throws {
     let mut out: Vec[String] = []
-    for name in fs::read_dir(f"{copy}/tests/compiler/tests", fs::Root::Anywhere) {
+    for name in fs::read_dir("tests/compiler/tests", fs::Root::Dir(copy.clone())) {
         let file = name.display()
         let stem = file.strip_suffix(".stderr") ?? file.strip_suffix(".stops") ?? ""
         if stem != "" && process::is_operand(stem) && !out.contains(stem) { out.push(stem.clone()) }
@@ -521,14 +521,22 @@ fn pre_push_bin() -> String throws {
 
 // Runs this script again in a slot of target/pre-push (scripts/slot.nika,
 // ADR-021 D14), with `--in <slot>` before its arguments, and ends with its
-// exit code.
+// exit code. The options it reads go on as its own literals; any other
+// argument that starts an option is refused where it is put in
+// (ADR-raw-sinks-1 D18, #3612).
 fn pre_push_in_slot(args: Vec[String]) throws {
     let exe = env::current_exe()?.display() ?? "nikaia"
     let main = env::current_main()?.display() ?? "scripts/pre-push.nika"
     let mut again: Vec[String] = ["run", "scripts/slot.nika", "--", "target/pre-push", exe.clone(), "run", main, "--", "--in", "{slot}"]
     let mut i = 1
     while i < args.len() {
-        again.push(args[i].clone())
+        if args[i] == "--since" {
+            again.push("--since")
+        } else if args[i] == "--only" {
+            again.push("--only")
+        } else {
+            again.push(args[i].clone())
+        }
         i += 1
     }
     let ran = process::command(exe, again).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).run()

@@ -102,10 +102,17 @@ impl EmitState {
 		// list is its variant of their enum** (ADR-chain-loop-v2 D7, #2996).
 		let variant: String? = walk.plain_variants.remove(at)
 		if variant != null {
-			out.push(variant ?? "")
-			out.push("(")
-			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
-			out.push(")")
+			self.emit_expr_as_a_variant(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+				variant ?? "",
+			)
 			return
 		}
 		// **The tasks among its parts start before it** (ADR-async-v7 D6,
@@ -543,6 +550,32 @@ impl EmitState {
 		self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
 	}
 
+	/// **The variant of a joined chain** (ADR-chain-loop-v2 D7), its own function
+	/// so the frame of the expression's recursion (`emit_expr_as_written_plain`)
+	/// stays small: a chain of 1,000 method calls checks on the default stack.
+	fn emit_expr_as_a_variant[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+		named: String,
+	) sync throws {
+		out.push(named)
+		out.push("(")
+		self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+		out.push(")")
+		// **A walk on every core is its place in nested `Either`s**
+		// (`emit_par_variants`, #2606): each `(` it opens closes here.
+		for _ in named.split("(").skip(1) {
+			out.push(")")
+		}
+	}
+
 	fn emit_expr_as_written_plain[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -914,6 +947,13 @@ impl EmitState {
 					// **A given cut's text that leaves gives back the buffer
 					// it does not fill** (ADR-text-representation-v2 D32, #1589).
 					out.push("nikaia_std::index::shrunk(")
+					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
+					out.push(")")
+				} else if self.facts.boxes_opened_at.contains(at) {
+					// **A box the arm left shut is opened where it is handed
+					// on** (#4763): `ins(l, k)` on the branch that does not put
+					// `l` back.
+					out.push("nikaia_std::boxed::open(")
 					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
 					out.push(")")
 				} else {

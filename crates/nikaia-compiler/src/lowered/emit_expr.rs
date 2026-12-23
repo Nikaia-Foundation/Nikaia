@@ -64,10 +64,7 @@ impl EmitState {
         }
         let variant: Option<String> = walk.plain_variants.remove(&at);
         if variant.is_some() {
-            out.push(nikaia_std::index::or(variant.as_deref(), || ""));
-            out.push("(");
-            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
-            out.push(")");
+            self.emit_expr_as_a_variant(world, walk, out, host, node, depth, flow, scope, nikaia_std::index::or(variant.as_deref(), || ""))?;
             return Ok(());
         }
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
@@ -297,6 +294,17 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_expr_as_a_variant<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope, named: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        out.push(named);
+        out.push("(");
+        self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+        out.push(")");
+        for _ in named.split('(').skip(1) { out.push(")"); }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_expr_as_written_plain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if self.facts.kept_text_bytes.contains(&node_key(node)) {
             if self.facts.counted_cuts.contains(&node_key(node)) && self.emit_cut_has_an_owner(world, node, scope) {
@@ -433,6 +441,10 @@ impl EmitState {
                 let handle = walk.async_handles.get(nikaia_std::index::as_text(&(emit_text(world, name))));
                 if handle.is_some() { out.push(&emit_pending_read_caught(nikaia_std::index::or(handle, || ""), flow.breaks_to)); } else if self.facts.shrunk_leaves.contains(&at) {
                     out.push("nikaia_std::index::shrunk(");
+                    self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?;
+                    out.push(")");
+                } else if self.facts.boxes_opened_at.contains(&at) {
+                    out.push("nikaia_std::boxed::open(");
                     self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?;
                     out.push(")");
                 } else { self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?; }

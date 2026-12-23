@@ -457,6 +457,16 @@ impl CheckState {
         check_core_ops_a_boxed_move(&mut *self, world, value, ty);
         let at = match self.flow.read_index.get(&(node_key(value), read_at)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
         if !a_name_or_a_field(value) { return; }
+        match value {
+            Expr::Variable(symbol, _) => {
+                let symbol = *symbol;
+                match self.binding(&nikaia_std::block::Text::from(world.words.resolve(symbol).to_string())) {
+                    None => { },
+                    Some(ref one) => { self.facts.boxes_handed.insert((one.id, node_key(value))); },
+                }
+            },
+            _ => { },
+        }
         let path = nikaia_std::block::Text::from((&self.reads_on_paths[nikaia_std::index::at(at)]).path.to_string());
         let seq = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }.seq;
         self.hands_over_path_of(world, node_key(value), &path, ty, seq, to, span);
@@ -479,6 +489,14 @@ impl CheckState {
             Expr::Variable(name, _) => { let name = *name; self.flow.text_bytes_reads.contains(&node_key(value)) || self.a_text_bytes_name(world.words.resolve(name)) },
             _ => false,
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_text_bytes_choice(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let chosen = matches!(value, Expr::If { .. } | Expr::Match { .. });
+        if !chosen { return false; }
+        let leaves = self.value_leaves(world, value);
+        !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { self.a_text_bytes_view(world, leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -616,7 +634,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_key_read_as_it_is(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, index: &Expr) -> bool {
-        if found.is_a_view() || self.a_lent_let(world, index) || self.facts.bytes_cuts.contains(&node_key(index)) { return true; }
+        if found.is_a_view() || self.a_lent_let(world, index) || self.a_text_bytes_view(world, index) || self.a_text_bytes_choice(world, index) || self.facts.bytes_cuts.contains(&node_key(index)) { return true; }
         if moves(found) && !a_ledger_copies(&unviewed_type(found), &vec![world.library]) && check_reads_got_past_a_jump(self, world, index) { return true; }
         match index {
             Expr::LitStr { .. } => { return true; },

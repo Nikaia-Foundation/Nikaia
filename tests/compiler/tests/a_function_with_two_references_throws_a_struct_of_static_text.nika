@@ -10,7 +10,7 @@ impl Error for GrammarError {
 	}
 }
 
-fn fail(message: String) -> GrammarError {
+fn fail(keep message: String) -> GrammarError {
 	return GrammarError { message: message }
 }
 
@@ -24,7 +24,7 @@ pub fn stream(keep ts: Vec[i64]) -> Stream {
 }
 
 impl Stream {
-	pub fn error(ref self, message: String) -> GrammarError {
+	pub fn error(ref self, keep message: String) -> GrammarError {
 		if self.pos >= self.ts.len() {
 			return fail(f"unexpected end of input, {message}")
 		}
@@ -32,7 +32,7 @@ impl Stream {
 	}
 }
 
-fn reject(inner: ref Stream, message: String) throws {
+fn reject(inner: ref Stream, keep message: String) throws {
 	if inner.pos > 0 {
 		throw fail(message)
 	}

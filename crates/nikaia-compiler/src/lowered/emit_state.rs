@@ -41,6 +41,7 @@ pub struct EmitState {
     pub loop_callees: collections::BTreeSet<String>,
     pub structs: collections::BTreeSet<String>,
     pub structs_beside: collections::BTreeSet<String>,
+    pub phantoms: collections::BTreeMap<String, Vec<(String, String)>>,
     pub prelude_taken: collections::BTreeSet<String>,
     pub proven_indices: collections::BTreeSet<i64>,
     pub proven_arithmetic: collections::BTreeMap<i64, String>,

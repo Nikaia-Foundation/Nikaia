@@ -167,7 +167,48 @@ pub(crate) fn emit_tables_method_into(words: &winnow_grammar::InternerContext, o
     }
 }
 
-pub(crate) fn emit_tables_structs_beside(beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_phantoms(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<(String, String)>> {
+    let mut out: collections::BTreeMap<String, Vec<(String, String)>> = collections::BTreeMap::new();
+    for unit in units.iter() { emit_tables_phantoms_of(unit.words, unit.items, &mut out); }
+    for unit in beside.iter() { emit_tables_phantoms_of(unit.words, unit.items, &mut out); }
+    out
+}
+
+pub(crate) fn emit_tables_phantoms_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], out: &mut collections::BTreeMap<String, Vec<(String, String)>>) {
+    for item in items.iter() {
+        match &item.node {
+            Item::Struct { name, generics, fields, .. } => {
+                let name = *name;
+                let mut hidden: Vec<(String, String)> = vec![];
+                let mut at = 0;
+                for g in generics.iter() {
+                    let parameter = words.resolve(g.name);
+                    let mut named = false;
+                    for field in fields.iter() {
+                        if emit_tables_type_names(words, &field.ty, parameter) {
+                            named = true;
+                            break;
+                        }
+                    }
+                    if !named { hidden.push((format!("__nikaia_phantom{}", at), nikaia_std::block::Text::from(parameter.to_string()))); }
+                    at += 1;
+                }
+                if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), hidden); }
+            },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn emit_tables_type_names(words: &winnow_grammar::InternerContext, ty: &Type, parameter: &str) -> bool {
+    if !ty.is_tuple && words.resolve(ty.name) == parameter { return true; }
+    for inner in ty.generics.iter() { if emit_tables_type_names(words, inner, parameter) { return true; } }
+    let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    emit_tables_type_names(words, result, parameter)
+}
+
+pub(crate) fn emit_tables_structs_beside(beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for other in beside.iter() {
         for item in other.items.iter() {
@@ -183,7 +224,7 @@ pub(crate) fn emit_tables_structs_beside(beside: &[ParsedView<'_, '_, '_, '_, '_
     out
 }
 
-pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
         for item in unit.items.iter() {
@@ -193,19 +234,19 @@ pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, 
                 Item::Trait { name, .. } => { let name = *name; unit.text(name) },
                 _ => String::new(),
             };
-            if nikaia_std::list::contains(&vec!["Result", "Option", "HashMap", "HashSet"], &declared) { out.insert(declared); }
+            if declared == "Result" || declared == "Option" { out.insert(declared); }
         }
     }
     out
 }
 
-pub(crate) fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() { out.extend(declared_errors(unit.words, unit.items)); }
     out
 }
 
-pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
         if unit.package.is_some() { continue; }
@@ -226,7 +267,7 @@ pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_
     out
 }
 
-pub(crate) fn emit_tables_tethered(own: &Ledger, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_tethered(own: &Ledger, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, contract) in own.types.iter() { if !contract.tethered.is_empty() { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
     let none: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -252,7 +293,7 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
     out
 }
 
-pub fn emit_tables_package_borrowing(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn emit_tables_package_borrowing(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut grew = true;
     while grew {
@@ -260,7 +301,7 @@ pub fn emit_tables_package_borrowing(units: &[ParsedView<'_, '_, '_, '_, '_, '_,
         for unit in units.iter() {
             let mut more: Vec<String> = vec![];
             for held in emit_tables_borrowing_structs_beside(unit.words, unit.items, &found) { more.push(unit.text(held)); }
-            found.extend(more);
+            found.extend(more.iter().cloned());
         }
         grew = (found.len() as i64) != before;
     }
