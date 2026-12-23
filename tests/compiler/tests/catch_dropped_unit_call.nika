@@ -38,7 +38,7 @@ fn main() throws {
 	let tmp = fs::scratch()
 	fs::write("c.nika", tmp, SNIPPET)
 	let at = tmp.path().to_text()
-	process::run(nikaia, ["lower", "c.nika"]; dir: at)
+	process::command(nikaia, ["lower", "c.nika"]).dir(at).run()
 	let lowered = fs::read_to_string("c.rs", tmp)
 	let wrapped = lowered.contains("Error>>(match log(")
 	println(f"the dropped call lowered as a statement: {!wrapped && lowered.contains("match log(")}")

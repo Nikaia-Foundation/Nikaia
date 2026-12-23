@@ -310,14 +310,14 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
             for claim in passed.iter() {
                 if (claims.len() as i64) >= unsafe { nikaia_std::proven::add::<i64>(most_claims(), most_widened()) } { break; }
                 let written = derived_written(claim);
-                if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { claims.push(claim.clone()); }
+                if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { claims.push(claim.clone()); }
             }
             if claims.is_empty() {
                 derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), String::from("a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)"));
                 return;
             }
             let key = match derived_key(args, body) { Some(__nikaia_value) => __nikaia_value, None => return };
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { c.room }) { __nikaia_found = false; break; } } __nikaia_found } } }) { derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), String::from("a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)")); }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { c.room }) { __nikaia_found = false; break; } } __nikaia_found } } }) { derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), String::from("a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)")); }
             let mut params: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let across = across;
             params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
             let leaves = derived_leaves(&claims, &counted);
@@ -411,7 +411,7 @@ pub(crate) fn derived_passed(handed: &[(String, Vec<String>)], derived: &Derived
             let right = if claim.fixed.is_some() { nikaia_std::block::Text::from(claim.right.to_string()) } else { match derived_put(&claim.right, &function.params, paths) { Some(__nikaia_value) => __nikaia_value, None => continue } };
             let next = DerivedClaim { left, strict: claim.strict, right, length: claim.length, each: claim.each, fixed: claim.fixed, scale: claim.scale, offset: claim.offset, apart: claim.apart, room: claim.room, at, flipped: claim.flipped, measured: claim.measured };
             let written = derived_written(&next);
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push(next); }
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push(next); }
         }
     }
     out
@@ -718,14 +718,14 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
         if pairs >= most_pairs() { break; }
         let claim = DerivedClaim { left: nikaia_std::block::Text::from(a.to_string()), strict: false, right: nikaia_std::block::Text::from(b.to_string()), length: true, each: false, fixed: None, scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: false, measured: true };
         let written = derived_written(&claim);
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         claims.push(claim);
         pairs = unsafe { nikaia_std::proven::add::<i64>(pairs, 1) };
     }
     for claim in derived_room_claims(args, body, &ints, counted, words) {
         if !claim.room {
             let written = derived_written(&claim);
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         }
         claims.push(claim);
     }
@@ -733,7 +733,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
         if unsigned.contains(nikaia_std::index::as_text(&p)) || !divided.contains(nikaia_std::index::as_text(&p)) { continue; }
         let floor = DerivedClaim { left: String::from(""), strict: false, right: nikaia_std::block::Text::from(p.to_string()), length: false, each: false, fixed: None, scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: false, measured: false };
         let written = derived_written(&floor);
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { claims.push(floor); }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { claims.push(floor); }
     }
     claims
 }
@@ -781,7 +781,7 @@ pub fn derived_floored_params(args: &[FnArg], body: &Block, held: &[DerivedClaim
 
 pub(crate) fn derived_room_claims(args: &[FnArg], body: &Block, ints: &[String], counted: &[DerivedCounted], words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
     let mut out: Vec<DerivedClaim> = vec![];
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && derived_list_type(words.resolve(arg.ty.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return out; }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && derived_list_type(words.resolve(arg.ty.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return out; }
     let mut compared: collections::BTreeSet<String> = collections::BTreeSet::new();
     for e in visited_in_block(body) {
         match e {
@@ -860,7 +860,7 @@ pub(crate) fn derived_only_grows(block: &Block, list: &str, counts: &collections
                     _ => continue,
                 };
                 let counted = match *nikaia_std::index::get(&counts, &callee) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                for j in 0..args.len() as i64 { if derived_names(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, list, words) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match counted.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { c.param == j as i64 && c.grows }) { __nikaia_found = true; break; } } __nikaia_found } } }) { kept += 1; } }
+                for j in 0..args.len() as i64 { if derived_names(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, list, words) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match counted.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { c.param == j as i64 && c.grows }) { __nikaia_found = true; break; } } __nikaia_found } } }) { kept += 1; } }
             },
             _ => { },
         }
@@ -958,7 +958,7 @@ pub(crate) fn derived_counts(program: &Program, called: &[collections::BTreeSet<
                 position += 1;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let text = words.resolve(named);
-                if gated.contains(nikaia_std::index::as_text(&text)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && derived_list_type(words.resolve(arg.ty.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { takers.insert(nikaia_std::block::Text::from(text.to_string()), (at as i64, here)); }
+                if gated.contains(nikaia_std::index::as_text(&text)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && derived_list_type(words.resolve(arg.ty.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { takers.insert(nikaia_std::block::Text::from(text.to_string()), (at as i64, here)); }
             },
             Item::Impl { methods, .. } => { position += methods.len() as i64; },
             _ => { },
@@ -2172,7 +2172,7 @@ pub(crate) fn derived_guards_at(callee: &str, receiver: &str, args: &[Expr], gua
         };
         for claim in derived_guard_claims(guard, &list, &at, &right) {
             let written = derived_written(&claim);
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { claims.push(claim); }
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { claims.push(claim); }
         }
     }
     if !claims.is_empty() { out.insert(nikaia_std::block::Text::from(callee.to_string()), claims); }

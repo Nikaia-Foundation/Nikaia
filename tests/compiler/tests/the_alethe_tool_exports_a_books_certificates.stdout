@@ -4,3 +4,9 @@ aa.alethe written: true
 bb.alethe written: true
 cc.alethe written: false
 dd.alethe written: false
+part 0/2: exit 0
+exported 1, valid 0, invalid 0, not exported 1 (by form: a certificate the script does not check 1)
+part 1/2: exit 0
+exported 1, valid 0, invalid 0, not exported 0 (by form: )
+part 2/2: exit 2
+NIKAIA_ALETHE_PART: `2/2` is not `i/n` with 0 <= i < n

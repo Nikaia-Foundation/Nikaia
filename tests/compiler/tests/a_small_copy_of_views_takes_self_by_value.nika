@@ -70,10 +70,10 @@ fn main() throws {
 		"struct Class {\n\tranges: ref Array[(u8, u8)],\n}\n\nstruct Two {\n\ta: ref Array[(u8, u8)],\n\tb: ref Array[(u8, u8)],\n}\n\ncomptime DIGITS: Class = Class { ranges: [(48, 57)] }\n\nimpl Class {\n\tfn count(self) -> i64 sync {\n\t\treturn self.ranges.len()\n\t}\n\n\tfn first(self) -> ref Array[(u8, u8)] sync {\n\t\treturn self.ranges\n\t}\n\n\tfn again(self) -> Class sync {\n\t\treturn self\n\t}\n}\n\nimpl Two {\n\tfn both(self) -> i64 sync {\n\t\treturn self.a.len() + self.b.len()\n\t}\n}\n"
 			+ "fn main() {}\n",
 	)
-	let lowered = process::run(
+	let lowered = process::command(
 		toolchain(),
-		["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
-	)
+		["lower", "p.nika", "-o", "p.rs"],
+	).dir(tmp.path().to_text()).run()
 	if !lowered.stdout.contains("Lowered p.nika") {
 		println(lowered.stderr)
 	}

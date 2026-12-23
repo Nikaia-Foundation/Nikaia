@@ -17,7 +17,7 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"spans\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"src/span.nika",
@@ -72,7 +72,7 @@ fn main() throws {
 }
 
 fn shown(what: String, nikaia: String, dir: String) throws {
-	let out = process::run(nikaia, ["run", "src/main.nika"]; dir: dir)
+	let out = process::command(nikaia, ["run", "src/main.nika"]).dir(dir).run()
 	println(f"-- {what}: exit {out.code}")
 	if out.code == 0 {
 		print(out.stdout)

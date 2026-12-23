@@ -29,7 +29,7 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let cache = tmp.join("cache")
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())]
 	fs::write("nikaia.toml", p, "[package]\nname = \"asks\"\nversion = \"0.1.0\"\n")
@@ -45,21 +45,18 @@ fn main() throws {
 		p,
 		"fn main() throws {\n\tlet xs = [1, 2, 3]\n\tlet i = clamp(5)\n\tprintln(xs[i])\n\tprintln(grow(i + 1) + 1)\n}\n",
 	)
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"built: {first.code}")
-	process::run("cp", ["p/nikaia.proofs", "first.proofs"]; dir: tmp.path().to_text())
-	process::run("sh", ["-c", other()]; dir: tmp.path().to_text())
-	process::run("rm", ["-rf", "p/target"]; dir: tmp.path().to_text())
-	let warm = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
-	let same = process::run(
+	process::command("cp", ["p/nikaia.proofs", "first.proofs"]).dir(tmp.path().to_text()).run()
+	process::command("sh", ["-c", other()]).dir(tmp.path().to_text()).run()
+	process::command("rm", ["-rf", "p/target"]).dir(tmp.path().to_text()).run()
+	let warm = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	let same = process::command(
 		"cmp",
-		["-s", "first.proofs", "p/nikaia.proofs"]; dir: tmp.path().to_text(),
-	)
+		["-s", "first.proofs", "p/nikaia.proofs"]).dir(tmp.path().to_text()).run()
 	println(f"built with the other walker's walks kept: {warm.code}, book unchanged: {same.code == 0}")
-	let locked = process::run(
+	let locked = process::command(
 		nikaia,
-		["build", "--locked", "--no-cache"]; dir: p.path().to_text(),
-		env: env,
-	)
+		["build", "--locked", "--no-cache"]).dir(p.path().to_text()).envs(env).run()
 	println(f"--locked --no-cache: {locked.code}, refused: {locked.stderr.contains("have no entry that checks")}")
 }

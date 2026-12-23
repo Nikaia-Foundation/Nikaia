@@ -19,23 +19,23 @@ fn toolchain() -> String throws {
 }
 
 fn missing() -> String throws {
-	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+	if process::command("sh", ["-c", "command -v node"]).run().code != 0 {
 		return "node is not installed"
 	}
-	if process::run("node", ["-e", "require('playwright')"]).code != 0 {
+	if process::command("node", ["-e", "require('playwright')"]).run().code != 0 {
 		return "Playwright is not installed"
 	}
-	let launched = process::run(
+	let launched = process::command(
 		"node",
 		["-e", "require('playwright').chromium.launch().then((b) => b.close())"],
-	)
+	).run()
 	if launched.code != 0 {
 		return "Playwright finds no Chromium"
 	}
-	let target = process::run(
+	let target = process::command(
 		"sh",
 		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
-	)
+	).run()
 	if target.code != 0 {
 		return "the target wasm32-unknown-unknown is not installed"
 	}
@@ -160,14 +160,14 @@ fn main() throws {
 	}
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		tmp,
 		"[package]\nname = \"ck\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
 	)
 	fs::write("src/main.nika", tmp, library())
-	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	let built = process::command(toolchain(), ["build"]).dir(dir).env("RUST_BACKTRACE", "0").run()
 	println(f"build: exit {built.code}")
 	if built.code != 0 {
 		println(built.stderr)
@@ -175,7 +175,7 @@ fn main() throws {
 	}
 	fs::write("target/nikaia/c-library/index.html", tmp, page())
 	fs::write("driver.cjs", tmp, driver())
-	let ran = process::run("node", ["driver.cjs", "target/nikaia/c-library"]; dir: dir)
+	let ran = process::command("node", ["driver.cjs", "target/nikaia/c-library"]).dir(dir).run()
 	print(ran.stdout)
 	if ran.code != 0 {
 		println(ran.stderr)

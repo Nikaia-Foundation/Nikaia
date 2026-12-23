@@ -26,7 +26,7 @@ fn walker() -> String {
 
 fn read_line(other: String) -> String throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		tmp,
@@ -34,11 +34,9 @@ fn read_line(other: String) -> String throws {
 	)
 	fs::write("src/a.nika", tmp, walker())
 	fs::write("src/b.nika", tmp, other)
-	let got = process::run(
+	let got = process::command(
 		toolchain(),
-		["check", "--bounds", "src/a.nika"]; dir: tmp.path().to_text(),
-		env: [("NIKAIA_FRESH_WALKS", "1")],
-	)
+		["check", "--bounds", "src/a.nika"]).dir(tmp.path().to_text()).env("NIKAIA_FRESH_WALKS", "1").run()
 	for line in got.stdout.lines() {
 		if line.contains("self.trail[self.head]") {
 			let at = line.find("self.trail") ?? return line.trim().clone()

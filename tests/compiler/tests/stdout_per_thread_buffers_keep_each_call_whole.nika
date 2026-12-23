@@ -27,7 +27,7 @@ fn order() throws {
 		async fn { println("joined task") catch { } }
 		"joined"
 	}
-	process::run("sh", ["-c", "echo child"]; stdout: process::Stream::Inherited)
+	process::command("sh", ["-c", "echo child"]).stdout(process::Stream::Inherited).run()
 	let said = async {
 		async fn {
 			println("doomed task") catch { }
@@ -69,7 +69,7 @@ fn main() throws {
 	}
 	let tmp = fs::scratch()
 	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nBUFFER_CHILD=order \"$@\" > both 2>&1\necho \"status $?\"\nsed 's|^.*: a task stopped|a task stopped|' both\nBUFFER_CHILD=whole \"$@\" | awk '{ print length($0) }' | sort -n | uniq -c\n"
-	let out = process::run("sh", ["-c", script]; dir: tmp.path().to_text())
+	let out = process::command("sh", ["-c", script]).dir(tmp.path().to_text()).run()
 	print(out.stdout)
 	print(out.stderr)
 }

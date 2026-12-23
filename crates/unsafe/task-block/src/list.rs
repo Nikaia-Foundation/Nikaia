@@ -925,6 +925,13 @@ impl<T> FromIterator<T> for List<T> {
     }
 }
 
+/// Whether a loop writing elements of `T` can become a vector loop: a scalar's
+/// size and nothing to drop. Known when compiling, so for any other `T` the
+/// `std` path of `extend` is not compiled at all.
+const fn vectorizes<T>() -> bool {
+    size_of::<T>() <= 8 && !std::mem::needs_drop::<T>()
+}
+
 /// Room for the iterator's lower bound first, as `Vec` does. **An iterator
 /// that says its length exactly goes through `std`'s `Vec::extend`** where the
 /// list's memory is the global allocator's: on stable Rust only `std` can
@@ -936,6 +943,11 @@ impl<T> FromIterator<T> for List<T> {
 /// through the list's fallible growth. The room for the exact length is made
 /// first, so `std`'s `Vec` grows only for an iterator that yields more than it
 /// said, as `Vec::extend` would.
+///
+/// **Only for elements that can vectorize** ([`vectorizes`]): the second loop
+/// in every list's `extend` made the function large enough that brc's report
+/// no longer had its fallible `collect` inlined as before, 54,000
+/// instructions of 16.3 million.
 impl<T> Extend<T> for List<T> {
     #[inline]
     #[track_caller]
@@ -944,7 +956,7 @@ impl<T> Extend<T> for List<T> {
         let (lower, upper) = items.size_hint();
         self.reserve(lower);
         let vec = self.items_mut();
-        if upper == Some(lower) && vec.is_outside() {
+        if vectorizes::<T>() && upper == Some(lower) && vec.is_outside() {
             // SAFETY: `is_outside`: its memory is the global allocator's.
             unsafe { vec.with_std(|vec| vec.extend(items)) };
             return;
@@ -1220,6 +1232,27 @@ impl<T: Clone> List<T> {
     fn with_clones_of(mut self, run: &[T]) -> List<T> {
         self.extend_from_slice(run);
         self
+    }
+}
+
+/// **Memory a C function hands the caller, as a list** (ADR-c-boundary-v2
+/// D16; a platform primitive, ADR-platform-layer-v1): the same memory, no
+/// copy, in a place of the declaration's own that the emitter writes. The
+/// list is never dropped as it is, nor grown through its address: the
+/// emitter's owner of it grows it through that place and gives it back with
+/// the declaration's release.
+impl<T> List<T> {
+    /// The list of `len` elements at `ptr`, with room for `capacity`.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` is non-null and holds `capacity` elements' memory, the first
+    /// `len` initialised; the list is freed and grown only through the place
+    /// that memory is from.
+    #[inline]
+    pub unsafe fn from_raw_parts(ptr: *mut T, len: usize, capacity: usize) -> List<T> {
+        // SAFETY: the caller's.
+        List::of(unsafe { PlacedVec::from_raw_parts_in(ptr, len, capacity, Address) })
     }
 }
 

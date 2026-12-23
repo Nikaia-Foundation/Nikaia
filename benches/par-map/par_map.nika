@@ -29,11 +29,11 @@ use std::process
 use std::text
 
 fn root() -> String throws {
-	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	return process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 }
 
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", script])
+	return process::command("sh", ["-c", script]).run()
 }
 
 fn must(script: String, what: String) throws {
@@ -102,8 +102,10 @@ fn main() throws {
 	must("command -v valgrind", "par_map.nika needs valgrind (callgrind):")
 	must(f"mkdir -p {out}", "mkdir")
 	let nikaia = toolchain(repo.clone())
+	// Linked statically with glibc, as a Nikaia program is (ADR-static-link-v1);
+	// in a target directory of its own, since the flag builds every crate anew.
 	must(
-		f"cargo build -q --release -p par-map-bench --manifest-path {repo}/Cargo.toml",
+		f"RUSTFLAGS='-C target-feature=+crt-static' cargo build -q --release -p par-map-bench --manifest-path {repo}/Cargo.toml --target-dir {out}/cargo",
 		"the Rayon side's release build",
 	)
 	// The runtime's I/O wait does not block under valgrind 3.22
@@ -118,7 +120,7 @@ fn main() throws {
 	println("|---|--:|--:|--:|--:|")
 	for row in ["throws", "allocates"] {
 		let ours = build(nikaia, repo, out, row)
-		let theirs = f"{repo}/target/release/par_map_{row}"
+		let theirs = f"{out}/cargo/release/par_map_{row}"
 		must(f"{env} {ours} {n} > {out}/{row}.nikaia.out", f"{row}, the Nikaia side")
 		must(f"{env} {theirs} {n} > {out}/{row}.rayon.out", f"{row}, the Rayon side")
 		if sh(f"cmp -s {out}/{row}.nikaia.out {out}/{row}.rayon.out").code != 0 {

@@ -130,6 +130,15 @@ pub struct ProofsBook {
 	/// The keys of `beneath` whose entry this book removed: they read as
 	/// missing.
 	pub dropped: collections::BTreeSet[String],
+	/// **What the file held when a consumer's build read it** (D23, #4231):
+	/// the keys of its entries, the places of its invariants and its
+	/// traces, where a program built over the package lowers it with its
+	/// own settings, or `null` in the package's own build. Such a build
+	/// asks only some of the questions the package's own build asks, and
+	/// writes the file with these kept as well: else it drops the answers
+	/// whose walks keep their traces, and the package's next build adopts
+	/// those walks with their questions read as not proved.
+	pub held: collections::BTreeSet[String]?,
 }
 
 /// **The answers a worker's book reads beneath its own** (#4173).
@@ -217,6 +226,7 @@ pub fn proofs_book_empty() -> ProofsBook {
 		missed: collections::BTreeSet(),
 		beneath: Shared(proofs_shelf_empty()),
 		dropped: collections::BTreeSet(),
+		held: null,
 	}
 }
 
@@ -1323,8 +1333,12 @@ pub struct ProofsSearch {
 /// answer, entry and count of searched questions. Off where `CI` or
 /// `NIKAIA_NO_CACHE` is set, so that CI and its measurements search each.
 fn proofs_search(normal: ref logic::LgNormal, key: String) -> ProofsSearch {
-	let path = proofs_cached_path(key) ?? return proofs_solve(normal)
-	let held = fs::read_to_string(path, fs::Root::Anywhere) catch { null }
+	let cache = proofs_cached_dir() ?? return proofs_solve(normal)
+	let name = hash::base85n_hex(key) ?? return proofs_solve(normal)
+	let shard: String = name.scalars.take(2).collect()
+	let at = fs::Root::Dir(cache.clone())
+	let path = f"{shard}/{name}"
+	let held = fs::read_to_string(path, at) catch { null }
 	if held != null {
 		let text = held ?? ""
 		let entry = proofs_cached_entry(text)
@@ -1340,15 +1354,15 @@ fn proofs_search(normal: ref logic::LgNormal, key: String) -> ProofsSearch {
 	let found = proofs_solve(normal)
 	let entry = found.entry?.clone() ?? return found
 	let (kind, body) = proofs_entry_text(entry)
-	let dir = path.parent() ?? return found
-	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return found }
+	fs::create_dir(cache, fs::Root::Anywhere; recursive: true) catch { return found }
+	fs::create_dir(shard, at; recursive: true) catch { return found }
 	// Written whole or not at all: a build beside this one may read it.
-	let partial: fs::Path = f"{path.display()}.part"
-	fs::write(partial, fs::Root::Anywhere, f"{PROOFS_CACHED_FORMAT}\n{kind} {body}\n") catch {
+	let partial = f"{path}.part"
+	fs::write(partial, at, f"{PROOFS_CACHED_FORMAT}\n{kind} {body}\n") catch {
 		return found
 	}
-	fs::rename(partial, path, fs::Root::Anywhere) catch {
-		fs::remove(partial, fs::Root::Anywhere) catch {}
+	fs::rename(partial, path, at) catch {
+		fs::remove(partial, at) catch {}
 	}
 	return found
 }
@@ -1356,15 +1370,16 @@ fn proofs_search(normal: ref logic::LgNormal, key: String) -> ProofsSearch {
 /// The first line of a file of the user cache's `proofs/`, its format's mark.
 pub comptime PROOFS_CACHED_FORMAT: ref String = "# nikaia.proofs.cached 1"
 
-/// **Where the user cache keeps the answer to `key`**: `$NIKAIA_CACHE_DIR`,
-/// else `$XDG_CACHE_HOME/nikaia`, else `$HOME/.cache/nikaia` (ADR-021 D12),
-/// then `proofs/`, the key's first two hex digits and the key in hex. None
-/// where `CI` or `NIKAIA_NO_CACHE` is set or no directory is known.
-fn proofs_cached_path(key: String) -> fs::Path? {
+/// **Where the user cache keeps its answers**: the directory `proofs/` of
+/// `$NIKAIA_CACHE_DIR`, else `$XDG_CACHE_HOME/nikaia`, else
+/// `$HOME/.cache/nikaia` (ADR-021 D12); an answer lies below it under the
+/// key's first two hex digits and the key in hex. None where `CI` or
+/// `NIKAIA_NO_CACHE` is set or no directory is known. It takes no key, so a
+/// key chooses a name below the directory and never the directory.
+fn proofs_cached_dir() -> String? {
 	if env::var("CI") != null || env::var("NIKAIA_NO_CACHE") != null {
 		return null
 	}
-	let hex = hash::base85n_hex(key) ?? return null
 	let mut dir = env::var("NIKAIA_CACHE_DIR") ?? ""
 	if dir == "" {
 		let xdg = env::var("XDG_CACHE_HOME") ?? ""
@@ -1375,9 +1390,7 @@ fn proofs_cached_path(key: String) -> fs::Path? {
 			dir = f"{home}/.cache/nikaia"
 		}
 	}
-	let shard: String = hex.scalars.take(2).collect()
-	let path: fs::Path = f"{dir}/proofs/{shard}/{hex}"
-	return path
+	return f"{dir}/proofs"
 }
 
 /// The entry a file of the user cache holds, or none where it does not read.
@@ -1652,11 +1665,16 @@ pub fn proofs_ask_again_from(mut t: ProofsThread, before: ref ProofsSoFar) {
 /// invariant's place (`u PLACE`). A key asked whose question has no entry
 /// is not written to the file; it is named as one the book did not answer
 /// (`m KEY`, #3444), after a first line `r 3` that says the record names
-/// them and their entries.
+/// them and their entries. Under `--locked` a book that lacked an answer
+/// or a walk's trace (`searched`) refuses the build, and nothing here names
+/// what it lacked: that record is written without its first line, so
+/// [`proofs_keep_recorded`] never takes it and the next build is refused too.
 pub fn proofs_recorded(t: ref ProofsThread) -> String {
 	let mut out = ""
 	let book = t.book ?? return out
-	out.push_str("r 3\n")
+	if !book.locked || book.searched == 0 {
+		out.push_str("r 3\n")
+	}
 	for key in book.asked.iter() {
 		let digest = proofs_book_entry_digest(book, key) ?? continue
 		out.push_str(f"a {digest} {key}\n")
@@ -1795,6 +1813,7 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 		missed: collections::BTreeSet(),
 		beneath: Shared(ProofsShelf { entries: entries, invariants: invariants, traces: traces }),
 		dropped: collections::BTreeSet(),
+		held: null,
 	}
 }
 
@@ -1989,6 +2008,27 @@ pub fn proofs_book_read(root: ref fs::Path) -> ProofsBook {
 	return book
 }
 
+/// **The book `root`'s file holds, read for a consumer's build** (D23,
+/// #4231): a program built over the package lowers it with the program's
+/// settings and asks only some of its questions; the file it writes keeps
+/// what it held besides ([`ProofsBook::held`]), so that only the package's
+/// own build drops an entry.
+pub fn proofs_book_read_held(root: ref fs::Path) -> ProofsBook {
+	let mut book = proofs_book_read(root)
+	let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+	for key in book.entries.keys() {
+		held.insert(key.clone())
+	}
+	for place in book.invariants.keys() {
+		held.insert(place.clone())
+	}
+	for trace in book.traces.iter() {
+		held.insert(trace.clone())
+	}
+	book.held = held
+	return book
+}
+
 /// Whether a line of the book `text` points to a side file (`proved @`)
 /// that `long`, the side files by name, does not hold.
 fn proofs_long_lost(text: String, long: ref collections::BTreeMap[String, String]) -> bool {
@@ -2007,7 +2047,7 @@ fn proofs_long_lost(text: String, long: ref collections::BTreeMap[String, String
 pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
 	let mut lines: Vec[PbLine] = []
 	for (key, entry) in book.entries.iter() {
-		if !book.asked.contains(key) {
+		if !proofs_book_keeps(book, book.asked, key) {
 			continue
 		}
 		let (kind, body) = proofs_entry_text(entry)
@@ -2015,7 +2055,7 @@ pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
 		lines.push(line)
 	}
 	for (place, parts) in book.invariants.iter() {
-		if book.used.contains(place) {
+		if proofs_book_keeps(book, book.used, place) {
 			lines.push(PbLine {
 				key: proofs_key(place),
 				kind: "invariant",
@@ -2025,11 +2065,27 @@ pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
 	}
 	// **A trace a walk matched or wrote** (D19 as amended on 2026-11-30);
 	// one no walk matched is gone, as an entry nothing asked.
+	for trace in book.traces.iter() {
+		if !book.traced.contains(trace) && (book.held?.contains(trace) ?? false) {
+			lines.push(PbLine { key: trace.clone(), kind: "trace", body: "" })
+		}
+	}
 	for trace in book.traced.iter() {
 		lines.push(PbLine { key: trace.clone(), kind: "trace", body: "" })
 	}
 	lines.sort_by_key(fn(line) { line.key.clone() })
 	return pb_render(lines, PROOFS_LONG)
+}
+
+/// **Whether the file keeps `key`**: one this build `asked` (an entry's
+/// key, an invariant's place) or, in a consumer's build of the package,
+/// one the file held (D23, #4231).
+fn proofs_book_keeps(
+	book: ref ProofsBook,
+	asked: ref collections::BTreeSet[String],
+	key: ref String,
+) -> bool {
+	return asked.contains(key) || (book.held?.contains(key) ?? false)
 }
 
 /// **Write the file and its long certificates under `root`**, where they

@@ -1738,7 +1738,7 @@ pub struct User {
 ```
 
 **A field may have a default**, a build-time value written after its type
-([ADR-331](adr/adr-331.md) D5, [ADR-318](adr/adr-318.md)):
+([ADR-331](adr/adr-331.md) D5, [ADR-option-default-v1](adr/adr-option-default-v1.md)):
 
 ```nika
 pub struct Page {
@@ -2049,6 +2049,11 @@ The standard library provides types for groups of values.
     by the key `f` hands back for each element, and the search **requires
     `xs.is_sorted_by_key(f)`** with the same `f`, a named function: no
     closure can be shown to be the one that sorted the list.
+    `xs.all fn(x) { … }` says whether every element satisfies the rule and
+    `xs.any fn(x) { … }` whether one does; over a range of whole numbers,
+    `(lo..<hi).all fn(i) { … }` and `any` do the same for each `i`. In an
+    `assert` such a rule is a claim the compiler proves (Part III 14.2,
+    [ADR-prover-list-rules-v1](adr/adr-prover-list-rules-v1.md)).
     **A chain runs element by element** ([ADR-chain-loop-v2](adr/adr-chain-loop-v2.md)). A list's
     `map` hands back a list, but where its result goes straight into the next
     step - another `map`, `iter()`, a `for`, `len()` - no list is built between
@@ -2426,11 +2431,13 @@ out, and the call then takes the default. A parameter that has to be passed
 belongs before the `;`. An option without a default is a parse error that says
 so.
 
-**A default is a build-time value** ([ADR-318](adr/adr-318.md)): a literal,
+**A default is a build-time value** ([ADR-option-default-v1](adr/adr-option-default-v1.md)): a literal,
 or anything a `comptime` may hold (Part II 10.2), such as
 `timeout: time::Duration = 30.seconds()`. It is evaluated once, while the
 package that declares the function is built, and every call that leaves the
-option out receives that value, in the form a `comptime` crosses in. A default
+option out receives that value, in the form a `comptime` crosses in. One default
+is the call's own: `at: meta::Place = meta::here()` is the place of the call that
+leaves `at` out (Part II 10.3). A default
 that cannot be evaluated or cannot cross is refused with the codes a `comptime`
 is.
 
@@ -2847,6 +2854,51 @@ fn checked(rows: Vec[i64]) -> i64 {
 }
 ```
 
+### 5.7. A Call to Itself That Takes No Stack
+
+A function or method that calls itself runs as a loop in two forms. The depth of
+such a recursion is not limited by the stack, in any build.
+
+**The call is the last thing done.** Its value is the function's value,
+unchanged: `return f(x)`, the last expression, the arm of a returned `match` or
+`if`, or the last statement of a function without a value.
+
+```nika
+fn down(n: i64) -> i64 {
+    if n == 0 { return 0 }
+    return down(n - 1)
+}
+```
+
+**The call is one field of the returned value.** The function returns a struct
+or an enum variant, and one field of it, of the function's own type, is the
+call. A field written after the call is a name, a field or a literal.
+
+```nika
+struct Cell { value: i64, next: Cell? }
+
+fn up(c: Cell?) -> Cell? {
+    if c == null { return null }
+    let x = c ?? Cell { value: 0, next: null }
+    return Cell { value: x.value + 1, next: up(x.next) }
+}
+```
+
+Where a later step fails, the error leaves the function and the part already
+built is freed.
+
+The call is an ordinary call, and takes stack, where something is left to do
+after it:
+
+* a value of the function with its own `Drop` or `Cleanup` (6.4) ends after it;
+* it stands inside a `catch`, or in a block that does something when it ends;
+* an argument lends a value the function made itself. The fallback of a `??`
+  whose left side is proved not `null` (2.3) is never made.
+
+It is also an ordinary call where the type arguments differ, where the function
+is reached through a function value or a trait value, and where two functions
+call each other.
+
 ## Chapter 6: Memory and Ownership
 
 Memory is managed by **ownership and borrowing**, which the compiler enforces.
@@ -3258,7 +3310,10 @@ over the call graph and fails closed, so a use it cannot follow counts as
 keeping. It checks the signature against that: a body that keeps a parameter
 not marked `keep` is refused with `NK2302`, with a help that adds the word,
 and a `keep` on a parameter the body never keeps is a warning, `NK1334`. The
-ledger records each parameter's `keep` (6.7).
+ledger records each parameter's `keep` (6.7). A function that rebuilds a lent
+list or tree may write its result into the argument's memory where the call is
+the argument's last use; no program can tell, and nothing is written for it
+([ADR-views-v5](adr/adr-views-v5.md) D36).
 
 **The receiver follows the same rule**: `self` is lent, `mut self` is changed
 in place, `keep self` consumes the object.
@@ -3388,7 +3443,10 @@ statement is refused too. A **part** is tracked on its own: after
 `xs.push(p.name)`, `p.x` is still there and `p.name` and `p` are not. A part of
 something only lent is refused where it is handed over, with `NK2106`. A
 parameter whose part is handed over is kept, so it says `keep` and its caller
-hands it over whole.
+hands it over whole. One hand-over leaves the name readable: after
+`team.push(p)`, directly or in a function whose only change of `team` is that
+push, `p` is read where it landed, until `team` is changed other than by a push
+at its end, is handed over, or ends ([ADR-views-v5](adr/adr-views-v5.md) D37).
 
 ### 6.6. Escaping References Are Tethered
 
@@ -4461,7 +4519,7 @@ async(detached) fn { println("I am running in the background!") }
 A free task does not end the program. An error that arrives in a task ends the task, `process::Exit` (7.1) included, and every such error has a receiver ([ADR-346](adr/adr-346.md)):
 
 * **An `async(detached)` whose result is not bound is detached:** nobody waits for it. If it ends with an error that its fallback (8.1.2) does not handle, the error is printed on standard error in the long form of an uncaught error; a fatal one (7.1) also replaces the exit status, at the end of `main` and not earlier, the first one counting (Part III A.2).
-* **A bound handle is used up before it leaves its scope.** `let h = async(detached) fn { … }` binds a `TaskHandle[T]`, and on every path out of the scope it is taken by `h.join()`, `h.join(within: d)` (below), `h.detach()` or `h.cancel()`, or handed on: returned, stored in a field or a container, or passed to a function. A handle taken in only one branch is not taken; otherwise `NK2109`.
+* **A bound handle is used up before it leaves its scope.** `let h = async(detached) fn { … }` binds a `TaskHandle[T]`, and on every path out of the scope it is taken by `h.join()`, `h.join(within: d)` (below), `h.detach()` or `h.cancel()`, or handed on: returned, stored in a field or a container, or passed to a function. A handle taken in only one branch is not taken; otherwise `NK2109`. A call that fails before the handle is taken is not refused: where its error leaves the scope, the task is detached.
 * **`h.join()` throws what the task's body throws**, beside `task::Crashed` for a task that panicked and `task::OverBudget` for one whose block was full, and takes the ordinary way: a `catch`, or `throws` on the joiner. A fatal error nobody catches reaches `main` and sets the exit status there.
 * **`h.join(within: d)` limits this wait to `d`, counted from the call.** When `d` runs out, `join` throws `task::TimedOut`, the task keeps running, and the handle stays live: it can be joined again, cancelled or detached. With **`on_timeout: task::OnTimeout::Cancel`** (`task::OnTimeout` is `Keep | Cancel`, `Keep` by default), the task is cancelled as `cancel()` cancels it, its cleanups run, the call throws `task::TimedOut`, and the handle is used up. The task's own `within:` (8.1.2) also ends in `task::TimedOut` at the join.
 * **A `join(within:)` without `on_timeout: task::OnTimeout::Cancel` takes the handle only where it does not time out.** On the path where it throws `task::TimedOut`, the handle is still live and must be taken on every path out of the handler: in a `match error` arm for `task::TimedOut`, in an `else` or binding arm that can match it, and in the whole handler where it does not match on the error; otherwise `NK2109`. With `on_timeout: task::OnTimeout::Cancel` it is taken on both paths. A child handle (8.1.2) left live is waited for at its group's end.

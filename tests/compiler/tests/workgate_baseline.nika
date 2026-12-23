@@ -23,7 +23,7 @@ fn case(nikaia: String, repo: String, at: ref fs::Root, name: String, log: Strin
 	for a in extra {
 		args.push(a.clone())
 	}
-	let out = process::run(nikaia, args; dir: at.path().to_text())
+	let out = process::command(nikaia, args).dir(at.path().to_text()).run()
 	println(f"== {name} (exit {out.code})")
 	println(out.stdout.trim())
 }
@@ -38,25 +38,25 @@ fn main() throws {
 		"# the test's baseline\nfile examples/a/src/main.nika 10000 500 A.f 3000\nfile examples/b/src/main.nika 10000 500 g 100\n",
 	)
 	case(
-		nikaia.clone(),
-		repo.clone(),
+		nikaia,
+		repo,
 		at,
 		"one within, one above",
 		"WORK /tmp/x1/examples/a/src/main.nika walks 6000 asks 300 worst A.f 2000\nWORK /tmp/x1/examples/a/src/main.nika walks 5000 asks 250 worst h 1000\nWORK /tmp/x2/examples/b/src/main.nika walks 20000 asks 500 worst g 150\n",
 		[],
 	)
 	case(
-		nikaia.clone(),
-		repo.clone(),
+		nikaia,
+		repo,
 		at,
 		"a walk over the ceiling",
 		"WORK /tmp/x1/examples/a/src/main.nika walks 10000 asks 500 worst A.f 3000\nWORK /tmp/accepted/it-0f3a.nika walks 13000 asks 40 worst doubled 12001\n",
 		[],
 	)
-	case(nikaia.clone(), repo.clone(), at, "no line", "nothing\n", [])
+	case(nikaia, repo, at, "no line", "nothing\n", [])
 	case(
-		nikaia.clone(),
-		repo.clone(),
+		nikaia,
+		repo,
 		at,
 		"bless",
 		"WORK /tmp/x1/examples/a/src/main.nika walks 11000 asks 520 worst A.f 3100\nWORK /tmp/accepted/it-0f3a.nika walks 900 asks 40 worst p 70\n",

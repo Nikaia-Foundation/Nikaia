@@ -889,7 +889,7 @@ fn sv_cnf_test_row(r: ref SvRow, names: ref Vec[String]) -> String {
 	let mut i = 0
 	while i < r.cols.len() {
 		let k = r.ks[i]
-		let name = names[r.cols[i] as i64].clone()
+		let name = names[r.cols[i] as i64]
 		let size = if k < 0 { -k } else { k }
 		let sign = if k < 0 { if i == 0 { "-" } else { " - " } } else {
 			if i == 0 { "" } else { " + " }

@@ -16,7 +16,7 @@ fn toolchain() -> String throws {
 fn show(name: String, program: String) throws {
     let tmp = fs::scratch()
     fs::write("main.nika", tmp, program)
-    let out = process::run(toolchain(), ["lower", "main.nika"]; dir: tmp.path().to_text())
+    let out = process::command(toolchain(), ["lower", "main.nika"]).dir(tmp.path().to_text()).run()
     println(f"{name}: exit {out.code}")
     let lowered = fs::read_to_string("main.rs", tmp)
     for line in lowered.lines() {

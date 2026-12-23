@@ -12,6 +12,7 @@ use std::collections
 use std::env
 use std::fs
 use std::hash
+use std::path
 use std::process
 use std::time
 
@@ -92,7 +93,7 @@ pub trait ComptimeBundleHost {
 	/// `rustc --version`, once.
 	fn rustc_version(ref self) -> String sync
 	/// The dependency table of the crates `named` (space-separated).
-	fn runtime_dependencies(ref self, named: ref String) -> Vec[(String, String)] sync
+	fn runtime_dependencies(ref self, named: String) -> Vec[(String, String)] sync
 	/// The user cache, where a bundle lives.
 	fn user_cache_dir(ref self) -> fs::Path sync
 	/// Marks a cache entry used.
@@ -116,9 +117,9 @@ pub trait ComptimeBundleHost {
 	fn cpu_arch(ref self) -> String sync
 	/// What `rustc` said of the program under `key`, where it did not compile
 	/// in this process.
-	fn not_built(ref self, key: ref String) -> String? sync
+	fn not_built(ref self, key: String) -> String? sync
 	/// Keeps what `rustc` said of the program under `key`.
-	fn remember_not_built(ref self, key: ref String, detail: ref String) sync
+	fn remember_not_built(ref self, key: String, detail: String) sync
 	/// A path beside `path` that no other build writes at the same time.
 	fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
 	/// Runs `binary` with the level and architecture it reads and the
@@ -126,10 +127,10 @@ pub trait ComptimeBundleHost {
 	fn run_child(
 		ref self,
 		binary: ref fs::Path,
-		level: ref String,
-		arch: ref String,
+		level: String,
+		arch: String,
 		libraries: ref Vec[fs::Path],
-		name: ref String,
+		name: String,
 	) -> ComptimeBundleRan sync throws
 }
 
@@ -251,14 +252,14 @@ pub fn comptime_bundle_toolchain[H: ComptimeBundleHost](host: ref H) -> Comptime
 	// that changes between two of these steps leaves a record whose stamp
 	// is older than its answer, which the next check asks again; the other
 	// order could keep an old answer under a new stamp.
-	let printed = process::run(rustc, ["--print", "sysroot"]; dir: start) catch { null }
+	let printed = process::command(rustc, ["--print", "sysroot"]).dir(start).run() catch { null }
 	let sysroot = match printed {
 		null => "",
 		ran if ran.ok => ran.stdout.trim(),
 		else => "",
 	}
 	let inner = comptime_bundle_toolchain_inner(sysroot)
-	let asked = process::run(rustc, ["-vV"]; dir: start) catch {
+	let asked = process::command(rustc, ["-vV"]).dir(start).run() catch {
 		return ComptimeBundleToolchain { version: "", verbose: "" }
 	}
 	let verbose = asked.stdout
@@ -394,6 +395,38 @@ pub fn comptime_bundle_bundle[H: ComptimeBundleHost](host: ref H) -> ComptimeBun
 	return comptime_bundle_recorded(ComptimeBundleFlavour::BuildTime, host)
 }
 
+/// **Whether a file's `comptime`s need the bundle, so that a build starts it
+/// ahead** (#4407): an item `comptime` whose value calls a function or a
+/// method is code, which ADR-321 D1 compiles against the bundle. A build whose
+/// files hold one starts the bundle on its own worker as soon as it has read
+/// them, and the check that runs the `comptime` takes it finished, instead of
+/// waiting alone for Cargo while every other worker idles (logic's
+/// `SV_ZERO`, 14 s of a cold `lower-std`). A value of literals alone
+/// (`comptime HEX = "0123456789abcdef"`) is folded and starts nothing; an
+/// enum's variant built (`Colour::Red(1)`, a path) is a value written down.
+pub fn comptime_bundle_wanted(items: ref Vec[Spanned[Item]]) -> bool {
+	return items.iter().any(fn(item) {
+		match item.node {
+			Item::Comptime { value, .. } => check_visit_preorder(value).iter().any(fn(part) {
+				comptime_bundle_calls_code(part)
+			}),
+			else => false,
+		}
+	})
+}
+
+/// A call of a function by its name, or of a method: code a `comptime` runs.
+fn comptime_bundle_calls_code(value: ref Expr) -> bool {
+	return match value {
+		Expr::MethodCall { .. } => true,
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(_, _) => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
 /// **The bundle `nikaia run` links a program against**: the counting one,
 /// or the plain one where the program counts nothing (ADR-327 D9 as amended).
 pub fn comptime_bundle_run_bundle[H: ComptimeBundleHost](
@@ -428,7 +461,7 @@ fn comptime_bundle_recorded[H: ComptimeBundleHost](
 	// no `main`). Holding it also dates its last use, which only a rebuild did.
 	host.use_entry(at)
 	let record = at.join("built")
-	let fingerprint = comptime_bundle_run_fingerprint(host)
+	let fingerprint = comptime_bundle_run_fingerprint(host, at.join("built.sources"))
 	let held = fs::read_to_string(record, fs::Root::Anywhere) catch { "" }
 	// **And the tree it was built in**, which is another cache entry
 	// (#1705): `<tree>/<triple>/debug` holds the library.
@@ -462,12 +495,79 @@ fn comptime_bundle_recorded[H: ComptimeBundleHost](
 /// **And of the crates it names by `path =`** (#1839): `std` builds the
 /// crates under `crates/unsafe` from source, and so does each of them its
 /// own path dependencies, so an edit there rebuilds the bundle too.
-fn comptime_bundle_run_fingerprint[H: ComptimeBundleHost](host: ref H) -> String {
+///
+/// **Proved by stat, not by listing, while nothing changed** (#4582): the
+/// walk's result is kept in `sources` (`built.sources` beside the record)
+/// with every directory it listed and every file it counted, each with its
+/// modification time. Where each is still there with its time, no file was
+/// edited, added, removed or renamed under them, and the kept result holds
+/// without a `read_dir`; any difference walks again.
+fn comptime_bundle_run_fingerprint[H: ComptimeBundleHost](
+	host: ref H,
+	sources: ref fs::Path,
+) -> String {
+	let base = comptime_bundle_sources_base(host)
+	let seen = comptime_bundle_sources_held(sources, base)
+		?? comptime_bundle_sources_walked(host, sources, base)
+	let rustc = env::var("RUSTC") ?? "rustc"
+	return comptime_bundle_digest(f"{host.compiler()}\n{host.rustc_version()}\n{rustc}\n{seen}")
+}
+
+/// The walk's `newest:count` that `sources` kept, where every directory and
+/// file it lists still has the kind and the modification time it lists.
+///
+/// The first line is the result; each other line `d TIME PATH` (a directory)
+/// or `f TIME PATH` (a file), `TIME` in nanoseconds as the walk reads it and
+/// `PATH` below `base` (`path::is_below`, ADR-raw-sinks-1 D14).
+fn comptime_bundle_sources_held(sources: ref fs::Path, base: ref fs::Path?) -> String? {
+	let under = base ?? return null
+	let text = fs::read_to_string(sources, fs::Root::Anywhere) catch { return null }
+	let lines: Vec[String] = text.lines().collect()
+	if lines.len() < 2 || !lines[0].contains(":") {
+		return null
+	}
+	for line in lines.iter().skip(1) {
+		let (kind, rest) = line.split_once(" ") ?? return null
+		let (time, below) = rest.split_once(" ") ?? return null
+		if !path::is_below(below) {
+			return null
+		}
+		// The text join is the form D14 proves; the guard above holds in it.
+		let at: fs::Path = f"{under.display()}/{below}"
+		let meta = fs::metadata(at, fs::Root::Anywhere) catch { return null }
+		if meta.is_dir() != (kind == "d") {
+			return null
+		}
+		if f"{meta.modified().in_nanos()}" != time {
+			return null
+		}
+	}
+	return lines[0].clone()
+}
+
+/// The newest modification and the number of the files of `std` and the
+/// crates it names by `path =`, listed whole; and kept in `sources` for the
+/// next run (`comptime_bundle_sources_held`).
+///
+/// **Kept only where it can be trusted**: not where an entry could not be
+/// read (a dangling link, a crate that is not there), which a stat would not
+/// see come back; and not where an entry changed in the last two seconds,
+/// since a file added to a directory in the same tick of the file system's
+/// clock as the directory was read leaves its time as it was.
+fn comptime_bundle_sources_walked[H: ComptimeBundleHost](
+	host: ref H,
+	sources: ref fs::Path,
+	base: ref fs::Path?,
+) -> String {
+	let started = time::since_epoch().in_nanos()
 	let mut newest = 0
 	let mut count = 0
+	let mut latest = 0
+	let mut whole = true
+	let mut listed = ""
 	let mut crates = [host.std_dir()]
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut pending: Vec[fs::Path] = []
+	let mut pending: Vec[(fs::Path, i64)] = []
 	while true {
 		let root = crates.pop() ?? break
 		if !seen.insert(root.display()) {
@@ -477,34 +577,88 @@ fn comptime_bundle_run_fingerprint[H: ComptimeBundleHost](host: ref H) -> String
 		for line in manifest.lines() {
 			match comptime_bundle_path_dependency(line) {
 				null => {},
-				named => crates.push(root.join(named)),
+				named => crates.push(comptime_bundle_dependency_dir(root, named)),
 			}
 		}
-		pending.push(root)
+		let meta = fs::metadata(root, fs::Root::Anywhere) catch {
+			whole = false
+			continue
+		}
+		pending.push((root, meta.modified().in_nanos()))
 	}
 	while true {
-		let dir = pending.pop() ?? break
-		let names = fs::read_dir(dir, fs::Root::Anywhere) catch { continue }
+		let (dir, time) = pending.pop() ?? break
+		let names = fs::read_dir(dir, fs::Root::Anywhere) catch {
+			whole = false
+			continue
+		}
+		listed.push_str(f"d {time} {comptime_bundle_sources_below(dir, base)}\n")
+		if time > latest {
+			latest = time
+		}
 		for name in names {
 			let named = name.display()
 			if named == "target" || named == "tests" {
 				continue
 			}
 			let path = dir.join(name)
-			let meta = fs::metadata(path, fs::Root::Anywhere) catch { continue }
+			let meta = fs::metadata(path, fs::Root::Anywhere) catch {
+				whole = false
+				continue
+			}
+			let modified = meta.modified().in_nanos()
 			if meta.is_dir() {
-				pending.push(path)
+				pending.push((path, modified))
 				continue
 			}
 			count += 1
-			let modified = meta.modified().in_nanos()
+			listed.push_str(f"f {modified} {comptime_bundle_sources_below(path, base)}\n")
 			if modified > newest {
 				newest = modified
 			}
 		}
 	}
-	let rustc = env::var("RUSTC") ?? "rustc"
-	return comptime_bundle_digest(f"{host.compiler()}\n{host.rustc_version()}\n{rustc}\n{newest}:{count}")
+	let found = f"{newest}:{count}"
+	if newest > latest {
+		latest = newest
+	}
+	// An entry outside `base` is written as `..`, which the held list refuses.
+	if whole && base != null && started >= 2000000000 && latest < started - 2000000000 {
+		comptime_bundle_write_if_changed(
+			sources,
+			f"{found}\n{listed}",
+			host.unique_beside(sources),
+		) catch {}
+	}
+	return found
+}
+
+/// The directory the kept list's paths are below: the one `std`'s sources
+/// are in, which holds the crates under `crates/unsafe` too.
+fn comptime_bundle_sources_base[H: ComptimeBundleHost](host: ref H) -> fs::Path? {
+	return host.std_dir().parent()?.clone()
+}
+
+/// The directory `named`, a `path =` of the manifest in `root`: each leading
+/// `../` goes up by the text, as Cargo reads it, so the kept list names it
+/// below the base (`../unsafe/task-block` is `unsafe/task-block`).
+fn comptime_bundle_dependency_dir(root: ref fs::Path, named: String) -> fs::Path {
+	let mut at = root.clone()
+	let mut rest = named.clone()
+	while true {
+		let after = rest.strip_prefix("../") ?? break
+		let up = at.parent() ?? break
+		at = up.clone()
+		rest = after.clone()
+	}
+	return at.join(rest)
+}
+
+/// `path` as the kept list names it, below `base`; `..` where it is not.
+fn comptime_bundle_sources_below(path: ref fs::Path, base: ref fs::Path?) -> String {
+	let under = base ?? return ".."
+	let below = path.strip_prefix(under) ?? return ".."
+	return below.display()
 }
 
 /// The directory a manifest line names by `path = "..."`, where it names one.
@@ -876,7 +1030,7 @@ fn comptime_bundle_bundle_of[H: ComptimeBundleHost](
 		args.push("-C")
 		args.push("link-arg=-Wl,-Bsymbolic-functions")
 	}
-	let built = process::run(cargo, args; dir: host.where_tools_start().display()) catch {
+	let built = process::command(cargo, args).dir(host.where_tools_start().display()).run() catch {
 		throw ComptimeBundleFailed::Said(f"running cargo: {error}")
 	}
 	if !built.ok {
@@ -1003,7 +1157,10 @@ pub fn comptime_bundle_run[H: ComptimeBundleHost](
 	args.push(binary.display())
 	args.push(source.display())
 	let rustc = env::var("RUSTC") ?? "rustc"
-	let compiled = process::run(rustc, args; dir: host.where_tools_start().display()) catch {
+	let compiled = process::command(
+		rustc,
+		args,
+	).dir(host.where_tools_start().display()).run() catch {
 		throw CheckWall::DidNotBuild { detail: f"running rustc: {error}" }
 	}
 	if !compiled.ok {

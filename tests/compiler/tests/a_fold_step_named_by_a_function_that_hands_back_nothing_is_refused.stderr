@@ -12,6 +12,6 @@ error[NK1102]: `Par::fold` expects `step` to be `fn(keep $A, keep $T) -> $A`, bu
  14 | 	let t = xs.par_iter().fold(fn { T { n: 0 } }, look, fn(a, b) { T { n: a.n + b.n } })
     |                                                ^^^^
     |
-    = note: It's declared as `Par::fold(self, init: fn() -> $A, step: fn(keep $A, keep $T) -> $A, merge: fn(keep $A, keep $A) -> $A; order: par::Order = par::Order::Kept, limit: i64 = task::cores()) -> $A`.
+    = note: It's declared as `Par::fold(self, init: fn() -> $A, step: fn(keep $A, keep $T) -> $A, merge: fn(keep $A, keep $A) -> $A; order: par::Order = par::Order::Kept, limit: i64? = null) -> $A`.
     = help: Make it a `fn(keep $A, keep $T) -> $A`, or change the declaration to `fn(keep t: T, x: i64) sync throws`.
 2 type errors

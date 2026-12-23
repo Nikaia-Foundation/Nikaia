@@ -27,11 +27,11 @@ use std::process
 use std::text
 
 fn root() -> String throws {
-	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	return process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 }
 
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", script])
+	return process::command("sh", ["-c", script]).run()
 }
 
 fn must(script: String, what: String) throws {
@@ -120,7 +120,7 @@ fn main() throws {
 	let out = f"{repo}/target/overlap-bench"
 	must("command -v valgrind", "lowered.nika needs valgrind (callgrind):")
 	must(f"mkdir -p {out}", "mkdir")
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 
 	println(f"program: benches/overlap/{{pair,sequential}}.nika, {pairs} pairs, {size} bytes/file")
 	println("")

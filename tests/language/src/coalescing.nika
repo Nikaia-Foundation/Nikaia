@@ -26,7 +26,7 @@ fn coalescing_pick(keep q: String?) -> String {
 }
 
 // The second: a jump, because the four of them are expressions (ADR-276 D20).
-// This is the shape ADR-279 D4 puts in ADR-289 D19's line: a handler reaching
+// This is the shape ADR-279 D4 puts in ADR-http-v1 D18's line: a handler reaching
 // a parameter that may be absent answers when it is.
 test "a jump is the second spelling" {
     let missing: String? = null

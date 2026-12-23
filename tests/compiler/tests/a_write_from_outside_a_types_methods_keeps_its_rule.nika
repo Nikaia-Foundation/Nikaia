@@ -19,7 +19,7 @@ fn toolchain() -> String throws {
 fn case(what: String, manifest: String, body: String; bounds: bool = false) throws {
 	let tmp = fs::scratch()
 	let root = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{root}/src"])
+	process::command("mkdir", ["-p", f"{root}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		tmp,
@@ -30,11 +30,7 @@ fn case(what: String, manifest: String, body: String; bounds: bool = false) thro
 		tmp,
 		f"struct Span2 {{\n\tlo: i64,\n\thi: i64,\n\tassert(lo <= hi)\n}}\n\nstruct Row {{\n\tcols: Vec[i64],\n\tks: Vec[i64],\n\tassert(cols.len() == ks.len())\n}}\n\nimpl Row {{\n\tfn put(mut self, c: i64, k: i64) {{\n\t\tself.cols.push(c)\n\t\tself.ks.push(k)\n\t}}\n}}\n\nstruct Few {{\n\txs: Vec[i64],\n\tassert(xs.len() >= 1)\n}}\n\n{body}",
 	)
-	let out = process::run(
-		toolchain(),
-		if bounds { ["check", "--bounds", "src/main.nika"] } else { ["run"] };
-		dir: root,
-	)
+	let out = process::command(toolchain(), if bounds { ["check", "--bounds", "src/main.nika"] } else { ["run"] }).dir(root).run()
 	println(f"-- {what}: exit {out.code}")
 	for line in f"{out.stdout}{out.stderr}".lines() {
 		let said = line.trim()

@@ -20,14 +20,12 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let source = "fn bumped(n: i64) -> i64 {\n\tassert(n >= 0 && n < 1000)\n\treturn n + 1\n}\n\nfn in_task(n: i64) -> i64 {\n\tlet h = async bumped(n)\n\tlet k = n + 1\n\treturn h + k\n}\n\nfn main() throws {\n\tprintln(f\"{in_task(3)}\")\n}\n"
 	fs::write("p.nika", tmp, source)
-	let plain = process::run(
+	let plain = process::command(
 		toolchain(),
-		["lower", "p.nika", "-o", "plain.rs"]; dir: tmp.path().to_text(),
-	)
-	let kani = process::run(
+		["lower", "p.nika", "-o", "plain.rs"]).dir(tmp.path().to_text()).run()
+	let kani = process::command(
 		toolchain(),
-		["lower", "--kani", "p.nika", "-o", "kani.rs"]; dir: tmp.path().to_text(),
-	)
+		["lower", "--kani", "p.nika", "-o", "kani.rs"]).dir(tmp.path().to_text()).run()
 	if !plain.stdout.contains("Lowered p.nika") || !kani.stdout.contains("Lowered p.nika") {
 		println(plain.stderr)
 		println(kani.stderr)

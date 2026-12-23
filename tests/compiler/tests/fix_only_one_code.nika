@@ -18,12 +18,12 @@ fn main() throws {
     let nikaia = toolchain()
     let file = f"{tmp.path().to_text()}/main.nika"
     fs::write("main.nika", tmp, "struct P { x: i64, y: i64 }\n\nfn main() throws {\n    let p = P { x: 1, y: 2 }\n    let q = p.clone()\n    println(q.x + p.y)\n    let xs = [1, 2, 3]\n    println(xs.iter().collect().len())\n}\n")
-    let none = process::run(nikaia, ["fix", "--only", "NK1999", f"{tmp.path().to_text()}/main.nika"])
+    let none = process::command(nikaia, ["fix", "--only", "NK1999", f"{tmp.path().to_text()}/main.nika"]).run()
     println(f"--only NK1999: {none.stdout}{none.stderr}".replace(tmp.path().to_text(), "TMP"))
-    let counted = process::run(nikaia, ["fix", "--only", "NK1354", f"{tmp.path().to_text()}/main.nika"])
+    let counted = process::command(nikaia, ["fix", "--only", "NK1354", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"--only NK1354: {counted.stdout}{counted.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("main.nika", tmp))
-    let cloned = process::run(nikaia, ["fix", "--only", "nk1350", f"{tmp.path().to_text()}/main.nika"])
+    let cloned = process::command(nikaia, ["fix", "--only", "nk1350", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"--only nk1350: {cloned.stdout}{cloned.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("main.nika", tmp))
 }

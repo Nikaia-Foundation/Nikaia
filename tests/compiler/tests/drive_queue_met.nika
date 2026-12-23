@@ -19,7 +19,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {out.stderr.trim()}") }
     return out.stdout.trim().clone()
 }
@@ -42,10 +42,10 @@ fn main() throws {
     let one = sh(work, "git log -1 --format=%h --abbrev=8 HEAD~2")
     let three = sh(work, "git log -1 --format=%h --abbrev=8 HEAD")
     let bv = sh(work, "git log -1 --format=%h --abbrev=8 bv")
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--queue-met", "docs/briefs/solver", "10", "11", "12", "13", "14", "15"]; dir: work.clone())
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--queue-met", "docs/briefs/solver", "10", "11", "12", "13", "14", "15"]).dir(work).run()
     println("== lane solver")
     println(out.stdout.trim().replace(one, "<one>").replace(three, "<three>"))
-    let other = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--queue-met", "docs/briefs/bv", "13"]; dir: work)
+    let other = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--queue-met", "docs/briefs/bv", "13"]).dir(work).run()
     println("== lane bv: its own queue meets #13")
     println(other.stdout.trim().replace(bv, "<bv>"))
 }

@@ -16,7 +16,7 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lowered"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lowered"]).run()
     fs::write(
         "nikaia.toml",
         tmp,
@@ -34,9 +34,9 @@ fn main() throws {
         tmp,
         "pub fn count_letters(shape: ref Shape) -> i64 {\n    return shape.name.chars().count()\n}\n",
     )
-    let fixed = process::run(nikaia, ["fix", file.clone()])
+    let fixed = process::command(nikaia, ["fix", file.clone()]).run()
     print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("count.nika", tmp))
-    let checked = process::run(nikaia, ["check", file])
+    let checked = process::command(nikaia, ["check", file]).run()
     print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
 }

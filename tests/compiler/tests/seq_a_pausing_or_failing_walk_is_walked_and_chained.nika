@@ -52,10 +52,10 @@ fn main() throws {
     let tmp = f"{root.path().display()}"
     fs::write("lines.nika", root, "use std::cli\nuse std::io\nuse std::text\nuse std::time\n\nfn slow(x: i64) -> i64 {\n    time::sleep(1.millis())\n    return x\n}\n\nfn n(line: String) -> i64 {\n    return text::parse_i64(line) ?? -1\n}\n\nfn main() throws {\n    let mut args: Vec[String] = []\n    for a in cli::args() { args.push(a) }\n    if args.len() < 1 { return }\n    let which = args[args.len() - 1]\n    if which == \"take\" {\n        let got: Vec[i64] = io::lines().map(fn(l) { n(l) * 10 }).take(2).collect()\n        println(f\"[{got.iter().join(\", \")}]\")\n    }\n    if which == \"then\" {\n        let got: Vec[i64] = io::lines().map(fn(l) { slow(n(l)) + 1 }).collect()\n        println(f\"[{got.iter().join(\", \")}]\")\n    }\n    if which == \"past\" {\n        let got: Vec[i64] = io::lines().skip(3).filter(fn(l) { slow(n(l)) > 4 }).map(fn(l) { n(l) }).collect()\n        println(f\"[{got.iter().join(\", \")}]\")\n    }\n    if which == \"count\" {\n        println(f\"{io::lines().filter(fn(l) { n(l) > 1 }).count()}\")\n    }\n    if which == \"nth\" {\n        println(f\"{io::lines().skip(3).step_by(2).nth(0) ?? \"none\"}\")\n    }\n    println(\"held\")\n}\n")
     for case in ["take", "then", "past", "count", "nth"] {
-        let out = process::run(
+        let out = process::command(
             "sh",
-            ["-c", f"printf '1\\n2\\n\\377\\n4\\n5\\n' | \"$0\" run lines.nika -- {case}", toolchain()]; dir: tmp.clone(),
-        )
+            ["-c", f"printf '1\\n2\\n\\377\\n4\\n5\\n' | \"$0\" run lines.nika -- {case}", toolchain()],
+        ).dir(tmp).run()
         println(f"== {case}: exit {out.code}")
         print(out.stdout)
         for line in out.stderr.lines() {

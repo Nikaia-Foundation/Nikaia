@@ -65,14 +65,14 @@ fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
 	let dir = tmp.join("deep")
-	process::run("mkdir", [dir.path().to_text()])
+	process::command("mkdir", [dir.path().to_text()]).run()
 	fs::write("lets.smt2", dir, lets(1100))
 	fs::write("nots.smt2", dir, nots(5000))
 	fs::write("folds.smt2", dir, folds(5000))
 	// The script takes only names below the directory it runs in
 	// (ADR-raw-sinks-1 D14, #2364): it runs in `tmp` on `deep`.
 	let all = ["run", f"{repo}/scripts/solver.nika", "--", "run", "deep"]
-	let out = process::run(nikaia, all.clone(); dir: tmp.path().to_text())
+	let out = process::command(nikaia, all.clone()).dir(tmp.path().to_text()).run()
 	println(out.stdout.trim())
 	if !out.ok || !out.stderr.trim().is_empty() {
 		println(f"inner run `nikaia {all.join(" ")}` exited {out.code}, stderr:")

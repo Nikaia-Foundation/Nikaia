@@ -168,13 +168,13 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain(root())
 	fs::write("receivers.nika", tmp, source())
-	let ran = process::run(nikaia.clone(), ["run", "receivers.nika"]; dir: tmp.path().to_text())
+	let ran = process::command(nikaia, ["run", "receivers.nika"]).dir(tmp.path().to_text()).run()
 	print(ran.stdout)
 	println(f"exit {ran.code}")
-	let lowered = process::run(
-		nikaia.clone(),
-		["lower", "receivers.nika", "-o", "receivers.rs"]; dir: tmp.path().to_text(),
-	)
+	let lowered = process::command(
+		nikaia,
+		["lower", "receivers.nika", "-o", "receivers.rs"],
+	).dir(tmp.path().to_text()).run()
 	println(f"lower exit {lowered.code}")
 	let rust = fs::read_to_string("receivers.rs", tmp)
 	println(f"twins {rust.contains("__lent")}")

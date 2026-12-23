@@ -59,11 +59,11 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let at = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{at}/src"])
+	process::command("mkdir", ["-p", f"{at}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"lent\"\nversion = \"0.1.0\"\n")
 	fs::write("src/lib.nika", tmp, library())
 	fs::write("src/main.nika", tmp, "fn main() {}\n")
-	let out = process::run(nikaia, ["build"]; dir: at)
+	let out = process::command(nikaia, ["build"]).dir(at).run()
 	println(f"exit {out.code}")
 	let contracts = fs::read_to_string("nikaia.contracts", tmp)
 	for line in contracts.lines() {

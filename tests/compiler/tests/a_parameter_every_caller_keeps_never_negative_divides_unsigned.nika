@@ -56,15 +56,15 @@ fn main() throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let repo = root()
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	fs::write("floored.nika", tmp, source())
-	let ran = process::run(nikaia.clone(), ["run", "floored.nika"]; dir: tmp.path().to_text())
+	let ran = process::command(nikaia, ["run", "floored.nika"]).dir(tmp.path().to_text()).run()
 	print(ran.stdout)
 	println(f"exit {ran.code}")
-	let lowered = process::run(
-		nikaia.clone(),
-		["lower", "floored.nika", "-o", "floored.rs"]; dir: tmp.path().to_text(),
-	)
+	let lowered = process::command(
+		nikaia,
+		["lower", "floored.nika", "-o", "floored.rs"],
+	).dir(tmp.path().to_text()).run()
 	println(f"lower exit {lowered.code}")
 	let text = fs::read_to_string("floored.rs", tmp)
 	for part in text.split("\nfn ") {

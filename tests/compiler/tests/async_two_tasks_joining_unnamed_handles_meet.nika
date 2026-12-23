@@ -1,5 +1,5 @@
 // Two tasks that join handles the walk cannot name meet on them
-// (ADR-touch-kinds-v1 D5, #3211): a handle reached through a loop's binding
+// (ADR-touch-kinds-v2 D5, #3211): a handle reached through a loop's binding
 // is `handle` unnamed, which meets every handle, NK2104.
 fn work(n: i64) -> i64 {
 	return n

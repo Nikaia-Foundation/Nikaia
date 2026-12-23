@@ -17,9 +17,9 @@ fn main() throws {
     let nikaia = toolchain()
     let file = f"{tmp.path().to_text()}/main.nika"
     fs::write("main.nika", tmp, "fn a() -> i64 { return 1 }\nfn b() -> i64 { return 2 }\nfn main() throws {\n\tlet x = select { v = a() => { v }  w = b() => { w } }\n\tprintln(f\"{x > 0}\")\n\tselect {\n\t\t_ = a() => {}  _ = b() => {}\n\t}\n}\n")
-    let fixed = process::run(nikaia, ["fix", "--only", "NK2126", file.clone()])
+    let fixed = process::command(nikaia, ["fix", "--only", "NK2126", file.clone()]).run()
     print(f"--only NK2126: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("main.nika", tmp))
-    let ran = process::run(nikaia, ["run", file])
+    let ran = process::command(nikaia, ["run", file]).run()
     print(f"run: {ran.stdout}{ran.stderr}".replace(tmp.path().to_text(), "TMP"))
 }

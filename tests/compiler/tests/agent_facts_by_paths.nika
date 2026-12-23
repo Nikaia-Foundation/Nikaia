@@ -24,7 +24,7 @@ fn toolchain(repo: String) -> String throws {
 // The prompt of a dry run, without its first line (the brief's path) and
 // without the options after it.
 fn prompt(nikaia: String, repo: String, tmp: ref fs::Root, brief: String) -> String throws {
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/agent.nika", "--", brief.clone(), "--dry-run"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/agent.nika", "--", brief.clone(), "--dry-run"]).dir(tmp.path().to_text()).run()
     if !out.ok { return f"code={out.code} {out.stdout.trim()}" }
     let lines = out.stdout.split("\n").collect()
     let mut kept: Vec[String] = []
@@ -35,8 +35,8 @@ fn prompt(nikaia: String, repo: String, tmp: ref fs::Root, brief: String) -> Str
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
-    process::run("mkdir", [f"{tmp.path().to_text()}/docs"])
+    let nikaia = toolchain(repo)
+    process::command("mkdir", [f"{tmp.path().to_text()}/docs"]).run()
     fs::write("docs/builder-facts.md", tmp, "# Builder facts\n\n## Core\n\n* a core fact\n\n## Traps\n\n### Lowering and lower-std\n\nPaths: `lowered/`, `lower-std`, `sysroot`\n\n* a lowering trap\n\n### Grammar\n\nPaths: `grammar`, `parser`\n\n* a grammar trap\n\n### Prover\n\nPaths: `sv_`, prover, `--bounds`\n\n* a prover trap\n\n### Scripts\n\nPaths: `scripts/`\n\n* a scripts trap\n\n### Probes\n\n* a probe trap, no paths\n")
     // An issue's files name a lowered file: the Lowering section, beside Core.
     fs::write("lowered.md", tmp, "Brief.\n\n## Files and limits\n\n`crates/nikaia-compiler/src/lowered/emit_item.rs`\n")
@@ -48,6 +48,6 @@ fn main() throws {
     fs::write("none.md", tmp, "Brief about the website.\n")
     for brief in ["lowered.md", "named.md", "many.md", "none.md"] {
         println(f"== {brief}")
-        println(prompt(nikaia.clone(), repo.clone(), tmp, brief))
+        println(prompt(nikaia, repo, tmp, brief))
     }
 }

@@ -18,10 +18,7 @@ fn main() throws {
 		tmp,
 		"fn m1(xs: ref Vec[i64], d: i64, r: i64) {\n\tlet mut n = 0\n\tfor k in xs {\n\t\tn += 1\n\t}\n\tmatch r {\n\t\t1 => {},\n\t\telse => {\n\t\t\tif d == 0 {\n\t\t\t\tn = 0\n\t\t\t}\n\t\t},\n\t}\n\tassert(n == xs.len())\n}\n\nfn m2(xs: ref Vec[i64], d: i64, r: i64) {\n\tlet mut n = 0\n\tlet mut m = 0\n\tfor k in xs {\n\t\tn += 1\n\t\tm += 2\n\t}\n\tmatch r {\n\t\t1 => { m = 5 },\n\t\t2 => {\n\t\t\tif d == 0 {\n\t\t\t\tn = 0\n\t\t\t\tm = 0\n\t\t\t} else {\n\t\t\t\tm += 1\n\t\t\t}\n\t\t},\n\t\telse => {},\n\t}\n\tassert(m == 5 || m == 2 * n)\n}\n\nfn m3(xs: ref Vec[i64], d: i64, r: i64) {\n\tlet mut n = 0\n\tfor k in xs {\n\t\tn += 1\n\t}\n\tif r > 0 {\n\t\tif d == 0 {\n\t\t\tn = 0\n\t\t}\n\t\tfor k in xs {\n\t\t\tn += 1\n\t\t}\n\t}\n\tassert(n == xs.len())\n}\n\nfn main() {\n}\n",
 	)
-	let out = process::run(
-		toolchain(),
-		["check", "--asserts", "main.nika"]; dir: tmp.path().to_text(),
-	)
+	let out = process::command(toolchain(), ["check", "--asserts", "main.nika"]).dir(tmp.path().to_text()).run()
 	println(f"exit {out.code}")
 	for line in out.stdout.lines() {
 		if line.contains("  assert(") {

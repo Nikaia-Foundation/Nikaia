@@ -1,0 +1,10 @@
+struct Bad { why: String }
+impl Error for Bad { fn message(ref self) -> String { return self.why.clone() } }
+fn f() -> i64 throws { throw Bad { why: "x" } }
+fn main() {
+	let r = async {
+		let h = async(handle) fn { f() }
+		h.join()
+	} catch { 0 }
+	println(r) catch {}
+}

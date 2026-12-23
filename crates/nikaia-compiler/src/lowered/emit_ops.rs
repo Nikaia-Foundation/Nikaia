@@ -125,6 +125,16 @@ pub(crate) fn a_negated_number(op: &UnaryOp, inner: &Expr) -> bool {
     }
 }
 
+pub(crate) fn a_size_as_written(expr: &Expr) -> bool {
+    match expr {
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; !negative && value <= 2147483647u64 },
+        Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); a_size_kept_by(op) && a_size_as_written(lhs) && a_size_as_written(rhs) },
+        _ => false,
+    }
+}
+
+pub(crate) fn a_size_kept_by(op: &BinaryOp) -> bool { !matches!(op, BinaryOp::Sub) }
+
 pub(crate) fn only_literals(index: &Expr) -> bool {
     match index {
         Expr::LitInt { .. } => true,

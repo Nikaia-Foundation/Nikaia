@@ -312,6 +312,11 @@ fn result_from_of_signature(
 		result_from_names(view, function, method.span, method.node.ret_from, parameters, out)
 		return
 	}
+	// **`of h` names the source of memory a C function hands back**
+	// (ADR-c-boundary-v2 D19): held to a handle parameter by `NK1408`.
+	if method.node.ret_of != null {
+		return
+	}
 	let result = method.node.ret_type ?? return
 	if !holds_view(result) {
 		return

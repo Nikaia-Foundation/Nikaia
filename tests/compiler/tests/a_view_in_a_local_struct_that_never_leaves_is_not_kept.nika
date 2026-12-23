@@ -5,7 +5,7 @@ struct Holder {
     name: String,
 }
 
-fn two(s: ref String, c: bool) -> i64 {
+fn two(s: String, c: bool) -> i64 {
     if c {
         let h = Holder { name: s }
         return h.name.bytes.len()

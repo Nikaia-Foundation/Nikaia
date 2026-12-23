@@ -1,0 +1,91 @@
+// cfold: an expression tree rewritten by value, twice.
+//
+// From the Perceus benchmark suite (Koka, `test/bench/koka/cfold.kk`, adapted
+// from Lean's `tests/bench/const_fold.hs`): build a sum tree of depth n,
+// evaluate it, then reassociate it to the right, fold its constants and
+// evaluate the result. Each pass takes the old tree and gives back a new one
+// of nearly the same shape, so each node it rebuilds can take the place of the
+// node it replaces (#577).
+
+use std::cli
+use std::text
+
+enum Expr {
+    Var(i64),
+    Val(i64),
+    Add(Expr, Expr),
+    Mul(Expr, Expr),
+}
+
+fn mk_expr(n: i64, v: i64) -> Expr sync {
+    if n == 0 {
+        if v == 0 { return Expr::Var(1) }
+        return Expr::Val(v)
+    }
+    let w = if v > 1 { v - 1 } else { 0 }
+    return Expr::Add(mk_expr(n - 1, v + 1), mk_expr(n - 1, w))
+}
+
+fn append_add(e0: Expr, e3: Expr) -> Expr sync {
+    return match e0 {
+        Expr::Add(e1, e2) => Expr::Add(e1, append_add(e2, e3)),
+        e => Expr::Add(e, e3),
+    }
+}
+
+fn append_mul(e0: Expr, e3: Expr) -> Expr sync {
+    return match e0 {
+        Expr::Mul(e1, e2) => Expr::Mul(e1, append_mul(e2, e3)),
+        e => Expr::Mul(e, e3),
+    }
+}
+
+fn reassoc(e: Expr) -> Expr sync {
+    return match e {
+        Expr::Add(e1, e2) => append_add(reassoc(e1), reassoc(e2)),
+        Expr::Mul(e1, e2) => append_mul(reassoc(e1), reassoc(e2)),
+        other => other,
+    }
+}
+
+fn cfold(e: Expr) -> Expr sync {
+    return match e {
+        Expr::Add(e1, e2) => {
+            let a = cfold(e1)
+            let b = cfold(e2)
+            match (a, b) {
+                (Expr::Val(x), Expr::Val(y)) => Expr::Val(x + y),
+                (Expr::Val(x), Expr::Add(f, Expr::Val(y))) => Expr::Add(Expr::Val(x + y), f),
+                (Expr::Val(x), Expr::Add(Expr::Val(y), f)) => Expr::Add(Expr::Val(x + y), f),
+                (l, r) => Expr::Add(l, r),
+            }
+        }
+        Expr::Mul(e1, e2) => {
+            let a = cfold(e1)
+            let b = cfold(e2)
+            match (a, b) {
+                (Expr::Val(x), Expr::Val(y)) => Expr::Val(x * y),
+                (Expr::Val(x), Expr::Mul(f, Expr::Val(y))) => Expr::Mul(Expr::Val(x * y), f),
+                (Expr::Val(x), Expr::Mul(Expr::Val(y), f)) => Expr::Mul(Expr::Val(x * y), f),
+                (l, r) => Expr::Mul(l, r),
+            }
+        }
+        other => other,
+    }
+}
+
+fn eval(e: Expr) -> i64 sync {
+    return match e {
+        Expr::Var(_) => 0,
+        Expr::Val(v) => v,
+        Expr::Add(l, r) => eval(l) + eval(r),
+        Expr::Mul(l, r) => eval(l) * eval(r),
+    }
+}
+
+fn main() throws {
+    let n = text::parse_i64(cli::args().nth(1) ?? "20") ?? 20
+    let e = mk_expr(n, 1)
+    println(eval(e))
+    println(eval(cfold(reassoc(e))))
+}

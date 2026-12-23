@@ -467,7 +467,7 @@ fn tr_collect(
 				}
 				let binding = intern(tr_binding_of(type_name, field_names))
 				ruled.insert(
-					type_name.clone(),
+					type_name,
 					TrRuled { fields: field_names, rules: read, binding: binding },
 				)
 			},

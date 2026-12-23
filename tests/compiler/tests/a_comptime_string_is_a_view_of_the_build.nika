@@ -6,7 +6,7 @@ fn shout(word: String) -> String sync {
 	return f"{word.to_uppercase()}!"
 }
 
-fn width(text: ref String) -> i64 {
+fn width(text: String) -> i64 {
 	return text.bytes.len()
 }
 

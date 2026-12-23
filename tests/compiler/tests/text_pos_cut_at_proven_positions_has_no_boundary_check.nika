@@ -16,12 +16,12 @@ fn main() throws {
     let tmp = fs::scratch()
     let source = "fn rest(t: String, p: text::Pos) -> String {\n    return t.after(p)\n}\n\nfn main() throws {\n    let mut t = \"h\u{e9};llo\"\n    let m = t.find(\";\") ?? return\n    println(t.before(m.start))\n    println(t.after(m.end))\n    println(t.between(t.start(), m.end))\n    let (a, b) = t.split_at(m.start)\n    println(f\"{a}|{b}\")\n    println(rest(t, m.end))\n    t = \"x;y\"\n    let n = t.find(\";\") ?? return\n    println(t.after(n.end))\n}\n"
     fs::write("p.nika", tmp, source)
-    let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+    let lowered = process::command(toolchain(), ["lower", "p.nika", "-o", "p.rs"]).dir(tmp.path().to_text()).run()
     if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
     let rust = fs::read_to_string("p.rs", tmp)
     println(f"cuts without a check: {rust.split("proven::text_cut(").count() + rust.split("proven::text_from(").count() - 2}")
     println(f"cuts with a check: {rust.split(".before(").count() + rust.split(".after(").count() + rust.split(".between(").count() + rust.split("text::split_at(").count() - 4}")
-    let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
     println(ran.stdout.trim())
     println(ran.stderr.trim())
 }

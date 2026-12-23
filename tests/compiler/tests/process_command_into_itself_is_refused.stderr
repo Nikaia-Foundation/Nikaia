@@ -1,0 +1,25 @@
+error[NK2730]: The stdout of this command is sent into itself (`process::Stream::IntoStdout`).
+  --> tests/process_command_into_itself_is_refused.nika:7:54
+   |
+ 7 |     let out = process::command("echo", ["x"]).stdout(process::Stream::IntoStdout).run()
+   |                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `IntoStdout` and `IntoStderr` send a stream where the other one goes, a shell's `2>&1` and `1>&2`; sent into itself it goes nowhere.
+   = help: Send stdout where it should go: `Captured`, `Inherited`, `Discarded`, `File(path)`, `Append(path)`, `Tee(path)`, or the other stream.
+error[NK2730]: The stderr of this command is sent into itself (`process::Stream::IntoStderr`).
+  --> tests/process_command_into_itself_is_refused.nika:8:54
+   |
+ 8 |     let err = process::command("echo", ["x"]).stderr(process::Stream::IntoStderr).run()
+   |                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `IntoStdout` and `IntoStderr` send a stream where the other one goes, a shell's `2>&1` and `1>&2`; sent into itself it goes nowhere.
+   = help: Send stderr where it should go: `Captured`, `Inherited`, `Discarded`, `File(path)`, `Append(path)`, `Tee(path)`, or the other stream.
+error[NK2731]: This command is spawned, and a spawned program has no deadline (`within`).
+  --> tests/process_command_into_itself_is_refused.nika:9:17
+   |
+ 9 |     let child = process::command("sleep", ["1"]).within(5.seconds()).dir(".").spawn()
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A deadline ends what an ending waits for; `spawn` hands the program back running and waits for nothing.
+   = help: Take `.within(..)` out and end the child with `kill`, or wait for it with `child.wait(within: d)`; or end the command with `run` or `text`, which keep the deadline.
+3 other errors

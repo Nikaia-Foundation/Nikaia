@@ -17,9 +17,9 @@ fn main() throws {
 	fs::write(
 		"inner.nika",
 		tmp,
-		"use std::process\n\nfn main() throws {\n    let child = process::spawn(\"sleep\", [\"60\"]; stdout: process::Stream::Discarded, stderr: process::Stream::Discarded)\n    println(f\"{child.id()}\")\n}\n",
+		"use std::process\n\nfn main() throws {\n    let child = process::command(\"sleep\", [\"60\"]).stdout(process::Stream::Discarded).stderr(process::Stream::Discarded).spawn()\n    println(f\"{child.id()}\")\n}\n",
 	)
-	let ran = process::run(toolchain(), ["run", "inner.nika"]; dir: tmp.path().to_text())
+	let ran = process::command(toolchain(), ["run", "inner.nika"]).dir(tmp.path().to_text()).run()
 	println(f"inner ended: ok={ran.ok}")
 	if !ran.ok { println(ran.stderr) }
 	let pid = ran.stdout.trim().clone()
@@ -27,8 +27,8 @@ fn main() throws {
 		println(f"no pid: [{pid}]")
 		return
 	}
-	let alive = process::run("kill", ["-0", pid.clone()])
+	let alive = process::command("kill", ["-0", pid.clone()]).run()
 	println(f"alive after the program ended: {alive.ok}")
-	let killed = process::run("kill", ["-9", pid.clone()])
+	let killed = process::command("kill", ["-9", pid]).run()
 	println(f"killed: {killed.ok}")
 }

@@ -24,19 +24,19 @@ fn main() throws {
 	let repo = root()
 	let nikaia = toolchain()
 	let script = f"{repo}/benches/vcf/vcf.nika"
-	let rows = process::run(
-		nikaia.clone(),
-		["run", script.clone(), "--", "--tsv", "--dry-run"]; dir: dir.clone(),
-	)
+	let rows = process::command(
+		nikaia,
+		["run", script.clone(), "--", "--tsv", "--dry-run"],
+	).dir(dir).run()
 	println("the rows:")
 	print(rows.stdout)
-	let table = process::run(
-		nikaia.clone(),
-		["run", script.clone(), "--", "--dry-run", "--records", "1000"]; dir: dir.clone(),
-	)
+	let table = process::command(
+		nikaia,
+		["run", script.clone(), "--", "--dry-run", "--records", "1000"],
+	).dir(dir).run()
 	println("the table:")
 	print(table.stdout)
-	let input = process::run(nikaia, ["run", script, "--", "--input", "23"]; dir: dir)
+	let input = process::command(nikaia, ["run", script, "--", "--input", "23"]).dir(dir).run()
 	println("the input of 23 records:")
 	print(input.stdout)
 }

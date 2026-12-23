@@ -237,8 +237,20 @@ the lengths a later read needs had gone. And an equation of two names, both
 reached, is as near as the later of them: it brings in no further name, and it
 is what joins two lists the walk has given new names.
 
-The cost of a question stays bounded by 48 facts; selecting them is linear in
-the facts held. A slower walk slows every `lower-std` ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D12), so the build is
+*Amended 2026-12-23 (#4044):* a question is asked with the 32 nearest facts
+first (`most_facts`), and only where they leave the check unproved and more
+facts are held, once more with the 48 nearest (`most_facts_again`). A goal the
+nearest facts prove costs what those cost; one that needs a farther fact still
+finds it. Asking once with 48 was built and measured twice on a cold
+`check --bounds scripts/drive.nika` and not taken: +16.9 % instructions
+(37.60 G to 43.95 G, together with the cheap tier, which alone is flat), and
++20.0 % (38.08 G to 45.71 G) after the rounds went to the worklist, for two
+operations more proved in `lower-std` and one index and one operation in
+`packages/logic`. Both steps go when
+[ADR-prover-graph-v1](adr-prover-graph-v1.md) §5 removes the cap with its D5.
+
+The cost of a question stays bounded by its two asks, of 32 and of 48 facts;
+selecting them is linear in the facts held. A slower walk slows every `lower-std` ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D12), so the build is
 measured against the binary before it: `check --bounds` of the slowest tool
 file within 1.2 times its time before, and the `--bounds` figures of the
 toolchain not lower at any site.

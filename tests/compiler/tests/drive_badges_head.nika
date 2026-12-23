@@ -19,7 +19,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -27,7 +27,7 @@ fn sh(dir: String, script: String) -> String throws {
 // Runs the badges step, then says what it committed and whether HEAD's
 // badges match HEAD's tree.
 fn step(nikaia: String, repo: String, work: ref fs::Root, name: String) throws {
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--badges"]; dir: work.path().to_text())
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--badges"]).dir(work.path().to_text()).run()
     println(f"== {name}")
     println(out.stdout.trim())
     let check = "rm -rf ../head; git checkout-index -a --prefix=../head/; cd ../head; python3 scripts/badges.py --check >/dev/null 2>&1 && echo HEAD badges match HEAD || echo HEAD badges out of date"
@@ -47,7 +47,7 @@ fn main() throws {
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
     sh(tmp.path().to_text(), f"git init -q -b develop work; cd work; {id}; git -C '{repo}' archive HEAD {inputs} | tar -x; python3 scripts/badges.py >/dev/null; git add -A; git commit -q -m base")
     sh(work.path().to_text(), "ls -S crates/nikaia/src/*.rs | head -1 > ../big; rm $(cat ../big)")
-    step(nikaia.clone(), repo.clone(), work, "unstaged deletion")
+    step(nikaia, repo, work, "unstaged deletion")
     sh(work.path().to_text(), "git add -A crates/nikaia/src; git commit -q -m 'delete the largest'")
-    step(nikaia.clone(), repo.clone(), work, "committed deletion")
+    step(nikaia, repo, work, "committed deletion")
 }

@@ -1,0 +1,17 @@
+// scripts/drive.nika --cache-limit FREE HELD (MB): the limit the driver's
+// compiler runs give the user's cache: 16G where 12 GB stay free with the
+// cache that full, else 2G.
+use std::env
+use std::process
+
+fn main() throws {
+	let exe = env::current_exe()?.display() ?? "target/fast/nikaia"
+	let root = env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+	for (free, held) in [("40000", "3000"), ("28672", "0"), ("28671", "0"), ("15000", "13672"), ("15000", "2000"), ("", "x")] {
+		let out = process::command(
+			exe,
+			["run", "scripts/drive.nika", "--", "--cache-limit", free.clone(), held.clone()],
+		).dir(root).run()
+		println(f"free {free}, held {held}: {out.stdout.trim()}")
+	}
+}

@@ -35,7 +35,7 @@ fn main() throws {
 	}
 	let tmp = fs::scratch()
 	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nmkfifo q\nBUFFER_CHILD=line \"$@\" > q &\nexec 4< q\nif read -t 20 -r -N 7 part <&4; then echo \"read $part\"; else echo \"read nothing\"; fi\ntouch go1\nif read -t 20 -r line <&4; then echo \"read $line\"; else echo \"read nothing\"; fi\ntouch go2\ncat <&4\nwait\n"
-	let out = process::run("bash", ["-c", script]; dir: tmp.path().to_text())
+	let out = process::command("bash", ["-c", script]).dir(tmp.path().to_text()).run()
 	print(out.stdout)
 	print(out.stderr)
 }

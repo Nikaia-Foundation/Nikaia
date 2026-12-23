@@ -1,17 +1,17 @@
-// An element of a list parameter at the start of a `process::run`
+// An element of a list parameter at the start of a `process::command`
 // argument is checked where it reaches the sink, and only that element
 // (ADR-raw-sinks-1 D18.1, #3353): the call draws NK1308 as a warning
 // under `raw-sinks = "warn"`, the program's own path (the first word of
 // the command line, which starts with `/`) is never checked, a word that
 // does not start an option runs, and one that does is refused when the
-// function reaches `process::run` with it, also through a second function.
+// function reaches `process::command` with it, also through a second function.
 use std::cli
 use std::io
 use std::process
 
 fn bound(args: Vec[String]) throws {
 	if args.len() > 1 {
-		print(process::run("echo", [args[1].clone()]).stdout)
+		print(process::command("echo", [args[1].clone()]).run().stdout)
 	}
 }
 
@@ -27,7 +27,7 @@ fn main() throws {
 			args.push(a)
 		}
 		args.push(word)
-		bound(args.clone()) catch {
+		bound(args) catch {
 			println(f"bound refused: {error}")
 		}
 		outer(args) catch {

@@ -481,8 +481,19 @@ struct BoundsWalk {
 	/// again with that loop's invariant, so each recurses once, not twice.
 	past_trial: i64,
 	/// **How many invariant searches past a loop a trial walk left out**:
-	/// where one did, the walk that stands is walked again in full.
+	/// where one did, the walk that stands goes on from there (#4565).
 	past_skipped: i64,
+	/// **The loops in a row a trial walk came past** (#4565), the last one
+	/// first: only those of the block the trial is of (`passed_in`), for
+	/// the walk that stands to go on from (`bounding_past_row`).
+	passed: Vec[BoundsPassed],
+	/// The block `passed` is of, by the byte its first statement starts at.
+	passed_in: i64,
+	/// How many passes over the body were begun (`bounding_pass`).
+	pass: i64,
+	/// **The loops searched past, as the last pass that did left them**
+	/// (#4565), by the byte each starts at (`bounding_past_hopeless`).
+	past_tried: collections::BTreeMap[i64, BoundsPastTried],
 	/// **The loops whose search past them settled in a trial walk**, by the
 	/// byte each starts at (#3111): a later trial leaves their search out
 	/// at once, since the walk that stands searches them again anyway.
@@ -1271,7 +1282,7 @@ fn fields_round(
 }
 
 /// **The parameters a body is walked with** (#1828): the positional ones,
-/// then the settings after the `;` (ADR-318), which the body reads as
+/// then the settings after the `;` (ADR-option-default-v1), which the body reads as
 /// parameters as well. Without them a setting is a name the walk does not
 /// know, so no goal reads it and an `assert` on it at the top (ADR-269 D5)
 /// bounds nothing. Appended last, the positional ones keep their places.
@@ -1282,6 +1293,7 @@ fn walked_params(args: ref Vec[FnArg], config: ref Vec[ConfigParam]) -> Vec[FnAr
 			name: setting.name,
 			ty: setting.ty.clone(),
 			mutable: false,
+			is_ref: false,
 			keep: false,
 			is_comptime: false,
 			maybe_comptime: false,
@@ -1381,6 +1393,10 @@ fn bounding_new(
 		settled_loops: collections::BTreeSet(),
 		past_trial: 0,
 		past_skipped: 0,
+		passed: [],
+		passed_in: -1,
+		pass: 0,
+		past_tried: collections::BTreeMap(),
 		trial_settled: collections::BTreeSet(),
 		flagged: collections::BTreeMap(),
 		typed: collections::BTreeMap(),
@@ -1516,6 +1532,7 @@ fn bounding_pass(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
+	walk.pass += 1
 	walk.written.clear()
 	walk.poisoned.clear()
 	walk.written_ends.clear()
@@ -4102,7 +4119,7 @@ fn bounding_range(
 		}
 		let shaped = bounding_range_shaped(walk, expr, facts, context, program, words, ask)
 			?? return found
-		let solved = found ?? return shaped
+		let solved = found
 		return solved.meet(shaped)
 	}
 	return bounding_range_shaped(walk, expr, facts, context, program, words, ask)
@@ -4350,7 +4367,7 @@ fn bounding_decided(
 /// `text` without its first `count` characters.
 fn bounding_dropped(text: String, count: i64) -> String {
 	let c: Vec[scalar] = text.scalars.collect()
-	let mut out: String = ""
+	let mut out = String(capacity: text.bytes.len())
 	for k in count..<c.len() {
 		out.push(c[k])
 	}
@@ -10392,7 +10409,8 @@ struct BoundsInvariant {
 /// (ADR-prover-loops-v1 D4, D5, D10): the prover's candidates first, then the walk's own
 /// guesses, those that hold where it is reached (`entry`, before the loop's
 /// `written` and `poisoned`); where `open` is given, only if they could pay
-/// for a goal left open since. They then settle in walks that ask no goal.
+/// for a goal left open since the open count was that. They then settle in
+/// walks that ask no goal, as long as the ones left still could pay (#4565).
 /// The walk's state is what those walks leave: the caller puts it back.
 fn bounding_loop_invariant(
 	mut walk: BoundsWalk,
@@ -10535,7 +10553,12 @@ fn bounding_loop_invariant(
 			}
 		}
 		guesses = kept
-		if guesses.is_empty() {
+		// **Nor once more where those left could not**, past the free walks
+		// (#4565): the next walk only drops some of them.
+		if guesses.is_empty()
+			|| (open != null
+			&& walk.walks > PAST_FREE_WALKS
+			&& !bounding_could_pay(walk, guesses, open ?? 0, ask)) {
 			break
 		}
 	}
@@ -11083,15 +11106,17 @@ fn bounding_held_same(
 /// loop at `from` in `block` is walked, then the statements after it. Where
 /// those leave a goal open that reads a name the loop changes, and the loop
 /// carried no invariant already, the loop's invariant is sought for those
-/// names (the same portfolio as for a goal inside it), and the statements
+/// names (the same portfolio as for a goal inside it), and where it is worth
+/// a walk (`bounding_past_invariant`, #4565) the statements
 /// after it are walked again from what holds past the loop with it. That
 /// walk stands only where it proves more.
 ///
 /// Both walks of the statements after the loop are trials (#2918): a loop
-/// among them whose invariant settles is walked past once, without the
-/// walk with it (`past_trial`), and only the walk that stands is walked
-/// again in full where a trial left such a walk out (`past_skipped`). So each loop's statements after it recurse
-/// once, and loops in a row cost their square, not 2^n.
+/// among them whose invariant is worth a walk is walked past once,
+/// without the walk with it (`past_trial`), and the walk that stands goes on
+/// from what the trial kept at that loop (`bounding_past_row`, #4565). So a
+/// row of loops costs one trial, and one more for each loop whose invariant
+/// could pay, not 2^n.
 fn bounding_past_loop(
 	mut walk: BoundsWalk,
 	block: ref Block,
@@ -11109,128 +11134,391 @@ fn bounding_past_loop(
 	let written = walk.written.clone()
 	let poisoned = walk.poisoned.clone()
 	bounding_stmt(walk, stmt, facts, context, program, words, ask)
-	let past = bounding_mark(walk, facts, bound)
-	let skipped = walk.past_skipped
-	let trial = if bounding_past_trial(block, from + 1) { 1 } else { 0 }
-	walk.past_trial += trial
+	let here = BoundsPassed {
+		at: from,
+		start: start,
+		entry: entry,
+		written: written,
+		poisoned: poisoned,
+		past: bounding_mark(walk, facts, bound),
+		carried: walk.settled_loops.contains(start),
+		inner: walk.past_skipped,
+		skipped: false,
+	}
+	return bounding_past_from(walk, block, here, facts, bound, context, program, words, ask)
+}
+
+/// **A loop of a row, where the walk stood past it** (#4565): what a walk
+/// of the statements after it starts from, and what the search for its
+/// invariant reads.
+struct BoundsPassed {
+	/// Its index in its block, and the byte it starts at.
+	at: i64,
+	start: i64,
+	/// What held where it is reached.
+	entry: BoundsFacts,
+	written: collections::BTreeMap[String, Range],
+	poisoned: collections::BTreeSet[String],
+	/// The walk past it, before the statements after it.
+	past: BoundsMark,
+	/// Whether its invariant carried a check inside it (`settled_loops`).
+	carried: bool,
+	/// The searches left out up to `past` (`past_skipped`).
+	inner: i64,
+	/// Whether the trial left out the walk with its own invariant.
+	skipped: bool,
+}
+
+/// **A walk of the statements after a loop** (#4565), the walk standing at
+/// its end.
+struct BoundsRow {
+	/// Whether they leave the block.
+	leaves: bool,
+	/// Whether the walk was a trial.
+	trial: bool,
+	/// The searches left out before it and after it (`past_skipped`).
+	before: i64,
+	after: i64,
+	/// How many of them the walk that stands has made up for.
+	made_up: i64,
+	/// The loops among them, the last one first, where it was a trial of
+	/// the walk that stands.
+	passed: Vec[BoundsPassed],
+}
+
+/// The statements of `block` after the loop at `from`, walked once: as a
+/// trial where enough loops follow (`bounding_past_trial`).
+fn bounding_past_rest(
+	mut walk: BoundsWalk,
+	block: ref Block,
+	from: i64,
+	mut facts: BoundsFacts,
+	mut bound: Vec[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> BoundsRow {
+	let trial = bounding_past_trial(block, from + 1)
+	let gathers = trial && walk.past_trial == 0
+	let before = walk.past_skipped
+	if gathers {
+		walk.passed.clear()
+		walk.passed_in = bounding_block_start(block)
+	}
+	if trial {
+		walk.past_trial += 1
+	}
 	let leaves = bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, ask)
-	walk.past_trial -= trial
-	let plain_whole = walk.past_skipped == skipped
-	if walk.open == past.open || walk.settled_loops.contains(start) {
-		return bounding_past_whole(
+	if trial {
+		walk.past_trial -= 1
+	}
+	let mut passed: Vec[BoundsPassed] = []
+	if gathers {
+		for loop_passed in walk.passed.drain() {
+			passed.push(loop_passed)
+		}
+		walk.passed_in = -1
+	}
+	return BoundsRow {
+		leaves: leaves,
+		trial: trial,
+		before: before,
+		after: walk.past_skipped,
+		made_up: 0,
+		passed: passed,
+	}
+}
+
+/// The byte the first statement of `block` starts at, -1 where it has none.
+fn bounding_block_start(block: ref Block) -> i64 {
+	let first = block.stmts.first() ?? return -1
+	return first.span.start as i64
+}
+
+/// **The walk past the loop `here`, from where it stood past it**: the
+/// statements after it, then its invariant where they leave a goal open.
+/// In a trial the walk with the invariant is left out, and the loop kept
+/// for the walk that stands.
+fn bounding_past_from(
+	mut walk: BoundsWalk,
+	block: ref Block,
+	here: BoundsPassed,
+	mut facts: BoundsFacts,
+	mut bound: Vec[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	let row = bounding_past_rest(walk, block, here.at, facts, bound, context, program, words, ask)
+	if walk.past_trial == 0 {
+		return bounding_past_stands(
 			walk,
 			block,
-			from,
+			here,
+			row,
 			facts,
 			bound,
-			past,
-			leaves,
-			plain_whole,
 			context,
 			program,
 			words,
 			ask,
 		)
 	}
-	let changed = bounding_loop_changed(stmt, context, words)
-	let mut wanted: collections::BTreeSet[String] = collections::BTreeSet()
-	for (name, stamp) in walk.missed {
-		if stamp > past.open && bounding_changes_name(changed, name) {
-			wanted.insert(name.clone())
+	let mut kept = here
+	if kept.at < 0 || kept.at >= block.stmts.len() {
+		return row.leaves
+	}
+	let changed = bounding_loop_changed(block.stmts[kept.at].node, context, words)
+	let wanted = bounding_past_wanted(walk, kept, changed)
+	if !wanted.is_empty() {
+		// **A search a trial settled before is left out of a later trial at
+		// once** (#3111): the walk that stands searches it.
+		if walk.trial_settled.contains(kept.start) {
+			kept.skipped = true
+		} else {
+			let end = bounding_mark(walk, facts, bound)
+			let found = bounding_past_invariant(
+				walk,
+				block,
+				kept,
+				changed,
+				wanted,
+				context,
+				program,
+				words,
+				ask,
+			)
+			bounding_back(walk, facts, bound, end)
+			if found != null {
+				walk.trial_settled.insert(kept.start)
+				kept.skipped = true
+			}
 		}
+	}
+	if kept.skipped {
+		walk.past_skipped += 1
+	}
+	if walk.passed_in == bounding_block_start(block) {
+		walk.passed.push(kept)
+	}
+	return row.leaves
+}
+
+/// What the walk of the statements after the loop `here`, which changes
+/// `changed`, wants of its invariant: the names a goal it left open asks
+/// about, none where no goal does.
+fn bounding_past_wanted(
+	walk: ref BoundsWalk,
+	here: ref BoundsPassed,
+	changed: ref BoundsChanged,
+) -> collections::BTreeSet[String] {
+	let open = here.past.open
+	if walk.open == open || here.carried {
+		return collections::BTreeSet()
+	}
+	let mut wanted = bounding_past_named(walk, here, changed)
+	if !wanted.is_empty() {
+		return wanted
 	}
 	// **A flag the loop raised, read where a goal past it was left open**
 	// (ADR-prover-loops-v1 D15): `if !seen { return }` or `if at.len() == 0 { return }`
 	// before `args[0]` asks the loop for what held where the flag rose,
-	// though the goal reads no name the loop changes. Such a search is
-	// walked only where its candidates could pay.
-	let mut only_flags: i64? = null
-	if wanted.is_empty() {
-		for missed in walk.missed_goals {
-			if missed.stamp <= past.open {
-				continue
-			}
-			for fact in missed.facts {
-				let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-				walk.arena.variables(fact, read)
-				for name in read {
-					if bounding_changes_name(changed, name)
-						&& (walk.flagged.contains_key(name) || name.ends_with(".len()")) {
-						wanted.insert(name.clone())
-					}
+	// though the goal reads no name the loop changes.
+	for missed in walk.missed_goals {
+		if missed.stamp <= open {
+			continue
+		}
+		for fact in missed.facts {
+			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+			walk.arena.variables(fact, read)
+			for name in read {
+				if bounding_changes_name(changed, name)
+					&& (walk.flagged.contains_key(name) || name.ends_with(".len()")) {
+					wanted.insert(name.clone())
 				}
 			}
 		}
-		only_flags = past.open
 	}
-	if wanted.is_empty() {
-		return bounding_past_whole(
-			walk,
-			block,
-			from,
-			facts,
-			bound,
-			past,
-			leaves,
-			plain_whole,
-			context,
-			program,
-			words,
-			ask,
-		)
+	return wanted
+}
+
+/// The names the loop `here` changes that a goal left open past it reads.
+fn bounding_past_named(
+	walk: ref BoundsWalk,
+	here: ref BoundsPassed,
+	changed: ref BoundsChanged,
+) -> collections::BTreeSet[String] {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, stamp) in walk.missed {
+		if stamp > here.past.open && bounding_changes_name(changed, name) {
+			named.insert(name.clone())
+		}
 	}
-	// **A search a trial settled before is left out of a later trial at
-	// once** (#3111): it is skipped as below, and the walk that stands
-	// searches it. Where it would not settle this time, the walk that
-	// stands walks the statements again, as each trial's caller does for a
-	// skipped search: the cost of a walk, never a proof.
-	if walk.past_trial > 0 && walk.trial_settled.contains(start) {
-		walk.past_skipped += 1
-		return leaves
+	return named
+}
+
+/// **How many walks of a body's statements try every invariant past a
+/// loop** (#4565). An invariant that proves no open goal by itself may
+/// still carry a later loop's, which does; to find that costs a walk of the
+/// statements after the loop for each one tried. So does one only a flag asks
+/// for, which may prove nothing by itself and still leave the walk past it
+/// fewer facts for the same question. Past this many walks only one that
+/// proves an open goal itself is tried (`bounding_could_pay`).
+/// 150 is above what such a chain took in the compiler's own sources (128)
+/// and below the first of the three rounds of a body with 30 loops
+/// (`sv_xor_gather`), whose rows of loops make each one tried a full walk.
+comptime PAST_FREE_WALKS: i64 = 150
+
+/// **The invariant of the loop `here` worth a walk past it**: one that
+/// settles and, once the body took `PAST_FREE_WALKS` walks (#4565), proves a
+/// goal left open after the loop when added to what held there. Where only a
+/// flag asks for it, its candidates must be able to pay before they settle.
+/// The walk's state is what the search left: the caller puts it back.
+fn bounding_past_invariant(
+	mut walk: BoundsWalk,
+	block: ref Block,
+	here: ref BoundsPassed,
+	changed: ref BoundsChanged,
+	wanted: ref collections::BTreeSet[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> BoundsInvariant? {
+	let cheap = walk.walks <= PAST_FREE_WALKS
+	let free = cheap && !bounding_past_named(walk, here, changed).is_empty()
+	if !cheap && bounding_past_hopeless(walk, here.start, wanted) {
+		return null
 	}
-	let end = bounding_mark(walk, facts, bound)
+	let mut open: i64? = here.past.open
+	if free {
+		open = null
+	}
 	let found = bounding_loop_invariant(
 		walk,
-		stmt,
-		start,
-		entry,
-		written,
-		poisoned,
+		block.stmts[here.at].node,
+		here.start,
+		here.entry.clone(),
+		here.written,
+		here.poisoned,
 		changed,
 		wanted,
-		only_flags,
+		open,
 		context,
 		program,
 		words,
 		ask,
 	)
-	if found != null {
-		let invariant = found ?? return leaves
-		if invariant.settled && walk.past_trial > 0 {
-			// A trial walks the statements after this loop once: the walk
-			// that stands walks them with the invariant (#2918).
-			walk.trial_settled.insert(start)
-			bounding_back(walk, facts, bound, end)
-			walk.past_skipped += 1
-			return leaves
+	let invariant = found ?? {
+		bounding_past_note(walk, here.start, wanted, true)
+		return null
+	}
+	let stands = invariant.settled
+		&& (cheap || bounding_could_pay(walk, invariant.guesses, here.past.open, ask))
+	bounding_past_note(walk, here.start, wanted, !stands)
+	return if stands { invariant } else { null }
+}
+
+/// **What a pass over the body found past one loop** (#4565).
+struct BoundsPastTried {
+	/// The pass, as `BoundsWalk.pass` counts them.
+	pass: i64,
+	/// Whether every search in it found nothing.
+	lost: bool,
+	/// The names each search in it was for.
+	wanted: collections::BTreeSet[String],
+}
+
+/// **Whether an earlier pass searched past the loop at `start` for all of
+/// `wanted` and found nothing each time** (#4565). A pass assumes a part of
+/// what the one before it assumed, so it proves no invariant that one did
+/// not: a round after the first asks only for the loops that paid.
+fn bounding_past_hopeless(
+	walk: ref BoundsWalk,
+	start: i64,
+	wanted: ref collections::BTreeSet[String],
+) -> bool {
+	let tried = walk.past_tried.get(start) ?? return false
+	return tried.lost && tried.pass < walk.pass
+		&& wanted.iter().all(fn(name) { tried.wanted.contains(name) })
+}
+
+/// Notes a search past the loop at `start` for `bounding_past_hopeless`:
+/// what every search of this pass has in common.
+fn bounding_past_note(
+	mut walk: BoundsWalk,
+	start: i64,
+	wanted: ref collections::BTreeSet[String],
+	lost: bool,
+) {
+	let mut next = BoundsPastTried { pass: walk.pass, lost: lost, wanted: wanted.clone() }
+	let was = walk.past_tried.get(start)?.clone()
+	if was != null {
+		let before = was ?? return
+		if before.pass == walk.pass {
+			next.lost = lost && before.lost
+			next.wanted = collections::BTreeSet()
+			for name in wanted {
+				if before.wanted.contains(name) {
+					next.wanted.insert(name.clone())
+				}
+			}
 		}
-		if invariant.settled {
+	}
+	walk.past_tried.insert(start, next)
+}
+
+/// **The walk that stands past the loop `here`**, the statements after it
+/// walked once (`row`): walked again with the loop's invariant where that
+/// proves more, then what a trial left out made up for.
+fn bounding_past_stands(
+	mut walk: BoundsWalk,
+	block: ref Block,
+	here: BoundsPassed,
+	row: BoundsRow,
+	mut facts: BoundsFacts,
+	mut bound: Vec[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	if here.at < 0 || here.at >= block.stmts.len() {
+		return row.leaves
+	}
+	let changed = bounding_loop_changed(block.stmts[here.at].node, context, words)
+	let wanted = bounding_past_wanted(walk, here, changed)
+	if !wanted.is_empty() {
+		let end = bounding_mark(walk, facts, bound)
+		let found = bounding_past_invariant(
+			walk,
+			block,
+			here,
+			changed,
+			wanted,
+			context,
+			program,
+			words,
+			ask,
+		)
+		if found != null {
+			let invariant = found ?? return row.leaves
 			// The walk past the loop without its invariant does not stand
 			// here: what it joined and added goes, what the search added
 			// stays (#2886).
 			let searched = bounding_mark(walk, facts, bound)
-			bounding_back(walk, facts, bound, past)
+			bounding_back(walk, facts, bound, here.past)
 			bounding_searched(walk, end, searched)
 			facts.facts = invariant.past.facts.clone()
 			facts.ints = invariant.past.ints.clone()
 			bounding_loop_left(walk, facts, invariant.guesses, changed)
 			let base = bounding_mark(walk, facts, bound)
-			let skipped_again = walk.past_skipped
-			walk.past_trial += trial
-			let again = bounding_stmts(
+			let again = bounding_past_rest(
 				walk,
 				block,
-				from + 1,
+				here.at,
 				facts,
 				bound,
 				context,
@@ -11238,42 +11526,112 @@ fn bounding_past_loop(
 				words,
 				ask,
 			)
-			walk.past_trial -= trial
 			if bounding_proven_count(walk.proven) > bounding_proven_count(end.proven) {
-				let whole = bounding_past_whole(
+				let whole = bounding_past_row(
 					walk,
 					block,
-					from,
-					facts,
-					bound,
+					here.at,
 					base,
 					again,
-					walk.past_skipped == skipped_again,
+					facts,
+					bound,
 					context,
 					program,
 					words,
 					ask,
 				)
-				bounding_loop_found(walk, start, invariant)
+				bounding_loop_found(walk, here.start, invariant)
 				return whole
 			}
 		}
+		bounding_back(walk, facts, bound, end)
 	}
-	bounding_back(walk, facts, bound, end)
-	return bounding_past_whole(
+	return bounding_past_row(
 		walk,
 		block,
-		from,
+		here.at,
+		here.past,
+		row,
 		facts,
 		bound,
-		past,
-		leaves,
-		plain_whole,
 		context,
 		program,
 		words,
 		ask,
 	)
+}
+
+/// **The walk that stands, on from the trial `row`** (#4565) of the
+/// statements after the loop at `from`, which started at `mark`. The trial
+/// walked them as the walk that stands does up to the first search it left
+/// out, and ends as that one does where the search changes nothing. So a
+/// loop whose walk with its invariant was left out is taken up where the
+/// trial stood past it, and the loops before it are not walked again. Where
+/// the search was left out in a statement's own blocks, the walk goes back
+/// to the loop before it and walks on in full.
+fn bounding_past_row(
+	mut walk: BoundsWalk,
+	block: ref Block,
+	from: i64,
+	mark: BoundsMark,
+	row: BoundsRow,
+	mut facts: BoundsFacts,
+	mut bound: Vec[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	if !row.trial || row.after == row.before {
+		return row.leaves
+	}
+	let mut rest = row
+	let mut at = from
+	let mut stood = mark
+	while true {
+		let here = rest.passed.pop() ?? break
+		if here.inner != rest.before || here.at >= block.stmts.len() {
+			bounding_back(walk, facts, bound, stood)
+			return bounding_stmts(walk, block, at + 1, facts, bound, context, program, words, ask)
+		}
+		if here.skipped {
+			if !bounding_past_trial(block, here.at + 1) {
+				// Few loops follow: the walk that stands walks them in full.
+				bounding_back(walk, facts, bound, here.past)
+				return bounding_past_from(
+					walk,
+					block,
+					here,
+					facts,
+					bound,
+					context,
+					program,
+					words,
+					ask,
+				)
+			}
+			rest.made_up += 1
+			return bounding_past_stands(
+				walk,
+				block,
+				here,
+				rest,
+				facts,
+				bound,
+				context,
+				program,
+				words,
+				ask,
+			)
+		}
+		at = here.at
+		stood = here.past
+	}
+	if rest.after - rest.made_up == rest.before {
+		return rest.leaves
+	}
+	bounding_back(walk, facts, bound, stood)
+	return bounding_stmts(walk, block, at + 1, facts, bound, context, program, words, ask)
 }
 
 /// **Whether a walk past a loop is a trial** (#2918): where three or more
@@ -11308,31 +11666,6 @@ fn bounding_loops_after(block: ref Block, from: i64) -> (i64, i64) {
 		}
 	}
 	return (own, all)
-}
-
-/// **The statements after a loop, as the walk that stands walks them**
-/// (#2918): a trial's result `leaves` where it left no search out
-/// (`whole`) or the walk is itself a trial, else walked again in full from
-/// `mark`.
-fn bounding_past_whole(
-	mut walk: BoundsWalk,
-	block: ref Block,
-	from: i64,
-	mut facts: BoundsFacts,
-	mut bound: Vec[String],
-	mark: ref BoundsMark,
-	leaves: bool,
-	whole: bool,
-	context: ref BoundsContext,
-	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-) -> bool {
-	if whole || walk.past_trial > 0 {
-		return leaves
-	}
-	bounding_back(walk, facts, bound, mark)
-	return bounding_stmts(walk, block, from + 1, facts, bound, context, program, words, ask)
 }
 
 /// **Whether `guesses` could pay for a walk**: a goal left open since the
@@ -18974,6 +19307,7 @@ fn bounds_returns(
 		ask,
 		walked,
 		measured,
+		true,
 	)
 	// **A whole number's interval through a chain of calls** (D32): one
 	// found while its callees' were pending is found again with theirs
@@ -19002,6 +19336,7 @@ fn bounds_returns(
 			ask,
 			walked,
 			measured,
+			true,
 		)
 		let before = bounding_returns_ranged(collected)
 		bounding_returns_narrowed(collected, again)
@@ -19037,6 +19372,7 @@ fn bounds_returns(
 			ask,
 			walked,
 			measured,
+			false,
 		)
 		let next = bounding_returns_kept(assumed, found, dropped, fresh)
 		if !fresh && bounding_returns_same(next, assumed) {
@@ -19233,14 +19569,22 @@ fn bounding_returns_settle(
 /// `sized` those of them whose length is known (before the positions asked
 /// below are kept, which a round does after), `range` the interval it
 /// found, and `related` whether D31's relations `at_least`, `within` and
-/// `under` hold.
+/// `under` hold. `reads`
+/// holds only the found returns the walk read, as it read them
+/// (`rules_reads_kept` of `looked` and `entries_asked`), and `returning`
+/// the answers of `Around.returning` its shape took (#4306, as
+/// `RulesChecked`).
 struct ReturnsWalked {
 	goals: ReturnsGoals,
 	reads: collections::BTreeMap[String, BoundsReturns],
+	looked: collections::BTreeSet[String],
+	entries_asked: collections::BTreeSet[String],
+	returning: collections::BTreeMap[String, bool],
 	rules: Vec[BoundsRule],
 	returned: collections::BTreeSet[i64]?,
 	sized: collections::BTreeSet[i64],
-	range: Range?,
+	range_each: Range?,
+	range_plain: Range?,
 	related: bool,
 	at_least: collections::BTreeSet[i64],
 	within: collections::BTreeSet[i64],
@@ -19284,15 +19628,30 @@ fn bounding_returns_goals(walk: ref BoundsWalk, each: bool) -> ReturnsGoals {
 	}
 }
 
+/// **Whether a walk with `goals` could find nothing** (#4565): no
+/// parameter, no relation, no list and no range is asked of it.
+fn bounding_returns_goalless(goals: ref ReturnsGoals) -> bool {
+	return !goals.each && !goals.listing && !goals.ranging
+		&& goals.params.iter().all(fn(name) { name.is_empty() })
+		&& goals.scalars.iter().all(fn(name) { name.is_empty() })
+		&& goals.lens.iter().all(fn(name) { name.is_empty() })
+		&& goals.scaled_lens.iter().all(fn(name) { name.is_empty() })
+		&& goals.tops.iter().all(fn(name) { name.is_empty() })
+}
+
 /// **What the walk that measures a body's lengths found** (#1756, #2464),
 /// with what it read: the lengths, likenesses and listed parameters asked,
-/// the callees' found returns and the rules held.
+/// the callees' found returns its walks read (#4306, as `ReturnsWalked`)
+/// and the rules held.
 struct ReturnsMeasured {
 	lengths_asked: collections::BTreeMap[String, collections::BTreeSet[i64]],
 	alike_asked: collections::BTreeSet[String],
 	filled_asked: collections::BTreeSet[String],
 	listed: collections::BTreeSet[i64],
 	reads: collections::BTreeMap[String, BoundsReturns],
+	looked: collections::BTreeSet[String],
+	entries_asked: collections::BTreeSet[String],
+	returning: collections::BTreeMap[String, bool],
 	rules: Vec[BoundsRule],
 	lengths: collections::BTreeMap[String, collections::BTreeSet[i64]],
 	reaches: collections::BTreeMap[String, collections::BTreeSet[i64]],
@@ -19302,16 +19661,31 @@ struct ReturnsMeasured {
 	guards: collections::BTreeSet[i64],
 }
 
+/// **Whether each function a walk asked about in `Around.returning`
+/// answers as it did then** (#3351, #4306), as `rules_checked_fresh`.
+fn bounding_returning_holds(
+	returning: ref collections::BTreeMap[String, bool],
+	context: ref BoundsContext,
+) -> bool {
+	for (name, answer) in returning {
+		if context.around.returning.contains(name) != answer {
+			return false
+		}
+	}
+	return true
+}
+
 /// **One round of [`bounds_returns`]**: each body walked for the bounds
 /// `assumed` asks, with `context.returns` assumed of its calls; of each, the
 /// list parameters every return was proved below, and the range D7 found
 /// on the values of every list returned, held within the assumed one where
-/// one was assumed. A body whose bounds asked, callees' returns and rules
-/// held are those of its last walk (`walked`, by the goals the bounds asked
-/// give it, #4332; `measured` for the walk that measures its lengths) is
-/// not walked again: that walk's findings are
-/// taken (#2464). Not under `--bounds-trace`, whose lines come from the
-/// walks (#1495).
+/// one was assumed. A body whose bounds asked, callees' returns it read,
+/// answers of `Around.returning` and rules held are those of its last walk
+/// (`walked`, by the goals the bounds asked give it, #4332; `measured` for
+/// the walk that measures its lengths) is not walked again: that walk's
+/// findings are taken (#2464, #4306). Not under `--bounds-trace`, whose lines
+/// come from the walks (#1495). `collecting` for a round whose findings only
+/// start the rounds that settle.
 fn bounding_returns_round(
 	mut context: BoundsContext,
 	bodies: ref Vec[ref Spanned[Item]],
@@ -19322,6 +19696,7 @@ fn bounding_returns_round(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	mut walked: collections::BTreeMap[String, ReturnsWalked],
 	mut measured: collections::BTreeMap[String, ReturnsMeasured],
+	collecting: bool,
 ) -> collections::BTreeMap[String, BoundsReturns] {
 	let mut found: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
 	// **The rules that hold, found once a round** (#1581): its bodies all
@@ -19447,8 +19822,34 @@ fn bounding_returns_round(
 				let mut seen: ReturnsWalked? = null
 				if fresh && walked.contains_key(key) {
 					let got = walked.get(key) ?? continue
-					if got.goals == goals && got.reads == reads && got.rules == rules {
+					if got.goals == goals
+						&& rules_reads_kept(reads, got.looked, got.entries_asked) == got.reads
+						&& got.rules == rules
+						&& bounding_returning_holds(got.returning, context) {
 						seen = got.clone()
+					}
+				}
+				// **A body asked nothing here is not walked** (#4565): one that
+				// hands back a struct is asked only the lengths its fields
+				// hold, which the walk below measures.
+				if bounding_returns_goalless(goals) {
+					seen = ReturnsWalked {
+						goals: goals.clone(),
+						reads: reads.clone(),
+						looked: collections::BTreeSet(),
+						entries_asked: collections::BTreeSet(),
+						returning: collections::BTreeMap(),
+						rules: rules.clone(),
+						returned: null,
+						sized: collections::BTreeSet(),
+						range_each: null,
+						range_plain: null,
+						related: false,
+						at_least: collections::BTreeSet(),
+						within: collections::BTreeSet(),
+						under: collections::BTreeSet(),
+						scaled: collections::BTreeSet(),
+						at_most: collections::BTreeSet(),
 					}
 				}
 				if seen == null {
@@ -19466,31 +19867,38 @@ fn bounding_returns_round(
 					)
 					context.questions.extend(proven.questions.clone())
 					let returned = proven.returned != null
+					// Of every position: the round keeps those asked below.
 					let mut sized_seen: collections::BTreeSet[i64] = collections::BTreeSet()
 					for k in proven.returned?.clone() ?? collections::BTreeSet() {
-						if walk.axioms.contains_key(length_of(walk.return_params[k])) {
+						if k >= 0
+							&& k < walk.return_params.len()
+							&& walk.axioms.contains_key(length_of(walk.return_params[k])) {
 							sized_seen.insert(k)
 						}
 					}
-					let mut range_seen: Range? = null
-					if wanted.each && returned {
-						range_seen = bounding_returned_range(walk)
+					let mut range_each: Range? = null
+					if returned {
+						range_each = bounding_returned_range(walk)
 					}
 					// **A whole number's interval** (D32): every value handed
 					// back, the body's last one among them, had one.
-					if !wanted.each && !walk.return_unranged && !walk.return_lost
-						&& !seek_block(body, Seek::Unvisited(walk.return_seen.clone()), words) {
-						range_seen = walk.return_range?.clone()
-					}
-					let related = !wanted.each && !walk.return_lost
+					let related = !walk.return_lost
 						&& !seek_block(body, Seek::Unvisited(walk.return_seen.clone()), words)
+					let mut range_plain: Range? = null
+					if related && !walk.return_unranged {
+						range_plain = walk.return_range?.clone()
+					}
 					let made = ReturnsWalked {
 						goals: goals,
-						reads: reads.clone(),
+						reads: rules_reads_kept(reads, walk.found_read, walk.found_asked),
+						looked: walk.found_read.clone(),
+						entries_asked: walk.found_asked.clone(),
+						returning: walk.shape.returning.clone(),
 						rules: rules.clone(),
 						returned: proven.returned?.clone(),
 						sized: sized_seen,
-						range: range_seen,
+						range_each: range_each,
+						range_plain: range_plain,
 						related: related,
 						at_least: walk.return_at_least?.clone() ?? collections::BTreeSet(),
 						within: walk.return_within?.clone() ?? collections::BTreeSet(),
@@ -19514,13 +19922,15 @@ fn bounding_returns_round(
 						}
 					}
 				}
-				let mut range = last.range?.clone()
+				let mut range = if wanted.each { last.range_each?.clone() } else {
+					last.range_plain?.clone()
+				}
 				let mut at_least: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut under: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut at_most: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut scaled: collections::BTreeSet[i64] = collections::BTreeSet()
-				if last.related {
+				if !wanted.each && last.related {
 					at_least = last.at_least.clone()
 					at_most = last.at_most.clone()
 					within = last.within.clone()
@@ -19546,6 +19956,10 @@ fn bounding_returns_round(
 				let mut filled: collections::BTreeSet[String] = collections::BTreeSet()
 				let mut fixed: collections::BTreeMap[String, i64] = collections::BTreeMap()
 				let mut guards: collections::BTreeSet[i64] = collections::BTreeSet()
+				// A collecting round hands on only what it found of a body with
+				// a range (#4565): the lengths of another are read by nobody,
+				// and the rounds that settle measure them.
+				let read_on = !collecting || !wanted.each && range != null
 				// **A constant length is asked again while it stands**
 				// (ADR-prover-graph-v1 D4): it is found where a measure is
 				// asked to be filled, so the measures of the fixed lengths
@@ -19554,9 +19968,10 @@ fn bounding_returns_round(
 				for (m, _n) in wanted.fixed {
 					asked_filled.insert(m.clone())
 				}
-				if !wanted.lengths.is_empty()
+				let measures = !wanted.lengths.is_empty()
 					|| !wanted.alike.is_empty()
-					|| !asked_filled.is_empty() {
+					|| !asked_filled.is_empty()
+				if read_on && measures {
 					let mut kept: ReturnsMeasured? = null
 					if fresh && measured.contains_key(key) {
 						let got = measured.get(key) ?? continue
@@ -19564,7 +19979,9 @@ fn bounding_returns_round(
 							&& got.alike_asked == wanted.alike
 							&& got.filled_asked == asked_filled
 							&& got.listed == wanted.listed
-							&& got.reads == reads && got.rules == rules {
+							&& rules_reads_kept(reads, got.looked, got.entries_asked) == got.reads
+							&& got.rules == rules
+							&& bounding_returning_holds(got.returning, context) {
 							kept = got.clone()
 						}
 					}
@@ -19608,7 +20025,10 @@ fn bounding_returns_round(
 							alike_asked: wanted.alike.clone(),
 							filled_asked: asked_filled,
 							listed: wanted.listed.clone(),
-							reads: reads,
+							reads: collections::BTreeMap(),
+							looked: measuring.found_read.clone(),
+							entries_asked: measuring.found_asked.clone(),
+							returning: measuring.shape.returning.clone(),
 							rules: rules,
 							lengths: collections::BTreeMap(),
 							reaches: collections::BTreeMap(),
@@ -19650,6 +20070,11 @@ fn bounding_returns_round(
 								plain.return_wanted_filled.insert(m.clone())
 							}
 							bounds_rounds(plain, args, body, context, program, words, ask)
+							made.looked.extend(plain.found_read.clone())
+							made.entries_asked.extend(plain.found_asked.clone())
+							for (name, answer) in plain.shape.returning {
+								made.returning.insert(name.clone(), answer)
+							}
 							let was_filled = made.filled.clone()
 							let was_fixed = made.fixed.clone()
 							made.filled = collections::BTreeSet()
@@ -19672,6 +20097,7 @@ fn bounding_returns_round(
 								}
 							}
 						}
+						made.reads = rules_reads_kept(reads, made.looked, made.entries_asked)
 						if fresh {
 							measured.insert(key.clone(), made.clone())
 						}

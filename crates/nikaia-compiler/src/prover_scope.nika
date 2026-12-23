@@ -48,7 +48,7 @@ pub struct ProverScope {
 	pub root_joins: collections::BTreeMap[String, Vec[Expr]],
 	/// **Names bound to a text whose start is known** (ADR-raw-sinks-1 D18
 	/// item 1, #2722): `kept` of `let kept = f"{repo}/target/{key}"`, with
-	/// the value, so that `kept` as an argument of `process::run` starts as
+	/// the value, so that `kept` as an argument of `process::command` starts as
 	/// the value does (with `repo`), not with the `key` inside it. Kept only
 	/// where the value starts with a literal piece or a name.
 	pub starts: collections::BTreeMap[String, Expr],
@@ -220,7 +220,19 @@ impl ProverScope {
 		let index = f"[{name}]"
 		let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
 		let own = length_of(name)
+		// **A value name's mark goes with it** (ADR-prover-opaque-values-v1
+		// D2): `s =` with `s`, and with `r` its field's `r.why =`.
+		let marked = value_key(name)
 		for n in self.ints {
+			let named = n.strip_suffix(" =") ?? ""
+			if !named.is_empty() {
+				if named.starts_with(under)
+					|| named.starts_with(element)
+					|| named.ends_with(index) {
+					parts.insert(named.clone())
+				}
+				continue
+			}
 			if (n.starts_with(under) || n.starts_with(element) || n.ends_with(index)) && n != own {
 				parts.insert((n.strip_suffix(".len()") ?? n).clone())
 			} else if n.ends_with(")") && property_reads(n, name) {
@@ -236,6 +248,7 @@ impl ProverScope {
 		if !keep_ints {
 			self.ints.remove(name)
 			self.ints.remove(length)
+			self.ints.remove(marked)
 		}
 		self.tainted.remove(name)
 		self.carried.remove(name)
@@ -283,9 +296,9 @@ impl ProverScope {
 					|| arena.mentions(alt.value, name)
 					|| arena.mentions(alt.guard, length)
 					|| arena.mentions(alt.value, length) {
-						gone.push(bound.clone())
-						break
-					}
+					gone.push(bound.clone())
+					break
+				}
 			}
 		}
 		for bound in gone {
@@ -319,8 +332,8 @@ impl ProverScope {
 		for fact in self.facts {
 			if !arena.mentions_numbered(fact, n, name)
 				&& !arena.mentions_numbered(fact, l, length) {
-					kept.push(fact)
-				}
+				kept.push(fact)
+			}
 		}
 		// What a dropped fact said about another name is lost with it.
 		if kept.len() != self.facts.len() {
@@ -332,8 +345,8 @@ impl ProverScope {
 			for fact in self.history {
 				if !arena.mentions_numbered(fact, n, name)
 					&& !arena.mentions_numbered(fact, l, length) {
-						earlier.push(fact)
-					}
+					earlier.push(fact)
+				}
 			}
 			self.history = earlier
 		}
@@ -434,7 +447,7 @@ impl ProverScope {
 				let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 				arena.variables(fact, read)
 				if ties(read, names) {
-					names.extend(read.clone())
+					names.extend(read)
 				}
 			}
 			grown = names.len() != before
@@ -601,8 +614,8 @@ impl ProverScope {
 			if name != result_name()
 				&& (property_base(name) ?? "") != result_name()
 				&& !is_a_parameter(name, params) {
-					return null
-				}
+				return null
+			}
 		}
 		return term
 	}
@@ -628,7 +641,7 @@ impl ProverScope {
 				let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 				arena.variables(fact, read)
 				if ties(read, names) {
-					names.extend(read.clone())
+					names.extend(read)
 				}
 			}
 			grown = names.len() != before

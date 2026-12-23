@@ -1,5 +1,5 @@
 // Two tasks that wait for children the walk cannot name meet on them
-// (ADR-touch-kinds-v1 D5, #3211): a child reached through a local the
+// (ADR-touch-kinds-v2 D5, #3211): a child reached through a local the
 // function pops is `process` unnamed, which meets every child, NK2104.
 use std::process
 
@@ -13,8 +13,8 @@ fn reap_all(mut cs: Vec[process::Child]) -> i64 throws {
 }
 
 fn main() throws {
-	let one = process::spawn("true", [])
-	let two = process::spawn("true", [])
+	let one = process::command("true", []).spawn()
+	let two = process::command("true", []).spawn()
 	let (x, y) = async {
 		(async reap_all([one]), async reap_all([two]))
 	}

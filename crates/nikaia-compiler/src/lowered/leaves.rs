@@ -17,13 +17,13 @@ impl LeaveWays {
 
 pub(crate) fn leave_ways(with_continue: bool) -> LeaveWays { if with_continue { LeaveWays::Every } else { LeaveWays::NoContinue } }
 
-pub(crate) fn leaves_stmt(stmt: &Stmt, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, with_continue: bool) -> bool { leaves_stmt_at(stmt, &mut *throwing, &mut *holes_of, &leave_ways(with_continue), false) }
+pub(crate) fn leaves_stmt(stmt: &Stmt, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, with_continue: bool) -> bool { leaves_stmt_at(stmt, &mut *throwing, &mut *holes_of, &leave_ways(with_continue), false) }
 
-pub(crate) fn leaves_block(block: &Block, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, with_continue: bool) -> bool { leaves_block_at(block, &mut *throwing, &mut *holes_of, &leave_ways(with_continue), false) }
+pub(crate) fn leaves_block(block: &Block, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, with_continue: bool) -> bool { leaves_block_at(block, &mut *throwing, &mut *holes_of, &leave_ways(with_continue), false) }
 
-pub(crate) fn leaves_expr(expr: &Expr, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, with_continue: bool) -> bool { leaves_within(expr, &mut *throwing, &mut *holes_of, &leave_ways(with_continue), false) || blocks_leave(expr, &mut *throwing, &mut *holes_of, &leave_ways(with_continue), false) }
+pub(crate) fn leaves_expr(expr: &Expr, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, with_continue: bool) -> bool { leaves_within(expr, &mut *throwing, &mut *holes_of, &leave_ways(with_continue), false) || blocks_leave(expr, &mut *throwing, &mut *holes_of, &leave_ways(with_continue), false) }
 
-pub(crate) fn leaves_stmt_at(stmt: &Stmt, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn leaves_stmt_at(stmt: &Stmt, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     match stmt {
         Stmt::Return(_) if ways.out() => { return true; },
         Stmt::Break if ways.breaks() && !in_loop => { return true; },
@@ -56,12 +56,12 @@ pub(crate) fn leaves_stmt_at(stmt: &Stmt, throwing: &mut dyn FnMut(&Expr) -> boo
     }
 }
 
-pub(crate) fn leaves_block_at(block: &Block, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn leaves_block_at(block: &Block, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     for stmt in block.stmts.iter() { if leaves_stmt_at(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop) { return true; } }
     false
 }
 
-pub(crate) fn leaves_here(e: &Expr, throwing: &mut impl FnMut(&Expr) -> bool, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn leaves_here(e: &Expr, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, ways: &LeaveWays, in_loop: bool) -> bool {
     match e {
         Expr::Throw(_, _) => ways.out(),
         Expr::Return(_, _) => ways.out(),
@@ -75,7 +75,7 @@ pub(crate) fn leaves_here(e: &Expr, throwing: &mut impl FnMut(&Expr) -> bool, wa
     }
 }
 
-pub(crate) fn leaves_within(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn leaves_within(expr: &Expr, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     if leaves_here(expr, &mut &mut *throwing, &ways, in_loop) { return true; }
     for hole in holes_of(expr) { if leaves_within(&hole, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop) { return true; } }
     match expr {
@@ -119,32 +119,32 @@ pub(crate) fn leaves_within(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool
     }
 }
 
-pub(crate) fn maybe_leaves_within(expr: Option<&Expr>, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn maybe_leaves_within(expr: Option<&Expr>, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     let present = match expr { Some(__nikaia_value) => __nikaia_value, None => return false };
     leaves_within(present, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop)
 }
 
-pub(crate) fn maybe_blocks_leave(expr: Option<&Expr>, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn maybe_blocks_leave(expr: Option<&Expr>, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     let present = match expr { Some(__nikaia_value) => __nikaia_value, None => return false };
     blocks_leave(present, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop)
 }
 
-pub(crate) fn any_leaves_within(exprs: &[Expr], throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn any_leaves_within(exprs: &[Expr], throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     for e in exprs.iter() { if leaves_within(e, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop) { return true; } }
     false
 }
 
-pub(crate) fn config_leaves_within(config: &[ConfigArg], throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn config_leaves_within(config: &[ConfigArg], throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     for c in config.iter() { if leaves_within(&c.value, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop) { return true; } }
     false
 }
 
-pub(crate) fn fields_leave_within(fields: &[FieldInit], throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn fields_leave_within(fields: &[FieldInit], throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     for field in fields.iter() { if maybe_leaves_within((field.value).as_ref(), &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop) { return true; } }
     false
 }
 
-pub(crate) fn blocks_leave(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn blocks_leave(expr: &Expr, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     match expr {
         Expr::Block(block, _) => leaves_block_at(block, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop),
         Expr::AsyncGroup(block, _, _, _, _) => leaves_block_at(block, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop),
@@ -193,17 +193,17 @@ pub(crate) fn blocks_leave(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool,
     }
 }
 
-pub(crate) fn any_blocks_leave(exprs: &[Expr], throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn any_blocks_leave(exprs: &[Expr], throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     for e in exprs.iter() { if blocks_leave(e, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop) { return true; } }
     false
 }
 
-pub(crate) fn config_blocks_leave(config: &[ConfigArg], throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn config_blocks_leave(config: &[ConfigArg], throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     for c in config.iter() { if blocks_leave(&c.value, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop) { return true; } }
     false
 }
 
-pub(crate) fn fields_blocks_leave(fields: &[FieldInit], throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
+pub(crate) fn fields_blocks_leave(fields: &[FieldInit], throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays, in_loop: bool) -> bool {
     for field in fields.iter() {
         let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if blocks_leave(value, &mut &mut *throwing, &mut &mut *holes_of, &ways, in_loop) { return true; }
@@ -211,7 +211,7 @@ pub(crate) fn fields_blocks_leave(fields: &[FieldInit], throwing: &mut dyn FnMut
     false
 }
 
-pub(crate) fn leaves_the_turn(stmt: &Stmt, throwing: &mut impl FnMut(&Expr) -> bool, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays) -> bool {
+pub(crate) fn leaves_the_turn(stmt: &Stmt, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ways: &LeaveWays) -> bool {
     let within = match stmt {
         Stmt::Expr(expr) => match expr {
             Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); cond },

@@ -45,7 +45,7 @@ pub struct Shapes {
 	pub enums: collections::BTreeMap[String, Vec[VariantShape]],
 	pub structs: collections::BTreeMap[String, Vec[FieldShape]],
 	/// The `std` types whose ledger names a `constant` constructor, by type:
-	/// `time::Duration` to `time::Duration::new` (ADR-318 D5).
+	/// `time::Duration` to `time::Duration::new` (ADR-option-default-v1 D5).
 	pub constants: collections::BTreeMap[String, String],
 }
 
@@ -199,7 +199,7 @@ fn dump_named(
 	}
 	// **A `std` type whose parts this compiler cannot walk** is written as
 	// its constructor and the parts `std`'s Rust half takes it apart into
-	// (ADR-318 D5): `(c time::Duration::new (i 30) (i 0))`.
+	// (ADR-option-default-v1 D5): `(c time::Duration::new (i 30) (i 0))`.
 	if shapes.constants.contains_key(name) {
 		let constructor = shapes.constants[name] ?? return uncrossable(ty, NO_FORM)
 		out.push_str(f"{pad}out.push_str(\"(c {constructor}\");\n")

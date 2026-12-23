@@ -113,7 +113,7 @@ pub fn grammar_run_compile_and_run[H: GrammarRunHost](
 			throw CheckWall::Unwritable { dir: at.display() }
 		}
 	}
-	let built = process::run(
+	let built = process::command(
 		cargo,
 		[
 			"build",
@@ -124,8 +124,8 @@ pub fn grammar_run_compile_and_run[H: GrammarRunHost](
 			target.display(),
 			"--target",
 			triple.clone(),
-		]; dir: host.where_tools_start().display(),
-	) catch {
+		],
+	).dir(host.where_tools_start().display()).run() catch {
 		throw CheckWall::DidNotBuild { detail: f"running cargo: {error}" }
 	}
 	if !built.ok {
@@ -143,7 +143,7 @@ pub fn grammar_run_compile_and_run[H: GrammarRunHost](
 	}
 
 	let binary = target.join(triple).join("debug").join(f"p{key}")
-	let ran = process::run(binary.display(), [input_path.display()]) catch {
+	let ran = process::command(binary.display(), [input_path.display()]).run() catch {
 		fs::remove(input_path, fs::Root::Anywhere) catch {}
 		throw CheckWall::DidNotBuild { detail: f"running {binary.display()}: {error}" }
 	}
@@ -302,7 +302,7 @@ pub fn grammar_run_shapes_add(
 	}
 }
 
-/// **A dependency's shapes as the program names them** (#2255, ADR-318: an
+/// **A dependency's shapes as the program names them** (#2255, ADR-option-default-v1: an
 /// option's default is any build-time expression, `yaml::default_limits()`
 /// too): each declaration under `package::Name`, and each of its own types a
 /// field or variant names written the same way (`qualify`), so that
@@ -351,7 +351,7 @@ pub fn grammar_run_shapes(
 	let mut shapes = Shapes {
 		enums: collections::BTreeMap(),
 		structs: collections::BTreeMap(),
-		// **`std`'s types that cross through a constructor** (ADR-318 D5):
+		// **`std`'s types that cross through a constructor** (ADR-option-default-v1 D5):
 		// the column is `std`'s, so its ledger is the one read.
 		constants: ledger.types.iter().filter_map(fn((name, entry)) {
 			grammar_run_constant(name, entry.constant)

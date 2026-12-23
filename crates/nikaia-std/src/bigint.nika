@@ -527,7 +527,7 @@ impl BigInt {
     /// The digits are taken nineteen at a time, the most a `u64` chunk holds
     /// in decimal: each full chunk multiplies the magnitude by 10^19 and adds
     /// itself, the last one by 10 to the power of its length.
-    pub fn parse(text: ref String) -> BigInt? sync {
+    pub fn parse(text: String) -> BigInt? sync {
         let mut negative = false
         let mut first = true
         let mut digits = 0

@@ -35,7 +35,7 @@ annotation, described like any crate)
 [ADR-005](adr-005.md) D7 (the crossing message this closes the second half of);
 [ADR-010](adr-010.md) D1 (absence is never a claim);
 [ADR-014](adr-014.md) D1 (the first Nikaia module inside a Rust crate);
-[ADR-289](adr-289.md) D2 and D6 (an operating-system resource belongs in `std`), D15 (HTTP/1.1's parser);
+[ADR-http-v1](adr-http-v1.md) D1 and D6 (an operating-system resource belongs in `std`), D15 (HTTP/1.1's parser);
 [ADR-grammar-parallel-v1](adr-grammar-parallel-v1.md) D4 (*measure before choosing a shape*, and where it does not apply);
 [ADR-243](adr-243.md) (`std::process`, the subprocess D14 asks for);
 [ADR-294](adr-294.md) (the road on which the compiler itself moves to Nikaia);
@@ -285,8 +285,8 @@ generates — survives `syn` too.
 
 ### D14 — `std` gains a directory walk and a subprocess, and neither is on the reading half's critical path.
 
-Both are operating-system resources of the kind [ADR-289](adr-289.md) D6 put
-the socket in `std` for, so [ADR-289](adr-289.md) D2's subtraction covers them.
+Both are operating-system resources of the kind [ADR-net-serve-v1](adr-net-serve-v1.md) D1 put
+the socket in `std` for, so [ADR-http-v1](adr-http-v1.md) D1's subtraction covers them.
 On D16's route the Rust half may keep the I/O and hand the grammar the text, so
 the grammar waits on neither. The subprocess is [ADR-243](adr-243.md)'s
 `std::process`; the walk is `fs::walk`.
@@ -312,7 +312,7 @@ nothing has to agree about.
 ### D17 — It holds wherever a piece has callers on both sides.
 
 Two such pieces: `describe`'s reading half, and HTTP/1.1's text half
-([ADR-303](adr-303.md) D6, [ADR-289](adr-289.md) D15). Because the lowered form is
+([ADR-303](adr-303.md) D6, [ADR-http-server-v1](adr-http-server-v1.md) D3). Because the lowered form is
 an ordinary Cargo module, a thing written in Nikaia is available to Rust
 programs that have never heard of Nikaia. What qualifies: a piece whose input
 is text or bytes and whose output is data, with a caller on each side. What

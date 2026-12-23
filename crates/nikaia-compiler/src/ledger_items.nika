@@ -48,7 +48,7 @@ fn types_declared_in(
 		match item.node {
 			Item::Struct { name, .. } => { declared.insert(words.resolve(name).clone()) },
 			Item::Enum { name, .. } => { declared.insert(words.resolve(name).clone()) },
-			// **An opaque handle is a type this file declares** (ADR-c-boundary-v1 D7):
+			// **An opaque handle is a type this file declares** (ADR-c-boundary-v2 D7):
 			// it has no fields and no constructor, but a declaration is what
 			// `NK1135` asks for and this is one.
 			Item::Extern { opaque, .. } => {
@@ -189,7 +189,7 @@ fn is_a_number(expr: ref Expr) -> bool {
 }
 
 /// **An `extern` block's declarations are entries like any other, and read
-/// unlike a trait method** (ADR-c-boundary-v1 D2): `sync`, asserted rather than inferred,
+/// unlike a trait method** (ADR-c-boundary-v2 D2): `sync`, asserted rather than inferred,
 /// because the body is in another language and C has no suspension point at
 /// all; and no `throws`, which is what a body-less declaration carries anyway.
 /// What C does not say is fail-closed (D4): `touches` stays absent, which is
@@ -205,12 +205,61 @@ fn declared_extern(
 		declared.contract.sync_claim = Sync::Asserted
 		declared.contract.fails_with = []
 		declared.contract.touches_a_lock = Lock::Undecided
+		// **Memory a handle owns is a view of the handle** (ADR-c-boundary-v2
+		// D19): `of stmt` is what a written `from stmt` is, the parameter the
+		// result points into, so the views analysis ends it where a call
+		// takes the handle `mut` (`NK2305`).
+		for source in extern_view_of(words, declaration.node) {
+			declared.contract.borrows.push(source)
+		}
+		// **Its `?` is the run's absence** (D15): a null address is `None`.
+		// D14 reads a `?` on a `ref Array[T]` as the elements' where C is
+		// lent one for the call; memory handed back is either a run or none.
+		if declaration.node.ret_len != null {
+			declared.contract.signature = extern_run_result(declared.contract.signature)
+		}
 		out.push(DeclaredFn {
 			key: words.resolve(declaration.node.name).clone(),
 			contract: declared.contract,
 		})
 	}
 	return out
+}
+
+/// The handle `of` names, as the one parameter an `extern` declaration's
+/// result points into (ADR-c-boundary-v2 D19).
+fn extern_view_of(
+	words: ref winnow_grammar::InternerContext,
+	method: ref TraitMethod,
+) -> Vec[String] {
+	return match method.ret_of {
+		null => [],
+		given => [words.resolve(given).clone()],
+	}
+}
+
+/// A run's result read as a run that may be absent (ADR-c-boundary-v2 D15):
+/// `Pointed { item: T? }`, as `ref Array[T]?` is read where C is lent one,
+/// becomes `Pointed { item: T }?`.
+fn extern_run_result(signature: Signature?) -> Signature? {
+	let mut written = signature ?? return null
+	let result: Ty = written.result?.clone() ?? return written
+	match result {
+		Ty::Pointed { item, slice, mutable } => {
+			match item {
+				Ty::Nullable(element) => {
+					written.result = Ty::Nullable(Ty::Pointed {
+						item: element.clone(),
+						slice: slice,
+						mutable: mutable,
+					})
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+	return written
 }
 
 /// **Every `entry` rule of a grammar is an entry** (ADR-grammar-syntax-v1 D6): it is entered
@@ -278,6 +327,7 @@ fn declared_grammar(
 		contract.signature = Signature {
 			bounds: [],
 			mutable: [],
+			reads: [],
 			params: params,
 			config: options,
 			result: result,
@@ -435,7 +485,7 @@ pub fn literal_of(value: ref BuildValue, float_text: fn(f64) -> String sync) -> 
 			return "false"
 		},
 		BuildValue::Text(text) => return f"\"{as_a_literal(text)}\"",
-		// **A struct of literals is a literal too** (ADR-318 D3), spelled the
+		// **A struct of literals is a literal too** (ADR-option-default-v1 D3), spelled the
 		// same in both languages: `Point { x: 1, y: 2 }`.
 		BuildValue::Struct { name, fields } => {
 			let mut written: Vec[String] = []
@@ -445,7 +495,7 @@ pub fn literal_of(value: ref BuildValue, float_text: fn(f64) -> String sync) -> 
 			}
 			return f"{name} {{ {written.join(", ")} }}"
 		},
-		// **A list of numbers or `bool`s** (ADR-318 D4), written as the
+		// **A list of numbers or `bool`s** (ADR-option-default-v1 D4), written as the
 		// language writes it. A list of anything else has no form both sides
 		// read alike.
 		BuildValue::List(items) => {
@@ -472,7 +522,7 @@ pub fn literal_of(value: ref BuildValue, float_text: fn(f64) -> String sync) -> 
 			}
 			return f"{ty}::{variant}({written.join(", ")})"
 		},
-		// **A `std` type as its constructor over literal parts** (ADR-318 D3,
+		// **A `std` type as its constructor over literal parts** (ADR-option-default-v1 D3,
 		// D5): `time::Duration::new(30, 0)`.
 		BuildValue::Constant { constructor, parts } => {
 			let mut written: Vec[String] = []
@@ -559,7 +609,7 @@ fn expression_ensures(
 		?? return null
 	let text = logic::term_ledger_text(term, fn(at) { nodes[at].clone() })
 	let condition = f"result == {text}"
-	let mut readable = names.clone()
+	let mut readable = names
 	readable.insert("result")
 	if !reads_back(condition, readable) {
 		return null
@@ -567,7 +617,7 @@ fn expression_ensures(
 	return PublishedEnsures { key: key, condition: condition }
 }
 
-/// **An option's default that is not a literal** (ADR-318 D1), found by the
+/// **An option's default that is not a literal** (ADR-option-default-v1 D1), found by the
 /// item loop and evaluated once the entries exist. Where the default stands is
 /// a place in the units, not the expression: the unit, the item's position in
 /// it, the method's position in an `impl` (`null` for a free `fn` and a
@@ -588,7 +638,7 @@ pub struct ComputedAt {
 /// **The ledger's item loop**: the entries every declaration of the package
 /// makes, before any body is read. `borrowing[u]` is what holds a view in unit
 /// `u`, by name (#544). It hands back the defaults it could not write as a
-/// literal, to be computed once the entries exist (ADR-318 D1).
+/// literal, to be computed once the entries exist (ADR-option-default-v1 D1).
 fn declare_items(
 	units: ref Vec[ParsedView],
 	borrowing: ref Vec[collections::BTreeSet[String]],
@@ -699,7 +749,7 @@ fn declare_items(
 					}
 				},
 				// **An `extern` declaration is an entry like any other, and
-				// reads unlike a trait method** (ADR-c-boundary-v1 D2): `declared_extern`.
+				// reads unlike a trait method** (ADR-c-boundary-v2 D2): `declared_extern`.
 				Item::Extern { declarations, .. } => {
 					for entry in declared_extern(view.words, view.aliases, declarations) {
 						ledger.functions.insert(entry.key, entry.contract)
@@ -785,7 +835,7 @@ fn declare_items(
 					for (at, f) in fields.iter().enumerate() {
 						// A literal is its own text; anything else is
 						// computed with the options' defaults (ADR-331 D5,
-						// ADR-318 D1-D3).
+						// ADR-option-default-v1 D1-D3).
 						let d = f.default ?? continue
 						if a_literal(d.value) {
 							contract.fields[at].default = default_text(d.value)
@@ -905,7 +955,7 @@ fn computed_defaults(
 
 /// The options of each `entry` rule of `definition` whose default is an
 /// expression to evaluate, as a function's are (ADR-grammar-syntax-v1 D12,
-/// ADR-318 D1, #3482): `method` is the rule's place in the grammar.
+/// ADR-option-default-v1 D1, #3482): `method` is the rule's place in the grammar.
 fn grammar_computed_defaults(
 	mut into: Vec[ComputedAt],
 	unit: i64,
@@ -1126,7 +1176,7 @@ pub trait LedgerInferHost {
 	/// Whether the prover reads `condition` back over `readable`.
 	fn reads_back(
 		ref self,
-		condition: ref String,
+		condition: String,
 		readable: ref collections::BTreeSet[String],
 	) -> bool sync
 	fn infer_throws(ref self, mut ledger: Ledger) sync
@@ -1159,10 +1209,10 @@ pub trait LedgerInferHost {
 	/// units' contracts its calls read.
 	fn preconditions(ref self, ats: ref Vec[i64], ledger: ref Ledger) -> Vec[UnitPreconditions] sync
 	/// A default a run's sub-program already computed (#468).
-	fn known_default(ref self, unit: i64, key: ref String, at: i64) -> String? sync
+	fn known_default(ref self, unit: i64, key: String, at: i64) -> String? sync
 	/// `expr` of unit `unit`, computed as a `ty` and written as a literal:
 	/// folded where it is literals alone, else run in the build-time directory
-	/// (ADR-318 D1); `name` is what a compiled run calls it.
+	/// (ADR-option-default-v1 D1); `name` is what a compiled run calls it.
 	fn computed_literal(
 		ref self,
 		unit: i64,
@@ -1227,7 +1277,7 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	host: ref H,
 ) {
 	// **The item loop**: the entries every declaration makes, and the
-	// defaults it could not write as a literal (ADR-318 D1), evaluated once
+	// defaults it could not write as a literal (ADR-option-default-v1 D1), evaluated once
 	// the entries exist.
 	let defaults = declare_items(units, borrowing, ledger)
 	// **Every unit is checked against the whole package's declarations**,
@@ -1436,7 +1486,7 @@ fn ledger_expression_ensures[H: LedgerInferHost](
 }
 
 /// **The defaults the item loop could not write as a literal**, computed
-/// (ADR-318 D1): read where a run's sub-program already computed one (#468),
+/// (ADR-option-default-v1 D1): read where a run's sub-program already computed one (#468),
 /// else folded or run by the host.
 fn ledger_evaluate_defaults[H: LedgerInferHost](
 	mut ledger: Ledger,

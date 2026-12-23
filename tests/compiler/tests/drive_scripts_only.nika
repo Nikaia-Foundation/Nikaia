@@ -16,7 +16,7 @@ fn root() -> String throws {
 }
 
 fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, paths: String) throws {
-    let out = process::run(nikaia, ["run", "scripts/drive.nika", "--", "--scripts-only"]; dir: repo, stdin: process::Input::Text(paths))
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--scripts-only"]).dir(repo).stdin(process::Input::Text(paths)).run()
     println(f"== {name}")
     println(out.stdout.trim())
 }
@@ -25,14 +25,14 @@ fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    case(nikaia.clone(), repo.clone(), tmp, "drive", "scripts/commit.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "drive-doc", "scripts/commit.nika\ndocs/supervisor.md\n")
-    case(nikaia.clone(), repo.clone(), tmp, "workflow-run", "scripts/commit.nika\nscripts/solver.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "workflows", "scripts/check-adr-refs.nika\nscripts/java_binding.nika\nscripts/ledgers.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "tools", "tools/x.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "untested", "scripts/commit.nika\nscripts/zz-nothing.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "ci-changes", "scripts/commit.nika\nscripts/ci-changes.sh\n")
-    case(nikaia.clone(), repo.clone(), tmp, "pre-push", "scripts/pre-push.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "docs", "docs/a.md\n")
-    case(nikaia.clone(), repo.clone(), tmp, "test", "scripts/commit.nika\ntests/compiler/tests/drive_docs.nika\n")
+    case(nikaia, repo, tmp, "drive", "scripts/commit.nika\n")
+    case(nikaia, repo, tmp, "drive-doc", "scripts/commit.nika\ndocs/supervisor.md\n")
+    case(nikaia, repo, tmp, "workflow-run", "scripts/commit.nika\nscripts/solver.nika\n")
+    case(nikaia, repo, tmp, "workflows", "scripts/check-adr-refs.nika\nscripts/java_binding.nika\nscripts/ledgers.nika\n")
+    case(nikaia, repo, tmp, "tools", "tools/x.nika\n")
+    case(nikaia, repo, tmp, "untested", "scripts/commit.nika\nscripts/zz-nothing.nika\n")
+    case(nikaia, repo, tmp, "ci-changes", "scripts/commit.nika\nscripts/ci-changes.sh\n")
+    case(nikaia, repo, tmp, "pre-push", "scripts/pre-push.nika\n")
+    case(nikaia, repo, tmp, "docs", "docs/a.md\n")
+    case(nikaia, repo, tmp, "test", "scripts/commit.nika\ntests/compiler/tests/drive_docs.nika\n")
 }

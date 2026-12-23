@@ -19,10 +19,7 @@ fn main() throws {
 		tmp,
 		"fn half(x: i64) -> i64? {\n\treturn if x % 2 == 0 { x / 2 } else { null }\n}\n\nfn bad_if(xs: ref Vec[i64]) -> i64 {\n\tlet mut i = 0\n\twhile i < xs.len() {\n\t\tif (half(xs[i]) ?? break) > 3 {\n\t\t\ti += 1\n\t\t} else {\n\t\t\ti += 1\n\t\t}\n\t}\n\tassert(i == xs.len())\n\treturn i\n}\n\nfn bad_if2(xs: ref Vec[i64]) -> i64 {\n\tlet mut i = 0\n\tlet mut n = 0\n\twhile i < xs.len() {\n\t\ti += 1\n\t\tif (half(xs[i - 1]) ?? continue) > 3 {\n\t\t\tn += 1\n\t\t} else {\n\t\t\tn += 1\n\t\t}\n\t}\n\tassert(i == n)\n\treturn i\n}\n\nfn bad(xs: ref Vec[i64]) -> i64? {\n\tlet mut a: Vec[i64] = []\n\tlet mut b: Vec[i64] = []\n\tfor x in xs {\n\t\tb.push(1)\n\t\ta.push(half(x) ?? continue)\n\t}\n\tassert(a.len() == b.len())\n\treturn 1\n}\n\nfn u1(xs: ref Vec[i64]) -> i64 {\n\tlet mut i = 0\n\twhile i < xs.len() {\n\t\tlet h = half(xs[i]) ?? { break }\n\t\ti += 1\n\t}\n\tassert(i == xs.len())\n\treturn i\n}\n\nfn u2(xs: ref Vec[i64]) -> i64 {\n\tlet mut i = 0\n\tlet mut n = 0\n\twhile i < xs.len() {\n\t\ti += 1\n\t\tlet h = 1 + (half(xs[i - 1]) ?? { continue })\n\t\tn += 1\n\t}\n\tassert(i == n)\n\treturn i\n}\n\nfn u3(xs: ref Vec[i64]) -> i64 {\n\tlet mut i = 0\n\tlet mut n = 0\n\twhile i < xs.len() {\n\t\tn += 1\n\t\tlet h = match half(xs[i]) {\n\t\t\tnull => break,\n\t\t\tv => v,\n\t\t}\n\t\ti += 1\n\t}\n\tassert(i == n)\n\treturn i\n}\n\nfn u4(xs: ref Vec[i64]) -> i64 {\n\tlet mut n = 0\n\tfor x in xs {\n\t\tlet h = half(x) ?? {\n\t\t\tn += 5\n\t\t\tbreak\n\t\t}\n\t}\n\tassert(n == 0)\n\treturn n\n}\n\nfn u6(xs: ref Vec[i64]) -> i64 {\n\tlet mut n = 0\n\tfor x in xs {\n\t\tfor y in xs {\n\t\t\tif (half(y) ?? break) > 2 {\n\t\t\t\tn += 1\n\t\t\t} else {\n\t\t\t\tn += 1\n\t\t\t}\n\t\t}\n\t}\n\tassert(n >= xs.len())\n\treturn n\n}\n\nfn main() {\n}\n",
 	)
-	let out = process::run(
-		toolchain(),
-		["check", "--asserts", "main.nika"]; dir: tmp.path().to_text(),
-	)
+	let out = process::command(toolchain(), ["check", "--asserts", "main.nika"]).dir(tmp.path().to_text()).run()
 	println(f"exit {out.code}")
 	for line in out.stdout.lines() {
 		if line.contains("  assert(") {

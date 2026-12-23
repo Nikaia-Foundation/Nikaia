@@ -1,48 +1,48 @@
-warning[NK1308]: `cli::args().nth(1) ?? ""` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+warning[NK1308]: `cli::args().nth(1) ?? ""` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
    --> tests/a_function_handing_back_the_empty_text_proves_no_start.nika:34:5
     |
- 34 |     process::run("git", ["show", lead() + (cli::args().nth(1) ?? "")])
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 34 |     process::command("git", ["show", lead() + (cli::args().nth(1) ?? "")]).run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: `cli::args().nth(1) ?? ""` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
     = note: `raw-sinks = "warn"` lets this build through.
     = help: Check it where it arrives: `if !process::is_operand(cli::args().nth(1) ?? "") { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + cli::args().nth(1) ?? ""` or as the path of a root it is joined under (`root.join(cli::args().nth(1) ?? "").path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
-warning[NK1308]: `cli::args().nth(1) ?? ""` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+warning[NK1308]: `cli::args().nth(1) ?? ""` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
    --> tests/a_function_handing_back_the_empty_text_proves_no_start.nika:39:5
     |
- 39 |     process::run("git", ["show", p + (cli::args().nth(1) ?? "")])
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 39 |     process::command("git", ["show", p + (cli::args().nth(1) ?? "")]).run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: `cli::args().nth(1) ?? ""` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
     = note: `raw-sinks = "warn"` lets this build through.
     = help: Check it where it arrives: `if !process::is_operand(cli::args().nth(1) ?? "") { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + cli::args().nth(1) ?? ""` or as the path of a root it is joined under (`root.join(cli::args().nth(1) ?? "").path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
-warning[NK1308]: `cli::args().nth(1) ?? ""` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+warning[NK1308]: `cli::args().nth(1) ?? ""` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
    --> tests/a_function_handing_back_the_empty_text_proves_no_start.nika:43:5
     |
- 43 |     process::run("git", ["show", maybe(cli::args().len() > 3) + (cli::args().nth(1) ?? "")])
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 43 |     process::command("git", ["show", maybe(cli::args().len() > 3) + (cli::args().nth(1) ?? "")]).run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: `cli::args().nth(1) ?? ""` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
     = note: `raw-sinks = "warn"` lets this build through.
     = help: Check it where it arrives: `if !process::is_operand(cli::args().nth(1) ?? "") { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + cli::args().nth(1) ?? ""` or as the path of a root it is joined under (`root.join(cli::args().nth(1) ?? "").path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
-warning[NK1308]: `cli::args().nth(1) ?? ""` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+warning[NK1308]: `cli::args().nth(1) ?? ""` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
    --> tests/a_function_handing_back_the_empty_text_proves_no_start.nika:47:5
     |
- 47 |     process::run("git", ["show", wrap() + (cli::args().nth(1) ?? "")])
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 47 |     process::command("git", ["show", wrap() + (cli::args().nth(1) ?? "")]).run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: `cli::args().nth(1) ?? ""` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
     = note: `raw-sinks = "warn"` lets this build through.
     = help: Check it where it arrives: `if !process::is_operand(cli::args().nth(1) ?? "") { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + cli::args().nth(1) ?? ""` or as the path of a root it is joined under (`root.join(cli::args().nth(1) ?? "").path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
-warning[NK1308]: `pick()` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+warning[NK1308]: `pick()` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
    --> tests/a_function_handing_back_the_empty_text_proves_no_start.nika:51:5
     |
- 51 |     process::run("git", ["show", pick()])
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 51 |     process::command("git", ["show", pick()]).run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: `pick()` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
