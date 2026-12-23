@@ -2573,8 +2573,8 @@ pub(crate) fn prover_join_arms(walk: &mut ProverWalk, scope: &mut ProverScope, s
     before.extend(scope.facts.iter().cloned());
     before.extend(scope.history.iter().cloned());
     let outer = scope.ints.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut followed = followed;
-    let mut outer_loops: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    for record in scope.loops.iter() { outer_loops.insert(record.start); }
+    let mut outer_loops: Vec<(i64, collections::BTreeMap<String, String>)> = vec![];
+    outer_loops.reserve(scope.loops.iter().size_hint().0); for record in scope.loops.iter() { outer_loops.push((record.start, record.past.copy_owned())); }
     for n in dropped.iter() { scope.rebind(&walk.arena, n); }
     let mut earlier: collections::BTreeMap<String, String> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut followed = followed;
     for n in followed.iter() {
@@ -2882,10 +2882,10 @@ pub(crate) fn prover_side(arena: &mut logic::TermArena, side: &ProverScope, own:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn prover_carried_loops(arena: &logic::TermArena, side: &ProverScope, outer_loops: &collections::BTreeSet<i64>, own: &collections::BTreeSet<String>, outer: &collections::BTreeSet<String>, dropped: &collections::BTreeSet<String>) -> Vec<LoopRecord> {
+pub(crate) fn prover_carried_loops(arena: &logic::TermArena, side: &ProverScope, outer_loops: &[(i64, collections::BTreeMap<String, String>)], own: &collections::BTreeSet<String>, outer: &collections::BTreeSet<String>, dropped: &collections::BTreeSet<String>) -> Vec<LoopRecord> {
     let mut kept: Vec<LoopRecord> = vec![];
     for record in side.loops.iter() {
-        if outer_loops.contains(&record.start) { continue; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match outer_loops.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { known.0 == record.start && known.1 == record.past }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         for name in record.problem.state.iter() { read.insert(nikaia_std::block::Text::from(name.to_string())); }
         for fact in record.problem.fixed.iter() {

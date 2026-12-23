@@ -5865,9 +5865,9 @@ fn prover_join_arms(
 	before.extend(scope.facts.clone())
 	before.extend(scope.history.clone())
 	let outer = scope.ints.clone()
-	let mut outer_loops: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut outer_loops: Vec[(i64, collections::BTreeMap[String, String])] = []
 	for record in scope.loops {
-		outer_loops.insert(record.start)
+		outer_loops.push((record.start, record.past.clone()))
 	}
 	for n in dropped {
 		scope.rebind(walk.arena, n)
@@ -6589,18 +6589,22 @@ fn prover_side(
 /// **The loops a side passed that may stand past the join** (ADR-prover-loops-v1 D9,
 /// #2887): those not known before the branch whose every name the join
 /// keeps as it is - none bound in the side's own block, none dropped, none
-/// first known on the side.
+/// first known on the side. A loop known before is one of the side's too where
+/// a join in the side renamed what it leaves behind: that says of the side's
+/// own old value (`n#40`) what the loop made of it.
 fn prover_carried_loops(
 	arena: ref logic::TermArena,
 	side: ref ProverScope,
-	outer_loops: ref collections::BTreeSet[i64],
+	outer_loops: ref Vec[(i64, collections::BTreeMap[String, String])],
 	own: ref collections::BTreeSet[String],
 	outer: ref collections::BTreeSet[String],
 	dropped: ref collections::BTreeSet[String],
 ) -> Vec[LoopRecord] sync {
 	let mut kept: Vec[LoopRecord] = []
 	for record in side.loops {
-		if outer_loops.contains(record.start) {
+		if outer_loops.iter().any(fn(known) {
+			known.0 == record.start && known.1 == record.past
+		}) {
 			continue
 		}
 		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
