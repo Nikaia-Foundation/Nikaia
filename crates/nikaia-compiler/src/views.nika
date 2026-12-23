@@ -3132,10 +3132,12 @@ fn rsrc_type_holds_view(asked: ref Asked, ty: ref Type) -> bool {
 			return true
 		}
 	}
-	if ty.is_tuple || ty.generics.len() > 0 && rsrc_plain_name(asked.names.resolve(ty.name)) {
+	let name = asked.names.resolve(ty.name)
+	// A map or a set is written by its module (`collections::BTreeMap`).
+	if ty.is_tuple
+		|| ty.generics.len() > 0 && rsrc_plain_name(name.strip_prefix("collections::") ?? name) {
 		return false
 	}
-	let name = asked.names.resolve(ty.name)
 	let own = asked.own.types[name]?.tethered?.len() ?? -1
 	if own >= 0 {
 		return own > 0
@@ -4444,7 +4446,16 @@ fn rsrc_method(
 	}
 	let root = rsrc_root_local(asked, here, flow, receiver)
 	let ty = rsrc_type(unit, asked, here, flow, receiver) ?? rsrc_local_type(asked, flow, receiver)
-	if stored.len() > 0 && flow.places.len() > 0 && rsrc_changes_described(asked, ty, name) {
+	// **A place that cannot hold a view keeps none** (#3798): a number of a lent
+	// list put into a map of numbers does not tie the list to it.
+	let holds = match ty {
+		of => rsrc_type_holds_view(asked, of),
+		null => true,
+	}
+	if stored.len() > 0
+		&& holds
+		&& flow.places.len() > 0
+		&& rsrc_changes_described(asked, ty, name) {
 		// **Only what the method keeps is stored** (#1344): `v.push(b)` keeps
 		// `b`, `seen.remove(name)` only looks `name` up (the `keeps` column).
 		let mut kept = rsrc_none()
@@ -4479,6 +4490,7 @@ fn rsrc_method(
 	let known_type = ty ?? return rsrc_unless(owned, everything)
 	let subject = asked.names.resolve(known_type.name)
 	let key = f"{subject}::{name}"
+	rsrc_method_stores(unit, asked, here, key, name, args, positional, flow)
 	if owned
 		&& !known.contains_key(key)
 		&& !asked.own.functions.contains_key(key)
@@ -4486,6 +4498,61 @@ fn rsrc_method(
 			return rsrc_none()
 		}
 	return rsrc_callee(asked, known, key, positional, everything)
+}
+
+// **A method that keeps an argument in another's place keeps it in this
+// function's place given there** (ADR-tether-v1 D27, ADR-views-v5 D32, #3798), as
+// `rsrc_call` reads it for a function: `w.walk(n, out)` keeps `n` in `out`. On
+// a type parameter `t: T` no entry stands under the type's name, and the
+// method is one of a trait of this unit, whose `from` says it.
+fn rsrc_method_stores(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	key: String,
+	name: String,
+	args: ref Vec[Expr],
+	positional: ref Vec[collections::BTreeSet[String]],
+	mut flow: ResultSrcFlow,
+) {
+	if args.len() < 2 || asked.library.functions.contains_key(key) {
+		return
+	}
+	if asked.own.functions.contains_key(key) {
+		rsrc_method_stores_of(unit, asked, here, key, args, positional, flow)
+		return
+	}
+	for (of, _) in asked.own.traits {
+		rsrc_method_stores_of(unit, asked, here, f"{of}::{name}", args, positional, flow)
+	}
+}
+
+fn rsrc_method_stores_of(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	key: String,
+	args: ref Vec[Expr],
+	positional: ref Vec[collections::BTreeSet[String]],
+	mut flow: ResultSrcFlow,
+) {
+	let contract = asked.own.functions[key] ?? return
+	let signature = contract.signature ?? return
+	for entry in contract.stores {
+		let (into, from) = entry.split_once(":") ?? continue
+		// The receiver is the first parameter; what it keeps itself is stored
+		// above.
+		let place = rsrc_param_index(signature, into) - 1
+		let source = rsrc_param_index(signature, from)
+		if place < 0 || source < 0 || place >= args.len() || source >= positional.len() {
+			continue
+		}
+		rsrc_store(asked, args[place], positional[source], flow)
+		let root = rsrc_root_local(asked, here, flow, args[place]) ?? continue
+		if rsrc_may_hold(unit, asked, flow, root) {
+			rsrc_bind(flow, root, positional[source])
+		}
+	}
 }
 
 // **What a local is, from its `let`** (#1094): the type it wrote, or the
@@ -5310,6 +5377,22 @@ fn rsrc_views_inside(ty: ref Type) -> bool {
 	return ty.generics.iter().any(fn(part) { part.is_view || rsrc_views_inside(part) })
 }
 
+// **`Bytes` of their own, or a list or map of them**: a cut of one is a count
+// on its owner, so nothing in it is a view (ADR-373 D4).
+fn rsrc_bytes_only(asked: ref Asked, ty: ref Type) -> bool {
+	if ty.is_view || ty.code != null {
+		return false
+	}
+	let name = asked.names.resolve(ty.name)
+	if ty.generics.len() == 0 {
+		return name == "Bytes"
+	}
+	return ty.generics.iter().any(fn(part) { rsrc_bytes_only(asked, part) })
+		&& ty.generics.iter().all(fn(part) {
+			rsrc_bytes_only(asked, part) || !rsrc_type_holds_view(asked, part)
+		})
+}
+
 fn rsrc_plain_text(asked: ref Asked, ty: ref Type) -> bool {
 	return ty.code == null
 		&& !ty.is_nullable
@@ -5724,8 +5807,33 @@ pub fn places_stored_in(
 					)
 				}
 			}
+			Item::Trait { name, methods, .. } => {
+				let owner = asked.names.resolve(name)
+				for method in methods {
+					let kept = rsrc_written_stores(asked, method.node.args)
+					if kept.len() > 0 {
+						let key = f"{owner}::{asked.names.resolve(method.node.name)}"
+						out.push(PlacesStored { key: key, stores: kept })
+					}
+				}
+			}
 			else => {},
 		}
+	}
+	return out
+}
+
+// What a trait's method says its `mut` parameters receive views of (ADR-views-v5
+// D14, D32): `out:n` for `mut out: Vec[E] from n`. It has no body to infer it
+// from, so a call through a bound reads this.
+fn rsrc_written_stores(asked: ref Asked, args: ref Vec[FnArg]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for arg in args {
+		if !arg.mutable {
+			continue
+		}
+		let source = arg.from_param ?? continue
+		out.push(f"{asked.names.resolve(arg.name)}:{asked.names.resolve(source)}")
 	}
 	return out
 }
@@ -5752,6 +5860,11 @@ fn places_of(
 			let own_contract = asked.own.functions[key]?.clone()
 			let mut places = rsrc_none()
 			let mut sources: Vec[String] = []
+			// The sources that are only lent, and the places that hold `Bytes`
+			// of their own: what such a place takes of one is a count on its
+			// owner (ADR-373 D4), no view.
+			let mut lent: Vec[String] = []
+			let mut counted = rsrc_none()
 			let mut position = 0
 			if receiver != null {
 				position = 1
@@ -5771,6 +5884,9 @@ fn places_of(
 					&& !rsrc_scalar(asked, arg.ty)
 					&& rsrc_type_holds_view(asked, arg.ty) {
 						places.insert(named.clone())
+						if rsrc_bytes_only(asked, arg.ty) {
+							counted.insert(named.clone())
+						}
 						// **A changed value holding views is a source too**
 						// (#2417): `walk(mut n: Node, mut out: Vec[Event])`
 						// pushing `n.raw` into `out` points into what `n`
@@ -5804,7 +5920,20 @@ fn places_of(
 														// into the place, points into what the caller's
 														// value viewed.
 														sources.push(named.clone())
-													}
+													} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && !rsrc_bytes_only(asked,
+														arg.ty) && rsrc_lent(asked,
+															own_contract,
+															position) && !rsrc_textless(unit,
+																asked,
+																arg.ty,
+																[]) {
+																// **Any other lent parameter** (ADR-views-v5 D32,
+																// #3798): `n: Node` handed on to a call that keeps a
+																// view of it in the place is `&Node` below, as one
+																// written `ref Node` is.
+																sources.push(named.clone())
+																lent.push(named)
+															}
 				position += 1
 			}
 			if places.len() == 0 || sources.len() == 0 {
@@ -5861,7 +5990,8 @@ fn places_of(
 			for (place, kept) in flow.stores {
 				let reached = rsrc_plain(kept)
 				for source in sources {
-					if reached.contains(source) {
+					if reached.contains(source)
+						&& !(counted.contains(place) && lent.contains(source)) {
 						stores.push(f"{place}:{source}")
 					}
 				}

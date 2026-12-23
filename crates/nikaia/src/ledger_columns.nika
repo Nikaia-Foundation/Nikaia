@@ -532,6 +532,7 @@ pub fn keep_buffer_plans_indexed(
 	// is used afterwards (ADR-views-v5 D9): they live in the frame's keep.
 	let none: collections::BTreeSet[i64] = collections::BTreeSet()
 	let no_positions: collections::BTreeMap[i64, Vec[(String, compiler::Expr)]] = collections::BTreeMap()
+	let no_callees: collections::BTreeMap[i64, String] = collections::BTreeMap()
 	let asked = compiler::VcAsk {
 		names: parsed.interner,
 		aliases: parsed.aliases,
@@ -547,6 +548,7 @@ pub fn keep_buffer_plans_indexed(
 		cut_gives: none,
 		positions: no_positions,
 		lent_fields: none,
+		callees: no_callees,
 	}
 	let given_up = compiler::vc_analyse(asked, fn(expr) {
 		return emit::literal_expressions(parsed, expr)

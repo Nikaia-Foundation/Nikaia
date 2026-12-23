@@ -5590,6 +5590,9 @@ fn method_origins(
 	if keeping != null {
 		add_all(call_source(keeping ?? "", walk), out)
 	}
+	if !on_std && args.len() > 1 {
+		stored_method_arguments(receiver, method, args, ask, holes_of, unaliased, walk)
+	}
 	// **A result that holds no view is the call's own** (#460), as a
 	// function's is (`answered_by`): where every method of this package by
 	// that name hands back such a result, `into.add(length)` points nowhere,
@@ -5622,6 +5625,52 @@ fn method_origins(
 	}
 	made_method_arguments(method, args, ask, unaliased, out, walk)
 	return out
+}
+
+/// **What a method of this package keeps in another argument's place**
+/// (ADR-views-v5 D32, #3798), as `stored_arguments` finds it for a function
+/// call: `w.walk(n, out)` flows `n`'s origins into `out`, whose frame keeps
+/// them. A receiver of a type that declares the method asks that one; on any
+/// other each method by that name is asked.
+fn stored_method_arguments(
+	receiver: ref Expr,
+	method: String,
+	args: ref Vec[Expr],
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+	mut walk: BufferWalk,
+) {
+	let mut keys: Vec[String] = []
+	for key in method_keys(ask.own_methods, method) {
+		let contract = ask.own.functions[key] ?? continue
+		if !contract.stores.is_empty() {
+			keys.push(key.clone())
+		}
+	}
+	if keys.is_empty() {
+		return
+	}
+	let owner = receiver_written_type(receiver, ask, walk)
+	if owner != null {
+		let of = f"{owner ?? ""}::{method}"
+		if ask.own.functions.contains_key(of) {
+			keys = [of]
+		}
+	}
+	let mut each: Vec[collections::BTreeSet[(i64, String)]] = []
+	for arg in args {
+		let mut stored = lent_origins(arg, ask, holes_of, unaliased, walk)
+		let whole = held_whole(arg, ask, walk)
+		if whole != null {
+			stored.insert(whole?.clone() ?? (0, ""))
+		}
+		each.push(stored)
+	}
+	for key in keys {
+		let contract = ask.own.functions[key] ?? continue
+		stored_arguments(contract, method, 1, args, each, ask, unaliased, walk)
+	}
 }
 
 /// **An argument made in a method call** (ADR-tether-v1 D24, #3738), as
@@ -5987,7 +6036,7 @@ fn made_arguments(
 	mut out: collections::BTreeSet[(i64, String)],
 	mut walk: BufferWalk,
 ) {
-	stored_arguments(contract, named, args, each, ask, unaliased, walk)
+	stored_arguments(contract, named, 0, args, each, ask, unaliased, walk)
 	let signature = contract.signature ?? return
 	let result = signature.result ?? return
 	// **A text result that may borrow** (`EitherText`, #3394) borrows a
@@ -6050,9 +6099,13 @@ fn a_grammar_entry_input(contract: ref FnContract) -> bool {
 // argument the caller made before** flows its own origins into `v` (ADR-views-v5
 // D32, #2815): `let s = make()` after `let mut out = []`, then `put(s, out)`,
 // puts `s`'s buffer in the frame's keep, as `out.push(first(s))` does (D9).
+//
+// The arguments start at the contract's parameter `first`: 1 for a method,
+// whose receiver stands before them.
 fn stored_arguments(
 	contract: ref FnContract,
 	named: String,
+	first: i64,
 	args: ref Vec[Expr],
 	each: ref Vec[collections::BTreeSet[(i64, String)]],
 	ask: ref BufferAsk,
@@ -6065,13 +6118,18 @@ fn stored_arguments(
 		if parts.len() != 2 {
 			continue
 		}
-		let place = parameter_index(contract, parts[0])
-		let k = parameter_index(contract, parts[1])
+		let place = parameter_index(contract, parts[0]) - first
+		let k = parameter_index(contract, parts[1]) - first
 		// A value storing its own views (`v:v`) puts no other buffer in it.
 		if place < 0 || k < 0 || place == k || place >= args.len() || k >= args.len() {
 			continue
 		}
-		if !lends_in(contract, k, copying) {
+		let lent = if first == 0 {
+			lends_in(contract, k, copying)
+		} else {
+			lends_in_own(contract, k + first, copying)
+		}
+		if !lent {
 			continue
 		}
 		if !makes_a_source(args[k]) {

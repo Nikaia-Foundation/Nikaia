@@ -229,6 +229,7 @@ pub(crate) fn keep_marks_fed_without_from(view: &ParsedView<'_, '_, '_, '_, '_, 
                 if !arg.ty.is_view && keeps_a_copy_type(&written_ty(view.words, view.aliases, &arg.ty), &keeps_copy_types(view)) { continue; }
                 for expr in visited_in_block(body) {
                     let into = match keep_marks_store_of(view, expr, args, &parameter) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if keep_marks_trait_feeds(own, &at_trait, args, view, &into, at) { continue; }
                     let span = nikaia_std::index::or(keep_marks_keeping_statement(view, method, (match target {
                         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                         None => None,
@@ -240,6 +241,20 @@ pub(crate) fn keep_marks_fed_without_from(view: &ParsedView<'_, '_, '_, '_, '_, 
         },
         _ => { },
     }
+}
+
+#[inline(always)]
+pub(crate) fn keep_marks_trait_feeds(own: &Ledger, at_trait: &str, args: &[FnArg], view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, into: &str, source: i64) -> bool {
+    let contract = match *nikaia_std::index::get(&own.functions, at_trait) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mut place: i64 = 1;
+    for arg in args.iter() {
+        if view.text(arg.name) == into { break; }
+        place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
+    }
+    if ((place) as usize) >= signature.params.len() || ((source) as usize) >= signature.params.len() { return false; }
+    let wanted = format!("{}:{}", unsafe { nikaia_std::proven::read(&signature.params, (place) as usize) }.0, unsafe { nikaia_std::proven::read(&signature.params, (source) as usize) }.0);
+    nikaia_std::list::contains(&contract.stores, &wanted)
 }
 
 pub(crate) fn keep_marks_store_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, args: &[FnArg], parameter: &str) -> Option<String> {

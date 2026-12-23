@@ -22,6 +22,9 @@ pub type GiveUps = nikaia_compiler::view_changes::VcGiveUps;
 /// #2523): by the first byte of a `let` or a function, each name and text.
 pub type Positions = std::collections::BTreeMap<i64, Vec<(String, crate::ast::Expr)>>;
 
+/// The method each call goes to, by its receiver's node (`method_callees`).
+pub type Callees = std::collections::BTreeMap<i64, String>;
+
 /// The refusals (`NK2305`) and the give-ups of one unit.
 #[allow(clippy::too_many_arguments)]
 pub fn analyse(
@@ -35,6 +38,7 @@ pub fn analyse(
     cut_gives: &BTreeSet<i64>,
     positions: &Positions,
     lent_fields: &BTreeSet<i64>,
+    callees: &Callees,
 ) -> (Vec<Finding>, GiveUps) {
     use nikaia_compiler::view_changes::{VcAsk, vc_analyse};
     let ask = VcAsk {
@@ -50,6 +54,7 @@ pub fn analyse(
         cut_gives,
         positions,
         lent_fields,
+        callees,
         refused: &parsed.refused_moves,
         viewed: &parsed.viewed_arms,
     };

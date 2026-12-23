@@ -895,8 +895,19 @@ fn declare_function(
 			fed.push(at as i64)
 		}
 	}
-	for arg in args {
-		params.push(arg.ty.clone())
+	for (at, arg) in args.iter().enumerate() {
+		let mut ty = arg.ty.clone()
+		// **What a trait's `from` names is a view, whatever the body does**
+		// (ADR-views-v5 D32, #3798): the trait lowers it as one, so what is
+		// put into a field from it is a view, as from one written `ref`.
+		if of_a_trait
+			&& fed.contains(at as i64)
+			&& !arg.keep
+			&& !arg.mutable
+			&& arg.ty.code == null {
+			ty.is_view = true
+		}
+		params.push(ty)
 		changes.push(arg.mutable)
 		keeps.push(arg.keep)
 	}
@@ -5117,8 +5128,8 @@ fn lendable_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 	}
 	let function = walk.declared.fns[key]?.clone() ?? return null
 	// A trait's method lends only what a `mut` parameter's `from` names
-	// (ADR-views-v5 D32): the trait lowers it as a view.
-	if (function.of_a_trait && !function.fed.contains(at))
+	// (ADR-views-v5 D32), which `declare_function` made a view already.
+	if function.of_a_trait
 		|| at >= function.params.len()
 		|| function.changes[at] {
 			return null
@@ -10787,12 +10798,12 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 	let mut at = 0
 	for arg in args {
 		let owner = TextOwner::Param(key.clone(), at)
-		let kinds = kinds_of(owner, arg.ty, [], ask, walk)
 		let of: String = ask.names.resolve(arg.ty.name).clone()
 		let mut ty = arg.ty.clone()
 		if lent_fields.contains(ask.names.resolve(arg.name)) {
 			ty.is_view = true
 		}
+		let kinds = kinds_of(owner, if of_a_trait { ty } else { arg.ty }, [], ask, walk)
 		let local = TierLocal {
 			kinds: kinds,
 			of: of,
