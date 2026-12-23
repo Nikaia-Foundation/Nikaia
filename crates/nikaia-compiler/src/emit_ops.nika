@@ -174,6 +174,28 @@ fn a_negated_number(op: UnaryOp, inner: ref Expr) -> bool {
 	}
 }
 
+/// Whether a count written **only in literals** is a `usize` as it is
+/// written (#4084): Rust infers the type of a bare literal from the place, so
+/// `xs.reserve(16)` needs no `count::of`. A negation, a subtraction or a
+/// literal above `i32` does: `-5` or `0 - 1` is no `usize`, and a literal
+/// beyond `i32` is written with its `i64` suffix (ADR-285 D15).
+fn a_size_as_written(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { value, negative, .. } => !negative && value <= 2147483647,
+		Expr::Binary { op, lhs, rhs, .. } => a_size_kept_by(op)
+			&& a_size_as_written(lhs)
+			&& a_size_as_written(rhs),
+		else => false,
+	}
+}
+
+fn a_size_kept_by(op: BinaryOp) -> bool {
+	return match op {
+		BinaryOp::Sub => false,
+		else => true,
+	}
+}
+
 /// Whether an index is written **only in literals**, and therefore needs no
 /// conversion and can take none: `xs[0]`, `xs[-1]`, `&text[1..3]`, `xs[2 * 3]`.
 fn only_literals(index: ref Expr) -> bool {

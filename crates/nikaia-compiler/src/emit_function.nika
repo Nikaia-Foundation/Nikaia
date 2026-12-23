@@ -456,6 +456,9 @@ impl EmitState {
 		if self.carries_a_view(world, arg.ty) {
 			return true
 		}
+		if at < 0 || at > 1000000 || receiver < 0 || receiver > 1000000 {
+			return false
+		}
 		return self.emit_fn_changes(key, emit_text(world, arg.name))
 			|| self.emit_fn_lends(world, key, at + receiver)
 	}
@@ -3523,6 +3526,9 @@ fn emit_kani_harness(
 	let mut before: String = ""
 	let mut after: String = ""
 	for at in 0..<params.len() {
+		if at >= args.len() {
+			break
+		}
 		let spelled = params[at].split(": ").nth(1) ?? ""
 		match emit_kani_argument(spelled) {
 			made => {

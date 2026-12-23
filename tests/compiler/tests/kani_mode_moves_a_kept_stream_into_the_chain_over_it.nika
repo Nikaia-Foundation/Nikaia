@@ -21,14 +21,12 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let source = "use std::io\n\nfn main() throws {\n\tlet s = io::lines().skip(1)\n\tlet t = s.filter(fn(l) { l.bytes.len() > 1 })\n\tfor l in t {\n\t\tprintln(l)\n\t}\n}\n"
 	fs::write("p.nika", tmp, source)
-	let plain = process::run(
+	let plain = process::command(
 		toolchain(),
-		["lower", "p.nika", "-o", "plain.rs"]; dir: tmp.path().to_text(),
-	)
-	let kani = process::run(
+		["lower", "p.nika", "-o", "plain.rs"]).dir(tmp.path().to_text()).run()
+	let kani = process::command(
 		toolchain(),
-		["lower", "--kani", "p.nika", "-o", "kani.rs"]; dir: tmp.path().to_text(),
-	)
+		["lower", "--kani", "p.nika", "-o", "kani.rs"]).dir(tmp.path().to_text()).run()
 	if !plain.stdout.contains("Lowered p.nika") || !kani.stdout.contains("Lowered p.nika") {
 		println(plain.stderr)
 		println(kani.stderr)

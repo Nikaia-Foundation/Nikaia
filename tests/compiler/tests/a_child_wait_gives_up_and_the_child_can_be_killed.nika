@@ -6,7 +6,7 @@ use std::task
 use std::time
 
 fn main() throws {
-	let mut child = process::spawn("sleep", ["30"])
+	let mut child = process::command("sleep", ["30"]).spawn()
 	let early = child.wait(within: 200.millis()) catch {
 		match error {
 			task::TimedOut => {

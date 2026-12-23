@@ -2772,7 +2772,7 @@ fn one_user_thread() -> bool {
 #[cfg(not(kani))]
 #[inline(always)]
 fn spawn_on_pool(job: impl FnOnce() + Send + 'static) {
-    rayon::spawn(job)
+    crate::par::user_pool().spawn(job)
 }
 
 /// **Run on the harness's thread under `cfg(kani)`** (ADR-proof-kani-v1 D4

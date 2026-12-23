@@ -27,8 +27,8 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", "docs/specification", "tests/compiler/tests", "tests/specification", "target/fast", "crates/nikaia/tests/it"]; dir: dir.clone())
-	process::run("ln", ["-s", nikaia.clone(), "target/fast/nikaia"]; dir: dir.clone())
+	process::command("mkdir", ["-p", "docs/specification", "tests/compiler/tests", "tests/specification", "target/fast", "crates/nikaia/tests/it"]).dir(dir).run()
+	process::command("ln", ["-s", nikaia.clone(), "target/fast/nikaia"]).dir(dir).run()
 	fs::write(
 		"docs/specification/10-nikaia-light.md",
 		tmp,
@@ -59,7 +59,7 @@ fn main() throws {
 	fs::write("tests/compiler/tests/misses.stderr", tmp, "error[NK1234]: a match misses a case\n")
 	fs::write("crates/nikaia/tests/it/locks.rs", tmp, "// asserts NK2201\n")
 	let tool = f"{root()}/tools/spec-coverage.nika"
-	let out = process::run(nikaia, ["run", tool]; dir: dir)
+	let out = process::command(nikaia, ["run", tool]).dir(dir).run()
 	print(out.stdout)
 	print(out.stderr)
 }

@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 fn refusal(nikaia: String, app: ref fs::Root, dependencies: String) -> String throws {
     let at = app.path().to_text()
     fs::write("nikaia.toml", app, f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n{dependencies}")
-    let out = process::run(nikaia, ["build"]; dir: at.clone(), env: [("CARGO_NET_OFFLINE", "true")])
+    let out = process::command(nikaia, ["build"]).dir(at).env("CARGO_NET_OFFLINE", "true").run()
     let said: Vec[String] = out.stderr.lines().filter(fn(line) { line.contains("nikaia_fake") || line.contains("Dependency `") }).map(fn(line) { line.replace(at, "APP") }).collect()
     return f"ok: {out.ok}\n{said.join("\n")}"
 }
@@ -23,7 +23,7 @@ fn refusal(nikaia: String, app: ref fs::Root, dependencies: String) -> String th
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/fake", f"{tmp.path().to_text()}/app/src", f"{tmp.path().to_text()}/app/.cargo"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/fake", f"{tmp.path().to_text()}/app/src", f"{tmp.path().to_text()}/app/.cargo"]).run()
     fs::write("fake/Cargo.toml", tmp, "[package]\nname = \"nikaia_fake\"\nversion = \"1.0.0\"\nedition = \"2024\"\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n")
     fs::write("fake/lib.rs", tmp, "")
     fs::write("app/.cargo/config.toml", tmp, f"[patch.crates-io]\nnikaia_fake = {{ path = \"{tmp.path().to_text()}/fake\" }}\n")

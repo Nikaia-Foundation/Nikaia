@@ -19,12 +19,12 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"tables\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n")
 	let lib = "pub struct Table {\n\tend: i64,\n\tmask: i64,\n\tassert(mask >= 0 && mask < 1024; message: \"the mask\"),\n}\n\nimpl Table {\n\tpub fn bucket(ref self, h: i64) -> i64 sync {\n\t\tassert(self.mask < 1024)\n\t\treturn h & self.mask\n\t}\n}\n\npub struct Wide {\n\twidth: i64,\n\tassert(width >= 0 && width < 1024; message: \"the width\"),\n}\n\nimpl Wide {\n\tpub fn bucket(ref self, h: i64) -> i64 sync {\n\t\tassert(self.width < 1024)\n\t\treturn h & self.width\n\t}\n}\n"
 	fs::write("src/lib.nika", tmp, lib)
 	fs::write("src/other.nika", tmp, "pub fn after(text: String) -> String {\n\tlet m = text.find('|') ?? return text\n\treturn text.after(m.end)\n}\n\npub struct Bits {\n\tpub width: Vec[i64],\n}\n\npub fn spoil(mut bits: Bits) {\n\tbits.width.push(1)\n}\n")
-	let out = process::run(nikaia, ["check", "src/lib.nika"]; dir: tmp.path().to_text())
+	let out = process::command(nikaia, ["check", "src/lib.nika"]).dir(tmp.path().to_text()).run()
 	for line in f"{out.stdout}{out.stderr}".lines() {
 		if line.starts_with("error") || line.contains("-->") {
 			println(line.trim().replace(tmp.path().to_text(), "TMP"))

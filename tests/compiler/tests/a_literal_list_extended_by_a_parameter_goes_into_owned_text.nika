@@ -9,14 +9,14 @@ use std::process
 fn go(flags: Vec[String]) throws {
 	let mut args = ["-n", "x"]
 	args.extend(flags)
-	let out = process::run("echo", args)
+	let out = process::command("echo", args).run()
 	println(out.stdout)
 }
 
 fn copied(flags: Vec[String]) throws {
 	let mut args = ["-n", "z"]
 	args.extend(flags.clone())
-	let out = process::run("echo", args)
+	let out = process::command("echo", args).run()
 	println(f"{out.stdout} {flags.len()}")
 }
 

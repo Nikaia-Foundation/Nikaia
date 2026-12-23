@@ -23,7 +23,7 @@ fn case(nikaia: String, repo: String, at: ref fs::Root, name: String, log: Strin
 	for a in extra {
 		args.push(a.clone())
 	}
-	let out = process::run(nikaia, args; dir: at.path().to_text())
+	let out = process::command(nikaia, args).dir(at.path().to_text()).run()
 	println(f"== {name} (exit {out.code})")
 	println(out.stdout.trim())
 }

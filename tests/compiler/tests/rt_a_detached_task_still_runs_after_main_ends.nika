@@ -21,9 +21,9 @@ fn main() throws {
 		tmp,
 		"use std::fs\nuse std::time\n\nfn main() throws {\n\tasync(detached) fn {\n\t\ttime::sleep(20.millis())\n\t\tfs::write(\"done.txt\", fs::Root::Anywhere, \"written\") catch { return }\n\t}\n\tprintln(\"main ends\")\n}\n",
 	)
-	let out = process::run(toolchain(), ["run", "child.nika"]; dir: tmp.path().to_text())
+	let out = process::command(toolchain(), ["run", "child.nika"]).dir(tmp.path().to_text()).run()
 	println(out.stdout.trim())
 	println(f"exit {out.code}")
-	let done = process::run("cat", [f"{tmp.path().to_text()}/done.txt"]).stdout
+	let done = process::command("cat", [f"{tmp.path().to_text()}/done.txt"]).run().stdout
 	println(f"done.txt: {done}")
 }

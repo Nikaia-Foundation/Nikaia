@@ -105,7 +105,11 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_member_is_refused(&mut self, head: &str, member: &str, method: bool, members: &[String], span: &Span) {
         if !method && head == "process" && member == "shell" {
-            self.findings.push(check_refusal("NK1314", span, String::from("no shell is configured: `std` runs no shell (ADR-raw-sinks-1 D9)."), vec![String::from("A shell reads its text as code, and a check of that text holds only for the one shell that reads it, so `std` starts none, on any platform.")], Some(String::from("Write the command as `process::run(\"PROGRAM\", [\"ARG\", ...])`, whose arguments reach the program one by one and are never read as code."))));
+            self.findings.push(check_refusal("NK1314", span, String::from("no shell is configured: `std` runs no shell (ADR-raw-sinks-1 D9)."), vec![String::from("A shell reads its text as code, and a check of that text holds only for the one shell that reads it, so `std` starts none, on any platform.")], Some(String::from("Write the command as `process::command(\"PROGRAM\", [\"ARG\", ...]).run()`, whose arguments reach the program one by one and are never read as code."))));
+            return;
+        }
+        if !method && head == "process" && (member == "run" || member == "spawn") {
+            self.findings.push(check_refusal("NK2732", span, format!("`process::{}` is replaced by `process::command` (ADR-process-command-v1 D6).", member), vec![String::from("A program is started one way: `process::command(program, args)` makes the command as a value, its links (`dir`, `env`, `stdin`, `within`, ...) say how, and only the ending runs it.")], Some(format!("Write `process::command(PROGRAM, ARGS)`, a link for each option (`; dir: d` is `.dir(d)`), and `.{}()` at the end.", member))));
             return;
         }
         let mut shown: String = nikaia_std::block::Text::from(head.to_string());

@@ -22,16 +22,16 @@ fn root() -> String throws {
 }
 
 fn case(drive: String, repo: String, name: String, ago: i64, limit: String) throws {
-    let now = text::parse_i64(process::run("date", ["+%s"]).stdout.trim()) ?? 0
+    let now = text::parse_i64(process::command("date", ["+%s"]).run().stdout.trim()) ?? 0
     let started = f"{now - ago}"
-    let out = process::run(drive, ["--time-up"]; dir: repo, env: [("NIKAIA_DRIVE_STARTED", started), ("NIKAIA_DRIVE_LIMIT_MIN", limit), ("NIKAIA_DRIVE_TASK_MIN", "120")])
+    let out = process::command(drive, ["--time-up"]).dir(repo).env("NIKAIA_DRIVE_STARTED", started).env("NIKAIA_DRIVE_LIMIT_MIN", limit).env("NIKAIA_DRIVE_TASK_MIN", "120").run()
     println(f"{name}: {out.stdout.trim()}")
 }
 
 fn lane(drive: String, repo: String, dir: String, name: String, ago: i64, task: String) throws {
-    let now = text::parse_i64(process::run("date", ["+%s"]).stdout.trim()) ?? 0
+    let now = text::parse_i64(process::command("date", ["+%s"]).run().stdout.trim()) ?? 0
     let started = f"{now - ago}"
-    let out = process::run(drive, ["--time-up", dir.clone()]; dir: repo, env: [("NIKAIA_DRIVE_STARTED", started), ("NIKAIA_DRIVE_TASK_MIN", task), ("NIKAIA_DRIVE_LIMIT_MIN", "105")])
+    let out = process::command(drive, ["--time-up", dir.clone()]).dir(repo).env("NIKAIA_DRIVE_STARTED", started).env("NIKAIA_DRIVE_TASK_MIN", task).env("NIKAIA_DRIVE_LIMIT_MIN", "105").run()
     println(f"{name}: {out.stdout.trim().replace(dir, "DIR")}")
 }
 
@@ -53,10 +53,10 @@ fn test_lane(repo: String, name: String) -> String throws {
 // the 16 calls past the test's time limit.
 fn built_drive(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws {
     let dir = tmp.path().to_text()
-    process::run("mkdir", ["-p", f"{dir}/src"])
-    process::run("cp", [f"{repo}/scripts/drive.nika", f"{dir}/src/main.nika"])
+    process::command("mkdir", ["-p", f"{dir}/src"]).run()
+    process::command("cp", [f"{repo}/scripts/drive.nika", f"{dir}/src/main.nika"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"drive\"\nversion = \"0.0.0\"\n")
-    let built = process::run(nikaia, ["build"]; dir: dir.clone())
+    let built = process::command(nikaia, ["build"]).dir(dir).run()
     if built.code != 0 {
         eprintln(built.stderr)
         process::exit(2)
@@ -81,15 +81,15 @@ fn main() throws {
     // lane with one long run stopped after 22 minutes of merges).
     let runs = test_lane(repo.clone(), "drive_time_up/runs")
     let runs_root = fs::Root::Dir(f"{repo}/{runs}")
-    let now = text::parse_i64(process::run("date", ["+%s"]).stdout.trim()) ?? 0
-    process::run("sh", ["-c", f"cd {repo}/{runs} && echo '\"duration_ms\":45000,' > a.md.run.json && touch a.md.posted && touch -d @{now - 3000} a.md.posted && touch -d @{now - 600} a.md.run.json && echo '\"duration_ms\":600000,' > b.md.run.json && echo '\"duration_ms\":6000000,' > c.md.run.json"])
+    let now = text::parse_i64(process::command("date", ["+%s"]).run().stdout.trim()) ?? 0
+    process::command("sh", ["-c", f"cd {repo}/{runs} && echo '\"duration_ms\":45000,' > a.md.run.json && touch a.md.posted && touch -d @{now - 3000} a.md.posted && touch -d @{now - 600} a.md.run.json && echo '\"duration_ms\":600000,' > b.md.run.json && echo '\"duration_ms\":6000000,' > c.md.run.json"]).run()
     for b in ["a", "b", "c", "missing"] {
-        process::run(nikaia.clone(), ["--run-record", runs.clone(), f"{runs}/{b}.md"]; dir: repo.clone())
+        process::command(nikaia.clone(), ["--run-record", runs.clone(), f"{runs}/{b}.md"]).dir(repo).run()
     }
-    let today = process::run("date", ["+%F"]).stdout.trim().clone()
+    let today = process::command("date", ["+%F"]).run().stdout.trim().clone()
     print(fs::read_to_string("runs.txt", runs_root).replace(today, "DATE"))
     // The run files are not read: only runs.txt counts.
-    process::run("sh", ["-c", f"rm -f {repo}/{runs}/*.run.json"])
+    process::command("sh", ["-c", f"rm -f {repo}/{runs}/*.run.json"]).run()
     lane(nikaia.clone(), repo.clone(), runs.clone(), "runs of 40, 22 min in", 1350, "")
     lane(nikaia.clone(), repo.clone(), runs.clone(), "runs of 40, 75 min in", 4530, "")
     lane(nikaia.clone(), repo.clone(), runs.clone(), "runs of 40, 85 min in", 5130, "")

@@ -20,7 +20,7 @@ impl EmitState {
     pub(crate) fn emit_in_place_fold(&self, part: &Expr) -> i64 { nikaia_std::index::or(self.facts.in_place_folds.get(&(id_of(part) as i64)), || 0) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_fold<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, spec: &FoldSpec) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_fold<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, spec: &FoldSpec) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let name = if spec.merge.is_some() { "par_fold" } else { "fold" };
         out.push(&format!("{}(", name));
         if spec.args.is_empty() && spec.options.is_empty() { out.push(&emit_text(world, spec.rule)); } else { self.emit_pattern_call(world, walk, out, host, spec.rule, &spec.args, &spec.options)?; }
@@ -52,7 +52,7 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_fold_step<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, step: &Expr) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_fold_step<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, step: &Expr) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match step {
             Expr::Closure { params, body, .. } => {
                 if params.len() == 2 && !body.stmts.is_empty() {
@@ -105,7 +105,7 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_fold_merge<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, merge: &Expr) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_fold_merge<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, merge: &Expr) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         match merge {
             Expr::Path(segments, _) => {
                 if segments.len() == 2 {

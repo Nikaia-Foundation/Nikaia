@@ -9,7 +9,7 @@
 // script writes `(- 9223372036854775808)` and reads back.
 use logic
 
-fn shown(source: ref String) throws {
+fn shown(source: String) throws {
     let script = match logic::lg_smtlib_read(source) {
         logic::LgRead::Script(script) => script,
         logic::LgRead::Failed(_) => {
@@ -25,7 +25,7 @@ fn shown(source: ref String) throws {
             println(logic::lg_certificate_text(certificate))
             match logic::lg_alethe_of(arena, script.assertions, goal, certificate) {
                 null => println(f"not exported: {logic::lg_alethe_refused(arena, script.assertions, goal, certificate)}"),
-                proof => print(proof ?? ""),
+                proof => print(proof),
             }
         }
         else => println("not proved"),

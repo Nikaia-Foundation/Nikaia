@@ -130,6 +130,15 @@ pub struct ProofsBook {
 	/// The keys of `beneath` whose entry this book removed: they read as
 	/// missing.
 	pub dropped: collections::BTreeSet[String],
+	/// **What the file held when a consumer's build read it** (D23, #4231):
+	/// the keys of its entries, the places of its invariants and its
+	/// traces, where a program built over the package lowers it with its
+	/// own settings, or `null` in the package's own build. Such a build
+	/// asks only some of the questions the package's own build asks, and
+	/// writes the file with these kept as well: else it drops the answers
+	/// whose walks keep their traces, and the package's next build adopts
+	/// those walks with their questions read as not proved.
+	pub held: collections::BTreeSet[String]?,
 }
 
 /// **The answers a worker's book reads beneath its own** (#4173).
@@ -178,6 +187,18 @@ fn proofs_book_holds_entry(book: ref ProofsBook, key: String, entry: ref ProofsE
 	return under == entry
 }
 
+/// **The digest of the entry `book` holds for `key`**, its kind and body
+/// (#4665): a kept walk names it beside the key, so that an entry edited
+/// since, under the same key, is asked again and not kept unread.
+fn proofs_book_entry_digest(book: ref ProofsBook, key: String) -> String? {
+	let mut entry = book.entries.get(key)
+	if entry == null && !book.dropped.contains(key) {
+		entry = book.beneath.entries.get(key)
+	}
+	let (kind, body) = proofs_entry_text(entry ?? return null)
+	return hash::sha256_base85n(f"{kind} {body}".bytes().collect())
+}
+
 /// Whether `book` holds an invariant at `place`, its own or beneath it.
 fn proofs_book_holds_invariant(book: ref ProofsBook, place: String) -> bool {
 	return book.invariants.contains_key(place) || book.beneath.invariants.contains_key(place)
@@ -205,6 +226,7 @@ pub fn proofs_book_empty() -> ProofsBook {
 		missed: collections::BTreeSet(),
 		beneath: Shared(proofs_shelf_empty()),
 		dropped: collections::BTreeSet(),
+		held: null,
 	}
 }
 
@@ -1632,19 +1654,24 @@ pub fn proofs_ask_again_from(mut t: ProofsThread, before: ref ProofsSoFar) {
 }
 
 /// **What the open book was asked that it holds an answer for** (#2931),
-/// as text a cache keeps beside what it answered: one line per key
-/// (`a KEY`) and per invariant's place (`u PLACE`). A key asked whose
-/// question has no entry is not written to the file; it is named as one
-/// the book did not answer (`m KEY`, #3444), after a first line `r 2` that
-/// says the record names them.
+/// as text a cache keeps beside what it answered: one line per key, with
+/// the digest of the entry it read (`a DIGEST KEY`, #4665), and per
+/// invariant's place (`u PLACE`). A key asked whose question has no entry
+/// is not written to the file; it is named as one the book did not answer
+/// (`m KEY`, #3444), after a first line `r 3` that says the record names
+/// them and their entries. Under `--locked` a book that lacked an answer
+/// or a walk's trace (`searched`) refuses the build, and nothing here names
+/// what it lacked: that record is written without its first line, so
+/// [`proofs_keep_recorded`] never takes it and the next build is refused too.
 pub fn proofs_recorded(t: ref ProofsThread) -> String {
 	let mut out = ""
 	let book = t.book ?? return out
-	out.push_str("r 2\n")
+	if !book.locked || book.searched == 0 {
+		out.push_str("r 3\n")
+	}
 	for key in book.asked.iter() {
-		if proofs_book_holds(book, key) {
-			out.push_str(f"a {key}\n")
-		}
+		let digest = proofs_book_entry_digest(book, key) ?? continue
+		out.push_str(f"a {digest} {key}\n")
 	}
 	for key in book.missed.iter() {
 		if !proofs_book_holds(book, key) {
@@ -1668,7 +1695,8 @@ pub fn proofs_recorded(t: ref ProofsThread) -> String {
 /// holds every one of them and none of the questions it did not answer
 /// (#3444: a lowering that took the walk its trace adopted, with a check
 /// that question left not proved, is lowered again once the book proves
-/// it), and the record names those (`r 2`): else nothing is marked and the
+/// it), with the entries it read (`r 3`, #4665: an entry edited under the
+/// same key is asked again): else nothing is marked and the
 /// answer is `false`, and the file is checked again, which asks them
 /// (ADR-270 D4).
 pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: String) -> bool {
@@ -1678,7 +1706,7 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: String) -> bool {
 	let mut traced: Vec[String] = []
 	let mut named = false
 	for line in recorded.lines() {
-		if line == "r 2" {
+		if line == "r 3" {
 			named = true
 			continue
 		}
@@ -1700,8 +1728,8 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: String) -> bool {
 		}
 		let key = line.strip_prefix("a ")
 		if key != null {
-			let held = key ?? ""
-			if !proofs_book_holds(book, held) {
+			let (digest, held) = (key ?? "").split_once(" ") ?? return false
+			if (proofs_book_entry_digest(book, held) ?? return false) != digest {
 				return false
 			}
 			asked.push(held.clone())
@@ -1779,23 +1807,23 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 		missed: collections::BTreeSet(),
 		beneath: Shared(ProofsShelf { entries: entries, invariants: invariants, traces: traces }),
 		dropped: collections::BTreeSet(),
+		held: null,
 	}
 }
 
 /// **A worker's book cut to what it found beyond the shelf beneath it**
-/// (#2931, #4173): an entry the shelf holds as it is is the build's book's
-/// too, so a part kept until every item is done holds only what is new. An
-/// entry searched again because the shelf's no longer checks (D20) is new:
-/// it replaces the one read, else every build searches it again and a
-/// `--locked` one refuses the file that build wrote. An invariant the worker wrote anew at a
-/// place the shelf holds is new (the rules a type's searches kept, ADR-369
-/// D4 as amended on 2026-12-16), and replaces the one read. Only the
-/// part's own entries and invariants are walked, not the shelf.
+/// (#2931, #4173): an entry the shelf holds is the build's book's too, and
+/// [`proofs_book_merge`] adds none of them, so a part kept until every item
+/// is done holds only what is new. An entry or invariant the worker wrote
+/// anew for a key or place the shelf holds is new (a stale entry searched
+/// again, D20; the rules a type's searches kept, ADR-369 D4 as amended on
+/// 2026-12-16), and replaces the one read. Only the part's own entries and
+/// invariants are walked, not the shelf.
 pub fn proofs_book_found(mut part: ProofsBook) {
 	let mut entries: collections::BTreeMap[String, ProofsEntry] = collections::BTreeMap()
 	for (key, entry) in part.entries.iter() {
 		let held = part.beneath.entries.get(key)
-		if held == null || (held ?? return) != entry {
+		if held == null || (held ?? continue) != entry {
 			entries.insert(key.clone(), entry.clone())
 		}
 	}
@@ -1814,11 +1842,26 @@ pub fn proofs_book_found(mut part: ProofsBook) {
 /// entries it found, the keys it asked, what it searched and where, the
 /// invariants it used. A parallel pass asks on threads of their own, and
 /// every question it asks belongs in the build's book all the same (D4).
+/// An entry the worker searched again because the one on its shelf did
+/// not hold (D20) replaces that one where the build still holds it, and
+/// one it dropped is dropped there; an entry the build or an earlier
+/// worker wrote anew stays.
 pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 	for (key, entry) in part.entries.iter() {
-		if !proofs_book_holds_entry(into, key, entry) {
+		let shelf = part.beneath.entries.get(key)
+		let stale = shelf != null && proofs_book_holds_entry(into, key, shelf ?? continue)
+		if stale || !proofs_book_holds(into, key) {
 			into.entries.insert(key.clone(), entry.clone())
 			into.dropped.remove(key)
+		}
+	}
+	for key in part.dropped.iter() {
+		let shelf = part.beneath.entries.get(key) ?? continue
+		if proofs_book_holds_entry(into, key, shelf) {
+			into.entries.remove(key)
+			if into.beneath.entries.contains_key(key) {
+				into.dropped.insert(key.clone())
+			}
 		}
 	}
 	for key in part.asked.iter() {
@@ -1959,6 +2002,27 @@ pub fn proofs_book_read(root: ref fs::Path) -> ProofsBook {
 	return book
 }
 
+/// **The book `root`'s file holds, read for a consumer's build** (D23,
+/// #4231): a program built over the package lowers it with the program's
+/// settings and asks only some of its questions; the file it writes keeps
+/// what it held besides ([`ProofsBook::held`]), so that only the package's
+/// own build drops an entry.
+pub fn proofs_book_read_held(root: ref fs::Path) -> ProofsBook {
+	let mut book = proofs_book_read(root)
+	let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+	for key in book.entries.keys() {
+		held.insert(key.clone())
+	}
+	for place in book.invariants.keys() {
+		held.insert(place.clone())
+	}
+	for trace in book.traces.iter() {
+		held.insert(trace.clone())
+	}
+	book.held = held
+	return book
+}
+
 /// Whether a line of the book `text` points to a side file (`proved @`)
 /// that `long`, the side files by name, does not hold.
 fn proofs_long_lost(text: String, long: ref collections::BTreeMap[String, String]) -> bool {
@@ -1977,7 +2041,7 @@ fn proofs_long_lost(text: String, long: ref collections::BTreeMap[String, String
 pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
 	let mut lines: Vec[PbLine] = []
 	for (key, entry) in book.entries.iter() {
-		if !book.asked.contains(key) {
+		if !proofs_book_keeps(book, book.asked, key) {
 			continue
 		}
 		let (kind, body) = proofs_entry_text(entry)
@@ -1985,7 +2049,7 @@ pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
 		lines.push(line)
 	}
 	for (place, parts) in book.invariants.iter() {
-		if book.used.contains(place) {
+		if proofs_book_keeps(book, book.used, place) {
 			lines.push(PbLine {
 				key: proofs_key(place),
 				kind: "invariant",
@@ -1995,11 +2059,27 @@ pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
 	}
 	// **A trace a walk matched or wrote** (D19 as amended on 2026-11-30);
 	// one no walk matched is gone, as an entry nothing asked.
+	for trace in book.traces.iter() {
+		if !book.traced.contains(trace) && (book.held?.contains(trace) ?? false) {
+			lines.push(PbLine { key: trace.clone(), kind: "trace", body: "" })
+		}
+	}
 	for trace in book.traced.iter() {
 		lines.push(PbLine { key: trace.clone(), kind: "trace", body: "" })
 	}
 	lines.sort_by_key(fn(line) { line.key.clone() })
 	return pb_render(lines, PROOFS_LONG)
+}
+
+/// **Whether the file keeps `key`**: one this build `asked` (an entry's
+/// key, an invariant's place) or, in a consumer's build of the package,
+/// one the file held (D23, #4231).
+fn proofs_book_keeps(
+	book: ref ProofsBook,
+	asked: ref collections::BTreeSet[String],
+	key: ref String,
+) -> bool {
+	return asked.contains(key) || (book.held?.contains(key) ?? false)
 }
 
 /// **Write the file and its long certificates under `root`**, where they

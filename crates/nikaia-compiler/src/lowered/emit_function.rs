@@ -101,7 +101,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_function_grouped<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, throws_: bool, returns_value: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, ret: &str, returned: &str, pausing: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_function_grouped<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, throws_: bool, returns_value: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, ret: &str, returned: &str, pausing: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let group = self.emit_async_body_group(body);
         let outer_pausing = walk.async_pausing;
         walk.async_pausing = pausing != "";
@@ -187,7 +187,7 @@ impl EmitState {
         let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         nikaia_std::list::contains(&signature.mutable, &name)
     }
-    pub(crate) fn emit_fn_lends(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str, at: i64) -> bool {
+    pub(crate) fn emit_fn_lends(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, key: &str, at: i64) -> bool {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         emit_arg_lends_own(c, at, world.library, &self.described)
     }
@@ -227,14 +227,15 @@ impl EmitState {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         !c.sync_claim.is_sync()
     }
-    pub(crate) fn emit_fn_lowered_as_a_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str, receiver: i64, at: i64, arg: &FnArg) -> bool {
+    pub(crate) fn emit_fn_lowered_as_a_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, key: &str, receiver: i64, at: i64, arg: &FnArg) -> bool {
         if self.carries_a_view(world, &arg.ty) { return true; }
-        self.emit_fn_changes(key, &emit_text(world, arg.name)) || self.emit_fn_lends(world, key, at + receiver)
+        if at < 0 || at > 1000000 || receiver < 0 || receiver > 1000000 { return false; }
+        self.emit_fn_changes(key, &emit_text(world, arg.name)) || self.emit_fn_lends(world, key, unsafe { nikaia_std::proven::add::<i64>(at, receiver) })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_fn_ty<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: &Type, lifetimes: &EmitLifetimes, key: &str, value: &str) -> String {
+    pub(crate) fn emit_fn_ty<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: &Type, lifetimes: &EmitLifetimes, key: &str, value: &str) -> String {
         let crossings = host.crossings_are_possible();
         let count = self.count_at(crossings, key, value, walk.instance);
         let written = self.emit_core_ty_counted(world, walk, crossings, host.overlaps_user_code(), ty, &lifetimes, &count);
@@ -261,7 +262,7 @@ impl EmitState {
         false
     }
     #[inline(always)]
-    pub(crate) fn emit_store_nested(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, args: &[FnArg], stores: &[EmitPair], source: &FnArg) -> bool {
+    pub(crate) fn emit_store_nested(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], stores: &[EmitPair], source: &FnArg) -> bool {
         let name = emit_text(world, source.name);
         if source.mutable || emit_store_place(stores, &name) || !emit_store_source(stores, &name) { return false; }
         if !self.carries_a_view(world, &source.ty) || !self.borrows(world, source.ty.name) || !source.ty.generics.is_empty() { return false; }
@@ -277,7 +278,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_function<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, written: &Spanned<Item>, depth: i64, lifetimes: EmitLifetimes, carries_input: &collections::BTreeSet<String>, owner_target: Option<&str>, owner_declared_by: Option<&str>, owner_bridged: Option<bool>) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_function<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, written: &Spanned<Item>, depth: i64, lifetimes: EmitLifetimes, carries_input: &collections::BTreeSet<String>, owner_target: Option<&str>, owner_declared_by: Option<&str>, owner_bridged: Option<bool>) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match &written.node {
             Item::Fn { name, generics, receiver, args: written_args, config, spread, ret_type, body, is_sync, is_public, can_throw, .. } => {
                 let can_throw = *can_throw; let is_public = *is_public; let is_sync = *is_sync; let name = *name; let spread = *spread;
@@ -1059,7 +1060,7 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_split_lifetimes(state: &EmitState, world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Type, returns: &str, sources: &[String]) -> Option<EmitSplit> {
+pub(crate) fn emit_split_lifetimes(state: &EmitState, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type, returns: &str, sources: &[String]) -> Option<EmitSplit> {
     if !ty.generics.is_empty() || ty.is_view || returns.is_empty() { return None; }
     let slots = match state.view_slots.get(nikaia_std::index::as_text(&(emit_text(world, ty.name)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut of_field: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
@@ -1126,7 +1127,7 @@ pub(crate) fn emit_split_root(group: &[i64], at: i64) -> i64 {
 }
 
 #[inline(always)]
-pub(crate) fn emit_stores_its_elements(world: &EmitWorld<'_, '_, '_, '_, '_>, args: &[FnArg], stores: &[EmitPair], source: &FnArg) -> bool {
+pub(crate) fn emit_stores_its_elements(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], stores: &[EmitPair], source: &FnArg) -> bool {
     if source.mutable || !source.ty.is_view || source.ty.generics.len() != 1 { return false; }
     if emit_text(world, source.ty.name) != "Vec" || !unsafe { nikaia_std::proven::read(&source.ty.generics, (0) as usize) }.is_view { return false; }
     let name = emit_text(world, source.name);
@@ -1141,13 +1142,13 @@ pub(crate) fn emit_stores_its_elements(world: &EmitWorld<'_, '_, '_, '_, '_>, ar
     true
 }
 
-pub(crate) fn emit_holds_a_ref_of_a_type(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Type) -> bool {
+pub(crate) fn emit_holds_a_ref_of_a_type(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
     if ty.is_view && emit_text(world, ty.name) != "String" { return true; }
     for inner in ty.generics.iter() { if emit_holds_a_ref_of_a_type(world, inner) { return true; } }
     false
 }
 
-pub(crate) fn emit_holds_mixed_text(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn emit_holds_mixed_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.either { return true; }
     for inner in ty.generics.iter() { if emit_holds_mixed_text(world, inner, seen) { return true; } }
     let own = world.words.resolve(ty.name);
@@ -1165,7 +1166,7 @@ pub(crate) fn emit_holds_mixed_text(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &
     false
 }
 
-pub(crate) fn emit_holds_viewed_text(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn emit_holds_viewed_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.either { return true; }
     let own = world.words.resolve(ty.name);
     if own == "String" && ty.is_view { return true; }
@@ -1184,7 +1185,7 @@ pub(crate) fn emit_holds_viewed_text(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: 
     false
 }
 
-pub(crate) fn emit_holds_own_text(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn emit_holds_own_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.either { return true; }
     let own = world.words.resolve(ty.name);
     if own == "String" && !ty.is_view { return true; }
@@ -1203,7 +1204,7 @@ pub(crate) fn emit_holds_own_text(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Ty
     false
 }
 
-pub(crate) fn emit_struct_named(world: &EmitWorld<'_, '_, '_, '_, '_>, target: &str) -> Option<Type> {
+pub(crate) fn emit_struct_named(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, target: &str) -> Option<Type> {
     for item in world.items.iter() {
         match &item.node {
             Item::Struct { name, generics, .. } => {
@@ -1216,7 +1217,7 @@ pub(crate) fn emit_struct_named(world: &EmitWorld<'_, '_, '_, '_, '_>, target: &
     None
 }
 
-pub(crate) fn emit_rooted_at(world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr, param: &str) -> bool {
+pub(crate) fn emit_rooted_at(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr, param: &str) -> bool {
     match expr {
         Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) == param },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); emit_rooted_at(world, base, param) },
@@ -1224,7 +1225,7 @@ pub(crate) fn emit_rooted_at(world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr,
     }
 }
 
-pub(crate) fn emit_rooted_type(world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr, param_ty: &Type) -> Option<Type> {
+pub(crate) fn emit_rooted_type(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr, param_ty: &Type) -> Option<Type> {
     match expr {
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
@@ -1247,7 +1248,7 @@ pub(crate) fn emit_rooted_type(world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Exp
     }
 }
 
-pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_, '_>, body: &Block, param: &str, param_ty: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, body: &Block, param: &str, param_ty: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
     let all = visited_in_block(body);
     let mut fine: collections::BTreeSet<u32> = collections::BTreeSet::new();
     if callers.contains("|mut") { for id in emit_bound_or_assigned(body) { fine.insert(id); } }
@@ -1412,7 +1413,7 @@ pub(crate) fn emit_bound_or_assigned_here(block: &Block) -> Vec<u32> {
     out
 }
 
-pub(crate) fn emit_arm_lends_own_text(world: &EmitWorld<'_, '_, '_, '_, '_>, body: &Block, pattern: &MatchPattern, scrutinee: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn emit_arm_lends_own_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, body: &Block, pattern: &MatchPattern, scrutinee: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
     match pattern {
         MatchPattern::Tuple { path, parts } => {
             if path.is_empty() || !scrutinee.generics.is_empty() || scrutinee.is_nullable { return false; }
@@ -1462,7 +1463,7 @@ pub(crate) fn emit_arm_lends_own_text(world: &EmitWorld<'_, '_, '_, '_, '_>, bod
     }
 }
 
-pub(crate) fn emit_callee_lends_own_text(world: &EmitWorld<'_, '_, '_, '_, '_>, callee: &str, at: i64, callers: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn emit_callee_lends_own_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, callee: &str, at: i64, callers: &mut collections::BTreeSet<String>) -> bool {
     let key = format!("{}#{}", callee, at);
     if callers.contains(nikaia_std::index::as_text(&(format!("T|{}", key)))) { return true; }
     if callers.contains(nikaia_std::index::as_text(&(format!("F|{}", key)))) { return false; }
@@ -1516,7 +1517,7 @@ pub(crate) fn emit_callee_lends_own_text(world: &EmitWorld<'_, '_, '_, '_, '_>, 
     true
 }
 
-pub(crate) fn emit_may_hold_a_view(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn emit_may_hold_a_view(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.is_view || ty.either { return true; }
     for inner in ty.generics.iter() { if emit_may_hold_a_view(world, inner, seen) { return true; } }
     let own = world.words.resolve(ty.name);
@@ -1553,7 +1554,7 @@ pub(crate) struct EmitHereScan {
 }
 
 impl EmitState {
-    pub(crate) fn emit_here_functions(&self, world: &EmitWorld<'_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
+    pub(crate) fn emit_here_functions(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
         let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
         for item in world.items.iter() {
             let own = match self.emit_here_fits(world, item) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1576,7 +1577,7 @@ impl EmitState {
         kept
     }
     #[inline(always)]
-    pub(crate) fn emit_here_fits(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, item: &Spanned<Item>) -> Option<String> {
+    pub(crate) fn emit_here_fits(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>) -> Option<String> {
         match &item.node {
             Item::Fn { name, generics, receiver, args, config, spread, body, sync_by, .. } => {
                 let name = *name; let spread = *spread;
@@ -1643,7 +1644,7 @@ pub(crate) fn emit_fn_code_that_changes(spelled: &str) -> String {
     format!("{}FnMut({}", before, after)
 }
 
-pub(crate) fn emit_fn_a_match_by_value(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Type) -> bool {
+pub(crate) fn emit_fn_a_match_by_value(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
     if ty.is_view || (*ty.code).is_some() || !ty.generics.is_empty() { return false; }
     let name = emit_text(world, ty.name);
     name == "text::Match" || name == "std::text::Match"
@@ -1652,7 +1653,7 @@ pub(crate) fn emit_fn_a_match_by_value(world: &EmitWorld<'_, '_, '_, '_, '_>, ty
 impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn kani_all_proved<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, host: &H, written: &Spanned<Item>, body: &Block) -> bool {
+    pub(crate) fn kani_all_proved<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, host: &H, written: &Spanned<Item>, body: &Block) -> bool {
         let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut nodes: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let mut sites = 0;
@@ -1707,7 +1708,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn kani_contract(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str, emitted: &str, checks: &[PreconditionCheck], params: &[String], args: &[FnArg], ret: &str) -> (String, bool, bool, Vec<String>, Vec<String>) {
+    pub(crate) fn kani_contract(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, key: &str, emitted: &str, checks: &[PreconditionCheck], params: &[String], args: &[FnArg], ret: &str) -> (String, bool, bool, Vec<String>, Vec<String>) {
         let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return (String::from(""), false, true, vec![], vec![]) };
         #[allow(unused_mut)] let mut wholes: Vec<String> = vec![];
         #[allow(unused_mut)] let mut lists: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut wholes = wholes;
@@ -1766,13 +1767,14 @@ impl EmitState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &str, params: &[String], args: &[FnArg], contracted: bool, assumed: &[String], asserted: &[String]) -> String {
+pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: &str, params: &[String], args: &[FnArg], contracted: bool, assumed: &[String], asserted: &[String]) -> String {
     let mut lets: String = String::from("");
     #[allow(unused_mut)] let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut kept: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
     let mut before: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
     let mut after: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
     for at in 0..params.len() as i64 {
+        if ((at) as usize) >= args.len() { break; }
         let spelled = nikaia_std::index::or((*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).split(": ").nth(1), || "");
         match emit_kani_argument(spelled) {
             Some(ref made) => {
@@ -1791,7 +1793,7 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &st
                 if contracted && made.1 != "" && made.0.starts_with("Vec::<") { { use ::core::fmt::Write as _; let _ = kept.write_fmt(format_args!("    ::core::mem::forget(a{});\n", at)); }; }
             },
             None => {
-                let ty = main_written_type(&(&args[(at) as usize]).ty, world.words);
+                let ty = main_written_type(&unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty, world.words);
                 return format!("// not harnessed: {}: argument {} has no Arbitrary\n", name, ty);
             },
         }
@@ -1895,7 +1897,7 @@ pub(crate) fn emit_kani_tokens(text: &str) -> Option<Vec<String>> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_kani_scalar_lists(world: &EmitWorld<'_, '_, '_, '_, '_>, params: &[String], args: &[FnArg]) -> Vec<String> {
+pub(crate) fn emit_kani_scalar_lists(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, params: &[String], args: &[FnArg]) -> Vec<String> {
     let mut lists: Vec<String> = vec![];
     if (params.len() as i64) != args.len() as i64 { return lists; }
     for at in 0..params.len() as i64 {

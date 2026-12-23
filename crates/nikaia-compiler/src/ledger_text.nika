@@ -403,6 +403,9 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.step_throws.len() > 0 {
 		out.push_str(f"step_throws = [{quoted_all(contract.step_throws)}]\n")
 	}
+	if contract.throws_sum.len() > 0 {
+		out.push_str(f"throws_sum = [{quoted_all(contract.throws_sum)}]\n")
+	}
 	if contract.resumes.len() > 0 {
 		out.push_str(f"resumes = [{quoted_all(contract.resumes)}]\n")
 	}

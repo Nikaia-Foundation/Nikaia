@@ -29,7 +29,7 @@ fn shown(tmp: ref fs::Root, text: String, all: bool) -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let root = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{root}/lib/src", f"{root}/app/src"])
+	process::command("mkdir", ["-p", f"{root}/lib/src", f"{root}/app/src"]).run()
 	fs::write(
 		"lib/nikaia.toml",
 		tmp,
@@ -50,14 +50,14 @@ fn main() throws {
 		tmp,
 		"use lib\n\nfn main() throws {\n\tprintln(lib::pick(1))\n}\n",
 	)
-	let alone = process::run(
+	let alone = process::command(
 		toolchain(),
-		["check", "src/main.nika", "--unproved-checks=error"]; dir: f"{root}/lib",
-	)
+		["check", "src/main.nika", "--unproved-checks=error"],
+	).dir(f"{root}/lib").run()
 	println("== the package alone at error")
 	println(shown(tmp, f"{alone.stdout}{alone.stderr}", false))
 	println(f"exit {alone.code}")
-	let out = process::run(toolchain(), ["run"]; dir: f"{root}/app")
+	let out = process::command(toolchain(), ["run"]).dir(f"{root}/app").run()
 	println("== the program at error")
 	println(shown(tmp, f"{out.stdout}{out.stderr}", true))
 	println(f"exit {out.code}")

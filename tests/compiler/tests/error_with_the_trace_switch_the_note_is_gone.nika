@@ -16,7 +16,7 @@ fn main() throws {
     let tmp = fs::scratch()
     fs::write("main.nika", tmp, "enum LoadError {\n\tBoom,\n}\n\nimpl Error for LoadError {\n\tfn message(ref self) -> String {\n\t\treturn \"boom\"\n\t}\n}\n\nfn load() -> String throws {\n\tthrow LoadError::Boom\n}\n\nfn main() throws {\n\tlet text = load() catch {\n\t\tprintln(error.full())\n\t\t\"\"\n\t}\n\tprintln(text)\n}\n")
     for switch in ["1", "0"] {
-        let out = process::run(toolchain(), ["run", "main.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_TRACE", switch.clone())])
+        let out = process::command(toolchain(), ["run", "main.nika"]).dir(tmp.path().to_text()).env("NIKAIA_TRACE", switch).run()
         let site = out.stdout.matches("raised at load").count()
         let named = out.stdout.matches("NIKAIA_TRACE=1").count()
         println(f"NIKAIA_TRACE={switch}: raised at {site}, the switch named {named} times, exit {out.code}")

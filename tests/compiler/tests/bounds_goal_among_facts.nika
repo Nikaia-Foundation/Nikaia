@@ -20,14 +20,14 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"among\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"src/main.nika",
 		tmp,
 		"fn pick(a: ref Vec[i64], i: i64) -> i64 {\n\tif i >= 0 && i < a.len() {\n\t\tlet x = a[i]\n\t\tlet y = a[i]\n\t\treturn x + y\n\t}\n\treturn 0\n}\n\nfn total(a: ref Vec[i64]) -> i64 {\n\tlet mut s = 0\n\tlet mut k = 1\n\twhile k < a.len() {\n\t\ts = a[k]\n\t\tk += 1\n\t}\n\treturn s\n}\n\nfn main() throws {\n\tprintln(pick([1, 2], 1) + total([1, 2, 3]))\n}\n",
 	)
-	let checked = process::run(nikaia, ["check", "--bounds", "src/main.nika"]; dir: dir, env: [("NIKAIA_WORK_LOG", f"{dir}/work.log")])
+	let checked = process::command(nikaia, ["check", "--bounds", "src/main.nika"]).dir(dir).env("NIKAIA_WORK_LOG", f"{dir}/work.log").run()
 	for line in checked.stdout.lines() {
 		if !line.starts_with("Checked") {
 			println(line)

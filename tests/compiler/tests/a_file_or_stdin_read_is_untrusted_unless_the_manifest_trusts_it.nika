@@ -21,7 +21,7 @@ fn said(nikaia: String, tmp: ref fs::Root, label: String, manifest: String, sour
     fs::write("p.nika", tmp, source)
     let mut args = verb.clone()
     args.push("p.nika")
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
     println(f"-- {label}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         let kept = line.starts_with("error") || line.starts_with("warning[") || line.starts_with("Checked") || line.starts_with("input provenance") || line.starts_with("    ") && line.contains(" is ") || line.starts_with("hash for") || line.starts_with("sources the operator") || line == "    stdin = true" || line == "    files = true" || line.contains("= help: Check it where it arrives")

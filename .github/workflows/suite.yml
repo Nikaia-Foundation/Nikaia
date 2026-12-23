@@ -324,9 +324,8 @@ jobs:
       # `scripts/solver.nika` (each had one: about 100 s, per
       # arch). `scripts/solver.nika -- build` keeps the binary in
       # `target/solver-rod/<key>/` (#2023), the key the program's files and
-      # the path, size and age of the `nikaia` that builds it; the tar below
-      # carries both the binary and this `nikaia` with its age, the shards
-      # unpack them on the same path, and their solver tests find it and build
+      # the bytes of the `nikaia` that builds it; the tar below carries both
+      # the binary and this `nikaia`, and the shards' solver tests find it and build
       # nothing - against the program this run's compiler built (#2075).
       # Built before the tests at all (#2023): the first test to run it paid
       # the build inside its 300 s, which `solver_sample` overran.
@@ -1035,6 +1034,11 @@ jobs:
               # `nikaia-std` (#2082).
               echo "::group::nikaia test --std"
               ./target/release/nikaia test --std 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=1
+              echo "::endgroup::"
+              # The soundness claims of logic's `st:` checker, built at warn
+              # outside the compiler (ADR-270 D30, #4310).
+              echo "::group::nikaia test --project packages/logic-sound"
+              ./target/release/nikaia test --project packages/logic-sound 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=1
               echo "::endgroup::"
             fi
             exit $status

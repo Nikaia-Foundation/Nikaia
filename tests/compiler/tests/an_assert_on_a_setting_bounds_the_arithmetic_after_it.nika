@@ -20,7 +20,7 @@ fn main() throws {
     let nikaia = toolchain()
     let program = "fn scaled(x: i64; cap: i64 = 1) -> i64 {\n    assert(cap <= 1000)\n    assert(cap >= 0)\n    return cap * 1000\n}\n\nfn rate(v: Vec[i64], s: i64; cap: i64 = 100, per: i64 = 500) -> i64 {\n    assert(cap <= 1099511627776)\n    assert(cap >= 0)\n    assert(per > 0)\n    let mut v = v\n    if s < 0 || s > v.len() {\n        return 0\n    }\n    let end = s + cap\n    while v.len() < end {\n        v.push((v.len() - s) * 1000 / per)\n    }\n    return v.len()\n}\n\nfn main() throws {\n    println(scaled(1; cap: 3))\n    println(rate([1], 0; cap: 3, per: 2))\n}\n"
     fs::write("main.nika", tmp, program)
-    let out = process::run(nikaia, ["check", "--bounds", "main.nika"]; dir: tmp.path().to_text()).stdout.clone()
+    let out = process::command(nikaia, ["check", "--bounds", "main.nika"]).dir(tmp.path().to_text()).run().stdout.clone()
     for line in out.lines() {
         let row = line.trim()
         if row.starts_with("4 ") || row.starts_with("15 ") || row.starts_with("17 ") {

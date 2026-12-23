@@ -338,31 +338,35 @@ impl LgReader {
         }
         if op == "-" && n == 1 { return LgTermRead::Term(self.arena.neg(*unsafe { nikaia_std::proven::read(&args, (0) as usize) })); }
         if n >= 2 {
-            if op == "+" || op == "-" || op == "*" {
-                let mut acc = *unsafe { nikaia_std::proven::read(&args, (0) as usize) };
-                let mut next: i64 = 1;
-                while next < n {
-                    if op == "+" { acc = self.arena.add(acc, *unsafe { nikaia_std::proven::read(&args, (next) as usize) }); } else if op == "-" { acc = self.arena.sub(acc, *unsafe { nikaia_std::proven::read(&args, (next) as usize) }); } else { acc = self.arena.mul(acc, *unsafe { nikaia_std::proven::read(&args, (next) as usize) }); }
-                    next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
-                }
-                return LgTermRead::Term(acc);
-            }
-            if op == "<=" || op == "<" || op == ">=" || op == ">" || op == "=" {
-                let mut links: Vec<i64> = vec![];
-                let mut next: i64 = 0;
-                while unsafe { nikaia_std::proven::add::<i64>(next, 1) } < n {
-                    let a = *unsafe { nikaia_std::proven::read(&args, (next) as usize) };
-                    let b = *unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::add::<i64>(next, 1)) as usize) };
-                    if op == "<=" { links.push(self.arena.le(a, b)); } else if op == "<" { links.push(self.arena.lt(a, b)); } else if op == ">=" { links.push(self.arena.ge(a, b)); } else if op == ">" { links.push(self.arena.gt(a, b)); } else { links.push(self.arena.equal(a, b)); }
-                    next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
-                }
-                if links.len() == 1 { return LgTermRead::Term(*unsafe { nikaia_std::proven::read(&links, (0) as usize) }); }
-                return LgTermRead::Term(self.arena.and(links));
-            }
+            if op == "+" || op == "-" || op == "*" { return LgTermRead::Term(self.folded(&op, &args)); }
+            if op == "<=" || op == "<" || op == ">=" || op == ">" || op == "=" { return LgTermRead::Term(self.chained(&op, &args)); }
         }
         if op == "select" && n == 2 { return LgTermRead::Term(self.arena.read(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }, *unsafe { nikaia_std::proven::read(&args, (1) as usize) })); }
         if op == "distinct" && n == 2 { return LgTermRead::Term(self.arena.unequal(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }, *unsafe { nikaia_std::proven::read(&args, (1) as usize) })); }
         LgTermRead::Failed(LgReadError::Unsupported(lg_show(sexp)))
+    }
+    pub(crate) fn folded(&mut self, op: &str, args: &[i64]) -> i64 {
+        let n = args.len() as i64;
+        let mut acc = *unsafe { nikaia_std::proven::read(&args, (0) as usize) };
+        let mut next: i64 = 1;
+        while next < n {
+            if op == "+" { acc = self.arena.add(acc, *unsafe { nikaia_std::proven::read(&args, (next) as usize) }); } else if op == "-" { acc = self.arena.sub(acc, *unsafe { nikaia_std::proven::read(&args, (next) as usize) }); } else { acc = self.arena.mul(acc, *unsafe { nikaia_std::proven::read(&args, (next) as usize) }); }
+            next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
+        }
+        acc
+    }
+    pub(crate) fn chained(&mut self, op: &str, args: &[i64]) -> i64 {
+        let n = args.len() as i64;
+        let mut links: Vec<i64> = vec![];
+        let mut next: i64 = 0;
+        while unsafe { nikaia_std::proven::add::<i64>(next, 1) } < n {
+            let a = *unsafe { nikaia_std::proven::read(&args, (next) as usize) };
+            let b = *unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::add::<i64>(next, 1)) as usize) };
+            if op == "<=" { links.push(self.arena.le(a, b)); } else if op == "<" { links.push(self.arena.lt(a, b)); } else if op == ">=" { links.push(self.arena.ge(a, b)); } else if op == ">" { links.push(self.arena.gt(a, b)); } else { links.push(self.arena.equal(a, b)); }
+            next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
+        }
+        if links.len() == 1 { return *unsafe { nikaia_std::proven::read(&links, (0) as usize) }; }
+        self.arena.and(links)
     }
 }
 

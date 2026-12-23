@@ -44,7 +44,7 @@ fn main() throws {
 	}
 	fs::write("rust.tsv", tmp, rows)
 	let dir = tmp.path().to_text()
-	let all = process::run(
+	let all = process::command(
 		nikaia.clone(),
 		[
 			"run",
@@ -53,12 +53,12 @@ fn main() throws {
 			"200000",
 			"--tsv",
 			"--dry-run",
-		]; dir: dir.clone(),
-	)
+		],
+	).dir(dir).run()
 	println("every program counted:")
 	print(all.stdout)
 	if !all.ok { println(all.stderr) }
-	let taken = process::run(
+	let taken = process::command(
 		nikaia,
 		[
 			"run",
@@ -69,8 +69,8 @@ fn main() throws {
 			"--dry-run",
 			"--rust-from",
 			"rust.tsv",
-		]; dir: dir,
-	)
+		],
+	).dir(dir).run()
 	println("the rows of one codegen unit from rust.tsv, the rest counted:")
 	print(taken.stdout)
 	if !taken.ok { println(taken.stderr) }

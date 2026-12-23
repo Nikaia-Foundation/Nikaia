@@ -23,10 +23,10 @@ fn root() -> String throws {
 fn choice(nikaia: String, repo: String, name: String, pinned: bool, paths: String) throws {
     let tmp = fs::scratch()
     let at = tmp.path().to_text()
-    process::run("mkdir", ["-p", f"{at}/lane"])
+    process::command("mkdir", ["-p", f"{at}/lane"]).run()
     if pinned { fs::write("lane/pin.txt", tmp, "binary: target/pin/lane/nikaia\ncommit: 0123456789abcdef\npackage: packages/logic\n") }
-    process::run("sh", ["-c", "git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x"]; dir: at.clone())
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--pin-choice", "lane"]; dir: at, stdin: process::Input::Text(paths))
+    process::command("sh", ["-c", "git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x"]).dir(at).run()
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--pin-choice", "lane"]).dir(at).stdin(process::Input::Text(paths)).run()
     println(f"== {name}")
     println(out.stdout.trim())
 }
@@ -35,36 +35,36 @@ fn choice(nikaia: String, repo: String, name: String, pinned: bool, paths: Strin
 fn tests(nikaia: String, repo: String, name: String, mode: String) throws {
     let tmp = fs::scratch()
     let at = tmp.path().to_text()
-    process::run("mkdir", ["-p", f"{at}/lane", f"{at}/target/pin/lane", f"{at}/packages/logic", f"{at}/tests/compiler"])
+    process::command("mkdir", ["-p", f"{at}/lane", f"{at}/target/pin/lane", f"{at}/packages/logic", f"{at}/tests/compiler"]).run()
     fs::write("lane/pin.txt", tmp, "binary: target/pin/lane/nikaia\ncommit: 0123456789abcdef\npackage: packages/logic\n")
     let stub = "#!/bin/sh\n"
         + f"echo \"$* in $(basename $(pwd))\" >> {at}/ran\n"
         + f"if [ {mode} = red ]; then echo 'program \"logic_x\" ... FAILED'; echo 'test result: FAILED. 2 passed; 1 failed'; exit 1; fi\n"
         + "echo 'test result: ok. 3 passed; 0 failed'\n"
     fs::write("target/pin/lane/nikaia", tmp, stub)
-    process::run("chmod", ["+x", f"{at}/target/pin/lane/nikaia"])
-    process::run("sh", ["-c", "git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x"]; dir: at.clone())
-    let sha = process::run("git", ["rev-parse", "--short=8", "HEAD"]; dir: at.clone()).stdout.trim().clone()
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--pin-tests", "lane"]; dir: at.clone())
+    process::command("chmod", ["+x", f"{at}/target/pin/lane/nikaia"]).run()
+    process::command("sh", ["-c", "git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x"]).dir(at).run()
+    let sha = process::command("git", ["rev-parse", "--short=8", "HEAD"]).dir(at).run().stdout.trim().clone()
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--pin-tests", "lane"]).dir(at).run()
     println(f"== {name}")
     println(out.stdout.trim().replace(sha, "<sha8>"))
-    let ran = process::run("sh", ["-c", f"cat {at}/ran | tr '\\n' ' '"]).stdout.trim().clone()
+    let ran = process::command("sh", ["-c", f"cat {at}/ran | tr '\\n' ' '"]).run().stdout.trim().clone()
     println(f"compiler runs: {ran}")
-    let built = process::run("sh", ["-c", f"ls -d {at}/target/fast {at}/target/release 2>/dev/null | wc -l"]).stdout.trim().clone()
+    let built = process::command("sh", ["-c", f"ls -d {at}/target/fast {at}/target/release 2>/dev/null | wc -l"]).run().stdout.trim().clone()
     println(f"compilers built: {built}")
 }
 
 fn main() throws {
     let repo = root()
     let nikaia = toolchain()
-    choice(nikaia.clone(), repo.clone(), "pinned, package only", true, "packages/logic/src/solve.nika\ndocs/solver.md\n")
-    choice(nikaia.clone(), repo.clone(), "pinned, compiler too", true, "packages/logic/src/solve.nika\ncrates/nikaia-compiler/src/x.nika\n")
-    choice(nikaia.clone(), repo.clone(), "pinned, solver tests and a brief", true, "packages/logic/src/solve.nika\ntests/compiler/tests/solver_x.nika\ndocs/briefs/solver/issue-1.md\n")
-    choice(nikaia.clone(), repo.clone(), "pinned, std too", true, "packages/logic/src/solve.nika\nstd/x.nika\n")
-    choice(nikaia.clone(), repo.clone(), "pinned, a Cargo lock too", true, "packages/logic/src/solve.nika\ntools/x/Cargo.lock\n")
-    choice(nikaia.clone(), repo.clone(), "pinned, documentation only", true, "docs/solver.md\n")
-    choice(nikaia.clone(), repo.clone(), "unpinned, package only", false, "packages/logic/src/solve.nika\n")
-    choice(nikaia.clone(), repo.clone(), "unpinned, documentation only", false, "docs/solver.md\n")
-    tests(nikaia.clone(), repo.clone(), "pinned tests green", "green")
-    tests(nikaia.clone(), repo.clone(), "pinned tests red", "red")
+    choice(nikaia, repo, "pinned, package only", true, "packages/logic/src/solve.nika\ndocs/solver.md\n")
+    choice(nikaia, repo, "pinned, compiler too", true, "packages/logic/src/solve.nika\ncrates/nikaia-compiler/src/x.nika\n")
+    choice(nikaia, repo, "pinned, solver tests and a brief", true, "packages/logic/src/solve.nika\ntests/compiler/tests/solver_x.nika\ndocs/briefs/solver/issue-1.md\n")
+    choice(nikaia, repo, "pinned, std too", true, "packages/logic/src/solve.nika\nstd/x.nika\n")
+    choice(nikaia, repo, "pinned, a Cargo lock too", true, "packages/logic/src/solve.nika\ntools/x/Cargo.lock\n")
+    choice(nikaia, repo, "pinned, documentation only", true, "docs/solver.md\n")
+    choice(nikaia, repo, "unpinned, package only", false, "packages/logic/src/solve.nika\n")
+    choice(nikaia, repo, "unpinned, documentation only", false, "docs/solver.md\n")
+    tests(nikaia, repo, "pinned tests green", "green")
+    tests(nikaia, repo, "pinned tests red", "red")
 }

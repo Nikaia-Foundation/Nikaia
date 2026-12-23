@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
 }
 
 fn shown(tmp: ref fs::Root, dir: String, args: Vec[String]) throws {
-	let out = process::run(toolchain(), args; dir: f"{tmp.path().to_text()}/{dir}", env: [("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache")])
+	let out = process::command(toolchain(), args).dir(f"{tmp.path().to_text()}/{dir}").env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").run()
 	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
 		if !line.trim().starts_with("Compiling") && !line.starts_with("note:") && !line.trim().starts_with("help: write `sync`") {
 			println(line)
@@ -25,7 +25,7 @@ fn shown(tmp: ref fs::Root, dir: String, args: Vec[String]) throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let source = "pub fn f() -> i64 { return 1 }\n"
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/loose", f"{tmp.path().to_text()}/program/src", f"{tmp.path().to_text()}/library/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/loose", f"{tmp.path().to_text()}/program/src", f"{tmp.path().to_text()}/library/src"]).run()
 	fs::write("loose/one.nika", tmp, source)
 	fs::write("program/nikaia.toml", tmp, "[package]\nname = \"program\"\nversion = \"0.1.0\"\n")
 	fs::write("program/src/main.nika", tmp, source)

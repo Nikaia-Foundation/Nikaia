@@ -17,14 +17,14 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"hanging\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "fn main() {}\n")
     fs::write("tests/fine.nika", tmp, "fn main() throws {\n    println(\"fine\")\n}\n")
     fs::write("tests/fine.stdout", tmp, "fine\n")
     fs::write("tests/spins.nika", tmp, "fn main() {\n    while true {}\n}\n")
-    fs::write("tests/waits_on_a_child.nika", tmp, "use std::process\n\nfn main() throws {\n    process::run(\"sleep\", [\"600\"]; stdout: process::Stream::Inherited, stderr: process::Stream::Inherited)\n}\n")
-    let out = process::run(nikaia, ["test"]; dir: tmp.path().to_text(), env: [("NIKAIA_TEST_TIME_LIMIT", "2"), ("NIKAIA_TEST_BUILD_TIME_LIMIT", "0")])
+    fs::write("tests/waits_on_a_child.nika", tmp, "use std::process\n\nfn main() throws {\n    process::command(\"sleep\", [\"600\"]).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).run()\n}\n")
+    let out = process::command(nikaia, ["test"]).dir(tmp.path().to_text()).env("NIKAIA_TEST_TIME_LIMIT", "2").env("NIKAIA_TEST_BUILD_TIME_LIMIT", "0").run()
     println(f"exit {out.code}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.starts_with("program ") || line.starts_with("--- ") || line.starts_with("timed out") || line.starts_with("test result") {

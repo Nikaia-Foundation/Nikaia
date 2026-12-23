@@ -251,7 +251,20 @@ impl CheckState {
 				span,
 				"no shell is configured: `std` runs no shell (ADR-raw-sinks-1 D9).",
 				["A shell reads its text as code, and a check of that text holds only for the one shell that reads it, so `std` starts none, on any platform."],
-				"Write the command as `process::run(\"PROGRAM\", [\"ARG\", ...])`, whose arguments reach the program one by one and are never read as code.",
+				"Write the command as `process::command(\"PROGRAM\", [\"ARG\", ...]).run()`, whose arguments reach the program one by one and are never read as code.",
+			))
+			return
+		}
+		// **`NK2732`: one way to start a program** (ADR-process-command-v1
+		// D6): the two functions `process::command` replaced are no members,
+		// and their call is refused with the edit to the chain.
+		if !method && head == "process" && (member == "run" || member == "spawn") {
+			self.findings.push(check_refusal(
+				"NK2732",
+				span,
+				f"`process::{member}` is replaced by `process::command` (ADR-process-command-v1 D6).",
+				["A program is started one way: `process::command(program, args)` makes the command as a value, its links (`dir`, `env`, `stdin`, `within`, ...) say how, and only the ending runs it."],
+				f"Write `process::command(PROGRAM, ARGS)`, a link for each option (`; dir: d` is `.dir(d)`), and `.{member}()` at the end.",
 			))
 			return
 		}

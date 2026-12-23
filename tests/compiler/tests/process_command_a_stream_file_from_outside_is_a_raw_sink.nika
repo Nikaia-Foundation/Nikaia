@@ -1,0 +1,19 @@
+// A file a program's stream is opened on may name any file, so a path from
+// outside there is a raw sink (ADR-243 D11, ADR-raw-sinks-1 D11, D14,
+// ADR-process-command-v1 D2, D5; here warnings, `raw-sinks = "warn"`, the
+// default): `Stream::File`, `Append` and `Tee` write it, `Input::File` reads
+// it. Each draws NK1308; the literal path draws nothing.
+use std::cli
+use std::process
+
+fn main() throws {
+    let path = cli::args().nth(1) ?? "out.txt"
+    if cli::args().nth(5) != null {
+        process::command("true", []).stdout(process::Stream::File(path.clone())).run()
+        process::command("true", []).stdout(process::Stream::Append(path.clone())).run()
+        process::command("true", []).stdout(process::Stream::Tee(path.clone())).run()
+        process::command("cat", []).stdin(process::Input::File(path.clone())).run()
+        process::command("true", []).stdout(process::Stream::File("out.txt")).run()
+    }
+    println("built")
+}

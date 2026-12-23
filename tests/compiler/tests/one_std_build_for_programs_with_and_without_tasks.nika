@@ -21,12 +21,12 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let real = process::run("sh", ["-c", "echo ${CARGO:-$(command -v cargo)}"]).stdout.trim().clone()
-	let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/bin"])
+	let real = process::command("sh", ["-c", "echo ${CARGO:-$(command -v cargo)}"]).run().stdout.trim().clone()
+	let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/bin"]).run()
 	let shim = tmp.join("bin/cargo")
 	fs::write("bin/cargo", tmp, SHIM)
-	process::run("chmod", ["+x", shim.path().to_text()])
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"shared\"\nversion = \"0.1.0\"\n")
 	let log = f"{tmp.path().to_text()}/cargo.log"
@@ -34,14 +34,14 @@ fn main() throws {
 	for (shape, program) in [("no task", CALM), ("two tasks", BUSY)] {
 		fs::write("src/main.nika", p, program)
 		for command in [["check", "src/main.nika"], ["build"], ["run"], ["test"]] {
-			let done = process::run(nikaia, command.iter().map(fn(a) { f"{a}" }).collect(); dir: p.path().to_text(), env: env.clone())
+			let done = process::command(nikaia, command.iter().map(fn(a) { f"{a}" }).collect()).dir(p.path().to_text()).envs(env.clone()).run()
 			println(f"{shape}, {command[0]}: {done.code}")
 			if done.code != 0 {
 				println(done.stderr)
 			}
 		}
 	}
-	let compiled = process::run("sh", ["-c", f"grep -c 'Compiling nikaia-std' {log}"]).stdout.trim().clone()
+	let compiled = process::command("sh", ["-c", f"grep -c 'Compiling nikaia-std' {log}"]).run().stdout.trim().clone()
 	println(f"nikaia-std compiled: {compiled}")
 }
 

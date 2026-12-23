@@ -283,7 +283,7 @@ refused, and the error says what to write instead:
 use std::process
 
 fn main() throws {
-    let out = process::run("git", ["rev-parse", "HEAD"])
+    let out = process::command("git", ["rev-parse", "HEAD"]).run()
     let n: int = out.stdout.bytes.len()
     assert(n == 41)
     println(f"commit {out.stdout.trim()}")
@@ -310,7 +310,7 @@ After an `if` that handles the bad case, the same `assert` is proved:
 use std::process
 
 fn main() throws {
-    let out = process::run("git", ["rev-parse", "HEAD"])
+    let out = process::command("git", ["rev-parse", "HEAD"]).run()
     let n: int = out.stdout.bytes.len()
     if n != 41 {
         println("not a commit id")

@@ -19,7 +19,7 @@ fn toolchain() -> String throws {
 
 fn package(files: Vec[(String, String)]) -> fs::Root throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"cycle\"\nversion = \"0.1.0\"\n")
 	for (name, text) in files {
 		fs::write(f"src/{name}", tmp, text)
@@ -40,7 +40,7 @@ fn main() throws {
 		),
 		("main.nika", "fn main() throws {\n\tprintln(go([1, 2, 3]))\n}\n"),
 	])
-	let out = process::run(nikaia, ["check", "--bounds", "src/main.nika"]; dir: two.path().to_text())
+	let out = process::command(nikaia, ["check", "--bounds", "src/main.nika"]).dir(two.path().to_text()).run()
 	println(f"exit {out.code}")
 	for line in out.stdout.lines() {
 		if line.contains("---") || line.contains("  xs[") || line.contains("  ys[") {

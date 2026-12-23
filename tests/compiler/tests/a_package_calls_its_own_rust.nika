@@ -19,7 +19,7 @@ fn root() -> String throws {
 }
 
 fn checked(nikaia: String, tmp: ref fs::Root, case: String) throws {
-    let ran = process::run(nikaia, ["check", "src/demo.nika"]; dir: f"{tmp.path().to_text()}/demo")
+    let ran = process::command(nikaia, ["check", "src/demo.nika"]).dir(f"{tmp.path().to_text()}/demo").run()
     println(f"--- {case}: exit {ran.code}")
     print(ran.stdout.replace(tmp.path().to_text(), "TMP"))
     print(ran.stderr.replace(tmp.path().to_text(), "TMP"))
@@ -29,7 +29,7 @@ fn main() throws {
     let repo = root()
     let nikaia = toolchain(repo.clone())
     let tmp = fs::scratch()
-    process::run("cp", ["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()])
+    process::command("cp", ["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()]).run()
     let demo = tmp.join("demo")
     checked(nikaia.clone(), tmp, "described")
     let source = fs::read_to_string("src/demo.nika", demo)

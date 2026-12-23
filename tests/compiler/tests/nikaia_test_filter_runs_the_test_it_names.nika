@@ -18,12 +18,12 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"filtered\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "test \"a in main\" {\n    assert(1 == 1)\n}\n\nfn main() throws {\n    println(b_value())\n}\n")
     fs::write("src/b.nika", tmp, "pub fn b_value() -> i64 {\n    return 3\n}\n\ntest \"b one\" {\n    assert(1 == 1)\n}\n\ntest \"b false\" {\n    let n = b_value()\n    assert(n == 4)\n}\n")
     for filter in ["b false", "b one"] {
-        let out = process::run(nikaia, ["test", "--filter", f"{filter}"]; dir: tmp.path().to_text())
+        let out = process::command(nikaia, ["test", "--filter", f"{filter}"]).dir(tmp.path().to_text()).run()
         println(f"--filter \"{filter}\": exit {out.code}")
         for line in f"{out.stdout}{out.stderr}".lines() {
             if line.starts_with("test ") || line.starts_with("    n is") {

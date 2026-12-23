@@ -395,7 +395,9 @@ fn body_start_millis() -> i64 {
 // it a connection carries plaintext, so nothing below changes for it.
 //
 // The accepting is `std::net`'s (ADR-net-serve-v1 D11): bind first, so the address can
-// be printed (port `0` picks any free one), then `serve` the listener. Nothing
+// be printed (port `0` picks any free one), then `serve` the listener. A
+// program that needs the address, or the moment the port is bound, binds it
+// itself and calls `serve` below. Nothing
 // here waits in a special way. `serve` and `read` are plain calls with no
 // `async` or `await`.
 pub fn listen(
@@ -410,9 +412,25 @@ pub fn listen(
     tls: net::Tls? = null
 ) throws {
     let listener = net::listen(at; tls: tls)
-    let bound = listener.address()
-    println(f"http: listening on {bound}")
+    println(f"http: listening on {listener.address()}")
+    serve(listener, handler; body_cap: body_cap, head_cap: head_cap, head_timeout: head_timeout, body_bytes_per_second: body_bytes_per_second, idle_timeout: idle_timeout, connections: connections)
+}
 
+// `listen` on a listener the program has bound itself. The system takes
+// connections from the bind on and holds them until they are accepted, so a
+// client started after `net::listen` is never refused, whichever task runs
+// first; and port `0` needs no guess, since `listener.address()` says the
+// port. TLS is the listener's: `net::listen(at; tls: ...)`.
+pub fn serve(
+    listener: net::Listener,
+    keep handler: fn(keep Request) -> Response;
+    body_cap: i64 = 1048576,
+    head_cap: i64 = 16384,
+    head_timeout: time::Duration = 10.seconds(),
+    body_bytes_per_second: i64 = 500,
+    idle_timeout: time::Duration = 75.seconds(),
+    connections: i64 = 0
+) throws {
     // `connections: 0` means serve forever. Any other number stops accepting
     // after that many connections and returns once they are answered.
     listener.serve(fn(mut connection) {
