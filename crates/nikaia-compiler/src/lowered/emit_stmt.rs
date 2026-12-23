@@ -1568,7 +1568,8 @@ impl EmitState {
         let word = nikaia_std::block::Text::from(nikaia_std::index::or(head.split(' ').next(), || "").to_string());
         let header = nikaia_std::block::Text::from(nikaia_std::index::or(head.split(" {").next(), || "").to_string());
         let walked = word != "for" || header.contains("..") || header.ends_with(".iter()");
-        if !contracted || !walked || word != "for" && word != "while" {
+        let through = word == "for" && header.contains("..=");
+        if !contracted || !walked || through || word != "for" && word != "while" {
             walk.kani_unwound.push(format!("loop at {}: a walk Kani's loop contracts do not take", place));
             return;
         }

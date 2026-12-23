@@ -3139,7 +3139,10 @@ impl EmitState {
 		// A `for` over a place walks it by `.iter()`, a slice's or a list's.
 		let header = (head.split(" {").next() ?? "").clone()
 		let walked = word != "for" || header.contains("..") || header.ends_with(".iter()")
-		if !contracted || !walked || (word != "for" && word != "while") {
+		// Kani 0.68 has a loop contract for a `Range` and none for a
+		// `RangeInclusive` (#4163): `for i in a..=b` is unwound.
+		let through = word == "for" && header.contains("..=")
+		if !contracted || !walked || through || (word != "for" && word != "while") {
 			walk.kani_unwound.push(f"loop at {place}: a walk Kani's loop contracts do not take")
 			return
 		}
