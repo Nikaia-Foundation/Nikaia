@@ -484,6 +484,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         if value.is_none() && state.a_text_bytes_name(field) { state.facts.kept_byte_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() && check_core_places_a_kept_fn(&state, field, &given) { state.facts.kept_fn_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() { state.hands_over_name(world, field, &to, span); } else {
             let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
             state.hands_over(world, v, &given, &to, span);
+            state.a_box_moved_in(world, name, -1, field, v, &given, &want);
         }
     }
     if check_core_places_a_handle(&given) {

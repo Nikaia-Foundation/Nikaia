@@ -640,7 +640,8 @@ impl EmitState {
             out.push(&written);
             let wrapped = self.facts.nullable_fields.contains_key(&(node_key(node), nikaia_std::block::Text::from(plain.to_string())));
             let (around_before, around_after) = self.emit_place_around(node, &plain)?;
-            let boxed = self.is_boxed_field(&owner, &plain);
+            let kept = emit_place_kept_box(&self.facts.boxes_kept, (field.value).as_ref());
+            let boxed = self.is_boxed_field(&owner, &plain) && !kept;
             let mut before = nikaia_std::block::Text::from(around_before.to_string());
             let mut after = nikaia_std::block::Text::from(around_after.to_string());
             if boxed && walk.here_block && boxed_built != "new" {
@@ -782,5 +783,10 @@ pub(crate) fn emit_core_with_names_every_field(world: &EmitWorld<'_, '_, '_, '_,
         }
     }
     false
+}
+
+pub(crate) fn emit_place_kept_box(kept: &collections::BTreeSet<i64>, value: Option<&Expr>) -> bool {
+    let v = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
+    kept.contains(&node_key(v))
 }
 
