@@ -250,7 +250,9 @@
 // `--docs-only` prints `docs`/`code` for each path on standard input and
 // `docs-only` or `suite`; `--scripts-only` prints `scripts`/`docs`/`code`
 // and `scripts-only` or `suite`; `--named-filters` prints the filters of the
-// named tests; `--local-tests` runs them and prints `LOCAL green` or `LOCAL
+// named tests; `--merge-check BASE` runs a landing's short checks of HEAD
+// and prints `CHECK green` or `CHECK red` (exit 1) with every red step;
+// `--local-tests` runs them and prints `LOCAL green` or `LOCAL
 // red` and the output (for tests).
 // Before each issue (the builder's run) and before each landing, the driver
 // merges `origin/develop` into HEAD (#1717, drive_pull_or_restart), **only
@@ -1297,7 +1299,8 @@ fn drive_queue_list() throws {
 // `queue-<lane>-<name>` for the release. Then, once for the whole batch and
 // only where it brought a generator input (drive_merge_generates), the
 // generated files are made again from HEAD's tree (drive_queue_regenerate)
-// and committed. Then HEAD is published as `red/next` (drive_red_next), the
+// and committed. Then, unless their ledgers were not refreshed green
+// (drive_ledgers_not_green), HEAD is published as `red/next` (drive_red_next), the
 // integrator's newest state the lanes rebase or merge their queue onto;
 // develop itself is pushed only by the land (`--land DIR`).
 fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: String, badges: String) throws {
@@ -1357,12 +1360,18 @@ fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: Stri
 	}
 	let mut brought: Vec[String] = []
 	for line in process::command("git", ["diff", "--name-only", base.clone(), "HEAD"]).run().stdout.split("\n") { brought.push(line.trim().clone()) }
+	let mut stale = false
 	if merged.len() > 0 && drive_merge_generates(brought) {
 		drive_queue_regenerate(base, merged, tips, lower, build, badges)
+		stale = drive_ledgers_not_green()
 	}
 	drive_merge_unlock()
 	let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
-	if merged.len() > 0 { drive_red_next(head.clone()) }
+	if stale {
+		println(f"RED-NEXT not published: the ledgers of {drive_short(head)} were not refreshed green ({drive_ledgers_failed()}); repair them, or take the batch back with `git reset --keep {drive_short(base)}`, then push red/next")
+	} else {
+		if merged.len() > 0 { drive_red_next(head.clone()) }
+	}
 	println(f"QUEUE HEAD {drive_short(head)}")
 }
 
@@ -2075,8 +2084,9 @@ fn drive_proved_report(dir: String) throws {
 // 2026-11-08): the compiler built from the merged tree (the lowered `.rs` of
 // both sides meet rustc here), then the tests named after the scripts changed
 // on either side since BASE and the tests changed themselves (a deleted file
-// names nothing: `--diff-filter=d`), then drive_watch_tests. Red: the output,
-// else "".
+// names nothing: `--diff-filter=d`), then drive_watch_tests. Only a compiler
+// that does not build ends the round; every other red step is added to the
+// answer and the round goes on (drive_reds_said). Red: the output, else "".
 fn drive_merge_check(base: String, merge: String) -> String throws {
 	drive_log(f"MERGE {drive_short(merge.clone())} short checks")
 	let built = process::command("sh", ["-c", "cargo build -q --profile fast -p nikaia 2>&1"]).run()
@@ -2091,10 +2101,10 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 		let p = line.trim().clone()
 		if p != "" { paths.push(p) }
 	}
-	let mut failed = drive_local_tests(paths)
-	if failed != "" { return failed }
-	failed = drive_watch_tests(paths)
-	if failed != "" { return failed }
+	let mut reds: Vec[(String, String)] = []
+	let near = drive_local_tests(paths)
+	if near != "" { reds.push(("nikaia test of the changed scripts and areas", drive_tail(near, 200))) }
+	for red in drive_watch_tests(paths) { reds.push(red) }
 	let mut names: Vec[String] = []
 	for p in paths {
 		if !p.starts_with("tests/compiler/tests/") { continue }
@@ -2104,11 +2114,29 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 		let name = file.split(".").collect()[0].clone()
 		if name != "" && !names.contains(name.clone()) { names.push(name) }
 	}
-	if names.len() == 0 { return "" }
+	if names.len() == 0 { return drive_reds_said(reds) }
 	let mut args: String = ""
 	for n in names { args = args + f" --filter '{n}'" }
 	drive_log(f"LOCAL tests {names.join(" ")}")
-	return drive_tests_run(args)
+	let changed = drive_tests_run(args)
+	if changed != "" { reds.push(("nikaia test of the changed tests", drive_tail(changed, 200))) }
+	return drive_reds_said(reds)
+}
+
+// The red steps of a round of short checks as one text: one alone as its
+// command and output, several with the list of them before and after, so a
+// tail of the text still names them all. "" where none is red.
+fn drive_reds_said(reds: ref Vec[(String, String)]) -> String {
+	let mut texts: Vec[String] = []
+	let mut names: Vec[String] = []
+	for (name, text) in reds {
+		names.push(name.clone())
+		texts.push(f"{name}\n{text.trim_end()}\n")
+	}
+	if texts.len() == 0 { return "" }
+	if texts.len() == 1 { return texts[0].clone() }
+	let all = f"{names.len()} steps red: {names.join("; ")}"
+	return f"{all}\n\n{texts.join("\n")}\n{all}\n"
 }
 
 // The watched tests of `it` (drive_watch_tests), also run at a pinned lane's
@@ -2170,8 +2198,12 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // seconds): a changed warning changed `check.drive`'s output, and only the
 // ARM runner saw it (f878ad13). The rows check frozen copies
 // (`benches/compile/`, #4588), so a change to this script moves none of them.
-// Red: the output, else "".
-fn drive_watch_tests(paths: Vec[String]) -> String throws {
+// **Every step runs, whatever an earlier one said** (2026-12-23: a round
+// ended at its first red step, so the defects of one batch came out one per
+// round; at least nine red rounds held 168 commits for 17 hours). Returned:
+// each red step's command with the end of its output, none when green.
+fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
+	let mut reds: Vec[(String, String)] = []
 	let mut skips: String = ""
 	let heavy = drive_heavy_tests()
 	for name in heavy { skips = skips + f" --skip '{name}'" }
@@ -2180,21 +2212,28 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 		"sh",
 		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact" + skips + " 2>&1"],
 	).run()
-	if !out.ok { return "cargo test --test it\n" + drive_tail(out.stdout + out.stderr, 60) }
+	if !out.ok { reds.push(("cargo test --test it", drive_tail(out.stdout + out.stderr, 60))) }
 	drive_log("LOCAL unit tests of nikaia")
 	let unit = process::command("sh", ["-c", "cargo test -q --profile fast -p nikaia --lib 2>&1"]).run()
-	if !unit.ok { return "cargo test -p nikaia --lib\n" + drive_tail(unit.stdout + unit.stderr, 60) }
+	if !unit.ok { reds.push(("cargo test -p nikaia --lib", drive_tail(unit.stdout + unit.stderr, 60))) }
 	let exe = drive_exe()
 	drive_log("LOCAL nikaia test --std")
 	let std = process::command("sh", ["-c", f"'{exe}' test --std 2>&1"]).run()
-	if !std.ok { return "nikaia test --std\n" + drive_tail(std.stdout + std.stderr, 60) }
+	if !std.ok { reds.push(("nikaia test --std", drive_tail(std.stdout + std.stderr, 60))) }
 	drive_log("LOCAL tests lowered_digest_names_its_set")
-	let mut failed = drive_tests_run(" --filter 'lowered_digest_names_its_set'")
-	if failed != "" { return failed }
-	if fs::exists(drive_ledgers_failed(), drive_here()) {
-		return "nikaia run scripts/ledgers.nika -- --refresh\n" + fs::read_to_string(drive_ledgers_failed(), drive_here())
+	let digest = drive_tests_run(" --filter 'lowered_digest_names_its_set'")
+	if digest != "" { reds.push(("nikaia test --filter lowered_digest_names_its_set", drive_tail(digest, 60))) }
+	// `--check` answers nothing new for a directory whose refresh failed, and
+	// the work gate needs the log of a green check.
+	let refreshed = !fs::exists(drive_ledgers_failed(), drive_here())
+	let mut logged = refreshed
+	if !refreshed {
+		reds.push((
+			"nikaia run scripts/ledgers.nika -- --refresh",
+			fs::read_to_string(drive_ledgers_failed(), drive_here()) + "\n(ledgers.nika -- --check and the work gate not run: they need the refresh green)",
+		))
 	}
-	if drive_work_touched(paths) {
+	if refreshed && drive_work_touched(paths) {
 		// The work gate's log is built as CI's ledgers shard builds it: one
 		// `--locked` build per ledger directory (`ledgers.nika -- --check`).
 		// The refresh's unlocked builds prove a package again in every
@@ -2207,19 +2246,25 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 			"sh",
 			["-c", f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}' 2>&1"],
 		).run()
-		if !check.ok { return "nikaia run scripts/ledgers.nika -- --check\n" + drive_tail(check.stdout + check.stderr, 60) }
+		if !check.ok {
+			logged = false
+			reds.push((
+				"nikaia run scripts/ledgers.nika -- --check",
+				drive_tail(check.stdout + check.stderr, 60) + "\n(the work gate not run: it needs the log of a green check)",
+			))
+		}
 	}
-	if drive_work_touched(paths) && fs::exists(drive_work_log(), drive_here()) {
+	if logged && drive_work_touched(paths) && fs::exists(drive_work_log(), drive_here()) {
 		drive_log("LOCAL workgate")
 		let work = process::command("sh", ["-c", f"'{exe}' run scripts/workgate.nika -- --log {drive_work_log()} 2>&1"]).run()
 		// Exit 2 is a log with no line (every build came from a cache): no
 		// work to judge, not red.
-		if !work.ok && work.code != 2 { return "nikaia run scripts/workgate.nika\n" + drive_tail(work.stdout + work.stderr, 60) }
+		if !work.ok && work.code != 2 { reds.push(("nikaia run scripts/workgate.nika", drive_tail(work.stdout + work.stderr, 60))) }
 	}
 	if drive_crates_touched(paths) {
 		drive_log("LOCAL unproved checks")
 		let unproved = process::command("sh", ["-c", f"'{exe}' run scripts/unproved.nika -- --check 2>&1"]).run()
-		if !unproved.ok { return "nikaia run scripts/unproved.nika -- --check\n" + drive_tail(unproved.stdout + unproved.stderr, 60) }
+		if !unproved.ok { reds.push(("nikaia run scripts/unproved.nika -- --check", drive_tail(unproved.stdout + unproved.stderr, 60))) }
 	}
 	if drive_prover_touched(paths) {
 		let mut args: String = ""
@@ -2233,17 +2278,17 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 			count = count + 1
 		}
 		drive_log(f"LOCAL tests with a .bounds file ({count})")
-		failed = drive_tests_run(args)
-		if failed != "" { return failed }
+		let bounds = drive_tests_run(args)
+		if bounds != "" { reds.push(("nikaia test of the tests with a .bounds file", drive_tail(bounds, 120))) }
 	}
 	if drive_guide_touched(paths) {
 		drive_log("LOCAL page examples")
 		let pages = process::command("sh", ["-c", f"PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1"]).run()
-		if !pages.ok { return "nikaia test --project tests/page-examples\n" + drive_tail(pages.stdout + pages.stderr, 60) }
+		if !pages.ok { reds.push(("nikaia test --project tests/page-examples", drive_tail(pages.stdout + pages.stderr, 60))) }
 	}
 	drive_log("LOCAL perfgate --digests")
 	let digests = process::command("sh", ["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"]).run()
-	if !digests.ok { return "nikaia run scripts/perfgate.nika -- --digests\n" + drive_tail(digests.stdout + digests.stderr, 60) }
+	if !digests.ok { reds.push(("nikaia run scripts/perfgate.nika -- --digests", drive_tail(digests.stdout + digests.stderr, 60))) }
 	if drive_perf_touched(paths) {
 		drive_log("LOCAL perfgate brc.nikaia,check.gate,check.chain")
 		let perf = process::command(
@@ -2253,9 +2298,9 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 		// The suite and the merges build into target/fast and the tree target,
 		// never target/release (#3668).
 		drive_drop_incremental("target/release", "the perf gate")
-		if !perf.ok { return "nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain\n" + drive_tail(perf.stdout + perf.stderr, 60) }
+		if !perf.ok { reds.push(("nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain", drive_tail(perf.stdout + perf.stderr, 60))) }
 	}
-	return ""
+	return reds
 }
 
 // Whether PATHS can change the bounds prover's work: the compiler, std or a
@@ -3727,7 +3772,7 @@ fn drive_develop_said(state: String) -> String throws {
 // so drive_settle hands it to QA.
 fn drive_short_red(dir: String, sha: String, covered: i64, failed: String) throws {
 	let log = process::command("realpath", ["-m", dir.clone()]).run().stdout.trim() + "/suite.log"
-	fs::write(log, drive_here(), "Gate: red short-checks\n" + drive_tail(failed, 200) + "\n")
+	fs::write(log, drive_here(), "Gate: red short-checks\n" + drive_tail(failed, 900) + "\n")
 	fs::write(f"{drive_lock_dir()}/exit-{sha}", drive_here(), "1\n")
 	fs::write(drive_lock_dir() + "/testing", drive_here(), f"{sha} {covered} local\n")
 	drive_log(f"SUITE {drive_short(sha)} red in the short checks, not pushed")
@@ -4117,6 +4162,15 @@ fn drive_ledgers_settle(name: String) throws {
 	fs::write(drive_ledgers_stamp(), drive_here(), drive_ledgers_inputs(name) + "\n")
 }
 
+// Whether the last refresh left ledgers nobody may build on: it failed, or it
+// stopped before `ledgers.nika` ran. `--queue-merge` then does not publish
+// `red/next`: every lane would take a book that lacks answers into its queue
+// (2026-12-23: 11 of packages/logic, refused under --locked).
+fn drive_ledgers_not_green() -> bool throws {
+	if fs::exists(drive_ledgers_failed(), drive_here()) { return true }
+	return fs::exists("scripts/ledgers.nika", drive_here()) && !fs::exists(drive_ledgers_ran(), drive_here())
+}
+
 // There once `ledgers.nika -- --refresh` itself ran green: a refresh that
 // stopped before it (no compiler, no worktree) wrote neither this nor a
 // failure, and settles nothing.
@@ -4300,7 +4354,12 @@ fn drive_launch(dir: String) throws {
 		let base = drive_operand(process::command("git", ["merge-base", "HEAD", "origin/develop"]).run().stdout.trim().clone())
 		failed = drive_merge_check(base, sha)
 	}
-	if failed == "" && kind != "docs" { failed = drive_warnings(paths) }
+	// Beside red checks too, unless there is no compiler of this tree.
+	if kind != "docs" && !failed.starts_with("cargo build ") {
+		let warned = drive_warnings(paths)
+		if failed != "" && warned != "" { failed.push_str("\n\n") }
+		failed.push_str(warned)
+	}
 	if failed != "" {
 		drive_short_red(dir, sha, covered, failed)
 		return
@@ -8974,6 +9033,19 @@ fn main() throws {
 			}
 		}
 		return
+	}
+	// The short checks of HEAD against BASE as a landing runs them, their
+	// verdict printed: nothing pushed, no lock taken.
+	if args.len() == 3 && args[1] == "--merge-check" {
+		let base = drive_operand(args[2].clone())
+		let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
+		let failed = drive_merge_check(base, head)
+		if failed == "" {
+			println("CHECK green")
+			return
+		}
+		println("CHECK red\n" + failed.trim())
+		process::exit(1)
 	}
 	if args.len() == 2 && args[1] == "--local-tests" {
 		let mut paths: Vec[String] = []
