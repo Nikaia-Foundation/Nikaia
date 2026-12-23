@@ -994,6 +994,12 @@ jobs:
         env:
           NIKAIA_DUMP_ACCEPTED: ${{ runner.temp }}/accepted
           CHECKS: ${{ inputs.checks }}
+          # The limit is the machine's (`project_tests_time_limit`): a hosted
+          # runner is up to twice as slow from one run to the next, and a
+          # program that builds a package with `nikaia run` at `user-pool = 1`
+          # (the alethe tool's test, 300 s on run 51307545962 where it took
+          # 100 s before) ran into the default 300 s.
+          NIKAIA_TEST_TIME_LIMIT: 600
         run: |
           set -o pipefail
           # With rustup's homes and toolchain fixed, as its proxy sets them
