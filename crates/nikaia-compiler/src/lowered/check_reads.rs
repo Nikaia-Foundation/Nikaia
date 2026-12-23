@@ -331,6 +331,9 @@ impl CheckState {
                 }
             }
         }
+        let element = self.binding(path).is_some() && !nikaia_std::index::or(self.binding(path).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false);
+        let view = if element { self.a_view_described(path) } else { String::from("") };
+        let bound_in = if element { self.frame_of(path) } else { -1 };
         let mut any = false;
         for (part, binding) in found.iter() {
             let binding = *binding;
@@ -341,7 +344,7 @@ impl CheckState {
             }
             if at >= self.handed.len() as i64 { continue; }
             any = true;
-            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(path.to_string()), part: nikaia_std::block::Text::from(part.to_string()), binding, handed: at, view: String::from(""), frame: -1, ends: -1, from, choices: self.branch.copy_owned() });
+            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(path.to_string()), part: nikaia_std::block::Text::from(part.to_string()), binding, handed: at, view: nikaia_std::block::Text::from(view.to_string()), frame: bound_in, ends: -1, from, choices: self.branch.copy_owned() });
         }
         if !any { return; }
         let node = id_of(body) as i64;

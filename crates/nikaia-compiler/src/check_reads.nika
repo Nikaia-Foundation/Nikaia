@@ -706,6 +706,11 @@ impl CheckState {
 				}
 			}
 		}
+		// **A part of a view is back by the end of the view's block**
+		// (ADR-views-v5 D19, D28), as a field of it is (`a_part_out`).
+		let element = self.binding(path) != null && !(self.binding(path)?.changing ?? false)
+		let view = if element { self.a_view_described(path) } else { "" }
+		let bound_in = if element { self.frame_of(path) } else { -1 }
 		let mut any = false
 		for (part, binding) in found {
 			let mut at = handed_from
@@ -724,8 +729,8 @@ impl CheckState {
 				part: part.clone(),
 				binding: binding,
 				handed: at,
-				view: "",
-				frame: -1,
+				view: view.clone(),
+				frame: bound_in,
 				ends: -1,
 				from: from,
 				choices: self.branch.clone(),
