@@ -90,8 +90,8 @@ pub enum SvRel {
 
 /// `row REL 0`.
 pub struct SvAtom {
-	row: SvRow,
-	rel: SvRel,
+	pub row: SvRow,
+	pub rel: SvRel,
 }
 
 /// A query as the log reads it: its atoms, its clauses over literals, how
@@ -99,12 +99,12 @@ pub struct SvAtom {
 /// D27); every other column, and every column an extension adds, is an
 /// integer.
 pub struct SvQuery {
-	atoms: Vec[SvAtom],
-	clauses: Vec[Vec[u32]],
-	columns: u32,
-	reals: Vec[u32],
+	pub atoms: Vec[SvAtom],
+	pub clauses: Vec[Vec[u32]],
+	pub columns: u32,
+	pub reals: Vec[u32],
 	/// The XOR constraints, each over atoms (ADR-solver-xor-v1).
-	xors: Vec[SvXor],
+	pub xors: Vec[SvXor],
 	/// The function applications, each once (ADR-solver-euf-v1 D1).
 	apps: Vec[SvApp],
 }
@@ -115,8 +115,7 @@ pub struct SvQuery {
 pub struct SvApp {
 	pub col: u32,
 	pub func: u32,
-	pub args: Vec[u32],
-}
+	pub args: Vec[u32],}
 
 /// An XOR constraint (ADR-solver-xor-v1): the atoms `vars`, ascending and
 /// each once, are true an odd number of times where `odd`, else an even

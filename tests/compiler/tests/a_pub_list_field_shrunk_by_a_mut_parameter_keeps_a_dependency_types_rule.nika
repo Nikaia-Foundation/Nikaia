@@ -57,7 +57,7 @@ fn main() throws {
 		shown(
 			tmp.clone(),
 			label,
-			process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp}/app"),
+			process::command(nikaia, ["check", "src/main.nika"]).dir(f"{tmp}/app").run(),
 		)
 	}
 	fs::write("app/nikaia.toml", scratch, f"{manifest}\n[build]\nunproved-claims = \"warn\"\n")
@@ -66,15 +66,14 @@ fn main() throws {
 		("a field no rule reads, run", "    bump(s.mark, n + 8)"),
 	] {
 		fs::write("app/src/main.nika", scratch, consumer(body))
-		shown(tmp.clone(), label, process::run(
+		shown(tmp.clone(), label, process::command(
 			nikaia,
 			[
 				"run",
 				"--checks",
 				"proven-bounds-checks:remove",
 				"src/main.nika",
-			]; dir: f"{tmp}/app",
-			env: [("RUST_BACKTRACE", "0")],
-		))
+			],
+		).dir(f"{tmp}/app").env("RUST_BACKTRACE", "0").run())
 	}
 }

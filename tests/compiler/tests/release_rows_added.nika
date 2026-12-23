@@ -16,7 +16,7 @@ fn toolchain(repo: String) -> String throws {
 }
 
 fn added(nikaia: String, repo: String, label: String, old: String, new: String) throws {
-    let out = process::run(nikaia, ["run", "scripts/release.nika", "--", "--rows-added", old, new]; dir: repo).stdout.trim().clone()
+    let out = process::command(nikaia, ["run", "scripts/release.nika", "--", "--rows-added", old, new]).dir(repo).run().stdout.trim().clone()
     println(f"{label}: {out}")
 }
 

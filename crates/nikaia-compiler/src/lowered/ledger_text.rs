@@ -236,6 +236,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     if contract.interns { out.push_str("interns = true\n"); }
     if contract.streams { out.push_str("iterates = \"stream\"\n"); }
     if !contract.step_throws.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("step_throws = [{}]\n", quoted_all(&contract.step_throws))); }; }
+    if !contract.throws_sum.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("throws_sum = [{}]\n", quoted_all(&contract.throws_sum))); }; }
     if !contract.resumes.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("resumes = [{}]\n", quoted_all(&contract.resumes))); }; }
     if !contract.consumers.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("consumers = [{}]\n", quoted_all(&contract.consumers))); }; }
     out.push_str(&claims_text("requires", &contract.requires));

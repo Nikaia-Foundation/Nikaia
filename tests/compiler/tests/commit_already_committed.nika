@@ -20,7 +20,7 @@ fn root() -> String throws {
 fn git(dir: String, args: Vec[String]) -> String throws {
     let mut all: Vec[String] = ["-c", "user.name=T", "-c", "user.email=t@example.com"]
     for a in args { all.push(a.clone()) }
-    return process::run("git", all; dir: dir).stdout.trim().clone()
+    return process::command("git", all).dir(dir).run().stdout.trim().clone()
 }
 
 fn main() throws {
@@ -35,16 +35,16 @@ fn main() throws {
     fs::write("a.txt", tmp, "x\n")
     let report = "Result: done\nFiles: a.txt\nCommit: a subject\nChangelog: none\nPushed: none\n"
     fs::write("X.md.report.md", tmp, report)
-    process::run(nikaia.clone(), ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]; dir: tmp.path().to_text(), env: env.clone())
+    process::command(nikaia.clone(), ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).envs(env.clone()).run()
     let sha = git(tmp.path().to_text(), ["rev-parse", "HEAD"])
     let short = git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"])
     // The resumed attempt: the report as it was before the commit.
     fs::write("X.md.report.md", tmp, report)
-    let again = process::run(nikaia.clone(), ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]; dir: tmp.path().to_text(), env: env.clone())
+    let again = process::command(nikaia.clone(), ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).envs(env.clone()).run()
     println(again.stdout.trim().replace(short, "SHA8"))
     println(fs::read_to_string("X.md.report.md", tmp).trim().replace(sha, "SHA"))
     fs::write("Y.md.report.md", tmp, "Result: done\nFiles: a.txt\nCommit: another subject\nChangelog: none\nPushed: none\n")
-    let other = process::run(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/Y.md.report.md"]; dir: tmp.path().to_text(), env: env)
+    let other = process::command(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/Y.md.report.md"]).dir(tmp.path().to_text()).envs(env).run()
     println(other.stdout.trim())
     println(git(tmp.path().to_text(), ["log", "--format=%s"]))
 }

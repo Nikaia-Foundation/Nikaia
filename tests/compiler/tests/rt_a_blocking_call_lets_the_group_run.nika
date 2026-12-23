@@ -25,11 +25,9 @@ fn main() throws {
 		"use std::time\n\nextern {\n\tfn usleep(us: u32) -> i32\n}\n\nfn tick() -> i64 throws {\n\ttime::sleep(10.millis())\n\tprintln(\"tick\")\n\treturn 1\n}\n\nfn seen(names: ref Vec[String]) -> i64 throws {\n\ttime::sleep(10.millis())\n\tprintln(f\"task saw {names.len()}\")\n\treturn names.len()\n}\n\nfn main() throws {\n\tlet t = async tick()\n\tunsafe {\n\t\tusleep(300000)\n\t}\n\tprintln(\"slept\")\n\tprintln(f\"joined {t}\")\n\tlet names = [\"a\", \"b\"]\n\tlet u = async seen(names)\n\tunsafe {\n\t\tusleep(300000)\n\t}\n\tprintln(f\"main saw {names.len()}\")\n\tprintln(f\"joined {u}\")\n}\n",
 	)
 	for pool in ["one", "two"] {
-		let out = process::run(
+		let out = process::command(
 			toolchain(),
-			["run", "child.nika"]; dir: tmp.path().to_text(),
-			env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml")],
-		)
+			["run", "child.nika"]).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml").run()
 		println(f"user-pool {pool}, exit {out.code}: {out.stdout.trim().replace("\n", " ")}")
 		if out.code != 0 { eprintln(out.stderr) }
 	}

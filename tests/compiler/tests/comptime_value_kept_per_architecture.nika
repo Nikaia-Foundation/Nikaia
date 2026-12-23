@@ -21,14 +21,14 @@ fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"arches\"\nversion = \"0.1.0\"\n")
 	let mut source = String()
 	source.push_str("use std::target\n\ncomptime LOOKUP: bool = target::has(target::Instruction::ByteLookup)\ncomptime PLACE: String = \"")
 	source.push_str(dir)
 	source.push_str("\"\n\nfn main() throws {\n\tif PLACE.is_empty() {\n\t\tprintln(\"nowhere\")\n\t}\n\tprintln(f\"byte lookup {LOOKUP}\")\n}\n")
 	fs::write("src/main.nika", tmp, source)
-	let arch = process::run("uname", ["-m"]).stdout.trim().clone()
+	let arch = process::command("uname", ["-m"]).run().stdout.trim().clone()
 	let host = arch == "aarch64" || arch == "arm64"
 	let other = match host {
 		true => "x86_64-linux",
@@ -38,16 +38,14 @@ fn main() throws {
 		true => "byte lookup true",
 		false => "byte lookup false",
 	}
-	let checked = process::run(
+	let checked = process::command(
 		nikaia,
-		["check", "--target", other, "src/main.nika"]; dir: dir,
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["check", "--target", other, "src/main.nika"]).dir(dir).env("RUST_BACKTRACE", "0").run()
 	if checked.code != 0 {
 		println(f"check for the other architecture: exit {checked.code}: {checked.stderr}")
 		return
 	}
-	let out = process::run(nikaia, ["run"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	let out = process::command(nikaia, ["run"]).dir(dir).env("RUST_BACKTRACE", "0").run()
 	if out.code != 0 {
 		println(f"exit {out.code}: {out.stderr}")
 	} else if out.stdout.trim() == expected {

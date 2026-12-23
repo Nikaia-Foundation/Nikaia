@@ -35,19 +35,19 @@ fn root() -> String throws {
 fn main() throws {
 	let repo = root()
 	let nikaia = toolchain()
-	let listed = process::run(
+	let listed = process::command(
 		"git",
-		["ls-files", "--", "examples/*.nika", "benches/*.nika"]; dir: repo.clone(),
-	)
+		["ls-files", "--", "examples/*.nika", "benches/*.nika"],
+	).dir(repo).run()
 	let mut files: Vec[String] = []
 	for line in listed.stdout.lines() {
 		files.push(line.clone())
 	}
 	let outs = files.par_iter(limit: 8).map fn(file) {
-		process::run(
+		process::command(
 			nikaia.clone(),
-			["check", "--sharing", "--tethers", file.clone()]; dir: repo.clone(),
-		)
+			["check", "--sharing", "--tethers", file.clone()],
+		).dir(repo).run()
 	}.collect()
 	let prefix = f"{repo}/"
 	let mut seen: Vec[String] = []

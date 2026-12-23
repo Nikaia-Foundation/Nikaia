@@ -73,7 +73,11 @@ impl Text {
     #[inline]
     pub fn from_str_in(s: &str, place: impl Place) -> Text {
         let mut text = Text::with_capacity_in(s.len(), place);
-        text.push_str(s);
+        // An empty `s` (the literal `""`) copies nothing; the test folds away
+        // where `s` is a constant, as the call did when it was inlined.
+        if !s.is_empty() {
+            text.push_str(s);
+        }
         text
     }
 

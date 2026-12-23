@@ -22,11 +22,9 @@ fn main() throws {
 		tmp,
 		"use std::time\n\nextern {\n\tfn usleep(us: u32) -> i32\n}\n\nstruct N { n: i64 }\n\nfn tick() throws {\n\ttime::sleep(10.millis())\n\tprintln(\"tick\")\n}\n\nfn tock() -> i64 throws {\n\ttime::sleep(10.millis())\n\tprintln(\"tock\")\n\treturn 2\n}\n\nfn main() throws {\n\tlet m = SharedMut(N { n: 0 })\n\tlet t = async(detached) fn { tick() }\n\tlet g = async tock()\n\tm.update fn(mut open) {\n\t\tunsafe {\n\t\t\tusleep(300000)\n\t\t}\n\t\topen.n = 1\n\t}\n\tprintln(\"slept\")\n\tprintln(f\"joined {g}\")\n\tt.join()\n}\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["run", "child.nika"]; dir: tmp.path().to_text(),
-		env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/one.toml")],
-	)
+		["run", "child.nika"]).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/one.toml").run()
 	println(f"user-pool one, exit {out.code}: {out.stdout.trim().replace("\n", " ")}")
 	if out.code != 0 { eprintln(out.stderr) }
 }

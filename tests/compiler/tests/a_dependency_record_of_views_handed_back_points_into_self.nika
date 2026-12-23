@@ -13,12 +13,12 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
     fs::write("lib/src/main.nika", tmp, "pub struct V {\n    pub p: ref String?,\n    pub q: ref Vec[i64],\n}\n")
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
     fs::write("app/src/main.nika", tmp, "use lib\n\nstruct O {\n    p: String?,\n    q: Vec[i64],\n}\n\nimpl O {\n    fn view(ref self) -> lib::V sync {\n        return lib::V { p: self.p, q: self.q }\n    }\n}\n\nfn main() throws {\n    let o = O { p: \"a\", q: [1, 2] }\n    let w = o.view()\n    println(w.p ?? \"-\")\n    println(w.q.len())\n}\n")
-    let out = process::run(toolchain(), ["run", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["run", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     println(out.stdout)
     if out.code != 0 { print(out.stderr.replace(tmp.path().to_text(), "TMP")) }
     println(f"exit {out.code}")

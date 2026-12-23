@@ -1,0 +1,16 @@
+three parts: a b
+a failing middle part: ok false, code 1, stdout empty true
+a part ended by the next one closing its input: ok true, stdout y
+captured stderr in the parts' order: the first names one true, 2 lines, code 1
+a stream of the whole: stderr empty true, ok false
+a directory of the whole: b.txt a.txt
+and after a success: ok true, one two
+and after a failure: ok false, code 1, stdout empty true
+or after a failure: ok true, fallback
+or after a success: ok true, stdout empty true
+a deadline over a pipe: timed out true, ok false, within a second true
+an input of the whole: GIVEN
+text of a failing pipe: false | cat ended with exit code 1
+after it: true
+a spawned pipe: ok true, SPAWNED, an id true
+a spawned and, killed: ok false, code -1, stdout empty true, within a second true

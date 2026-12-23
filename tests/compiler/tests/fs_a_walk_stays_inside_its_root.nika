@@ -31,7 +31,7 @@ fn main() throws {
     fs::write("tree/src/deep/c.txt", scratch, "")
     fs::write("away/secret", scratch, "")
     let top = fs::canonical(".", scratch).to_text()
-    process::run("sh", ["-c", "ln -s ../away tree/out; ln -s .. tree/src/up"]; dir: top.clone())
+    process::command("sh", ["-c", "ln -s ../away tree/out; ln -s .. tree/src/up"]).dir(top).run()
     let tree = fs::Root::Dir(f"{top}/tree")
     println(f"from .: {walked(".", tree)}")
     println(f"from src: {walked("src", tree)}")

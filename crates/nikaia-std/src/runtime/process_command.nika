@@ -1,0 +1,410 @@
+// crates/nikaia-std/src/runtime/process_command.nika
+//
+// `std::process`'s command value, written in Nikaia (ADR-process-command-v1
+// D1-D3): `process::command(program, args)` builds a `process::Command`, each
+// link returns a new one, and only an ending (`run`, `text`, `spawn`) starts
+// a process. Starting it and opening its streams are the platform's
+// (`process.rs`, ADR-platform-layer-v1); `process.rs` re-exports what is
+// here.
+
+use std::io
+use std::process
+use std::time
+
+/// **A program to run, its arguments and every setting of its links**
+/// (ADR-process-command-v1 D1). Building one runs nothing; a link changes
+/// nothing in place but returns a new `Command`, so a half-built one is kept,
+/// passed and reused.
+pub struct Command {
+	program: String,
+	args: Vec[String],
+	dir: String,
+	env: Vec[(String, String)],
+	env_remove: Vec[String],
+	env_clear: bool,
+	within: time::Duration?,
+	stdin: process::Input,
+	stdout: process::Stream,
+	stderr: process::Stream,
+	group: bool,
+	/// How its parts are joined, `Join::Alone` for one program (D2).
+	how: Join,
+	/// The two parts of a joined command, none for one program.
+	steps: Vec[Command],
+}
+
+/// **`process::command(program, args)`** (D1): `program` with `args`, started
+/// in `.`, with the caller's environment, its input closed and both output
+/// streams captured, no deadline (ADR-243's defaults).
+pub fn command(program: String, args: Vec[String]) -> Command sync {
+	return Command {
+		program: program.clone(),
+		args: args,
+		dir: ".",
+		env: [],
+		env_remove: [],
+		env_clear: false,
+		within: null,
+		stdin: process::Input::Closed,
+		stdout: process::Stream::Captured,
+		stderr: process::Stream::Captured,
+		group: false,
+		how: Join::Alone,
+		steps: [],
+	}
+}
+
+/// **What `text` throws where the program did not succeed** (D3): the
+/// program, its exit code (`-1` where a signal or the deadline ended it, or
+/// it did not start) and what it wrote to its captured standard error (where
+/// it did not start, or wrote what is not UTF-8, why).
+pub struct ProcessError {
+	pub program: String,
+	pub code: i64,
+	pub stderr: String,
+}
+
+impl Error for ProcessError {
+	fn message(self) -> String {
+		if self.stderr.is_empty() {
+			return f"{self.program} ended with exit code {self.code}"
+		}
+		return f"{self.program} ended with exit code {self.code}: {self.stderr.trim_end()}"
+	}
+}
+
+impl Command {
+	/// `.dir(path)`: the directory it starts in (ADR-243 D4).
+	pub fn dir(self, path: String) -> Command sync {
+		let mut next = self.clone()
+		next.dir = path.clone()
+		return next
+	}
+
+	/// `.env(name, value)`: the variable set in its environment, a later one
+	/// of the same name replacing an earlier (ADR-243 D5).
+	pub fn env(self, name: String, value: String) -> Command sync {
+		let mut next = self.clone()
+		next.env.push((name.clone(), value.clone()))
+		return next
+	}
+
+	/// `.env_remove(name)`: the variable taken out of its environment, before
+	/// every `env` is set (ADR-243 D5).
+	pub fn env_remove(self, name: String) -> Command sync {
+		let mut next = self.clone()
+		next.env_remove.push(name.clone())
+		return next
+	}
+
+	/// `.envs(pairs)`: `.env(name, value)` once per pair, in the list's order
+	/// (ADR-process-command-v1 D2, #4314), for an environment the program
+	/// computes.
+	pub fn envs(self, pairs: Vec[(String, String)]) -> Command sync {
+		let mut next = self.clone()
+		next.env.extend(pairs)
+		return next
+	}
+
+	/// `.env_removes(names)`: `.env_remove(name)` once per name, in the
+	/// list's order (D2, #4314).
+	pub fn env_removes(self, names: Vec[String]) -> Command sync {
+		let mut next = self.clone()
+		next.env_remove.extend(names)
+		return next
+	}
+
+	/// `.env_clear()`: its environment starts empty, before `env_remove` and
+	/// `env` (ADR-243 D5). Not a sandbox: the child has the caller's rights.
+	pub fn env_clear(self) -> Command sync {
+		let mut next = self.clone()
+		next.env_clear = true
+		return next
+	}
+
+	/// `.stdin(input)`: what it reads on its standard input (D2).
+	pub fn stdin(self, input: process::Input) -> Command sync {
+		let mut next = self.clone()
+		next.stdin = input.clone()
+		return next
+	}
+
+	/// `.stdout(stream)`: where its standard output goes (D2). Into itself,
+	/// `Stream::IntoStdout`, starts nothing; one written so is refused while
+	/// building (`NK2730`).
+	pub fn stdout(self, stream: process::Stream) -> Command sync {
+		let mut next = self.clone()
+		next.stdout = stream.clone()
+		return next
+	}
+
+	/// `.stderr(stream)`: where its standard error goes (D2). Into itself,
+	/// `Stream::IntoStderr`, starts nothing; one written so is refused while
+	/// building (`NK2730`).
+	pub fn stderr(self, stream: process::Stream) -> Command sync {
+		let mut next = self.clone()
+		next.stderr = stream.clone()
+		return next
+	}
+
+	/// `.within(span)`: the deadline of ADR-243 D9 for everything it runs;
+	/// at the deadline each process still running is killed as a group, and
+	/// `Output::timed_out` says so. Not for `spawn` (`NK2731`).
+	pub fn within(self, span: time::Duration) -> Command sync {
+		let mut next = self.clone()
+		next.within = span
+		return next
+	}
+
+	/// `.group(on)`: whether it starts in a process group of its own
+	/// (ADR-host-primitives-v1), which a spawned child's `kill` ends whole.
+	pub fn group(self, on: bool) -> Command sync {
+		let mut next = self.clone()
+		next.group = on
+		return next
+	}
+
+	/// `.pipe(next)`: its standard output is `next`'s standard input, as a
+	/// shell's `|`; both run at once (D2). The whole fails where any part
+	/// does, a part ended by the next one closing its input aside (D4).
+	pub fn pipe(self, next: Command) -> Command sync {
+		return command_joined(self, Join::Pipe, next)
+	}
+
+	/// `.and(next)`: `next` runs after it has ended, only where it succeeded,
+	/// as a shell's `&&` (D2); the whole answers as the last that ran (D4).
+	pub fn and(self, next: Command) -> Command sync {
+		return command_joined(self, Join::And, next)
+	}
+
+	/// `.or(next)`: `next` runs after it has ended, only where it failed, as
+	/// a shell's `||` (D2, D4).
+	pub fn or(self, next: Command) -> Command sync {
+		return command_joined(self, Join::Or, next)
+	}
+}
+
+// **The three endings** (D3), as functions: `process.rs` makes each the
+// method of its name and hands back the bare error as every `std` call does
+// (`fs::size`'s pattern, ADR-platform-layer-v1).
+
+/// **`.run()`** (D3): start it, wait for its end and hand back its code,
+/// `ok` and its captured streams. A non-zero exit is an answer, not a
+/// failure (ADR-243 D2); it fails where the program cannot be started, a
+/// stream cannot be opened or what it wrote is not UTF-8.
+pub fn command_ran(c: ref Command) -> process::Output throws {
+	if c.how != Join::Alone {
+		let whole = command_settled(c)
+		return process::command_join(whole)
+	}
+	return process::command_run(
+		c.program,
+		c.args.clone(),
+		c.dir,
+		c.env.clone(),
+		c.env_remove.clone(),
+		c.env_clear,
+		c.within,
+		c.stdin.clone(),
+		c.stdout.clone(),
+		c.stderr.clone(),
+		c.group,
+	)
+}
+
+/// **`.text()`** (D3): `run`, and its standard output where it exited with
+/// `0`; any other end throws `ProcessError` naming the program, its code and
+/// its captured standard error, and so does a run that could not start, with
+/// code `-1` and the reason as its standard error.
+pub fn command_text(c: ref Command) -> String throws {
+	let ran = command_ran(c) catch {
+		throw ProcessError { program: c.program.clone(), code: -1, stderr: error.message() }
+	}
+	if !ran.ok {
+		throw ProcessError { program: c.program.clone(), code: ran.code, stderr: ran.stderr }
+	}
+	return ran.stdout
+}
+
+/// **`.spawn()`** (D3): start it and hand it back running, as a
+/// `process::Child` (`id`, `wait`, `kill`). A spawned child is ended with
+/// `kill`, so one with a deadline starts nothing (`NK2731` refuses one
+/// written so). A joined command is one child over every step (D4): its
+/// `wait` answers as the joined `run` does, and `kill` ends every step.
+pub fn command_spawned(c: ref Command) -> process::Child sync throws {
+	if c.within != null {
+		throw io::IoError::Other(
+			f"{c.program}: a spawned program has no deadline; end it with `kill`",
+		)
+	}
+	if c.how != Join::Alone {
+		let whole = command_settled(c)
+		return process::command_spawn_join(whole)
+	}
+	return process::command_spawn(
+		c.program,
+		c.args.clone(),
+		c.dir,
+		c.env.clone(),
+		c.env_remove.clone(),
+		c.env_clear,
+		c.stdin.clone(),
+		c.stdout.clone(),
+		c.stderr.clone(),
+		c.group,
+	)
+}
+
+// **Joined commands** (ADR-process-command-v1 D2, D4): `pipe`, `and` and
+// `or` make a whole of two parts. The whole's own links (a stream, a
+// directory, an environment, a deadline) are the whole's, as a shell's
+// `( a | b ) 2>/dev/null`; `command_settled` hands its directory and environment to
+// the parts before the platform call wires the streams and runs them
+// (`process::command_join`, ADR-platform-layer-v1). What a joined whole
+// answers is decided here: `command_piped_ok`, `command_piped`,
+// `command_runs_next` and `command_followed`, which the platform call asks.
+
+/// **How a whole's two parts are joined** (D2): not at all (one program), a
+/// pipe, `&&` or `||`.
+pub enum Join {
+	Alone,
+	Pipe,
+	And,
+	Or,
+}
+
+/// **A whole of `first` and `next`, joined `how`** (D2): it starts at
+/// `command`'s defaults, and a link after the join sets the whole's. Its
+/// name, for `ProcessError`, is the parts' as a shell writes them.
+fn command_joined(first: ref Command, how: Join, next: ref Command) -> Command sync {
+	let sign = match how {
+		Join::Pipe => "|",
+		Join::And => "&&",
+		else => "||",
+	}
+	let mut whole = command(f"{first.program} {sign} {next.program}", [])
+	whole.how = how
+	whole.steps = [first.clone(), next.clone()]
+	return whole
+}
+
+/// **Where a part starts** (D2): its own directory read from the whole's,
+/// as a shell's `cd` inside a group; an absolute one stays.
+fn command_inside(outer: String, inner: String) -> String sync {
+	if outer == "." || inner.starts_with("/") {
+		return inner.clone()
+	}
+	if inner == "." {
+		return outer.clone()
+	}
+	return f"{outer}/{inner}"
+}
+
+/// **A whole's directory, environment and process group handed to its
+/// parts** (D2, ADR-243 D5): a part's environment is the whole's, then its
+/// own (`env_clear`, `env_remove`, `env` in that order at each), so a name
+/// the part removes is gone even where the whole set it; a part that clears
+/// its environment keeps only its own. The streams and the deadline stay
+/// with the whole.
+fn command_settled(c: ref Command) -> Command sync {
+	if c.how == Join::Alone {
+		return c.clone()
+	}
+	let mut whole = c.clone()
+	let mut parts: Vec[Command] = []
+	for part in c.steps {
+		let mut given = part.clone()
+		given.dir = command_inside(c.dir, part.dir)
+		given.group = part.group || c.group
+		if !part.env_clear {
+			given.env_clear = c.env_clear
+			let mut removed = c.env_remove.clone()
+			let mut env: Vec[(String, String)] = []
+			for (name, value) in c.env {
+				if !part.env_remove.contains(name) {
+					env.push((name.clone(), value.clone()))
+				}
+			}
+			for name in part.env_remove {
+				removed.push(name.clone())
+			}
+			for (name, value) in part.env {
+				env.push((name.clone(), value.clone()))
+			}
+			given.env_remove = removed
+			given.env = env
+		}
+		parts.push(command_settled(given))
+	}
+	whole.steps = parts
+	return whole
+}
+
+/// **Whether a pipe succeeded** (D4, a shell's `pipefail`): both parts
+/// did, a first part ended by the next one closing its input (`broken`)
+/// counting as one that did.
+pub fn command_piped_ok(first_ok: bool, broken: bool, next_ok: bool) -> bool sync {
+	return (first_ok || broken) && next_ok
+}
+
+/// **What a pipe answers** (D4): `ok` as `command_piped_ok`; `code` the
+/// last part's that did not succeed; the standard output the last part's
+/// (the first's went into the pipe, `""` unless it was sent elsewhere); the
+/// captured standard error each part's in their order; both ran at once, so
+/// `elapsed` is the longer one, the processor times their sum.
+pub fn command_piped(
+	first: ref process::Output,
+	next: ref process::Output,
+	broken: bool,
+) -> process::Output sync {
+	let mut whole = next.clone()
+	whole.ok = command_piped_ok(first.ok, broken, next.ok)
+	if next.ok && !whole.ok {
+		whole.code = first.code
+	}
+	return command_summed(first, whole, false)
+}
+
+/// **Whether `next` runs after `first` ended** (D2): after a success for
+/// `and`, after a failure for `or`.
+pub fn command_runs_next(after_success: bool, first_ok: bool) -> bool sync {
+	return after_success == first_ok
+}
+
+/// **What `and` or `or` answers where both parts ran** (D4): the last
+/// part's `code` and `ok`, its captured output after the first's; the parts
+/// ran one after the other, so `elapsed` is their sum.
+pub fn command_followed(
+	first: ref process::Output,
+	next: ref process::Output,
+) -> process::Output sync {
+	return command_summed(first, next, true)
+}
+
+/// `last` with `first`'s captured output before its own, the times and the
+/// memory of both.
+fn command_summed(
+	first: ref process::Output,
+	last: ref process::Output,
+	after: bool,
+) -> process::Output sync {
+	let mut whole = last.clone()
+	whole.stdout = f"{first.stdout}{last.stdout}"
+	whole.stderr = f"{first.stderr}{last.stderr}"
+	whole.elapsed = if after {
+		first.elapsed + last.elapsed
+	} else if first.elapsed > last.elapsed {
+		first.elapsed
+	} else {
+		last.elapsed
+	}
+	whole.user_time = first.user_time + last.user_time
+	whole.system_time = first.system_time + last.system_time
+	let own = first.max_rss_kib ?? 0
+	let other = last.max_rss_kib ?? 0
+	if first.max_rss_kib != null && own > other {
+		whole.max_rss_kib = own
+	}
+	whole.timed_out = first.timed_out || last.timed_out
+	return whole
+}

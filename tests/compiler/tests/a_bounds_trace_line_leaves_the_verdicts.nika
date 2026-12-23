@@ -40,7 +40,7 @@ fn verdicts(nikaia: String, dir: String, extra: Vec[String]) -> String throws {
 	let mut args: Vec[String] = ["check", "--bounds"]
 	args.extend(extra)
 	args.push("src/main.nika")
-	let out = process::run(nikaia, args; dir: dir, env: [("NIKAIA_CACHE_DIR", f"{dir}/cache")])
+	let out = process::command(nikaia, args).dir(dir).env("NIKAIA_CACHE_DIR", f"{dir}/cache").run()
 	let mut rows: Vec[String] = []
 	for line in out.stdout.lines() {
 		if line.starts_with("bounds in") || line.starts_with("    20  ") {
@@ -55,13 +55,11 @@ fn main() throws {
 	let nikaia = toolchain()
 	let at = tmp.path().to_text()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"pair\"\nversion = \"0.1.0\"\n")
-	process::run("mkdir", ["src"]; dir: at)
+	process::command("mkdir", ["src"]).dir(at).run()
 	fs::write("src/main.nika", tmp, program(false))
-	let built = process::run(
+	let built = process::command(
 		nikaia,
-		["build"]; dir: at,
-		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{at}/cache")],
-	)
+		["build"]).dir(at).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", f"{at}/cache").run()
 	println(f"first version built: {built.code}")
 	fs::write("src/main.nika", tmp, program(true))
 	let plain = verdicts(nikaia, at, [])

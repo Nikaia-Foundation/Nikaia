@@ -17,11 +17,11 @@ fn root() -> String throws {
 }
 
 fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, setup: String) throws {
-	process::run("sh", ["-c", setup]; dir: tmp.path().to_text())
-	let out = process::run(
+	process::command("sh", ["-c", setup]).dir(tmp.path().to_text()).run()
+	let out = process::command(
 		nikaia,
-		["run", f"{repo}/scripts/probe.nika", "--", "println(1)"]; dir: tmp.path().to_text(),
-	)
+		["run", f"{repo}/scripts/probe.nika", "--", "println(1)"],
+	).dir(tmp.path().to_text()).run()
 	println(f"== {name}")
 	println(out.stdout.trim())
 }
@@ -30,13 +30,13 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let repo = root()
 	let nikaia = toolchain()
-	process::run(
+	process::command(
 		"sh",
 		[
 			"-c",
 			"mkdir -p target/fast crates/c/src; printf '#!/bin/sh\\necho stub $1\\n' > target/fast/nikaia; chmod +x target/fast/nikaia; echo a > crates/c/src/a.nika",
-		]; dir: tmp.path().to_text(),
-	)
+		],
+	).dir(tmp.path().to_text()).run()
 	case(
 		nikaia.clone(),
 		repo.clone(),

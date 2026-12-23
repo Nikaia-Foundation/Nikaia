@@ -1285,11 +1285,14 @@ impl EmitState {
 		// one whose fallback can fail** (#3077): its `?` is the function's, and
 		// rustc refuses it inside the closure; under a `catch` its jump to
 		// the handler's label is refused there too. A fallback that goes into
-		// a slot (below) is in a `match` already.
+		// a slot (below) is in a `match` already. **And one whose fallback
+		// pauses** (#4582): its `.await` is refused inside the closure.
 		let slotted = self.facts.slot_fallbacks.contains_key(node_key(node))
 			&& walk.statements_open > 0
 			&& !flow.in_lambda
-		let fails = !slotted && self.branch_can_fail(world, node_key(node), fallback)
+		let fails = !slotted
+			&& (self.branch_can_fail(world, node_key(node), fallback)
+					|| self.task_pauses(world, fallback))
 		if jumps_at_the_end(fallback)
 			|| emit_flow_never_returns(world, self.facts, fallback)
 			|| fails {
@@ -1942,6 +1945,24 @@ impl EmitState {
 				named = false
 			}
 		}
+		// **And so does a call of a function `std` writes in Nikaia** whose set
+		// is two or more (#4313): `std`'s own sum, opened as this function's
+		// where that holds the members, and as the box otherwise.
+		if caught && sum == null {
+			let members = self.emit_std_sum_caught(world, guarded_expr)
+			if !members.is_empty() {
+				let own = self.sum_of(scope.function) ?? ""
+				let held = self.sum_members(own) ?? []
+				named = false
+				if members.iter().all(fn(member) { held.contains(member) }) {
+					read_into = f"{self.sum_root()}{own}"
+					sum = own
+				} else {
+					sum = ""
+					boxed = true
+				}
+			}
+		}
 		if caught
 			&& sum == null
 			&& !named
@@ -2014,7 +2035,8 @@ impl EmitState {
 		if opened_as != "" {
 			opening = f"let (error, __nikaia_site) = nikaia_std::error::reopened::<{opened_as}>(error.into()).split();"
 		} else if read_into != "" && !boxed && !named {
-			// `io::ReadFailed` is opened as the function's own sum (#3725).
+			// `io::ReadFailed`, or a sum of `std`'s (#4313), is opened as
+			// the function's own sum (#3725).
 			opening = f"let error: {read_into} = error.into();"
 		} else if named {
 			opening = "let (error, __nikaia_site) = error.split();"
@@ -2907,6 +2929,22 @@ impl EmitState {
 			Expr::Call { func, .. } => self.facts.within_calls.contains(node_key(func)),
 			else => false,
 		}
+	}
+
+	/// The set a guarded call of a function `std` writes in Nikaia fails with,
+	/// where that is a sum `std` declares (`throws_sum`, #4313); empty for any
+	/// other.
+	fn emit_std_sum_caught(ref self, world: ref EmitWorld, guarded: ref Expr) -> Vec[String] {
+		let key: String = match guarded {
+			Expr::MethodCall { receiver, .. } => self.facts.method_callees[node_key(receiver)]?.clone()
+				?? "",
+			else => call_callee_name(world.words, world.aliases, guarded) ?? "",
+		}
+		if self.own_contracts.functions.contains_key(key) {
+			return []
+		}
+		let contract = world.library.functions.get(key) ?? return []
+		return if contract.throws_sum.is_empty() { [] } else { contract.fails_with.clone() }
 	}
 
 	/// Whether the sum of that name holds `io::IoError` and `task::TimedOut`,

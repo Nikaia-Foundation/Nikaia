@@ -21,28 +21,28 @@ fn toolchain() -> String throws {
 
 /// How many times Cargo was started since the last call, and the log emptied.
 fn calls(log: String) -> String throws {
-	let counted = process::run(
+	let counted = process::command(
 		"sh",
 		["-c", f"cat {log} 2>/dev/null | wc -l; rm -f {log}"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	return counted
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let real = process::run(
+	let real = process::command(
 		"sh",
 		["-c", "echo ${CARGO:-$(command -v cargo)}"],
-	).stdout.trim().clone()
-	let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
-	process::run(
+	).run().stdout.trim().clone()
+	let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+	process::command(
 		"mkdir",
 		["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/lib/tests", f"{tmp.path().to_text()}/bin"],
-	)
+	).run()
 	let shim = tmp.join("bin/cargo")
 	fs::write("bin/cargo", tmp, SHIM)
-	process::run("chmod", ["+x", shim.path().to_text()])
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
 	let log = f"{tmp.path().to_text()}/cargo.log"
 	let env = [
 		("RUST_BACKTRACE", "0"),
@@ -65,18 +65,18 @@ fn main() throws {
 		p,
 		"fn main() throws {\n\tprintln(\"one\")\n}\n",
 	)
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"build: {first.code}, Cargo started: {calls(log)}")
-	let second = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let second = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"build again: {second.code}, Cargo started: {calls(log)}")
 	fs::write(
 		"src/main.nika",
 		p,
 		"fn main() throws {\n\tprintln(\"two\")\n}\n",
 	)
-	let changed = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let changed = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"build after a change: {changed.code}, Cargo started: {calls(log)}")
-	let ran = process::run(f"{p.path().to_text()}/target/nikaia/bin/unchanged", [])
+	let ran = process::command(f"{p.path().to_text()}/target/nikaia/bin/unchanged", []).run()
 	println(f"the program prints: {ran.stdout.trim()}")
 
 	let lib = tmp.join("lib")
@@ -92,9 +92,9 @@ fn main() throws {
 		"fn main() throws {\n\tprintln(f\"{kept::two() * 2}\")\n}\n",
 	)
 	fs::write("tests/twice.stdout", lib, "4\n")
-	let tested = process::run(nikaia, ["test"]; dir: lib.path().to_text(), env: env.clone())
+	let tested = process::command(nikaia, ["test"]).dir(lib.path().to_text()).envs(env.clone()).run()
 	println(f"test: {tested.code}, Cargo started: {calls(log)}")
-	let again = process::run(nikaia, ["test"]; dir: lib.path().to_text(), env: env)
+	let again = process::command(nikaia, ["test"]).dir(lib.path().to_text()).envs(env).run()
 	println(f"test again: {again.code}, Cargo started: {calls(log)}")
 }
 

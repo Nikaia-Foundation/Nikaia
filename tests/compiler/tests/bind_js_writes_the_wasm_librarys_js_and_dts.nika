@@ -15,10 +15,10 @@ fn toolchain() -> String throws {
 }
 
 fn missing() -> String throws {
-	let target = process::run(
+	let target = process::command(
 		"sh",
 		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
-	)
+	).run()
 	if target.code != 0 {
 		return "the target wasm32-unknown-unknown is not installed"
 	}
@@ -63,17 +63,17 @@ fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
 	let at = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{at}/src"])
+	process::command("mkdir", ["-p", f"{at}/src"]).run()
 	fs::write("src/main.nika", tmp, library())
 
 	fs::write("nikaia.toml", tmp, manifest(""))
-	let native = process::run(nikaia, ["bind", "js"]; dir: at, env: [("RUST_BACKTRACE", "0")])
+	let native = process::command(nikaia, ["bind", "js"]).dir(at).env("RUST_BACKTRACE", "0").run()
 	println(f"bind js for the host: exit {native.code}")
 	let named = native.stderr.contains("set `target = \"wasm32-unknown\"` in `[build]`")
 	println(f"the refusal names the setting: {named}")
 
 	fs::write("nikaia.toml", tmp, manifest("target = \"wasm32-unknown\"\n"))
-	let out = process::run(nikaia, ["bind", "js"]; dir: at, env: [("RUST_BACKTRACE", "0")])
+	let out = process::command(nikaia, ["bind", "js"]).dir(at).env("RUST_BACKTRACE", "0").run()
 	println(f"bind js: exit {out.code}")
 	if out.code != 0 { println(out.stderr.trim().replace(at, "TMP")) }
 	for line in out.stdout.lines() {

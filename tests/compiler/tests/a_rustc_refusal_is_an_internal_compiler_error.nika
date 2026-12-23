@@ -16,7 +16,7 @@ fn toolchain() -> String throws {
 }
 
 fn shown(nikaia: String, tmp: ref fs::Root, label: String, args: Vec[String]) throws {
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
     println(f"-- {label}: exit {out.code}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.starts_with("error[") || line.trim().starts_with("-->") || line.starts_with("program ") || line.starts_with("Checked") {
@@ -29,7 +29,7 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     let refused = "fn main() throws {\n    let v = [1, 2, 3]\n    println(v.contains(true))\n}\n"
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"refused\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "fn main() {}\n")
     let alone = fs::scratch()
@@ -40,9 +40,9 @@ fn main() throws {
     fs::write("tests/refused.nika", tmp, refused)
     fs::write("tests/refused.stdout", tmp, "3\n")
     shown(nikaia, tmp, "test, expected stdout", ["test"])
-    process::run("rm", [f"{tmp.path().to_text()}/tests/refused.stdout"])
+    process::command("rm", [f"{tmp.path().to_text()}/tests/refused.stdout"]).run()
     fs::write("tests/refused.stderr", tmp, "")
     shown(nikaia, tmp, "test --bless-stderr", ["test", "--bless-stderr"])
     println(f"refused.stderr: [{fs::read_to_string("tests/refused.stderr", tmp).trim()}]")
-    process::run("rm", ["-rf", tmp.path().to_text(), alone.path().to_text()])
+    process::command("rm", ["-rf", tmp.path().to_text(), alone.path().to_text()]).run()
 }

@@ -16,10 +16,10 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"fallback\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "fn half(x: i64) -> i64? sync {\n    if x < 0 { return null }\n    return x / 2\n}\n\nfn two() -> i64 sync { return 2 }\n\nfn main() {}\n\ntest \"inside the fallback of an option\" {\n    let h = half(4) ?? {\n        assert(two() == 1)\n        return\n    }\n    assert(h == 2)\n}\n")
-    let out = process::run(nikaia, ["test"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["test"]).dir(tmp.path().to_text()).run()
     println(f"exit {out.code}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.starts_with("test ") || line.starts_with("error[") {

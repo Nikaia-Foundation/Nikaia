@@ -20,11 +20,11 @@ fn root() -> String throws {
 fn git(dir: String, args: Vec[String]) -> String throws {
     let mut all: Vec[String] = ["-c", "user.name=T", "-c", "user.email=t@example.com"]
     for a in args { all.push(a.clone()) }
-    return process::run("git", all; dir: dir).stdout.trim().clone()
+    return process::command("git", all).dir(dir).run().stdout.trim().clone()
 }
 
 fn run_commit(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws {
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]; dir: tmp.path().to_text(), env: [("GIT_AUTHOR_NAME", "T"), ("GIT_AUTHOR_EMAIL", "t@example.com"), ("GIT_COMMITTER_NAME", "T"), ("GIT_COMMITTER_EMAIL", "t@example.com")])
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).env("GIT_AUTHOR_NAME", "T").env("GIT_AUTHOR_EMAIL", "t@example.com").env("GIT_COMMITTER_NAME", "T").env("GIT_COMMITTER_EMAIL", "t@example.com").run()
     return out.stdout.trim().clone()
 }
 
@@ -35,7 +35,7 @@ fn main() throws {
     let d = "crates/nikaia-compiler/src"
     let block = "\n/// **The digest of this lowered set** (#1610): every file `lower-std` wrote\n/// beside this index, and the index above this line. Compiled into the same\n/// crate as the code it names, it is the compiler's identity for its caches.\npub const LOWERED_DIGEST: &str = \""
     git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/{d}/lowered"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{d}/lowered"]).run()
     fs::write(f"{d}/lowered/a.rs", tmp, "fn a() {}\n")
     fs::write(f"{d}/lowered.rs", tmp, "include!(\"lowered/a.rs\");\n" + block + "0\";\n")
     git(tmp.path().to_text(), ["add", "."])
@@ -60,7 +60,7 @@ fn main() throws {
     let out = run_commit(nikaia.clone(), repo.clone(), tmp)
     // The digest `lower-std` writes on the committed tree, by sha256sum.
     let script = f"cd {d} && {{ git show HEAD:./lowered.rs | head -n -5 | sha256sum | cut -c1-64; for p in lowered/a.rs; do echo $p; git show HEAD:./$p | sha256sum | cut -c1-64; done; }} | sha256sum | cut -c1-64"
-    let want = process::run("sh", ["-c", script]; dir: tmp.path().to_text()).stdout.trim().clone()
+    let want = process::command("sh", ["-c", script]).dir(tmp.path().to_text()).run().stdout.trim().clone()
     println(out.replace(want.clone(), "DIGEST").replace(git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"]), "SHA8"))
     println("committed:")
     println(git(tmp.path().to_text(), ["show", f"HEAD:{d}/lowered.rs"]).replace(want, "DIGEST"))

@@ -47,7 +47,7 @@ fn main() throws {
 <span class="d-gutter">   =</span> <span class="d-note">note:</span> Here `n` is 140.
 <span class="d-gutter">   =</span> <span class="d-help">help:</span> Pass `percent` arguments for which `n &gt;= 0 &amp;&amp; n &lt;= 100` holds, or check them with a guard before the call.</code></pre>
 <p>For data from outside, check it where it arrives. After the guard, the claim is proved:</p>
-<pre><code class="language-nika">let out = process::run("git", ["rev-parse", "HEAD"])
+<pre><code class="language-nika">let out = process::command("git", ["rev-parse", "HEAD"]).run()
 let n: int = out.stdout.bytes.len()
 if n != 41 {
     println("not a commit id")
@@ -242,7 +242,7 @@ fn main() throws {
 <pre><code class="language-nika">use std::process
 
 fn main() throws {
-    let out = process::run("git", ["rev-parse", "HEAD"])
+    let out = process::command("git", ["rev-parse", "HEAD"]).run()
     let n: int = out.stdout.bytes.len()
     assert(n == 41)
     println(f"commit {out.stdout.trim()}")
@@ -262,7 +262,7 @@ fn main() throws {
 <pre><code class="language-nika">use std::process
 
 fn main() throws {
-    let out = process::run("git", ["rev-parse", "HEAD"])
+    let out = process::command("git", ["rev-parse", "HEAD"]).run()
     let n: int = out.stdout.bytes.len()
     if n != 41 {
         println("not a commit id")

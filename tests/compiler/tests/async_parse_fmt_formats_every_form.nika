@@ -19,10 +19,10 @@ fn main() throws {
 	let file = f"{tmp.path().to_text()}/forms.nika"
 	let source = "fn work(n: i64) -> i64 {\n    return n\n}\n\nfn main() throws {\n    let a = async(detached)   fn { work(1) }\n    let b = async(detached) fn {\n        let x = work(2)\n            x + 1\n    }\n  async(detached) fn { println(\"c\") }.join()\n    async(detached) fn {\n        println(\"d\")\n    }.detach()\n    let e = async(detached) fn(x) { x }\n    println(f\"{a.join()} {b.join()}\")\n}\n"
 	fs::write("forms.nika", tmp, source)
-	process::run(nikaia, ["fmt", file.clone()])
+	process::command(nikaia, ["fmt", file.clone()]).run()
 	let once = fs::read_to_string("forms.nika", tmp)
 	print(once)
-	process::run(nikaia, ["fmt", file.clone()])
+	process::command(nikaia, ["fmt", file.clone()]).run()
 	let twice = fs::read_to_string("forms.nika", tmp)
 	println(f"idempotent: {once == twice}")
 }

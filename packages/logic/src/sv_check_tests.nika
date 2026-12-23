@@ -10,7 +10,7 @@
 use std::bigint
 
 // `Σ ks[i]·x_i + c` over the first columns.
-fn sv_check_test_row(ks: Vec[i64], c: i64) -> SvRow {
+pub fn sv_check_test_row(ks: Vec[i64], c: i64) -> SvRow sync {
 	let mut terms: Vec[SvTerm] = []
 	let mut i: u32 = 0
 	for k in ks {
@@ -20,7 +20,7 @@ fn sv_check_test_row(ks: Vec[i64], c: i64) -> SvRow {
 	return sv_row_of(terms, c) ?? sv_row_constant(0)
 }
 
-fn sv_check_test_le(ks: Vec[i64], c: i64) -> SvAtom {
+pub fn sv_check_test_le(ks: Vec[i64], c: i64) -> SvAtom sync {
 	return SvAtom { row: sv_check_test_row(ks, c), rel: SvRel::Le }
 }
 
@@ -32,11 +32,11 @@ fn sv_check_test_lt(ks: Vec[i64], c: i64) -> SvAtom {
 	return SvAtom { row: sv_check_test_row(ks, c), rel: SvRel::Lt }
 }
 
-fn sv_check_test_pos(a: u32) -> u32 {
+pub fn sv_check_test_pos(a: u32) -> u32 sync {
 	return sv_lit(a, false)
 }
 
-fn sv_check_test_neg(a: u32) -> u32 {
+pub fn sv_check_test_neg(a: u32) -> u32 sync {
 	return sv_lit(a, true)
 }
 
@@ -67,7 +67,7 @@ fn sv_check_test_report(name: String, query: ref SvQuery, log: ref SvLog) -> Str
 }
 
 // p and q both ways: four clauses, refuted by two learned ones.
-fn sv_check_test_clauses() -> SvQuery {
+pub fn sv_check_test_clauses() -> SvQuery sync {
 	let clauses: Vec[Vec[u32]] = [
 		[sv_check_test_pos(0), sv_check_test_pos(1)],
 		[sv_check_test_pos(0), sv_check_test_neg(1)],
@@ -107,7 +107,7 @@ fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
 }
 
 // x <= 2 and x >= 3.
-fn sv_check_test_bounds() -> SvQuery {
+pub fn sv_check_test_bounds() -> SvQuery sync {
 	return sv_check_test_units([sv_check_test_le([1], -2), sv_check_test_le([-1], 3)], 1)
 }
 
@@ -134,7 +134,7 @@ fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec[u32]) -> SvLog {
 }
 
 // 2x < 3 and 2x >= 3, multipliers 1/2 each over the denominator 2.
-fn sv_check_test_strict() -> SvQuery {
+pub fn sv_check_test_strict() -> SvQuery sync {
 	return sv_check_test_units([sv_check_test_lt([2], -3), sv_check_test_le([-2], 3)], 1)
 }
 
@@ -166,7 +166,7 @@ fn sv_check_test_lemma_log(query: ref SvQuery, m: Vec[i64], den: i64) -> SvLog {
 }
 
 // x = 2y and x = 5: odd and even.
-fn sv_check_test_parity() -> SvQuery {
+pub fn sv_check_test_parity() -> SvQuery sync {
 	return sv_check_test_units([sv_check_test_eq([1, -2], 0), sv_check_test_eq([1], -5)], 2)
 }
 
@@ -218,7 +218,7 @@ fn sv_check_test_fits() -> SvQuery {
 }
 
 // 2x <= 1 and 2x >= 1: x = 1/2 over the rationals, no integer.
-fn sv_check_test_half() -> SvQuery {
+pub fn sv_check_test_half() -> SvQuery sync {
 	return sv_check_test_units([sv_check_test_le([2], -1), sv_check_test_le([-2], 1)], 1)
 }
 

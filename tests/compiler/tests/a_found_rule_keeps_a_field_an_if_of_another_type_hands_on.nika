@@ -18,7 +18,7 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		tmp,
@@ -28,7 +28,7 @@ fn main() throws {
 	fs::write("src/lib.nika", tmp, lib)
 	let other = "pub struct Side {\n    pub value: i64,\n}\n\npub struct T {\n    pub lower: Vec[Side],\n    pub upper: Vec[Side],\n}\n\nfn order(a: i64, b: i64) -> i64 {\n    return a - b\n}\n\npub fn tighter(t: ref T, v: i64, up: bool, side: ref Side) -> i64 {\n    let had = if up { t.upper[v].clone() } else { t.lower[v].clone() }\n    return order(had.value, side.value)\n}\n\nimpl T {\n    fn first(ref self) -> Side {\n        return self.lower[0].clone()\n    }\n\n    pub fn below(ref self, side: ref Side) -> i64 {\n        let seen = self.first()\n        return order(seen.value, side.value)\n    }\n}\n\npub fn spoil(mut zs: Vec[Sz], first: bool) {\n    let mut z = if first { zs[0].clone() } else { zs[1].clone() }\n    z.value.push(1)\n}\n"
 	fs::write("src/other.nika", tmp, other)
-	let out = process::run(nikaia, ["check", "--bounds", "src/lib.nika"]; dir: tmp.path().to_text())
+	let out = process::command(nikaia, ["check", "--bounds", "src/lib.nika"]).dir(tmp.path().to_text()).run()
 	for line in f"{out.stdout}{out.stderr}".lines() {
 		if line.contains("self.value[") || line.contains("error") {
 			println(line.trim())

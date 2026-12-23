@@ -16,11 +16,11 @@ fn toolchain(repo: String) -> String throws {
 }
 
 fn git(tmp: ref fs::Root, args: Vec[String]) -> String throws {
-    return process::run("git", args; dir: tmp.path().to_text()).stdout
+    return process::command("git", args).dir(tmp.path().to_text()).run().stdout
 }
 
 fn rows(nikaia: String, repo: String, tmp: ref fs::Root, label: String) throws {
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/release.nika", "--", "--rows"]; dir: tmp.path().to_text()).stdout.trim().clone()
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/release.nika", "--", "--rows"]).dir(tmp.path().to_text()).run().stdout.trim().clone()
     println(f"{label}: {out}")
     println(f"  committed: {git(tmp, ["show", "--name-only", "--format=%s", "HEAD"]).trim().replace("\n", " ")}")
     println(f"  still staged: {git(tmp, ["diff", "--cached", "--name-only"]).trim()}")
@@ -32,7 +32,7 @@ fn main() throws {
     let nikaia = toolchain(repo.clone())
     let tmp = fs::scratch()
     let doc = "docs/tokenspeed.md"
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/docs"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/docs"]).run()
     git(tmp, ["init", "-q"])
     git(tmp, ["config", "user.email", "t@t"])
     git(tmp, ["config", "user.name", "t"])

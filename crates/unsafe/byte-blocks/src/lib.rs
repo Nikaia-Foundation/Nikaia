@@ -594,6 +594,62 @@ pub fn select16(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
     core::array::from_fn(|i| (a[i] & mask[i]) | (b[i] & !mask[i]))
 }
 
+/// **Sixteen bytes `x`**, made in one register (SSE2 on x86-64, NEON on
+/// aarch64): an array `[x; 16]` is a `memset`, which a 16-byte load of it
+/// takes as a multiply of `x` by `0x0101…` and a broadcast of 8 bytes.
+#[inline(always)]
+pub fn splat16(x: u8) -> [u8; 16] {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: SSE2 is x86-64's baseline.
+    return unsafe { sse2_bytes::splat(x) };
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    // SAFETY: the build enables NEON for every function (`cfg`).
+    return unsafe { neon_bytes::splat(x) };
+    #[cfg(not(any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_feature = "neon")
+    )))]
+    [x; 16]
+}
+
+/// **The 16 bytes of `b`, read and written whole**, through one register
+/// (SSE2 on x86-64, NEON on aarch64). One 16-byte load of an array keeps it
+/// whole: LLVM splits an array that is only copied and read or written byte
+/// by byte into its bytes, and a loop then carries them as 16 values its
+/// SLP pass packs anew, a pair of them into one 32-byte vector taken apart
+/// at every turn (#4551).
+#[inline(always)]
+pub fn whole16(b: &[u8; 16]) -> [u8; 16] {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: SSE2 is x86-64's baseline.
+    return unsafe { sse2_bytes::whole(b) };
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    // SAFETY: the build enables NEON for every function (`cfg`).
+    return unsafe { neon_bytes::whole(b) };
+    #[cfg(not(any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_feature = "neon")
+    )))]
+    *b
+}
+
+/// **The 16 bytes of `b` read as `u8`**, read whole as [`whole16`] reads
+/// them: a copy byte by byte leaves LLVM holding the array as 16 bytes
+/// apart (#4551).
+#[inline(always)]
+pub fn unsigned16(b: &[i8; 16]) -> [u8; 16] {
+    // SAFETY: `[i8; 16]` and `[u8; 16]` have the same size and alignment,
+    // and every bit pattern is a valid value of both.
+    whole16(unsafe { &*core::ptr::from_ref(b).cast::<[u8; 16]>() })
+}
+
+/// **The 16 bytes of `b` read as `i8`**, copied whole, as [`unsigned16`].
+#[inline(always)]
+pub fn signed16(b: [u8; 16]) -> [i8; 16] {
+    // SAFETY: as for `unsigned16`.
+    unsafe { core::mem::transmute::<[u8; 16], [i8; 16]>(b) }
+}
+
 /// **What [`lanes16`] does to two bytes beside each other.**
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Op {
@@ -652,39 +708,23 @@ pub fn lanes16(a: &[u8; 16], b: &[u8; 16], op: Op, signed: bool) -> [u8; 16] {
     })
 }
 
-/// [`compare16`], [`select16`] and [`lanes16`] in one SSE2 register,
-/// x86-64's baseline.
+/// [`compare16`], [`select16`], [`lanes16`], [`splat16`] and [`whole16`] in
+/// one SSE2 register, x86-64's baseline.
 #[cfg(target_arch = "x86_64")]
 mod sse2_bytes {
     use super::{Op, Order};
     use core::arch::x86_64::*;
 
-    // Byte by byte, not one `_mm_loadu_si128`: a `simd::splat` is a
-    // `memset`, and LLVM forwards a load of one through a multiply by
-    // `0x0101…` and a broadcast of 8 bytes; the bytes read one by one it
-    // matches to one `pbroadcastb`, and those of an array to one load.
+    // One 16-byte load, never byte by byte: a register built from 16 byte
+    // reads makes LLVM hold the array as 16 bytes, and its SLP pass packs
+    // two of them carried round a loop into one 32-byte vector, taken apart
+    // and put together at every turn (#4551). A `splat` is no `memset` for a
+    // load to forward ([`splat16`]).
     #[inline]
     #[target_feature(enable = "sse2")]
     fn load(b: &[u8; 16]) -> __m128i {
-        let l = |i: usize| b[i] as i8;
-        _mm_setr_epi8(
-            l(0),
-            l(1),
-            l(2),
-            l(3),
-            l(4),
-            l(5),
-            l(6),
-            l(7),
-            l(8),
-            l(9),
-            l(10),
-            l(11),
-            l(12),
-            l(13),
-            l(14),
-            l(15),
-        )
+        // SAFETY: the load reads the 16 bytes of `b`, unaligned.
+        unsafe { _mm_loadu_si128(b.as_ptr().cast::<__m128i>()) }
     }
 
     #[inline]
@@ -694,6 +734,18 @@ mod sse2_bytes {
         // SAFETY: the store writes the 16 bytes of `out`, unaligned.
         unsafe { _mm_storeu_si128(out.as_mut_ptr().cast::<__m128i>(), v) };
         out
+    }
+
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub(super) fn splat(x: u8) -> [u8; 16] {
+        stored(_mm_set1_epi8(x as i8))
+    }
+
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub(super) fn whole(b: &[u8; 16]) -> [u8; 16] {
+        stored(load(b))
     }
 
     #[inline]
@@ -767,8 +819,8 @@ mod sse2_bytes {
     }
 }
 
-/// [`compare16`], [`select16`], [`lanes16`] and [`nibbles16`] in one NEON
-/// register.
+/// [`compare16`], [`select16`], [`lanes16`], [`nibbles16`], [`splat16`] and
+/// [`whole16`] in one NEON register.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 mod neon_bytes {
     use super::{Op, Order};
@@ -788,6 +840,18 @@ mod neon_bytes {
         // SAFETY: the store writes the 16 bytes of `out`, unaligned.
         unsafe { vst1q_u8(out.as_mut_ptr(), v) };
         out
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub(super) fn splat(x: u8) -> [u8; 16] {
+        stored(vdupq_n_u8(x))
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub(super) fn whole(b: &[u8; 16]) -> [u8; 16] {
+        stored(load(b))
     }
 
     #[inline]

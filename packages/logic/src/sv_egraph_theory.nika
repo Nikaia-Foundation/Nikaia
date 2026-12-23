@@ -591,8 +591,8 @@ test "uninterpreted functions are answered with checked answers" {
 	// `integer`, `bounds` and `sum` need `g(x) = g(y)` in the arithmetic,
 	// which the e-graph knows by congruence once `x = y` is an atom: the
 	// combination's interface equalities (D4) carry it, a round each.
-	// Fourier-Motzkin finds no integer values for `g` and stays unknown,
-	// as it does without functions (`sv_theory.nika`): never wrong.
+	// Fourier-Motzkin finds integer values for `g` too: a name no bound is
+	// left on is zero (`lg_consistent`).
 	let expected = [
 		"congruence new: proved 0",
 		"congruence new-fm: proved 0",
@@ -610,13 +610,13 @@ test "uninterpreted functions are answered with checked answers" {
 		"case new-fm: proved 1",
 		"case new-simplex: proved 1",
 		"integer new: proved 4",
-		"integer new-fm: unknown (no contradiction) 2",
+		"integer new-fm: proved 2",
 		"integer new-simplex: proved 4",
 		"bounds new: proved 4",
-		"bounds new-fm: unknown (no contradiction) 2",
+		"bounds new-fm: proved 2",
 		"bounds new-simplex: proved 4",
 		"apart new: refuted 14",
-		"apart new-fm: unknown (no contradiction) 2",
+		"apart new-fm: refuted 8",
 		"apart new-simplex: refuted 14",
 		"sum new: proved 0",
 		"sum new-fm: proved 0",

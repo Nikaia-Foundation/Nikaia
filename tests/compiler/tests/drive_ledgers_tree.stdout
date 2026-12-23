@@ -15,3 +15,9 @@ ledgers: regenerate for the tree under test
 examples/a/nikaia.proofs
 walk-2
 walk-2
+== a refresh after a refresh
+first: 1 runs, ledger walk-1
+same tree: 0 runs, ledger walk-1
+changed compiler, refresh fails: 1 runs, ledger walk-1
+same tree after a failure: 1 runs, ledger walk-2
+same tree again: 0 runs, ledger walk-2

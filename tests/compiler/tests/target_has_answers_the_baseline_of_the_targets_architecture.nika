@@ -18,15 +18,15 @@ fn toolchain() -> String throws {
 fn main() throws {
     let nikaia = toolchain()
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"baseline\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "use std::target\n\ncomptime LOOKUP: bool = target::has(target::Instruction::ByteLookup)\ncomptime BMI: bool = target::has(target::Instruction::Bmi2)\n\nfn main() throws {\n    println(f\"byte lookup {LOOKUP}, bmi2 {BMI}\")\n}\n")
-    let arch = process::run("uname", ["-m"]).stdout.trim().clone()
+    let arch = process::command("uname", ["-m"]).run().stdout.trim().clone()
     let expected = match arch == "aarch64" || arch == "arm64" {
         true => "byte lookup true, bmi2 false",
         false => "byte lookup false, bmi2 false",
     }
-    let out = process::run(nikaia, ["run"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, ["run"]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
     if out.code != 0 {
         println(f"exit {out.code}: {out.stderr}")
     } else if out.stdout.trim() == expected {

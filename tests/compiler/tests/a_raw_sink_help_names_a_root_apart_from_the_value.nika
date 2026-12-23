@@ -7,11 +7,11 @@ use std::cli
 use std::process
 
 pub fn list_root(root: String) throws {
-    process::run("ls", [root])
+    process::command("ls", [root]).run()
 }
 
 pub fn list_all(root: Vec[String]) throws {
-    process::run("ls", root)
+    process::command("ls", root).run()
 }
 
 fn main() throws {

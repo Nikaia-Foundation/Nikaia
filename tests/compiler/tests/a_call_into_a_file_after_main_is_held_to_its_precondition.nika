@@ -18,11 +18,11 @@ fn toolchain() -> String throws {
 
 fn main() throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"ptwo\"\nversion = \"0.1.0\"\n")
 	fs::write("src/zpart.nika", tmp, "pub fn need(n: i64) -> i64 {\n\tassert(n >= 1)\n\treturn n\n}\n")
 	fs::write("src/main.nika", tmp, "fn main() throws {\n\tprintln(need(0))\n}\n")
-	let built = process::run(toolchain(), ["build"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let built = process::command(toolchain(), ["build"]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"exit {built.code}")
 	for line in built.stderr.lines() {
 		if line.starts_with("error[") || line.contains("precondition of") {

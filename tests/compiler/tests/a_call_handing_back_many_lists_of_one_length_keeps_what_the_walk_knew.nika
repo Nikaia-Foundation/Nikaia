@@ -58,18 +58,16 @@ fn source(n: i64) -> String {
 
 fn rows(n: i64) throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		tmp,
 		"[package]\nname = \"alike\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
 	)
 	fs::write("src/lib.nika", tmp, source(n))
-	let got = process::run(
+	let got = process::command(
 		toolchain(),
-		["check", "--bounds", "src/lib.nika"]; dir: tmp.path().to_text(),
-		env: [("NIKAIA_FRESH_WALKS", "1")],
-	)
+		["check", "--bounds", "src/lib.nika"]).dir(tmp.path().to_text()).env("NIKAIA_FRESH_WALKS", "1").run()
 	let mut seen = 0
 	for line in got.stdout.lines() {
 		if line.contains("self.trail[l - 1]") || line.contains(f"q.f{n - 1}[i]") {

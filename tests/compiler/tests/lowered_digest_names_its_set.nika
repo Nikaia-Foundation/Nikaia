@@ -29,7 +29,7 @@ fn main() throws {
     let mut all: String = ""
     all.push_str(hash::sha256_hex(index.before(at).bytes().collect()))
     all.push_str("\n")
-    let listed = process::run("sh", ["-c", f"cd '{dir}' && find lowered -name '*.rs' | LC_ALL=C sort"]).stdout.clone()
+    let listed = process::command("sh", ["-c", f"cd '{dir}' && find lowered -name '*.rs' | LC_ALL=C sort"]).run().stdout.clone()
     for path in listed.lines() {
         let text = fs::read_to_string(path, fs::Root::Dir(dir.clone())) catch { "" }
         all.push_str(path)
