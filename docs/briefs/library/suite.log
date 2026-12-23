@@ -1,0 +1,62 @@
+Gate: red short-checks
+cargo test --test it
+....................................................................................... 1218/2795
+...test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+.................................................................................... 1305/2795
+.test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+..................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+.................................................................... 1392/2795
+................iiiii.................................................................. 1479/2795
+....................................................................................... 1566/2795
+....................................................................................... 1653/2795
+....i.................................................................................. 1740/2795
+....................................................................................... 1827/2795
+........................ 1851/2795
+proofs_file::an_edited_proof_file_is_a_new_build --- FAILED
+....... 1859/2795
+proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions --- FAILED
+....................................................................................... 1947/2795
+....... 1954/2795
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2042/2795
+....................................................................................... 2129/2795
+....................................................................................... 2216/2795
+....................................................................................... 2303/2795
+....................................................................................... 2390/2795
+....................................................................................... 2477/2795
+....................................................................................... 2564/2795
+....................................................................................... 2651/2795
+....................................................................................... 2738/2795
+.........................................................
+failures:
+
+---- proofs_file::an_edited_proof_file_is_a_new_build stdout ----
+
+thread 'proofs_file::an_edited_proof_file_is_a_new_build' (27570) panicked at crates/nikaia/tests/it/proofs_file.rs:301:10:
+an entry
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions stdout ----
+
+thread 'proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions' (27700) panicked at crates/nikaia/tests/it/proofs_file.rs:175:5:
+    Finished `dev` profile [unoptimized] target(s) in 0.06s
+
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (29198) panicked at crates/nikaia/tests/it/range_spelling.rs:155:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../packages/logic/tests/a_referendum_net_past_the_bounds_budget_is_proved.nika:18: for i in 1..n {
+/home/user/Nikaia/crates/nikaia/../../packages/logic/tests/a_referendum_net_past_the_bounds_budget_is_proved.nika:26: for i in 1..2 * n + 1 {
+/home/user/Nikaia/crates/nikaia/../../packages/logic/tests/a_referendum_net_past_the_bounds_budget_is_proved.nika:29: for i in 1..n {
+/home/user/Nikaia/crates/nikaia/../../packages/logic/tests/a_referendum_net_past_the_bounds_budget_is_proved.nika:33: for i in 2..n {
+
+
+failures:
+    proofs_file::an_edited_proof_file_is_a_new_build
+    proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2780 passed; 3 failed; 12 ignored; 0 measured; 7 filtered out; finished in 437.39s
+
+error: test failed, to rerun pass `-p nikaia --test it`
