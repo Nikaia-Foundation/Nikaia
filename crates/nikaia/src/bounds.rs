@@ -91,6 +91,8 @@ pub struct Proven {
     /// Each loop's invariant for Kani, by the loop's node, where `--kani`
     /// asked (`BoundsProven::kani_loops`, #3869).
     pub kani_loops: BTreeMap<i64, String>,
+    /// The walk's `WORK` line (`BoundsAllProven::work`, #2897).
+    pub work: String,
 }
 
 /// **Every index and every operation the walks prove**
@@ -160,7 +162,10 @@ pub fn proven_for_lowering(
     let asked = asked_of(facts, ledgers, known);
     let key = walk_key_asked(parsed, &asked);
     let out = match key.as_deref().and_then(|key| walk_kept(key, book_written)) {
-        Some(kept) => kept,
+        Some(kept) => {
+            nikaia_compiler::bounds_proven::bounds_work_again(&kept.work);
+            kept
+        }
         None => {
             let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
             if let Some(key) = key.as_deref() {
@@ -183,7 +188,8 @@ pub fn proven_for_lowering(
 /// `--search-unproved` build, a run
 /// where `CI` is set and one where `NIKAIA_FRESH_WALKS` is, or that counts
 /// the walks (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`); they still keep
-/// what they walk.
+/// what they walk. A run that vouches for its cache (`NIKAIA_RUN_WALKS`)
+/// shares its own walks (`bounds_walks_read`).
 static AFRESH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Every file of this run walked afresh, none taken from the user cache.
@@ -191,21 +197,14 @@ pub fn walk_afresh() {
     AFRESH.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Whether a kept walk may be taken.
+/// Whether a kept walk may be taken (`bounds_walks_read`).
 fn walks_read() -> bool {
-    // A kept walk holds no loop's Kani invariant (#3869).
-    !AFRESH.load(std::sync::atomic::Ordering::Relaxed)
-        && !crate::project::kani_asked()
-        && !crate::proofs::locked()
-        && !crate::proofs::searching_unproved()
-        && std::env::var_os("CI").is_none()
-        && [
-            "NIKAIA_FRESH_WALKS",
-            "NIKAIA_WORK_LOG",
-            "NIKAIA_PROVER_COUNTS",
-        ]
-        .iter()
-        .all(|name| std::env::var_os(name).is_none())
+    nikaia_compiler::bounds_proven::bounds_walks_read(
+        AFRESH.load(std::sync::atomic::Ordering::Relaxed),
+        crate::project::kani_asked(),
+        crate::proofs::locked(),
+        crate::proofs::searching_unproved(),
+    )
 }
 
 /// Where the user cache keeps the walks.
@@ -280,8 +279,9 @@ fn kept_text(key: &str, book_written: bool) -> Option<String> {
     let text = crate::sysroot::kept_get(&walks_root(), key)?;
     let (facts, recorded) = text.split_once("\nrecorded\n")?;
     let ours = nikaia_compiler::bounds_proven::bounds_walk_record_ours(recorded);
-    (ours.is_some_and(|recorded| crate::proofs::keep_recorded(&recorded)) || !book_written)
-        .then(|| format!("{facts}\n"))
+    (ours.is_some_and(|recorded| crate::proofs::keep_recorded(&recorded))
+        || !nikaia_compiler::bounds_proven::bounds_walk_record_read(book_written))
+    .then(|| format!("{facts}\n"))
 }
 
 /// What the book was asked so far, marked with this walker
@@ -371,6 +371,9 @@ fn walk_text(proven: &Proven, recorded: &str) -> String {
         }
         out.push('\n');
     }
+    if !proven.work.is_empty() {
+        let _ = writeln!(out, "w {}", walk_word(&proven.work));
+    }
     out.push_str("recorded\n");
     out.push_str(recorded);
     out
@@ -415,6 +418,7 @@ fn walk_of_text(facts: &str) -> Option<Proven> {
                 out.calls.insert(at, walk_unword(words.next()?));
             }
             "d" => out.derived.push(walk_unword(words.next()?)),
+            "w" => out.work = walk_unword(words.next()?),
             "f" => {
                 let function = walk_unword(words.next()?);
                 out.gates.insert(function, walk_unword(words.next()?));
@@ -1139,5 +1143,6 @@ fn proven_run(
         rules: all.rules,
         opened: all.opened,
         kani_loops: all.kani_loops,
+        work: all.work,
     }
 }

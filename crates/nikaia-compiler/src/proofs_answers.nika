@@ -1554,11 +1554,16 @@ pub fn proofs_ask_again_from(mut t: ProofsThread, before: ref ProofsSoFar) {
 /// (`a KEY`) and per invariant's place (`u PLACE`). A key asked whose
 /// question has no entry is not written to the file; it is named as one
 /// the book did not answer (`m KEY`, #3444), after a first line `r 2` that
-/// says the record names them.
+/// says the record names them. Under `--locked` a book that lacked an answer
+/// or a walk's trace (`searched`) refuses the build, and nothing here names
+/// what it lacked: that record is written without its first line, so
+/// [`proofs_keep_recorded`] never takes it and the next build is refused too.
 pub fn proofs_recorded(t: ref ProofsThread) -> String {
 	let mut out = ""
 	let book = t.book ?? return out
-	out.push_str("r 2\n")
+	if !book.locked || book.searched == 0 {
+		out.push_str("r 2\n")
+	}
 	for key in book.asked.iter() {
 		if proofs_book_holds(book, key) {
 			out.push_str(f"a {key}\n")
