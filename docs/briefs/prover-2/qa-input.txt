@@ -1,0 +1,48 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from 318563fd00
+PERF check.gate 1057194073 1062689445 -0.52
+PERF check.chain 570051215 574288486 -0.74
+PERF brc.nikaia 16301881 16120481 +1.13 over 1%
+Perf: red brc.nikaia
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+318563fd00 ledgers: packages/logic takes the book a second build settles on
+4a6e3597c4 ledgers: regenerate for the tree under test
+aa345fecdb The invariant past a loop is tried in full while walks are cheap
+3e8fea05e9 Merge origin/develop into the prover-2 lane
+3c4af1913c The walk past a loop guards the statement it reads
+d2350fd4b3 ledgers: packages/logic takes the book a second build settles on
+ee22db78a3 ledgers: regenerate for the tree under test
+90fe2124a0 ledgers: regenerate for the merge of develop
+486f1556ca Merge origin/develop into the prover-2 lane
+c54a7d9719 tests: the proofs-file probe asks an overflow the cheap tier leaves to the engine
+72254eecb0 tests: the 600-voter referendum net writes its inclusive ranges with `..<`
+bd477ee3e9 ledgers: regenerate for the tree under test
+37b1678e42 The bounds walk goes on past a loop from where it stood
+7572eb7fd9 A build writes back the proof it searched for an entry that does not check
+f6f04dfc59 tests: three proof-book tests ask what the cheap tier leaves to the engine, one names the root of NK1308's help
+78976b6547 docs: ADR-prover-walk-v1 D7 says a question is asked with 32 facts, then 48
+7d94288b01 docs: describe the second prover lane, prover-2
+
+Briefs and reports of this batch (docs/briefs/prover-2/unpushed.txt, untracked working files):
+docs/briefs/prover-2/issue-4665.md
+docs/briefs/prover-2/issue-4565.md
+docs/briefs/prover-2/issue-4565.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
