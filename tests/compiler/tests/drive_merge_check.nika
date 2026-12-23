@@ -46,10 +46,23 @@ fn main() throws {
 			toolchain(),
 			["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
 		).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
+		// A step's verdict is said when it ends, and steps run beside each
+		// other: sorted here, without the seconds.
+		let mut verdicts: Vec[String] = []
+		let mut report: Vec[String] = []
 		for line in out.stdout.split("\n") {
-			if line.starts_with("MERGE ") || line.starts_with("LOCAL ") { continue }
-			println(line)
+			if line.starts_with("LOCAL RED ") || line.starts_with("LOCAL GREEN ") {
+				verdicts.push(line.split(" (").collect()[0].clone())
+			} else if line.starts_with("  ") && report.len() == 0 {
+				let last = verdicts.pop() ?? ""
+				verdicts.push(f"{last}:{line}")
+			} else if !line.starts_with("MERGE ") && !line.starts_with("LOCAL ") {
+				report.push(line.clone())
+			}
 		}
+		verdicts.sort()
+		println(verdicts.join("\n"))
+		println(report.join("\n"))
 		println(f"exit {out.code}, steps run: {sh(work, "wc -l < ran")}")
 	}
 }

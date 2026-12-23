@@ -10442,6 +10442,14 @@ panics = true
 places = true
 signature = "()"
 
+[fn."part_of"]
+sync = "inferred"
+throws = ["io::IoError", "process::Exit"]
+locks = true
+panics = true
+views = ["given: borrowed"]
+signature = "(given: String) -> (i64, i64)"
+
 [fn."unread"]
 sync = "inferred"
 panics = false
