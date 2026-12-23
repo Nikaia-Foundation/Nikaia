@@ -408,7 +408,19 @@ pub(crate) fn check_core_stmt_a_call(value: &Expr) -> bool { matches!(value, Exp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_an_element(value: &Expr) -> bool { matches!(value, Expr::Index { .. } | Expr::Coalesce { .. }) }
+pub(crate) fn check_core_stmt_counted(words: &winnow_grammar::InternerContext, iter: &Expr) -> bool {
+    match iter {
+        Expr::MethodCall { method, args, .. } => {
+            let method = *method;
+            args.is_empty() && words.resolve(method) == "enumerate"
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_element(value: &Expr) -> bool { matches!(value, Expr::Index { .. } | Expr::Field { .. } | Expr::Coalesce { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -2711,6 +2723,12 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     if bindings.len() == 1 && elements.len() == 1 {
         match unsafe { nikaia_std::proven::read(&elements, (0) as usize) } {
             Ty::Named { name, args, .. } => { if has_a_length(name) || args.is_empty() { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); } },
+            _ => { },
+        }
+    }
+    if bindings.len() == 2 && elements.len() == 2 && check_core_stmt_counted(world.words, iter) {
+        match unsafe { nikaia_std::proven::read(&elements, (1) as usize) } {
+            Ty::Named { name, args, .. } => { if args.is_empty() && !has_a_length(name) && !is_whole_number(name) { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); } },
             _ => { },
         }
     }

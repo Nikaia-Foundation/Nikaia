@@ -2974,6 +2974,18 @@ fn prover_let(
 			own,
 			library,
 		),
+		// So is a field of a value, `let s = all[i].span`.
+		Expr::Field { .. } => prover_result_fields(
+			walk,
+			scope,
+			name,
+			ty,
+			span,
+			program,
+			words,
+			own,
+			library,
+		),
 		// **So is an element taken from a list** (ADR-369 D3, #3063): `u.len`
 		// of `let u = all[i]` or `let u = all.first() ?? return 0`.
 		Expr::Index { .. } => prover_result_fields(
@@ -4484,12 +4496,14 @@ fn prover_for(
 	// s.split("\n")` knows `line.len()`, of which nothing more is known.
 	// Not a `for mut` element: the walk does not follow what its body
 	// changes in it, as a `mut` parameter's fields (#1624).
-	if bindings.len() == 1 && !mutable {
+	// The element of `for (i, h) in hs.iter().enumerate()` is the second name.
+	let element_at = if bindings.len() == 2 { 1 } else { 0 }
+	if bindings.len() <= 2 && !bindings.is_empty() && !mutable {
 		match walk.state.whole_lets.get(span.start as i64) {
 			null => {},
 			element => {
 				if has_a_length(element) {
-					inner.has_length(walk.arena, words.resolve(bindings[0]), null)
+					inner.has_length(walk.arena, words.resolve(bindings[element_at]), null)
 				} else if is_whole_number(element) {
 					// A range's counter is stated below, with its bounds.
 					let unsigned = element.starts_with("u")
@@ -4498,7 +4512,7 @@ fn prover_for(
 						else => prover_whole_element(
 							walk,
 							inner,
-							words.resolve(bindings[0]),
+							words.resolve(bindings[element_at]),
 							unsigned,
 						),
 					}
@@ -4511,7 +4525,7 @@ fn prover_for(
 						walk,
 						inner,
 						not_params,
-						words.resolve(bindings[0]),
+						words.resolve(bindings[element_at]),
 						kind,
 						false,
 						null,
@@ -4522,7 +4536,7 @@ fn prover_for(
 						walk,
 						inner,
 						not_params,
-						words.resolve(bindings[0]),
+						words.resolve(bindings[element_at]),
 						kind,
 						false,
 						null,

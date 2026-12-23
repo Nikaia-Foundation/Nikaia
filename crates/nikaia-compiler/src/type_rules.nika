@@ -1826,7 +1826,8 @@ fn tr_rewrite_body(
 	for arg in args {
 		tr_typed_name(words, read, words.resolve(arg.name), arg.ty)
 	}
-	tr_given_elements(words, intern, renew, ruled, changed, shapes, own, read, body)
+	let paths = tr_field_paths(words, body)
+	tr_given_elements(words, intern, renew, ruled, changed, shapes, paths, own, read, body)
 	let given = tr_given_at_entry(
 		words,
 		intern,
@@ -2045,6 +2046,7 @@ fn tr_give_in_body(
 	for arg in args {
 		tr_typed_name(words, read, words.resolve(arg.name), arg.ty)
 	}
+	let paths = tr_field_paths(words, body)
 	tr_given_elements(
 		words,
 		intern,
@@ -2052,6 +2054,7 @@ fn tr_give_in_body(
 		ruled,
 		package.changed,
 		package.shapes,
+		paths,
 		package.methods,
 		read,
 		body,
@@ -2202,10 +2205,10 @@ fn tr_returned(
 		Item::Fn { name, generics, ret_type, .. } => {
 			let called = name ?? return null
 			let ty = ret_type ?? return null
-			if !generics.is_empty() || ty.is_tuple || ty.is_nullable || !ty.generics.is_empty() {
+			if !generics.is_empty() {
 				return null
 			}
-			(words.resolve(called).clone(), words.resolve(ty.name).clone())
+			(words.resolve(called).clone(), tr_plain_type(words, ty) ?? return null)
 		},
 		else => null,
 	}
@@ -2235,6 +2238,14 @@ fn tr_type_of(
 			shapes.held.get(over)?.get(words.resolve(name))?.clone()
 		},
 		Expr::StructLit { name, .. } => words.resolve(name).clone(),
+		// An element of a list, and a value whose `null` leaves the block.
+		Expr::Index { base, .. } => tr_iterated(words, shapes, read, base),
+		Expr::Coalesce { value: taken, fallback, .. } => {
+			if !tr_fallback_leaves(fallback) {
+				return null
+			}
+			tr_not_nullable(tr_type_of(words, shapes, read, taken) ?? return null)
+		},
 		Expr::With { base, .. } => tr_type_of(words, shapes, read, base),
 		Expr::Call { func, .. } => match func {
 			Expr::Variable(called, _) => {
@@ -2343,10 +2354,8 @@ fn tr_held_fields_of(
 			Item::Struct { name, fields, .. } => {
 				let mut plain: collections::BTreeMap[String, String] = collections::BTreeMap()
 				for f in fields {
-					if f.ty.is_tuple || f.ty.is_nullable || !f.ty.generics.is_empty() {
-						continue
-					}
-					plain.insert(words.resolve(f.name).clone(), words.resolve(f.ty.name).clone())
+					let of_field = tr_plain_type(words, f.ty) ?? continue
+					plain.insert(words.resolve(f.name).clone(), of_field)
 				}
 				out.insert(words.resolve(name).clone(), plain)
 			},
@@ -2354,6 +2363,33 @@ fn tr_held_fields_of(
 		}
 	}
 	return out
+}
+
+/// A written type that is one plain name, as the names of a body are known by:
+/// `Row`, and `Row?` where it may be `null`, which no rule is found under
+/// until the `null` is ruled out.
+fn tr_plain_type(words: ref winnow_grammar::InternerContext, ty: ref Type) -> String? {
+	if ty.is_tuple || !ty.generics.is_empty() {
+		return null
+	}
+	let name = words.resolve(ty.name)
+	return if ty.is_nullable { f"{name}?" } else { name.clone() }
+}
+
+/// The type a value of `type_name` has where it is not `null`.
+fn tr_not_nullable(type_name: ref String) -> String {
+	return (type_name.strip_suffix("?") ?? type_name).clone()
+}
+
+/// Whether the `??` whose fallback this is leaves the block.
+fn tr_fallback_leaves(fallback: ref Expr) -> bool {
+	return match fallback {
+		Expr::Return(_, _) => true,
+		Expr::Throw(_, _) => true,
+		Expr::Break(_) => true,
+		Expr::Continue(_) => true,
+		else => false,
+	}
 }
 
 /// A name of a written type: a list's elements, or the fields of a struct.
@@ -2366,10 +2402,8 @@ fn tr_typed_name(
 	let element = tr_element_of(words, ty)
 	if element != null {
 		read.lists.insert(name.clone(), element ?? "")
-	} else if !ty.is_tuple && !ty.is_nullable {
-		read.holders.insert(name.clone(), words.resolve(ty.name).clone())
 	} else {
-		read.holders.insert(name.clone(), "")
+		read.holders.insert(name.clone(), tr_plain_type(words, ty) ?? "")
 	}
 }
 
@@ -2408,12 +2442,9 @@ fn tr_iterated(
 ) -> String? {
 	return match iter {
 		Expr::Variable(name, _) => read.lists.get(words.resolve(name))?.clone(),
-		Expr::Field { base, name, .. } => match base {
-			Expr::Variable(holder, _) => {
-				let type_name = read.holders.get(words.resolve(holder)) ?? return null
-				shapes.lists.get(type_name)?.get(words.resolve(name))?.clone()
-			},
-			else => null,
+		Expr::Field { base, name, .. } => {
+			let over = tr_type_of(words, shapes, read, base) ?? return null
+			shapes.lists.get(over)?.get(words.resolve(name))?.clone()
 		},
 		Expr::MethodCall { receiver, method, args, .. } => {
 			if !args.is_empty() || words.resolve(method) != "iter" {
@@ -2422,6 +2453,88 @@ fn tr_iterated(
 			tr_iterated(words, shapes, read, receiver)
 		},
 		else => null,
+	}
+}
+
+/// **The paths of fields a body reads, by the name each starts at**, once
+/// each: what `tr_facts_of` gives the rules of. A name the body binds twice has
+/// the paths of both, and a rule given over one a value does not have is over
+/// no type, so it is not given.
+fn tr_field_paths(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> collections::BTreeMap[String, Vec[Expr]] {
+	let mut out: collections::BTreeMap[String, Vec[Expr]] = collections::BTreeMap()
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	for expr in tr_in_block(body, false) {
+		match expr {
+			Expr::Field { .. } => {},
+			else => continue,
+		}
+		let path = path_of(expr, words) ?? continue
+		if !seen.insert(path.clone()) {
+			continue
+		}
+		let mut of_root = out.remove(path_root(path)) ?? []
+		of_root.push(expr.clone())
+		out.insert(path_root(path), of_root)
+	}
+	return out
+}
+
+/// **What holds of a value where it is bound** (D3): the rules of its type,
+/// and those of each path of fields the body reads from its name to a value of
+/// a type (`h.span` of an element `h`).
+fn tr_facts_of(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	ruled: ref collections::BTreeMap[String, TrRuled],
+	changed: ref collections::BTreeSet[String],
+	shapes: ref TrShapes,
+	paths: ref collections::BTreeMap[String, Vec[Expr]],
+	name: winnow_grammar::Symbol,
+	type_name: String,
+	at: Span,
+) -> Vec[Spanned[Stmt]] {
+	let mut given: Vec[Spanned[Stmt]] = []
+	let text = words.resolve(name).clone()
+	let no_rules = TrRuled { fields: collections::BTreeSet(), rules: [], binding: name }
+	if ruled.contains_key(type_name) && !changed.contains(type_name) {
+		let of_type: ref TrRuled = ruled.get(type_name) ?? no_rules
+		let base = Expr::Variable(name, node_id::NodeId::fresh())
+		given.extend(tr_asserts(words, intern, renew, of_type, type_name, base, at, true))
+	}
+	let mut holders: collections::BTreeMap[String, String] = collections::BTreeMap()
+	holders.insert(text.clone(), type_name.clone())
+	let read = paths.get(text) ?? return given
+	for path in read {
+		let held = tr_held_at(words, shapes.held, holders, path) ?? continue
+		if !ruled.contains_key(held.type_name) || changed.contains(held.type_name) {
+			continue
+		}
+		let of_field: ref TrRuled = ruled.get(held.type_name) ?? no_rules
+		given.extend(tr_asserts(words, intern, renew, of_field, held.type_name, path, at, true))
+	}
+	return given
+}
+
+/// The names a condition says are not `null` where it holds: `o != null`, and
+/// either side of an `&&`.
+fn tr_not_null(cond: ref Expr, mut out: Vec[winnow_grammar::Symbol]) {
+	match cond {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op == BinaryOp::And {
+				tr_not_null(lhs, out)
+				tr_not_null(rhs, out)
+			} else if op == BinaryOp::Ne {
+				match (lhs, rhs) {
+					(Expr::Variable(name, _), Expr::LitNull(..)) => out.push(name),
+					else => {},
+				}
+			}
+		},
+		else => {},
 	}
 }
 
@@ -2434,6 +2547,7 @@ fn tr_given_elements(
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	changed: ref collections::BTreeSet[String],
 	shapes: ref TrShapes,
+	paths: ref collections::BTreeMap[String, Vec[Expr]],
 	own: ref collections::BTreeMap[String, TrMethods],
 	read: ref TrElements,
 	mut block: Block,
@@ -2447,7 +2561,19 @@ fn tr_given_elements(
 	let mut out: Vec[Spanned[Stmt]] = []
 	for mut stmt in block.stmts.drain() {
 		let at = tr_span(stmt.span)
-		tr_given_in_stmt(words, intern, renew, ruled, changed, shapes, own, seen, at, stmt.node)
+		tr_given_in_stmt(
+			words,
+			intern,
+			renew,
+			ruled,
+			changed,
+			shapes,
+			paths,
+			own,
+			seen,
+			at,
+			stmt.node,
+		)
 		let mut given: Vec[Spanned[Stmt]] = []
 		// A binding of a ruled type the statement changes holds its rule
 		// again after it (ADR-369 D2, D3, #3651).
@@ -2456,27 +2582,21 @@ fn tr_given_elements(
 			Stmt::Let { names, ty, mutable, mut_names, value, .. } => {
 				// An element taken from a list holds its rules (ADR-369 D3).
 				let element: String = tr_taken(words, shapes, seen, value) ?? ""
-				if ruled.contains_key(element)
+				if element != ""
 					&& names.len() == 1
 					&& !mutable
-					&& mut_names.is_empty()
-					&& !changed.contains(element) {
-					let no_rules = TrRuled {
-						fields: collections::BTreeSet(),
-						rules: [],
-						binding: names[0],
-					}
-					let of_element: ref TrRuled = ruled.get(element) ?? no_rules
-					let base = Expr::Variable(names[0], node_id::NodeId::fresh())
-					given = tr_asserts(
+					&& mut_names.is_empty() {
+					given = tr_facts_of(
 						words,
 						intern,
 						renew,
-						of_element,
+						ruled,
+						changed,
+						shapes,
+						paths,
+						names[0],
 						element,
-						base,
 						Span { start: at.end, end: at.end },
-						true,
 					)
 				}
 				// A written type says more than the value does (`T?`).
@@ -2507,28 +2627,22 @@ fn tr_given_elements(
 				let built: String = tr_built(words, ruled, value)
 					?? tr_ruled_type(words, ruled, ty)
 					?? valued
-				if given.is_empty()
-					&& names.len() == 1
-					&& ruled.contains_key(built)
-					&& !changed.contains(built) {
-					let no_rules = TrRuled {
-						fields: collections::BTreeSet(),
-						rules: [],
-						binding: names[0],
-					}
-					let of_built: ref TrRuled = ruled.get(built) ?? no_rules
-					let base = Expr::Variable(names[0], node_id::NodeId::fresh())
-					given = tr_asserts(
+				if given.is_empty() && names.len() == 1 && built != "" {
+					given = tr_facts_of(
 						words,
 						intern,
 						renew,
-						of_built,
+						ruled,
+						changed,
+						shapes,
+						paths,
+						names[0],
 						built,
-						base,
 						Span { start: at.end, end: at.end },
-						true,
 					)
-					seen.values.insert(words.resolve(names[0]).clone(), built)
+					if ruled.contains_key(built) && !changed.contains(built) {
+						seen.values.insert(words.resolve(names[0]).clone(), built)
+					}
 				}
 			},
 			else => {},
@@ -2563,6 +2677,26 @@ fn tr_given_elements(
 	block.stmts = out
 }
 
+/// What a `for` takes from: whether its turns are counted (`.enumerate()`, two
+/// names, the element the second), and the type of an element, `""` for one
+/// not known.
+fn tr_turned(
+	words: ref winnow_grammar::InternerContext,
+	shapes: ref TrShapes,
+	read: ref TrElements,
+	iter: ref Expr,
+) -> (bool, String) {
+	match iter {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if args.is_empty() && words.resolve(method) == "enumerate" {
+				return (true, tr_iterated(words, shapes, read, receiver) ?? "")
+			}
+		},
+		else => {},
+	}
+	return (false, tr_iterated(words, shapes, read, iter) ?? "")
+}
+
 /// The type of the element a `let` takes from a list: `list[i]`, or
 /// `list.first()`, `list.last()` or `list.get(i)` whose `??` leaves the block,
 /// where the list is one `tr_iterated` reads.
@@ -2575,13 +2709,7 @@ fn tr_taken(
 	return match value {
 		Expr::Index { base, .. } => tr_iterated(words, shapes, read, base),
 		Expr::Coalesce { value: taken, fallback, .. } => {
-			let leaves = match fallback {
-				Expr::Return(_, _) => true,
-				Expr::Break(_) => true,
-				Expr::Continue(_) => true,
-				else => false,
-			}
-			if !leaves {
+			if !tr_fallback_leaves(fallback) {
 				return null
 			}
 			match taken {
@@ -2717,6 +2845,7 @@ fn tr_given_in_stmt(
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	changed: ref collections::BTreeSet[String],
 	shapes: ref TrShapes,
+	paths: ref collections::BTreeMap[String, Vec[Expr]],
 	own: ref collections::BTreeMap[String, TrMethods],
 	seen: ref TrElements,
 	at: ref Span,
@@ -2724,7 +2853,7 @@ fn tr_given_in_stmt(
 ) sync {
 	match stmt {
 		Stmt::For { bindings, mutable, mut_names, iter, body, .. } => {
-			tr_given_in_value(words, intern, renew, ruled, changed, shapes, own, seen, iter)
+			tr_given_in_value(words, intern, renew, ruled, changed, shapes, paths, own, seen, iter)
 			let mut inner = TrElements {
 				lists: seen.lists.clone(),
 				holders: seen.holders.clone(),
@@ -2736,36 +2865,28 @@ fn tr_given_in_stmt(
 				inner.holders.insert(words.resolve(b).clone(), "")
 				inner.values.remove(words.resolve(b))
 			}
-			tr_given_elements(words, intern, renew, ruled, changed, shapes, own, inner, body)
-			let element: String = tr_iterated(words, shapes, seen, iter) ?? ""
-			if ruled.contains_key(element)
-				&& bindings.len() == 1
-				&& !mutable
-				&& mut_names.is_empty()
-				&& !changed.contains(element) {
-				let no_rules = TrRuled {
-					fields: collections::BTreeSet(),
-					rules: [],
-					binding: bindings[0],
-				}
-				let of_element: ref TrRuled = ruled.get(element) ?? no_rules
-				let base = Expr::Variable(bindings[0], node_id::NodeId::fresh())
-				let given = tr_asserts(
+			tr_given_elements(words, intern, renew, ruled, changed, shapes, paths, own, inner, body)
+			let (counted, element) = tr_turned(words, shapes, seen, iter)
+			let last = if counted { 1 } else { 0 }
+			if element != "" && bindings.len() == last + 1 && !mutable && mut_names.is_empty() {
+				let given = tr_facts_of(
 					words,
 					intern,
 					renew,
-					of_element,
+					ruled,
+					changed,
+					shapes,
+					paths,
+					bindings[last],
 					element,
-					base,
 					Span { start: at.start, end: at.start },
-					true,
 				)
 				tr_prepend(given, body)
 			}
 		},
 		Stmt::While { cond, body } => {
-			tr_given_in_value(words, intern, renew, ruled, changed, shapes, own, seen, cond)
-			tr_given_elements(words, intern, renew, ruled, changed, shapes, own, seen, body)
+			tr_given_in_value(words, intern, renew, ruled, changed, shapes, paths, own, seen, cond)
+			tr_given_elements(words, intern, renew, ruled, changed, shapes, paths, own, seen, body)
 		},
 		Stmt::Let { value, .. } => tr_given_in_value(
 			words,
@@ -2774,6 +2895,7 @@ fn tr_given_in_stmt(
 			ruled,
 			changed,
 			shapes,
+			paths,
 			own,
 			seen,
 			value,
@@ -2785,6 +2907,7 @@ fn tr_given_in_stmt(
 			ruled,
 			changed,
 			shapes,
+			paths,
 			own,
 			seen,
 			value,
@@ -2802,12 +2925,47 @@ fn tr_given_in_value(
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	changed: ref collections::BTreeSet[String],
 	shapes: ref TrShapes,
+	paths: ref collections::BTreeMap[String, Vec[Expr]],
 	own: ref collections::BTreeMap[String, TrMethods],
 	read: ref TrElements,
 	mut expr: Expr,
 ) sync {
 	match expr {
-		Expr::If { then_branch, else_branch, .. } => {
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			// `if o != null` binds the value `o` has there.
+			let mut present: Vec[winnow_grammar::Symbol] = []
+			tr_not_null(cond, present)
+			let mut inner = TrElements {
+				lists: read.lists.clone(),
+				holders: read.holders.clone(),
+				values: read.values.clone(),
+				patterns: read.patterns,
+			}
+			let mut given: Vec[Spanned[Stmt]] = []
+			let at = match then_branch.stmts.first() {
+				null => Span { start: 0, end: 0 },
+				first => Span { start: first.span.start, end: first.span.start },
+			}
+			for name in present {
+				let text = words.resolve(name).clone()
+				let nullable: String = read.holders.get(text)?.clone() ?? ""
+				if !nullable.ends_with("?") {
+					continue
+				}
+				given.extend(tr_facts_of(
+					words,
+					intern,
+					renew,
+					ruled,
+					changed,
+					shapes,
+					paths,
+					name,
+					tr_not_nullable(nullable),
+					at,
+				))
+				inner.holders.insert(text, tr_not_nullable(nullable))
+			}
 			tr_given_elements(
 				words,
 				intern,
@@ -2815,10 +2973,12 @@ fn tr_given_in_value(
 				ruled,
 				changed,
 				shapes,
+				paths,
 				own,
-				read,
+				inner,
 				then_branch,
 			)
+			tr_prepend(given, then_branch)
 			tr_given_elements_in_else(
 				words,
 				intern,
@@ -2826,6 +2986,7 @@ fn tr_given_in_value(
 				ruled,
 				changed,
 				shapes,
+				paths,
 				own,
 				read,
 				else_branch,
@@ -2838,6 +2999,7 @@ fn tr_given_in_value(
 			ruled,
 			changed,
 			shapes,
+			paths,
 			own,
 			read,
 			block,
@@ -2849,6 +3011,7 @@ fn tr_given_in_value(
 			ruled,
 			changed,
 			shapes,
+			paths,
 			own,
 			read,
 			block,
@@ -2869,6 +3032,7 @@ fn tr_given_in_value(
 					ruled,
 					changed,
 					shapes,
+					paths,
 					own,
 					none,
 					arm.body,
@@ -2892,12 +3056,13 @@ fn tr_given_elements_in_else(
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	changed: ref collections::BTreeSet[String],
 	shapes: ref TrShapes,
+	paths: ref collections::BTreeMap[String, Vec[Expr]],
 	own: ref collections::BTreeMap[String, TrMethods],
 	read: ref TrElements,
 	mut block: Block?,
 ) sync {
 	if block != null {
-		tr_given_elements(words, intern, renew, ruled, changed, shapes, own, read, block)
+		tr_given_elements(words, intern, renew, ruled, changed, shapes, paths, own, read, block)
 	}
 }
 

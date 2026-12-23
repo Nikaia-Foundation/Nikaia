@@ -1372,6 +1372,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
         }; },
         Expr::Call { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
         Expr::MethodCall { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
+        Expr::Field { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
         Expr::Index { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
         Expr::Coalesce { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
         _ => { },
@@ -2063,21 +2064,22 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
             inner.tainted.insert(n);
         }
     }
-    if bindings.len() == 1 && !mutable {
+    let element_at: i64 = if bindings.len() == 2 { 1 } else { 0 };
+    if bindings.len() <= 2 && !bindings.is_empty() && !mutable {
         match walk.state.whole_lets.get(&(span.start as i64)) {
             None => { },
             Some(element) => {
-                if has_a_length(element) { inner.has_length(&mut walk.arena, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }), None); } else if is_whole_number(element) {
+                if has_a_length(element) { inner.has_length(&mut walk.arena, words.resolve(*(&bindings[nikaia_std::index::at(element_at)])), None); } else if is_whole_number(element) {
                     let unsigned = element.starts_with('u');
                     match iter {
                         Expr::Range { .. } => { },
-                        _ => { prover_whole_element(walk, &mut inner, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }), unsigned); },
+                        _ => { prover_whole_element(walk, &mut inner, words.resolve(*(&bindings[nikaia_std::index::at(element_at)])), unsigned); },
                     }
                 } else {
                     let kind = nikaia_std::block::Text::from(element.to_string());
                     let mut not_params: collections::BTreeSet<String> = collections::BTreeSet::new();
-                    prover_parameter_fields(walk, &mut inner, &mut not_params, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }), &kind, false, None, program, words);
-                    prover_dependency_fields(walk, &mut inner, &mut not_params, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }), &kind, false, None, program, words, own, library);
+                    prover_parameter_fields(walk, &mut inner, &mut not_params, words.resolve(*(&bindings[nikaia_std::index::at(element_at)])), &kind, false, None, program, words);
+                    prover_dependency_fields(walk, &mut inner, &mut not_params, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (element_at) as usize) }), &kind, false, None, program, words, own, library);
                 }
             },
         }
