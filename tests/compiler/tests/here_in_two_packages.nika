@@ -2,7 +2,8 @@
 // place of the caller, with the caller's package (ADR-source-place-v1 D3), and
 // `meta::package()` is the package it is written in, the declaring one as a
 // default (D4); a new version in the manifest alone is read at the next build
-// (#4753). A file run without a manifest has no package.
+// (#4753). A file run without a manifest has no package. The issue's program
+// names its own line and file as a package's `src/main.nika`.
 use std::env
 use std::fs
 use std::process
@@ -84,4 +85,17 @@ fn main() throws {
 }
 ")
     ran(tmp, ".", "alone.nika")
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/line/src"]).run()
+    fs::write("line/nikaia.toml", tmp, "[package]\nname = \"line\"\nversion = \"0.1.0\"\n")
+    fs::write("line/src/main.nika", tmp, f"use std::meta
+
+fn line_file(at: meta::Place = meta::here()) -> String {{
+    return f\"Line {{at.line}} of file {{at.file}}\"
+}}
+
+fn main() throws {{
+    println(line_file())
+}}
+")
+    ran(tmp, "line", "src/main.nika")
 }
