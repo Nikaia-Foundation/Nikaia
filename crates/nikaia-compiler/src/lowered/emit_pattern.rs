@@ -475,7 +475,7 @@ pub(crate) fn emit_is_a_binding_span(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn emit_ends_in_fail(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &Pattern) -> bool {
+pub(crate) fn emit_ends_in_fail(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Seq(parts) => parts.len() >= 2 && emit_a_fail(world, unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }),
         _ => false,
@@ -583,7 +583,7 @@ pub(crate) fn emit_text_nested(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, wa
     }
 }
 
-pub(crate) fn emit_a_fail(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &Spanned<Pattern>) -> bool {
+pub(crate) fn emit_a_fail(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, pattern: &Spanned<Pattern>) -> bool {
     match emit_ungrouped(pattern).node {
         Pattern::Ref { name, .. } => emit_text(world, name) == "fail",
         _ => false,
