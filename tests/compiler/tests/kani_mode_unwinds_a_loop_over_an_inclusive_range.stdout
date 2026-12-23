@@ -1,0 +1,5 @@
+for k in 1..=xs.len() as i64
+// unwound: through: loop at p.nika:3: a walk Kani's loop contracts do not take
+loop_invariant
+for k in 0..xs.len() as i64
+2 2
