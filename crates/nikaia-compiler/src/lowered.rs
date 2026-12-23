@@ -3547,7 +3547,7 @@ pub mod check_visit {}
 pub mod check_walk {}
 pub mod check_walked {
     #[allow(unused_imports)]
-    pub use super::{check_walked_kept_call, check_walked_unrolling, CheckWalkedProved, CheckWalkedPasses, check_walked_walk, check_walked_with_described, CheckMultiLock};
+    pub use super::{check_walked_kept_call, check_walked_unrolling_report, CheckWalkedProved, CheckWalkedPasses, check_walked_walk, check_walked_with_described, CheckMultiLock};
 }
 pub mod check_walks {}
 pub mod check_widen {
@@ -3820,7 +3820,7 @@ pub mod lends {
 }
 pub mod libraries {
     #[allow(unused_imports)]
-    pub use super::{LibrariesRefusal, libraries_checked, libraries_link_flags, LibrariesStatic, libraries_static_flags, libraries_archive_dirs, libraries_taken, Flags, filtered, as_rustc_args, as_static_rustc_args};
+    pub use super::{LibrariesRefusal, libraries_checked, libraries_link_flags, LibrariesStatic, LibrariesArchive, libraries_static_flags, libraries_undefined_in, libraries_linked_again, libraries_archive_dirs, libraries_taken, Flags, filtered, as_rustc_args, as_static_rustc_args};
 }
 pub mod locks {
     #[allow(unused_imports)]
@@ -3949,7 +3949,7 @@ pub mod project_pins {
 }
 pub mod project_settings {
     #[allow(unused_imports)]
-    pub use super::{ProjectSettingsRefusal, ProjectWords, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link_word, proven_checks, optimizations, prove_through_loops, skip_free_at_exit, artifact, cpu_config, target_rustflags, choices_key, panic_strategy, encoded_with_cpu, encoded_with, ProjectSettingsHost, project_settings_resolve, project_settings_from_env, project_settings_refutations, project_settings_unproved_checks, project_settings_of_a_dependency, project_settings_raw_sinks, project_settings_environment, project_settings_allowed, project_settings_chosen_cpu, project_settings_cpu_key, project_settings_cpu_rustflags, project_settings_as_env, project_settings_no_project, project_settings_unbuildable, project_settings_own_dir, project_settings_build_dir, project_settings_gen_dir, project_settings_switches_path, project_settings_ledger_path, project_settings_program_name, project_settings_root_tag, project_settings_own_copy, project_settings_trace};
+    pub use super::{ProjectSettingsRefusal, ProjectWords, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link_word, proven_checks, optimizations, prove_through_loops, skip_free_at_exit, artifact, symbol_prefix, cpu_config, target_rustflags, choices_key, panic_strategy, encoded_with_cpu, encoded_with, ProjectSettingsHost, project_settings_resolve, project_settings_from_env, project_settings_refutations, project_settings_unproved_checks, project_settings_of_a_dependency, project_settings_raw_sinks, project_settings_environment, project_settings_allowed, project_settings_chosen_cpu, project_settings_cpu_key, project_settings_cpu_rustflags, project_settings_as_env, project_settings_no_project, project_settings_unbuildable, project_settings_own_dir, project_settings_build_dir, project_settings_gen_dir, project_settings_switches_path, project_settings_ledger_path, project_settings_program_name, project_settings_root_tag, project_settings_own_copy, project_settings_trace};
 }
 pub mod project_tests {
     #[allow(unused_imports)]
@@ -4211,4 +4211,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "d97e1b6a798e7aa1f87ae74e27714f7229ad6ee0f2c9c72537d9e8bce2a102be";
+pub const LOWERED_DIGEST: &str = "0b9ba508f076d191f99ff03cb3538007a07cdaaf4abdafb2564ef5b29f905182";

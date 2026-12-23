@@ -969,7 +969,7 @@ impl EmitState {
                 let own = nikaia_std::index::or(self.sum_of(&scope.function), || "".into());
                 let held = nikaia_std::index::or(self.sum_members(&own), || vec![].into());
                 named = false;
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |member| { nikaia_std::list::contains(&held, &member) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |member| { nikaia_std::list::contains(&held, &member) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
                     read_into = format!("{}{}", self.sum_root(), own);
                     sum = Some(own);
                 } else {

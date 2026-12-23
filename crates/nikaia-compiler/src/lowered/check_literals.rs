@@ -357,7 +357,7 @@ pub(crate) fn check_literals_length_source(state: &mut CheckState, world: &Check
                         Expr::Variable(name, _) => { let name = *name; world.here.text(name) },
                         _ => String::from(""),
                     };
-                    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match declared.node.args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { world.here.text(arg.name) == named }) { __nikaia_found = true; break; } } __nikaia_found } } }) { ours = false; }
+                    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match declared.node.args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { world.here.text(arg.name) == named }) { __nikaia_found = true; break; } } __nikaia_found } } }) { ours = false; }
                 }
                 if changes.is_some() {
                     let handle = nikaia_std::index::or(changes, || "".into());

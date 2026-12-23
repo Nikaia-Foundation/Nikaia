@@ -408,8 +408,8 @@ pub(crate) fn bm_held_before(entries: &[&FnContract], at: i64, each: bool) -> bo
         let earlier = *unsafe { nikaia_std::proven::read(&entries, (k) as usize) };
         if earlier.signature.is_none() || bm_read_params(earlier) != params { continue; }
         let held = match each {
-            true => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match mine.ensures_each.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures_each, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-            false => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match mine.ensures.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+            true => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mine.ensures_each.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures_each, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+            false => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mine.ensures.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         };
         if held { return true; }
     }

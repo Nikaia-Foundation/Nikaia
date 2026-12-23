@@ -1870,7 +1870,7 @@ pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
         let mut place: i64 = *(&first[nikaia_std::index::at(v)]);
         while place > 0 {
             let at: i64 = place.wrapping_sub(1);
-            let k = match reads.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => break };
+            let k = match reads.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
             place = match next.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
             let step = if k < held && (*unsafe { nikaia_std::proven::read(&lone, (2 * k) as usize) } == v || *unsafe { nikaia_std::proven::read(&lone, (2 * k + 1) as usize) } == v) { 0 } else { through };
             if *(&near[nikaia_std::index::at(k)]) < 0 || step < *unsafe { nikaia_std::proven::read(&near, (k) as usize) } {
@@ -1894,7 +1894,7 @@ pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
             let mut place: i64 = *(&first[nikaia_std::index::at(v)]);
             while place > 0 {
                 let at: i64 = place.wrapping_sub(1);
-                let k = match reads.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => break };
+                let k = match reads.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
                 place = match next.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
                 if *(&taken[nikaia_std::index::at(k)]) { continue; }
                 let step = if k < held && (*unsafe { nikaia_std::proven::read(&lone, (2 * k) as usize) } == v || *unsafe { nikaia_std::proven::read(&lone, (2 * k + 1) as usize) } == v) { *unsafe { nikaia_std::proven::read(&near, (best) as usize) } } else { through };

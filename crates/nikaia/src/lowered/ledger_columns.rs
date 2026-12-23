@@ -44,7 +44,7 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
         compiler::unit_throws(&parsed.program, &parsed.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |expr| {
             match expr {
                 compiler::Expr::Async(task, _, _, _, _) => crashed(parsed, task, &tasks, &ledger, library),
-                compiler::Expr::MethodCall { args, .. } if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { facts.budgeted_lambdas.contains(&(compiler::id_of(arg) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) => over_budget(parsed, args, &tasks, &ledger, library),
+                compiler::Expr::MethodCall { args, .. } if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { facts.budgeted_lambdas.contains(&(compiler::id_of(arg) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) => over_budget(parsed, args, &tasks, &ledger, library),
                 _ => contribution(parsed, expr, &ledger, library, &fatal, &facts.thrown_types),
             }
         }, &ledger, library, contracts::raw_sinks_are_warn(), &mut graph);
@@ -75,7 +75,7 @@ pub(crate) fn crashed(parsed: &Parsed, task: &compiler::Expr, facts: &compiler::
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn over_budget(parsed: &Parsed, args: &[compiler::Expr], facts: &compiler::PanicFacts, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::Contribution {
-    let places = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |lambda| { compiler::places_of_task(lambda, &parsed.program.items, &parsed.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, facts, own, library) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    let places = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |lambda| { compiler::places_of_task(lambda, &parsed.program.items, &parsed.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, facts, own, library) }) { __nikaia_found = true; break; } } __nikaia_found } } });
     let mut errors: Vec<String> = vec![];
     if places { errors.push(String::from("task::OverBudget")); }
     compiler::Contribution { call: None, given: vec![], errors, fatal: vec![], result: None }
