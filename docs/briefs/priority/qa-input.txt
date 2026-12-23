@@ -1,0 +1,42 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/priority/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --digests
+DIGEST check.drive output ffe3ced77f2aa3f1, recorded 818f8c13aa86e1f2
+DIGEST check.gate bb497b1bbbf77925
+DIGEST check.chain 2054319fd1bdb88a
+Perf: red check.drive
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+de29c5897 badges: regenerate for the tree under test
+ee1a0302f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue-priority
+4cd9255c5 Merge origin/develop into queue/priority
+5458435cf Merge origin/develop into queue/priority
+8c7b5ba21 perf.baseline: record check.drive's output after the warnings sweep of drive.nika
+3df91a78c The batch's two new index checks are guarded where their values arrive
+937fffe6e The NK1261 test returns its parameter where it expects a warning on the result
+8a04eae0c A test program counts with 1..<3, not the old range spelling
+a24b5ce1a std.contracts writes the plain String its text and bigint parse functions now declare
+692e58be0 badges: regenerate for the tree under test
+56ed4af98 A typed entry of a package's grammar is called from another package
+20be5b9fa A match over a for mut element binds its parts in place
+d47531b3f A typed grammar entry G::read[T] is called from every file of its package
+3bf191f08 The scripts, benches, fixtures and library tests hold no warning but NK1308
+b6a86549e std and the packages hold no redundant ref or clone, and NK1385 asks room only of a text
+359ac1d6b The test programs hold no Nikaia warning but those they pin
+0343c0bb4 NK1350 and NK1261 no longer ask for a deletion the program is refused without, and a text given to a `with` field moves
+2583a91c2 The compiler's sources hold no redundant ref, clone or fallback: 5,087 warnings fall to 433
+1bdda0e36 NK1261 is silent where the ref on text says something, and a name bound again is not the lent one before it
+
+Briefs and reports of this batch (docs/briefs/priority/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/priority/issue-4360.md
+/home/user/Nikaia/docs/briefs/priority/issue-3583.md
+/home/user/Nikaia/docs/briefs/priority/issue-3583.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
