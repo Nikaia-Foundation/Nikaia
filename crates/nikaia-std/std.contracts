@@ -10197,6 +10197,20 @@ signature = "(ref self, span: time::Duration)"
 
 [impl."time::Clock for task::StepClock"]
 
+# --- `hint`: what a program says to the code generator (ADR-hint-here-v1) ----
+#
+# **`hint::here(value)`: `value` is computed by this point of the program**
+# (D1). It changes no value. A platform primitive (ADR-platform-layer-v1): an
+# empty register barrier, nothing on wasm32 (D4). `value` is a number, a `bool`
+# or a `simd::Fixed` one vector register of the target holds; another is
+# `NK1420` (D3).
+[fn."hint::here"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(value: ?)"
+
 # --- `simd`: vectors a program holds (ADR-377, provisional) ------------------
 #
 # **`simd::Lanes[T]` holds as many lanes as the build's widest integer

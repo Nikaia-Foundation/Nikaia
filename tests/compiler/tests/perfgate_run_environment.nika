@@ -18,7 +18,7 @@ fn root() -> String throws {
 }
 
 fn sh(script: String) throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"])
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).run()
 	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
 }
 
@@ -35,16 +35,7 @@ fn gate(nikaia: String, repo: String, work: String, leaked: String, extra: Vec[S
 	for a in extra {
 		args.push(a.clone())
 	}
-	let out = process::run(
-		nikaia,
-		args; dir: work.clone(),
-		env: [
-			("PERFGATE_VALGRIND", f"{work}/valgrind"),
-			("PERFGATE_METHOD", "callgrind"),
-			("PERFGATE_MACHINE", "x86_64"),
-			("LEAKED", leaked.clone()),
-		],
-	)
+	let out = process::command(nikaia, args).dir(work.clone()).env("PERFGATE_VALGRIND", f"{work}/valgrind").env("PERFGATE_METHOD", "callgrind").env("PERFGATE_MACHINE", "x86_64").env("LEAKED", leaked.clone()).run()
 	println(out.stdout.trim().replace(f"{work}/w", "WORK"))
 	println(f"exit {out.code}")
 }

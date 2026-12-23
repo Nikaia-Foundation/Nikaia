@@ -1163,7 +1163,9 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         state.text_literal(world, &lane, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, true);
         check_core_splat_lane_marked(state, &made, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
         check_core_splat_narrowed(state, world, &lane, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &found);
+        check_core_splat_asked(state, world, &lane, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
     }
+    if key == "hint::here" && !world.own.functions.contains_key(nikaia_std::index::as_text(&key)) && found.len() == 1 { check_simd_one_register(state, &host.cpu_level(), &host.cpu_arch(), unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span); }
     if lanes && name == "simd::load" && args.len() == 2 {
         let read = check_simd_bytes(&made);
         if read != 0 {
@@ -1518,12 +1520,32 @@ pub(crate) fn check_core_splat_narrowed(state: &mut CheckState, world: &CheckWor
         _ => return,
     };
     if lane_name != "i8" && lane_name != "u16" && lane_name != "i16" { return; }
-    if found.len() != 1 || !state.open_numbers_in(world, arg).is_empty() { return; }
+    if state.open_number_cast(world, arg, lane) || found.len() != 1 { return; }
     let given = match unsafe { nikaia_std::proven::read(&found, (0) as usize) } {
         Ty::Named { name, .. } => name == "i64",
         _ => false,
     };
     if given { state.facts.narrowing_casts.insert(id_of(arg) as i64, FactNarrowing::IntoLanes(lane_name)); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_splat_asked(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, lane: &Ty, arg: &Expr, span: &Span) {
+    if a_lit_int(arg) { return; }
+    let at = check_span_at(world, arg, span);
+    let lane_name = match lane {
+        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return,
+    };
+    if lane_name != "i8" && lane_name != "u16" && lane_name != "i16" {
+        let want: Option<Ty> = Some(lane.clone());
+        state.constant_fits(world, arg, (want).as_ref(), &at);
+        return;
+    }
+    if written_in_literals(arg) {
+        let folded = match state.constant_of(world, arg) { Some(__nikaia_value) => __nikaia_value, None => return };
+        state.a_number_not_fitting(&folded, false, &lane_name, &at, None);
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

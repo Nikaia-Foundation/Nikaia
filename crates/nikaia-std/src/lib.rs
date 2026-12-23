@@ -61,6 +61,7 @@ pub mod func;
 pub mod grammar;
 pub mod graphemes;
 pub mod hash;
+pub mod hint;
 pub mod html;
 pub mod http1;
 pub mod index;
@@ -397,6 +398,8 @@ pub mod prelude {
     pub use crate::bytes::ByteReads as _;
     // `simd::Lanes`, `simd::Fixed`, `simd::Mask` and their operations (ADR-377).
     pub use crate::simd;
+    // `hint::here` (ADR-hint-here-v1).
+    pub use crate::hint;
     // `raw::Pointer`, `raw::PointerMut` and `raw::alloc` (ADR-pointers-v1).
     pub use crate::raw;
     // `p.to_address()` of a raw pointer (ADR-pointers-v1 D2).

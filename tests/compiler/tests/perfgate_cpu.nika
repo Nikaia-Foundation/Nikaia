@@ -1,0 +1,68 @@
+// scripts/perfgate.nika (#4758): a `nikaia` line's `cpu=LEVEL` builds the
+// program with `nikaia build --cpu=LEVEL`, alone or beside `trust=` and a
+// package, and is no dependency of its project; a line without it runs a
+// plain `nikaia build`. Two lines of one source at two levels give two
+// binaries, each with a row of its own. The gate runs from a copy of the
+// script in a stand-in repository whose `target/release/nikaia` writes a
+// "binary" that prints the arguments it was built with, counted by a
+// stand-in valgrind.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let fake = f"{tmp.path().to_text()}/repo"
+	sh(f"mkdir -p {fake}/scripts {fake}/target/release && cp {root()}/scripts/perfgate.nika {fake}/scripts/")
+	fs::write(f"{fake}/prog.nika", fs::Root::Anywhere, "fn main() {\n}\n")
+	// The stand-in compiler: its "binary" prints the arguments of the build.
+	fs::write(
+		f"{fake}/target/release/nikaia",
+		fs::Root::Anywhere,
+		"#!/bin/sh\nmkdir -p target/nikaia/bin\nprintf '#!/bin/sh\\necho \"%s\"\\n' \"$*\" > target/nikaia/bin/perf\nchmod +x target/nikaia/bin/perf\n",
+	)
+	// The stand-in counter: 1000 instructions for whatever it runs.
+	fs::write(
+		f"{fake}/valgrind",
+		fs::Root::Anywhere,
+		"#!/bin/sh\nfor a in \"$@\"; do case $a in --callgrind-out-file=*) out=${a#*=};; esac; done\necho 'totals: 1000' > \"$(echo \"$out\" | sed s/%p/1/)\"\nwhile [ \"${1#--}\" != \"$1\" ]; do shift; done\nexec \"$@\"\n",
+	)
+	sh(f"chmod +x {fake}/target/release/nikaia {fake}/valgrind")
+	fs::write(
+		f"{fake}/perf.baseline",
+		fs::Root::Anywhere,
+		f"nikaia plain prog.nika\nnikaia v3 prog.nika cpu=x86-64-v3\nnikaia both prog.nika logic trust=stdin cpu=x86-64-v2\nrow plain.nikaia run 1000 1 - {{work}}/bin/plain\nrow v3.nikaia run 1000 1 - {{work}}/bin/v3\n",
+	)
+	let out = process::command(toolchain(), [
+			"run",
+			f"{fake}/scripts/perfgate.nika",
+			"--",
+			"--baseline",
+			"perf.baseline",
+			"--work",
+			"w",
+		]).dir(fake.clone()).env("PERFGATE_METHOD", "callgrind").env("PERFGATE_MACHINE", "x86_64").env("PERFGATE_VALGRIND", f"{fake}/valgrind").run()
+	println(out.stdout.trim().replace(fake, "REPO"))
+	println(f"exit {out.code}")
+	for name in ["plain", "v3", "both"] {
+		println(f"== {name}: {sh(f"{fake}/w/bin/{name}")}")
+	}
+	println(sh(f"sed -n '/^.dependencies/,$p' {fake}/w/both/nikaia.toml").replace(fake, "REPO"))
+	println(sh(f"cat {fake}/w/out/plain.nikaia.stdout {fake}/w/out/v3.nikaia.stdout"))
+}

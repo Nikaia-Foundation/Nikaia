@@ -8,9 +8,42 @@ quotes a figure.
   mispredicted branches, from callgrind (`valgrind --tool=callgrind
   --branch-sim=yes`). On these shared machines the same binary moves by
   1.4-1.9x from one day to the next; a count does not. Wall time is allowed
-  only as a ratio to other languages measured in the same run (the median of
-  interleaved runs in shuffled order, 1.0 = the fastest), beside the counts and
+  only as a ratio to other languages measured in the same run (rounds in
+  shuffled order, 1.0 = the fastest, published only as the next point
+  says), beside the counts and
   never in their place. No absolute figure in seconds goes into a document.
+* **When a time ratio may be published** (owner, 2026-12-23, #4535). A
+  ratio of wall times stands beside the counts only when all three hold;
+  otherwise it is a hint in a report and goes no further.
+  1. **A ratio a round.** Each round runs every program once, back to back,
+     in a shuffled order. The figure is the median over the rounds of each
+     round's ratio to the reference program of that round, so load that hits
+     a round hits every program in it. At least 15 rounds.
+  2. **The spread beside it.** The interquartile range of the round ratios
+     is printed with the figure, never left out.
+  3. **Three runs apart.** Three runs at least an hour apart agree within
+     5 %; the published figure is the middle one, with the range of the
+     three.
+
+  Counts stay first: a gate, a trend or a claim of "fewer instructions" is
+  a count, and a time ratio is a second column, never a gate. `game.nika
+  --time --samples FILE --runs N` prints the figure as estimate (b), with
+  its spread. What the rule leaves out, and why:
+  * No load guard from `/proc/stat`: on a shared VM it does not see the
+    neighbour's load (owner, 2026-12-21).
+  * No pinned pairs (`--together`): they moved every estimate more than
+    sequential rounds did, and changed the ratios of entries on every core
+    (fasta's Rust 1.39 to 1.06-1.18; #4549, 2026-12-21).
+  * Not the ratio of medians over the whole run, today's `--time` row: under
+    a 3 s burst on one core it moved up to 138 thousandths, the ratio a round
+    up to 72 (#4549). Five rounds of it gave fannkuch-redux 1.25 and 1.10 against
+    C on two days.
+  * Not the ratio of the fastest runs: its spread is narrow, but sessions
+    differed by 110-121 thousandths (#4549).
+
+  The same ratio from user plus system time moved least of all (at most 23
+  thousandths), but it counts work on all cores, not the time a person
+  waits, so it is a check beside the figure, not the figure.
 * **The performance gate** (#2811): `nikaia run scripts/perfgate.nika`
   counts the rows of `benches/perf.baseline` (compile rows at 2 %, runtime
   rows beside their Rust entries at 1 %) with the compiler of the release

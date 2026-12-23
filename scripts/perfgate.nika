@@ -91,7 +91,7 @@
 //
 //     compiler <shell command>
 //     build <shell command>
-//     nikaia <name> <source.nika> [<package>] [trust=<key>,...]
+//     nikaia <name> <source.nika> [<package>] [trust=<key>,...] [cpu=<level>]
 //     row <name> <kind> <instructions>[/<tokens>] <tolerance %> <digest> <command>
 //     count <basis> <name> <instructions>[/<tokens>]
 //     reads <name> <file>...
@@ -110,7 +110,10 @@
 // executor's `io_uring_enter` wait). `trust=args,files` writes those keys
 // under the project's `[trust]` (ADR-trust-v1 D1): the gate wrote the input
 // and chose the command line, so a program that reads them says so where its
-// manifest would. `kind` is `compile` or `run`;
+// manifest would. `cpu=x86-64-v3` builds the program for that CPU level
+// (`nikaia build --cpu=x86-64-v3`, #4758), so a program with a path of its own
+// there has a row for it; without it the build takes the machine's baseline
+// level. `kind` is `compile` or `run`;
 // `instructions` the recorded count (0: not recorded yet), in a `compile` row
 // with the `tokens` it was recorded over; `reads` names the files a `compile`
 // row's check reads, from the root (every compile row has one; a ledger's `#`
@@ -314,7 +317,15 @@ fn build_nikaia(repo: String, work: String, at: String, nikaia: String, words: V
 	let made = sh(f"mkdir -p {dir}/src {work}/bin && cp {repo}/{source} {dir}/src/main.nika")
 	if made.code != 0 { error(f"copy of {source}", f"{made.stdout}{made.stderr}") }
 	let mut uses = String()
+	let mut cpu = ""
 	for word in words[3..] {
+		match word.strip_prefix("cpu=") {
+			level => {
+				cpu = f" --cpu={level}"
+				continue
+			},
+			null => {},
+		}
 		match word.strip_prefix("trust=") {
 			keys => {
 				uses.push_str("\n[trust]\n")
@@ -333,7 +344,7 @@ fn build_nikaia(repo: String, work: String, at: String, nikaia: String, words: V
 		f"[package]\nname = \"perf\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n\n[build.aarch64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n{uses}",
 	)
 	fs::write(f"{at}/{name}/runtime.toml", fs::Root::Dir("."), "io-method = \"blocking\"\n")
-	let built = sh(f"cd {dir} && {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/perf {work}/bin/{name}")
+	let built = sh(f"cd {dir} && {nikaia} build{cpu} >build.log 2>&1 && cp target/nikaia/bin/perf {work}/bin/{name}")
 	if built.code != 0 {
 		error(f"nikaia build of {source} (log in {dir}/build.log)", f"{built.stdout}{built.stderr}")
 	}
