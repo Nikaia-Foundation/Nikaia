@@ -190,6 +190,7 @@ impl EmitState {
 			awaited: awaited.clone(),
 			tasks_channel: "",
 			tasks_function: "",
+			fails_with: [],
 		}
 
 		// A function body's last statement is the *function's* value, which is

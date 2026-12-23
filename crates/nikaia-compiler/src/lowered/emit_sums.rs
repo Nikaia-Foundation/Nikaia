@@ -37,6 +37,15 @@ impl EmitState {
         let found = match self.sums.get(&contract.fails_with) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(nikaia_std::block::Text::from(found.to_string()))
     }
+    pub(crate) fn set_in(&self, scope: &EmitScope) -> Vec<String> {
+        if scope.function == "" { return scope.fails_with.copy_owned(); }
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&scope.function)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        contract.fails_with.copy_owned()
+    }
+    pub(crate) fn sum_in(&self, scope: &EmitScope) -> Option<String> {
+        let found = match self.sums.get(&self.set_in(scope)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        Some(nikaia_std::block::Text::from(found.to_string()))
+    }
     pub(crate) fn dependency_of(&self, key: &str) -> Option<String> {
         if self.is_std { return None; }
         let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
@@ -432,22 +441,22 @@ impl EmitState {
         format!(".map_err({})", opening)
     }
     pub(crate) fn box_opening(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, scope: &EmitScope) -> String {
-        if scope.channel == "std::boxed::Box<dyn std::error::Error>" || scope.function == "" { return String::from(""); }
-        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&scope.function)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        if scope.channel == "std::boxed::Box<dyn std::error::Error>" { return String::from(""); }
+        let set = self.set_in(scope);
         let mut arms: String = String::from("");
-        for member in contract.fails_with.iter() {
+        for member in set.iter() {
             let kind = self.name_of_error(world, member);
             if kind == 0 { return String::from(""); }
             let held = if kind == 2 { library_error_path(member, self.is_std) } else { nikaia_std::block::Text::from(member.to_string()) };
             arms = format!("{}if nikaia_std::error::holds::<{}>(&*error) {{ return nikaia_std::error::reopened::<{}>(error).into(); }} ", arms, held, held);
         }
         if arms == "" { return String::from(""); }
-        let mut sums: String = String::from("");
+        let mut sums: String = String::from(""); #[allow(clippy::redundant_locals)] let set = set;
         for (members, name) in self.sums.iter() {
             let mut inside = !members.is_empty();
             let mut borrows = false;
             for member in members.iter() {
-                if !nikaia_std::list::contains(&contract.fails_with, &member) { inside = false; }
+                if !nikaia_std::list::contains(&set, &member) { inside = false; }
                 if self.borrows_named(world, member) { borrows = true; }
             }
             if inside && !borrows && (!self.is_std || self.sums_written.contains(nikaia_std::index::as_text(&name))) {
