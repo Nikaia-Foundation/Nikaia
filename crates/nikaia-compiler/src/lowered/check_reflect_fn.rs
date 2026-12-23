@@ -397,10 +397,7 @@ pub(crate) fn check_fn_given<H: CheckHost>(state: &mut CheckState, world: &Check
                 let param = *param;
                 names.push(nikaia_std::block::Text::from(world.words.resolve(param).to_string()));
             }
-            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, name) = __nikaia_item; 
-                if at >= types.len() as i64 || (*(&types[nikaia_std::index::at(at)])).is_none() { return check_fn_untold(name); }
-            } } } }
+            for at in 0..names.len() as i64 { if ((at) as usize) >= types.len() || (*unsafe { nikaia_std::proven::read(&types, (at) as usize) }).is_none() { return check_fn_untold(unsafe { nikaia_std::proven::read(&names, (at) as usize) }); } }
             let before = state.findings.len() as i64;
             state.flow.lambda_asked = true;
             let found = check_core_expr(state, world, host, arg, span);

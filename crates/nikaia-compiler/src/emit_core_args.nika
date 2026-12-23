@@ -2076,6 +2076,9 @@ impl EmitState {
 		}
 		let contract = self.own_contracts.functions.get(wanted) ?? return false
 		let signature = contract.signature?.clone() ?? return false
+		if signature.params.len() < declared.len() {
+			return false
+		}
 		let mut written: Vec[String] = []
 		for at in 0..<declared.len() {
 			// The receiver a method reads is lent by the call, and what the
@@ -2149,7 +2152,7 @@ impl EmitState {
 			},
 			else => "",
 		}
-		if method != "" && !lent.is_empty() && lent[0] == 4 {
+		if method != "" && !names.is_empty() && !lent.is_empty() && lent[0] == 4 {
 			let mut rest: Vec[String] = names.clone()
 			let mut ways: Vec[i64] = lent.clone()
 			rest.remove(0)

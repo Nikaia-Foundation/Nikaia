@@ -580,9 +580,9 @@ fn check_fn_given[H: CheckHost](
 				names.push(world.words.resolve(param).clone())
 			}
 			// Nothing but the lambda says what its parameters are.
-			for (at, name) in names.iter().enumerate() {
+			for at in 0..<names.len() {
 				if at >= types.len() || types[at] == null {
-					return check_fn_untold(name)
+					return check_fn_untold(names[at])
 				}
 			}
 			// Walked again by the ordinary path, which says what is wrong.

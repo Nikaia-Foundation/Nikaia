@@ -730,12 +730,12 @@ older one.
 
 Paths: `ledger`, `bounds_walk`, `bounds_proven`, `proven_taken`, `panics::infer`, `Ledger::infer`, `bounds proof`
 
+A topic section as above: files, measure, latest figures with date and commit.
+
 * When `ledgers.nika` says a `--locked` build failed, its 40-line head can cut off the reason, the last `Error:` block: run `nikaia build --locked` in a copy of the project. (qa http)
 * Worker entries reach the book through `proofs_book_found` / `proofs_book_merge`; a regression test of that needs two source files. (qa http)
 * A proved `st:` log stops replaying when the CNF encoding changes; print `sv_check_trimmed`'s reason in `sv_trimmed_verified` to see it. (qa http)
 * A test that needs an entry in `nikaia.proofs` needs a check the cheap tier cannot decide (for example the parity of numbers that are plus or minus 1). (qa http)
-A topic section as above: files, measure, latest figures with date and commit.
-
 * Files: `crates/nikaia-compiler/src/ledger*.nika` (the ledger and its first search), `panics.nika` (`panics::infer`, asks `bounds::proven_for_lowering`), `bounds_*.nika` (the proof; `bounds_proven.nika` keeps a unit's `Proven` with a digest, `bounds::proven_taken` reuses it when the digest matches). There is no `compiler/contracts/` directory. (5651724e)
 * Measure: callgrind of `nikaia check src/main.nika` on a copy of `packages/logic` with `target/` removed; the corpus tests (`crates/nikaia/tests/it/bytes.rs`, `contracts.rs`, `tethers.rs`, `sharing.rs`) run only the ledger over the whole corpus. (5651724e, #2474)
 * Figures (2026-11-21, 5651724e, ADR-prover-loops-v1 D16): `packages/logic` ledger parallel first search 179.9 G -> 493.9 G Ir (through loops), lowering's second proof 352.2 G -> 45.1 G, total 554.5 G -> 565.0 G. (#2451)

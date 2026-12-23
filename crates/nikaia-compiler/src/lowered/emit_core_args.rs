@@ -1031,9 +1031,10 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        if (signature.params.len() as i64) < declared.len() as i64 { return Ok(false); }
         #[allow(unused_mut)] let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for at in 0..declared.len() as i64 {
-            let changed = nikaia_std::list::contains(&signature.mutable, &(&signature.params[(at) as usize]).0) || at == 0 && signature.takes_a_receiver() && contract.mutates;
+            let changed = nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0) || at == 0 && signature.takes_a_receiver() && contract.mutates;
             let lends = if *unsafe { nikaia_std::proven::read(&lent, (at) as usize) } == 4 { "&" } else if changed { "&mut " } else { "" };
             let spelled = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), unsafe { nikaia_std::proven::read(&declared, (at) as usize) }, &EmitLifetimes::Elided);
             written.push_in(format!("{}{}", lends, spelled), nikaia_std::block::place::Block);
@@ -1074,12 +1075,12 @@ impl EmitState {
             Expr::Path(parts, _) => if parts.is_empty() { String::from("") } else { escaped_name(&emit_text(world, *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) })) },
             _ => String::from(""),
         };
-        if method != "" && !lent.is_empty() && *unsafe { nikaia_std::proven::read(&lent, (0) as usize) } == 4 {
+        if method != "" && !names.is_empty() && !lent.is_empty() && *unsafe { nikaia_std::proven::read(&lent, (0) as usize) } == 4 {
             let mut rest: Vec<String> = names.copy_owned();
             let mut ways: Vec<i64> = lent.copy_owned();
             rest.remove(0);
             ways.remove(0);
-            out.push(&format!("{}.{}({}", *(&names[0]), method, emit_arg_passing(&rest, &ways)));
+            out.push(&format!("{}.{}({}", *unsafe { nikaia_std::proven::read(&names, (0) as usize) }, method, emit_arg_passing(&rest, &ways)));
             self.emit_arg_defaults(world, walk, out, host, named, rest.is_empty(), depth, flow, scope)?;
             out.push(")");
             return Ok(());

@@ -630,16 +630,7 @@ fn vc_variable(expr: ref Expr, ask: ref VcAsk) -> String? {
 	}
 }
 
-/// Whether one of a statement's own expressions is the variable `name`.
-fn vc_names_in_stmt(
-	stmt: ref Stmt,
-	name: String,
-	ask: ref VcAsk,
-	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-) -> bool {
-	return stmt_names_name(stmt, name, ask.names, holes_of)
-}
-
+/// Whether an expression names the variable `name`.
 fn vc_names_in(
 	expr: ref Expr,
 	name: String,
