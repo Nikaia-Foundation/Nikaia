@@ -228,7 +228,10 @@ pub(crate) fn check_core_flow_meet(state: &mut CheckState, world: &CheckWorld<'_
     if text.is_some() { return nikaia_std::index::or(text, || Ty::Unknown); }
     let at_null = state.arms_meet_at_null(world, arms);
     if at_null.is_some() { return nikaia_std::index::or(at_null, || Ty::Unknown); }
-    let with_holes = arms_meet_with_holes(arms);
+    let met_tuples = state.tuples_meet_at_null(world, arms);
+    let mut met: Vec<CheckArm<'_>> = vec![];
+    if met_tuples.is_some() { for (arm, ty) in arms.iter().zip(nikaia_std::index::or(met_tuples, || vec![].into()).iter()) { met.push(CheckArm { tail: arm.tail, ty: ty.clone() }); } }
+    let with_holes = arms_meet_with_holes(if !met.is_empty() { &met } else { arms });
     if with_holes.is_some() { return nikaia_std::index::or(with_holes, || Ty::Unknown); }
     check_core_flow_disagree(state, world, expr, arms, span);
     Ty::Unknown
