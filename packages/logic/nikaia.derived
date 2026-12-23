@@ -9,7 +9,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 [sources]
 "logic_alethe.nika" = "ac5a79ec6aa15b1574b1814815cad1de075a8754f5c275e2fa2469035b8e64f1"
 "logic_horn.nika" = "c85ac33cae70f32b319ec110bb831c539444a5687c4db7bb13ee040b4cbe2c8a"
-"logic_lia.nika" = "ce6e3090524b5e59e3947f4143f1f32887d2ff8fefb02e9d2314a7187d040fff"
+"logic_lia.nika" = "36afa9d84a3955a9d5ec1461d5902ea842d6b4a1662c7cbbd7371e6f7c2218ca"
 "logic_meaning.nika" = "cf92c4428514dc001375d2cb7812b3c168439d2ba4651a0d867489bcf39cb44c"
 "logic_normal.nika" = "9b52cceaea9f6d5608c354b930a81ff99cbe1efeed8b979b0147c2b48c5e14ec"
 "logic_search.nika" = "cfb21174fbfd85ca61f0ace59a150ba2c21af888e4eba024898cbfc10511a469"
