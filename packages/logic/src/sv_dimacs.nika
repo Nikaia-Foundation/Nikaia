@@ -4,7 +4,9 @@
 // SAT core's input format and the run over it.
 //
 // * `p cnf VARS CLAUSES` heads the file; `c` lines are comments; a clause
-//   is its literals (`3`, `-7`) ended by `0`, and may span lines.
+//   is its literals (`3`, `-7`) ended by `0`, and may span lines. A `%`
+//   line ends the file, as SATLIB's files do: the lone `0` after it is no
+//   empty clause.
 // * An `x` line is one XOR constraint, the dialect CryptoMiniSat reads:
 //   `x1 -2 3 0` (or `x 1 -2 3 0`) says the XOR of the literals is true,
 //   so `x1 2 0` is `x1 ≠ x2` and `x-1 2 0` is `x1 = x2`. It stays an XOR
@@ -38,7 +40,10 @@ pub fn sv_dimacs_read(source: String) -> SvDimacsRead sync {
 	for raw in source.lines() {
 		line_no += 1
 		let line = raw.replace("\t", " ").trim().clone()
-		if line.is_empty() || line.starts_with("c") || line.starts_with("%") {
+		if line.starts_with("%") {
+			break
+		}
+		if line.is_empty() || line.starts_with("c") {
 			continue
 		}
 		if line.starts_with("p") {

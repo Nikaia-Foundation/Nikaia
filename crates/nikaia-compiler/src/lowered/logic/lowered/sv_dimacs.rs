@@ -21,7 +21,8 @@ pub fn sv_dimacs_read(source: &str) -> SvDimacsRead {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         line_no += 1;
         let line = nikaia_std::block::Text::from(nikaia_std::block::Text::from(raw.replace("\t", " ")).trim().to_string());
-        if line.is_empty() || line.starts_with('c') || line.starts_with('%') { continue; }
+        if line.starts_with('%') { break; }
+        if line.is_empty() || line.starts_with('c') { continue; }
         if line.starts_with('p') {
             let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for f in line.split(' ') { if !f.is_empty() { fields.push_in(nikaia_std::block::Text::from(f.to_string()), nikaia_std::block::place::Block); } }

@@ -261,6 +261,17 @@ mod sv_dimacs_lowered {
 pub use sv_dimacs_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_drat_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_drat.rs");
+}
+#[allow(unused_imports)]
+pub use sv_drat_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_egraph_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -547,6 +558,17 @@ mod sv_trim_lowered {
 pub use sv_trim_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_veripb_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_veripb.rs");
+}
+#[allow(unused_imports)]
+pub use sv_veripb_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_walk_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -647,6 +669,10 @@ pub mod sv_dimacs {
     #[allow(unused_imports)]
     pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned, sv_dimacs_line_limited, sv_dimacs_line_set, sv_dimacs_check};
 }
+pub mod sv_drat {
+    #[allow(unused_imports)]
+    pub use super::{SvCnfRun, sv_cnf_run, sv_solution_line, sv_value_lines, SvDrat, sv_drat};
+}
 pub mod sv_egraph {
     #[allow(unused_imports)]
     pub use super::{SvEgraph, sv_egraph, sv_egraph_demo};
@@ -702,7 +728,7 @@ pub mod sv_proof {
 }
 pub mod sv_rod_line {
     #[allow(unused_imports)]
-    pub use super::{sv_line_stats};
+    pub use super::{sv_smtcomp_answer, sv_line_stats};
 }
 pub mod sv_row {
     #[allow(unused_imports)]
@@ -742,6 +768,10 @@ pub mod sv_theory {
     pub use super::{SvHeld, SvChecked, SvSolved, SvTheory, SvTh};
 }
 pub mod sv_trim {}
+pub mod sv_veripb {
+    #[allow(unused_imports)]
+    pub use super::{SvVeriPb, sv_veripb};
+}
 pub mod sv_walk {
     #[allow(unused_imports)]
     pub use super::{SvWalkParams, SvRandom, SvWalkRun};
@@ -821,4 +851,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "0af0673ef28e208680c3a7f8ca88c80913482a6569db53b8aba95b5f45af607f";
+pub const LOWERED_DIGEST: &str = "eaf3bf8616e12790c9b07cbb3568071f90d36c120beb1525f5852b8af1f01d7c";

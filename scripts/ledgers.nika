@@ -7,7 +7,8 @@
 //
 // A ledger directory is every project built in place outside `crates/`
 // (#2797): `examples/*`, `examples/foreign-runtime/serve`, `packages/*`,
-// `packages/logic/rod`, `benches/lowering`, `tests/page-examples`,
+// `packages/logic/rod`, `packages/logic/competition`, `benches/lowering`,
+// `tests/page-examples`,
 // `tests/language`, `tests/build-time` and `tests/compiler`, each found by
 // its `nikaia.toml`.
 // Each commits its `nikaia.lock` and the ledgers its build writes
@@ -112,7 +113,7 @@ fn ledgers_dirs(tmp: String) -> Vec[String] throws {
 		"sh",
 		[
 			"-c",
-			f"cd '{tmp}' && ls -d examples/*/nikaia.toml examples/foreign-runtime/serve/nikaia.toml packages/*/nikaia.toml packages/logic/rod/nikaia.toml benches/lowering/nikaia.toml tests/page-examples/nikaia.toml tests/language/nikaia.toml tests/build-time/nikaia.toml tests/compiler/nikaia.toml 2>/dev/null | grep -v '^examples/fortunes/' | xargs -n1 dirname | sort -u",
+			f"cd '{tmp}' && ls -d examples/*/nikaia.toml examples/foreign-runtime/serve/nikaia.toml packages/*/nikaia.toml packages/logic/rod/nikaia.toml packages/logic/competition/nikaia.toml benches/lowering/nikaia.toml tests/page-examples/nikaia.toml tests/language/nikaia.toml tests/build-time/nikaia.toml tests/compiler/nikaia.toml 2>/dev/null | grep -v '^examples/fortunes/' | xargs -n1 dirname | sort -u",
 		],
 	).stdout
 	let mut dirs: Vec[String] = []

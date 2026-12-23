@@ -120,6 +120,21 @@ fn sv_line(source: String, engine: String) -> String {
 	return sv_line_stats(source, engine, false)
 }
 
+/// **The answer SMT-COMP's Single Query Track reads** on the SMT-LIB script
+/// `source`: `unsat` where the refutation passed its checker, `sat` where the
+/// model was evaluated on the assertions, `unknown` for everything else, a
+/// rejected log or model too: one wrong answer costs the division.
+pub fn sv_smtcomp_answer(source: String) -> String sync {
+	let line = sv_line_stats(source, "new:cases=1000000000", false)
+	if line.starts_with("proved ") {
+		return "unsat"
+	}
+	if line.starts_with("refuted ") {
+		return "sat"
+	}
+	return "unknown"
+}
+
 /// `sv_line`, where `stats` says so with the new engine's counters on a
 /// second line (`stats: ...`, #1312 item 2).
 pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync {

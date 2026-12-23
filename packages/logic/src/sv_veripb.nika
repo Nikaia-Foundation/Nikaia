@@ -1,0 +1,323 @@
+// packages/logic/src/sv_veripb.nika
+//
+// **A refutation as a VeriPB proof** (format 3.0, *Documentation of VeriPB
+// and CakePB for the SAT Competition 2026*): the export of the logs DRAT
+// cannot say (`sv_drat.nika`), so that a competition run keeps the XOR
+// elimination, the symmetry breaking and the fresh atoms of the search.
+//
+// A clause is the inequality `l1 + ... + lk >= 1`. Constraint `c + 1` is the
+// file's clause `c`, and each rule numbers what it derives from there on.
+//
+// * `Learn` is `rup` with its hints, which are LRAT's: nothing is searched.
+// * `Substitute` is `red` with its witness, `Define` one `red` per clause
+//   with the fresh atom's value as the witness.
+// * An XOR entry is the equality `Σ x - 2·Σ y = b` over the integers, kept as
+//   its two inequalities `Σ x - 2·Σ y >= b` and `-Σ x + 2·Σ y >= -b` (Gocht
+//   and Nordström, AAAI 2021). `XorSum` adds them. `XorClause` adds to each
+//   the literals of the clause, which makes every coefficient even, halves
+//   both, rounding up, and adds the halves: what is left is the clause.
+// * `XorGather` derives the equality from the clauses that spell the XOR:
+//   see `gather`.
+//
+// `sv_check` stays what is trusted here (ADR-solver-proof-rules-v1 §3 A).
+
+/// A VeriPB proof of a refutation, written part by part (`next`).
+pub struct SvVeriPb {
+	/// The next step of the log to write.
+	at: i64,
+	/// The number of the last constraint.
+	last: i64,
+	/// The fresh variables `y` named so far.
+	fresh: i64,
+	/// Per entry of the log its constraint; of an XOR entry the first
+	/// inequality.
+	id: Vec[i64],
+	/// Per entry the second inequality of an XOR, else `0`.
+	twin: Vec[i64],
+	done: bool,
+	/// The step this export cannot say, else empty.
+	pub refused: String,
+}
+
+/// The proof of a run, from its start.
+pub fn sv_veripb() -> SvVeriPb sync {
+	return SvVeriPb { at: 0, last: 0, fresh: 0, id: [], twin: [], done: false, refused: "" }
+}
+
+/// The literal `l` as VeriPB writes it.
+fn sv_veripb_lit(l: u32) -> String {
+	return if l % 2 == 0 { f"x{l / 2 + 1}" } else { f"~x{l / 2 + 1}" }
+}
+
+/// The clause `lits` as an inequality.
+fn sv_veripb_clause(lits: ref Array[u32]) -> String {
+	let mut out = ""
+	for l in lits {
+		out.push_str(f"1 {sv_veripb_lit(l)} ")
+	}
+	return out + ">= 1"
+}
+
+/// The literal of atom `v` that is false where bit `bit` of `pattern` is the
+/// atom's value.
+fn sv_veripb_differs(v: u32, pattern: i64, bit: i64) -> String {
+	return if (pattern >> bit) % 2 == 1 { f"~x{v + 1}" } else { f"x{v + 1}" }
+}
+
+/// `2` to the power `n`.
+fn sv_veripb_power(n: i64) -> i64 {
+	let mut p = 1
+	for _ in 0..<n {
+		p *= 2
+	}
+	return p
+}
+
+impl SvVeriPb {
+	/// Entry `e`'s constraint is `id`, the second inequality of an XOR
+	/// `twin`.
+	fn made(ref mut self, id: i64, twin: i64) {
+		self.id.push(id)
+		self.twin.push(twin)
+	}
+
+	/// One rule's line `text`, which derives one constraint; its number.
+	fn rule(ref mut self, mut out: String, text: String) -> i64 {
+		out.push_str(text)
+		out.push_str(";\n")
+		self.last += 1
+		return self.last
+	}
+
+	/// The numbers of the entries `ids`, each after a space.
+	fn numbers(ref self, ids: ref Vec[u32]) -> String {
+		let mut out = ""
+		for e in ids {
+			out.push_str(f" {self.id[e]}")
+		}
+		return out
+	}
+
+	/// The sum of the first (`first`) or second inequalities of the XOR
+	/// entries `ids`, in reverse polish notation.
+	fn summed(ref self, ids: ref Vec[u32], first: bool) -> String {
+		let mut out = ""
+		let mut n = 0
+		for e in ids {
+			let id = if first { self.id[e] } else { self.twin[e] }
+			out.push_str(if n == 0 { f"{id}" } else { f" {id} +" })
+			n += 1
+		}
+		return out
+	}
+
+	/// **One inequality of a gathered XOR** over the atoms `vars`: `body >=
+	/// bound`, from the constraints `hints`. For each assignment of the
+	/// atoms, `body + big·Σ(literals it makes false) >= bound` is `rup`:
+	/// `big` lets it hold wherever one of those literals is true, and where
+	/// none is the atoms are fixed, which falsifies a clause of the XOR or
+	/// fixes every `y` at its count. Two of them that differ in one atom give
+	/// the inequality without that atom, by contradiction; after the last
+	/// atom `body >= bound` is left.
+	fn one_side(
+		ref mut self,
+		mut out: String,
+		vars: ref Vec[u32],
+		body: String,
+		bound: i64,
+		big: i64,
+		hints: String,
+	) -> i64 {
+		let k = vars.len()
+		let mut level: Vec[i64] = []
+		let mut spent = ""
+		for pattern in 0..<sv_veripb_power(k) {
+			let mut text = f"rup {body}"
+			for i in 0..<k {
+				text.push_str(f"{big} {sv_veripb_differs(vars[i], pattern, i)} ")
+			}
+			let id = self.rule(out, f"{text}>= {bound} :{hints}")
+			level.push(id)
+			spent.push_str(f" {id}")
+		}
+		// `level[p]` holds the assignments of the first `left` atoms.
+		let mut left = k
+		while left > 0 {
+			left -= 1
+			let half = sv_veripb_power(left)
+			let mut above: Vec[i64] = []
+			for pattern in 0..<half {
+				let mut text = f"pbc {body}"
+				for i in 0..<left {
+					text.push_str(f"{big} {sv_veripb_differs(vars[i], pattern, i)} ")
+				}
+				out.push_str(f"{text}>= {bound} : subproof\n")
+				let not = self.last + 1
+				out.push_str(f"pol {level[pattern]} {not} + {big} d;\n")
+				out.push_str(f"pol {level[pattern + half]} {not} + {big} d;\n")
+				out.push_str(f"pol {not + 1} {not + 2} +;\n")
+				self.last += 4
+				let id = self.rule(out, f"qed pbc : {not + 3}")
+				above.push(id)
+				if left > 0 {
+					spent.push_str(f" {id}")
+				}
+			}
+			level = above
+		}
+		out.push_str(f"del id{spent};\n")
+		return level[0]
+	}
+
+	/// **The XOR over `vars` with parity `odd`** the clause entries `ids`
+	/// spell out, as its equality. With `b` the parity, the atoms' count is
+	/// `b + 2i`; the fresh `y_j` is defined as "the count is at least `b +
+	/// 2j`", so `Σ y` is `i`. Both inequalities follow by cases
+	/// (`one_side`); the definitions are deleted after them.
+	fn gather(ref mut self, mut out: String, vars: ref Vec[u32], odd: bool, ids: ref Vec[u32]) {
+		let k = vars.len()
+		let b: i64 = if odd { 1 } else { 0 }
+		let half = (k - b) / 2
+		let mut ones = ""
+		let mut minus = ""
+		let mut zeros = ""
+		for v in vars {
+			ones.push_str(f"1 x{v + 1} ")
+			minus.push_str(f"-1 x{v + 1} ")
+			zeros.push_str(f"1 ~x{v + 1} ")
+		}
+		let mut defined = ""
+		for j in 1..half {
+			let y = f"y{self.fresh + j}"
+			let least = b + 2 * j
+			let lower = self.rule(out, f"red {least} ~{y} {ones}>= {least} : {y} -> 0")
+			let rest = k - least + 1
+			let upper = self.rule(out, f"red {rest} {y} {zeros}>= {rest} : {y} -> 1")
+			defined.push_str(f" {lower} {upper}")
+		}
+		for j in 1..half {
+			minus.push_str(f"2 y{self.fresh + j} ")
+		}
+		let mut plus = ones
+		for j in 1..half {
+			plus.push_str(f"-2 y{self.fresh + j} ")
+		}
+		self.fresh += half
+		let hints = f"{defined}{self.numbers(ids)}"
+		let first = self.one_side(out, vars, plus, b, b + 2 * half, hints.clone())
+		let second = self.one_side(out, vars, minus, -b, k - b, hints)
+		if half > 0 {
+			out.push_str(f"del id{defined};\n")
+		}
+		self.made(first, second)
+	}
+
+	/// The clause `lits` from the sum of the XOR entries `ids`.
+	fn xor_clause(ref mut self, mut out: String, lits: ref Vec[u32], ids: ref Vec[u32]) {
+		let mut even = ""
+		for l in lits {
+			even.push_str(f" {sv_veripb_lit(l)} +")
+		}
+		let first = self.summed(ids, true)
+		let second = self.summed(ids, false)
+		let id = self.rule(out, f"pol {first}{even} 2 c {second}{even} 2 c +")
+		self.made(id, 0)
+	}
+
+	/// The fresh atom `atom` defined by the clauses of `flat`.
+	fn define(ref mut self, mut out: String, atom: u32, flat: ref Vec[u32]) {
+		let mut at = 0
+		while at < flat.len() {
+			let n = flat[at] as i64
+			let lits = flat[at + 1..<at + 1 + n]
+			let value = if lits.contains(2 * atom) { 1 } else { 0 }
+			let id = self.rule(out, f"red {sv_veripb_clause(lits)} : x{atom + 1} -> {value}")
+			self.made(id, 0)
+			at += n + 1
+		}
+	}
+
+	/// The clause `lits` kept by the substitution `witness`: an atom's
+	/// positive literal and its image, in pairs.
+	fn substitute(ref mut self, mut out: String, lits: ref Vec[u32], witness: ref Vec[u32]) {
+		let mut images = ""
+		let mut at = 0
+		while at + 1 < witness.len() {
+			let to = witness[at + 1]
+			let image = if to == SV_TRUE { "1" } else if to == SV_FALSE { "0" } else {
+				sv_veripb_lit(to)
+			}
+			images.push_str(f" x{witness[at] / 2 + 1} -> {image}")
+			at += 2
+		}
+		let id = self.rule(out, f"red {sv_veripb_clause(lits)} :{images}")
+		self.made(id, 0)
+	}
+
+	/// The end of the proof, whose contradiction is constraint `id`.
+	fn conclude(ref mut self, mut out: String, id: i64) {
+		out.push_str(f"output NONE;\nconclusion UNSAT : {id};\nend pseudo-Boolean proof;\n")
+		self.done = true
+	}
+
+	/// **The next part of the proof of `run`**, `null` once it is whole or
+	/// refused.
+	pub fn next(ref mut self, run: ref SvCnfRun) -> String? sync {
+		if self.done || self.refused != "" || run.answer != "unsat" {
+			return null
+		}
+		let mut out = ""
+		if self.at == 0 {
+			self.last = run.query.clauses.len()
+			out.push_str(f"pseudo-Boolean proof version 3.0\nf {self.last};\n")
+		}
+		let end = self.at + SV_PROOF_PART
+		while self.at < end && self.at < run.steps.len() {
+			let step = run.steps.at(self.at)
+			self.at += 1
+			match step {
+				SvStep::Input(c) => self.made(c as i64 + 1, 0),
+				SvStep::Learn(lits, hints) => {
+					let near = self.numbers(hints)
+					let id = self.rule(out, f"rup {sv_veripb_clause(lits)} :{near}")
+					self.made(id, 0)
+					if lits.len() == 0 {
+						self.conclude(out, id)
+						return out
+					}
+				},
+				SvStep::Delete(e) => {
+					let twin = self.twin[e]
+					out.push_str(if twin == 0 { f"del id {self.id[e]};\n" } else {
+						f"del id {self.id[e]} {twin};\n"
+					})
+				},
+				SvStep::Substitute(lits, witness) => self.substitute(out, lits, witness),
+				SvStep::Define(atom, flat, _) => self.define(out, atom, flat),
+				SvStep::XorGather(vars, odd, ids) => self.gather(out, vars, odd, ids),
+				SvStep::XorSum(ids) => {
+					let first = self.rule(out, f"pol {self.summed(ids, true)}")
+					let second = self.rule(out, f"pol {self.summed(ids, false)}")
+					self.made(first, second)
+				},
+				SvStep::XorClause(lits, ids) => {
+					self.xor_clause(out, lits, ids)
+					if lits.len() == 0 {
+						self.conclude(out, self.last)
+						return out
+					}
+				},
+				other => {
+					self.refused = sv_step_kind(other)
+					return null
+				},
+			}
+		}
+		if self.at >= run.steps.len() {
+			// A file that holds the empty clause is refuted by no step.
+			let id = self.rule(out, "rup >= 1")
+			self.conclude(out, id)
+		}
+		return out
+	}
+}
