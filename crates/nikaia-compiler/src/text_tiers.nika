@@ -9358,7 +9358,16 @@ fn method_kinds(
 	let walked = list_of_elements(receiver, ask, walk)
 	for arg in args {
 		let bound = lambda_list_bound(arg, walked, ask, walk)
+		let element = lent_step_binding(receiver, method, arg, ask, walk)
+		if element != "" {
+			open_tier_scope(walk)
+			let local = lent_step_local(receiver, received, ask, walk)
+			bind_tier_local(element.clone(), local, walk)
+		}
 		given.push(tier_expr(arg, ask, walk))
+		if element != "" {
+			close_tier_scope(walk)
+		}
 		if bound != "" {
 			walk.lambda_lists.remove(bound)
 		}
@@ -9471,7 +9480,7 @@ fn method_kinds(
 	if method == "fold" && args.len() == 2 && given.len() == 2 {
 		match args[1] {
 			Expr::Closure { params, body, .. } => {
-				let made = mapped(params, body, received, ask, walk)
+				let made = mapped(params, body, plain_local(received), ask, walk)
 				if made.owned {
 					let word = text_source_word(args[0], ask, walk)
 					if word != null {
@@ -9488,7 +9497,14 @@ fn method_kinds(
 	// what its lambda hands back inside the option, so its kinds too (#1078).
 	if (method == "map" || method == "filter_map") && args.len() == 1 {
 		match args[0] {
-			Expr::Closure { params, body, .. } => return mapped(params, body, received, ask, walk),
+			Expr::Closure { params, body, .. } => {
+				let local = if lent_step_binding(receiver, method, args[0], ask, walk) != "" {
+					lent_step_local(receiver, received, ask, walk)
+				} else {
+					plain_local(received)
+				}
+				return mapped(params, body, local, ask, walk)
+			},
 			else => {},
 		}
 	}
@@ -10042,10 +10058,81 @@ fn pair_kinds(
 	return element_kinds(found, keys, ask, walk)
 }
 
+/// The place whose elements a chain lends one by one: the list under its
+/// `iter()` and the steps that hand each element on as it is. A list's own
+/// `map` (`list::ListExt::map`) takes the list, so it lends none.
+fn lent_steps_of(receiver: ref Expr, ask: ref TierAsk) -> ref Expr? {
+	match receiver {
+		Expr::MethodCall { receiver: inner, method, .. } => {
+			let name = ask.names.resolve(method)
+			if name == "iter" && a_walked_place(inner) {
+				return inner
+			}
+			if name == "filter"
+				|| name == "rev"
+				|| name == "skip"
+				|| name == "take"
+				|| name == "step_by" {
+				return lent_steps_of(inner, ask)
+			}
+			return null
+		}
+		else => return null,
+	}
+}
+
+/// **The parameter of a step's lambda over a lent list is a view of the
+/// element, as a `for` binding over it is** (ADR-views-v5 D5, D16, #3786):
+/// `words.iter().map(fn(w) { W { w: w } })`. The name to bind so, or `""`
+/// where the step hands its lambda no element of a parameter's list. A
+/// `keep` parameter's list ends with the function, so it is none.
+fn lent_step_binding(
+	receiver: ref Expr,
+	method: String,
+	arg: ref Expr,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> String {
+	if method != "map" && method != "filter_map" && method != "for_each" {
+		return ""
+	}
+	let name = match arg {
+		Expr::Closure { params, .. } => {
+			if params.len() != 1 {
+				return ""
+			}
+			ask.names.resolve(params[0]).clone()
+		}
+		else => return "",
+	}
+	let list = lent_steps_of(receiver, ask) ?? return ""
+	if !rooted_in_a_parameter(list, ask, walk) {
+		return ""
+	}
+	return name
+}
+
+/// The local `lent_step_binding` binds: what a `for` over the same list
+/// binds (`TierLocal::walked`).
+fn lent_step_local(
+	receiver: ref Expr,
+	received: ref Kinds,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> TierLocal {
+	let mut local = plain_local(received.clone())
+	let list = lent_steps_of(receiver, ask) ?? return local
+	local.of = walked_struct(list, ask, walk)
+	local.lent_walk = lent_walked_list(list, ask, walk)
+	local.walked = true
+	return local
+}
+
+/// What a lambda hands back, each of its parameters bound as `local`.
 fn mapped(
 	params: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
-	received: ref Kinds,
+	local: ref TierLocal,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> Kinds {
@@ -10055,10 +10142,10 @@ fn mapped(
 	walk.local_walks = false
 	open_tier_scope(walk)
 	if params.len() == 0 {
-		bind_tier_local("a", plain_local(received.clone()), walk)
+		bind_tier_local("a", local.clone(), walk)
 	}
 	for param in params {
-		bind_tier_local(ask.names.resolve(param).clone(), plain_local(received.clone()), walk)
+		bind_tier_local(ask.names.resolve(param).clone(), local.clone(), walk)
 	}
 	let back = walk.lambda_back.clone()
 	walk.lambda_back = no_kinds()
