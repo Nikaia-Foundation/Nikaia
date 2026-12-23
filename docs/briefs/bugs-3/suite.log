@@ -1,0 +1,62 @@
+Gate: red short-checks
+cargo test --test it
+................................................. 1218/2795
+....................................................................................... 1305/2795
+.................................................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+...................................... 1392/2795
+................iiiii.................................................................. 1479/2795
+....................................................................................... 1566/2795
+....................................................................................... 1653/2795
+....i.................................................................................. 1740/2795
+..............................................................test number_methods::low_bits_at_every_cpu_level has been running for over 60 seconds
+......................... 1827/2795
+.................. 1845/2795
+proofs_file::an_edited_proof_file_is_a_new_build --- FAILED
+.......... 1856/2795
+proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions --- FAILED
+....................................................................................... 1944/2795
+...... 1950/2795
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2038/2795
+....................................................................................... 2125/2795
+....................................................................................... 2212/2795
+....................................................................................... 2299/2795
+....................................................................................... 2386/2795
+....................................................................................... 2473/2795
+....................................................................................... 2560/2795
+....................................................................................... 2647/2795
+....................................................................................... 2734/2795
+............................................................test tools_below::the_users_cargo_home_is_read has been running for over 60 seconds
+.
+failures:
+
+---- proofs_file::an_edited_proof_file_is_a_new_build stdout ----
+
+thread 'proofs_file::an_edited_proof_file_is_a_new_build' (13897) panicked at crates/nikaia/tests/it/proofs_file.rs:301:10:
+an entry
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions stdout ----
+
+thread 'proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions' (14030) panicked at crates/nikaia/tests/it/proofs_file.rs:175:5:
+    Finished `dev` profile [unoptimized] target(s) in 0.08s
+
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (15441) panicked at crates/nikaia/tests/it/range_spelling.rs:155:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../packages/logic/tests/a_referendum_net_past_the_bounds_budget_is_proved.nika:18: for i in 1..n {
+/home/user/Nikaia/crates/nikaia/../../packages/logic/tests/a_referendum_net_past_the_bounds_budget_is_proved.nika:26: for i in 1..2 * n + 1 {
+/home/user/Nikaia/crates/nikaia/../../packages/logic/tests/a_referendum_net_past_the_bounds_budget_is_proved.nika:29: for i in 1..n {
+/home/user/Nikaia/crates/nikaia/../../packages/logic/tests/a_referendum_net_past_the_bounds_budget_is_proved.nika:33: for i in 2..n {
+
+
+failures:
+    proofs_file::an_edited_proof_file_is_a_new_build
+    proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2780 passed; 3 failed; 12 ignored; 0 measured; 7 filtered out; finished in 611.41s
+
+error: test failed, to rerun pass `-p nikaia --test it`
