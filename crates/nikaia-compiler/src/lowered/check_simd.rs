@@ -268,10 +268,6 @@ pub(crate) fn check_simd_made(wanted: Option<&Ty>, name: &str, args: &[Expr]) ->
     Ty::Unknown
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_simd_most_in(frame: &mut Vec<CheckLocal>, slot: i64, most: Option<i64>) { if slot >= 0 && slot < frame.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut *frame, (slot) as usize) }).lanes_at_most = most; } }
-
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
