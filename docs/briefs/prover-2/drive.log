@@ -1,0 +1,31 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 3f9e7c064)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 3f9e7c064)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4665/comments -F body=@<Brief queued: issue-4665, the brief, the footer>; write /home/user/Nikaia/docs/briefs/prover-2/issue-4665.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4665/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/prover-2/issue-4665.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/prover-2/issue-4665.md --dir docs/briefs/prover-2
+would run: append <date> issue-4665 <seconds from /home/user/Nikaia/docs/briefs/prover-2/issue-4665.md.posted to its run.json, else duration_ms> to docs/briefs/prover-2/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4665>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4665
+would run: append /home/user/Nikaia/docs/briefs/prover-2/issue-4665.md to docs/briefs/prover-2/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 6952
+BACKUP 7d94288b and docs/briefs/prover-2 pushed to drive-backup/prover-2
+QUEUED-FLAG +#4665
+QUEUED-FLAG +#4565
+MERGE skipped before the next issue: develop red at 89677583
+BINS 7d94288b0183 made
+WATCH the driver 6952 runs: watched
+ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 3f9e7c064b)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 3f9e7c064b)
+WATCH the driver 6952 has ended: started again
+STARTED 32686
+RESUME 7d94288b from drive-backup/prover-2: 0 commits, 0 lane files
+BACKUP 7572eb7f and docs/briefs/prover-2 pushed to drive-backup/prover-2
+PICKUP issue-4665: its run was cut off after its report, the follow-up runs now
+builder done issue-4665 (picked up)
