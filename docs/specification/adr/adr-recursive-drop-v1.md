@@ -1,4 +1,4 @@
-# ADR-recursive-drop-v1: The cleanup of a type that reaches itself walks without recursion
+# ADR-recursive-drop-v1: The memory of a value that reaches itself is freed at once; only what is left is walked, in a loop
 
 **Status:** Accepted
 **Date:** 2026-12-23
@@ -7,7 +7,8 @@ type overflow the stack, and who prevents it? (Dropping, cloning or comparing a
 long list of a recursive type overflows the stack, #4595)
 **Supersedes / Related:**
 [ADR-327](adr-327.md) D16: the box of a recursive type stays one pointer wide;
-this record decides how that box is taken down.
+this record decides how that box is taken down. D17 and D18: where a
+value is placed and when it goes without its drop.
 [ADR-termination-v1](adr-termination-v1.md): asks whether a program's own
 recursion ends; the compiler's generated walks are not the program's and are
 not reported there.
@@ -59,49 +60,75 @@ overflow into a panic with a message.
 `--stack` or a diagnostic names the types whose glue recurses; the developer
 writes the loop.
 
+### Option D — free at once, walk only what is left
+
+A value whose memory goes with its loop turn or its task is not walked at all
+(ADR-327 D18 already says so for a turn). A loop is written only for the value
+that has to be freed piece by piece, and only where it costs no more than the
+recursion.
+
 ### Weighed
 
 | | D1 the special case pays, not the common one | D2 the compiler works, not the developer | D3 no cost for the common case | D4 consistent with itself | If it is wrong |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **A** | only types that reach themselves get the loop | the developer writes nothing | a type that does not reach itself is lowered as before | drop, clone, `==`, hash all bounded the same way | the generated walk is replaced; no program text changes |
 | **B** | every call of the glue pays the check | nothing written, but the program still stops | a check on every drop | a crash turned into another stop | programs that relied on the panic would change |
+| **D** | only the value that is freed piece by piece is walked | the compiler places it | the common value gets cheaper: its walk goes | one rule with ADR-327 D17 and D18 | a value not proven keeps its walk, as today |
 | **C** | the developer of every list pays | the developer writes the loop | none at run time | Nikaia's own `std` would need the loops by hand | none, but the crash stays |
 
 ## 4. Decision
 
-Option A. It is an internal choice of the lowering that removes a crash and
-changes nothing else a program can observe, so it is decided by the
-supervisor's rule for obvious language decisions (`docs/supervisor.md`,
-*Language decisions*, owner 2026-10-31). B lost because it keeps the stop and
-puts a cost on every drop; C because it gives the compiler's defect to the
-developer.
+Option D (owner, 2026-12-23). A was decided first, on the same day, and is
+replaced: it puts a cost on every recursive type (a work list counted 4 to 10 %
+more instructions on trees) for a crash only very long values reach. B lost because it keeps the stop and puts a cost on every drop; C
+because it gives the compiler's defect to the developer.
 
-### D1 — A type that reaches itself is taken down without recursion
+### D1 — Memory is freed at once where it can be; a loop is only for what is left
 
-When a type's fields reach the type itself (directly, through `T?`, a box or
-an enum variant), the lowering writes its drop so that the stack depth does
-not grow with the value: one field that reaches itself is followed in a loop,
-several go to a work list on the heap. The order in which the parts are freed
-is not observable and is not specified.
+In this order:
 
-### D2 — Clone, comparison and hash follow the same rule
+1. **No walk.** A memory-only value built whole in its turn is not dropped,
+   whether it is lent straight to a call or bound to a name first (ADR-327
+   D18). The same holds for a value built whole in its task's block that dies
+   where the task ends: the block's end is its drop.
+2. **Placed so that 1 applies.** A list built by a loop
+   (`head = Cell { value: i, next: head }`) is built where `head` ends, in the
+   turn or the block, because each assigned value holds the one before it and
+   nothing is left behind. An assignment that drops the old value, or a list
+   taken apart while the program goes on, stays placed as before: a value that
+   dies early is never held longer than today.
+3. **A loop for the rest.** A value that has to be freed piece by piece, of a
+   type with exactly one field that reaches the type itself, is freed in a
+   loop. The loop belongs to a generated wrapper around that field's box, not
+   to the type, so the type can still be taken apart; it needs no unsafe code
+   and nothing new in the runtime. It is built only if counting shows no
+   measurable cost against the recursion.
 
-The clone, `==` and hash the lowering writes for such a type also run in
-bounded stack depth, with a loop or a work list as in D1. Their results are
-the ones the recursive glue gives.
+There is no work list for a type with several fields that reach it. Its drop
+stays recursive, so a very deep, one-sided tree that 1 and 2 do not cover can
+still overflow the stack; that is left open (#4595).
+
+### D2 — Clone, comparison and hash
+
+These have to visit the value, so 1 and 2 of D1 do not help them. For a type
+with exactly one field that reaches it they may run in a loop on the wrapper
+of D1, under the same condition: no measurable cost. Their results are the
+ones the recursive glue gives.
 
 ### D3 — Types that do not reach themselves are lowered as before
 
-A type none of whose fields reaches it keeps the derived glue; it pays nothing
-for D1 and D2.
+A type none of whose fields reaches it keeps the derived glue.
 
 ## 5. Consequences
 
-A long chain, tree spine or queue of a recursive type can be dropped, cloned,
-compared and hashed at any length the memory holds. The lowered Rust for such
-a type carries a hand-written `impl Drop` (and, with D2, `Clone`, `PartialEq`,
-`Hash`) instead of the derive; the emitter that writes it is Nikaia. The work
-is #4595, the drop first.
+Most recursive values get cheaper instead of dearer. Counted with callgrind on
+40 turns that build a tree of depth 14 and sum it: 251 million instructions
+with the walk, 89 million without it.
+
+A long list no longer overflows when it is dropped: it is not walked, or it is
+walked in a loop, if that loop passes D1's count. No lowered type carries a
+hand-written `impl Drop` for this. A one-sided tree of great depth outside a
+region keeps today's limit.
 
 ## 6. What this does not decide
 
