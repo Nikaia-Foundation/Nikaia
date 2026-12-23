@@ -41,21 +41,21 @@ const SOURCE: &str = "fn half(n: i64) -> i64 {\n\
 /// guess the walk rejects; with one of them gone, the walk with the book
 /// alone rejects the same guess one question earlier, keeps the same path
 /// and is adopted by its trace, so that entry is not asked again (ADR-270
-/// D19 as amended on 2026-11-30). Here the one question is a check the build
-/// asks again when its entry is missing. Five values from 1 to 4 cannot be
-/// pairwise distinct: the ten `!=` split into more branches than the cheap
-/// tier's 64, and what the compiler's own bounds walk or that tier decides
-/// (an addition such as `n + 1`, ADR-prover-graph-v1 D6) is not written.
-const NO_GUESS: &str = "fn hole(x0: i64, x1: i64, x2: i64, x3: i64, x4: i64) -> i64 sync {\n\
-     \x20   if x0 >= 1 && x0 <= 4 && x1 >= 1 && x1 <= 4 && x2 >= 1 && x2 <= 4 && x3 >= 1 && x3 <= 4 && x4 >= 1 && x4 <= 4 && x0 != x1 && x0 != x2 && x0 != x3 && x0 != x4 && x1 != x2 && x1 != x3 && x1 != x4 && x2 != x3 && x2 != x4 && x3 != x4 {\n\
-     \x20       assert(x0 == 0)\n\
+/// D19 as amended on 2026-11-30). Here every question is a check the build
+/// asks again when its entry is missing. The check is past the budget of the
+/// cheap tier, which writes no entry (ADR-prover-graph-v1 D6, 64 branches),
+/// so it goes to the solver, as the one question: no five different numbers
+/// lie in `0..<4`.
+const NO_GUESS: &str = "fn holes(x0: i64, x1: i64, x2: i64, x3: i64, x4: i64) -> i64 sync {\n\
+     \x20   if x0 >= 0 && x0 < 4 && x1 >= 0 && x1 < 4 && x2 >= 0 && x2 < 4 && x3 >= 0 && x3 < 4 && x4 >= 0 && x4 < 4 && x1 != x0 && x2 != x0 && x2 != x1 && x3 != x0 && x3 != x1 && x3 != x2 && x4 != x0 && x4 != x1 && x4 != x2 && x4 != x3 {\n\
+     \x20       assert(x0 < 0)\n\
      \x20       return 1\n\
      \x20   }\n\
      \x20   return 0\n\
      }\n\
      \n\
      fn main() throws {\n\
-     \x20   println(f\"{hole(1, 1, 1, 1, 1)}\")\n\
+     \x20   println(f\"{holes(0, 1, 2, 3, 4)}\")\n\
      }\n";
 
 #[test]
