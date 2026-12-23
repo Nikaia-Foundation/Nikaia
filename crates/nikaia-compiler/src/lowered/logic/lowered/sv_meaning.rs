@@ -82,7 +82,7 @@ pub fn sv_poly_holds(atoms: &[SvAtom], p: &SvPoly, m: &bigint::BigInt, a: &[bigi
             if at >= atoms.len() as i64 { return false; }
             if !sv_atom_holds(unsafe { nikaia_std::proven::read(&atoms, (at) as usize) }, a) { one = false; }
         }
-        if one { sum = sum.add_own(&(*unsafe { nikaia_std::proven::read(&p.coefs, (i) as usize) }).clone()); }
+        if one { sum = sum.add_own(unsafe { nikaia_std::proven::read(&p.coefs, (i) as usize) }); }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     if m.sign() == 0 { return sum.sign() == 0; }
