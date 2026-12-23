@@ -91,9 +91,6 @@ The rules every session and agent needs. What only the main session does
   owner only to escalate a decision about the language or the workflow, or to
   answer the owner's question; no unasked status, no "nothing needed from
   you" (`docs/supervisor.md`, *Reporting to the owner*).
-* **The stop hook is never reported to the owner**: what is left uncommitted
-  or unpushed on purpose is answered with a single `.`, without a reason
-  (`docs/supervisor.md`, *Stop hook*).
 * **An issue number never stands alone** (owner, 2026-11-15): every message
   to the owner names an issue by its title first, then the number, e.g.
   "Hash for declared types (#591)", in every report, list and status line.

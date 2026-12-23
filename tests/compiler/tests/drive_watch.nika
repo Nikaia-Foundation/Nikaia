@@ -36,10 +36,16 @@ fn stub() -> String {
 	].join("\n")
 }
 
-// A pid (the word after `STARTED` or `driver`) printed as N.
+// A pid (the word after `STARTED` or `driver`) printed as N, a STOP-HOOK line
+// without its times and its directory.
 fn masked(given: String) -> String throws {
 	let mut lines: Vec[String] = []
 	for line in given.trim().split("\n") {
+		if line.starts_with("STOP-HOOK ") {
+			let known = line.contains(": emptied in ") && line.contains(" s ago, container up ")
+			lines.push(if known { "STOP-HOOK emptied" } else { line.clone() })
+			continue
+		}
 		let mut words: Vec[String] = []
 		let mut before: String = ""
 		for w in line.split(" ") {
