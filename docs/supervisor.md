@@ -228,14 +228,27 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   #482`). An issue left open on purpose gets a comment saying exactly what is
   still missing. One that no commit can finish - a process note, a duplicate,
   an answered question - is closed by hand, with the reason.
-* **The lanes queue, the red lane integrates** (owner, 2026-12-14, #3826).
+* **Integrator and red lane are two sessions** (owner, 2026-12-23). The
+  integrator, with one helper session, takes the queue refs, builds the
+  batches, lands them on `develop` and releases them. The red lane only
+  looks after a red `develop` (files it, tells the sessions it concerns, fixes
+  forward and pushes the repair), after `stage` and the other CI jobs
+  (main-checks, the nightly and weekly runs, the website's deploy); it merges
+  no queue and lands no batch. While `develop` is red the integrator prepares
+  the next batch and lands none on the red one; the red lane tells it when
+  `develop` turns red, with the cause, and when it is green again. The repair
+  goes to `develop` alone, not on top of an unlanded batch, so its run answers
+  for the repair and not for the batch.
+* **The lanes queue, the integrator lands** (owner, 2026-12-14, #3826;
+  2026-12-23).
   A lane's driver does not push `develop`: its landing (below) pushes HEAD
   to the lane's own ref `queue/<lane>` (the last name of its `DIR`, `main`
   for `docs/briefs`) and its builder reports due for it to
   `queue-reports/<lane>`, releases nothing and goes on with the next issue.
-  Only the red lane's driver, run with `--integrate`, pushes `develop` and
-  releases; the priority lane queues as well, and its ref is landed first (*Lanes*). The red session is the integrator: a model that decides, not an
-  automatism. It decides what goes into a batch, in which order, what to do
+  Only the integrator's driver (`--land`, or run with `--integrate`) pushes
+  batches to `develop` and releases them; the priority lane queues as well,
+  and its ref is landed first (*Lanes*). The integrator is a model that
+  decides, not an automatism. It decides what goes into a batch, in which order, what to do
   with a ref that conflicts or turns the checks red (find the guilty change
   its own way, land the rest, hand a ref back to its lane with a reason, or
   fix forward), and when to land; no strategy is prescribed. Its tools:
@@ -253,10 +266,10 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   takes their `Changelog:` lines)
   and `-- --land DIR` (HEAD landed as the integrating driver lands it: short
   checks, push, one release for the batch, `Fixes` issues closed, the CI run
-  followed). It is responsible for the outcome: `develop` green, and every
-  queued ref landed or handed back to its lane with a reason (a comment on
-  the lane's issue or a `red` issue naming the ref). Without a red session
-  nothing lands; the queue waits. No ref waits unseen: the red session's CI
+  followed). It is responsible for the outcome: batches that leave `develop`
+  green, and every queued ref landed or handed back to its lane with a reason (a comment on
+  the lane's issue or a `red` issue naming the ref). Without an integrator
+  nothing lands; the queue waits. No ref waits unseen: the integrator's CI
   watcher also wakes it on each new queue tip ahead of `develop` and again on
   one that has waited over three hours, and each round starts from the whole
   `--queue-list`, not from the lanes it last took. A red `develop` holds
@@ -265,13 +278,13 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   while the red fix runs.
 * **A batch closes when the next check is free** (owner, 2026-12-23). What
   bounds a batch is time, not a number of commits: it takes in queues while
-  the checks are busy and no longer. The red session steers by it and
+  the checks are busy and no longer. The integrator steers by it and
   departs from it where the case asks for it.
   1. The short checks of `--land` are free: the batch is closed and they
      start. From here it takes only fixes for what they find red.
   2. Meanwhile the next batch is gathered on top of the closed one, in
      another checkout, so it is merged and regenerated when the checks are
-     free again. Who does that is the red session's choice.
+     free again. The integrator's helper session does that.
   3. Short checks green and no CI run on `develop` under way: pushed. While
      one runs the push waits for it, so one run goes at a time and a red one
      is known before the next batch lies on top (73 of 200 runs from 12-14
@@ -282,12 +295,12 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   `--queue-merge` force-pushes HEAD to `red/next` once the batch is merged
   and regenerated, and `--land` sets it to `develop`'s head after the push
   and the release (`RED-NEXT <sha>` in the output). A batch whose ledger
-  refresh failed is not published (`RED-NEXT not published`): the red session
+  refresh failed is not published (`RED-NEXT not published`): the integrator
   repairs the ledgers or takes the batch back first. A lane rebases or merges
   its queue onto `origin/red/next`, not onto `develop`, so the next batch
   starts from the state the integrator already regenerated and its merge
   makes the generated files again in fewer rounds. When a queue is dropped
-  from a batch after `red/next` was published, the red session pushes
+  from a batch after `red/next` was published, the integrator pushes
   `red/next` again without it; a lane that rebased onto the old `red/next`
   rebases again.
 * **The solver lane works against a pinned compiler** (owner, 2026-12-19).
@@ -298,7 +311,7 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   minutes, one test in seconds; a merge of `develop` with its rebuild cost
   about 17 minutes each time). The lane does not merge `develop` before each
   issue. It integrates on demand: when a solver change helps the compiler's
-  prover or matters to the other lanes, its queue ref goes to the red lane as
+  prover or matters to the other lanes, its queue ref goes to the integrator as
   before. It takes a new pin on demand: when the compiler gained something
   the solver profits from (speed, a fixed defect, a new form), it merges
   `develop`, builds, copies the binary to the pin and runs the package's
@@ -325,27 +338,27 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   scripts/drive.nika -- --queue-met DIR M...` shows it). M itself stays open
   until its commit reaches `develop`, where the driver closes it as before.
   A fix on another lane's `queue/<other>` meets nothing: that wait holds
-  until the red lane integrates it. So a lane need not hand its ref over
+  until the integrator lands it. So a lane need not hand its ref over
   after each landing: the landing still moves `queue/<lane>`, but the lane
   hands the ref over for integration when it chooses, at least once a day
   and whenever another lane needs a fix from it, with `--handover DIR` run
   before (the pinned lane's compiler-wide checks, above), and tells the
-  red session so. The red session integrates a handed-over ref as any other.
+  integrator so. The integrator lands a handed-over ref as any other.
 * **The solver session integrates its own sub-lanes; two queues with two
   priorities** (owner, 2026-12-21). The solver lane's sub-lanes (`sat-search`,
-  `bv`, the former `sat-core`) do not go to the red lane: the solver session
+  `bv`, the former `sat-core`) do not go to the integrator: the solver session
   merges their refs `queue/<sub-lane>` into `queue/solver` and resolves their
   conflicts there, so the sub-lanes see each other's work without waiting for
-  `develop`. The red lane gets two refs from the solver lane:
+  `develop`. The integrator gets two refs from the solver lane:
   * **`queue/solver-fixes`, high priority**: the compiler and `std` fixes
     (and the solver lane's workflow documents) that block the solver lane,
-    each a small commit on `develop`'s head. The red lane lands it like
+    each a small commit on `develop`'s head. The integrator lands it like
     `queue/priority`, first, in the next round.
   * **`queue/solver`, low priority**: the solver's own work
     (`packages/logic`, its tests, its research notes). The solver works
-    against its pin and does not wait for it, so the red lane lands it when
+    against its pin and does not wait for it, so the integrator lands it when
     convenient, when no other ref waits for the round, at least once a day.
-  The red lane takes neither `queue/sat-core`, `queue/sat-search` nor
+  The integrator takes neither `queue/sat-core`, `queue/sat-search` nor
   `queue/bv`; they are listed by `--queue-list` but belong to the solver
   session.
 * **Builders commit, the driver checks and lands** (owner, 2026-10-31;
@@ -879,7 +892,7 @@ from a `Found:` (`## Cause not marked`, `## Check missing`).
 ## Driver, suite and QA (owner, 2026-10-31)
 
 Builders commit locally and push nothing. After each block the driver runs
-its short checks and pushes to its queue ref (`--integrate`, the red lane's
+its short checks and pushes to its queue ref (`--integrate`, the integrator's
 driver: to `develop`, #3826) when `develop` is green (one landing
 at a time per checkout, lock `target/suite.lock`); the CI run of that push is
 the suite. Red short checks write `qa-input.txt` and start QA
@@ -1038,13 +1051,16 @@ own driver run:
 * **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
   `red`: a red CI run on `develop`, whoever's push it was. Its session, the
   red session, is the only one that files and repairs them (*Watching CI*);
-  its driver runs with `--ignore-ci-red` (and integrates by its `DIR`, or
+  its driver runs with `--ignore-ci-red` (and pushes `develop` by its `DIR`, or
   with `--integrate`), so a red `develop` does
-  not stop its own fix-forward, and it alone pushes `develop` and releases.
-  Since 2026-12-14 (#3826) it is also the integrator: it lands the other
-  lanes' queue refs (*Trunk, CI and issues*, *The lanes queue*), checking
-  `--queue-list` each round of its own work, and asks the guilty lane's
-  session for hints when a ref turns `develop` red.
+  not stop its own fix-forward. It also watches `stage` and the other CI jobs,
+  and asks the guilty lane's session for hints. It was the integrator as well
+  from 2026-12-14 (#3826) to 2026-12-23; since then it pushes only repairs.
+* **Integrator, `docs/briefs/integrator/`** (owner, 2026-12-23): no issues of
+  its own; it lands the lanes' queue refs in batches (*Trunk, CI and issues*,
+  *Integrator and red lane are two sessions*, *The lanes queue*), starting each
+  round from the whole `--queue-list`. Its helper session merges the next batch
+  in its own checkout and pushes only that batch's branch.
 * **Async lane, `docs/briefs/async/`** (owner, 2026-11-21): the issues
   labelled `async`: the build of ADR-async-v7 (the umbrella "async: one
   concept, task" (#983) is closed; its steps are the lane). They run in the
@@ -1068,8 +1084,8 @@ own driver run:
   **Its rights** (owner, 2026-12-18; changed 2026-12-19): it pushes to its
   queue ref `queue/priority` like every lane, never to `develop` (owner,
   2026-12-19: direct landings made too much work for the other lanes), and
-  the red session lands that ref before the others. To have its work
-  integrated faster and undisturbed, it may ask the red session to hold the
+  the integrator lands that ref before the others. To have its work
+  integrated faster and undisturbed, it may ask the integrator to hold the
   other lanes' queues; in that agreement the priority lane decides.
 * **Reverse-complement lane, `docs/briefs/revcomp/`** (owner, 2026-12-13):
   the issues labelled `revcomp`, which make `benches/game/reverse-complement`
