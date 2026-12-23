@@ -229,8 +229,8 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   still missing. One that no commit can finish - a process note, a duplicate,
   an answered question - is closed by hand, with the reason.
 * **Integrator and red lane are two sessions** (owner, 2026-12-23). The
-  integrator, with one helper session, takes the queue refs, builds the
-  batches, lands them on `develop` and releases them. The red lane only
+  integrator takes the queue refs, builds the batches with the sessions the
+  owner names to prepare one, lands them on `develop` and releases them. The red lane only
   looks after a red `develop` (files it, tells the sessions it concerns, fixes
   forward and pushes the repair), after `stage` and the other CI jobs
   (main-checks, the nightly and weekly runs, the website's deploy); it merges
@@ -284,7 +284,7 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
      start. From here it takes only fixes for what they find red.
   2. Meanwhile the next batch is gathered on top of the closed one, in
      another checkout, so it is merged and regenerated when the checks are
-     free again. The integrator's helper session does that.
+     free again. A session the owner names for it does that.
   3. Short checks green and no CI run on `develop` under way: pushed. While
      one runs the push waits for it, so one run goes at a time and a red one
      is known before the next batch lies on top (73 of 200 runs from 12-14
@@ -1064,8 +1064,8 @@ own driver run:
 * **Integrator, `docs/briefs/integrator/`** (owner, 2026-12-23): no issues of
   its own; it lands the lanes' queue refs in batches (*Trunk, CI and issues*,
   *Integrator and red lane are two sessions*, *The lanes queue*), starting each
-  round from the whole `--queue-list`. Its helper session merges the next batch
-  in its own checkout and pushes only that batch's branch.
+  round from the whole `--queue-list`. A session that prepares a batch for it
+  merges in its own checkout and pushes only that batch's queue ref.
 * **Async lane, `docs/briefs/async/`** (owner, 2026-11-21): the issues
   labelled `async`: the build of ADR-async-v7 (the umbrella "async: one
   concept, task" (#983) is closed; its steps are the lane). They run in the
