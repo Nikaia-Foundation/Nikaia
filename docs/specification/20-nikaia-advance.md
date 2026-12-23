@@ -751,7 +751,12 @@ sequences and groups, repeats a rule of that type (`item*`, `item+`,
 **An action may not pause.** A call that can pause is refused where it stands
 with `NK2209`. A fold's `init`, `step` and `merge` are action code. An action
 may **fail**, which is what an entry's `throws` is about: an entry throws
-`ParseError`, which carries the parser's rendered message and nothing else. A grammar may be
+`ParseError`. Printed, it is the parser's rendered message; `offset()` is the byte where
+the parse stopped, `expected()` and `also()` list what could have stood there and what
+could have continued, each a `Literal(")")` (a sign or word of the text, safe to compare
+with) or a `Rule("number")` (a name, for display), `found()` is what stood there (`null`
+at the end) and `reason()` the text of a `fail` or a guard
+([ADR-grammar-actions-v1](adr/adr-grammar-actions-v1.md) D5). A grammar may be
 entered from a body that pauses; what is refused is a pause *inside* the parse.
 
 **An entry is therefore `sync`**, and `nikaia.contracts` says so. A function
