@@ -926,7 +926,11 @@ pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world:
         guarded.fallible = true;
         match thrown {
             Ty::Unknown | Ty::OpenInteger => { },
-            _ => { guarded.thrown.insert(thrown.text()); },
+            _ => {
+                let several = several_errors_of(&thrown);
+                for each in several.iter() { guarded.thrown.insert(each.text()); }
+                if several.is_empty() { guarded.thrown.insert(thrown.text()); }
+            },
         }
         state.flow.guarded = Some(guarded);
     }
