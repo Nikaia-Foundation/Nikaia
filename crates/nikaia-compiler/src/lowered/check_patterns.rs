@@ -104,10 +104,7 @@ impl CheckState {
             },
             MatchPattern::Named { path, fields, .. } => {
                 let key = self.named_pattern_key(world, path, on);
-                let declared = nikaia_std::index::or(match *nikaia_std::index::get(&self.structs, &key) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                }, || vec![].into());
+                let declared = self.pattern_fields(world, &key);
                 for each in fields.iter() {
                     let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
                     for field in declared.iter() {
@@ -149,6 +146,14 @@ impl CheckState {
         let key = self.pattern_variant(world, path, &owner);
         if plain && path.len() == 1 && !self.structs.contains_key(nikaia_std::index::as_text(&key)) && world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == owner { return owner; }
         key
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn pattern_fields(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<FieldContract> {
+        nikaia_std::index::or(match *nikaia_std::index::get(&self.structs, key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || nikaia_std::index::or(self.fields_of(world, key), || vec![].into()).into())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -271,10 +276,7 @@ impl CheckState {
                 }
                 let mut key: String = self.pattern_variant(world, path, &owner); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
                 if written.len() == 1 && *unsafe { nikaia_std::proven::read(&written, (0) as usize) } == owner { key = nikaia_std::block::Text::from(owner.to_string()); }
-                let declared = nikaia_std::index::or(match *nikaia_std::index::get(&self.structs, &key) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                }, || vec![].into());
+                let declared = self.pattern_fields(world, &key);
                 #[allow(unused_mut)] let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 named.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for each in fields.iter() {
                     let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
