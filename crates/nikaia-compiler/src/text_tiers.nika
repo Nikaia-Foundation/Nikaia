@@ -672,7 +672,10 @@ struct TextDeclared {
 	/// Their text and copied scalar fields, keyed `Struct.field`
 	/// (`hb_private_fields`, #2478).
 	private_fields: collections::BTreeMap[String, bool],
-	/// The structs this program implements `Error` for: thrown out of the
+	/// The functions whose result outlives the parameter a caller hands them
+	/// (`hb_outlived`, #3784).
+	outlived: collections::BTreeSet[String],
+	/// The structs and enums this program implements `Error` for: thrown out of the
 	/// frame that lends to them, so their text is their own (#2659).
 	thrown_structs: collections::BTreeSet[String],
 }
@@ -694,6 +697,12 @@ fn declared_of(
 		comptime_texts: collections::BTreeSet(),
 		private_structs: collections::BTreeSet(),
 		private_fields: hb_private_fields(program.items, names),
+		outlived: hb_outlived(
+			program.items,
+			names,
+			hb_private_structs(program.items, names),
+			hb_private_fields(program.items, names),
+		),
 		thrown_structs: collections::BTreeSet(),
 	}
 	let traits_fed = hb_traits_fed(program.items, names)
@@ -955,7 +964,13 @@ fn a_keep_position(owner: ref TextOwner, declared: ref TextDeclared) -> bool {
 			let function = declared.fns[key] ?? return false
 			at < function.keeps.len() && function.keeps[at]
 		},
-		TextOwner::Field(of, _) => declared.thrown_structs.contains(of),
+		// A variant of an `Error` enum is thrown as well (#3784); a named
+		// one's fields are those of `E::V`.
+		TextOwner::Field(of, _) => {
+			let (whole, _) = variant_named(of)
+			declared.thrown_structs.contains(of) || declared.thrown_structs.contains(whole)
+		},
+		TextOwner::Variant(of, _, _) => declared.thrown_structs.contains(of),
 		else => false,
 	}
 }
@@ -2651,6 +2666,7 @@ fn flow_payload(
 	callee: String,
 	args: ref Vec[Expr],
 	given: ref Vec[Kinds],
+	back: bool,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
@@ -2660,8 +2676,9 @@ fn flow_payload(
 	while at < args.len() && at < given.len() && at < parts.len() {
 		let owner = TextOwner::Variant(of.clone(), variant.clone(), at)
 		// **Text read out of an element a `for` walks is a view in the part**,
-		// as in a field (ADR-views-v5 D5, #1564).
-		let kinds = part_read_in_place(args[at], args[at], parts[at], given[at], false, ask, walk)
+		// as in a field (ADR-views-v5 D5, #1564); so is a field of a lent
+		// struct where the variant's value is handed back (`back`, D16, #3784).
+		let kinds = part_read_in_place(args[at], args[at], parts[at], given[at], back, ask, walk)
 		// A value handed into a mixed payload is wrapped where it stands:
 		// a variant takes no conversion of its own.
 		flow_value(going_into(owner, parts[at], [], true), args[at], kinds, ask, walk)
@@ -4215,7 +4232,7 @@ fn tier_block(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		// if written in the `return` (#678), where the name is read only
 		// through its fields besides (`local_struct_handed_back`).
 		let before = walk.handed_back
-		let bound = handed_by_name(stmt.node, block, k, ask)
+		let bound = handed_by_name(stmt.node, block, k, ask, walk)
 		if bound >= 0 {
 			walk.handed_back = bound
 		}
@@ -4283,18 +4300,24 @@ fn a_value_statement(stmt: ref Stmt) -> bool {
 	}
 }
 
-/// The id of a struct literal a `let` binds to a name the block hands back,
+/// The id of a struct literal or a variant's value a `let` binds to a name the block hands back,
 /// and -1 for anything else.
-fn handed_by_name(stmt: ref Stmt, block: ref Block, at: i64, ask: ref TierAsk) -> i64 {
+fn handed_by_name(
+	stmt: ref Stmt,
+	block: ref Block,
+	at: i64,
+	ask: ref TierAsk,
+	walk: ref TierWalk,
+) -> i64 {
 	return match stmt {
 		Stmt::Let { names, value, .. } => {
 			if names.len() == 1
-				&& handed_struct(value) >= 0
+				&& handed_struct(value, ask, walk) >= 0
 				&& local_struct_handed_back(ask.names, block, at, ask.names.resolve(names[0])) > 0 {
-					handed_struct(value)
-				} else {
-					-1
-				}
+				handed_struct(value, ask, walk)
+			} else {
+				-1
+			}
 		},
 		else => -1,
 	}
@@ -4354,7 +4377,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 			tie_stored(target, value, ask, walk)
 			let before = walk.handed_back
 			if op == null && into_a_changed_parameter(target, ask, walk) {
-				walk.handed_back = handed_struct(value)
+				walk.handed_back = handed_struct(value, ask, walk)
 			}
 			tier_assign(target, value, op != null, ask, walk)
 			walk.handed_back = before
@@ -4442,7 +4465,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 			let given = value ?? return no_kinds()
 			tie_leaves(given, -1, null, true, ask, walk)
 			let before = walk.handed_back
-			walk.handed_back = handed_struct(given)
+			walk.handed_back = handed_struct(given, ask, walk)
 			walk.tail_back = true
 			let kinds = tier_expr(given, ask, walk)
 			walk.tail_back = false
@@ -4459,7 +4482,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 		Stmt::Emit(given) => {
 			tie_leaves(given, -1, null, true, ask, walk)
 			let before = walk.handed_back
-			walk.handed_back = handed_struct(given)
+			walk.handed_back = handed_struct(given, ask, walk)
 			walk.tail_back = true
 			tier_expr(given, ask, walk)
 			walk.tail_back = false
@@ -5208,7 +5231,7 @@ fn stored_struct(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> i64 {
 				return -1
 			}
 			for arg in args {
-				let id = handed_struct(arg)
+				let id = handed_struct(arg, ask, walk)
 				if id >= 0 {
 					return id
 				}
@@ -5234,10 +5257,18 @@ fn into_a_changed_parameter(place: ref Expr, ask: ref TierAsk, mut walk: TierWal
 	}
 }
 
-/// The id of a struct literal handed back as it is, and -1 for anything else.
-fn handed_struct(value: ref Expr) -> i64 {
+/// The id of a struct literal or a variant's value (`Tok::Word(s)`, #3784)
+/// handed back as it is, and -1 for anything else.
+fn handed_struct(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> i64 {
 	return match value {
 		Expr::StructLit { .. } => id_of(value) as i64,
+		Expr::Call { func, .. } => {
+			let callee = tier_callee(func, ask) ?? return -1
+			if !walk.declared.variants.contains_key(callee) {
+				return -1
+			}
+			id_of(value) as i64
+		},
 		else => -1,
 	}
 }
@@ -8283,7 +8314,8 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			kinds
 		},
 		Expr::Call { func, args, config, .. } => {
-			let kinds = call_kinds(func, args, ask, walk)
+			let handed = back || (walk.handed_back >= 0 && walk.handed_back == id_of(expr) as i64)
+			let kinds = call_kinds(func, args, handed, ask, walk)
 			option_values(config, ask, walk)
 			std_option_lists(func, config, ask, walk)
 			program_option_texts(func, config, ask, walk)
@@ -8315,10 +8347,12 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		}
 		Expr::StructLit { name, fields, .. } => {
 			let owner = ask.names.resolve(name).clone()
-			let back = walk.handed_back >= 0 && walk.handed_back == id_of(expr) as i64
+			// Handed back as the value itself, or as the arm of an `if` or a
+			// `match` that is (`back`, #3784).
+			let handed = back || (walk.handed_back >= 0 && walk.handed_back == id_of(expr) as i64)
 			walk.handed_back = -1
 			for field in fields {
-				tier_struct_field(owner, field, back, ask, walk)
+				tier_struct_field(owner, field, handed, ask, walk)
 			}
 			owned_kinds()
 		}
@@ -8802,7 +8836,15 @@ fn field_value_kinds(
 	return tier_expr(shorthand, ask, walk)
 }
 
-fn call_kinds(func: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
+/// `back`: the call builds a variant's value that is handed back or stored
+/// into a `mut` parameter (`handed_struct`).
+fn call_kinds(
+	func: ref Expr,
+	args: ref Vec[Expr],
+	back: bool,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> Kinds {
 	let mut given: Vec[Kinds] = []
 	// **A lambda handed to a parameter of a function type** learns whether
 	// that type's result owns its text (#1263).
@@ -8834,7 +8876,7 @@ fn call_kinds(func: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, mut walk: T
 	// **A variant built where its payload is declared** flows into the
 	// payload as an argument into a parameter (#680).
 	if walk.declared.variants.contains_key(callee) {
-		flow_payload(callee, args, given, ask, walk)
+		flow_payload(callee, args, given, back, ask, walk)
 		return owned_kinds()
 	}
 	// `Vec()`, `HashMap()`: empty, so no text of any kind.
@@ -10853,6 +10895,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			ask.names,
 			walk.declared.private_structs,
 			walk.declared.private_fields,
+			walk.declared.outlived,
 			free,
 			held,
 		)
@@ -10928,7 +10971,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 	if body.stmts.len() > 0 {
 		match body.stmts[body.stmts.len() - 1].node {
 			Stmt::Expr(last) => {
-				walk.handed_back = handed_struct(last)
+				walk.handed_back = handed_struct(last, ask, walk)
 			}
 			else => {}
 		}
@@ -12509,13 +12552,14 @@ pub fn tier_hand_back(
 	let opted = keep_marks_opted_in_items(program.items)
 	let private = hb_private_structs(program.items, words)
 	let fields = hb_private_fields(program.items, words)
+	let outlived = hb_outlived(program.items, words, private, fields)
 	let mut views: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 	let mut made: collections::BTreeSet[String] = collections::BTreeSet()
 	let fed = hb_traits_fed(program.items, words)
 	while true {
 		let before = views.len()
 		for mut item in program.items {
-			hb_item(item.node, words, plain, private, fields, held, views, made, fed)
+			hb_item(item.node, words, plain, private, fields, outlived, held, views, made, fed)
 		}
 		if views.len() == before {
 			break
@@ -13391,17 +13435,18 @@ fn hb_item(
 	plain: ref collections::BTreeSet[String],
 	private: ref collections::BTreeSet[String],
 	fields: ref collections::BTreeMap[String, bool],
+	outlived: ref collections::BTreeSet[String],
 	held: ref collections::BTreeSet[String],
 	mut views: collections::BTreeMap[String, Vec[i64]],
 	mut made: collections::BTreeSet[String],
 	fed: ref collections::BTreeMap[String, Vec[i64]],
 ) {
 	match item {
-		Item::Fn { .. } => hb_fn(item, words, plain, private, fields, held, views, true),
+		Item::Fn { .. } => hb_fn(item, words, plain, private, fields, outlived, held, views, true),
 		Item::Impl { trait_name, target, methods, .. } => {
 			if trait_name == null {
 				for mut method in methods {
-					hb_fn(method.node, words, plain, private, fields, held, views, false)
+					hb_fn(method.node, words, plain, private, fields, outlived, held, views, false)
 				}
 			} else {
 				let owner = words.resolve(target.name).clone()
@@ -13548,6 +13593,7 @@ fn hb_fn(
 	plain: ref collections::BTreeSet[String],
 	private: ref collections::BTreeSet[String],
 	fields: ref collections::BTreeMap[String, bool],
+	outlived: ref collections::BTreeSet[String],
 	held: ref collections::BTreeSet[String],
 	mut views: collections::BTreeMap[String, Vec[i64]],
 	free: bool,
@@ -13557,6 +13603,7 @@ fn hb_fn(
 		words,
 		private,
 		fields,
+		outlived,
 		if free { hb_fn_name(item, words) } else { null },
 		held,
 	)
@@ -13684,6 +13731,7 @@ fn hb_text_field_roots(
 	words: ref winnow_grammar::InternerContext,
 	private: ref collections::BTreeSet[String],
 	fields: ref collections::BTreeMap[String, bool],
+	outlived: ref collections::BTreeSet[String],
 	key: String?,
 	held: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
@@ -13737,7 +13785,11 @@ fn hb_text_field_roots(
 	// `out.push(E { v: n.raw })` and `return E { v: n.raw }` read `n` as
 	// `ref N`, so `E.v` is a view of it; the literal's copied fields read it
 	// in place.
-	let (stored, copied) = hb_stored_fields(args, result, body, words, fields, walks)
+	// **Not where a caller stores the result past its own parameter**
+	// (`hb_outlived`, #3784): the text goes with the result.
+	let kept = outlived.contains(hb_fn_name(item, words) ?? "")
+	let built: String = if kept { "" } else { result }
+	let (stored, copied) = hb_stored_fields(args, built, body, words, fields, walks)
 	if handed.is_empty() && stored.is_empty() {
 		return out
 	}
@@ -13786,6 +13838,13 @@ fn hb_text_field_roots(
 					}
 				},
 				else => {},
+			},
+			// A value matched against literals alone is compared, not taken
+			// (#3784): `match n.raw { "z" => .., else => .. }`.
+			Expr::Match { value, arms, .. } => {
+				if arms.iter().all(fn(arm) { hb_a_compared_pattern(arm.pattern) }) {
+					reads.push(value)
+				}
 			},
 			else => {},
 		}
@@ -13859,9 +13918,19 @@ fn hb_text_field_roots(
 	return out
 }
 
+/// A pattern that binds nothing of what it is matched with.
+fn hb_a_compared_pattern(pattern: ref MatchPattern) -> bool {
+	return match pattern {
+		MatchPattern::Literal(_) => true,
+		MatchPattern::Otherwise => true,
+		else => false,
+	}
+}
+
 /// **The field reads a struct literal takes in, where it is handed back or
 /// stored into a `mut` parameter** (ADR-views-v5 D5, D16, D32, #2478): the
-/// literal handed back as the `result` it names, a private struct, or the
+/// literal handed back as the `result` it names, a private struct or a
+/// variant of a private enum (#3784), or the
 /// one argument of a `push`, `push_back`, `push_front` or `insert` on a place
 /// rooted in a `mut` parameter. First the reads that go into a field of
 /// plain text (`fields` true), then those into a copied scalar field.
@@ -13883,23 +13952,24 @@ fn hb_stored_fields(
 		return ([], [])
 	}
 	let prefix = f"{result}."
-	if result != "" && fields.keys().any(fn(key) { key.starts_with(prefix) }) {
+	let variants = f"{result}::"
+	let builds = result != ""
+		&& fields.keys().any(fn(key) { key.starts_with(prefix) || key.starts_with(variants) })
+	let stores_into = args.iter().any(fn(arg) { arg.mutable })
+	if builds || stores_into {
+		hb_named_and_set(args, body, words, builds, literals)
+	}
+	if builds {
 		for way in hb_ways_out(body) {
 			for arm in hb_text_arms(way) {
-				match arm {
-					Expr::StructLit { name, .. } => if words.resolve(name) == result {
-						literals.push(arm)
-					},
-					else => {},
+				let built = hb_built(arm, words) ?? continue
+				if built == result || built.starts_with(variants) {
+					literals.push(arm)
 				}
 			}
 		}
 	}
-	let stores: Vec[ref Expr] = if args.iter().any(fn(arg) {
-		arg.mutable
-	}) { visited_in_block(body) } else {
-		[]
-	}
+	let stores: Vec[ref Expr] = if stores_into { visited_in_block(body) } else { [] }
 	for expr in stores {
 		match expr {
 			Expr::MethodCall { receiver, method, args: given, .. } => {
@@ -13915,9 +13985,8 @@ fn hb_stored_fields(
 					continue
 				}
 				for value in given {
-					match value {
-						Expr::StructLit { .. } => literals.push(value),
-						else => {},
+					if hb_built(value, words) != null {
+						literals.push(value)
 					}
 				}
 			},
@@ -13927,34 +13996,113 @@ fn hb_stored_fields(
 	let mut texts: Vec[ref Expr] = []
 	let mut copies: Vec[ref Expr] = []
 	for literal in literals {
+		let owner = hb_built(literal, words) ?? continue
 		match literal {
-			Expr::StructLit { name, fields: given, .. } => {
-				let owner = words.resolve(name)
+			Expr::StructLit { fields: given, .. } => {
 				for field in given {
 					let value: ref Expr = field.value ?? continue
 					let kind = fields[f"{owner}.{words.resolve(field.name)}"] ?? continue
-					// A `for` binding over a list parameter of text is an
-					// element of it (#2478).
-					let chain = match value {
-						Expr::Field { .. } => hb_field_chain_root(value, words) != null,
-						Expr::Variable(_, _) => kind
-							&& hb_walked_binding(value, walks, words) != null,
-						else => false,
-					}
-					if !chain {
-						continue
-					}
-					if kind {
-						texts.push(value)
-					} else {
-						copies.push(value)
-					}
+					hb_stored_read(value, kind, walks, words, texts, copies)
+				}
+			},
+			// A variant's parts are keyed by their place (#3784).
+			Expr::Call { args: given, .. } => {
+				let mut at = 0
+				for value in given {
+					let kind = fields[f"{owner}.{at}"]
+					at += 1
+					hb_stored_read(value, kind ?? continue, walks, words, texts, copies)
 				}
 			},
 			else => {},
 		}
 	}
 	return (texts, copies)
+}
+
+/// One value a stored literal takes in, where it is a read of a parameter:
+/// into `texts` where its field is plain text (`kind`), else into `copies`.
+fn hb_stored_read(
+	value: ref Expr,
+	kind: bool,
+	walks: ref collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+	mut texts: Vec[ref Expr],
+	mut copies: Vec[ref Expr],
+) {
+	// A `for` binding over a list parameter of text is an element of it
+	// (#2478).
+	let chain = match value {
+		Expr::Field { .. } => hb_field_chain_root(value, words) != null,
+		Expr::Variable(_, _) => kind && hb_walked_binding(value, walks, words) != null,
+		else => false,
+	}
+	if !chain {
+		return
+	}
+	if kind {
+		texts.push(value)
+	} else {
+		copies.push(value)
+	}
+}
+
+/// **The literals a `let` binds to a name its block hands back**, where the
+/// function builds its result (`builds`), and those set into an element of a
+/// `mut` parameter, `out[i] = E { .. }` (ADR-views-v5 D16, D32, #3784): each
+/// is as if written in the `return` or the `push`.
+fn hb_named_and_set(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	builds: bool,
+	mut literals: Vec[ref Expr],
+) {
+	for block in check_visit_blocks_within(body) {
+		let mut at = 0
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, value, .. } => {
+					if builds
+						&& names.len() == 1
+						&& hb_built(value, words) != null
+						&& local_struct_handed_back(words, block, at, words.resolve(names[0])) > 0 {
+						literals.push(value)
+					}
+				},
+				Stmt::Assign { target, op, value } => {
+					let into = match target {
+						Expr::Index { .. } => hb_place_root(target, words) ?? "",
+						else => "",
+					}
+					if op == null
+						&& into != ""
+						&& hb_built(value, words) != null
+						&& args.iter().any(fn(arg) {
+							arg.mutable && words.resolve(arg.name) == into
+						}) {
+							literals.push(value)
+						}
+				},
+				else => {},
+			}
+			at += 1
+		}
+	}
+}
+
+/// What a literal builds, as `hb_private_fields` keys it: a struct `W`, or a
+/// variant `Tok::Named { .. }` or `Tok::Word(..)` (#3784); null for any other
+/// value. A call by a path that names no variant finds no key there.
+fn hb_built(value: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+	return match value {
+		Expr::StructLit { name, .. } => words.resolve(name).clone(),
+		Expr::Call { func, .. } => match func {
+			Expr::Path(segments, _) => joined_segments(segments, words),
+			else => null,
+		},
+		else => null,
+	}
 }
 
 /// **The `for` bindings of `block` that walk a list parameter** (ADR-views-v5
@@ -14053,26 +14201,72 @@ fn hb_binding_only_read(
 	return true
 }
 
-/// **The fields of the private structs a stored literal may take a view
-/// into** (#2478), keyed `Struct.field`: true for plain text, false for a
-/// copied scalar, which is read in place. Others are not listed.
+/// **The fields of the private structs and the parts of the private enums'
+/// variants a stored literal may take a view into** (#2478, #3784), keyed
+/// `Struct.field`, `Enum::Variant.field` and `Enum::Variant.0`: true for
+/// plain text, false for a copied scalar, which is read in place. Others are
+/// not listed, nor are those of a type `Error` is implemented for: thrown out
+/// of the frame that lends to it, its text is its own (#2659).
 fn hb_private_fields(
 	items: ref Vec[Spanned[Item]],
 	words: ref winnow_grammar::InternerContext,
 ) -> collections::BTreeMap[String, bool] {
 	let mut out: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	let mut thrown: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items {
+		match item.node {
+			Item::Impl { trait_name, target, .. } => {
+				let of = match trait_name {
+					null => "",
+					t => words.resolve(t),
+				}
+				if last_segment(of) == "Error" {
+					thrown.insert(words.resolve(target.name).clone())
+				}
+			},
+			else => {},
+		}
+	}
 	for item in items {
 		match item.node {
 			Item::Struct { name, fields, is_public, .. } => {
-				if is_public {
+				if is_public || thrown.contains(words.resolve(name)) {
 					continue
 				}
 				for field in fields {
-					let key = f"{words.resolve(name)}.{words.resolve(field.name)}"
-					if hb_plain_text(field.ty, words) {
-						out.insert(key, true)
-					} else if hb_copied_scalar(field.ty, words) {
-						out.insert(key, false)
+					hb_private_field(
+						f"{words.resolve(name)}.{words.resolve(field.name)}",
+						field.ty,
+						words,
+						out,
+					)
+				}
+			},
+			Item::Enum { name, variants, is_public, is_extern } => {
+				if is_public || is_extern || thrown.contains(words.resolve(name)) {
+					continue
+				}
+				for variant in variants {
+					let of = f"{words.resolve(name)}::{words.resolve(variant.name)}"
+					match variant.fields {
+						VariantFields::Tuple(parts) => {
+							let mut at = 0
+							for part in parts {
+								hb_private_field(f"{of}.{at}", part, words, out)
+								at += 1
+							}
+						},
+						VariantFields::Named(named) => {
+							for field in named {
+								hb_private_field(
+									f"{of}.{words.resolve(field.name)}",
+									field.ty,
+									words,
+									out,
+								)
+							}
+						},
+						else => {},
 					}
 				}
 			},
@@ -14080,6 +14274,20 @@ fn hb_private_fields(
 		}
 	}
 	return out
+}
+
+/// Lists one field or part in `out` (`hb_private_fields`).
+fn hb_private_field(
+	key: String,
+	ty: ref Type,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeMap[String, bool],
+) {
+	if hb_plain_text(ty, words) {
+		out.insert(key, true)
+	} else if hb_copied_scalar(ty, words) {
+		out.insert(key, false)
+	}
 }
 
 /// A number, `bool` or `char`, or an option of one: copied at a read.
@@ -14785,6 +14993,182 @@ fn hb_a_name(expr: ref Expr) -> bool {
 	return match expr {
 		Expr::Variable(_, _) => true,
 		else => false,
+	}
+}
+
+/// **The functions whose result a caller stores past the parameter it hands
+/// them** (#3784): `out.push(of(n))` with `n` a parameter of the caller's own,
+/// of a private struct, and `out` a `mut` parameter or `self`, or hands back,
+/// `return of(n)`. `n` ends with the caller, so a result that viewed it could
+/// not stay in `out` or leave: `of` keeps
+/// what it is given, and its result owns the text, as a `String` parameter is
+/// not lent where the caller's text dies first (#678). A name a `let` binds to
+/// the call stands for it. By the callee's last name, a method's as well.
+fn hb_outlived(
+	items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	private: ref collections::BTreeSet[String],
+	fields: ref collections::BTreeMap[String, bool],
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	if fields.is_empty() {
+		return out
+	}
+	for item in items {
+		match item.node {
+			Item::Fn { .. } => hb_outlived_in(item.node, words, private, out),
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					hb_outlived_in(method.node, words, private, out)
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+fn hb_outlived_in(
+	item: ref Item,
+	words: ref winnow_grammar::InternerContext,
+	private: ref collections::BTreeSet[String],
+	mut out: collections::BTreeSet[String],
+) {
+	let (receiver, args, body, ret_type) = match item {
+		Item::Fn { receiver, args, body, ret_type, .. } => (receiver, args, body, ret_type),
+		else => return,
+	}
+	// Most functions have no such parameter, or nowhere to put the result.
+	let mut owned: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut places: collections::BTreeSet[String] = collections::BTreeSet()
+	for arg in args {
+		if arg.mutable {
+			places.insert(words.resolve(arg.name).clone())
+		} else if !arg.ty.is_view
+			&& !arg.ty.is_mut
+			&& arg.ty.code == null
+			&& private.contains(words.resolve(arg.ty.name)) {
+				owned.insert(words.resolve(arg.name).clone())
+			}
+	}
+	if receiver?.is_mut ?? false {
+		places.insert("self")
+	}
+	let leaves = match ret_type {
+		null => false,
+		t => !hb_plain_text(t, words) && !hb_copied_scalar(t, words),
+	}
+	if owned.is_empty() || (places.is_empty() && !leaves) {
+		return
+	}
+	// The calls each name a `let` binds stands for.
+	let mut bound: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, value, .. } => {
+					let called = hb_handed_calls(value, owned, bound, words)
+					if !called.is_empty() {
+						for name in names {
+							bound.insert(words.resolve(name).clone(), called.clone())
+						}
+					}
+				},
+				Stmt::Assign { target, value, .. } => {
+					if places.contains(hb_place_root(target, words) ?? "") {
+						out.extend(hb_handed_calls(value, owned, bound, words))
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	if leaves {
+		for way in hb_ways_out(body) {
+			out.extend(hb_handed_calls(way, owned, bound, words))
+		}
+	}
+	if places.is_empty() {
+		return
+	}
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::MethodCall { receiver: on, args: given, .. } => {
+				if places.contains(hb_place_root(on, words) ?? "") {
+					for value in given {
+						out.extend(hb_handed_calls(value, owned, bound, words))
+					}
+				}
+			},
+			Expr::Call { args: given, .. } => {
+				if given.iter().any(fn(value) {
+					places.contains(hb_place_root(value, words) ?? "")
+				}) {
+					for value in given {
+						out.extend(hb_handed_calls(value, owned, bound, words))
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// The last names of the calls `value` is, or takes in as a part or an
+/// argument, that are handed a place of a parameter in `owned`, and those the
+/// names there stand for. A call under an operator, in a hole or with a method
+/// called on it is only read.
+fn hb_handed_calls(
+	value: ref Expr,
+	owned: ref collections::BTreeSet[String],
+	bound: ref collections::BTreeMap[String, Vec[String]],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for arm in hb_text_arms(value) {
+		match arm {
+			Expr::Variable(name, _) => out.extend(bound[words.resolve(name)]?.clone() ?? []),
+			Expr::Call { func, args, .. } => {
+				let called = sf_last_name(func, words) ?? ""
+				hb_handed_in(called, args, owned, bound, words, out)
+			},
+			Expr::MethodCall { method, args, .. } => {
+				hb_handed_in(words.resolve(method), args, owned, bound, words, out)
+			},
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					out.extend(hb_handed_calls(field.value ?? continue, owned, bound, words))
+				}
+			},
+			Expr::ListLit { items, .. } => hb_handed_in("", items, owned, bound, words, out),
+			Expr::Tuple(items, _) => hb_handed_in("", items, owned, bound, words, out),
+			Expr::Try(inner, _) => out.extend(hb_handed_calls(inner, owned, bound, words)),
+			Expr::Coalesce { value: first, fallback, .. } => {
+				out.extend(hb_handed_calls(first, owned, bound, words))
+				out.extend(hb_handed_calls(fallback, owned, bound, words))
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The arguments of one call of `called`, or the items of a list or a tuple.
+fn hb_handed_in(
+	called: String,
+	given: ref Vec[Expr],
+	owned: ref collections::BTreeSet[String],
+	bound: ref collections::BTreeMap[String, Vec[String]],
+	words: ref winnow_grammar::InternerContext,
+	mut out: Vec[String],
+) {
+	for value in given {
+		let root = hb_place_root(value, words) ?? ""
+		if called != "" && owned.contains(root) {
+			out.push(called.clone())
+		} else {
+			out.extend(hb_handed_calls(value, owned, bound, words))
+		}
 	}
 }
 
