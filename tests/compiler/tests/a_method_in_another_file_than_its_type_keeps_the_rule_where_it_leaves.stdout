@@ -10,3 +10,5 @@ error[NK1207]: `self.lo <= self.hi` is false every time it is reached.
 error[NK1300]: `assert(self.lo <= self.hi; message: "the rule of `Span2`")` is not proved: nothing before it shows it.
 -- a let mut of a struct of another file: exit 0
 2 2
+-- a field of a field, the types in two other files: exit 0
+1

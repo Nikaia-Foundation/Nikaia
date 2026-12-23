@@ -588,6 +588,7 @@ fn prover_function(
 			// is still a test (D11).
 			let was_a_test = key != null && prover_a_test_function(key)
 			let mut scope = ProverScope::at_the_entry()
+			walk.state.deep_paths = prover_deep_paths(body, words)
 			let mut params: collections::BTreeSet[String] = collections::BTreeSet()
 			if receiver != null {
 				scope.locals.insert("self")
@@ -2045,6 +2046,126 @@ fn prover_kept_lengths(
 	}
 }
 
+/// **The paths of two fields and more a body reads** (#4687): `h.span.lo`.
+/// Only these are followed below a value's own fields.
+fn prover_deep_paths(
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for expr in tr_in_block(body, false) {
+		match expr {
+			Expr::Field { base, .. } => {
+				match base {
+					Expr::Field { .. } => {
+						let path = path_of(expr, words) ?? continue
+						out.insert(path)
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// A field a path of the body ends in, below the value's own fields: `inner`
+/// the path of the value that holds it, `h.span` of `h.span.lo`.
+struct ProverDeepField {
+	inner: String,
+	name: String,
+	ty: String,
+	plain: bool,
+}
+
+/// The deep paths of the body that start at `name`, of type `ty`, with the
+/// type each ends in; one through a type the walk cannot read is left out.
+fn prover_deep_fields(
+	paths: ref collections::BTreeSet[String],
+	name: String,
+	ty: String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> Vec[ProverDeepField] {
+	let mut out: Vec[ProverDeepField] = []
+	let under = f"{name}."
+	for path in paths {
+		let below = path.strip_prefix(under) ?? continue
+		let mut inner = name.clone()
+		let mut holds = ty.clone()
+		let mut last: ProverDeepField? = null
+		for part in below.split(".") {
+			match last {
+				before => {
+					if !before.plain {
+						last = null
+						break
+					}
+					inner = f"{before.inner}.{before.name}"
+					holds = before.ty.clone()
+				},
+				null => {},
+			}
+			let (field_ty, plain) = prover_field_type(holds, part, program, words, own, library)
+				?? ("", false)
+			last = ProverDeepField {
+				inner: inner.clone(),
+				name: part.clone(),
+				ty: field_ty,
+				plain: plain,
+			}
+		}
+		let found = last ?? continue
+		if found.inner != name && found.ty != "" {
+			out.push(found)
+		}
+	}
+	return out
+}
+
+/// The type of a struct's field by name, and whether it is a plain one: no
+/// arguments, no tuple, no `T?`.
+fn prover_field_type(
+	ty: String,
+	field: String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> (String, bool)? {
+	for item in program.items {
+		match item.node {
+			Item::Struct { name: declared, fields, .. } => {
+				if words.resolve(declared) != ty {
+					continue
+				}
+				for one in fields {
+					if words.resolve(one.name) == field {
+						if one.ty.is_nullable || one.ty.is_tuple {
+							return null
+						}
+						return (words.resolve(one.ty.name).clone(), one.ty.generics.is_empty())
+					}
+				}
+				return null
+			},
+			else => {},
+		}
+	}
+	for one in prover_foreign_fields(ty, program, words, own, library) {
+		if one.name == field {
+			return match one.ty {
+				Ty::Named { name, args, view } => (name.clone(), args.is_empty() && !view),
+				else => null,
+			}
+		}
+	}
+	return null
+}
+
 /// **The fields of a type the file does not declare**, read from the ledger
 /// (#4686): of another file of the package, or of a dependency. Empty for a
 /// struct of the file, whose fields the program says.
@@ -2102,6 +2223,24 @@ fn prover_dependency_fields(
 			else => {},
 		}
 	}
+	// **A field of a field the body reads is a name too** (#4687). A claim on
+	// one is no precondition: a caller reads the fields its own body reads.
+	let mut unread: collections::BTreeSet[String] = collections::BTreeSet()
+	let paths = walk.state.deep_paths.clone()
+	for deep in prover_deep_fields(paths, name, ty, program, words, own, library) {
+		prover_parameter_path(
+			walk,
+			scope,
+			unread,
+			deep.inner,
+			deep.name,
+			deep.ty,
+			deep.plain,
+			entered,
+			stays,
+			words,
+		)
+	}
 }
 
 /// One field `field` of type `field_ty` of the parameter `name` as a name
@@ -2128,7 +2267,7 @@ fn prover_parameter_path(
 		// or a task may change it, which no statement shows; nor a
 		// precondition's name, since its value moves.
 		let body = stays ?? return
-		if pinned_in(body, words).contains(name) {
+		if pinned_in(body, words).contains(path_root(name)) {
 			return
 		}
 		// **So is a list's length** (#4620), which `prover_follow_lengths`
@@ -2220,27 +2359,37 @@ fn prover_mutable_literal(
 		},
 		else => return,
 	}
-	let mut staying: Vec[FieldInit] = []
-	for field in fields {
-		let path = f"{name}.{words.resolve(field.name)}"
-		// **A field the walk follows starts at what is written** (#3428):
-		// `prover_paths_changed` and the writes see to it from here.
-		if scope.mutables.contains(path) || scope.mutables.contains(length_of(path)) {
-			staying.push(field.clone())
-			continue
-		}
-		let mut stays = true
-		for later in (index + 1)..<block.stmts.len() {
-			if elements_change(block.stmts[later].node, path, words) {
-				stays = false
-				break
+	let mut open: Vec[(String, Vec[FieldInit])] = [(name, fields.clone())]
+	while open.len() > 0 {
+		let (holder, inner) = open.pop() ?? return
+		let mut staying: Vec[FieldInit] = []
+		for field in inner {
+			let path = f"{holder}.{words.resolve(field.name)}"
+			// A literal in the literal is asked field by field (#4687).
+			let nested = prover_nested_literal(field.value, words)
+			if !nested.is_empty() && !prover_reads_shadowed(field, path_root(holder), words) {
+				open.push((path, nested))
+				continue
+			}
+			// **A field the walk follows starts at what is written** (#3428):
+			// `prover_paths_changed` and the writes see to it from here.
+			if scope.mutables.contains(path) || scope.mutables.contains(length_of(path)) {
+				staying.push(field.clone())
+				continue
+			}
+			let mut stays = true
+			for later in (index + 1)..<block.stmts.len() {
+				if elements_change(block.stmts[later].node, path, words) {
+					stays = false
+					break
+				}
+			}
+			if stays {
+				staying.push(field.clone())
 			}
 		}
-		if stays {
-			staying.push(field.clone())
-		}
+		prover_literal_fields(walk, scope, holder, staying, words)
 	}
-	prover_literal_fields(walk, scope, name, staying, words)
 }
 
 /// **The struct literal a value builds**: the literal itself, or the one
@@ -2301,6 +2450,46 @@ fn prover_built_literal(value: ref Expr, words: ref winnow_grammar::InternerCont
 			}
 		},
 		else => null,
+	}
+}
+
+/// The fields of a struct literal that is a literal's field; empty for any
+/// other value.
+fn prover_nested_literal(
+	value: ref Expr?,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[FieldInit] {
+	let written = value ?? return []
+	let built = prover_built_literal(written, words) ?? return []
+	return match built {
+		Expr::StructLit { fields, .. } => fields.clone(),
+		else => [],
+	}
+}
+
+/// **What is known of a value's fields is known of the field it is given to**
+/// (#4687): `h.span.lo == s.lo` of `Holder { span: s }`.
+fn prover_given_parts(mut walk: ProverWalk, mut scope: ProverScope, path: String, from: String?) {
+	let given = from ?? return
+	let under = f"{given}."
+	let mut parts: Vec[String] = []
+	for known in scope.ints {
+		let part = known.strip_prefix(under) ?? continue
+		let plain = part.strip_suffix(".len()") ?? part
+		if !plain.contains("(")
+			&& !plain.contains("[")
+			&& !plain.contains("@")
+			&& !plain.contains("#") {
+			parts.push(part.clone())
+		}
+	}
+	for part in parts {
+		let own = f"{path}.{part}"
+		scope.ints.insert(own.clone())
+		let named = walk.arena.var(own)
+		let value = walk.arena.var(f"{under}{part}")
+		let fact = walk.arena.equal(named, value)
+		scope.facts.push(fact)
 	}
 }
 
@@ -2373,10 +2562,18 @@ fn prover_literal_fields(
 		// **A value that reads the name it shadows** - `let t = P { a: 1, b:
 		// t.a }` - is about the old binding, which the new one's facts name
 		// the same way: `t.b == t.a` would be read of the new `t`.
-		if prover_reads_shadowed(field, name, words) {
+		if prover_reads_shadowed(field, path_root(name), words) {
 			continue
 		}
 		let path = f"{name}.{field_name}"
+		// **A literal in the literal has its fields too** (#4687):
+		// `Holder { span: Span2 { lo: 1, hi: 2 } }`.
+		let nested = prover_nested_literal(field.value, words)
+		if !nested.is_empty() {
+			prover_literal_fields(walk, scope, path, nested, words)
+			continue
+		}
+		prover_given_parts(walk, scope, path, prover_field_list(field.value, field_name, words))
 		let term = prover_field_value(walk, scope, field.value, field_name, words)
 		if term != null {
 			scope.ints.insert(path.clone())
@@ -17654,6 +17851,12 @@ fn prover_mutable_fields(
 			at => given.before(at.start).clone(),
 			null => given,
 		}
+	}
+	let paths = walk.state.deep_paths.clone()
+	for deep in prover_deep_fields(paths, name, declared, program, words, own, library) {
+		let path = f"{deep.inner}.{deep.name}"
+		let whole = deep.plain && is_whole_number(deep.ty)
+		prover_mutable_path(walk, scope, path, deep.ty, has_a_length(deep.ty), whole)
 	}
 	for item in program.items {
 		match item.node {

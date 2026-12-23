@@ -2,7 +2,8 @@
 // ADR-369 D2): the type's rule is claimed where the method leaves, not at
 // each write inside it, so moving both ends of a range is fine and a method
 // that leaves the rule broken is refused. A `let mut` of a struct of another
-// file is followed through its fields, a list's length with it (#4686).
+// file is followed through its fields, a list's length with it (#4686), and so
+// is a field of a field (#4687).
 use std::env
 use std::fs
 use std::process
@@ -56,6 +57,18 @@ fn main() throws {
 		"fn main() throws {\n\tlet mut p = Pair { a: 1, xs: [4] }\n\tassert(p.a == 1 && p.xs.len() == 1)\n\tp.a += 1\n\tp.xs.push(5)\n\tassert(p.a == 2 && p.xs.len() == 2)\n\tprintln(f\"{p.a} {p.xs.len()}\")\n}\n",
 	)
 	shown("a let mut of a struct of another file", nikaia, tmp.path().to_text())
+	fs::write(
+		"src/span.nika",
+		tmp,
+		"pub struct Span2 {\n\tpub lo: i64,\n\tpub hi: i64,\n\tassert(lo <= hi)\n}\n",
+	)
+	fs::write("src/holder.nika", tmp, "pub struct Holder {\n\tpub span: Span2,\n}\n")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"fn width(h: Holder) -> i64 {\n\tassert(h.span.lo <= h.span.hi)\n\treturn h.span.lo\n}\n\nfn main() throws {\n\tprintln(width(Holder { span: Span2 { lo: 1, hi: 2 } }))\n}\n",
+	)
+	shown("a field of a field, the types in two other files", nikaia, tmp.path().to_text())
 }
 
 fn shown(what: String, nikaia: String, dir: String) throws {
