@@ -481,7 +481,7 @@ impl EmitState {
             false => String::from("?"),
         };
         let name = emit_text(world, grammar_symbol);
-        if !self.grammars.contains_key(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no grammar called `{}` in this file.", name), at: Some(flow.statement) }, &"emit_core_grammar_entry")); }
+        if !self.grammars.contains_key(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no grammar called `{}` in this file.", name), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
         let def = match self.grammars.get(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let mut found = false;
         let mut parallel = false;
@@ -499,8 +499,8 @@ impl EmitState {
         }
         if !found {
             let rule = emit_text(world, entry);
-            if named { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` in grammar `{}` isn't an entry, so the program can't call it. Write `entry rule {}`.", rule, name, rule), at: Some(flow.statement) }, &"emit_core_grammar_entry")); }
-            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("Grammar `{}` has no entry called `{}`.", name, rule), at: Some(flow.statement) }, &"emit_core_grammar_entry"));
+            if named { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` in grammar `{}` isn't an entry, so the program can't call it. Write `entry rule {}`.", rule, name, rule), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
+            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("Grammar `{}` has no entry called `{}`.", name, rule), at: flow.refused_at() }, &"emit_core_grammar_entry"));
         }
         let mut over = "";
         let mut lowered: String = nikaia_std::block::Text::from(name.to_string());
@@ -545,10 +545,10 @@ impl EmitState {
                 None => String::from(""),
                 Some(ref ty) => emit_text(world, ty.name),
             };
-            if self.emit_stream_item_views(&item_name) { self.emit_stream_thread_refused(&walk, &format!("{}::{}", name, rule_name), &item_name, Some(flow.statement))?; }
+            if self.emit_stream_item_views(&item_name) { self.emit_stream_thread_refused(&walk, &format!("{}::{}", name, rule_name), &item_name, flow.refused_at())?; }
             let (seen_as, entry) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
             let read = self.facts.stream_entries.contains(&node_key(input));
-            if self.facts.awaited_stream_entries.contains(&node_key(input)) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The compiler can't walk a `net::Stream` through `{}::{}` here yet: only in a `for` whose body does not pause.", name, rule_name), at: Some(flow.statement) }, &"emit_core_grammar_entry")); }
+            if self.facts.awaited_stream_entries.contains(&node_key(input)) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The compiler can't walk a `net::Stream` through `{}::{}` here yet: only in a `for` whose body does not pause.", name, rule_name), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
             if read {
                 out.push("Ok::<_, nikaia_std::grammar::ParseError>({ let __wg_source = ");
                 self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
@@ -685,7 +685,7 @@ impl EmitState {
                 Segment::Hole { expr, .. } => {
                     if !self.template_holes.contains_key(&(site, nikaia_std::block::Text::from(expr.to_string()))) {
                         let said = nikaia_std::index::or(self.template_errors.get(&(site, nikaia_std::block::Text::from(expr.to_string()))), || "");
-                        return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The template hole `{{{}}}` can't be read. {}", expr, said), at: Some(flow.statement) }, &"emit_core_template_segments"));
+                        return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The template hole `{{{}}}` can't be read. {}", expr, said), at: flow.refused_at() }, &"emit_core_template_segments"));
                     }
                     let parsed = match self.template_holes.get(&(site, nikaia_std::block::Text::from(expr.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                     out.push(&format!("{}__html.push_str(&::nikaia_std::html::Render::render(&", pad));
@@ -708,23 +708,23 @@ impl EmitState {
         if is_deferred(name, content) {
             if context.is_some() {
                 let given = match context { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl {} {{ … }}` with `:name` holes can't take a context, but `{}` was given.", name, emit_text(world, given)), at: Some(flow.statement) }, &"emit_core_template"));
+                return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl {} {{ … }}` with `:name` holes can't take a context, but `{}` was given.", name, emit_text(world, given)), at: flow.refused_at() }, &"emit_core_template"));
             }
             let trimmed: String = nikaia_std::block::Text::from(content.trim().to_string());
             out.push(&rust_string(&trimmed));
             return Ok(());
         }
-        if name != "html" { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl {} {{ … }}` has no `:name` holes, and `{}` isn't a language the compiler knows. Add `:name` holes for the parameters, or use `dsl html`.", name, name), at: Some(flow.statement) }, &"emit_core_template")); }
+        if name != "html" { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl {} {{ … }}` has no `:name` holes, and `{}` isn't a language the compiler knows. Add `:name` holes for the parameters, or use `dsl html`.", name, name), at: flow.refused_at() }, &"emit_core_template")); }
         if context.is_some() {
             let given = match context { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl html` can't take a context, but `{}` was given.", emit_text(world, given)), at: Some(flow.statement) }, &"emit_core_template"));
+            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl html` can't take a context, but `{}` was given.", emit_text(world, given)), at: flow.refused_at() }, &"emit_core_template"));
         }
         let framed: String = nikaia_std::block::Text::from(content.trim().to_string());
         let segments = match split(&framed) {
             Ok(value) => value,
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
-                return Err(nikaia_std::error::throwing(EmitRefused { message: format!("{}", error), at: Some(flow.statement) }, &"emit_core_template"))
+                return Err(nikaia_std::error::throwing(EmitRefused { message: format!("{}", error), at: flow.refused_at() }, &"emit_core_template"))
             },
         };
         let unsafe_holes = illegal(&segments);
