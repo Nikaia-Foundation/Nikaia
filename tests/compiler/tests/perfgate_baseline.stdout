@@ -146,3 +146,68 @@ exit 2
 Perf: basis callgrind-x86_64
 Perf: error build: false
 exit 2
+== only b: nothing built
+Perf: basis callgrind-x86_64
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+no for-a
+== only a, b: for a built
+Perf: basis callgrind-x86_64
+PERF a 1010 1010 +0.00
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+for-a
+== only c: its build runs
+Perf: basis callgrind-x86_64
+Perf: error build: false
+exit 2
+== for a base without a row
+Perf: basis callgrind-x86_64
+Perf: error for z: no row z
+exit 2
+== running: below the limit
+Perf: basis callgrind-x86_64
+PERF a 1010 1000 +1.00
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+== running: near the limit
+Perf: basis callgrind-x86_64
+PERF a 1011 1000 +1.10 counted again with the release build
+PERF b.nikaia 500 500 +0.00
+Perf: basis callgrind-x86_64
+Perf: error build: false
+exit 2
+== running: over, the release build is not
+Perf: basis callgrind-x86_64
+PERF a 1030 1000 +3.00 counted again with the release build
+PERF b.nikaia 500 500 +0.00
+Perf: basis callgrind-x86_64
+PERF a 1000 1000 +0.00
+PERF b.nikaia 500 500 +0.00
+Perf: green
+Perf: green
+exit 0
+== running: near, the release build is over
+Perf: basis callgrind-x86_64
+PERF a 1015 1000 +1.50 counted again with the release build
+PERF b.nikaia 500 500 +0.00
+Perf: basis callgrind-x86_64
+PERF a 1031 1000 +3.10 over 2%
+PERF b.nikaia 500 500 +0.00
+Perf: red a
+exit 1
+== running: another output, and one not recorded
+Perf: basis callgrind-x86_64
+PERF a 1000 1000 +0.00 counted again with the release build
+PERF b.nikaia 500 0 new counted again with the release build
+Perf: basis callgrind-x86_64
+PERF a 1000 1000 +0.00 output d9f86d34b0b0e31f, recorded 2c8b08da5ce60398
+PERF b.nikaia 500 0 new not recorded
+Perf: red a b.nikaia
+exit 1
+== running: no bless
+perfgate: --bless records the release build's counts, not --running's
+exit 2

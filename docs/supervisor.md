@@ -366,7 +366,9 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     `area-tests` runs the same list before each commit). When a red run on
     `develop` shows an area the list lacks, the red lane adds its line; A round
     runs every step and names each red one (only a compiler that does not
-    build ends it), so QA gets the defects of a batch together;
+    build ends it), so QA gets the defects of a batch together; the log has each
+    step's verdict when it ends (`LOCAL GREEN`, `LOCAL RED` with the failing
+    tests and first errors), so a repair can begin before the round is over;
     `drive.nika --merge-check BASE` runs the same round on HEAD and pushes
     nothing;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
