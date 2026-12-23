@@ -715,9 +715,20 @@ touches = ["stdout write"]
 locks = true
 signature = "(self: ref io::Stdout)"
 
-# The two Rust primitives under `io::Stdout` (ADR-platform-layer-v1): the
-# process's one buffer is the runtime's (ADR-281 D32), so writing what it holds
-# and storing the mode are platform steps, `std`'s own.
+# Writes everything `body` prints as one unit (D5.3), also where it throws;
+# what `body` throws passes on. A throw of its own is the write's.
+[fn."io::Stdout::whole"]
+pub = true
+throws = ["from(body)", "io::IoError"]
+sync = true
+touches = ["stdout write"]
+locks = true
+in_nikaia = true
+signature = "(self: ref io::Stdout, body: fn() sync throws)"
+
+# The four Rust primitives under `io::Stdout` (ADR-platform-layer-v1): the
+# process's one buffer is the runtime's (ADR-281 D32), so writing what it holds,
+# storing the mode and marking a unit's ends are platform steps, `std`'s own.
 [fn."io::out_flush"]
 pub = false
 panics = false
@@ -734,6 +745,23 @@ sync = true
 touches = ["stdout write"]
 locks = true
 signature = "(line: bool?)"
+
+[fn."io::out_whole_begin"]
+pub = false
+panics = false
+sync = true
+touches = ["stdout write"]
+locks = true
+signature = "()"
+
+[fn."io::out_whole_end"]
+pub = false
+panics = false
+throws = ["io::IoError"]
+sync = true
+touches = ["stdout write"]
+locks = true
+signature = "()"
 
 # The primitives of a kind test (ADR-type-kinds-v1 D11, ADR-platform-layer-v1):
 # a `match` on a kind whose arms only narrow is written once, generic, and
@@ -6607,12 +6635,14 @@ variants = ["Raw(i64, i64)", "Char(scalar)"]
 pub = true
 sync = true
 # No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
+in_nikaia = true
 signature = "(ref self, raw: String) -> bool"
 
 [fn."text::Decode::pieces"]
 pub = true
 sync = true
 # No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
+in_nikaia = true
 signature = "(ref self, raw: String, each: fn(ref text::Piece) -> bool sync)"
 
 # The text `raw` says, decoded by `rule` (ADR-text-representation-v2 D36):
