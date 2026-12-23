@@ -2,6 +2,7 @@
 DRY-RUN STUB
 -- lane/drive.log
 STARTED N
+-- stop hook: empty
 -- lane/driver.out
 args: run scripts/drive.nika -- lane --max 3
 env: 1 1440 1440
@@ -12,10 +13,12 @@ WATCH AGAIN
 -- lane/drive.log
 WATCH the driver N has ended: started again
 STARTED N
+-- stop hook: empty
 == a second watch (exit 0)
 WATCH AGAIN
 -- lane/drive.log
 WATCH the driver N runs: watched
+-- stop hook: empty
 == gone twice (exit 0)
 DRIVER GONE
 WATCH the driver N has ended: started again
@@ -29,8 +32,10 @@ STARTED N
 WATCH the driver N has ended: started again
 STARTED N
 WATCH the driver N is gone again within 10 minutes: the watch ends
+-- stop hook: empty
 == stop at once (exit 0)
 WAKE STOP read=- do=restart the driver: STOP drive: time limit after 1 min
 -- lane/drive.log
 WATCH the driver N has ended: started again
 STARTED N
+-- stop hook: empty

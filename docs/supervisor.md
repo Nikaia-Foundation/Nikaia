@@ -399,6 +399,9 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   are an agent's to commit, or commits the driver pushes: leave them and answer
   with a single `.`; no explanation, no list of files, no "on purpose". Only a
   question to the owner that was open in the last message is asked again.
+  The container writes the hook anew at each start; `drive.nika -- --watch DIR`
+  empties it every 5 seconds while it runs (owner, 2026-12-23), so a session
+  under a watch hears nothing. A session without a driver still does.
 * **The supervisor pushes the agents' commits** (outside a driver, which
   pushes its own after the suite): after an agent's report it checks the
   commits, lands them on the latest `origin/develop` (cherry-pick in a

@@ -2,7 +2,9 @@
 // detached and watched. A stub `target/fast/nikaia` in a scratch directory
 // stands for the compiler the watch starts the driver with: it prints its
 // arguments and the environment the watch sets, then does what the file
-// `mode` beside it says.
+// `mode` beside it says. HOME is a scratch directory too: the watch empties the
+// stop hook below it, also where the stub, as a restart of the container does,
+// writes it anew while the watch runs.
 use std::env
 use std::fs
 use std::process
@@ -28,7 +30,7 @@ fn stub() -> String {
 		"dry) echo \"DRY-RUN STUB\" ;;",
 		"stop) echo \"WAKE STOP read=- do=restart the driver: STOP drive: time limit after 1 min\"; exit 4 ;;",
 		"die) sleep 1; kill -9 0 ;;",
-		"*) exec sleep 60 ;;",
+		"*) echo written anew > \"$HOME/.claude/stop-hook-git-check.sh\"; exec sleep 60 ;;",
 		"esac",
 		"",
 	].join("\n")
@@ -53,6 +55,20 @@ fn masked(given: String) -> String throws {
 	return lines.join("\n")
 }
 
+// HOME below DIR, the watch's limits; the toolchain and the cache stay the
+// real home's.
+fn vars(dir: String, seconds: String) -> Vec[(String, String)] throws {
+	let real = env::var("HOME") ?? ""
+	let mut out: Vec[(String, String)] = []
+	out.push(("HOME", f"{dir}/home"))
+	out.push(("CARGO_HOME", env::var("CARGO_HOME") ?? f"{real}/.cargo"))
+	out.push(("RUSTUP_HOME", env::var("RUSTUP_HOME") ?? f"{real}/.rustup"))
+	out.push(("NIKAIA_CACHE_DIR", env::var("NIKAIA_CACHE_DIR") ?? f"{real}/.cache/nikaia"))
+	out.push(("NIKAIA_DRIVE_WATCH_SECONDS", seconds))
+	out.push(("NIKAIA_DRIVE_WATCH_CHECK", "1"))
+	return out
+}
+
 fn watch(
 	nikaia: String,
 	script: String,
@@ -73,6 +89,8 @@ fn watch(
 	println("-- lane/drive.log")
 	println(masked(fs::read_to_string("lane/drive.log", at) catch { "" }))
 	fs::write("lane/drive.log", at, "")
+	let hook = fs::read_to_string("home/.claude/stop-hook-git-check.sh", at)
+	println(f"-- stop hook: {if hook == "" { "empty" } else { hook.trim() }}")
 }
 
 fn main() throws {
@@ -84,7 +102,9 @@ fn main() throws {
 	fs::create_dir("target/fast", at; recursive: true)
 	fs::write("target/fast/nikaia", at, stub())
 	process::run("chmod", ["+x", f"{dir}/target/fast/nikaia"])
-	let quick = [("NIKAIA_DRIVE_WATCH_SECONDS", "3"), ("NIKAIA_DRIVE_WATCH_CHECK", "1")]
+	fs::create_dir("home/.claude", at; recursive: true)
+	fs::write("home/.claude/stop-hook-git-check.sh", at, "as the container wrote it\n")
+	let quick = vars(dir, "3")
 	// A dry run: started detached, the watch ends with its DRY-RUN line. The
 	// lane has no directory yet, as on a fresh container: the watch makes it.
 	watch(nikaia.clone(), script.clone(), dir.clone(), at, "dry run", "dry", quick.clone())
@@ -106,7 +126,7 @@ fn main() throws {
 		at,
 		"gone twice",
 		"die",
-		[("NIKAIA_DRIVE_WATCH_SECONDS", "60"), ("NIKAIA_DRIVE_WATCH_CHECK", "1")],
+		vars(dir, "60"),
 	)
 	// A STOP right after the start is no time limit: it ends the watch.
 	watch(nikaia.clone(), script.clone(), dir.clone(), at, "stop at once", "stop", quick)
