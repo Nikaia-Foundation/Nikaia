@@ -200,21 +200,40 @@ fn bm_most(rep: ref Repeat) -> i64? {
 	}
 }
 
+/// **Whether the program may call what a ledger names `key`**: a method only
+/// on a type a call's receiver has (`types`), any other function always. A
+/// method it never calls is not read back.
+fn bm_met(
+	key: String,
+	signature: ref Signature,
+	types: ref collections::BTreeSet[String],
+) -> bool {
+	let (owner, _) = key.rsplit_once("::") ?? return true
+	return types.contains(owner) || !signature.params.iter().any(fn(p) { p.0 == "self" })
+}
+
 /// **What each callee the ledgers describe ensures** (ADR-prover-stated-facts-v1 D3), read back over
 /// its parameters and `result`, by the name a call writes. The first ledger that
 /// has an entry answers; a condition that does not read back is left out, which
 /// only ever proves less.
 fn bm_ensured(
 	ledgers: ref Vec[ref Ledger],
+	types: ref collections::BTreeSet[String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> collections::BTreeMap[String, Ensured] {
 	let mut out: collections::BTreeMap[String, Ensured] = collections::BTreeMap()
+	// **A condition over the same names is read once**: what `checked_i8` to
+	// `checked_usize` ensure is one text.
+	let mut before: collections::BTreeMap[String, Vec[logic::SolverTerm]] = collections::BTreeMap()
 	for ledger in ledgers {
 		for (key, contract) in ledger.functions {
 			if contract.ensures.len() == 0 || out.contains_key(key) {
 				continue
 			}
 			let signature = contract.signature ?? continue
+			if !bm_met(key, signature, types) {
+				continue
+			}
 			let mut params: Vec[String] = []
 			let mut chars: Vec[bool] = []
 			// **The receiver is no argument**: a method's call hands its
@@ -228,9 +247,18 @@ fn bm_ensured(
 			let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 			names.extend(params.clone())
 			names.insert("result")
+			// The receiver, a number or a list, is what the call is on.
+			names.insert("self")
+			names.insert("self.len()")
+			let over = params.join(",")
 			let mut conditions: Vec[Vec[logic::SolverTerm]] = []
 			for text in contract.ensures {
-				let nodes = read(text, names)
+				// What an optional result ensures is said of the number it
+				// holds, the only one the walk reads (`x.m() ?? return`).
+				let said = text.strip_prefix("result == null || ") ?? text
+				let same = f"{over}|{said}"
+				let nodes = before.get(same)?.clone() ?? read(said, names)
+				before.insert(same, nodes.clone())
 				if nodes.len() > 0 {
 					conditions.push(nodes)
 				}
@@ -254,6 +282,7 @@ fn bm_ensured(
 /// does not read back is left out.
 fn bm_collected(
 	ledgers: ref Vec[ref Ledger],
+	types: ref collections::BTreeSet[String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> collections::BTreeMap[String, Ensured] {
 	let mut out: collections::BTreeMap[String, Ensured] = collections::BTreeMap()
@@ -266,6 +295,9 @@ fn bm_collected(
 				continue
 			}
 			let signature = contract.signature ?? continue
+			if !bm_met(key, signature, types) {
+				continue
+			}
 			let mut params: Vec[String] = []
 			let mut chars: Vec[bool] = []
 			for (name, ty) in signature.params {
@@ -305,6 +337,7 @@ fn bm_collected(
 /// left out whole, since proving the rest would not prove it.
 fn bm_required(
 	ledgers: ref Vec[ref Ledger],
+	types: ref collections::BTreeSet[String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> collections::BTreeMap[String, Ensured] {
 	let mut out: collections::BTreeMap[String, Ensured] = collections::BTreeMap()
@@ -316,6 +349,9 @@ fn bm_required(
 			}
 			seen.insert(key.clone())
 			let signature = contract.signature ?? continue
+			if !bm_met(key, signature, types) {
+				continue
+			}
 			let mut params: Vec[String] = []
 			let mut chars: Vec[bool] = []
 			for (name, ty) in signature.params {
@@ -357,6 +393,7 @@ fn bm_required(
 /// answers; a condition that does not read back is left out.
 fn bm_each(
 	ledgers: ref Vec[ref Ledger],
+	types: ref collections::BTreeSet[String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> collections::BTreeMap[String, Ensured] {
 	let mut out: collections::BTreeMap[String, Ensured] = collections::BTreeMap()
@@ -366,6 +403,9 @@ fn bm_each(
 				continue
 			}
 			let signature = contract.signature ?? continue
+			if !bm_met(key, signature, types) {
+				continue
+			}
 			let mut params: Vec[String] = []
 			let mut chars: Vec[bool] = []
 			let mut names: collections::BTreeSet[String] = collections::BTreeSet()
@@ -492,16 +532,16 @@ pub fn bm_text_twins_agree(ledger: ref Ledger) -> bool {
 			if contract.ensures.len() > 0
 				|| contract.requires.len() > 0
 				|| contract.ensures_each.len() > 0 {
-					return false
-				}
+				return false
+			}
 			continue
 		}
 		let twin = found ?? continue
 		if contract.ensures != twin.ensures
 			|| contract.requires != twin.requires
 			|| contract.ensures_each != twin.ensures_each {
-				return false
-			}
+			return false
+		}
 		if bm_read_params(contract) != bm_read_params(twin) {
 			return false
 		}

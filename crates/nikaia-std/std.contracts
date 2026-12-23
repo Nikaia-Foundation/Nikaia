@@ -3182,7 +3182,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i32) -> i32?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: i32) -> i32?"
 
 # Subtraction of an `i32`, or `null` where the answer does not fit.
 [fn."i32::checked_sub"]
@@ -3190,7 +3191,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i32) -> i32?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: i32) -> i32?"
 
 # Multiplication of an `i32`, or `null` where the answer does not fit.
 [fn."i32::checked_mul"]
@@ -3222,6 +3224,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == -self"]
 signature = "(self) -> i32?"
 
 # The number without its sign of an `i32`, or `null` where the answer does not fit.
@@ -3238,7 +3241,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i64) -> i64?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: i64) -> i64?"
 
 # Subtraction of an `i64`, or `null` where the answer does not fit.
 [fn."i64::checked_sub"]
@@ -3246,7 +3250,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i64) -> i64?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: i64) -> i64?"
 
 # Multiplication of an `i64`, or `null` where the answer does not fit.
 [fn."i64::checked_mul"]
@@ -3278,6 +3283,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == -self"]
 signature = "(self) -> i64?"
 
 # The number without its sign of an `i64`, or `null` where the answer does not fit.
@@ -3294,7 +3300,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u32) -> u32?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: u32) -> u32?"
 
 # Subtraction of a `u32`, or `null` where the answer does not fit.
 [fn."u32::checked_sub"]
@@ -3302,7 +3309,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u32) -> u32?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: u32) -> u32?"
 
 # Multiplication of a `u32`, or `null` where the answer does not fit.
 [fn."u32::checked_mul"]
@@ -3334,7 +3342,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u8) -> u8?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: u8) -> u8?"
 
 # Subtraction of a `u8`, or `null` where the answer does not fit.
 [fn."u8::checked_sub"]
@@ -3342,7 +3351,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u8) -> u8?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: u8) -> u8?"
 
 # Multiplication of a `u8`, or `null` where the answer does not fit.
 [fn."u8::checked_mul"]
@@ -3374,7 +3384,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u64) -> u64?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: u64) -> u64?"
 
 # Subtraction of a `u64`, or `null` where the answer does not fit.
 [fn."u64::checked_sub"]
@@ -3382,7 +3393,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u64) -> u64?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: u64) -> u64?"
 
 # Multiplication of a `u64`, or `null` where the answer does not fit.
 [fn."u64::checked_mul"]
@@ -3778,6 +3790,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i32?"
 
 # An `i64` as a `u32`, or `null` where a `u32` does not hold it.
@@ -3786,6 +3799,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u32?"
 
 # An `i64` as a `u64`, or `null` where a `u64` does not hold it.
@@ -3794,6 +3808,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u64?"
 
 # A `u64` as an `i32`, or `null` where an `i32` does not hold it.
@@ -3802,6 +3817,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i32?"
 
 # A `u64` as an `i64`, or `null` where an `i64` does not hold it.
@@ -3810,6 +3826,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i64?"
 
 # A `u64` as a `u32`, or `null` where a `u32` does not hold it.
@@ -3818,6 +3835,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u32?"
 
 # An `i32` as a `u32`, or `null` where a `u32` does not hold it.
@@ -3826,6 +3844,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u32?"
 
 # An `i32` as a `u64`, or `null` where a `u64` does not hold it.
@@ -3834,6 +3853,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u64?"
 
 # A `u32` as an `i32`, or `null` where an `i32` does not hold it.
@@ -3842,6 +3862,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i32?"
 
 # An `i32` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3850,6 +3871,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # An `i64` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3858,6 +3880,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # A `u32` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3866,6 +3889,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # A `u64` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3874,6 +3898,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # The place in the map this key names, whether or not anything is there yet.

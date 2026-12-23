@@ -1,0 +1,86 @@
+// A `mut self` method in another file of the package than its type (#4685,
+// ADR-369 D2): the type's rule is claimed where the method leaves, not at
+// each write inside it, so moving both ends of a range is fine and a method
+// that leaves the rule broken is refused. A `let mut` of a struct of another
+// file is followed through its fields, a list's length with it (#4686), and so
+// is a field of a field (#4687).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"spans\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/span.nika",
+		tmp,
+		"pub struct Span2 {\n\tpub lo: i64,\n\tpub hi: i64,\n\tassert(lo <= hi)\n}\n\npub struct Pair {\n\tpub a: i64,\n\tpub xs: Vec[i64],\n}\n",
+	)
+	let cases = [
+		(
+			"both ends moved, the rule held at the end",
+			"\tfn change(mut self, lo: i64, hi: i64) {\n\t\tassert(lo <= hi)\n\t\tself.lo = lo\n\t\tself.hi = hi\n\t}\n",
+		),
+		(
+			"a method of this file called, the rule known after it",
+			"\tfn grow(mut self) {\n\t\tself.hi += 1\n\t}\n\tfn change(mut self, lo: i64, hi: i64) {\n\t\tself.grow()\n\t\tself.lo -= 1\n\t}\n",
+		),
+		(
+			"left early, before a write",
+			"\tfn change(mut self, lo: i64, hi: i64) {\n\t\tif lo < 0 {\n\t\t\treturn\n\t\t}\n\t\tself.lo = self.hi\n\t}\n",
+		),
+		(
+			"left broken",
+			"\tfn change(mut self, lo: i64, hi: i64) {\n\t\tself.hi = self.lo - 1\n\t}\n",
+		),
+		(
+			"left with what nothing shows",
+			"\tfn change(mut self, lo: i64, hi: i64) {\n\t\tself.lo = lo\n\t}\n",
+		),
+	]
+	for (what, method) in cases {
+		let used = "fn main() throws {\n\tlet mut s = Span2 { lo: 1, hi: 2 }\n\ts.change(3, 4)\n\tassert(s.lo <= s.hi)\n\tprintln(f\"{s.lo} {s.hi}\")\n}\n"
+		fs::write("src/main.nika", tmp, f"impl Span2 {{\n{method}}}\n\n{used}")
+		shown(what, nikaia, tmp.path().to_text())
+	}
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"fn main() throws {\n\tlet mut p = Pair { a: 1, xs: [4] }\n\tassert(p.a == 1 && p.xs.len() == 1)\n\tp.a += 1\n\tp.xs.push(5)\n\tassert(p.a == 2 && p.xs.len() == 2)\n\tprintln(f\"{p.a} {p.xs.len()}\")\n}\n",
+	)
+	shown("a let mut of a struct of another file", nikaia, tmp.path().to_text())
+	fs::write(
+		"src/span.nika",
+		tmp,
+		"pub struct Span2 {\n\tpub lo: i64,\n\tpub hi: i64,\n\tassert(lo <= hi)\n}\n",
+	)
+	fs::write("src/holder.nika", tmp, "pub struct Holder {\n\tpub span: Span2,\n}\n")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"fn width(h: Holder) -> i64 {\n\tassert(h.span.lo <= h.span.hi)\n\treturn h.span.lo\n}\n\nfn main() throws {\n\tprintln(width(Holder { span: Span2 { lo: 1, hi: 2 } }))\n}\n",
+	)
+	shown("a field of a field, the types in two other files", nikaia, tmp.path().to_text())
+}
+
+fn shown(what: String, nikaia: String, dir: String) throws {
+	let out = process::run(nikaia, ["run", "src/main.nika"]; dir: dir)
+	println(f"-- {what}: exit {out.code}")
+	if out.code == 0 {
+		print(out.stdout)
+		return
+	}
+	for line in out.stderr.lines() {
+		if line.starts_with("error") {
+			println(line)
+		}
+	}
+}

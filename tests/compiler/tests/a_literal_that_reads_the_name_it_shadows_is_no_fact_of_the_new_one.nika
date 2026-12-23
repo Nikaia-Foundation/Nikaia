@@ -1,0 +1,43 @@
+// `let t = P { a: 1, b: t.a }` reads the `t` it shadows: `t.b == t.a` holds of
+// no one binding. The prover read `t.a` of the new `t`, so `t.b == 1` was
+// proved where `t.b` is 5, and `a: t.a + 1` was a contradiction, from which
+// every claim followed. Such a field is not known; the others are.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let p = "struct P {\n\ta: i64,\n\tb: i64,\n}\n\n"
+	let cases = [
+		(
+			"the field written before",
+			"fn f() {\n\tlet t = P { a: 5, b: 2 }\n\tlet t = P { a: 1, b: t.a }\n\tassert(t.b == 1)\n}\n",
+		),
+		(
+			"the field itself, a let mut",
+			"fn f() {\n\tlet t = P { a: 5, b: 2 }\n\tlet mut t = P { a: t.a + 1, b: 2 }\n\tassert(t.a == 77)\n\tt.b += 1\n}\n",
+		),
+		(
+			"the field beside it",
+			"fn f() {\n\tlet t = P { a: 5, b: 2 }\n\tlet t = P { a: 1, b: t.a }\n\tassert(t.a == 1)\n}\n",
+		),
+	]
+	for (what, body) in cases {
+		fs::write("main.nika", tmp, f"{p}{body}\nfn main() throws {{\n\tf()\n}}\n")
+		let out = process::run(nikaia, ["check", "main.nika"]; dir: tmp.path().to_text())
+		println(f"-- {what}: exit {out.code}")
+		for line in f"{out.stdout}{out.stderr}".lines() {
+			if line.starts_with("error") {
+				println(line)
+			}
+		}
+	}
+}

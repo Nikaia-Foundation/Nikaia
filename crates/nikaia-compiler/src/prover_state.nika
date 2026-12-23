@@ -88,6 +88,8 @@ pub struct ProverState {
 	/// is not negative, and so is a conversion of it to another whole number,
 	/// which keeps the value or stops the program (Part III A.2).
 	pub unsigned_lists: collections::BTreeSet[String],
+	/// The paths of two fields and more the function's body reads (#4687).
+	pub deep_paths: collections::BTreeSet[String],
 	/// **Each divisor the checker refused with `NK1118`**, by its node
 	/// (#1566): its zero is that refusal's, and no `d != 0` is asked of it.
 	pub zero_divisors: collections::BTreeSet[i64],
@@ -249,6 +251,7 @@ impl ProverState {
 			whole_lets: collections::BTreeMap(),
 			typed_lambdas: collections::BTreeMap(),
 			unsigned_lists: collections::BTreeSet(),
+			deep_paths: collections::BTreeSet(),
 			zero_divisors: collections::BTreeSet(),
 			field_owners: collections::BTreeMap(),
 			outside: ProverOutside::nothing(),
@@ -1725,7 +1728,7 @@ fn summed_read(arena: ref logic::TermArena, scope: ref ProverScope, claim: i64) 
 			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 			arena.variables(fact, read)
 			if summed_ties(read, names) {
-				names.extend(read.clone())
+				names.extend(read)
 			}
 		}
 		for (bound, alts) in scope.summed {
@@ -1767,7 +1770,7 @@ fn leaned_notes(
 			let mut fact_names: collections::BTreeSet[String] = collections::BTreeSet()
 			arena.variables(fact, fact_names)
 			if summed_ties(fact_names, read) {
-				read.extend(fact_names.clone())
+				read.extend(fact_names)
 			}
 		}
 		grown = read.len() != before
@@ -1885,6 +1888,15 @@ fn length_given(
 		),
 		Expr::Variable(name, _) => {
 			let length = length_of(words.resolve(name))
+			if !scope.ints.contains(length) {
+				return null
+			}
+			return arena.var(length)
+		},
+		// A list held in a field is as long as the path to it says.
+		Expr::Field { .. } => {
+			let path = path_of(expr, words) ?? return null
+			let length = length_of(path)
 			if !scope.ints.contains(length) {
 				return null
 			}
@@ -2379,7 +2391,7 @@ fn values_said(values: ref collections::BTreeMap[String, i64], scope: ref Prover
 	let mut kept: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for (name, value) in values {
 		if !scope.ints.contains(value_key(name)) {
-			kept.insert(name.clone(), value.clone())
+			kept.insert(name.clone(), value)
 		}
 	}
 	if kept.is_empty() && !values.is_empty() {

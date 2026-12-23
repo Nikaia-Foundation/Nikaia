@@ -1,0 +1,31 @@
+// The side an `if` did not take, a set's or a filter's `collect`, a condition
+// the prover does not read and a list named as the one it shadows give no more
+// than they say: only the claims with both sides in them are proved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write(
+		"main.nika",
+		tmp,
+		"use std::collections\n\nstruct Row {\n\tcols: Vec[u32],\n\tks: Vec[i64],\n\tassert(cols.len() == ks.len())\n}\n\nfn wrong_side(b: ref Row, d: i64) {\n\tlet cols = if d > 0 { [] } else { b.cols.clone() }\n\tassert(cols.len() == b.ks.len())\n}\n\nfn in_a_set(b: ref Row) {\n\tlet seen: collections::BTreeSet[i64] = b.ks.iter().map(fn(k) { k ^ k }).collect()\n\tassert(seen.len() == b.ks.len())\n}\n\nfn filtered(b: ref Row) {\n\tlet some: Vec[i64] = b.ks.iter().filter(fn(k) { k > 1 }).collect()\n\tassert(some.len() == b.ks.len())\n}\n\nfn shadowed(b: ref Row) {\n\tlet xs: Vec[i64] = [1, 2]\n\tlet xs: Vec[i64] = if b.ks.len() > 3 { [] } else { xs.clone() }\n\tassert(xs.len() == 2)\n}\n\nfn unread(b: ref Row, on: bool) {\n\tlet cols = if on { [] } else { b.cols.clone() }\n\tassert(cols.len() == 0 || cols.len() == b.ks.len())\n\tassert(cols.len() == b.ks.len())\n}\n\nfn main() {\n}\n",
+	)
+	let out = process::run(
+		toolchain(),
+		["check", "--asserts", "main.nika"]; dir: tmp.path().to_text(),
+	)
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.contains("  assert(") {
+			println(line.trim())
+		}
+	}
+}
