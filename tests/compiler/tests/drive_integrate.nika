@@ -87,6 +87,9 @@ fn main() throws {
     println(named(red, sh(red, "git log --first-parent --format=%s -4; git status --porcelain; cat crates/nikaia-compiler/src/lowered/a.rs crates/src/a.nika; ls crates/src; ls briefs/red; cat briefs/red/queue-bugs-issue-7.report.md | sed -n 3p")))
     println("== merged again")
     println(named(lane, named(red, drive(nikaia, repo, red, ["--queue-merge-using", "false", "false", "true", "briefs/red", "bugs"]))))
+    println("== once it is published on red/next")
+    sh(red, "git push -q origin HEAD:refs/heads/red/next")
+    println(named(lane, drive(nikaia, repo, red, ["--queue-list"])))
     println("== once it is on develop")
     sh(red, "git push -q origin HEAD:develop")
     println(named(lane, drive(nikaia, repo, red, ["--queue-list"])))
@@ -98,8 +101,9 @@ fn main() throws {
     let red2 = f"{base}/red2"
     let failed = drive(nikaia, repo, red2, ["--queue-merge-using", "true", "false", "true", "briefs/red", "solver"])
     println(named(lane, named(red2, failed)))
-    // A batch whose ledger refresh fails stays in HEAD, and red/next where it
-    // was; the same batch refreshed green is published.
+    // A merge publishes nothing: red/next stays where it was, also for a batch
+    // whose ledgers were refreshed green; one whose refresh failed says so.
+    // The short check publishes (drive_red_next.nika).
     for fails in [true, false] {
         println(if fails { "== a batch whose ledgers fail" } else { "== the same batch, its ledgers green" })
         let name = if fails { "red3" } else { "red4" }

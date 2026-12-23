@@ -1,0 +1,97 @@
+== no red/next: develop alone, as before
+MERGE <a first change on develop> pulled 1 commits
+exit 0
+HEAD a first change on develop, regenerated: no, uncommitted: local
+unlanded 0
+own paths 
+checked paths
+exit 0
+== no own commits, develop red
+MERGE <batch 1> pulled 1 commits
+MERGE skipped before the next issue: develop red at <a first change on develop>
+scripts brought: scripts/x.nika
+exit 0
+HEAD batch 1, regenerated: no, uncommitted: local
+unlanded 0
+own paths 
+checked paths
+exit 0
+== own commits, develop red
+MERGE <Merge branch 'red/next' of ../origin into develop> regenerated crates/nikaia-compiler/src/lowered/a.rs
+MERGE <Merge branch 'red/next' of ../origin into develop> pulled 1 commits
+MERGE skipped before the next issue: develop red at <a first change on develop>
+exit 0
+HEAD Merge branch 'red/next', regenerated: yes, uncommitted: local
+unlanded 2
+own paths crates/src/c.nika
+checked paths crates/nikaia-compiler/src/lowered/a.rs crates/src/c.nika
+exit 0
+== nothing new
+MERGE skipped before the next issue: develop red at <a first change on develop>
+exit 0
+HEAD Merge branch 'red/next', regenerated: no, uncommitted: local
+unlanded 2
+own paths crates/src/c.nika
+checked paths crates/nikaia-compiler/src/lowered/a.rs crates/src/c.nika
+exit 0
+== only the driver's merge beyond red/next, which holds the lane's commit
+MERGE moved onto origin/red/next: only merges of the shared states lay beyond it
+MERGE <batch 3> pulled 2 commits
+MERGE skipped before the next issue: develop red at <a first change on develop>
+exit 0
+HEAD batch 3, regenerated: no, uncommitted: local
+unlanded 0
+own paths 
+checked paths
+exit 0
+== a repair on develop alone, develop red
+MERGE skipped before the next issue: develop red at <a repair>
+exit 0
+HEAD batch 3, regenerated: no, uncommitted: local
+unlanded 0
+own paths 
+checked paths
+exit 0
+== a repair on develop alone, develop green
+MERGE <Merge branch 'develop' of ../origin into develop> regenerated crates/nikaia-compiler/src/lowered/a.rs
+MERGE <Merge branch 'develop' of ../origin into develop> pulled 1 commits
+exit 0
+HEAD Merge branch 'develop', regenerated: yes, uncommitted: local
+unlanded 0
+own paths 
+checked paths crates/nikaia-compiler/src/lowered/a.rs
+exit 0
+== red/next holds the repair too
+MERGE moved onto origin/red/next: only merges of the shared states lay beyond it
+MERGE <batch 4> pulled 2 commits
+exit 0
+HEAD batch 4, regenerated: no, uncommitted: local
+unlanded 0
+own paths 
+checked paths
+exit 0
+== a conflict in a source: develop still comes
+MERGE conflict: merging origin/red/next before the next issue, origin/red/next at <batch 5> conflicts in crates/src/a.nika; not merged, the lane goes on with its state
+WAKE MERGE read=- do=stop the driver, merge the named ref by hand, resolve the sources, start the driver again; until then it goes on with the lane's state: MERGE conflict: merging origin/red/next before the next issue, origin/red/next at <batch 5> conflicts in crates/src/a.nika; not merged, the lane goes on with its state
+MERGE <Merge branch 'develop' of ../origin into develop> pulled 1 commits
+exit 0
+HEAD Merge branch 'develop', regenerated: no, uncommitted: local
+unlanded 2
+own paths crates/src/a.nika
+checked paths crates/src/a.nika
+exit 0
+== the same conflict again
+MERGE conflict: merging origin/red/next before the next issue, origin/red/next at <batch 5> conflicts in crates/src/a.nika; not merged, the lane goes on with its state
+exit 0
+HEAD Merge branch 'develop', regenerated: no, uncommitted: local
+unlanded 2
+own paths crates/src/a.nika
+checked paths crates/src/a.nika
+exit 0
+no merge open
+lane
+== the integrator's landing counts from develop
+unlanded 8
+own paths crates/src/a.nika crates/src/b.nika crates/src/b.nika crates/nikaia-compiler/src/lowered/a.rs crates/src/b.nika crates/src/c.nika crates/nikaia-compiler/src/lowered/a.rs crates/src/b.nika scripts/x.nika
+checked paths crates/nikaia-compiler/src/lowered/a.rs crates/src/a.nika crates/src/b.nika crates/src/c.nika scripts/x.nika
+exit 0
