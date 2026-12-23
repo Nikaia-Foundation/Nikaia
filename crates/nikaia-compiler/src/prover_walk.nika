@@ -4621,7 +4621,7 @@ fn prover_for(
 	// changes in it, as a `mut` parameter's fields (#1624).
 	// The element of `for (i, h) in hs.iter().enumerate()` is the second name.
 	let element_at = if bindings.len() == 2 { 1 } else { 0 }
-	if bindings.len() <= 2 && !bindings.is_empty() && !mutable {
+	if bindings.len() <= 2 && element_at < bindings.len() && !mutable {
 		match walk.state.whole_lets.get(span.start as i64) {
 			null => {},
 			element => {

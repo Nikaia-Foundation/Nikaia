@@ -699,7 +699,7 @@ fn lose_by_method(
 /// `changing_params` knows the method; every one where it does not.
 fn changes_argument(around: ref Around, method: String, at: i64) -> bool {
 	let params = around.changing_params.get(method) ?? return true
-	if at < params.len() {
+	if at >= 0 && at < params.len() {
 		return params[at]
 	}
 	return true
@@ -756,7 +756,7 @@ fn callee_params(
 /// known function's parameter that is not `mut`.
 fn hands_on(params: ref Vec[bool]?, at: i64) -> bool {
 	let given = params ?? return true
-	if at < given.len() {
+	if at >= 0 && at < given.len() {
 		return given[at]
 	}
 	return true

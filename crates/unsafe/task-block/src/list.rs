@@ -697,7 +697,14 @@ impl<T> List<T> {
     #[inline]
     pub fn from_iter_in(items: impl IntoIterator<Item = T>, place: impl Place) -> List<T> {
         let mut list = List::new_in(place);
-        list.extend(items);
+        // Item by item, not through `extend`: with its exact-length path in
+        // every `collect`, LLVM stops inlining the chain that collects, and
+        // the 1brc row (`perfgate.nika`) costs 0.4 % more instructions.
+        let items = items.into_iter();
+        list.reserve(items.size_hint().0);
+        for item in items {
+            list.push(item);
+        }
         list
     }
 

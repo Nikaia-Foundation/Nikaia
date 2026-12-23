@@ -366,7 +366,7 @@ pub(crate) fn lose_by_method(receiver: &Expr, method: &str, args: &[Expr], aroun
 
 pub(crate) fn changes_argument(around: &Around, method: &str, at: i64) -> bool {
     let params = match around.changing_params.get(nikaia_std::index::as_text(&method)) { Some(__nikaia_value) => __nikaia_value, None => return true };
-    if at < params.len() as i64 { return *(&params[nikaia_std::index::at(at)]); }
+    if at >= 0 && at < params.len() as i64 { return *unsafe { nikaia_std::proven::read(&params, (at) as usize) }; }
     true
 }
 
@@ -402,7 +402,7 @@ pub(crate) fn callee_params(func: &Expr, around: &Around, words: &winnow_grammar
 
 pub(crate) fn hands_on(params: Option<&Vec<bool>>, at: i64) -> bool {
     let given = match params { Some(__nikaia_value) => __nikaia_value, None => return true };
-    if at < given.len() as i64 { return *(&given[nikaia_std::index::at(at)]); }
+    if at >= 0 && at < given.len() as i64 { return *unsafe { nikaia_std::proven::read(&given, (at) as usize) }; }
     true
 }
 
