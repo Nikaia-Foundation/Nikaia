@@ -1,88 +1,49 @@
-// The words of `tools/parser_grammar.nika` (#557 step 4c), read through its
-// `tokens` scan: every keyword, the reserved words no name may be, names, and
-// the bare `_`. The grammar file, `parse_numbers.nika` and the `slice` it
-// calls are copied beside a small driver and run.
+// The words of `crates/nikaia-compiler/src/parser_grammar.nika` (#557 step
+// 4c), read through its `tokens` scan: every keyword, the reserved words no
+// name may be, names, and the bare `_`.
 use std::env
 use std::fs
 use std::process
 
 fn toolchain(repo: String) -> String throws {
-    let exe = env::current_exe()?.display() ?? ""
-    if !exe.is_empty() { return exe }
-    return f"{repo}/target/fast/nikaia"
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
 }
 
 fn root() -> String throws {
-    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
 }
 
-// Each argument a file: a whole program counted, any other input shown
-// token by token.
-fn driver() -> String {
-    let lines: Vec[String] = [
-        f"fn main() throws {{",
-        f"    let mut first = true",
-        f"    for a in cli::args() {{",
-        f"        if first {{ first = false; continue }}",
-        f"        println(f\"== {{a}}\")",
-        f"        let s = fs::read_to_string(a.clone(), fs::Root::Anywhere)",
-        f"        if a.ends_with(\".nika\") {{ println(pg_count(s)) }} else {{ println(pg_render(s)) }}",
-        f"    }}",
-        f"}}",
-    ]
-    return lines.join("\n")
-}
-
-// The `slice` of `ledger.nika` that `parse_numbers.nika` calls.
-fn slice_fn(ledger: String) -> String {
-    let at = ledger.find("\nfn slice(") ?? return ""
-    let rest = ledger.after(at.start)
-    let end = rest.find("\n}\n") ?? return ""
-    return f"{rest.before(end.start)}\n}}\n"
-}
-
-// A struct of the tree the function-head rules build, from `ast.nika`.
-fn tree_struct(ast: String, name: String) -> String {
-    let at = ast.find(f"\npub struct {name} {{") ?? return ""
-    let rest = ast.after(at.start)
-    let end = rest.find("\n}\n") ?? return ""
-    return f"{rest.before(end.start)}\n}}\n"
+// The text as one rule of the grammar reads it, by the compiler's own
+// `nikaia grammars --piece`.
+fn read(nikaia: String, tmp: ref fs::Root, piece: String, source: String) -> String throws {
+	fs::write("case.txt", tmp, source)
+	let args: Vec[String] = ["grammars", "--piece", piece.clone(), "case.txt"]
+	let out = process::run(nikaia, args; dir: tmp.path().to_text())
+	return if out.code == 0 { out.stdout.trim_end().clone() } else { out.stderr }
 }
 
 fn main() throws {
-    let repo = root()
-    let nikaia = toolchain(repo.clone())
-    let tmp = fs::scratch()
-    let tools = fs::Root::Dir(f"{repo}/crates/nikaia-compiler/src")
-    let rules = fs::read_to_string("parser_grammar.nika", tools)
-    let numbers = fs::read_to_string("parse_numbers.nika", tools)
-    let slice = slice_fn(fs::read_to_string("ledger.nika", tools))
-    let ast = fs::read_to_string("ast.nika", tools)
-    let mut tree = ""
-    for name in ["Type", "Code", "GenericParam", "FixedType", "Receiver"] {
-        tree = f"{tree}{tree_struct(ast, name)}"
-    }
-    fs::write("main.nika", tmp, f"use std::cli\nuse std::fs\n{rules}\n{numbers}\n{slice}\n{tree}\n{driver()}\n")
-    let cases: Vec[String] = [
-        "as ref catch dsl else enum false fn for grammar if impl in let",
-        "match mut null overlap pub return spawn struct sync throw throws true use while",
-        "break comptime continue trait with extern unsafe select test async",
-        "boundary entry fold from par_fold rule self unchecked opaque type released by library keep emit",
-        "asx fnord iffy let_ _let in2 self_",
-        "_ _x _0 1_000 __ _ x",
-    ]
-    let mut args: Vec[String] = ["run", "main.nika", "--"]
-    let mut i = 0
-    for c in cases {
-        i += 1
-        fs::write(f"case{i}.txt", tmp, c)
-        args.push(f"case{i}.txt")
-    }
-    for p in ["tests/errors/B1.nika", "tests/compiler/tests/gate_full_dry_run.nika", "tests/compiler/tests/grammar_failing_action_in_alternative.nika"] {
-        let name = p.split("/").last() ?? p
-        fs::write(f"{name}", tmp, fs::read_to_string(f"{p}", fs::Root::Dir(repo.clone())))
-        args.push(name.clone())
-    }
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
-    println(out.stdout.trim())
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let cases: Vec[String] = [
+		"as ref catch dsl else enum false fn for grammar if impl in let",
+		"match mut null overlap pub return spawn struct sync throw throws true use while",
+		"break comptime continue trait with extern unsafe select test async",
+		"boundary entry fold from par_fold rule self unchecked opaque type released by library keep emit",
+		"asx fnord iffy let_ _let in2 self_",
+		"_ _x _0 1_000 __ _ x",
+	]
+	let mut i = 0
+	for c in cases {
+		i += 1
+		println(f"== case{i}.txt")
+		println(read(nikaia, tmp, "tokens", c))
+	}
+	for p in ["tests/errors/B1.nika", "tests/compiler/tests/gate_full_dry_run.nika", "tests/compiler/tests/grammar_failing_action_in_alternative.nika"] {
+		println(f"== {p.split("/").last() ?? p}")
+		println(read(nikaia, tmp, "count", fs::read_to_string(f"{p}", fs::Root::Dir(repo.clone()))))
+	}
 }

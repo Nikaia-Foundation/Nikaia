@@ -1,5 +1,5 @@
-// A labelled `span(..)` that binds names and whose last element is
-// `fail("…")` (Part II 10.8, #4032): the range is bound for the action, which
+// A labelled `span(..)` whose last element is `fail("…")` (Part II
+// 10.8, #4032), with names bound in it or none: the range is bound for the action, which
 // is never reached, and the alternative refuses in its words. It was accepted
 // and stopped in rustc, NK1343, since `fail` has no value whose place ends
 // the range.
@@ -13,6 +13,7 @@ grammar Setting {
 		| at:span(name:text(digit+) fail("a setting's name begins with a letter")) -> {
 			at.end - name.bytes.len() as u32
 		}
+		| at:span("=" "=" fail("a setting has a name")) -> { at.start }
 }
 
 fn shown(text: String) -> String {
@@ -28,4 +29,5 @@ fn main() throws {
 	println(shown("ab"))
 	println(shown("ab = 3"))
 	println(shown("12"))
+	println(shown("= ="))
 }

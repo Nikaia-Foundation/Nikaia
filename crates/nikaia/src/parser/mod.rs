@@ -687,6 +687,27 @@ fn failure_of(error: &ParseError, source: &str) -> nikaia_compiler::parse_errors
     }
 }
 
+/// The tree the grammar below reads, before any pass and with its words in
+/// `interner`, or nothing where it refuses the text: what
+/// `parser_compare.nika` holds the Nikaia grammar's tree equal to (#4032). It
+/// goes with this grammar (#557).
+pub fn tree_before_the_passes(input: &str, interner: &InternerContext) -> Option<ast::Program> {
+    let mut stream = ParseInput::<Trivia> {
+        state: ParseContext::<Trivia> {
+            interner: interner.clone(),
+            ..Default::default()
+        },
+        input: LocatingSlice::new(input),
+    };
+    let program = CompilerGrammar::parse_program()
+        .parse_next(&mut stream)
+        .ok()?;
+    let seen = &stream.state.user_state;
+    let refused_after =
+        seen.mut_name.is_some() || seen.misplaced_async.is_some() || seen.one_task_limit.is_some();
+    (stream.input.is_empty() && !refused_after).then_some(program)
+}
+
 pub fn parse_to_ast(input: &str) -> Result<Parsed> {
     let mut parsed = parse_unrefined(input)?;
     // **What a `String` field or result is below is decided here, once**

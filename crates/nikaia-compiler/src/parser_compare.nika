@@ -1,0 +1,160 @@
+// crates/nikaia-compiler/src/parser_compare.nika
+//
+// **The compiler's two grammars held equal** (#4032): the Rust `grammar!`
+// block the compiler parses with, and `parser_grammar.nika`, which takes its
+// place (#557). `nikaia grammars FILE…`, a development aid, asks both for each
+// file's tree and says where they differ; `--piece KIND` asks one rule of
+// `parser_grammar.nika` alone, for the tests of it. The Rust half and the
+// comparison go when the compiler parses with the Nikaia grammar.
+
+use std::winnow_grammar
+
+/// **Each file's two trees compared**: a line for each that differs, and how
+/// many were read alike. `files` holds each path with its text; `parse` is the
+/// Rust grammar, `null` where it refuses the text.
+pub fn parser_compare_files(
+	files: Vec[(String, String)],
+	parse: fn(ref String, ref winnow_grammar::InternerContext) -> Program? sync,
+) -> Vec[String] {
+	let mut lines: Vec[String] = []
+	let mut same = 0
+	let mut refused = 0
+	for (path, source) in files {
+		let words = winnow_grammar::InternerContext()
+		let told = parser_compare_one(parse(source, words), source, words)
+		if told == "" {
+			same += 1
+		} else if told == "refused" {
+			refused += 1
+		} else {
+			lines.push(f"{path}: {told}")
+		}
+	}
+	let differ = files.len() - same - refused
+	lines.push(f"{same} files with the same tree, {refused} refused by both, {differ} that differ")
+	return lines
+}
+
+/// Nothing where the two trees are the same, `refused` where both grammars
+/// refuse the text, else what differs.
+fn parser_compare_one(
+	rust: Program?,
+	source: String,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	let input = Bytes(source.bytes().collect())
+	let nikaia = ParserGrammar::program(input; words: words) catch {
+		return if rust == null { "refused" } else {
+			f"only the Nikaia grammar refuses it: {pg_refused(f"{error}")}"
+		}
+	}
+	let one = rust ?? return "only the Rust grammar refuses it"
+	// An id says nothing of where its node was read once it is printed: the
+	// numbering puts the spans into a table of their own (ADR-383 D2, D4).
+	let a = node_numbers_items(one.items, 0, [])
+	let b = node_numbers_items(nikaia.items, 0, [])
+	let tree = parser_compare_text(f"{a.items:?}", f"{b.items:?}", source)
+	if tree != "" {
+		return f"the trees differ{tree}"
+	}
+	let spans = parser_compare_text(f"{a.spans:?}", f"{b.spans:?}", source)
+	return if spans == "" { "" } else { f"the nodes' spans differ{spans}" }
+}
+
+/// Where two printed trees part, with some of each from a little before it.
+/// **Two ends of a span are the same place where only whitespace and comments
+/// stand between them**: a rule whose last element may be absent has skipped
+/// what stands before it, and the Rust grammar cuts that off a node's span
+/// (`PrTrivia::cut`) where the grammar language has no cut yet, and skips a
+/// `///` as whitespace where this one does not.
+fn parser_compare_text(rust: String, nikaia: String, source: String) -> String {
+	if rust == nikaia {
+		return ""
+	}
+	let a: Vec[String] = rust.split("end: ").map(fn(p) { p.clone() }).collect()
+	let b: Vec[String] = nikaia.split("end: ").map(fn(p) { p.clone() }).collect()
+	let mut at = 0
+	for (one, other) in a.iter().zip(b.iter()) {
+		if one != other && !parser_compare_same_end(one, other, source) {
+			let before = if at == 0 { 0 } else { at - 1 }
+			return f"\n  after:  {a[before]}\n  rust:   {one}\n  nikaia: {other}"
+		}
+		at += 1
+	}
+	return if a.len() == b.len() { "" } else { f" in length: {a.len()} and {b.len()} ends" }
+}
+
+/// Whether two pieces of printed trees, each after an `end: `, differ in that
+/// number alone and by nothing but whitespace and comments of the source.
+fn parser_compare_same_end(one: String, other: String, source: String) -> bool {
+	let (a, rest) = parser_compare_number(one) ?? return false
+	let (b, other_rest) = parser_compare_number(other) ?? return false
+	if rest != other_rest {
+		return false
+	}
+	let (low, high) = if a < b { (a, b) } else { (b, a) }
+	let between: Vec[u8] = source.bytes().skip(low).take(high - low).collect()
+	ParserGrammar::trivia(Bytes(between)) catch {
+		return false
+	}
+	return true
+}
+
+/// The number a text begins with, and what follows it.
+fn parser_compare_number(text: String) -> (i64, String)? {
+	let mut n = 0
+	let mut digits = 0
+	for c in text.scalars {
+		if c < '0' || c > '9' || digits == 10 {
+			break
+		}
+		n = n * 10 + (c as i64 - '0' as i64)
+		digits += 1
+	}
+	if digits == 0 {
+		return null
+	}
+	return (n, f"{text.strip_prefix(f"{n}") ?? return null}")
+}
+
+/// **Each file's text read with one rule of the Nikaia grammar**, as text or
+/// `refused: …`: `tokens` and `count` through its scan, a piece of a function's
+/// head (`pg_head`), a literal's part.
+pub fn parser_compare_piece(files: Vec[(String, String)], piece: String) -> Vec[String] {
+	let mut lines: Vec[String] = []
+	for (_, source) in files {
+		lines.push(match piece {
+			"tokens" => pg_render(source),
+			"count" => pg_count(source),
+			"exponent" => parser_compare_literal(source, piece),
+			"segment" => parser_compare_literal(source, piece),
+			"g_builtin" => parser_compare_literal(source, piece),
+			"f_text" => parser_compare_literal(source, piece),
+			"f_spec" => parser_compare_literal(source, piece),
+			"float" => parser_compare_literal(source, piece),
+			"number" => parser_compare_literal(source, piece),
+			"negative" => parser_compare_literal(source, piece),
+			else => pg_head(piece, source),
+		})
+	}
+	return lines
+}
+
+fn parser_compare_literal(source: String, piece: String) -> String {
+	return parser_compare_entry(source, piece) catch { pg_refused(f"{error}") }
+}
+
+fn parser_compare_entry(source: String, piece: String) -> String throws {
+	let input = Bytes(source.bytes().collect())
+	let words = winnow_grammar::InternerContext()
+	return match piece {
+		"exponent" => ParserGrammar::exponent(input),
+		"segment" => ParserGrammar::segment(input; words: words),
+		"g_builtin" => ParserGrammar::g_builtin(input; words: words),
+		"f_text" => ParserGrammar::f_text(input),
+		"f_spec" => ParserGrammar::f_spec(input),
+		"float" => ParserGrammar::float(input),
+		"number" => ParserGrammar::number(input),
+		else => ParserGrammar::negative_number(input),
+	}
+}

@@ -803,7 +803,16 @@ fn emit_is_a_binding_span(
 		Pattern::Ref { args, .. } => emit_is_a_span(world, walk, pattern)
 			&& !nested
 			&& args.len() == 1
-			&& emit_is_a_bound_run(args[0].node),
+			&& (emit_is_a_bound_run(args[0].node) || emit_ends_in_fail(world, args[0].node)),
+		else => false,
+	}
+}
+
+/// Whether a pattern is a sequence that ends in a `fail("…")` (#4032): the
+/// backend's `(p) @ s` cannot type the group, since a `fail` has no value.
+fn emit_ends_in_fail(world: ref EmitWorld, pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Seq(parts) => parts.len() >= 2 && emit_a_fail(world, parts[parts.len() - 1]),
 		else => false,
 	}
 }

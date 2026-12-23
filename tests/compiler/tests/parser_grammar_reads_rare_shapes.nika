@@ -1,0 +1,90 @@
+// Shapes no other test's text holds, read by the compiler's Rust grammar and
+// by the Nikaia grammar that takes its place (#4032), `nikaia grammars`: the
+// brackets of `f[…](…)` that spell a type, the `async` forms, `;` between
+// statements, a grammar's forms, and what each refuses. The last two differ
+// on purpose (ADR-grammar-syntax-v1 D17, D19): a line break inside a block
+// comment is one, and a `///` before a statement is refused.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let statements: Vec[String] = [
+		"make[Slot[i64]](3)",
+		"make[(i64, String)](3)",
+		"make[(Slot[i64])](3)",
+		"make[a::b[c]](1)",
+		"id[i64?](null)",
+		"fs[i + 1](2)",
+		"fs[a, b](2)",
+		"fs[xs[a, b]](1)",
+		"fs[a[b][c]](1)",
+		"fs[a[b].c](1)",
+		"fs[(a[b], c[d], e)](1)",
+		"fs[a[b] ?? c](1)",
+		"fs[(a + b)](1)",
+		"q.a?.b(1)?.c.d.1",
+		"q[..3][..<4][1..][2]",
+		"let a = 1; let b = 2; /* c */ g(); return 3 if a; return",
+		"let (a, (b, mut c)) = q",
+		"async(within: d, deferred) fn { a }",
+		"async(deferred, within: d, detached) fn { a }",
+		"async(race: p, limit: 2) { a() }",
+		"async(on: s, within: d) f()",
+		"async a() + async b()",
+		// Refused by both.
+		"a b",
+		"if a { b } c",
+		"async let a = 1",
+		"async for x in y { }",
+		"async(limit: 2) g()",
+		"async(handle) f()",
+		"g(fn((a, mut b)) { a })",
+		// Different on purpose.
+		"let a = xs /* c\n */ [0]",
+		"/// x\n\tlet a = 1",
+	]
+	for s in statements {
+		println(f"{s} => {compared(nikaia, tmp, f"fn f() {{\n\t{s}\n}}\n")}")
+	}
+	let rules: Vec[String] = [
+		"@frame(boundary: \"\\n\", unchecked) entry rule a[T](n: i64; c: X = 1) -> T # \"l\" = x:[ p ] y:q{1,} (a | b c)+ -> { 1 }",
+		"@stream entry rule b = c*",
+		"rule d = par_fold(a, b, c, d; e: 1)",
+		"rule e = match T::kind { A => x -> { 1 } | y B(q) => refuse(\"n\") else => z -> { 2 } }",
+		"rule m = members[S](k, v[_], \",\"; null: a) if(a > 1, \"w\") => until(x; max: 3) raw_ident [ q ] paren( r ) -> { 1 }",
+		"pub rule a = b -> { 1 }",
+		"rule a = b { 1 }",
+	]
+	for r in rules {
+		println(f"{r} => {compared(nikaia, tmp, f"grammar G {{\n\t{r}\n}}\n")}")
+	}
+}
+
+fn compared(nikaia: String, tmp: ref fs::Root, source: String) -> String throws {
+	fs::write("case.nika", tmp, source)
+	let out = process::run(nikaia, ["grammars", "case.nika"]; dir: tmp.path().to_text())
+	if out.stdout.starts_with("1 files with the same tree") {
+		return "the same tree"
+	}
+	if out.stdout.contains(", 1 refused by both") {
+		return "refused by both"
+	}
+	let at = out.stdout.find("\n") ?? return out.stderr
+	return out.stdout.before(at.start).clone()
+}

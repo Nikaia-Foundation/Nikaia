@@ -1,120 +1,84 @@
 // The function-head rules of `crates/nikaia-compiler/src/parser_grammar.nika`
 // (#557 step 4): types, the receiver, generics, a parameter's `from`, what
-// follows the parameters (result, `from`, `sync`, `throws` and the old
-// orders refused with a sentence) and the marker an `async` before `fn`
-// leaves for NK2115. The grammar file, `parse_numbers.nika`, the `slice`
-// it calls and the tree's structs these rules build are copied beside a
-// small driver and run.
+// follows the parameters (result, `from`, `sync`, `throws` and the old orders
+// refused with a sentence), and an `async` before `fn`, refused in NK2115's
+// words.
 use std::env
 use std::fs
 use std::process
 
 fn toolchain(repo: String) -> String throws {
-    let exe = env::current_exe()?.display() ?? ""
-    if !exe.is_empty() { return exe }
-    return f"{repo}/target/fast/nikaia"
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
 }
 
 fn root() -> String throws {
-    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
 }
 
-// Each argument a file: its first line the rule, the rest the input.
-fn driver() -> String {
-    let lines: Vec[String] = [
-        f"fn main() throws {{",
-        f"    let mut first = true",
-        f"    for a in cli::args() {{",
-        f"        if first {{ first = false; continue }}",
-        f"        let s = fs::read_to_string(a, fs::Root::Anywhere)",
-        f"        let at = s.find(\"\\n\") ?? continue",
-        f"        let kind = s.before(at.start)",
-        f"        let source = s.after(at.end)",
-        f"        println(f\"{{kind}} {{source}} => {{pg_head(kind, source)}}\")",
-        f"    }}",
-        f"}}",
-    ]
-    return lines.join("\n")
-}
-
-// A top-level item of a source, from the line that begins it to its
-// closing brace.
-fn item(source: String, head: String) -> String {
-    let at = source.find(f"\n{head}") ?? return ""
-    let rest = source.after(at.start)
-    let end = rest.find("\n}\n") ?? return ""
-    return f"{rest.before(end.start)}\n}}\n"
+// The text as one rule of the grammar reads it, by the compiler's own
+// `nikaia grammars --piece`.
+fn read(nikaia: String, tmp: ref fs::Root, piece: String, source: String) -> String throws {
+	fs::write("case.txt", tmp, source)
+	let args: Vec[String] = ["grammars", "--piece", piece.clone(), "case.txt"]
+	let out = process::run(nikaia, args; dir: tmp.path().to_text())
+	return if out.code == 0 { out.stdout.trim_end().clone() } else { out.stderr }
 }
 
 fn main() throws {
-    let repo = root()
-    let nikaia = toolchain(repo.clone())
-    let tmp = fs::scratch()
-    let tools = fs::Root::Dir(f"{repo}/crates/nikaia-compiler/src")
-    let rules = fs::read_to_string("parser_grammar.nika", tools)
-    let numbers = fs::read_to_string("parse_numbers.nika", tools)
-    let slice = item(fs::read_to_string("ledger.nika", tools), "fn slice(")
-    let ast = fs::read_to_string("ast.nika", tools)
-    let mut tree = ""
-    for name in ["Type", "Code", "GenericParam", "FixedType", "Receiver"] {
-        tree = f"{tree}{item(ast, f"pub struct {name} {{")}"
-    }
-    let head = "use std::cli\nuse std::fs"
-    fs::write("main.nika", tmp, f"{head}\n{rules}\n{numbers}\n{slice}\n{tree}\n{driver()}\n")
-    let cases: Vec[String] = [
-        "type\ni64",
-        "type\nref String",
-        "type\nref mut Array[u8]",
-        "type\nVec[i64]?",
-        "type\nVec[i64?]",
-        "type\nArray[f64, 3]",
-        "type\nstd :: collections :: Map[String, Vec[i64]]",
-        "type\nSelf::dsl",
-        "type\n(i64, String)?",
-        "type\n(i64)",
-        "type\n(i64, String,)",
-        "type\n(fn(i64) -> i64)?",
-        "type\nfn(Request) -> Response sync throws",
-        "type\nfn(s: String, n: i64) -> String from s",
-        "type\nfn(keep r: Row, mut S)",
-        "type\nfn(keep: i64)",
-        "type\nfn(collections::BTreeSet[i64])",
-        "type\nfn() -> fn(i64) -> i64 sync",
-        "type\n18446744073709551615",
-        "type\nlet",
-        "receiver\nself",
-        "receiver\nref self",
-        "receiver\nref mut self",
-        "receiver\nmut self",
-        "receiver\nkeep self",
-        "receiver\nself: i64",
-        "generics\n[]",
-        "generics\n[T: Summarize, U]",
-        "generics\n[T: A + http::B]",
-        "from\nfrom a",
-        "tail\n",
-        "tail\n-> String from a | b",
-        "tail\nsync",
-        "tail\n-> String sync throws",
-        "tail\nsync(f, g)",
-        "tail\nthrows sync",
-        "tail\nsync -> String",
-        "tail\nthrows -> String",
-        "tail\nthrows io::Error",
-        "tail\n-> String throws sync",
-        "fn\nfn",
-        "fn\nasync fn",
-        "fn\nasync /* c */\n  fn",
-    ]
-    let mut args: Vec[String] = ["run", "main.nika", "--"]
-    let mut i = 0
-    for c in cases {
-        i += 1
-        fs::write(f"case{i}.txt", tmp, c)
-        args.push(f"case{i}.txt")
-    }
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
-    println(out.stdout.trim())
-    let refused = out.stderr.find("error") ?? return
-    println(out.stderr.after(refused.start))
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let cases: Vec[String] = [
+		"type\ni64",
+		"type\nref String",
+		"type\nref mut Array[u8]",
+		"type\nVec[i64]?",
+		"type\nVec[i64?]",
+		"type\nArray[f64, 3]",
+		"type\nstd :: collections :: Map[String, Vec[i64]]",
+		"type\nSelf::dsl",
+		"type\n(i64, String)?",
+		"type\n(i64)",
+		"type\n(i64, String,)",
+		"type\n(fn(i64) -> i64)?",
+		"type\nfn(Request) -> Response sync throws",
+		"type\nfn(s: String, n: i64) -> String from s",
+		"type\nfn(keep r: Row, mut S)",
+		"type\nfn(keep: i64)",
+		"type\nfn(collections::BTreeSet[i64])",
+		"type\nfn() -> fn(i64) -> i64 sync",
+		"type\n18446744073709551615",
+		"type\nlet",
+		"receiver\nself",
+		"receiver\nref self",
+		"receiver\nref mut self",
+		"receiver\nmut self",
+		"receiver\nkeep self",
+		"receiver\nself: i64",
+		"generics\n[]",
+		"generics\n[T: Summarize, U]",
+		"generics\n[T: A + http::B]",
+		"from\nfrom a",
+		"tail\n",
+		"tail\n-> String from a | b",
+		"tail\nsync",
+		"tail\n-> String sync throws",
+		"tail\nsync(f, g)",
+		"tail\nthrows sync",
+		"tail\nsync -> String",
+		"tail\nthrows -> String",
+		"tail\nthrows io::Error",
+		"tail\n-> String throws sync",
+		"fn\nfn",
+		"fn\nasync fn",
+		"fn\nasync /* c */\n  fn",
+	]
+	for c in cases {
+		let at = c.find("\n") ?? continue
+		let kind = c.before(at.start)
+		let source = c.after(at.end)
+		println(f"{kind} {source} => {read(nikaia, tmp, kind, source)}")
+	}
 }

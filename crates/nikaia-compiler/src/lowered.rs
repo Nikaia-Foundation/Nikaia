@@ -2577,6 +2577,17 @@ mod parsed_view_lowered {
 pub use parsed_view_lowered::*;
 
 #[allow(unsafe_code)]
+mod parser_compare_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/parser_compare.rs");
+}
+#[allow(unused_imports)]
+pub use parser_compare_lowered::*;
+
+#[allow(unsafe_code)]
 mod parser_grammar_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3900,6 +3911,10 @@ pub mod parsed_view {
     #[allow(unused_imports)]
     pub use super::{ParsedView};
 }
+pub mod parser_compare {
+    #[allow(unused_imports)]
+    pub use super::{parser_compare_files, parser_compare_piece};
+}
 pub mod parser_grammar {
     #[allow(unused_imports)]
     pub use super::{PgToken, PgKind, ParserGrammar, pg_render, pg_count, pg_head};
@@ -4207,4 +4222,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3db814747f1acf8c972e16cbd67273ae971eb30e34d5fae85a284da2a16af649";
+pub const LOWERED_DIGEST: &str = "e9d07b521d98bfcc3d3732c753f8ed9560bddca7efa9f5ea0844db51213afa9d";

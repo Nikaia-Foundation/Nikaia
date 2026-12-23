@@ -1,10 +1,10 @@
 // crates/nikaia-compiler/src/parser_grammar.nika
 //
-// **The compiler's grammar, in Nikaia** (#557 step 4c). The `grammar!` block
-// of `crates/nikaia/src/parser/mod.rs` moves here a chunk at a time; this
-// chunk is its lexical (UPPERCASE) rules: trivia, words and literals. The
-// Rust block stays what the compiler parses with until the syntactic rules
-// follow; nothing here calls it.
+// **The compiler's grammar, in Nikaia** (#557 step 4c, #4032): every rule of
+// the `grammar!` block of `crates/nikaia/src/parser/mod.rs`. The Rust block
+// stays what the compiler parses with until the switch (#557); until then
+// `parser_compare.nika` holds the two trees equal, over every `.nika` file
+// of the tests and of this crate.
 //
 // **What the Rust grammar needed from outside, and how this one says it**
 // (ADR-grammar-syntax-v1):
@@ -21,8 +21,20 @@
 // * The grammar has no state (D3), so `WS` collects no comments: the comment
 //   list of ADR-337 D2 is to be a lexical scan of its own over `COMMENT`,
 //   `BLOCK_COMMENT` and the literals (so a `//` inside a string is text),
-//   each comment a `span`; it comes with the literal rules.
+//   each comment a `span`.
+// * What that says of a last element holds where it is there: a `span(p)`
+//   whose last element is optional and absent ends after the trivia skipped in
+//   front of it, where the Rust grammar cuts a node's span (`PrTrivia::cut`,
+//   ADR-383 section 6).
+// * What the Rust grammar noted in its state and refused once the parse was
+//   through, a rule refuses where it stands with `fail` (D18): `async` before
+//   a declaration, a `let` or a loop (`NK2115`), `limit:` on one task
+//   (`NK2112`), `mut` in a lambda's tuple pattern (`NK1307`).
+// * An action cannot read a symbol's text, so a name built from parts takes
+//   them as text (`text(NAME)`) and interns the whole (D22).
 
+use std::node_id
+use std::text
 use std::winnow_grammar
 
 // One token of the `tokens` scan: what it is and where it starts.
@@ -56,8 +68,8 @@ grammar ParserGrammar {
 
 	// ---- the scan ------------------------------------------------------
 
-	// Every token of a source, trivia skipped: what a test reads the rules
-	// through, until the syntactic rules come.
+	// Every token of a source, trivia skipped: what a test reads the lexical
+	// rules through.
 	entry rule tokens -> Vec[PgToken] = ts:token* eof -> { ts }
 
 	rule token -> PgToken = b:BREAK at:here k:kind -> { PgToken { kind: k, start: at, broke: b } }
@@ -259,6 +271,7 @@ grammar ParserGrammar {
 		| KW_SELECT -> { 0 }
 		| KW_TEST -> { 0 }
 		| KW_ASYNC -> { 0 }
+		| KW_IMMUTABLE -> { 0 }
 
 	// `_name`, `_0` and the `_000` of `1_000` stay names: a bare `_` is one
 	// not followed by an identifier or a digit.
@@ -384,12 +397,12 @@ grammar ParserGrammar {
 	rule kw_sync = KW_SYNC -> { }
 	rule kw_mut = KW_MUT -> { }
 
-	// **`async` before a function's declaration is read, and refused
-	// later** (`NK2115`, ADR-async-v7 D5): whether a function pauses is
-	// inferred. The grammar has no state to note it in (D3), so the rule
-	// yields where the word stands: the item carries that as a marker, and
-	// the checker reports the code from it.
-	rule async_before_fn -> u32 = at:here KW_ASYNC peek(KW_FN) -> { at }
+	// **`async` before a function's declaration is `NK2115`'s** (ADR-async-v7
+	// D5): whether a function pauses is inferred. The grammar has no state to
+	// note it in (D3), so it is refused here, in that code's words.
+	rule async_before_fn = KW_ASYNC peek(KW_FN) fail(
+		"`async` stands before a function's declaration, but whether a function pauses is inferred. Remove `async`. To run a call beside the code after it, write `async` before the call: `let x = async f()`."
+	) -> { }
 
 	// **`sync` and `throws` stand after the result type** (ADR-140 D4), in
 	// the order ADR-277 D6 fixes for a function type: `sync` first. The
@@ -481,42 +494,35 @@ grammar ParserGrammar {
 
 	rule generic_param_tail -> GenericParam = "," p:generic_param -> { p }
 
-	// Kap 4.7: `[T: Summarize]`, and `[T: A + B]` for several (ADR-295 D7).
-	rule generic_param -> GenericParam = name:NAME bounds:generic_bound? -> {
-		let mut names: Vec[winnow_grammar::Symbol] = []
-		let mut args: Vec[Vec[Type]] = []
-		for (bound, of) in bounds ?? [] {
-			names.push(bound)
-			args.push(of)
-		}
-		GenericParam { name: name, bounds: names, bound_args: args, fixes: [] }
+	// Part I 4.7: `[T: Summarize]`, and `[T: A + B]` for several (ADR-295 D7).
+	// A projection may be bounded where its parameter is declared,
+	// `[I: Stream, I.Token: AsChar]`, its name kept as one
+	// (ADR-associated-types-v1 D4).
+	rule generic_param -> GenericParam = name:text(NAME) proj:type_projection? bounds:generic_bound? -> {
+		pg_generic_param(intern(f"{name}{proj ?? ""}"), bounds)
 	}
 
 	// A bound takes a path, as every position that names a type does
 	// (ADR-295 D10), and its trait may take arguments, `[S: Store[String]]`
 	// (ADR-generic-traits-v1 D2).
-	rule generic_bound -> Vec[(winnow_grammar::Symbol, Vec[Type])] = ":" head:generic_bound_one
-		tail:generic_bound_tail* -> {
-			pg_cons(head, tail)
-		}
-
-	rule generic_bound_one -> (winnow_grammar::Symbol, Vec[Type]) = n:type_name
-		args:generic_type_args? -> {
-			(n, args ?? [])
-		}
-
-	rule generic_bound_tail -> (winnow_grammar::Symbol, Vec[Type]) = "+" b:generic_bound_one -> {
-		b
+	rule generic_bound -> PgBounds = ":" head:generic_bound_one tail:generic_bound_tail* -> {
+		pg_bounds(pg_cons(head, tail))
 	}
+
+	rule generic_bound_one -> (winnow_grammar::Symbol, Vec[(Type?, FixedType?)]) =
+		n:type_name args:bound_type_args? -> { (n, args ?? []) }
+
+	rule generic_bound_tail -> (winnow_grammar::Symbol, Vec[(Type?, FixedType?)]) =
+		"+" b:generic_bound_one -> { b }
 
 	// A type: a name with its arguments, `ref` and `?` (Part II 10.6,
 	// ADR-184 D1); an integer where a type argument stands (ADR-152 D1),
 	// named by its value; a tuple, where `(T)` is `T` (#1117); code
 	// (ADR-277 D6), whose trailing words and `from` are greedy.
 	rule type_ref -> Type # "type" =
-		view:amp? name:type_name generics:generic_type_args? nullable:question? -> {
+		view:amp? name:type_path proj:type_projection? generics:generic_type_args? nullable:question? -> {
 			Type {
-				name: name,
+				name: intern(f"{name}{proj ?? ""}"),
 				generics: generics ?? [],
 				is_view: view != null,
 				is_tuple: false,
@@ -548,9 +554,9 @@ grammar ParserGrammar {
 
 	// A type named by a path is one name, the whole path interned
 	// (ADR-grammar-lowering-v1 D2, ADR-grammar-syntax-v1 D22).
-	rule type_name -> winnow_grammar::Symbol = head:text(NAME) tail:path_segment* -> {
-		intern(f"{head}{tail.join("")}")
-	}
+	rule type_name -> winnow_grammar::Symbol = path:type_path -> { intern(path) }
+
+	rule type_path -> String = head:text(NAME) tail:path_segment* -> { f"{head}{tail.join("")}" }
 
 	// A segment after `::` may be a reserved word (`Self::dsl`); its text
 	// with the `::`, for the path it is interned in.
@@ -577,6 +583,2358 @@ grammar ParserGrammar {
 	// path's `::` a type.
 	rule code_param_name -> winnow_grammar::Symbol = n:NAME ":" not(":") -> { n }
 
+	// What may stand between two tokens, for `parser_compare.nika`.
+	entry rule trivia = docs* eof -> { }
+
+	// ---- items -------------------------------------------------------------
+
+	entry rule program -> Program = items:item* eof -> { Program { items: items, set_aside: [] } }
+
+	// Comments and blank lines may stand between a doc and its item; the
+	// item's span begins at its first `@` line or its keyword (ADR-307 D4,
+	// ADR-331 D1). `grammar` and `struct` come before `fn`: keyword-led all.
+	rule item -> Spanned[Item] # "item" =
+		d:docs? range:span(a:attribute* i:item_kind) -> {
+			Spanned::attributed(i, pg_span(range), d, a)
+		}
+	rule item_kind -> Item =
+		g:grammar_item -> { g }
+		| s:struct_item -> { s }
+		| e:enum_item -> { e }
+		| i:impl_item -> { i }
+		| t:trait_item -> { t }
+		| u:use_item -> { u }
+		| c:comptime_item -> { c }
+		| i:immutable_item -> { i }
+		| e:extern_item -> { e }
+		| f:fn_item -> { f }
+		| t:test_item -> { t }
+
+	// `@json::Name("createdAt"; case: snake)` (ADR-331 D1, D4): the struct's
+	// path, then arguments as a call writes them.
+	rule attribute -> Attribute =
+		range:span("@" name:type_name args:attribute_args?) -> {
+			let (args, config) = args ?? ([], [])
+			Attribute { name: name, args: args, config: config, span: pg_span(range) }
+		}
+
+	rule attribute_args -> (Vec[Expr], Vec[ConfigArg]) = "(" args:attribute_values? config:config_args? ")" -> {
+		(args ?? [], config ?? [])
+	}
+
+	rule attribute_values -> Vec[Expr] = head:attribute_value tail:attribute_value_tail
+		* -> { pg_cons(head, tail) }
+
+	rule attribute_value_tail -> Expr = "," e:attribute_value -> { e }
+
+	// A place is written by its word (ADR-331 D2, D3), and five of them are the
+	// words that start the declarations they name.
+	rule attribute_value -> Expr =
+		KW_STRUCT -> { Expr::Variable(intern("struct"), node_id::NodeId::parsed()) }
+		| KW_ENUM -> { Expr::Variable(intern("enum"), node_id::NodeId::parsed()) }
+		| KW_FN -> { Expr::Variable(intern("fn"), node_id::NodeId::parsed()) }
+		| KW_TRAIT -> { Expr::Variable(intern("trait"), node_id::NodeId::parsed()) }
+		| KW_IMPL -> { Expr::Variable(intern("impl"), node_id::NodeId::parsed()) }
+		| e:expr -> { e }
+
+	// `test "name" { … }` (ADR-269 D1), where a `fn` may stand.
+	rule test_item -> Item = KW_TEST title:STRING body:block -> {
+		Item::Test { name: title, body: body }
+	}
+
+	// `extern(library: "sqlite3") { … }` (ADR-c-boundary-v1 D1, D7, ADR-324
+	// D2): signatures and opaque types, in any order. `extern "C"` still
+	// parses, so the checker says `NK1227`.
+	rule extern_item -> Item =
+		KW_EXTERN abi:STRING? library:extern_library? "{" members:extern_member* "}" -> {
+			let mut declarations: Vec[Spanned[TraitMethod]] = []
+			let mut opaque: Vec[Spanned[OpaqueType]] = []
+			for member in members.drain() {
+				match member {
+					ExternMember::Declared(d) => { declarations.push(d) }
+					ExternMember::Opaque(o) => { opaque.push(o) }
+				}
+			}
+			Item::Extern { abi: abi, library: library, declarations: declarations, opaque: opaque }
+		}
+
+	rule extern_library -> String = "(" KW_LIBRARY ":" name:STRING ")" -> { name }
+
+	rule extern_member -> ExternMember =
+		o:opaque_item -> { ExternMember::Opaque(o) }
+		| d:trait_method -> { ExternMember::Declared(d) }
+
+	// `opaque type T released by f` (ADR-c-boundary-v1 D7); none of the four
+	// words is reserved.
+	rule opaque_item -> Spanned[OpaqueType] =
+		range:span(KW_OPAQUE KW_TYPE name:NAME KW_RELEASED KW_BY released_by:NAME) -> {
+			Spanned(OpaqueType { name: name, released_by: released_by }, pg_span(range))
+		}
+
+	// `impl[I: Stream] Parser[I] for Fixed` (Part I 4.2, 4.7,
+	// ADR-rust-traits-v1 D4): the `for` tells a trait's name from the type's.
+	// The trait's arguments are the first type's (ADR-generic-traits-v1 D2):
+	// `impl Store[T] for Shelf[T]` names `Store` with `[T]`.
+	rule impl_item -> Item =
+		KW_IMPL generics:generic_list? first:impl_type rest:impl_for_target? words:impl_word
+		* "{" entries:impl_entry
+		* "}" -> {
+			let mut methods: Vec[Spanned[Item]] = []
+			let mut types: Vec[FixedType] = []
+			for entry in entries.drain() {
+				match entry {
+					PgImplEntry::Method(m) => { methods.push(m) }
+					PgImplEntry::Fixed(t) => { types.push(t) }
+				}
+			}
+			let (trait_name, trait_args, (target, bounds)) = pg_impl_types(first, rest)
+			Item::Impl {
+				trait_name: trait_name,
+				target: target,
+				methods: methods,
+				words: words,
+				bounds: bounds,
+				trait_args: trait_args,
+				generics: generics ?? [],
+				types: types,
+			}
+		}
+
+	// An impl fixes each associated type beside its methods
+	// (ADR-associated-types-v1 D2).
+	rule impl_entry -> PgImplEntry =
+		KW_TYPE name:NAME "=" ty:type_ref -> {
+			PgImplEntry::Fixed(FixedType { name: name, ty: ty })
+		}
+		| m:impl_method -> { PgImplEntry::Method(m) }
+
+	rule impl_for_target -> (Type, Vec[GenericParam]) = KW_FOR t:impl_type -> { t }
+
+	// A bound stands in the slot that declares the parameter (ADR-295 D20):
+	// `impl Table[K: Hash + Clone, V]`; each bounded slot is one
+	// `GenericParam`, in source order.
+	rule impl_type -> (Type, Vec[GenericParam]) =
+		name:type_name "[" head:impl_slot tail:impl_slot_tail* "]" not("?") -> {
+			pg_impl_type(name, head, tail)
+		}
+		| t:type_ref -> { (t, []) }
+
+	rule impl_slot -> (Type, PgBounds) =
+		t:type_ref bound:generic_bound? -> { (t, bound ?? PgBounds::none()) }
+
+	rule impl_slot_tail -> (Type, PgBounds) = "," s:impl_slot -> { s }
+
+	// What a sequence is as a whole (ADR-iterator-v2 D3): none of the words is
+	// reserved. `resumes(A::B, C)` (D9) is one word, its names as written.
+	rule impl_word -> String =
+		"replays" not(ident) -> { "replays" }
+		| "ends" not(ident) -> { "ends" }
+		| "sized" not(ident) -> { "sized" }
+		| "resumes" not(ident) "(" head:type_path tail:impl_resumed_tail* ","? ")" -> {
+			f"resumes({pg_cons(head, tail).join(", ")})"
+		}
+
+	rule impl_resumed_tail -> String = "," n:type_path -> { n }
+
+	// A trait's methods are signatures (ADR-295 D6).
+	rule trait_item -> Item =
+		vis:kw_pub? KW_TRAIT name:NAME generics:generic_list? "{" entries:trait_entry* "}" -> {
+			let mut methods: Vec[Spanned[TraitMethod]] = []
+			let mut types: Vec[GenericParam] = []
+			for entry in entries.drain() {
+				match entry {
+					PgTraitEntry::Method(m) => { methods.push(m) }
+					PgTraitEntry::Declared(t) => { types.push(t) }
+				}
+			}
+			Item::Trait {
+				name: name,
+				methods: methods,
+				is_public: vis != null,
+				generics: generics ?? [],
+				types: types,
+			}
+		}
+
+	// `type Slice: Eq` (ADR-associated-types-v1 D1): a name with the bounds a
+	// parameter takes.
+	rule trait_entry -> PgTraitEntry =
+		KW_TYPE name:NAME bounds:generic_bound? -> {
+			PgTraitEntry::Declared(pg_generic_param(name, bounds))
+		}
+		| m:trait_method -> { PgTraitEntry::Method(m) }
+
+	// A trait method's `sync(f)` is not built: it reads as a method that may
+	// pause, the promise's weaker side.
+	rule trait_method -> Spanned[TraitMethod] =
+		d:docs? range:span(a:attribute* async_before_fn? KW_FN name:NAME generics:generic_list? params:fn_params? promise_before_the_arrow? ret:result_with_from? promise:promise_after_the_type) -> {
+			let (ret, ret_from) = ret ?? (null, [])
+			let (is_sync, _, can_throw) = promise
+			let params = params ?? FnParams::none()
+			Spanned::attributed(TraitMethod {
+				name: name,
+				generics: generics ?? [],
+				receiver: params.receiver,
+				args: params.args,
+				config: params.config,
+				ret_type: ret,
+				ret_from: ret_from,
+				is_sync: is_sync,
+				can_throw: can_throw,
+			}, pg_span(range), d, a)
+		}
+
+	rule impl_method -> Spanned[Item] =
+		d:docs? range:span(a:attribute* f:fn_item) -> {
+			Spanned::attributed(f, pg_span(range), d, a)
+		}
+
+	rule kw_pub = KW_PUB -> { }
+
+	rule kw_entry = KW_ENTRY -> { }
+
+	// `extern` before a function with a body makes it an entry point C calls
+	// (ADR-284 D4).
+	rule fn_item -> Item =
+		vis:kw_pub? exported:kw_extern? async_before_fn? KW_FN head:fn_head promise_before_the_arrow? ret:result_with_from? promise:promise_after_the_type body:block -> {
+			let (name, generics, params) = head
+			let (ret, ret_from) = ret ?? (null, [])
+			let (is_sync, sync_by, can_throw) = promise
+			Item::Fn {
+				name: name,
+				generics: generics,
+				receiver: params.receiver,
+				args: params.args,
+				config: params.config,
+				spread: params.spread,
+				ret_type: ret,
+				body: body,
+				is_sync: is_sync,
+				sync_by: sync_by,
+				is_public: vis != null,
+				can_throw: can_throw,
+				is_extern: exported != null,
+				ret_from: ret_from,
+			}
+		}
+
+	rule kw_extern = KW_EXTERN -> { }
+
+	// A named function without parameters may omit the parentheses (Part I
+	// 5.1); the constructor `pub fn(…)` may not.
+	rule fn_head -> (winnow_grammar::Symbol?, Vec[GenericParam], FnParams) =
+		name:NAME generics:generic_list? params:fn_params? -> {
+			(name, generics ?? [], params ?? FnParams::none())
+		}
+		| generics:generic_list? params:fn_params -> { (null, generics ?? [], params) }
+
+	rule fn_params -> FnParams = "(" body:fn_params_body? ")" -> { body ?? FnParams::none() }
+
+	// A signature whose parameters are all options writes no `;` (ADR-133 D1):
+	// tried before the positional list, decided at the `=`. The cut makes the
+	// refusal of a leading `;` the message (D2).
+	rule fn_params_body -> FnParams =
+		r:receiver args:fn_arg_def_tail* ","? config:config_zone? -> { params_of(r, args, config) }
+		| config:bare_config_params -> { params_of(null, [], ConfigZone::Options(config)) }
+		| head:fn_arg_def tail:fn_arg_def_tail* ","? config:config_zone? -> {
+			let args = pg_cons(head, tail)
+			params_of(null, args, config)
+		}
+		| ";" => fail("This `;` has nothing before it. The `;` separates the main parameters from the options, so with only options, leave it out: `fn execute(target_age: i64 = 0)`.") -> {
+			params_of(null, [], null)
+		}
+
+	// Everything after the `;` is an option (Part I 5.1), or `...args:
+	// Self::dsl`, a DSL driver's typed spread (ADR-grammar-build-time-v1 D12).
+	rule config_zone -> ConfigZone =
+		";" "..." name:NAME ":" "Self::dsl" -> { ConfigZone::Spread(name) }
+		| ";" "..." name:NAME ":" fail("A spread parameter is written `...name: Self::dsl`. `Self::dsl` is the only type it can have.") -> {
+			ConfigZone::Spread(name)
+		}
+		| ";" head:config_param tail:config_param_tail* ","? -> {
+			let params = pg_cons(head, tail)
+			ConfigZone::Options(params)
+		}
+
+	rule config_param_tail -> ConfigParam = "," p:config_param -> { p }
+
+	// Its own rule and not `config_param`, whose `fail` for a missing default
+	// would outrank the positional reading of a plain signature.
+	rule bare_config_params -> Vec[ConfigParam] = head:bare_config_param tail:bare_config_param_tail
+		* ","? -> { pg_cons(head, tail) }
+
+	rule bare_config_param_tail -> ConfigParam = "," p:bare_config_param -> { p }
+
+	rule bare_config_param -> ConfigParam =
+		name:NAME ":" ty:type_ref "=" default:option_default -> {
+			let (default, default_span) = default
+			ConfigParam { name: name, ty: ty, default: default, default_span: default_span }
+		}
+
+	// The default and where it is written (ADR-318 D7).
+	rule option_default -> (Expr, Span) = range:span(default:expr) -> { (default, pg_span(range)) }
+
+	rule config_param -> ConfigParam =
+		name:NAME ":" ty:type_ref "=" default:option_default -> {
+			let (default, default_span) = default
+			ConfigParam { name: name, ty: ty, default: default, default_span: default_span }
+		}
+		| range:span(name:NAME ":" ty:type_ref fail("An option after the `;` needs a default value. Write `name: T = value`, or move the parameter before the `;` if it always has to be passed.")) -> {
+			ConfigParam {
+				name: name,
+				ty: ty,
+				default: Expr::LitBool(false, node_id::NodeId::parsed()),
+				default_span: pg_span(range),
+			}
+		}
+
+	// A literal, as an option's default once had to be (ADR-318 D1).
+	rule literal_expr -> Expr =
+		b:bool_lit -> { b }
+		| s:str_lit -> { s }
+		| c:char_lit -> { c }
+		| "-" f:float_lit -> {
+			Expr::Unary { op: UnaryOp::Neg, expr: f, id: node_id::NodeId::parsed() }
+		}
+		| f:float_lit -> { f }
+		| "-" i:int_lit -> {
+			Expr::Unary { op: UnaryOp::Neg, expr: i, id: node_id::NodeId::parsed() }
+		}
+		| i:int_lit -> { i }
+
+	// Names are not brought in (ADR-286 D11): the two forms that try to get a
+	// sentence, before the arm that would read `use http` and stop.
+	rule use_item -> Item =
+		KW_USE NAME "::" peek("{") fail("`use` can't bring in single names. Write `use http`, and `http::Request` where you need it, or `use http as h` for a shorter prefix.") -> {
+			Item::Import { path: [], alias: null }
+		}
+		| KW_USE NAME "::" peek("*") fail("`use` can't bring in every name at once. Write `use http`, and `http::Request` where you need it.") -> {
+			Item::Import { path: [], alias: null }
+		}
+		| KW_USE path:pattern_path alias:use_alias? -> { Item::Import { path: path, alias: alias } }
+
+	// `use http as h` (ADR-286 D12).
+	rule use_alias -> winnow_grammar::Symbol = KW_AS n:NAME -> { n }
+
+	// `extern` before it gives it C's layout (ADR-284 D14).
+	rule struct_item -> Item =
+		vis:kw_pub? laid_out:kw_extern? KW_STRUCT name:NAME generics:generic_list? "{" fields:field_defs? rules:struct_rule
+		* "}" -> {
+			Item::Struct {
+				name: name,
+				generics: generics ?? [],
+				fields: fields ?? [],
+				is_public: vis != null,
+				is_extern: laid_out != null,
+				rules: rules,
+			}
+		}
+
+	// The type's rule, an `assert` after the fields (ADR-369 D1). What reads as
+	// a field - a name before `:`, `ref` or a type's name - is not taken for
+	// one, so a field missing its `,` keeps the field's message.
+	rule struct_rule -> Spanned[Expr] = range:span(not((NAME ":")) not((NAME KW_REF)) not((NAME NAME)) e:expr ","?) -> {
+		Spanned(e, pg_span(range))
+	}
+
+	// A name, a name with positional types, a name with named fields (Part I
+	// 4.4).
+	rule enum_item -> Item =
+		vis:kw_pub? laid_out:kw_extern? KW_ENUM name:NAME "{" variants:enum_variants "}" -> {
+			Item::Enum {
+				name: name,
+				variants: variants,
+				is_public: vis != null,
+				is_extern: laid_out != null,
+			}
+		}
+
+	rule enum_variants -> Vec[EnumVariant] = head:enum_variant tail:enum_variant_tail
+		* ","? -> { pg_cons(head, tail) }
+
+	rule enum_variant_tail -> EnumVariant = "," v:enum_variant -> { v }
+
+	// A doc before a variant or its field is read and belongs to no entry:
+	// the tree has no place for it, as before.
+	rule enum_variant -> EnumVariant =
+		docs? range:span(attributes:attribute* name:NAME "(" types:type_refs ")") -> {
+			EnumVariant {
+				name: name,
+				fields: VariantFields::Tuple(types),
+				attributes: attributes,
+				span: pg_span(range),
+			}
+		}
+		| docs? range:span(attributes:attribute* name:NAME "{" fields:variant_field_defs "}") -> {
+			EnumVariant {
+				name: name,
+				fields: VariantFields::Named(fields),
+				attributes: attributes,
+				span: pg_span(range),
+			}
+		}
+		| docs? range:span(attributes:attribute* name:NAME) -> {
+			EnumVariant {
+				name: name,
+				fields: VariantFields::Unit,
+				attributes: attributes,
+				span: pg_span(range),
+			}
+		}
+
+	rule field_defs -> Vec[FieldDef] = head:field_def tail:field_def_tail
+		* ","? -> { pg_cons(head, tail) }
+
+	rule field_def_tail -> FieldDef = "," f:field_def -> { f }
+
+	rule field_def -> FieldDef =
+		doc:docs? range:span(attributes:attribute* vis:kw_pub? name:NAME ":" ty:type_ref default:field_default?) -> {
+			FieldDef {
+				name: name,
+				ty: ty,
+				is_public: vis != null,
+				span: pg_span(range),
+				default: default,
+				attributes: attributes,
+				doc: doc,
+			}
+		}
+
+	rule field_default -> FieldDefault = "=" default:option_default -> {
+		FieldDefault { value: default.0, span: default.1 }
+	}
+
+	// A variant's fields take no default: a variant is built whole.
+	rule variant_field_defs -> Vec[FieldDef] = head:variant_field_def tail:variant_field_def_tail
+		* ","? -> { pg_cons(head, tail) }
+
+	rule variant_field_def_tail -> FieldDef = "," f:variant_field_def -> { f }
+
+	rule variant_field_def -> FieldDef =
+		docs? range:span(attribute* name:NAME ":" ty:type_ref "=" fail("A variant's field has no default; only a struct's field may have one (Part I 4.1). Remove the `= …`.")) -> {
+			FieldDef {
+				name: name,
+				ty: ty,
+				is_public: false,
+				span: pg_span(range),
+				default: null,
+				attributes: [],
+				doc: null,
+			}
+		}
+		| docs? range:span(attributes:attribute* vis:kw_pub? name:NAME ":" ty:type_ref) -> {
+			FieldDef {
+				name: name,
+				ty: ty,
+				is_public: vis != null,
+				span: pg_span(range),
+				default: null,
+				attributes: attributes,
+				doc: null,
+			}
+		}
+
+	rule fn_arg_list -> Vec[FnArg] = "(" args:fn_arg_defs? ")" -> { args ?? [] }
+
+	rule fn_arg_defs -> Vec[FnArg] = head:fn_arg_def tail:fn_arg_def_tail
+		* ","? -> { pg_cons(head, tail) }
+
+	rule fn_arg_def_tail -> FnArg = "," arg:fn_arg_def -> { arg }
+
+	// `keep item: Item` (ADR-views-v5 D2), `comptime? n` (ADR-specialization-1
+	// D1), `comptime n` (ADR-333 D3), `mut p: ref T`, which is `mut p: T` (Part
+	// I 6.5), `_` (ADR-291 D6), and a type alone (ADR-type-kinds-v1 D1), whose
+	// slot has the empty name no program can write. `keep` is no reserved word
+	// (D13).
+	rule fn_arg_def -> FnArg =
+		range:span(attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref) -> {
+			FnArg {
+				name: name,
+				ty: ty,
+				mutable: false,
+				keep: true,
+				is_comptime: false,
+				maybe_comptime: false,
+				from_param: null,
+				span: pg_span(range),
+				attributes: attributes,
+			}
+		}
+		| range:span(attributes:attribute* KW_COMPTIME "?" name:NAME ":" ty:type_ref) -> {
+			FnArg {
+				name: name,
+				ty: ty,
+				mutable: false,
+				keep: false,
+				is_comptime: false,
+				maybe_comptime: true,
+				from_param: null,
+				span: pg_span(range),
+				attributes: attributes,
+			}
+		}
+		| range:span(attributes:attribute* KW_COMPTIME name:NAME ":" ty:type_ref) -> {
+			FnArg {
+				name: name,
+				ty: ty,
+				mutable: false,
+				keep: false,
+				is_comptime: true,
+				maybe_comptime: false,
+				from_param: null,
+				span: pg_span(range),
+				attributes: attributes,
+			}
+		}
+		| range:span(attributes:attribute* mutable:kw_mut? name:NAME ":" ty:type_ref from_param:param_from?) -> {
+			if mutable != null && ty.is_view && !ty.is_mut { ty.is_view = false }
+			FnArg {
+				name: name,
+				ty: ty,
+				mutable: mutable != null,
+				keep: false,
+				is_comptime: false,
+				maybe_comptime: false,
+				from_param: from_param,
+				span: pg_span(range),
+				attributes: attributes,
+			}
+		}
+		| range:span(attributes:attribute* UNDERSCORE ":" ty:type_ref) -> {
+			FnArg {
+				name: intern("_"),
+				ty: ty,
+				mutable: false,
+				keep: false,
+				is_comptime: false,
+				maybe_comptime: false,
+				from_param: null,
+				span: pg_span(range),
+				attributes: attributes,
+			}
+		}
+		| range:span(attributes:attribute* ty:type_ref peek(",")) -> {
+			FnArg {
+				name: intern(""),
+				ty: ty,
+				mutable: false,
+				keep: false,
+				is_comptime: false,
+				maybe_comptime: false,
+				from_param: null,
+				span: pg_span(range),
+				attributes: attributes,
+			}
+		}
+		| range:span(attributes:attribute* ty:type_ref peek(")")) -> {
+			FnArg {
+				name: intern(""),
+				ty: ty,
+				mutable: false,
+				keep: false,
+				is_comptime: false,
+				maybe_comptime: false,
+				from_param: null,
+				span: pg_span(range),
+				attributes: attributes,
+			}
+		}
+
+	// The `.Item` of `S.Item` (ADR-associated-types-v1 D3), its text with the
+	// dot, for the name it is interned in.
+	rule type_projection -> String = "." n:text(SEGMENT) -> { f".{n}" }
+
+	// A bound's arguments, or an associated type fixed by name
+	// (ADR-associated-types-v1 D4): `[S: Source[Item = i64]]`.
+	rule bound_type_args -> Vec[(Type?, FixedType?)] = "[" head:bound_arg tail:bound_arg_tail
+		* ","? "]" -> { pg_cons(head, tail) }
+
+	rule bound_arg_tail -> (Type?, FixedType?) = "," a:bound_arg -> { a }
+
+	rule bound_arg -> (Type?, FixedType?) =
+		name:NAME "=" not("=") ty:type_ref -> { (null, FixedType { name: name, ty: ty }) }
+		| ty:type_ref -> { (ty, null) }
+
+	// ---- grammars (Part II 10) ---------------------------------------------
+
+	rule grammar_item -> Item =
+		KW_PUB KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}" -> {
+			Item::Grammar(GrammarDef { name: name, rules: rules, public: true })
+		}
+		| KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}" -> {
+			Item::Grammar(GrammarDef { name: name, rules: rules, public: false })
+		}
+
+	// A rule is not `pub` on its own (ADR-grammar-syntax-v1 D6), only an entry
+	// streams (ADR-grammar-typed-read-v2 D7), and a rule takes values as a
+	// function does (D12).
+	rule grammar_rule -> GrammarRule =
+		range:span(stream_attr? frame_attr? KW_PUB KW_RULE fail("A rule isn't `pub` on its own. Write `entry rule` for a rule the program calls; a grammar's entries are offered to other packages together, by `pub grammar`.")) -> {
+			GrammarRule {
+				name: intern(""),
+				is_entry: false,
+				stream: false,
+				frame: null,
+				ret_type: null,
+				label: null,
+				alts: [],
+				span: pg_span(range),
+				args: [],
+				config: [],
+				generics: [],
+			}
+		}
+		| range:span(stream_attr frame_attr? KW_RULE fail("Only an entry can be `@stream`: its items are handed to the program's `for`, and only an entry is called by the program. Write `@stream entry rule`.")) -> {
+			GrammarRule {
+				name: intern(""),
+				is_entry: false,
+				stream: false,
+				frame: null,
+				ret_type: null,
+				label: null,
+				alts: [],
+				span: pg_span(range),
+				args: [],
+				config: [],
+				generics: [],
+			}
+		}
+		| range:span(stream_attr frame:frame_attr? kw_entry KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" alts:g_stream_alts) -> {
+			let values = values ?? FnParams::none()
+			GrammarRule {
+				name: name,
+				is_entry: true,
+				stream: true,
+				frame: frame,
+				ret_type: ret,
+				label: label,
+				alts: alts,
+				span: pg_span(range),
+				args: values.args,
+				config: values.config,
+				generics: generics ?? [],
+			}
+		}
+		| range:span(frame:frame_attr? entered:kw_entry? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" alts:g_alts) -> {
+			let values = values ?? FnParams::none()
+			GrammarRule {
+				name: name,
+				is_entry: entered != null,
+				stream: false,
+				frame: frame,
+				ret_type: ret,
+				label: label,
+				alts: alts,
+				span: pg_span(range),
+				args: values.args,
+				config: values.config,
+				generics: generics ?? [],
+			}
+		}
+
+	rule rule_label -> String = "#" text:STRING -> { text }
+
+	rule stream_attr = "@stream" -> { }
+
+	// An `@stream` entry's body may end without an action: its elements stop
+	// where the next rule begins.
+	rule g_stream_alts -> Vec[GrammarAlt] = head:g_stream_alt tail:g_stream_alt_tail
+		* -> { pg_cons(head, tail) }
+
+	rule g_stream_alt_tail -> GrammarAlt = "|" a:g_stream_alt -> { a }
+
+	rule g_stream_alt -> GrammarAlt = pattern:g_stream_seq action:g_stream_action? -> {
+		GrammarAlt { pattern: pattern, action: action }
+	}
+
+	rule g_stream_action -> Block = "->" b:block -> { b }
+
+	rule g_stream_seq -> Spanned[Pattern] =
+		range:span(head:g_stream_elem tail:g_stream_elem*) -> {
+			pg_seq(head, tail, pg_span(range))
+		}
+
+	rule g_stream_elem -> Spanned[Pattern] = not(g_rule_starts) e:g_elem -> { e }
+
+	rule g_rule_starts -> u8 =
+		KW_RULE -> { 0 }
+		| KW_ENTRY -> { 0 }
+		| KW_PUB -> { 0 }
+		| "@frame" -> { 0 }
+		| "@stream" -> { 0 }
+
+	// The attribute is keyed (ADR-grammar-parallel-v1 D1): `@frame(boundary:
+	// "\n", unchecked)`.
+	rule frame_attr -> FrameAttr = "@frame" args:frame_args? -> { args ?? FrameAttr::bare() }
+
+	rule frame_args -> FrameAttr =
+		"(" head:frame_arg tail:frame_arg_tail* ")" -> {
+			let mut attr = head
+			for a in tail {
+				if a.boundary != null { attr.boundary = a.boundary.clone() }
+				attr.unchecked = attr.unchecked || a.unchecked
+			}
+			attr
+		}
+
+	rule frame_arg_tail -> FrameAttr = "," a:frame_arg -> { a }
+
+	rule frame_arg -> FrameAttr =
+		KW_BOUNDARY ":" b:STRING -> { FrameAttr { boundary: b, unchecked: false } }
+		| KW_UNCHECKED -> { FrameAttr { boundary: null, unchecked: true } }
+
+	rule g_alts -> Vec[GrammarAlt] = head:g_alt tail:g_alt_tail* -> { pg_cons(head, tail) }
+
+	rule g_alt_tail -> GrammarAlt = "|" a:g_alt -> { a }
+
+	// The action stands after an arrow (D9); a `match` on a kind
+	// (ADR-grammar-typed-read-v2 D2) and a fold go without one. The forms
+	// without the arrow are refused by name.
+	rule g_alt -> GrammarAlt =
+		c:g_choose -> { GrammarAlt { pattern: c, action: null } }
+		| f:g_fold -> { GrammarAlt { pattern: f, action: null } }
+		| p:g_seq "->" action:block -> { GrammarAlt { pattern: p, action: action } }
+		| p:g_seq "->" fail("A pattern can't contain `->` except in front of its action. To commit to this alternative once what comes before has matched, write `=>`.") -> {
+			GrammarAlt { pattern: p, action: null }
+		}
+		| p:g_seq peek(g_body_ends) fail("This rule's body ends without an action: write `pattern -> { action }`. Only an `@stream` entry or a `par_fold` goes without one.") -> {
+			GrammarAlt { pattern: p, action: null }
+		}
+		| p:g_seq peek("{") fail("An action stands after an arrow: write `pattern -> { action }`.") -> {
+			GrammarAlt { pattern: p, action: null }
+		}
+
+	// `match T::kind { Kind => alternatives … }` (ADR-grammar-typed-read-v2 D2,
+	// D6); its value is a `head_expr` for `match_expr`'s reason.
+	rule g_choose -> Spanned[Pattern] =
+		range:span(KW_MATCH value:head_expr "{" arms:g_arm+ "}") -> {
+			Spanned(Pattern::Choose { value: value, arms: arms }, pg_span(range))
+		}
+
+	rule g_arm -> GrammarArm = range:span(pattern:match_pattern "=>" alts:g_arm_alts ","?) -> {
+		GrammarArm { pattern: pattern, alts: alts, span: pg_span(range) }
+	}
+
+	rule g_arm_alts -> Vec[GrammarAlt] = head:g_arm_alt tail:g_arm_alt_tail
+		* -> { pg_cons(head, tail) }
+
+	rule g_arm_alt_tail -> GrammarAlt = "|" a:g_arm_alt -> { a }
+
+	rule g_arm_alt -> GrammarAlt =
+		c:g_choose -> { GrammarAlt { pattern: c, action: null } }
+		| p:g_arm_seq "->" action:block -> { GrammarAlt { pattern: p, action: action } }
+		| p:g_arm_seq -> { GrammarAlt { pattern: p, action: null } }
+
+	// Arms stand one after another with no separator, so an arm's pattern ends
+	// where the next arm begins.
+	rule g_arm_seq -> Spanned[Pattern] =
+		range:span(head:g_elem tail:g_arm_elem_tail*) -> {
+			pg_seq(head, tail, pg_span(range))
+		}
+
+	rule g_arm_elem_tail -> Spanned[Pattern] = not(g_arm_head) e:g_elem -> { e }
+
+	rule g_arm_head =
+		KW_ELSE "=>" -> { }
+		| UNDERSCORE "=>" -> { }
+		| NAME g_arm_head_path* g_arm_head_parts? "=>" -> { }
+
+	rule g_arm_head_path = "::" NAME -> { }
+
+	rule g_arm_head_parts = "(" g_arm_head_part g_arm_head_part_tail* ")" -> { }
+
+	rule g_arm_head_part_tail = "," g_arm_head_part -> { }
+
+	rule g_arm_head_part =
+		UNDERSCORE -> { }
+		| NAME -> { }
+
+	rule g_seq -> Spanned[Pattern] =
+		range:span(head:g_elem tail:g_elem_tail*) -> {
+			pg_seq(head, tail, pg_span(range))
+		}
+
+	// A body stops where the next rule begins (#1550), so one that lacks its
+	// action is refused at its end.
+	rule g_elem_tail -> Spanned[Pattern] = not(g_rule_starts) e:g_elem -> { e }
+
+	rule g_body_ends -> u8 =
+		r:g_rule_starts -> { r }
+		| "}" -> { 0 }
+
+	rule g_elem -> Spanned[Pattern] =
+		c:g_cut -> { c }
+		| b:g_bind -> { b }
+		| p:g_postfix -> { p }
+
+	// The commit point (Part II 10.1).
+	rule g_cut -> Spanned[Pattern] = range:span("=>") -> { Spanned(Pattern::Cut, pg_span(range)) }
+
+	// `x:[ p ]` binds what `p` yields (#3854); a repeat or a bound after it
+	// makes it an element of a list.
+	rule g_bind -> Spanned[Pattern] =
+		range:span(name:NAME ":" d:g_delimited not(g_repeat) not("{")) -> {
+			let (open, p, close) = d
+			delimited_pattern(open.clone(), p, close.clone(), name, pg_span(range))
+		}
+		| range:span(name:NAME ":" p:g_postfix) -> {
+			Spanned(Pattern::Bind { name: name, pat: p }, pg_span(range))
+		}
+
+	// A bound is an expression (D13): integers written out stay a `Repeat`,
+	// anything else is `Counted`.
+	rule g_postfix -> Spanned[Pattern] =
+		range:span(a:g_atom "{" low:expr high:g_bound_high? "}") -> {
+			let (comma, high) = match high {
+				null => (false, null),
+				h => (true, h.end),
+			}
+			counted_pattern(a, low, comma, high, pg_span(range))
+		}
+		| range:span(a:g_atom rep:g_repeat?) -> {
+			match rep {
+				null => a,
+				r => Spanned(Pattern::Repeat { pat: a, rep: r }, pg_span(range)),
+			}
+		}
+
+	rule g_repeat -> Repeat =
+		"*" -> { Repeat::Star }
+		| "+" -> { Repeat::Plus }
+		| "?" -> { Repeat::Optional }
+
+	// `, m` or `,` alone, after a bound's first value. A brace there opens no
+	// block: `{1, { 1 }` is a bound left open.
+	rule g_bound_high -> PgBoundEnd =
+		"," not("{") high:expr? -> { PgBoundEnd { end: high } }
+		| "," -> { PgBoundEnd { end: null } }
+
+	rule g_atom -> Spanned[Pattern] =
+		f:g_fold -> { f }
+		| g:g_guard -> { g }
+		| range:span(s:STRING) -> { Spanned(Pattern::Literal(s), pg_span(range)) }
+		| g:g_group -> { g }
+		| range:span(d:g_delimited) -> {
+			let (open, p, close) = d
+			delimited_pattern(open.clone(), p, close.clone(), null, pg_span(range))
+		}
+		| m:g_members -> { m }
+		| r:g_ref -> { r }
+
+	// `[ p ]`, `paren( p )`: the delimiter around `p` in the input (Part II
+	// 10.8, #3854).
+	rule g_delimited -> (String, Spanned[Pattern], String) =
+		"[" p:g_choice "]" -> { ("[", p, "]") }
+		| "paren" not(ident) "(" p:g_choice ")" -> { ("(", p, ")") }
+
+	// `members[S](key, value, sep; null: N, unknown: U)`
+	// (ADR-grammar-typed-read-v2 D3, D4): `value` is a rule with `_` for its
+	// type.
+	rule g_members -> Spanned[Pattern] =
+		range:span("members" not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:NAME "[" UNDERSCORE "]" "," sep:g_choice options:g_members_options? ","? ")") -> {
+			let mut on_null: winnow_grammar::Symbol? = null
+			let mut on_unknown: winnow_grammar::Symbol? = null
+			let mut on_name: winnow_grammar::Symbol? = null
+			for (which, r) in options ?? [] {
+				match which {
+					PgMembersOption::Null => { on_null = r }
+					PgMembersOption::Unknown => { on_unknown = r }
+					PgMembersOption::Name => { on_name = r }
+				}
+			}
+			Spanned(
+				Pattern::Members {
+					ty: ty,
+					key: key,
+					value: value,
+					sep: sep,
+					on_null: on_null,
+					on_unknown: on_unknown,
+					on_name: on_name,
+					fields: [],
+				},
+				pg_span(range),
+			)
+		}
+
+	rule g_members_options -> Vec[(PgMembersOption, winnow_grammar::Symbol)] = ";" head:g_members_option tail:g_members_option_tail
+		* -> { pg_cons(head, tail) }
+
+	rule g_members_option_tail -> (PgMembersOption, winnow_grammar::Symbol) = "," o:g_members_option -> {
+		o
+	}
+
+	rule g_members_option -> (PgMembersOption, winnow_grammar::Symbol) =
+		KW_NULL ":" r:NAME -> { (PgMembersOption::Null, r) }
+		| "unknown" not(ident) ":" r:NAME -> { (PgMembersOption::Unknown, r) }
+		| "name" not(ident) ":" r:NAME -> { (PgMembersOption::Name, r) }
+
+	rule g_group -> Spanned[Pattern] = range:span("(" p:g_choice ")") -> {
+		Spanned(Pattern::Group(p), pg_span(range))
+	}
+
+	// `if(cond)`, `if(cond, "what was expected")` (D14).
+	rule g_guard -> Spanned[Pattern] =
+		range:span(KW_IF "(" => cond:expr expected:g_guard_expected? ")") -> {
+			Spanned(Pattern::Guard { cond: cond, expected: expected }, pg_span(range))
+		}
+
+	rule g_guard_expected -> String = "," text:STRING -> { text }
+
+	// A built-in takes patterns, a rule of the grammar values
+	// (ADR-grammar-syntax-v1 D12). A built-in without arguments takes no type
+	// arguments (#3967): after `raw_ident` a `[` begins a bracket element.
+	rule g_ref -> Spanned[Pattern] =
+		range:span(name:G_BUILTIN generics:generic_type_args? args:g_args?) -> {
+			let (args, config) = args ?? ([], [])
+			Spanned(
+				Pattern::Ref { name: name, generics: generics ?? [], args: args, config: config },
+				pg_span(range),
+			)
+		}
+		| range:span(name:G_PLAIN_BUILTIN values:called) -> {
+			let (args, config) = values
+			Spanned(
+				Pattern::Call { name: name, generics: [], args: args, config: config },
+				pg_span(range),
+			)
+		}
+		| range:span(name:G_PLAIN_BUILTIN) -> {
+			Spanned(Pattern::Ref { name: name, generics: [], args: [], config: [] }, pg_span(range))
+		}
+		| range:span(name:NAME generics:generic_type_args? values:called) -> {
+			let (args, config) = values
+			Spanned(
+				Pattern::Call { name: name, generics: generics ?? [], args: args, config: config },
+				pg_span(range),
+			)
+		}
+		| range:span(name:NAME generics:generic_type_args?) -> {
+			Spanned(
+				Pattern::Ref { name: name, generics: generics ?? [], args: [], config: [] },
+				pg_span(range),
+			)
+		}
+
+	// The built-ins that take no patterns and no type arguments
+	// (`check_grammar.nika`'s `grammar_built_ins`, less `G_BUILTIN_WORD`,
+	// `members`, `fold` and `par_fold`).
+	rule G_PLAIN_BUILTIN -> winnow_grammar::Symbol = peek(G_PLAIN_BUILTIN_WORD) n:NAME -> { n }
+
+	rule G_PLAIN_BUILTIN_WORD = ("here" | "same_line" | "ident" | "raw_ident" | "string" | "char" | "any" | "digit" | "alpha1" | "hex_digit" | "multispace0" | "multispace1" | "line_ending" | "empty" | "eof" | "frame_end" | "refuse" | "byte" | "WS" | "i32" | "i64" | "u8" | "u32" | "u64" | "f32" | "f64") not(ident) -> { }
+
+	// After a `;` the options, `until(t; max: n)` (ADR-grammar-until-bound-v1).
+	rule g_args -> (Vec[Spanned[Pattern]], Vec[ConfigArg]) =
+		"(" head:g_choice tail:g_arg_tail* ","? config:config_args? ")" -> {
+			let args = pg_cons(head, tail)
+			(args, config ?? [])
+		}
+
+	rule g_arg_tail -> Spanned[Pattern] = "," p:g_choice -> { p }
+
+	rule g_choice -> Spanned[Pattern] =
+		range:span(head:g_seq tail:g_choice_tail*) -> {
+			pg_choice(head, tail, pg_span(range))
+		}
+
+	rule g_choice_tail -> Spanned[Pattern] = "|" p:g_seq -> { p }
+
+	// Committed at the parenthesis, so a wrong argument count is said at the
+	// call. The rule is a name or a call with its values (#3282).
+	rule g_fold -> Spanned[Pattern] =
+		range:span(KW_PAR_FOLD "(" => spec:par_fold_args) -> { Spanned(spec, pg_span(range)) }
+		| range:span(KW_FOLD "(" => spec:fold_args) -> { Spanned(spec, pg_span(range)) }
+
+	rule par_fold_args -> Pattern =
+		r:NAME values:called? "," init:expr "," step:expr "," merge:expr config:config_args? ")" -> {
+			let (args, options) = values ?? ([], [])
+			Pattern::Fold(FoldSpec {
+				parallel: true,
+				rule: r,
+				args: args,
+				options: options,
+				init: init,
+				step: step,
+				merge: merge,
+				config: config ?? [],
+			})
+		}
+		| until(")") fail("`par_fold` takes four arguments. Write `par_fold(Rule, init, step, merge)`: the rule each chunk is read with, the starting value, how one item joins it, and how two chunks' results join.") -> {
+			Pattern::Literal(String())
+		}
+
+	rule fold_args -> Pattern =
+		r:NAME values:called? "," init:expr "," step:expr ")" -> {
+			let (args, options) = values ?? ([], [])
+			Pattern::Fold(FoldSpec {
+				parallel: false,
+				rule: r,
+				args: args,
+				options: options,
+				init: init,
+				step: step,
+				merge: null,
+				config: [],
+			})
+		}
+		| until(")") fail("`fold` takes three arguments. Write `fold(Rule, init, step)`: the rule each item is read with, the starting value, and how one item joins it.") -> {
+			Pattern::Literal(String())
+		}
+
+	// ---- statements and blocks ---------------------------------------------
+
+	rule block -> Block = "{" stmts:stmt_list "}" -> { Block { stmts: stmts } }
+
+	rule semi = ";" -> { }
+
+	// **A statement begins a line** (Part I 3.1), or follows a `;`; only the
+	// first of a block may stand on the line of its `{`. The grammar has no
+	// state to look back at a `;` with (D3), so the question is asked where
+	// the statement before ends: `statement_end`.
+	rule stmt_list -> Vec[Spanned[Stmt]] = stmts:ended_stmt* -> { stmts }
+	rule ended_stmt -> Spanned[Stmt] = s:stmt statement_end(s.1) -> { s.0 }
+
+	// What may follow a statement: anything after its own `;`, else a new
+	// line or the block's end.
+	rule statement_end(semi: bool) =
+		if(semi) -> { }
+		| not(same_line) -> { }
+		| peek("}") -> { }
+
+	// Each statement with whether a `;` ended it. A `break` and a `continue`
+	// stand last, measured (ADR-276 D8, D19): earlier they cost every
+	// assignment two failed keywords. A jump's condition (ADR-276) comes
+	// beside it, for the `if` it is spans the `;` too.
+	rule stmt -> (Spanned[Stmt], bool) # "statement" =
+		async_before_stmt -> { (Spanned(Stmt::Break, Span::nowhere()), true) }
+		| range:span(s:comptime_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
+		| range:span(s:let_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
+		| range:span(s:immutable_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
+		| range:span(j:return_stmt e:semi?) -> { (pg_jump(j, pg_span(range)), e != null) }
+		| range:span(j:throw_stmt e:semi?) -> { (pg_jump(j, pg_span(range)), e != null) }
+		| range:span(s:while_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
+		| range:span(s:for_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
+		| range:span(s:emit_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
+		| range:span(s:assign_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
+		| range:span(j:expr_stmt e:semi?) -> { (pg_jump(j, pg_span(range)), e != null) }
+		| range:span(s:break_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
+		| range:span(s:continue_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
+
+	// The bare `return if done` first, and only where no block follows the
+	// condition: `return if c { a } else { b }` returns an `if` (ADR-276 D2).
+	rule return_stmt -> (Stmt, Expr?) =
+		KW_RETURN cond:exit_guard -> { (Stmt::Return(null), cond) }
+		| KW_RETURN value:expr? cond:exit_guard? -> { (Stmt::Return(value), cond) }
+
+	// The condition of a jump stands on the jump's line (ADR-276 D3).
+	rule exit_guard -> Expr = same_line KW_IF cond:head_expr not("{") -> { cond }
+
+	rule break_stmt -> Stmt = KW_BREAK -> { Stmt::Break }
+
+	rule continue_stmt -> Stmt = KW_CONTINUE -> { Stmt::Continue }
+
+	// `emit item` (ADR-grammar-typed-read-v2 D7): `emit` is no reserved word,
+	// so `emit(x)`, `emit.x`, `emit = 1` stay what they were.
+	rule emit_stmt -> Stmt = KW_EMIT same_line not("(") not("[") not(".") not("=") not("?") not("{") value:expr -> {
+		Stmt::Emit(value)
+	}
+
+	rule throw_stmt -> (Stmt, Expr?) =
+		KW_THROW value:expr cond:exit_guard? -> {
+			(Stmt::Expr(Expr::Throw(value, node_id::NodeId::parsed())), cond)
+		}
+
+	// `comptime(steps: 50G) LIMIT: i64 = 4 * 1024` (Part II 10.2, ADR-287 D7,
+	// ADR-321 D11); the same form where an item stands takes `pub`.
+	rule comptime_stmt -> Stmt =
+		KW_COMPTIME bounds:comptime_bounds? name:NAME ty:type_annotation? "=" val:expr -> {
+			Stmt::Comptime { name: name, ty: ty, value: val, bounds: bounds ?? [] }
+		}
+
+	rule comptime_bounds -> Vec[ConfigArg] = "(" bounds:bare_config_args ")" -> { bounds }
+
+	rule comptime_item -> Item =
+		vis:kw_pub? KW_COMPTIME bounds:comptime_bounds? name:NAME ty:type_annotation? "=" val:expr semi? -> {
+			Item::Comptime {
+				name: name,
+				ty: ty,
+				value: val,
+				public: vis != null,
+				bounds: bounds ?? [],
+			}
+		}
+
+	// `immutable x = e` (ADR-389 D1, D2): one name and no tuple. Where an item
+	// stands it is refused (D4).
+	rule immutable_stmt -> Stmt =
+		KW_IMMUTABLE KW_MUT fail("`immutable mut` doesn't exist: `immutable` promises that nothing reachable from the value ever changes. Write `let mut` for a binding that changes.") -> {
+			Stmt::Break
+		}
+		| KW_IMMUTABLE name:NAME ty:type_annotation? "=" val:expr -> {
+			Stmt::Let {
+				names: [name],
+				shape: [],
+				mutable: false,
+				mut_names: [],
+				deep: true,
+				ty: ty,
+				value: val,
+			}
+		}
+
+	rule immutable_item -> Item = kw_pub? KW_IMMUTABLE fail("An `immutable` where an item stands isn't built yet. Bind it inside the function that reads it, or write `comptime` for a value known at build time.") -> {
+		Item::Import { path: [], alias: null }
+	}
+
+	rule let_stmt -> Stmt =
+		KW_LET mutable:kw_mut? head:let_names ty:type_annotation? "=" val:expr -> {
+			let (names, shape, marks) = head
+			let (mutable, mut_names) = marked_names(mutable != null, marks)
+			Stmt::Let {
+				names: names,
+				shape: shape,
+				mutable: mutable,
+				mut_names: mut_names,
+				deep: false,
+				ty: ty,
+				value: val,
+			}
+		}
+
+	// One name, or a tuple of names nested as deep as it is written (ADR-291,
+	// ADR-356); `_` is a position of it.
+	rule let_names -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
+		v:variant_head -> { v }
+		| p:tuple_pattern -> {
+			let (names, shape, marks) = p
+			let (names, shape) = flat_shape((names, shape))
+			(names, shape, marks)
+		}
+
+	// A variant in a head, kept only to be refused (`NK1259`): shape `[-1]`.
+	rule variant_head -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
+		pattern_path "(" first:tuple_pattern rest:tuple_pattern_tail* ")" -> {
+			let (names, _, marks) = pg_tuple_names(first, rest)
+			(names, [-1], marks.iter().map(fn(m) { false }).collect())
+		}
+
+	// Names in written order, the shape in prefix order (a tuple's width, `0`
+	// for a name), and for each name whether a `mut` stood in front of it
+	// (ADR-views-v5 D24, section 6, #1133). `(p)` is `p`.
+	rule tuple_pattern -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
+		n:let_name -> { ([n], [0], [false]) }
+		| "(" first:tuple_name_part rest:tuple_pattern_tail* ")" -> { pg_tuple_names(first, rest) }
+
+	rule tuple_name_part -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
+		p:tuple_pattern -> { p }
+		| KW_MUT n:let_name -> { ([n], [0], [true]) }
+
+	rule tuple_pattern_tail -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) = "," p:tuple_name_part -> {
+		p
+	}
+
+	rule let_name -> winnow_grammar::Symbol =
+		n:NAME -> { n }
+		| UNDERSCORE -> { intern("_") }
+
+	rule type_annotation -> Type = ":" ty:type_ref -> { ty }
+
+	// The heads of `while` and `for` are the brace-free chain: the brace opens
+	// the body.
+	rule while_stmt -> Stmt = KW_WHILE cond:head_expr body:block -> {
+		Stmt::While { cond: cond, body: body }
+	}
+
+	rule for_stmt -> Stmt =
+		KW_FOR mutable:kw_mut? head:let_names KW_IN iter:head_expr body:block handled:loop_catch? -> {
+			let (bindings, shape, marks) = head
+			let (mutable, mut_names) = marked_names(mutable != null, marks)
+			let caught = handled ?? PgLoopCatch { caught: null, handler: null, armed: false }
+			Stmt::For {
+				bindings: bindings,
+				shape: shape,
+				mutable: mutable,
+				mut_names: mut_names,
+				iter: iter,
+				body: body,
+				handler: caught.handler,
+				caught: caught.caught,
+				armed: caught.armed,
+			}
+		}
+
+	// A `catch` at a loop's end handles a failed step (ADR-loop-failure-v2 D8).
+	rule loop_catch -> PgLoopCatch =
+		KW_CATCH handler:catch_arms -> {
+			PgLoopCatch { caught: null, handler: handler, armed: true }
+		}
+		| KW_CATCH caught:NAME? handler:block -> {
+			PgLoopCatch { caught: caught, handler: handler, armed: false }
+		}
+
+	// A `catch` block whose first item is an arm is a `match` over `error`
+	// (ADR-catch-1 D1): no statement begins with `pattern =>` (D2).
+	rule catch_arms -> Block =
+		range:span("{" arms:match_arm+ "}") -> {
+			let value = pg_at(Expr::Variable(intern("error"), node_id::NodeId::parsed()), range)
+			let matched = pg_at(
+				Expr::Match { value: value, arms: arms, id: node_id::NodeId::parsed() },
+				range,
+			)
+			Block { stmts: [Spanned(Stmt::Expr(matched), pg_span(range))] }
+		}
+
+	rule ident_tail -> winnow_grammar::Symbol = "," n:NAME -> { n }
+
+	rule assign_stmt -> Stmt = target:postfix_expr op:assign_op value:expr -> {
+		Stmt::Assign { target: target, op: op, value: value }
+	}
+
+	// The compound forms first, the bare `=` last.
+	rule assign_op -> BinaryOp? =
+		"+=" -> { BinaryOp::Add }
+		| "-=" -> { BinaryOp::Sub }
+		| "*=" -> { BinaryOp::Mul }
+		| "/=" -> { BinaryOp::Div }
+		| "%=" -> { BinaryOp::Rem }
+		| "&=" -> { BinaryOp::BitAnd }
+		| "|=" -> { BinaryOp::BitOr }
+		| "^=" -> { BinaryOp::BitXor }
+		| "<<=" -> { BinaryOp::Shl }
+		| ">>=" -> { BinaryOp::Shr }
+		| "=" -> { null }
+
+	// A statement whose expression is a jump is that statement (ADR-276 D21).
+	// `break if done` is tried here and not in `break_stmt`: `break` is also
+	// an expression, so `e:expr` would take the word (D23).
+	rule expr_stmt -> (Stmt, Expr?) =
+		KW_BREAK cond:exit_guard -> { (Stmt::Break, cond) }
+		| KW_CONTINUE cond:exit_guard -> { (Stmt::Continue, cond) }
+		| e:expr -> {
+			(match e {
+				Expr::Break(_) => Stmt::Break,
+				Expr::Continue(_) => Stmt::Continue,
+				Expr::Return(value, _) => Stmt::Return(value),
+				e => Stmt::Expr(e),
+			}, null)
+		}
+
+	// ---- expressions -------------------------------------------------------
+
+	entry rule expr -> Expr # "expression" = range:span(e:expr_bare) -> { pg_at(e, range) }
+
+	rule expr_bare -> Expr =
+		c:closure_expr -> { c }
+		| e:catch_expr -> { e }
+
+	rule catch_expr -> Expr = range:span(e:catch_expr_bare) -> { pg_at(e, range) }
+
+	rule catch_expr_bare -> Expr =
+		value:coalesce_expr handler:catch_tail? -> {
+			match handler {
+				null => value,
+				handler => Expr::TryCatch {
+					expr: value,
+					handler: handler,
+					id: node_id::NodeId::parsed(),
+				},
+			}
+		}
+
+	rule catch_tail -> Block =
+		KW_CATCH b:catch_arms -> { b }
+		| KW_CATCH b:block -> { b }
+
+	// `value ?? fallback` (Part I 3.5), right-associative (ADR-278 D15). A
+	// fallback is one value, or it is bracketed (ADR-279 D1), so it takes a
+	// `unary_expr`; a `-` after it is refused too, since it could begin a
+	// statement.
+	rule coalesce_expr -> Expr = range:span(e:coalesce_expr_bare) -> { pg_at(e, range) }
+
+	rule coalesce_expr_bare -> Expr =
+		value:range_expr fallback:coalesce_tail? -> {
+			match fallback {
+				null => value,
+				fallback => Expr::Coalesce {
+					value: value,
+					fallback: fallback,
+					id: node_id::NodeId::parsed(),
+				},
+			}
+		}
+
+	rule coalesce_tail -> Expr =
+		"??" e:coalesce_fallback -> { e }
+		| "??" fail("`??` needs a fallback after it. Write `a ?? b` for a default value, `a ?? throw NotFound` or `a ?? return r` to leave, or `a ?? panic(\"...\")` if the value must be there.") e:coalesce_fallback -> {
+			e
+		}
+
+	rule coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+		head:unary_expr tail:coalesce_tail? not(subtract_minus) -> {
+			match tail {
+				null => head,
+				fallback => Expr::Coalesce {
+					value: head,
+					fallback: fallback,
+					id: node_id::NodeId::parsed(),
+				},
+			}
+		}
+		| unary_expr coalesce_tail? subtract_minus fail("The fallback after `??` is a single value unless you use brackets. Put brackets around the part you mean: `(a ?? 0) - 1`, or `a ?? (0 - 1)`.") e:unary_expr -> {
+			e
+		}
+
+	// A lambda, its arguments named; `fn { … }` takes none (ADR-277).
+	rule closure_expr -> Expr =
+		KW_FN "(" params:closure_params? ")" body:block -> { lambda(params ?? [], body) }
+		| KW_FN body:block -> {
+			Expr::Closure {
+				params: [],
+				types: [],
+				mutable: [],
+				body: body,
+				id: node_id::NodeId::parsed(),
+			}
+		}
+
+	rule closure_params -> Vec[(bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?, Type?)] = head:closure_param tail:closure_param_tail
+		* -> { pg_cons(head, tail) }
+
+	// `_` is a lambda's argument (ADR-291 D6), and so is a tuple pattern
+	// (ADR-358): its parameter is named `__nikaia_tuple` and the byte it
+	// starts at, and `lambda` takes it apart first in the body. A `mut` in it
+	// is `NK1307`'s (ADR-views-v5 D24), refused where the pattern ends.
+	rule closure_param -> (bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?, Type?) =
+		mutable:kw_mut? name:NAME ty:closure_param_type? -> { (mutable != null, name, null, ty) }
+		| UNDERSCORE ty:closure_param_type? -> { (false, intern("_"), null, ty) }
+		| range:span(pattern:tuple_pattern ty:closure_param_type?) -> {
+			let (names, shape, marks) = pattern
+			pg_no_mut_name(marks)
+			let hidden = intern(f"__nikaia_tuple{range.start}")
+			(false, hidden, (flat_shape((names, shape)), pg_span(range)), ty)
+		}
+
+	rule closure_param_type -> Type = ":" ty:type_ref -> { ty }
+
+	rule closure_param_tail -> (bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?, Type?) = "," p:closure_param -> {
+		p
+	}
+
+	// `..` includes its end and `..<` does not (ADR-291 D12, D13); `..=` is
+	// refused in words. It binds looser than every operator below.
+	rule range_expr -> Expr = range:span(e:range_expr_bare) -> { pg_at(e, range) }
+
+	rule range_expr_bare -> Expr =
+		start:or_expr end:range_tail? -> {
+			match end {
+				null => start,
+				(inclusive, end) => Expr::Range {
+					start: start,
+					end: end,
+					inclusive: inclusive,
+					id: node_id::NodeId::parsed(),
+				},
+			}
+		}
+
+	rule range_tail -> (bool, Expr) =
+		"..<" e:or_expr -> { (false, e) }
+		| "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.") -> {
+			(true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() })
+		}
+		| ".." e:or_expr -> { (true, e) }
+
+	rule or_expr -> Expr = range:span(e:or_expr_bare) -> { pg_at(e, range) }
+
+	rule or_expr_bare -> Expr = head:and_expr tail:or_tail* -> { fold_binary(head, tail) }
+
+	rule or_tail -> (BinaryOp, Expr, Span) = range:span("||" e:and_expr) -> {
+		(BinaryOp::Or, e, pg_span(range))
+	}
+
+	rule and_expr -> Expr = range:span(e:and_expr_bare) -> { pg_at(e, range) }
+
+	rule and_expr_bare -> Expr = head:cmp_expr tail:and_tail* -> { fold_binary(head, tail) }
+
+	rule and_tail -> (BinaryOp, Expr, Span) = range:span("&&" e:cmp_expr) -> {
+		(BinaryOp::And, e, pg_span(range))
+	}
+
+	rule cmp_expr -> Expr = range:span(e:cmp_expr_bare) -> { pg_at(e, range) }
+
+	rule cmp_expr_bare -> Expr = head:bit_or_expr tail:cmp_tail? -> { pg_one_binary(head, tail) }
+
+	rule cmp_tail -> (BinaryOp, Expr, Span) = range:span(op:cmp_op e:bit_or_expr) -> {
+		(op, e, pg_span(range))
+	}
+
+	// The bit operators, below the comparisons and above the sums (ADR-285
+	// D10), each one-character operator kept off its two-character neighbour.
+	rule bit_or_expr -> Expr = range:span(e:bit_or_expr_bare) -> { pg_at(e, range) }
+
+	rule bit_or_expr_bare -> Expr = head:bit_xor_expr tail:bit_or_tail
+		* -> { fold_binary(head, tail) }
+
+	rule bit_or_tail -> (BinaryOp, Expr, Span) = range:span("|" not("|") not("=") e:bit_xor_expr) -> {
+		(BinaryOp::BitOr, e, pg_span(range))
+	}
+
+	rule bit_xor_expr -> Expr = range:span(e:bit_xor_expr_bare) -> { pg_at(e, range) }
+
+	rule bit_xor_expr_bare -> Expr = head:bit_and_expr tail:bit_xor_tail
+		* -> { fold_binary(head, tail) }
+
+	rule bit_xor_tail -> (BinaryOp, Expr, Span) = range:span("^" not("=") e:bit_and_expr) -> {
+		(BinaryOp::BitXor, e, pg_span(range))
+	}
+
+	rule bit_and_expr -> Expr = range:span(e:bit_and_expr_bare) -> { pg_at(e, range) }
+
+	rule bit_and_expr_bare -> Expr = head:shift_expr tail:bit_and_tail
+		* -> { fold_binary(head, tail) }
+
+	rule bit_and_tail -> (BinaryOp, Expr, Span) = range:span("&" not("&") not("=") e:shift_expr) -> {
+		(BinaryOp::BitAnd, e, pg_span(range))
+	}
+
+	rule shift_expr -> Expr = range:span(e:shift_expr_bare) -> { pg_at(e, range) }
+
+	rule shift_expr_bare -> Expr = head:add_expr tail:shift_tail* -> { fold_binary(head, tail) }
+
+	rule shift_tail -> (BinaryOp, Expr, Span) = range:span(op:shift_op e:add_expr) -> {
+		(op, e, pg_span(range))
+	}
+
+	rule shift_op -> BinaryOp =
+		"<<" not("=") -> { BinaryOp::Shl }
+		| ">>" not("=") -> { BinaryOp::Shr }
+
+	rule cmp_op -> BinaryOp =
+		"==" -> { BinaryOp::Eq }
+		| "!=" -> { BinaryOp::Ne }
+		| "<=" -> { BinaryOp::Le }
+		| ">=" -> { BinaryOp::Ge }
+		| "<" -> { BinaryOp::Lt }
+		| ">" -> { BinaryOp::Gt }
+
+	rule add_expr -> Expr = range:span(e:add_expr_bare) -> { pg_at(e, range) }
+
+	rule add_expr_bare -> Expr = head:mul_expr tail:add_tail* -> { fold_binary(head, tail) }
+
+	rule add_tail -> (BinaryOp, Expr, Span) = range:span(op:add_op e:mul_expr) -> {
+		(op, e, pg_span(range))
+	}
+
+	rule add_op -> BinaryOp =
+		"+" -> { BinaryOp::Add }
+		| subtract_minus -> { BinaryOp::Sub }
+
+	// A subtraction's `-` is on the line of what it subtracts from (ADR-390).
+	rule subtract_minus = same_line "-" -> { }
+
+	rule mul_expr -> Expr = range:span(e:mul_expr_bare) -> { pg_at(e, range) }
+
+	rule mul_expr_bare -> Expr = head:cast_expr tail:mul_tail* -> { fold_binary(head, tail) }
+
+	rule mul_tail -> (BinaryOp, Expr, Span) = range:span(op:mul_op e:cast_expr) -> {
+		(op, e, pg_span(range))
+	}
+
+	rule cast_expr -> Expr = range:span(e:cast_expr_bare) -> { pg_at(e, range) }
+
+	rule cast_expr_bare -> Expr = head:unary_expr casts:cast_tail* -> { pg_casts(head, casts) }
+
+	rule cast_tail -> Type = KW_AS ty:type_ref -> { ty }
+
+	rule mul_op -> BinaryOp =
+		"*" -> { BinaryOp::Mul }
+		| "/" -> { BinaryOp::Div }
+		| "%" -> { BinaryOp::Rem }
+
+	rule unary_expr -> Expr # "expression" = range:span(e:unary_expr_bare) -> { pg_at(e, range) }
+
+	// A `-` written against the digits is part of the number: as a negation
+	// `-9223372036854775808`'s digits do not fit the type it belongs to.
+	rule unary_expr_bare -> Expr =
+		n:negative_number_lit -> { pg_int(n) }
+		| op:unary_op e:unary_expr -> {
+			Expr::Unary { op: op, expr: e, id: node_id::NodeId::parsed() }
+		}
+		| e:postfix_expr -> { e }
+
+	rule unary_op -> UnaryOp =
+		"-" -> { UnaryOp::Neg }
+		| "!" -> { UnaryOp::Not }
+		| KW_REF -> { UnaryOp::Ref }
+
+	// Each step's node spans from the chain's first byte to the step's end
+	// (#1977).
+	rule postfix_expr -> Expr = range:span(base:primary_expr tail:postfix_tail*) -> {
+		fold_postfix(base, range.start, tail)
+	}
+
+	rule postfix_tail -> (Postfix, u32) = range:span(p:postfix_step) -> { (p, range.end) }
+
+	// The forms with a trailing lambda first (Part I 5.2), each `?.` form
+	// before the bare field. `.name[T](..)` names a method's type arguments
+	// (#3610): the brackets stand on the line of the name and a `(` follows.
+	// `field.ty::kind` is one field whose name holds both words
+	// (ADR-type-kinds-v1 D5). A `[` that begins a line is a list literal
+	// (ADR-135 D3); `[..<b]` and `[..b]` start at `0`, `[a..]` runs to the
+	// end (Part I 2.6).
+	rule postfix_step -> Postfix =
+		"." name:SEGMENT args:called lambda:trailing_lambda -> {
+			let (positional, config) = args
+			Postfix::Method(name, pg_and(positional, lambda), config)
+		}
+		| "." name:SEGMENT lambda:trailing_lambda -> { Postfix::Method(name, [lambda], []) }
+		| "." name:SEGMENT same_line "[" types:type_refs "]" args:called lambda:trailing_lambda? -> {
+			let (positional, config) = args
+			Postfix::TypedMethod(name, types, pg_and(positional, lambda), config)
+		}
+		| "." name:text(SEGMENT) "::" member:text(SEGMENT) not("(") -> {
+			Postfix::Field(intern(f"{name}::{member}"))
+		}
+		| "." name:SEGMENT args:called? -> {
+			match args {
+				null => Postfix::Field(name),
+				(args, config) => Postfix::Method(name, args, config),
+			}
+		}
+		| "?." name:SEGMENT args:called lambda:trailing_lambda -> {
+			let (positional, config) = args
+			Postfix::SafeMethod(name, pg_and(positional, lambda), config)
+		}
+		| "?." name:SEGMENT lambda:trailing_lambda -> { Postfix::SafeMethod(name, [lambda], []) }
+		| "?." name:SEGMENT args:called -> {
+			let (args, config) = args
+			Postfix::SafeMethod(name, args, config)
+		}
+		| "?." name:SEGMENT -> { Postfix::SafeField(name) }
+		| same_line "[" "..<" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, false)) }
+		| same_line "[" ".." end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, true)) }
+		| same_line "[" start:or_expr ".." "]" -> { Postfix::IndexFrom(start, intern("len")) }
+		| same_line "[" index:expr "]" -> { Postfix::Index(index) }
+		| "." index:digits -> { Postfix::Field(intern(index)) }
+		| "?." index:digits -> { Postfix::SafeField(intern(index)) }
+		| t:with_tail -> { t }
+
+	rule with_tail -> Postfix =
+		range:span(KW_WITH "{" fields:field_inits? "}") -> {
+			Postfix::With(fields ?? [], range.start)
+		}
+
+	// The lambda `closure_expr` reads, after the call instead of inside its
+	// parentheses. `fn: expr` was removed (ADR-277) and gets a sentence.
+	rule trailing_lambda -> Expr =
+		KW_FN "(" params:closure_params? ")" body:block -> { lambda(params ?? [], body) }
+		| KW_FN body:block -> {
+			Expr::Closure {
+				params: [],
+				types: [],
+				mutable: [],
+				body: body,
+				id: node_id::NodeId::parsed(),
+			}
+		}
+		| KW_FN ":" fail("`fn: …` is no longer supported. Write `fn { … }`: with `fn:`, a `.method()` after the lambda silently became part of its body.") -> {
+			Expr::Closure {
+				params: [],
+				types: [],
+				mutable: [],
+				body: Block { stmts: [] },
+				id: node_id::NodeId::parsed(),
+			}
+		}
+
+	// A call's `(` is on the line of what it calls (ADR-317, #426).
+	rule called -> (Vec[Expr], Vec[ConfigArg]) = same_line args:call_arg_list -> { args }
+
+	// The options-only list first (ADR-133 D1), decided at `name:`; a leading
+	// `;` is refused (D2).
+	rule call_arg_list -> (Vec[Expr], Vec[ConfigArg]) =
+		"(" config:bare_config_args ")" -> { ([], config) }
+		| "(" ";" => fail("This `;` has nothing before it. The `;` separates the main arguments from the options, so with only options, leave it out: `execute(target_age: 30)`.") -> {
+			([], [])
+		}
+		| "(" args:call_args? config:config_args? ")" -> { (args ?? [], config ?? []) }
+
+	rule bare_config_args -> Vec[ConfigArg] = head:config_arg tail:config_arg_tail
+		* ","? -> { pg_cons(head, tail) }
+
+	rule call_args -> Vec[Expr] = head:expr tail:call_args_tail* ","? -> { pg_cons(head, tail) }
+
+	rule call_args_tail -> Expr = "," e:expr -> { e }
+
+	rule config_args -> Vec[ConfigArg] = ";" head:config_arg tail:config_arg_tail
+		* ","? -> { pg_cons(head, tail) }
+
+	rule config_arg_tail -> ConfigArg = "," a:config_arg -> { a }
+
+	rule config_arg -> ConfigArg = name:NAME ":" value:expr -> {
+		ConfigArg { name: name, value: value }
+	}
+
+	// Keyword-led forms first, then the struct literal, then a plain path.
+	// `f"…"` stands before the path, which would read the variable `f`; the
+	// jumps (ADR-276 D20) stand last.
+	rule primary_expr -> Expr = range:span(e:primary_expr_bare) -> { pg_at(e, range) }
+
+	rule primary_expr_bare -> Expr =
+		a:async_expr -> { a }
+		| d:dsl_block_expr -> { d }
+		| d:dsl_from_expr -> { d }
+		| i:if_expr -> { i }
+		| m:match_expr -> { m }
+		| s:select_expr -> { s }
+		| u:unsafe_expr -> { u }
+		| s:struct_lit -> { s }
+		| b:bool_lit -> { b }
+		| n:null_lit -> { n }
+		| s:f_str_lit -> { s }
+		| p:path_expr -> { p }
+		| s:str_lit -> { s }
+		| c:char_lit -> { c }
+		| f:float_lit -> { f }
+		| i:int_lit -> { i }
+		| b:block_expr -> { b }
+		| g:parenthesised_expr -> { g }
+		| l:list_lit -> { l }
+		| j:jump_expr -> { j }
+		| w:weight_expr -> { w }
+
+	// `@likely(c)`, `@unlikely(c)` (ADR-370 D3), read as a call of the name the
+	// word is.
+	rule weight_expr -> Expr =
+		"@likely" "(" e:expr ")" -> {
+			Expr::Call {
+				func: Expr::Variable(intern("@likely"), node_id::NodeId::parsed()),
+				args: [e],
+				config: [],
+				id: node_id::NodeId::parsed(),
+			}
+		}
+		| "@unlikely" "(" e:expr ")" -> {
+			Expr::Call {
+				func: Expr::Variable(intern("@unlikely"), node_id::NodeId::parsed()),
+				args: [e],
+				config: [],
+				id: node_id::NodeId::parsed(),
+			}
+		}
+
+	rule jump_expr -> Expr =
+		KW_THROW e:expr -> { Expr::Throw(e, node_id::NodeId::parsed()) }
+		| KW_RETURN e:returned? -> { Expr::Return(e, node_id::NodeId::parsed()) }
+		| KW_BREAK -> { Expr::Break(node_id::NodeId::parsed()) }
+		| KW_CONTINUE -> { Expr::Continue(node_id::NodeId::parsed()) }
+
+	// What a `return` inside an expression hands back stands on its line
+	// (ADR-135 D3).
+	rule returned -> Expr = same_line e:expr -> { e }
+
+	rule float_lit -> Expr = f:FLOAT -> { Expr::LitFloat(f, node_id::NodeId::parsed()) }
+
+	// ---- the head of `if`, `while`, `for`, `match` -------------------------
+
+	// The chain without the brace-led forms, for a head whose `{` is the body:
+	// it mirrors the ordinary one level for level (ADR-301 D4), and only
+	// `head_primary` differs. What it leaves out is written in parentheses
+	// (D2).
+	rule head_expr -> Expr = range:span(e:head_expr_bare) -> { pg_at(e, range) }
+
+	rule head_expr_bare -> Expr =
+		value:head_coalesce handler:catch_tail? -> {
+			match handler {
+				null => value,
+				handler => Expr::TryCatch {
+					expr: value,
+					handler: handler,
+					id: node_id::NodeId::parsed(),
+				},
+			}
+		}
+
+	rule head_coalesce -> Expr = range:span(e:head_coalesce_bare) -> { pg_at(e, range) }
+
+	rule head_coalesce_bare -> Expr =
+		value:head_range fallback:head_coalesce_tail? -> {
+			match fallback {
+				null => value,
+				fallback => Expr::Coalesce {
+					value: value,
+					fallback: fallback,
+					id: node_id::NodeId::parsed(),
+				},
+			}
+		}
+
+	rule head_coalesce_tail -> Expr =
+		"??" e:head_coalesce_fallback -> { e }
+		| "??" fail("`??` needs a fallback after it. Write `a ?? b` for a default value, `a ?? throw NotFound` or `a ?? return r` to leave, or `a ?? panic(\"...\")` if the value must be there.") e:head_coalesce_fallback -> {
+			e
+		}
+
+	rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+		head:head_unary tail:head_coalesce_tail? -> {
+			match tail {
+				null => head,
+				fallback => Expr::Coalesce {
+					value: head,
+					fallback: fallback,
+					id: node_id::NodeId::parsed(),
+				},
+			}
+		}
+
+	rule head_range -> Expr = range:span(e:head_range_bare) -> { pg_at(e, range) }
+
+	rule head_range_bare -> Expr =
+		start:head_or end:head_range_tail? -> {
+			match end {
+				null => start,
+				(inclusive, end) => Expr::Range {
+					start: start,
+					end: end,
+					inclusive: inclusive,
+					id: node_id::NodeId::parsed(),
+				},
+			}
+		}
+
+	rule head_range_tail -> (bool, Expr) =
+		"..<" e:head_or -> { (false, e) }
+		| "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.") -> {
+			(true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() })
+		}
+		| ".." e:head_or -> { (true, e) }
+
+	rule head_or -> Expr = range:span(e:head_or_bare) -> { pg_at(e, range) }
+
+	rule head_or_bare -> Expr = head:head_and tail:head_or_tail* -> { fold_binary(head, tail) }
+
+	rule head_or_tail -> (BinaryOp, Expr, Span) = range:span("||" e:head_and) -> {
+		(BinaryOp::Or, e, pg_span(range))
+	}
+
+	rule head_and -> Expr = range:span(e:head_and_bare) -> { pg_at(e, range) }
+
+	rule head_and_bare -> Expr = head:head_cmp tail:head_and_tail* -> { fold_binary(head, tail) }
+
+	rule head_and_tail -> (BinaryOp, Expr, Span) = range:span("&&" e:head_cmp) -> {
+		(BinaryOp::And, e, pg_span(range))
+	}
+
+	rule head_cmp -> Expr = range:span(e:head_cmp_bare) -> { pg_at(e, range) }
+
+	rule head_cmp_bare -> Expr = head:head_bit_or tail:cmp_head_tail? -> {
+		pg_one_binary(head, tail)
+	}
+
+	rule cmp_head_tail -> (BinaryOp, Expr, Span) = range:span(op:cmp_op e:head_bit_or) -> {
+		(op, e, pg_span(range))
+	}
+
+	rule head_bit_or -> Expr = range:span(e:head_bit_or_bare) -> { pg_at(e, range) }
+
+	rule head_bit_or_bare -> Expr = head:head_bit_xor tail:head_bit_or_tail
+		* -> { fold_binary(head, tail) }
+
+	rule head_bit_or_tail -> (BinaryOp, Expr, Span) = range:span("|" not("|") not("=") e:head_bit_xor) -> {
+		(BinaryOp::BitOr, e, pg_span(range))
+	}
+
+	rule head_bit_xor -> Expr = range:span(e:head_bit_xor_bare) -> { pg_at(e, range) }
+
+	rule head_bit_xor_bare -> Expr = head:head_bit_and tail:head_bit_xor_tail
+		* -> { fold_binary(head, tail) }
+
+	rule head_bit_xor_tail -> (BinaryOp, Expr, Span) = range:span("^" not("=") e:head_bit_and) -> {
+		(BinaryOp::BitXor, e, pg_span(range))
+	}
+
+	rule head_bit_and -> Expr = range:span(e:head_bit_and_bare) -> { pg_at(e, range) }
+
+	rule head_bit_and_bare -> Expr = head:head_shift tail:head_bit_and_tail
+		* -> { fold_binary(head, tail) }
+
+	rule head_bit_and_tail -> (BinaryOp, Expr, Span) = range:span("&" not("&") not("=") e:head_shift) -> {
+		(BinaryOp::BitAnd, e, pg_span(range))
+	}
+
+	rule head_shift -> Expr = range:span(e:head_shift_bare) -> { pg_at(e, range) }
+
+	rule head_shift_bare -> Expr = head:head_add tail:head_shift_tail
+		* -> { fold_binary(head, tail) }
+
+	rule head_shift_tail -> (BinaryOp, Expr, Span) = range:span(op:shift_op e:head_add) -> {
+		(op, e, pg_span(range))
+	}
+
+	rule head_add -> Expr = range:span(e:head_add_bare) -> { pg_at(e, range) }
+
+	rule head_add_bare -> Expr = head:head_mul tail:head_add_tail* -> { fold_binary(head, tail) }
+
+	rule head_add_tail -> (BinaryOp, Expr, Span) = range:span(op:add_op e:head_mul) -> {
+		(op, e, pg_span(range))
+	}
+
+	rule head_mul -> Expr = range:span(e:head_mul_bare) -> { pg_at(e, range) }
+
+	rule head_mul_bare -> Expr = head:head_cast tail:head_mul_tail* -> { fold_binary(head, tail) }
+
+	rule head_mul_tail -> (BinaryOp, Expr, Span) = range:span(op:mul_op e:head_cast) -> {
+		(op, e, pg_span(range))
+	}
+
+	rule head_cast -> Expr = range:span(e:head_cast_bare) -> { pg_at(e, range) }
+
+	rule head_cast_bare -> Expr = head:head_unary casts:cast_tail* -> { pg_casts(head, casts) }
+
+	rule head_unary -> Expr = range:span(e:head_unary_bare) -> { pg_at(e, range) }
+
+	rule head_unary_bare -> Expr =
+		op:unary_op e:head_unary -> {
+			Expr::Unary { op: op, expr: e, id: node_id::NodeId::parsed() }
+		}
+		| e:head_postfix -> { e }
+
+	rule head_postfix -> Expr = range:span(base:head_primary tail:postfix_tail*) -> {
+		fold_postfix(base, range.start, tail)
+	}
+
+	rule head_primary -> Expr = range:span(e:head_primary_bare) -> { pg_at(e, range) }
+
+	rule head_primary_bare -> Expr =
+		b:bool_lit -> { b }
+		| s:f_str_lit -> { s }
+		| p:path_expr -> { p }
+		| s:str_lit -> { s }
+		| c:char_lit -> { c }
+		| f:float_lit -> { f }
+		| i:int_lit -> { i }
+		| n:null_lit -> { n }
+		| t:tuple_expr -> { t }
+		| p:paren_expr -> { p }
+		| l:list_lit -> { l }
+		| d:dsl_from_expr -> { d }
+		| w:weight_expr -> { w }
+		| KW_MATCH fail("A `match` in a condition or a guard is written in parentheses: `if (match x { .. }) => ..` or `if (match x { .. }) { .. }`.") e:head_primary_bare -> {
+			e
+		}
+
+	// ---- lists, tuples and tasks -------------------------------------------
+
+	rule tuple_expr -> Expr =
+		"(" head:expr tail:call_args_tail+ ","? ")" -> {
+			let parts = pg_cons(head, tail)
+			Expr::Tuple(parts, node_id::NodeId::parsed())
+		}
+
+	rule paren_expr -> Expr = "(" e:expr ")" -> { grouped(e) }
+
+	rule parenthesised_expr -> Expr =
+		t:tuple_expr -> { t }
+		| p:paren_expr -> { p }
+
+	// `[v; n]`, `n` copies of `v` (ADR-362 D1). The first element is read
+	// once, and what follows it says which of the two it is: read twice, a
+	// list nested `d` deep would be read `2^d` times.
+	rule list_lit -> Expr =
+		"[" head:expr rest:list_rest "]" -> {
+			match rest {
+				PgListRest::Count(count) => Expr::ListRepeat {
+					value: head,
+					count: count,
+					id: node_id::NodeId::parsed(),
+				},
+				PgListRest::Items(tail) => Expr::ListLit {
+					items: pg_cons(head, tail),
+					id: node_id::NodeId::parsed(),
+				},
+			}
+		}
+		| "[" "]" -> { Expr::ListLit { items: [], id: node_id::NodeId::parsed() } }
+
+	rule list_rest -> PgListRest =
+		";" count:expr -> { PgListRest::Count(count) }
+		| tail:call_args_tail* ","? -> { PgListRest::Items(tail) }
+
+	// **`async`, the prefix that starts a task** (Part I 8.1.2, ADR-async-v7
+	// D5-D22). The error reported is the one that reached furthest, so each
+	// `fail` stands where the form shows, and no earlier than where another
+	// arm stops. The task of `async e` is a unary operand, so
+	// `async a() + async b()` is two tasks.
+	rule async_expr -> Expr =
+		KW_ASYNC "(" h:async_task_head
+		* OPT_DETACHED "," m:async_task_head
+		* OPT_DEFERRED t:async_task_tail
+		* ")" body:trailing_lambda -> {
+			pg_spawn(body, false, true, pg_all(pg_all(h, m), t))
+		}
+		| KW_ASYNC "(" h:async_task_head* OPT_DEFERRED "," m:async_task_head* OPT_DETACHED t:async_task_tail* ")" body:trailing_lambda -> {
+			pg_spawn(body, false, true, pg_all(pg_all(h, m), t))
+		}
+		| KW_ASYNC "(" h:async_task_head* OPT_DEFERRED t:async_task_tail* ")" body:trailing_lambda -> {
+			pg_spawn(body, true, true, pg_all(h, t))
+		}
+		| KW_ASYNC "(" h:async_task_head* OPT_DETACHED t:async_task_tail* ")" body:trailing_lambda -> {
+			pg_spawn(body, false, false, pg_all(h, t))
+		}
+		| KW_ASYNC "(" h:async_task_head* OPT_HANDLE t:async_task_tail* ")" body:trailing_lambda -> {
+			pg_spawn(body, true, false, pg_all(h, t))
+		}
+		| KW_ASYNC "(" h:async_race_head* race:async_race_word t:async_race_tail* ")" peek("{") b:block -> {
+			let options = pg_options(pg_all(h, t))
+			Expr::Select(
+				pg_race_arms(b),
+				node_id::NodeId::parsed(),
+				race,
+				options.first,
+				options.second,
+				true,
+			)
+		}
+		| KW_ASYNC "(" head:async_group_option tail:async_group_option_tail* ")" peek("{") b:block -> {
+			let options = pg_options(pg_cons(head, tail))
+			Expr::AsyncGroup(
+				b,
+				node_id::NodeId::parsed(),
+				options.first,
+				options.second,
+				options.third,
+			)
+		}
+		| KW_ASYNC "(" async_built_options l:async_one_task_limit -> { l }
+		| KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") not("{") e:unary_expr -> {
+			pg_async(e, pg_cons(head, t))
+		}
+		| KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek(KW_FN) l:trailing_lambda -> {
+			pg_async(l, pg_cons(head, t))
+		}
+		| KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") body:block -> {
+			pg_async(
+				Expr::Closure {
+					params: [],
+					types: [],
+					mutable: [],
+					body: body,
+					id: node_id::NodeId::parsed(),
+				},
+				pg_cons(head, t),
+			)
+		}
+		| KW_ASYNC "(" OPT_HANDLE ")" fail("`async(handle)` takes a lambda. Write `async(handle) fn { … }`.") -> {
+			Expr::ListLit { items: [], id: node_id::NodeId::parsed() }
+		}
+		| KW_ASYNC "(" async_built_options u:async_unbuilt_option -> { u }
+		| KW_ASYNC "(" OPT_DETACHED ")" fail("`async(detached)` takes a lambda. Write `async(detached) fn { … }`.") -> {
+			Expr::ListLit { items: [], id: node_id::NodeId::parsed() }
+		}
+		| KW_ASYNC "(" async_built_options fail("An `async` option is `handle`, `deferred`, `detached`, `race`, `limit:`, `within:`, `admission:` or `on:`.") -> {
+			Expr::ListLit { items: [], id: node_id::NodeId::parsed() }
+		}
+		| KW_ASYNC peek("{") b:block -> {
+			Expr::AsyncGroup(b, node_id::NodeId::parsed(), null, null, null)
+		}
+		| KW_ASYNC not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") e:unary_expr -> {
+			Expr::Async(e, node_id::NodeId::parsed(), null, null, null)
+		}
+		| KW_ASYNC peek(KW_FN) not(async_named_fn) l:trailing_lambda -> {
+			Expr::Async(l, node_id::NodeId::parsed(), null, null, null)
+		}
+
+	rule async_named_fn = KW_FN NAME -> { }
+
+	// `async` before a `let` or a loop is `NK2115`'s (ADR-async-v7 D5), said
+	// here in its words, as `async_before_fn` is.
+	rule async_before_stmt =
+		KW_ASYNC peek(KW_LET) fail("`async` stands before a `let`, but `async` is a prefix of an expression. Write it before the value: `let x = async f()`.") -> { }
+		| KW_ASYNC peek(KW_FOR) fail("`async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.") -> { }
+		| KW_ASYNC peek(KW_WHILE) fail("`async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.") -> { }
+
+	// The options up to the first one not built yet, which
+	// `async_unbuilt_option` names.
+	rule async_built_options = ((OPT_DETACHED | OPT_HANDLE | async_task_option_read) ",")* -> { }
+
+	rule async_task_option_read = async_one_option -> { }
+
+	// The options of a form that starts one task (ADR-async-v7 D15, D16, D18):
+	// each with its place, `within:` 0, `admission:` 1, `on:` 2 (ADR-steps-v1
+	// D1).
+	rule async_task_option -> (i64, Expr) =
+		OPT_WITHIN ":" d:expr -> { (0, d) }
+		| OPT_ADMISSION ":" s:expr -> { (1, s) }
+
+	rule async_task_head -> (i64, Expr) = o:async_task_option "," -> { o }
+
+	rule async_task_tail -> (i64, Expr) = "," o:async_task_option -> { o }
+
+	rule async_one_option -> (i64, Expr) =
+		o:async_task_option -> { o }
+		| OPT_ON ":" s:expr -> { (2, s) }
+
+	rule async_one_tail -> (i64, Expr) = "," o:async_one_option -> { o }
+
+	// The options of `async { … }`: `within:` 0, `limit:` 1, `admission:` 2.
+	rule async_group_option -> (i64, Expr) =
+		OPT_WITHIN ":" d:expr -> { (0, d) }
+		| OPT_LIMIT ":" d:expr -> { (1, d) }
+		| OPT_ADMISSION ":" d:expr -> { (2, d) }
+
+	rule async_group_option_tail -> (i64, Expr) = "," o:async_group_option -> { o }
+
+	// The options of `async(race) { … }` (D44): `race`, alone or with its
+	// policy, `within:` 0 and `limit:` 1.
+	rule async_race_word -> Expr? =
+		OPT_RACE ":" p:expr -> { p }
+		| OPT_RACE -> { null }
+
+	rule async_race_option -> (i64, Expr) =
+		OPT_WITHIN ":" d:expr -> { (0, d) }
+		| OPT_LIMIT ":" d:expr -> { (1, d) }
+
+	rule async_race_head -> (i64, Expr) = o:async_race_option "," -> { o }
+
+	rule async_race_tail -> (i64, Expr) = "," o:async_race_option -> { o }
+
+	// **`limit:` on a form that starts one task** (`NK2112`, D15): read whole
+	// and refused where it ends.
+	rule async_one_task_limit -> Expr =
+		OPT_LIMIT ":" expr async_group_option_tail
+		* ")" not("{") e:async_one_task_body fail("`limit:` stands on a form that starts one task. Remove `limit:`, or write it on the `async { … }` around the tasks it should hold back.") -> {
+			e
+		}
+
+	rule async_one_task_body -> Expr =
+		l:trailing_lambda -> { l }
+		| e:unary_expr -> { e }
+
+	rule async_unbuilt_option -> Expr = peek(OPT_DEFERRED) fail("`deferred` takes a lambda and implies `handle`, beside `detached` and the task's options. Write `async(deferred) fn { … }` or `async(detached, deferred) fn { … }`.") -> {
+		Expr::ListLit { items: [], id: node_id::NodeId::parsed() }
+	}
+
+	rule OPT_HANDLE = "handle" not(ident) -> { }
+	rule OPT_DEFERRED = "deferred" not(ident) -> { }
+	rule OPT_DETACHED = "detached" not(ident) -> { }
+	rule OPT_LIMIT = "limit" not(ident) -> { }
+	rule OPT_WITHIN = "within" not(ident) -> { }
+	rule OPT_RACE = "race" not(ident) -> { }
+	rule OPT_ADMISSION = "admission" not(ident) -> { }
+	rule OPT_ON = "on" not(ident) -> { }
+	// A DSL block ends with `} eod` (Part II 10.5): the body is foreign syntax,
+	// taken verbatim.
+	rule dsl_block_expr -> Expr =
+		KW_DSL first:NAME rest:dsl_grammar? "{" body:until("} eod") "} eod" -> {
+			match rest {
+				null => Expr::Dsl {
+					target: first,
+					package: null,
+					context: null,
+					content: body.clone(),
+					id: node_id::NodeId::parsed(),
+				},
+				named => Expr::Dsl {
+					target: named,
+					package: first,
+					context: null,
+					content: body.clone(),
+					id: node_id::NodeId::parsed(),
+				},
+			}
+		}
+
+	rule dsl_grammar -> winnow_grammar::Symbol = "::" name:NAME -> { name }
+
+	// The form that is gone (D5).
+	rule dsl_from_expr -> Expr = KW_DSL name:NAME KW_FROM fail("`dsl X from e` is no longer supported. Write `X::rule(e)`, naming the rule you want to start from.") -> {
+		Expr::Variable(name, node_id::NodeId::parsed())
+	}
+
+	// ---- patterns ----------------------------------------------------------
+
+	// The value is a `head_expr`: `match value {` would otherwise read a struct
+	// literal.
+	rule match_expr -> Expr =
+		KW_MATCH value:head_expr "{" arms:match_arm+ "}" -> {
+			Expr::Match { value: value, arms: arms, id: node_id::NodeId::parsed() }
+		}
+
+	// One guard an arm (ADR-291 D11).
+	rule match_arm -> MatchArm = pattern:match_pattern guard:match_guard? "=>" body:match_arm_body ","? -> {
+		MatchArm { pattern: pattern, guard: guard, body: body }
+	}
+
+	rule match_guard -> Expr = KW_IF e:head_expr -> { e }
+
+	// A block body carries where it was read, as an `expr` body does (ADR-383
+	// D4). An arm's body may be an assignment (Part I 6.4's loop `catch`): a
+	// block of that one statement.
+	rule match_arm_body -> Expr =
+		range:span(b:block) -> { pg_at(Expr::Block(b, node_id::NodeId::parsed()), range) }
+		| a:assigned_arm -> { a }
+		| e:expr -> { e }
+
+	rule assigned_arm -> Expr =
+		range:span(a:assign_stmt semi?) -> {
+			Expr::Block(Block { stmts: [Spanned(a, pg_span(range))] }, node_id::NodeId::parsed())
+		}
+
+	rule match_pattern -> MatchPattern =
+		head:match_alternative tail:match_or_tail+ -> {
+			let all = pg_cons(head, tail)
+			MatchPattern::Or(all)
+		}
+		| p:match_alternative -> { p }
+
+	rule match_or_tail -> MatchPattern = "|" p:match_alternative -> { p }
+
+	// The catch-all arm is `else` (ADR-291 D16). A range before a bare literal,
+	// inclusive (D3, D4); `null` over a `T?` (ADR-352 D1); lists (ADR-355 D1);
+	// a tuple, bare or a variant's.
+	rule match_alternative -> MatchPattern =
+		KW_ELSE -> { MatchPattern::Otherwise }
+		| UNDERSCORE fail("The catch-all arm of a `match` is written `else`. Write `else => \"other\"`: `_` ignores a part of a value, like a tuple element, and isn't used for the whole arm.") -> {
+			MatchPattern::Otherwise
+		}
+		| start:pattern_lit ".." end:pattern_lit -> {
+			MatchPattern::Range { start: start, end: end }
+		}
+		| pattern_lit "..<" fail("A pattern can't use `..<`. Pattern ranges include both ends, so move the end instead: `200..299`.") -> {
+			MatchPattern::Literal(Expr::LitInt {
+				value: 0,
+				negative: false,
+				id: node_id::NodeId::parsed(),
+			})
+		}
+		| KW_NULL -> {
+			MatchPattern::Literal(Expr::LitNull(node_id::NodeId::parsed()))
+		}
+		| l:pattern_lit -> { MatchPattern::Literal(l) }
+		| "[" "]" -> { MatchPattern::List([]) }
+		| "[" head:list_part tail:list_part_tail* ","? "]" -> {
+			let parts = pg_cons(head, tail)
+			MatchPattern::List(parts)
+		}
+		| "(" parts:match_part_list ")" -> { MatchPattern::Tuple { path: [], parts: parts } }
+		| path:pattern_path "(" parts:match_part_list ")" -> {
+			MatchPattern::Tuple { path: path, parts: parts }
+		}
+		| path:pattern_path "{" fields:pattern_fields rest:named_rest? ","? "}" -> {
+			MatchPattern::Named { path: path, fields: fields, rest: rest != null }
+		}
+		| path:pattern_path "{" ".." "}" -> {
+			MatchPattern::Named { path: path, fields: [], rest: true }
+		}
+		| path:pattern_path -> { MatchPattern::Path(path) }
+
+	rule pattern_fields -> Vec[PatternField] = head:pattern_field tail:pattern_field_tail
+		* -> { pg_cons(head, tail) }
+
+	rule pattern_field_tail -> PatternField = "," f:pattern_field -> { f }
+
+	// A field takes a pattern (ADR-291 D25); a field alone is `field: field`.
+	rule pattern_field -> PatternField =
+		name:NAME ":" pat:match_part -> { PatternField { name: name, pat: pat } }
+		| name:NAME -> {
+			PatternField { name: name, pat: MatchPattern::Path([name]) }
+		}
+
+	rule named_rest = "," ".." -> { }
+
+	rule match_part_list -> Vec[MatchPattern] = head:tuple_part tail:match_part_tail
+		* ","? -> { pg_cons(head, tail) }
+
+	rule match_part_tail -> MatchPattern = "," p:tuple_part -> { p }
+
+	rule list_part_tail -> MatchPattern = "," p:list_part -> { p }
+
+	// `..rest` names the remaining elements (ADR-355 D2); `..` is the rest of a
+	// variant's or a tuple's values (ADR-349 D1).
+	rule list_part -> MatchPattern =
+		".." name:NAME -> { MatchPattern::RestNamed(name) }
+		| p:tuple_part -> { p }
+
+	rule tuple_part -> MatchPattern =
+		".." -> { MatchPattern::Rest }
+		| p:match_part -> { p }
+
+	// `_` is the ignore pattern inside a pattern (ADR-291 D17).
+	rule match_part -> MatchPattern =
+		UNDERSCORE -> { MatchPattern::Otherwise }
+		| p:match_pattern -> { p }
+
+	rule pattern_lit -> Expr =
+		b:bool_lit -> { b }
+		| s:str_lit -> { s }
+		| c:char_lit -> { c }
+		| n:int_lit -> { n }
+
+	rule pattern_path -> Vec[winnow_grammar::Symbol] = head:NAME tail:path_member
+		* -> { pg_cons(head, tail) }
+
+	// A path's segment after `::`, a reserved word included.
+	rule path_member -> winnow_grammar::Symbol = "::" n:SEGMENT -> { n }
+
+	rule ident_list -> Vec[winnow_grammar::Symbol] = head:NAME tail:ident_tail
+		* -> { pg_cons(head, tail) }
+
+	// ---- brace-led forms ---------------------------------------------------
+
+	// `else if` is an `else` whose block holds one `if` (ADR-132 D1).
+	rule if_expr -> Expr =
+		KW_IF cond:head_expr then_branch:block otherwise:else_branch? -> {
+			Expr::If {
+				cond: cond,
+				then_branch: then_branch,
+				else_branch: otherwise,
+				id: node_id::NodeId::parsed(),
+			}
+		}
+
+	rule else_branch -> Block =
+		KW_ELSE b:block -> { b }
+		| range:span(KW_ELSE i:if_expr) -> {
+			Block { stmts: [Spanned(Stmt::Expr(i), pg_span(range))] }
+		}
+
+	rule block_expr -> Expr = b:block -> { Expr::Block(b, node_id::NodeId::parsed()) }
+
+	// `select { … }` (ADR-292 D1): an arm binds a name and then runs a block.
+	rule select_expr -> Expr =
+		KW_SELECT "{" arms:select_arm+ "}" -> {
+			Expr::Select(arms, node_id::NodeId::parsed(), null, null, null, false)
+		}
+
+	rule select_arm -> SelectArm =
+		range:span(binding:select_binding "=" value:head_expr "=>" body:block ","?) -> {
+			SelectArm {
+				binding: binding,
+				value: value,
+				body: body,
+				at: range.start,
+				end: range.end,
+			}
+		}
+
+	rule select_binding -> winnow_grammar::Symbol? =
+		UNDERSCORE -> { null }
+		| n:NAME -> { n }
+
+	// `unsafe { … }` (ADR-c-boundary-v1 D3).
+	rule unsafe_expr -> Expr = KW_UNSAFE b:block -> { Expr::Unsafe(b, node_id::NodeId::parsed()) }
+
+	// `S {}` is a struct literal too (#726), its braces on the line of its
+	// name.
+	rule struct_lit -> Expr =
+		name:type_name "{" fields:field_inits "}" -> {
+			Expr::StructLit { name: name, fields: fields, id: node_id::NodeId::parsed() }
+		}
+		| name:type_name same_line "{" "}" -> {
+			Expr::StructLit { name: name, fields: [], id: node_id::NodeId::parsed() }
+		}
+
+	rule field_inits -> Vec[FieldInit] = head:field_init tail:field_init_tail
+		* ","? -> { pg_cons(head, tail) }
+
+	rule field_init_tail -> FieldInit = "," f:field_init -> { f }
+
+	rule field_init -> FieldInit =
+		name:NAME ":" value:expr -> { FieldInit { name: name, value: value } }
+		| name:NAME -> { FieldInit { name: name, value: null } }
+
+	// ---- paths and literals ------------------------------------------------
+
+	// `f[T](…)` fills the type parameters in order (ADR-type-kinds-v1 D9): the
+	// `[…]` is read only where a `(` follows it, and kept as the index of the
+	// name it follows, so the checker tells type arguments from an index.
+	rule path_expr -> Expr =
+		path:pattern_path types:type_arguments? args:called? lambda:trailing_lambda? -> {
+			pg_path(path, types, args, lambda)
+		}
+
+	// A part that spells a type with parts is read as that type (#3610),
+	// `make[Slot[i64]](3)`; one tuple is one part. A type no expression spells
+	// (`id[i64?](null)`, #1079) is tried after the expressions.
+	rule type_arguments -> Expr =
+		same_line "[" head:type_argument tail:type_argument_tail* ","? "]" peek("(") -> {
+			pg_one_or_tuple(pg_cons(head, tail))
+		}
+		| same_line "[" tys:type_refs "]" peek("(") -> {
+			pg_type_arguments(tys)
+		}
+	rule type_argument_tail -> Expr = "," a:type_argument -> { a }
+	rule type_argument -> Expr =
+		t:typed_part peek(PART_END) -> { t }
+		| e:expr -> { e }
+	rule PART_END =
+		"," -> { }
+		| "]" -> { }
+	rule typed_part -> Expr =
+		range:span(t:part_with_parts) -> {
+			pg_at(Expr::TypeArgument(t, node_id::NodeId::parsed()), range)
+		}
+		| "(" t:typed_part ")" -> { t }
+
+	// `Vec[(i64, V)]` and `(i64, String)`: a type written with the brackets an
+	// expression has. An index holds one expression, so one type argument.
+	rule part_with_parts -> Type =
+		name:type_name same_line "[" inner:spelled_type "]" -> { pg_type(name, [inner], false) }
+		| "(" head:spelled_type tail:spelled_type_tail+ ","? ")" -> {
+			pg_type(intern("tuple"), pg_cons(head, tail), true)
+		}
+	rule spelled_type -> Type =
+		t:part_with_parts -> { t }
+		| name:type_name -> { pg_type(name, [], false) }
+		| "(" t:spelled_type ")" -> { t }
+	rule spelled_type_tail -> Type = "," t:spelled_type -> { t }
+
+	rule bool_lit -> Expr =
+		KW_TRUE -> { Expr::LitBool(true, node_id::NodeId::parsed()) }
+		| KW_FALSE -> { Expr::LitBool(false, node_id::NodeId::parsed()) }
+
+	rule null_lit -> Expr = KW_NULL -> { Expr::LitNull(node_id::NodeId::parsed()) }
+
+	// The `f` and the quote are one token (Part I 2.5, ADR-309): a hole's
+	// expression is the ordinary `expr`.
+	rule F_STRING -> Expr =
+		"f\"" parts:F_PART* "\"" -> {
+			Expr::LitInterpolated { parts: parts, id: node_id::NodeId::parsed() }
+		}
+
+	rule F_PART -> FPart =
+		t:F_TEXT -> { FPart::Text(t) }
+		| h:F_HOLE -> { h }
+
+	// A hole: `{`, an expression, and what follows its `:`. Lexical, so the
+	// whitespace after the expression is said (`WS`). Each refusal is asked by
+	// a lookahead first, so a hole that is closed and does not parse keeps the
+	// expression's own error; then read up to what it found, so it stands
+	// where the expression stopped.
+	rule F_HOLE -> FPart =
+		range:span("{" e:expr WS spec:F_SPEC? "}") -> {
+			FPart::Hole { expr: e, spec: spec, at: range.start }
+		}
+		| "{" peek(((not("}") not("\\\"") not("\"") any)* "\\\"")) (not("}") not("\\\"") not("\"") any)* => fail("A hole in an `f\"…\"` is code, so a string inside it is written with plain quotes: `f\"{greet(\"Ada\")}\"`, not `\\\"`.") -> {
+			FPart::Text(String())
+		}
+		| peek("}") => fail("This `}` has no `{` before it. Write `}}` for a literal brace.") -> {
+			FPart::Text(String())
+		}
+		| "{" peek(((not("}") not("\"") any)* "\"")) (not("}") not("\"") any)* => fail("A `{` in this string is never closed. Close the hole with `}`, or write `{{` for a literal brace.") -> {
+			FPart::Text(String())
+		}
+
+	rule str_lit -> Expr = s:STRING -> { Expr::LitStr { text: s, id: node_id::NodeId::parsed() } }
+
+	rule f_str_lit -> Expr = s:F_STRING -> { s }
+
+	rule char_lit -> Expr = c:CHAR -> { Expr::LitChar(c, node_id::NodeId::parsed()) }
+
+	rule int_lit -> Expr = n:number_lit -> { pg_int(n) }
+
+	rule digits -> String = d:digit+ -> { d.clone() }
+
 	// ---- the pieces the scan does not reach, one entry each, for the tests
 
 	entry rule exponent -> String = e:EXPONENT eof -> { e }
@@ -594,8 +2952,7 @@ grammar ParserGrammar {
 	// What follows a function's parameters, up to its body.
 	entry rule fn_tail -> ((Type?, Vec[winnow_grammar::Symbol])?, (bool, Vec[winnow_grammar::Symbol], bool)) =
 		promise_before_the_arrow? r:result_with_from? p:promise_after_the_type eof -> { (r, p) }
-	// The marker an `async` before `fn` leaves, and where.
-	entry rule fn_word -> u32? = a:async_before_fn? KW_FN eof -> { a }
+	entry rule fn_word = async_before_fn? KW_FN eof -> { }
 }
 
 // A number the grammar refuses, in `parse_numbers.nika`'s words.
@@ -861,13 +3218,10 @@ pub fn pg_head(kind: String, source: String) -> String {
 		let (ret, from) = r ?? (null, [])
 		return f"{pg_result_text(ret, from, words)}{pg_promise_text(p.0, p.1, p.2, words)}"
 	}
-	let a = ParserGrammar::fn_word(input; words: words) catch {
+	ParserGrammar::fn_word(input; words: words) catch {
 		return pg_refused(f"{error}")
 	}
-	return match a {
-		null => "fn",
-		at => f"fn, async before it at {at}",
-	}
+	return "fn"
 }
 
 fn pg_receiver_text(r: Receiver) -> String {
@@ -958,4 +3312,592 @@ fn pg_plain_type_text(
 fn pg_refused(message: String) -> String {
 	let at = message.find("\n") ?? return f"refused: {message}"
 	return f"refused: {message.before(at.start)}"
+}
+
+// ---- what the syntactic rules build ----------------------------------------
+
+// One entry of an `impl`'s body: a method, or an associated type fixed
+// (ADR-associated-types-v1 D2).
+enum PgImplEntry {
+	Method(Spanned[Item]),
+	Fixed(FixedType),
+}
+
+// One entry of a trait's body: a method, or an associated type declared
+// (ADR-associated-types-v1 D1).
+enum PgTraitEntry {
+	Method(Spanned[TraitMethod]),
+	Declared(GenericParam),
+}
+
+// A parameter's bounds, their arguments and the associated types they fix,
+// one list a bound.
+struct PgBounds {
+	names: Vec[winnow_grammar::Symbol],
+	args: Vec[Vec[Type]],
+	fixes: Vec[Vec[FixedType]],
+}
+
+impl PgBounds {
+	fn none() -> PgBounds sync {
+		return PgBounds { names: [], args: [], fixes: [] }
+	}
+}
+
+// Which option of `members[T](...; null: f, unknown: f, name: f)` a pair
+// sets (ADR-grammar-typed-read-v2 D4).
+enum PgMembersOption {
+	Null,
+	Unknown,
+	Name,
+}
+
+// What follows a bound's comma, `{1,}` or `{1,3}`.
+struct PgBoundEnd {
+	end: Expr?,
+}
+
+// A loop's `catch`: the error's name, its block, and whether the block is
+// arms over `error`.
+struct PgLoopCatch {
+	caught: winnow_grammar::Symbol?,
+	handler: Block?,
+	armed: bool,
+}
+
+// What follows a list's first element: `[v; n]`'s count, or the others.
+enum PgListRest {
+	Count(Expr),
+	Items(Vec[Expr]),
+}
+
+// An `async` form's options by the place its option rules give them; a later
+// one of the same name wins.
+struct PgOptions {
+	first: Expr?,
+	second: Expr?,
+	third: Expr?,
+}
+
+fn pg_span(range: text::Span) -> Span sync {
+	return Span { start: range.start, end: range.end }
+}
+
+// The node with the range it was read from on its id, unless a rule inside
+// put one there (ADR-383 D4).
+fn pg_at(e: Expr, range: text::Span) -> Expr sync {
+	if pg_has_span(e) {
+		return e
+	}
+	return match e {
+		Expr::LitInt { value, negative, id } => Expr::LitInt {
+			value: value,
+			negative: negative,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Match { value, arms, id } => Expr::Match {
+			value: value,
+			arms: arms,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Range { start, end, inclusive, id } => Expr::Range {
+			start: start,
+			end: end,
+			inclusive: inclusive,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Tuple(a, id) => Expr::Tuple(a, id.at(range.start, range.end)),
+		Expr::ListLit { items, id } => Expr::ListLit {
+			items: items,
+			id: id.at(range.start, range.end),
+		},
+		Expr::ListRepeat { value, count, id } => Expr::ListRepeat {
+			value: value,
+			count: count,
+			id: id.at(range.start, range.end),
+		},
+		Expr::LitStr { text, id } => Expr::LitStr { text: text, id: id.at(range.start, range.end) },
+		Expr::LitInterpolated { parts, id } => Expr::LitInterpolated {
+			parts: parts,
+			id: id.at(range.start, range.end),
+		},
+		Expr::LitChar(a, id) => Expr::LitChar(a, id.at(range.start, range.end)),
+		Expr::LitBool(a, id) => Expr::LitBool(a, id.at(range.start, range.end)),
+		Expr::LitNull(id) => Expr::LitNull(id.at(range.start, range.end)),
+		Expr::Variable(a, id) => Expr::Variable(a, id.at(range.start, range.end)),
+		Expr::Block(a, id) => Expr::Block(a, id.at(range.start, range.end)),
+		Expr::Select(a, id, c, d, e, f) => Expr::Select(
+			a,
+			id.at(range.start, range.end),
+			c,
+			d,
+			e,
+			f,
+		),
+		Expr::If { cond, then_branch, else_branch, id } => Expr::If {
+			cond: cond,
+			then_branch: then_branch,
+			else_branch: else_branch,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Call { func, args, config, id } => Expr::Call {
+			func: func,
+			args: args,
+			config: config,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Spawn { body, written_async, child, deferred, within, admission, id } => Expr::Spawn {
+			body: body,
+			written_async: written_async,
+			child: child,
+			deferred: deferred,
+			within: within,
+			admission: admission,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Async(a, id, c, d, e) => Expr::Async(a, id.at(range.start, range.end), c, d, e),
+		Expr::AsyncGroup(a, id, c, d, e) => Expr::AsyncGroup(
+			a,
+			id.at(range.start, range.end),
+			c,
+			d,
+			e,
+		),
+		Expr::Dsl { target, package, context, content, id } => Expr::Dsl {
+			target: target,
+			package: package,
+			context: context,
+			content: content,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Path(a, id) => Expr::Path(a, id.at(range.start, range.end)),
+		Expr::MethodCall { receiver, method, types, args, config, id } => Expr::MethodCall {
+			receiver: receiver,
+			method: method,
+			types: types,
+			args: args,
+			config: config,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Field { base, name, id } => Expr::Field {
+			base: base,
+			name: name,
+			id: id.at(range.start, range.end),
+		},
+		Expr::StructLit { name, fields, id } => Expr::StructLit {
+			name: name,
+			fields: fields,
+			id: id.at(range.start, range.end),
+		},
+		Expr::With { base, fields, at, id } => Expr::With {
+			base: base,
+			fields: fields,
+			at: at,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Closure { params, types, mutable, body, id } => Expr::Closure {
+			params: params,
+			types: types,
+			mutable: mutable,
+			body: body,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Unary { op, expr, id } => Expr::Unary {
+			op: op,
+			expr: expr,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Binary { op, lhs, rhs, span, grouped, id } => Expr::Binary {
+			op: op,
+			lhs: lhs,
+			rhs: rhs,
+			span: span,
+			grouped: grouped,
+			id: id.at(range.start, range.end),
+		},
+		Expr::SafeField { base, name, id } => Expr::SafeField {
+			base: base,
+			name: name,
+			id: id.at(range.start, range.end),
+		},
+		Expr::SafeMethod { receiver, method, args, config, id } => Expr::SafeMethod {
+			receiver: receiver,
+			method: method,
+			args: args,
+			config: config,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Try(a, id) => Expr::Try(a, id.at(range.start, range.end)),
+		Expr::Throw(a, id) => Expr::Throw(a, id.at(range.start, range.end)),
+		Expr::Return(a, id) => Expr::Return(a, id.at(range.start, range.end)),
+		Expr::Break(id) => Expr::Break(id.at(range.start, range.end)),
+		Expr::Continue(id) => Expr::Continue(id.at(range.start, range.end)),
+		Expr::LitFloat(a, id) => Expr::LitFloat(a, id.at(range.start, range.end)),
+		Expr::Index { base, index, id } => Expr::Index {
+			base: base,
+			index: index,
+			id: id.at(range.start, range.end),
+		},
+		Expr::TypeArgument(a, id) => Expr::TypeArgument(a, id.at(range.start, range.end)),
+		Expr::Cast { expr, ty, id } => Expr::Cast {
+			expr: expr,
+			ty: ty,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Coalesce { value, fallback, id } => Expr::Coalesce {
+			value: value,
+			fallback: fallback,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Asm { bindings, code, id } => Expr::Asm {
+			bindings: bindings,
+			code: code,
+			id: id.at(range.start, range.end),
+		},
+		Expr::Unsafe(a, id) => Expr::Unsafe(a, id.at(range.start, range.end)),
+		Expr::TryCatch { expr, handler, id } => Expr::TryCatch {
+			expr: expr,
+			handler: handler,
+			id: id.at(range.start, range.end),
+		},
+	}
+}
+
+fn pg_has_span(e: ref Expr) -> bool sync {
+	return match e {
+		Expr::LitInt { id, .. } => id.span() != null,
+		Expr::Match { id, .. } => id.span() != null,
+		Expr::Range { id, .. } => id.span() != null,
+		Expr::Tuple(_, id) => id.span() != null,
+		Expr::ListLit { id, .. } => id.span() != null,
+		Expr::ListRepeat { id, .. } => id.span() != null,
+		Expr::LitStr { id, .. } => id.span() != null,
+		Expr::LitInterpolated { id, .. } => id.span() != null,
+		Expr::LitChar(_, id) => id.span() != null,
+		Expr::LitBool(_, id) => id.span() != null,
+		Expr::LitNull(id) => id.span() != null,
+		Expr::Variable(_, id) => id.span() != null,
+		Expr::Block(_, id) => id.span() != null,
+		Expr::Select(_, id, _, _, _, _) => id.span() != null,
+		Expr::If { id, .. } => id.span() != null,
+		Expr::Call { id, .. } => id.span() != null,
+		Expr::Spawn { id, .. } => id.span() != null,
+		Expr::Async(_, id, _, _, _) => id.span() != null,
+		Expr::AsyncGroup(_, id, _, _, _) => id.span() != null,
+		Expr::Dsl { id, .. } => id.span() != null,
+		Expr::Path(_, id) => id.span() != null,
+		Expr::MethodCall { id, .. } => id.span() != null,
+		Expr::Field { id, .. } => id.span() != null,
+		Expr::StructLit { id, .. } => id.span() != null,
+		Expr::With { id, .. } => id.span() != null,
+		Expr::Closure { id, .. } => id.span() != null,
+		Expr::Unary { id, .. } => id.span() != null,
+		Expr::Binary { id, .. } => id.span() != null,
+		Expr::SafeField { id, .. } => id.span() != null,
+		Expr::SafeMethod { id, .. } => id.span() != null,
+		Expr::Try(_, id) => id.span() != null,
+		Expr::Throw(_, id) => id.span() != null,
+		Expr::Return(_, id) => id.span() != null,
+		Expr::Break(id) => id.span() != null,
+		Expr::Continue(id) => id.span() != null,
+		Expr::LitFloat(_, id) => id.span() != null,
+		Expr::Index { id, .. } => id.span() != null,
+		Expr::TypeArgument(_, id) => id.span() != null,
+		Expr::Cast { id, .. } => id.span() != null,
+		Expr::Coalesce { id, .. } => id.span() != null,
+		Expr::Asm { id, .. } => id.span() != null,
+		Expr::Unsafe(_, id) => id.span() != null,
+		Expr::TryCatch { id, .. } => id.span() != null,
+	}
+}
+
+fn pg_int(n: (u64, bool)) -> Expr sync {
+	return Expr::LitInt { value: n.0, negative: n.1, id: node_id::NodeId::parsed() }
+}
+
+// Two lists as one.
+fn pg_all[T](head: Vec[T], tail: Vec[T]) -> Vec[T] sync {
+	let mut all = head
+	all.extend(tail)
+	return all
+}
+
+// A call's positional arguments and the lambda that trails it, if one does.
+fn pg_and(args: Vec[Expr], lambda: Expr?) -> Vec[Expr] sync {
+	let mut all = args
+	all.push(lambda ?? return all)
+	return all
+}
+
+// A pattern's elements: one is its own span, not the sequence's.
+fn pg_seq(
+	head: Spanned[Pattern],
+	tail: Vec[Spanned[Pattern]],
+	span: Span,
+) -> Spanned[Pattern] sync {
+	if tail.is_empty() {
+		return head
+	}
+	return Spanned(Pattern::Seq(pg_cons(head, tail)), span)
+}
+
+fn pg_choice(
+	head: Spanned[Pattern],
+	tail: Vec[Spanned[Pattern]],
+	span: Span,
+) -> Spanned[Pattern] sync {
+	if tail.is_empty() {
+		return head
+	}
+	return Spanned(Pattern::Choice(pg_cons(head, tail)), span)
+}
+
+fn pg_generic_param(name: winnow_grammar::Symbol, bounds: PgBounds?) -> GenericParam sync {
+	let of = bounds ?? PgBounds::none()
+	return GenericParam { name: name, bounds: of.names, bound_args: of.args, fixes: of.fixes }
+}
+
+fn pg_bounds(all: Vec[(winnow_grammar::Symbol, Vec[(Type?, FixedType?)])]) -> PgBounds sync {
+	let mut bounds = PgBounds::none()
+	for (name, of) in all.drain() {
+		bounds.names.push(name)
+		let mut args: Vec[Type] = []
+		let mut fixes: Vec[FixedType] = []
+		for (ty, fixed) in of.drain() {
+			match ty {
+				null => {}
+				t => { args.push(t) }
+			}
+			match fixed {
+				null => {}
+				f => { fixes.push(f) }
+			}
+		}
+		bounds.args.push(args)
+		bounds.fixes.push(fixes)
+	}
+	return bounds
+}
+
+// A plain type of the name `name` and the arguments `generics`, or the tuple
+// of them.
+fn pg_type(name: winnow_grammar::Symbol, generics: Vec[Type], tuple: bool) -> Type sync {
+	return Type {
+		name: name,
+		generics: generics,
+		is_view: false,
+		is_tuple: tuple,
+		is_nullable: false,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+}
+
+fn pg_impl_type(
+	name: winnow_grammar::Symbol,
+	head: (Type, PgBounds),
+	tail: Vec[(Type, PgBounds)],
+) -> (Type, Vec[GenericParam]) sync {
+	let mut generics: Vec[Type] = []
+	let mut bounds: Vec[GenericParam] = []
+	for (ty, bound) in pg_cons(head, tail).drain() {
+		if !bound.names.is_empty() {
+			bounds.push(pg_generic_param(ty.name, bound))
+		}
+		generics.push(ty)
+	}
+	return (pg_type(name, generics, false), bounds)
+}
+
+// An `impl`'s trait, the trait's arguments and the type it is for: the first
+// type is the trait where a `for` follows it.
+fn pg_impl_types(
+	first: (Type, Vec[GenericParam]),
+	rest: (Type, Vec[GenericParam])?,
+) -> (winnow_grammar::Symbol?, Vec[Type], (Type, Vec[GenericParam])) sync {
+	let target = rest ?? return (null, [], first)
+	return (first.0.name, first.0.generics, target)
+}
+
+// A statement, and the `if` it is where a jump carries its condition
+// (ADR-276 D2).
+fn pg_jump(jump: (Stmt, Expr?), span: Span) -> Spanned[Stmt] sync {
+	let (jump, cond) = jump
+	return Spanned(match cond {
+		null => jump,
+		c => guarded(jump, c, span),
+	}, span)
+}
+
+// The parts of a tuple of names; `(p)` is `p`.
+fn pg_tuple_names(
+	first: (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]),
+	rest: Vec[(Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool])],
+) -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) sync {
+	if rest.is_empty() {
+		return first
+	}
+	let mut names: Vec[winnow_grammar::Symbol] = []
+	let mut shape: Vec[i64] = [1 + rest.len()]
+	let mut marks: Vec[bool] = []
+	for (n, s, m) in pg_cons(first, rest).drain() {
+		names.extend(n)
+		shape.extend(s)
+		marks.extend(m)
+	}
+	return (names, shape, marks)
+}
+
+// `mut` in front of one name of a lambda's tuple pattern (`NK1307`).
+fn pg_no_mut_name(marks: ref Vec[bool]) sync throws {
+	if marks.iter().any(fn(m) { m }) {
+		throw PgNumberRefused {
+			message: "`mut` in front of one name of a lambda's tuple parameter isn't supported yet. Take the tuple whole and bind its parts in the body: `fn(pair) { let (a, mut b) = pair; … }`."
+		}
+	}
+}
+
+fn pg_one_binary(head: Expr, tail: (BinaryOp, Expr, Span)?) -> Expr sync {
+	return match tail {
+		null => head,
+		one => fold_binary(head, [one]),
+	}
+}
+
+fn pg_casts(head: Expr, casts: Vec[Type]) -> Expr sync {
+	let mut e = head
+	for ty in casts.drain() {
+		e = Expr::Cast { expr: e, ty: ty, id: node_id::NodeId::parsed() }
+	}
+	return e
+}
+
+// `[..<b]` and `[..b]`: the range from `0` (Part I 2.6).
+fn pg_from_zero(end: Expr, inclusive: bool) -> Expr sync {
+	return Expr::Range {
+		start: pg_int((0, false)),
+		end: end,
+		inclusive: inclusive,
+		id: node_id::NodeId::parsed(),
+	}
+}
+
+fn pg_options(given: Vec[(i64, Expr)]) -> PgOptions sync {
+	let mut options = PgOptions { first: null, second: null, third: null }
+	for (which, value) in given.drain() {
+		match which {
+			0 => { options.first = value }
+			1 => { options.second = value }
+			else => { options.third = value }
+		}
+	}
+	return options
+}
+
+fn pg_spawn(body: Expr, child: bool, deferred: bool, given: Vec[(i64, Expr)]) -> Expr sync {
+	let options = pg_options(given)
+	return Expr::Spawn {
+		body: body,
+		written_async: true,
+		child: child,
+		deferred: deferred,
+		within: options.first,
+		admission: options.second,
+		id: node_id::NodeId::parsed(),
+	}
+}
+
+fn pg_async(body: Expr, given: Vec[(i64, Expr)]) -> Expr sync {
+	let options = pg_options(given)
+	return Expr::Async(
+		body,
+		node_id::NodeId::parsed(),
+		options.first,
+		options.second,
+		options.third,
+	)
+}
+
+// **The arms of `async(race) { … }`** (ADR-async-v7 D44): each statement of
+// the block is one task, raced as a `select` arm with no binding and an empty
+// body; one that is no expression races a block holding it.
+fn pg_race_arms(block: Block) -> Vec[SelectArm] sync {
+	let mut arms: Vec[SelectArm] = []
+	for stmt in block.stmts.drain() {
+		let at = stmt.span.start
+		let end = stmt.span.end
+		let value = match stmt.node {
+			Stmt::Expr(e) => e,
+			other => Expr::Block(
+				Block {
+					stmts: [Spanned {
+						node: other,
+						span: stmt.span,
+						doc: stmt.doc,
+						attributes: stmt.attributes,
+					}]
+				},
+				node_id::NodeId::parsed(),
+			),
+		}
+		arms.push(SelectArm {
+			binding: null,
+			value: value,
+			body: Block { stmts: [] },
+			at: at,
+			end: end,
+		})
+	}
+	return arms
+}
+
+// The type arguments no expression spells.
+fn pg_type_arguments(types: Vec[Type]) -> Expr sync {
+	let mut parts: Vec[Expr] = []
+	for ty in types.drain() {
+		parts.push(Expr::TypeArgument(ty, node_id::NodeId::parsed()))
+	}
+	return pg_one_or_tuple(parts)
+}
+
+// The parts of the brackets of `f[…](…)`: one is itself, more are a tuple.
+fn pg_one_or_tuple(parts: Vec[Expr]) -> Expr sync {
+	let mut parts = parts
+	if parts.len() == 1 {
+		return parts.remove(0)
+	}
+	return Expr::Tuple(parts, node_id::NodeId::parsed())
+}
+
+// `Summary::new` is a path, `println(…)` a call, `acc` a variable; a trailing
+// lambda is a call's last argument (Part I 5.3), or its only one.
+fn pg_path(
+	path: Vec[winnow_grammar::Symbol],
+	types: Expr?,
+	args: (Vec[Expr], Vec[ConfigArg])?,
+	lambda: Expr?,
+) -> Expr sync {
+	let name = if path.len() == 1 {
+		Expr::Variable(path[0], node_id::NodeId::parsed())
+	} else {
+		Expr::Path(path, node_id::NodeId::parsed())
+	}
+	let func = match types {
+		null => name,
+		index => Expr::Index { base: name, index: index, id: node_id::NodeId::parsed() },
+	}
+	if args == null && lambda == null {
+		return func
+	}
+	let (positional, config) = args ?? ([], [])
+	return Expr::Call {
+		func: func,
+		args: pg_and(positional, lambda),
+		config: config,
+		id: node_id::NodeId::parsed(),
+	}
 }

@@ -39,6 +39,6 @@ tail throws -> String => refused: `throws` comes after the result type. Write `f
 tail throws io::Error => refused: `throws` doesn't take an error type. Write `throws` on its own: the compiler works out which errors a function can fail with from what it calls, so the list never goes out of date. at line 1, column 17
 tail -> String throws sync => refused: `sync` comes before `throws`. Write `sync throws`. at line 1, column 22
 fn fn => fn
-fn async fn => fn, async before it at 0
+fn async fn => refused: `async` stands before a function's declaration, but whether a function pauses is inferred. Remove `async`. To run a call beside the code after it, write `async` before the call: `let x = async f()`. at line 1, column 7
 fn async /* c */
-  fn => fn, async before it at 0
+  fn => refused: `async` stands before a function's declaration, but whether a function pauses is inferred. Remove `async`. To run a call beside the code after it, write `async` before the call: `let x = async f()`. at line 2, column 3

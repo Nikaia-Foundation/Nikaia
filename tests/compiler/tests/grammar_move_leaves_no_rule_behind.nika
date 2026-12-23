@@ -1,0 +1,82 @@
+// #4032: every rule of the `grammar!` block of `crates/nikaia/src/parser/mod.rs`
+// is in `crates/nikaia-compiler/src/parser_grammar.nika`, as the migration
+// tool `tools/grammar_move` reads the two (`--new`), but for the two listed: a
+// statement asks at its end whether another may follow (`statement_end`) and
+// no longer at the next one's start (`next_stmt`), and a tuple pattern keeps
+// that a name was written `mut`, not where (`mut_name`), since the grammar has
+// no state to note it in (ADR-grammar-syntax-v1 D18). That the rules read the
+// same is `parser_grammar_reads_the_same_trees`'s. What a rule refuses with
+// is the Rust grammar's words; listed are the ones it noted in its state and
+// `parse_findings.nika` words, which are a `fail` here. The tool is copied to a
+// scratch package beside the package `parser_generator` it reads with.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let tool = fs::Root::Dir(f"{repo}/tools/grammar_move")
+	fs::create_dir("src", tmp)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in ["main", "types", "actions", "patterns"] {
+		fs::write(f"src/{name}.nika", tmp, fs::read_to_string(f"src/{name}.nika", tool))
+	}
+	let args: Vec[String] = [
+		"run",
+		"--",
+		"--new",
+		f"{repo}/crates/nikaia-compiler/src/parser_grammar.nika",
+		f"{repo}/crates/nikaia/src/parser/mod.rs",
+	]
+	let out = process::run(nikaia, args; dir: tmp.path().display())
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		let rule = line.trim_start().strip_prefix("rule ") ?? continue
+		let end = rule.find(" ") ?? continue
+		println(f"left out: {rule.before(end.start)}")
+	}
+	let written = fs::read_to_string("crates/nikaia/src/parser/mod.rs", fs::Root::Dir(repo.clone()))
+	// Rust breaks a long text with a `\` at the line's end.
+	let mut rust = String()
+	for line in written.lines() {
+		let text = line.trim_start()
+		if text.ends_with("\\") {
+			rust.push_str(text.strip_suffix("\\") ?? text)
+		} else {
+			rust.push_str(text)
+			rust.push_str("\n")
+		}
+	}
+	let moved = fs::read_to_string(
+		"crates/nikaia-compiler/src/parser_grammar.nika",
+		fs::Root::Dir(repo),
+	)
+	let mut refusals = 0
+	for piece in moved.split("fail(").skip(1) {
+		let said = piece.trim_start().strip_prefix("\"") ?? continue
+		let line = said.before((said.find("\n") ?? continue).start)
+		// One on the line of its `fail` has the bracket behind it.
+		let at = line.find("\") ") ?? line.rfind("\"") ?? continue
+		let words = line.before(at.start)
+		refusals += 1
+		if !rust.contains(words) {
+			println(f"not the Rust grammar's words: {words}")
+		}
+	}
+	println(f"refusals compared: {refusals > 40}")
+}

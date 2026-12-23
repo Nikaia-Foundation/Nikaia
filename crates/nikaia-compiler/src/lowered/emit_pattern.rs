@@ -470,7 +470,14 @@ pub(crate) fn emit_is_a_span(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitW
 
 pub(crate) fn emit_is_a_binding_span(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern, nested: bool) -> bool {
     match pattern {
-        Pattern::Ref { args, .. } => emit_is_a_span(world, walk, pattern) && !nested && args.len() == 1 && emit_is_a_bound_run(&unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node),
+        Pattern::Ref { args, .. } => emit_is_a_span(world, walk, pattern) && !nested && args.len() == 1 && (emit_is_a_bound_run(&unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node) || emit_ends_in_fail(world, &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node)),
+        _ => false,
+    }
+}
+
+pub(crate) fn emit_ends_in_fail(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &Pattern) -> bool {
+    match pattern {
+        Pattern::Seq(parts) => parts.len() >= 2 && emit_a_fail(world, unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }),
         _ => false,
     }
 }
