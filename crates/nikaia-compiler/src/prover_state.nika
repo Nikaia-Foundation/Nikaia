@@ -1725,7 +1725,7 @@ fn summed_read(arena: ref logic::TermArena, scope: ref ProverScope, claim: i64) 
 			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 			arena.variables(fact, read)
 			if summed_ties(read, names) {
-				names.extend(read.clone())
+				names.extend(read)
 			}
 		}
 		for (bound, alts) in scope.summed {
@@ -1767,7 +1767,7 @@ fn leaned_notes(
 			let mut fact_names: collections::BTreeSet[String] = collections::BTreeSet()
 			arena.variables(fact, fact_names)
 			if summed_ties(fact_names, read) {
-				read.extend(fact_names.clone())
+				read.extend(fact_names)
 			}
 		}
 		grown = read.len() != before
@@ -2379,7 +2379,7 @@ fn values_said(values: ref collections::BTreeMap[String, i64], scope: ref Prover
 	let mut kept: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for (name, value) in values {
 		if !scope.ints.contains(value_key(name)) {
-			kept.insert(name.clone(), value.clone())
+			kept.insert(name.clone(), value)
 		}
 	}
 	if kept.is_empty() && !values.is_empty() {
