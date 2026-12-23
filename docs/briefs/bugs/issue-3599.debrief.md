@@ -1,0 +1,13 @@
+1. **Most time.** The tracing took the most turns, about 15. The issue pointed at the emitter, so I read `emit_core_args.nika` first. The missing `Some(` led me back through `nullable_args` and the text tier pass to `check_references.nika`. The two build cycles took the most wall time (about 20 minutes). The second cycle was needed only because `nikaia fmt` had reformatted unrelated lines, which I then put back.
+2. **Looked up.** The full probe: the issue wrote "with `made`/`cut` as above", so `cut`'s body was only in #3405's report. Also that the tier pass runs before the checker (`crates/nikaia/src/text_tiers.rs`), and where the argument wrap is recorded (`FactWrap`, `nullable_args`).
+3. **Checks run.** Probes on HEAD's binary; variant probes (owned, view, annotated `String?` local); the known test; `--filter mixed` and `--filter either`; `pre-push` with expectations; `cargo check` of the compiler crate. Wasted: the first build cycle with the fmt-rewritten file. The `fmt` comparison of other files only confirmed that the reformatting came from the tool.
+4. **One change.** In the facts' `nikaia fmt` rule: "if `fmt` rewrites lines you did not touch, keep HEAD's lines; pre-push's fmt check accepts them". That would have saved one full build cycle.
+5. **What the issue lacked:**
+   * `broke I5`: the Found's probe was not self-contained ("as above"); `cut` had to be fetched from #3405's report.
+   * `wrong I7`: the suspected `emit_arg_opening_plain` was not the cause; the cause was `the_compiler_writes_the_reference` skipping the wrap for an `an_either_name` argument.
+   * `knowledge: Lowering and lower-std | The `Some(` wrap at an argument is a checker fact (`nullable_args`, FactWrap::Constructor); an `.as_deref()` on a non-option means the fact is missing, not that the emitter chose wrongly.`
+6. **Traps for the next builder:**
+   * Fact: Core | `nikaia fmt` from HEAD's binary reindents a body under a multi-line `if` condition in many compiler files (about 155 lines in check_arguments.nika); keep HEAD's indentation for lines you did not change, since pre-push's fmt check is green without it (2026-12-19, c9482f99f).
+   * Fact: Probes | `scripts/probe.nika --file` refuses a path outside the checkout; run `target/fast/nikaia run F.nika` in the scratch directory instead.
+   * Fact: Lowering and lower-std | A checker early `return true` in `the_compiler_writes_the_reference` skips every later wrap of that argument; a lent special case (EitherText, library text view) must record its own `nullable_args` entry.
+7. **Work area.** Fact: none (no topic section named).
