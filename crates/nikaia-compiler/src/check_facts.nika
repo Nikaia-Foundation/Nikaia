@@ -125,6 +125,11 @@ pub struct CheckFacts {
 	/// `keep_marks_sites` names, after the walk, the statement of the
 	/// callee's body that keeps it where its signature does not write `keep`.
 	pub kept_by_calls: collections::BTreeMap[i64, (String, String)],
+	/// **A lambda's code parameters its type lends** (ADR-views-v5 D2,
+	/// #2428), by the lambda's id: each parameter's name and the type as it
+	/// would read with `keep` written there. `keep_marks_check` refuses
+	/// (`NK2302`) a body that keeps one.
+	pub lambda_lent_code: collections::BTreeMap[i64, Vec[(String, String)]],
 	/// **A call of a `std` helper** (`pub = false` in `std`'s ledger, #1606),
 	/// by the start of the call's span: refused (`NK1110`) in a program, and
 	/// let through by `check_access_inside_std` where the file is `std`'s own;
@@ -659,7 +664,8 @@ pub struct CheckFacts {
 	/// (`names::received_reads`).
 	pub async_received: collections::BTreeSet[i64],
 	/// **`m.get(k)` on a map**, by the call: an `Option<&T>` below already,
-	/// so a nullable view it is lent to opens nothing.
+	/// so a nullable view it is lent to opens nothing. A list's `get`, and its
+	/// `first()` or `last()` of an element that does not copy, too (#4563).
 	pub map_gets: collections::BTreeSet[i64],
 	pub copied_reads: collections::BTreeSet[i64],
 	/// **What a `let` with no type written binds its name to**, by the
@@ -668,6 +674,10 @@ pub struct CheckFacts {
 	/// a view.
 	pub let_types: collections::BTreeMap[i64, Ty],
 	pub text_in_lists: collections::BTreeSet[i64],
+	/// **A run searched for in a list of runs** (#3776), by the argument: a
+	/// `&[T]` below (`s.bytes`, a lent parameter), where the list's own
+	/// search takes the run as it is held, so the items are compared as runs.
+	pub runs_in_lists: collections::BTreeSet[i64],
 	pub owned_patterns: collections::BTreeSet[i64],
 	/// **A view of text handed to a pattern of `str`** (#490), by the
 	/// argument: on the block types it may be a `&Text`, which Rust's
@@ -1013,6 +1023,10 @@ pub struct CheckFacts {
 	/// no result.
 	pub valueless_lambdas: collections::BTreeSet[i64],
 	pub run_code_fails: collections::BTreeSet[i64],
+	/// **A call by name of a lambda an untyped `let` bound, run as an
+	/// `async` closure** (`run_lambdas`, #3762): awaited, as a call of a
+	/// parameter of code that may pause is (ADR-277 D11).
+	pub run_lambda_calls: collections::BTreeSet[i64],
 	/// **A run lambda that changes a binding bound outside it** (ADR-views-v5
 	/// D17): the first such binding, by the lambda's node.
 	pub changing_lambdas: collections::BTreeMap[i64, String],
@@ -1632,6 +1646,7 @@ impl CheckFacts {
 	pub fn empty() -> CheckFacts {
 		return CheckFacts {
 			kept_by_calls: collections::BTreeMap(),
+			lambda_lent_code: collections::BTreeMap(),
 			std_helpers_reached: collections::BTreeSet(),
 			privates_reached: collections::BTreeMap(),
 			held_across_a_pause: collections::BTreeSet(),
@@ -1795,6 +1810,7 @@ impl CheckFacts {
 			copied_reads: collections::BTreeSet(),
 			let_types: collections::BTreeMap(),
 			text_in_lists: collections::BTreeSet(),
+			runs_in_lists: collections::BTreeSet(),
 			owned_patterns: collections::BTreeSet(),
 			view_patterns: collections::BTreeSet(),
 			view_list_drops: collections::BTreeMap(),
@@ -1890,6 +1906,7 @@ impl CheckFacts {
 			budgeted_lambdas: collections::BTreeSet(),
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
+			run_lambda_calls: collections::BTreeSet(),
 			changing_lambdas: collections::BTreeMap(),
 			changed_captures: collections::BTreeMap(),
 			lambda_runs: collections::BTreeMap(),

@@ -3790,7 +3790,7 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             Expr::Variable(name, _) => {
                 let name = *name;
                 let text = words.resolve(name);
-                if facts.ints.contains(nikaia_std::index::as_text(&text)) && bounding_present(&walk, facts, text) { return Some(walk.arena.var(text)); }
+                if facts.ints.contains(nikaia_std::index::as_text(&text)) && (bounding_leaves(fallback) || bounding_present(&walk, facts, text)) { return Some(walk.arena.var(text)); }
             },
             Expr::MethodCall { .. } => { if bounding_leaves(fallback) { return bounding_lin(walk, held, facts, context, program, words); } },
             _ => { },
@@ -5261,6 +5261,62 @@ pub(crate) fn bounding_nullness<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     let zero = walk.arena.int(0);
     if present { return Some(walk.arena.le(flag, zero)); }
     Some(walk.arena.gt(flag, zero))
+}
+
+pub(crate) fn bounding_left_present<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, value: &Expr, facts: &mut BoundsFacts, words: &winnow_grammar::InternerContext) {
+    match value {
+        Expr::Coalesce { value: held, fallback, .. } => {
+            let held = nikaia_std::boxed::open(held); let fallback = nikaia_std::boxed::open(fallback);
+            if !bounding_leaves(fallback) { return; }
+            match held {
+                Expr::Variable(name, _) => {
+                    let name = *name;
+                    let text = words.resolve(name);
+                    if !facts.ints.contains(nikaia_std::index::as_text(&text)) { return; }
+                    let flag = walk.arena.var(&format!("{}.null#", text));
+                    let zero = walk.arena.int(0);
+                    let present = walk.arena.le(flag, zero);
+                    bounding_push(&walk, facts, present);
+                },
+                _ => { },
+            }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn bounding_nullable_call(value: &Expr, ty: Option<&Type>, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> bool {
+    let call = matches!(value, Expr::Call { .. } | Expr::MethodCall { .. } | Expr::SafeMethod { .. });
+    if !call { return false; }
+    let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return !context.whole_fields.contains(&node_key(value)) };
+    declared.is_nullable
+}
+
+pub(crate) fn bounding_held_only<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, name: &str, before: &[i64]) {
+    if facts.facts == *before { return; }
+    let flag_name = format!("{}.null#", name);
+    let mut absent: i64 = -1;
+    let mut kept: Vec<i64> = vec![];
+    for fact in facts.facts.iter() {
+        let fact = *fact;
+        if !walk.arena.mentions(fact, name) || before.contains(&fact) {
+            kept.push(fact);
+            continue;
+        }
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+        walk.arena.variables(fact, &mut read);
+        let mut ties = false;
+        for other in read.iter() { if other != name && *other != flag_name { ties = true; } }
+        if ties {
+            if absent < 0 {
+                let flag = walk.arena.var(&flag_name);
+                let zero = walk.arena.int(0);
+                absent = walk.arena.gt(flag, zero);
+            }
+            kept.push(walk.arena.or(vec![absent, fact]));
+        } else { kept.push(fact); }
+    }
+    facts.facts = kept;
 }
 
 #[inline(always)]
@@ -6918,7 +6974,7 @@ pub(crate) fn bounding_while_proposals<__S0: nikaia_std::hash::Seed>(walk: &mut 
     #[allow(unused_mut)] let mut out = BoundsProposals { ghosts: vec![], fixed: vec![], candidates: vec![] };
     #[allow(unused_mut)] let mut state: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     let mut ints = entry.ints.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
-    let constants = walk.shape.constants.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
+    let constants = walk.shape.constants.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
     for b in nikaia_std::index::or(bindings, || &[][..]) {
         let name = nikaia_std::block::Text::from(words.resolve(*b).to_string());
@@ -7098,8 +7154,8 @@ pub(crate) fn bounding_while<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
         let below = bounding_counter_below(walk, cond, &unsafe { nikaia_std::proven::read(&step, (0) as usize) }.0, changed, &facts, context, program, words, &mut &mut *ask);
         if below.is_some() { head_facts.push_in(nikaia_std::index::or(below, || 0), nikaia_std::block::place::Block); }
     }
-    #[allow(unused_mut)] let mut kani_scaled: Vec<(i64, String, i64, i64)> = vec![]; #[allow(clippy::redundant_locals)] let steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut step = step;
-    let scales = bounding_turn_scales(&walk, body, &outside, changed, &facts, context, words); #[allow(clippy::redundant_locals)] let steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut kani_scaled = kani_scaled;
+    #[allow(unused_mut)] let mut kani_scaled: Vec<(i64, String, i64, i64)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut step = step;
+    let scales = bounding_turn_scales(&walk, body, &outside, changed, &facts, context, words); #[allow(unused_mut, clippy::redundant_locals)] let mut kani_scaled = kani_scaled;
     if !scales.is_empty() {
         let multiplies = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match scales.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { s.1 > 1 }) { __nikaia_found = true; break; } } __nikaia_found } } });
         let most = bounding_turns_most(walk, cond, &steps, changed, &facts, !multiplies, context, program, words, &mut &mut *ask);
@@ -8020,7 +8076,7 @@ pub(crate) fn bounding_scaled_bounds<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
             if top == 0 && b == 0 { k = most_turns; }
             while fits && k < most_turns {
                 if top > (solvable() - b) / a { fits = false; } else { top = a * top + b; }
-                k += 1;
+                k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             }
         }
         if fits {
@@ -8037,6 +8093,7 @@ pub(crate) fn bounding_scaled_bounds<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
 #[inline(always)]
 pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, names: &[winnow_grammar::Symbol], ty: Option<&Type>, value: &Expr, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     bounding_expr(walk, value, facts, context, program, words, &mut &mut *ask);
+    bounding_left_present(walk, value, facts, words);
     let value_lin = bounding_lin(walk, value, &facts, context, program, words);
     bounding_settle(walk, facts);
     let unwrapped = bounding_unwrapped(value);
@@ -8136,6 +8193,8 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
         let fact = bounding_each_guarded(walk, each);
         bounding_push(&walk, facts, fact);
     }
+    let held_only = bounding_nullable_call(value, ty, context, words);
+    let held_before: Vec<i64> = if held_only { facts.facts.copy_owned() } else { vec![] };
     rules_result_facts(walk, facts, &name, value, context, words);
     bounding_returned_facts(walk, facts, &name, unwrapped, context, words);
     bounding_relations_push(walk, facts, &name, &relations);
@@ -8151,6 +8210,7 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
     }
     rules_element_facts(walk, facts, &name, value, words);
     rules_ascending_facts(walk, facts, &name, value, context, program, words, &mut &mut *ask);
+    if held_only { bounding_held_only(walk, facts, &name, &held_before); }
     if whole {
         facts.ints.insert(nikaia_std::block::Text::from(name.to_string()));
         if value_lin.is_some() {
@@ -9385,12 +9445,12 @@ pub(crate) fn bounding_if_leaves<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
 
 pub(crate) fn bounding_flag_join<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, changed: &BoundsChanged, then_facts: &BoundsFacts, else_facts: &BoundsFacts, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     if changed.values.is_empty() && changed.lengths.is_empty() { return; }
-    #[allow(unused_mut)] let mut rooms: Vec<String> = vec![];
+    let mut rooms: Vec<String> = vec![];
     if changed.values.is_empty() {
         rooms.reserve(changed.lengths.iter().size_hint().0); for list in changed.lengths.iter() { rooms.push(capacity_of(list)); }
         if !bounding_branch_reads_room(&walk, &facts, then_facts, &rooms) && !bounding_branch_reads_room(&walk, &facts, else_facts, &rooms) { return; }
     }
-    let mut flags: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut rooms = rooms;
+    let mut flags: collections::BTreeSet<String> = collections::BTreeSet::new();
     bounding_flag_names(&walk, then_facts, &mut flags);
     bounding_flag_names(&walk, else_facts, &mut flags);
     for flag in flags.iter() {
@@ -10854,11 +10914,11 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
         }
     }
     if assumed.is_empty() { return; }
-    let mut handed: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+    let mut handed: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
     for (name, found) in context.returns.iter() { if !assumed.contains_key(nikaia_std::index::as_text(&name)) { handed.insert(nikaia_std::block::Text::from(name.to_string()), found.clone()); } }
     for (name, wanted) in assumed.iter() { if wanted.each { context.around.returning.insert(nikaia_std::block::Text::from(name.to_string())); } }
-    let mut walked: collections::BTreeMap<String, ReturnsWalked> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
-    let mut measured: collections::BTreeMap<String, ReturnsMeasured> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+    let mut walked: collections::BTreeMap<String, ReturnsWalked> = collections::BTreeMap::new();
+    let mut measured: collections::BTreeMap<String, ReturnsMeasured> = collections::BTreeMap::new();
     context.returns = bounding_returns_beside(&assumed, &handed);
     let mut collected = bounding_returns_round(context, &bodies, &keys, &assumed, program, words, &mut *ask, &mut walked, &mut measured, true);
     loop {

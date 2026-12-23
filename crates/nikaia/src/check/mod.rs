@@ -916,6 +916,7 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
             &self.indexes,
             self.methods,
             &mut |expr: &Expr| crate::emit::literal_expressions(self.parsed, expr),
+            &self.facts.lambda_lent_code,
         )
     }
 

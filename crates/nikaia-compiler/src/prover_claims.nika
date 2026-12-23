@@ -118,6 +118,14 @@ pub struct OutsideIndex {
 	/// function: the bounds walk may prove what the prover leaves open (an
 	/// `i64`'s by ranges, ADR-prover-refusals-v1 D3). -1 for an index or a call.
 	pub site: i64,
+	/// **The node of the list an index reads, where the index stands in
+	/// this function** (#3629): the bounds walk may prove by ranges an index
+	/// the prover cannot state or leaves open (ADR-prover-refusals-v1 D3,
+	/// D7). -1 for an operation or a call.
+	pub base: i64,
+	/// Whether the bounds walk proved it where the prover did not
+	/// (`check_walked_outside_ranges`).
+	pub by_ranges: bool,
 }
 
 /// One claim of a precondition (ADR-269 D15).

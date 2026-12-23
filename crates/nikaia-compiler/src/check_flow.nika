@@ -413,6 +413,9 @@ pub struct CheckFlow {
 	/// Those of `empty_lists` that are an unannotated map (ADR-285 D43): a
 	/// map nothing writes into and nothing types is asked as a list is.
 	pub empty_maps: collections::BTreeSet[i64],
+	/// The hull each of `empty_lists` stands in, where one was made over it:
+	/// `Shared` for `let s = Shared([])` (#3774).
+	pub empty_hulls: collections::BTreeMap[i64, String],
 	/// Those of `empty_lists` that are a part of a tuple a `let` takes apart
 	/// (#3295): such a `let` can't have a type (`NK1136`), so the help says
 	/// where the type goes instead.
@@ -895,6 +898,7 @@ impl CheckFlow {
 			handle_lets: collections::BTreeSet(),
 			empty_lists: collections::BTreeMap(),
 			empty_maps: collections::BTreeSet(),
+			empty_hulls: collections::BTreeMap(),
 			taken_apart: collections::BTreeSet(),
 			empty_elements: collections::BTreeMap(),
 			open_numbers: collections::BTreeMap(),

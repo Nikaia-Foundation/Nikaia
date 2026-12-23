@@ -917,6 +917,36 @@ fn emit_plain_chain(facts: ref CheckFacts, expr: ref Expr, stepped: bool) -> boo
 	}
 }
 
+/// **A walk on every core kept as a value** (#2606): a list's `par_iter`
+/// without options, and on it `map`, `filter`, `take`, `skip` or `step_by`,
+/// none of whose lambdas pauses or fails, which is a `par::Par` at
+/// `user-code: yes` and the language below's adapters at `no`.
+fn emit_par_chain(facts: ref CheckFacts, expr: ref Expr) -> bool {
+	return match expr {
+		Expr::MethodCall { receiver, args, config, .. } => {
+			let named = facts.method_callees[node_key(receiver)] ?? ""
+			if named == "Vec::par_iter" {
+				return args.len() == 0 && config.len() == 0
+			}
+			if !["Seq::map", "Seq::filter", "Seq::take", "Seq::skip", "Seq::step_by"].contains(named) {
+				return false
+			}
+			if (facts.failing_through_calls.get(node_key(receiver)) ?? 0) != 0
+				|| (facts.failing_through_calls.get(node_key(expr)) ?? 0) != 0 {
+					return false
+				}
+			for arg in args {
+				if facts.failing_lambdas.contains(node_key(arg))
+					|| facts.pausing_lambdas.contains_key(node_key(arg)) {
+						return false
+					}
+			}
+			emit_par_chain(facts, receiver)
+		},
+		else => false,
+	}
+}
+
 /// **The enum of `count` chains over a plain sequence** (ADR-chain-loop-v2
 /// D7, #2996), called `name`: each chain is the language below's adapters,
 /// so the enum is an iterator there whose `next`, `size_hint` and `fold`
@@ -2225,7 +2255,8 @@ impl EmitState {
 
 	fn emit_call_awaits_a_parameter(ref self, func: ref Expr, scope: ref EmitScope) -> bool {
 		return match func {
-			Expr::Variable(name, _) => scope.awaited.contains(name),
+			Expr::Variable(name, _) => scope.awaited.contains(name)
+				|| self.facts.run_lambda_calls.contains(node_key(func)),
 			else => false,
 		}
 	}
@@ -3463,6 +3494,34 @@ impl EmitState {
 				return
 			}
 		}
+		// **A list of runs searched for a run that is a reference already**
+		// (`runs_in_lists`, #3776): the items compared as runs, which a
+		// `Bytes`, a list and a view of either can be.
+		if args.len() == 1 && self.facts.runs_in_lists.contains(node_key(args[0])) {
+			out.push("{ let items = &")
+			match receiver {
+				null => out.push("__nikaia_it"),
+				list => self.emit_core_postfix_base(
+					world,
+					walk,
+					out,
+					host,
+					list,
+					depth,
+					flow,
+					scope,
+				),
+			}
+			out.push("; let at: &[_] = &")
+			self.emit_core_postfix_base(world, walk, out, host, args[0], depth, flow, scope)
+			let item = "::core::convert::AsRef::<[_]>::as_ref(item)"
+			if name == "contains" {
+				out.push(f"; items.iter().any(|item| {item} == at) }}")
+			} else {
+				out.push(f"; items.binary_search_by(|item| {item}.cmp(at)) }}.ok().map(|at| at as i64)")
+			}
+			return
+		}
 		// **Formatted text appended is formatted into the text** (#2382):
 		// `s.push_str(f"…{x}…")` writes into `s`, without the `String` a
 		// `format!` would make, copy from and drop.
@@ -4366,6 +4425,12 @@ impl EmitState {
 				lent_read = self.emit_read_nested(world, walk, scope.function, on_read)
 				if lent_read {
 					self.emit_read_inner(world, walk, out, host, on_read, depth, flow, scope)
+				} else if self.facts.lent_reads.contains(node_key(on_read)) {
+					// So is a field of a lent struct (#3784).
+					lent_read = true
+					out.push("(")
+					self.emit_expr(world, walk, out, host, on_read, depth, flow, scope)
+					out.push(")")
 				}
 			}
 			if !lent_read {
@@ -6931,6 +6996,9 @@ impl EmitState {
 		one_of: String,
 		traits: bool,
 	) -> bool {
+		if self.emit_par_variants(walk, out, values) {
+			return true
+		}
 		for value in values {
 			if walk.plain_variants.contains_key(node_key(value))
 				|| !emit_plain_chain(self.facts, value, false) {
@@ -6943,6 +7011,52 @@ impl EmitState {
 			at += 1
 		}
 		out.push(f"{{ {emit_plain_enum(values.len(), one_of, traits)}")
+		return true
+	}
+
+	/// **Walks on every core joined by an `if`, a `match` or the elements
+	/// of one list are an `Either` of them** (ADR-chain-loop-v2 D7, #2606):
+	/// where each of `values` is a `par_iter` chain (`emit_par_chain`), and
+	/// none is told its variant yet, each is told its place in
+	/// `Either<A, Either<B, ..>>` (`par::left`, `par::right`, which
+	/// `emit_expr` closes) and `{ ` is written into `out`, with `true`; the
+	/// caller writes the join and closes the block with `}`. Two lambdas are
+	/// two Rust types, and rayon's walks are no trait object.
+	fn emit_par_variants(
+		ref self,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		values: ref Vec[Expr],
+	) -> bool {
+		if values.len() < 2 {
+			return false
+		}
+		for value in values {
+			if walk.plain_variants.contains_key(node_key(value))
+				|| !emit_par_chain(self.facts, value) {
+					return false
+				}
+		}
+		let last = values.len() - 1
+		let mut at = 0
+		for value in values {
+			let mut place = String()
+			for right in 0..<at {
+				if right > 0 {
+					place.push_str("(")
+				}
+				place.push_str("nikaia_std::par::right")
+			}
+			if at < last {
+				if at > 0 {
+					place.push_str("(")
+				}
+				place.push_str("nikaia_std::par::left")
+			}
+			walk.plain_variants.insert(node_key(value), place)
+			at += 1
+		}
+		out.push("{ ")
 		return true
 	}
 
