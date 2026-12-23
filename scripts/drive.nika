@@ -2230,22 +2230,29 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	drive_log(f"LOCAL tests {filters.join(" ")}")
 	said = drive_tests_run(tests)
 	drive_judged(reds, "nikaia test of the changed tests, scripts and areas", said == "", said, drive_tail(said, 400), began)
+	// The tests of `it` that read every file of the checkout: run each round,
+	// apart, so the verdict of the others can be kept (drive_step).
+	let walkers = drive_tree_tests()
+	began = drive_now()
+	drive_log(f"LOCAL tests of it that walk the tree ({walkers.len()})")
+	let walked = process::command(
+		"sh",
+		["-c", f"cargo test -q --profile fast -p nikaia --test it -- --exact {walkers.join(" ")} 2>&1"],
+	).run()
+	said = walked.stdout + walked.stderr
+	drive_judged(reds, "cargo test --test it (the tests that walk the tree)", walked.ok, said, drive_tail(said, 60), began)
 	let mut skips: String = ""
 	let heavy = drive_heavy_tests()
 	for name in heavy { skips = skips + f" --skip '{name}'" }
+	for name in walkers { skips = skips + f" --skip '{name}'" }
 	began = drive_now()
 	drive_log(f"LOCAL tests of it (all but {heavy.len()} heavy)")
-	let out = process::command(
-		"sh",
-		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact" + skips + " 2>&1"],
-	).run()
-	said = out.stdout + out.stderr
-	drive_judged(reds, "cargo test --test it", out.ok, said, drive_tail(said, 60), began)
+	let (it_ok, it_said) = drive_step("it", "cargo test -q --profile fast -p nikaia --test it -- --exact" + skips, "")
+	drive_judged(reds, "cargo test --test it", it_ok, it_said, drive_tail(it_said, 60), began)
 	began = drive_now()
 	drive_log("LOCAL unit tests of nikaia")
-	let unit = process::command("sh", ["-c", "cargo test -q --profile fast -p nikaia --lib 2>&1"]).run()
-	said = unit.stdout + unit.stderr
-	drive_judged(reds, "cargo test -p nikaia --lib", unit.ok, said, drive_tail(said, 60), began)
+	let (unit_ok, unit_said) = drive_step("lib", "cargo test -q --profile fast -p nikaia --lib", "")
+	drive_judged(reds, "cargo test -p nikaia --lib", unit_ok, unit_said, drive_tail(unit_said, 60), began)
 	began = drive_now()
 	drive_log("LOCAL nikaia test --std")
 	let std = process::command("sh", ["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std 2>&1"]).run()
@@ -2308,11 +2315,14 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 		// `benches/work.baseline`.
 		began = drive_now()
 		drive_log("LOCAL ledgers --check (the work gate's log)")
-		process::command("rm", ["-f", drive_work_log()]).run()
 		let log = drive_abs(drive_work_log())
+		// The files are named here: the check itself then never opens `.git`.
+		let names = "target/drive-ledgers.names"
+		process::command("sh", ["-c", f"'{exe}' run scripts/ledgers.nika -- --names > {names}"]).run()
 		let mut check = drive_step_start(
 			"ledgers",
-			f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}'",
+			f"rm -f '{log}'; env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --names-from {names} --exe '{drive_abs(exe)}'",
+			drive_work_log(),
 		)
 		while check.try_wait() == null {
 			drive_beside_judged(late, beside)
@@ -2391,6 +2401,17 @@ fn drive_red_lines(said: String) -> String throws {
 	return f"{out.join("\n")}\n  and {more} more"
 }
 
+// The tests of `it` that walk the whole checkout, whatever its parts. One
+// this list lacks costs time, not soundness: scripts/kept.nika sees the walk,
+// so `it` runs a second time without links there (`kept: it runs again`).
+fn drive_tree_tests() -> Vec[String] {
+	return [
+		"ignore_pattern::nothing_in_the_tree_used_the_underscore_as_a_name",
+		"range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning",
+		"std_imports::no_nika_source_in_the_tree_brings_a_name_in",
+	]
+}
+
 // The rows of the perf gate a round counts.
 fn drive_perf_rows() -> String { return "brc.nikaia,check.gate,check.chain" }
 
@@ -2399,9 +2420,27 @@ fn drive_step_out(name: String) -> String throws { return f"target/drive-{drive_
 
 // Starts COMMAND, the step NAME of a round, beside what runs next;
 // drive_step_end waits for it. Its output goes to a file, so it never waits on
-// a full pipe.
-fn drive_step_start(name: String, command: String) -> process::Child throws {
-	return process::command("sh", ["-c", f"{{ {command}; }} > {drive_step_out(name)} 2>&1"]).spawn()
+// a full pipe. It runs under scripts/kept.nika: green before, with everything
+// it may have read unchanged, it does not run again, so a round after a fix to
+// a test, or after a run that was killed, takes only the steps the fix
+// reaches. OUTPUT, when not "", is a file below target/ it writes for a later
+// step. A checkout without that script runs it as it is.
+fn drive_step_start(name: String, command: String, output: String) -> process::Child throws {
+	let out = drive_step_out(name)
+	if !fs::exists("scripts/kept.nika", drive_here()) {
+		return process::command("sh", ["-c", f"{{ {command}; }} > {out} 2>&1"]).spawn()
+	}
+	let more = if output == "" { "" } else { f" --output '{output}'" }
+	return process::command(
+		"sh",
+		["-c", f"'{drive_exe()}' run scripts/kept.nika -- {name} \"$DRIVE_STEP\"{more} > {out} 2>&1"],
+	).env("DRIVE_STEP", command).spawn()
+}
+
+// The step NAME run to its end (drive_step_start, drive_step_end).
+fn drive_step(name: String, command: String, output: String) -> (bool, String) throws {
+	let mut child = drive_step_start(name, command, output)
+	return drive_step_end(name, child)
 }
 
 // Waits for the step NAME that drive_step_start started as STEP: whether it
@@ -2410,6 +2449,9 @@ fn drive_step_end(name: String, mut step: process::Child) -> (bool, String) thro
 	let ended = step.wait()
 	let said = drive_read(drive_step_out(name))
 	process::command("rm", ["-f", drive_step_out(name)]).run()
+	for line in said.split("\n") {
+		if line.starts_with("KEPT ") || line.starts_with("kept: ") { drive_log(line.clone()) }
+	}
 	return (ended.ok, said + ended.stderr)
 }
 
@@ -2427,7 +2469,7 @@ fn drive_beside_start(name: String, title: String, command: String) -> DriveBesi
 		name: name.clone(),
 		title: title,
 		began: drive_now(),
-		step: drive_step_start(name, command),
+		step: drive_step_start(name, command, ""),
 	}
 }
 
@@ -4421,7 +4463,6 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 		[
 			"-f",
 			drive_ledgers_failed(),
-			drive_work_log(),
 			drive_ledgers_stamp(),
 			drive_ledgers_ran(),
 		],

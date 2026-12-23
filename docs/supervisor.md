@@ -371,7 +371,12 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     tests and first errors), so a repair can begin before the round is over;
     a compiler test that ran into its time limit runs once more alone, with the
     same limit, and that decides for it (`TIMEOUT under load, alone: ok` or
-    `RED`);
+    `RED`).
+    The long steps (`it`, `--lib`, `ledgers --check`, the unproved checks, the
+    counted rows) keep a green verdict until something they may have read
+    changes (`scripts/kept.nika`, `KEPT <step>` in the log; `target/kept/` holds
+    the verdicts, removing it forgets them): a round after a fix to a test, or
+    after a killed run, runs only what the fix reaches;
     `drive.nika --merge-check BASE` runs the same round on HEAD and pushes
     nothing;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head

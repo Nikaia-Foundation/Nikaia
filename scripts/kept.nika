@@ -1,0 +1,400 @@
+// A check's green verdict, kept until something it may have read changes
+// (2026-12-23: a round of the driver's short checks takes 40 minutes, and
+// after a fix to one test's `.stdout` every step of it ran again).
+//
+//     nikaia run scripts/kept.nika -- NAME COMMAND [--output FILE]
+//
+// Runs the shell COMMAND in the repository's root, prints what it printed and
+// exits as it did, unless the last run of the step NAME was green and
+// everything it may have read is as it was: then it runs nothing, prints
+// `KEPT NAME: green at <sha8>, <n> inputs unchanged (never opened: ...)` and
+// exits 0. Red is never kept, and in doubt the command runs.
+//
+// **What a step reads is measured, not listed.** The checkout is divided into
+// parts: each entry of the root, of `tests/` and of `tests/compiler/`. The
+// command runs in a mount namespace of its own (`unshare -m`) in which every
+// part but `target`, `crates` and Cargo's files is a symbolic link to where
+// the part really is. The kernel stamps a link's access time when a path is
+// resolved through it, whatever the call: a read, a `stat`, a listing, a
+// question for a file that is not there. A link whose time did not move was
+// not passed, so nothing the command did can depend on what lies behind it. A
+// part whose link was passed is an input, all of it, and in the next run it
+// is no link any more.
+//
+// A listing of a directory that holds links is seen by that directory's own
+// access time. Whoever lists it may treat a link otherwise than a directory
+// (a walk that follows none), so such a run is no verdict, and that directory
+// gets no links from then on. The same where the command was red after passing
+// a link. The command then runs again with all it opened left plain, and if
+// that is no verdict either, on the plain checkout, where nothing is kept.
+//
+// **The inputs** (`kept_state`): every file of the checkout git does not
+// ignore, and the ignored ones outside a `target` directory, by content, less
+// the parts whose link was not passed; the command; the environment; the
+// versions of rustc, cargo, cc and valgrind, the kernel and the number of
+// cores; the compiler `target/fast/nikaia`; this script. They are taken
+// before and after the run: where they differ, another session changed the
+// checkout meanwhile, and nothing is kept. The `toolchain` line of a
+// `nikaia.lock` is left out, as `ledgers.nika` leaves it out: a build writes
+// it into the checkout, and the toolchain is an input by itself.
+//
+// `.git` has no content to compare: a step that passed its link is not kept,
+// whichever git command or path into the object store it was. An absolute path
+// and `/proc/self/cwd` pass the links like any other. A file with a second
+// name can be read without passing one, and a link out of the checkout leads
+// to what is not compared: while the checkout holds either, nothing is kept.
+// Nor is a step that left a process running, whose reads go on.
+// A process that ran before the step and reads the checkout on its behalf
+// (a daemon it asks) is not seen: no step of a round has one.
+// `target/` and the user's caches are trusted as the step itself trusts them.
+// A step that depends on the network or on the date is not for this script;
+// a verdict older than a day is not used.
+//
+// `--output FILE` names a file below `target/` the command writes and a later
+// step reads: the verdict holds only while it is there as the green run left
+// it.
+//
+// The verdicts lie in `target/kept/NAME/`; removing the directory forgets
+// them. Where no namespace can be made (no root, not Linux) the command runs
+// plain and nothing is kept.
+use std::cli
+use std::env
+use std::fs
+use std::hash
+use std::path
+use std::process
+use std::text
+
+fn sh(script: String) -> process::Output throws {
+	return process::command("sh", ["-c", script]).run()
+}
+
+fn here() -> fs::Root { return fs::Root::Dir(".") }
+
+// The file at PATH, "" where there is none.
+fn read(path: String) -> String throws {
+	if !fs::exists(path, here()) { return "" }
+	return fs::read_to_string(path, here())
+}
+
+// One line per file of the checkout that is an input of some step: its digest
+// and its path. A tracked file that is not there has a line saying so. A link
+// has one with where it points, and an `outside` line when that is not in the
+// checkout; a file with a second name (a hard link) has a `twin` line.
+fn files_lines(dir: String) -> String throws {
+	return process::command("sh", ["-c", "export LC_ALL=C
+n=$1/names l=$1/symlinks
+{ git ls-files -z -co --exclude-standard
+  git ls-files -z -oi --exclude-standard -- ':!:target' ':!:**/target/**' ':!:target/**'
+} | sort -zu | grep -zv '/target/' > \"$n\"
+grep -zv 'nikaia\\.lock$' \"$n\" | xargs -0 -r sha256sum -- 2>/dev/null
+grep -z 'nikaia\\.lock$' \"$n\" | while IFS= read -r -d '' f; do
+  printf '%s  %s\\n' \"$(grep -v '^toolchain = ' \"$f\" 2>/dev/null | sha256sum | cut -c1-64)\" \"$f\"
+done
+xargs -0 -r stat -c '%a %F  %n' -- < \"$n\" 2>&1 | sed 's/^stat: cannot statx* .\\(.*\\).: No such.*/absent  \\1/'
+xargs -0 -r sh -c 'for f; do [ ! -L \"$f\" ] || printf \"%s\\0\" \"$f\"; done' sh < \"$n\" > \"$l\"
+xargs -0 -r stat -c '%N  %n' -- < \"$l\"
+xargs -0 -r realpath -m -- < \"$l\" | grep -vF \"$(pwd -P)/\" | sed 's/^/outside  /'
+xargs -0 -r stat -c '%F %h  %n' -- < \"$n\" 2>/dev/null | sed -n '/^regular[a-z ]* 1  /d; s/^regular[a-z ]* [0-9]*  /twin  /p'
+", "kept", "./" + dir]).run().stdout
+}
+
+// What is not in the checkout: the compiler, the toolchain, the machine and
+// the environment, the user's git and Cargo settings among it. The driver's
+// own variables name its run, not the step's input; `_`, `SHLVL` and `OLDPWD`
+// are the shell's.
+fn outside_script() -> String {
+	return "sha256sum target/fast/nikaia; rustc -vV; cargo -V; cc --version | head -1; valgrind --version 2>&1; sha256sum ~/.gitconfig ~/.cargo/config.toml ~/.cargo/config 2>&1; uname -srm; nproc; env | LC_ALL=C sort | grep -v '^NIKAIA_DRIVE_\\|^_=\\|^SHLVL=\\|^OLDPWD='"
+}
+
+// The part of the checkout PATH lies in: an entry of the root, of `tests` or
+// of `tests/compiler`.
+fn part_of(path: String) -> String {
+	let words: Vec[String] = path.split("/").collect()
+	if words[0] != "tests" || words.len() < 2 { return words[0].clone() }
+	if words[1] != "compiler" || words.len() < 3 { return f"tests/{words[1]}" }
+	return f"tests/compiler/{words[2]}"
+}
+
+// The lines of FILES (files_lines) that lie in none of the parts UNREAD, and
+// what lies outside the checkout.
+fn kept_state(files: String, outside: String, command: String, unread: ref Vec[String]) -> String {
+	let mut lines: Vec[String] = []
+	for line in files.split("\n") {
+		let (_, path) = line.split_once("  ") ?? ("", line)
+		if path == "" || unread.contains(part_of(path)) { continue }
+		lines.push(line.clone())
+	}
+	return f"command {command}\n{outside}\n{lines.join("\n")}\n"
+}
+
+// The first line in which the states OLD and NEW differ, in a few words.
+fn difference(old: String, new: String) -> String {
+	let before: Vec[String] = old.split("\n").collect()
+	let after: Vec[String] = new.split("\n").collect()
+	for i in 0..<after.len() {
+		if i < before.len() && before[i] == after[i] { continue }
+		let (_, path) = after[i].split_once("  ") ?? ("", after[i])
+		let (name, _) = path.split_once("=") ?? (path, "")
+		return name.clone()
+	}
+	return "a file is gone"
+}
+
+// Runs target/kept/$1/command under the links target/kept/$1/links names, in
+// a mount namespace of its own. Leaves in target/kept/$1: `code`, the
+// command's exit; `passed`, the links it passed; `listed`, the directories
+// with links it listed. No `code`: the namespace could not be made.
+fn wired_script() -> String {
+	return "set -e
+root=$PWD
+w=$root/target/kept/$1
+rm -f \"$w/code\" \"$w/left\" \"$w/passed\" \"$w/listed\" \"$w/tmp\"
+t=$(mktemp -d)
+echo \"$t\" > \"$w/tmp\"
+mkdir \"$t/real\"
+mount --bind \"$root\" \"$t/real\"
+n=0
+for parent in . tests tests/compiler; do
+  if [ $parent = . ]; then pre=; else pre=$parent/; fi
+  cut -f1 \"$w/links\" | grep -qx \"$parent\" || continue
+  n=$((n + 1))
+  over=$t/over$n
+  mkdir \"$over\"
+  mount -t tmpfs -o strictatime,mode=755 kept \"$over\"
+  for name in $(cd \"$t/real/$parent\" && ls -A); do
+    from=$t/real/$pre$name
+    if cut -f2 \"$w/links\" | grep -qxF \"$pre$name\"; then ln -s \"$from\" \"$over/$name\"
+    elif [ -L \"$from\" ]; then cp -P \"$from\" \"$over/$name\"
+    elif [ -d \"$from\" ]; then mkdir \"$over/$name\"; mount --bind \"$from\" \"$over/$name\"
+    else : > \"$over/$name\"; mount --bind \"$from\" \"$over/$name\"; fi
+  done
+  mount --rbind \"$over\" \"$root/$parent\"
+done
+cd \"$root\"
+awk -F'\\t' '{print $2}' \"$w/links\" | while read -r p; do touch -h -a -d @1000 \"$p\"; done
+cut -f1 \"$w/links\" | sort -u | while read -r p; do touch -a -d @1000 \"$p\"; done
+set +e
+sh \"$w/command\"
+code=$?
+mine=$(readlink /proc/self/ns/mnt)
+for p in /proc/[0-9]*; do
+  [ \"$p\" = /proc/$$ ] || [ \"$(readlink \"$p/ns/mnt\" 2>/dev/null)\" != \"$mine\" ] || tr '\\0' ' ' < \"$p/cmdline\"
+done > \"$w/left\" 2>/dev/null
+cut -f2 \"$w/links\" | while read -r p; do [ \"$(stat -c %X \"$p\")\" = 1000 ] || echo \"$p\"; done > \"$w/passed\"
+cut -f1 \"$w/links\" | sort -u | while read -r p; do [ \"$(stat -c %X \"$p\")\" = 1000 ] || echo \"$p\"; done > \"$w/listed\"
+echo $code > \"$w/code\"
+"
+}
+
+// The directory that holds the part PART.
+fn holder(part: String) -> String {
+	if part.starts_with("tests/compiler/") { return "tests/compiler" }
+	if part.starts_with("tests/") { return "tests" }
+	return "."
+}
+
+// The parts a run of a step replaces by links: every one there is, but what
+// each step needs (`target`, `crates`, Cargo's files), the two directories
+// that are divided themselves, and those PLAIN names: a part an earlier run
+// passed, or a directory it listed, whose parts are all left as they are.
+fn links(plain: ref Vec[String]) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	let there = sh("ls -A; ls -A tests 2>/dev/null | sed 's|^|tests/|'; ls -A tests/compiler 2>/dev/null | sed 's|^|tests/compiler/|'").stdout
+	for line in there.split("\n") {
+		let part = line.trim().clone()
+		if part == "" || part.contains(" ") || part.contains("\t") { continue }
+		if part == "target" || part == "crates" || part == "tests" || part == "tests/compiler" {
+			continue
+		}
+		if part.starts_with("Cargo.") || part == ".cargo" || part == "rust-toolchain.toml" {
+			continue
+		}
+		if plain.contains(part) || plain.contains(holder(part)) { continue }
+		out.push(part)
+	}
+	return out
+}
+
+fn lines_of(text: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for line in text.split("\n") {
+		if line != "" && !out.contains(line) { out.push(line.clone()) }
+	}
+	return out
+}
+
+fn say(line: String) throws { eprintln(f"kept: {line}") }
+
+// The digest of the file OUTPUT, "" for none named or none there.
+fn output_digest(output: String) -> String throws {
+	if output == "" || !fs::exists(output, here()) { return "" }
+	let data = fs::read(output, here())
+	return hash::sha256_hex(data.iter().cloned().collect())
+}
+
+// One run of a step under links: whether the namespace could be MADE, the
+// command's exit and output, the parts that were links (WIRES), those it
+// PASSED and the directories of links it LISTED.
+struct Wired {
+	made: bool,
+	code: i64,
+	stdout: String,
+	stderr: String,
+	wires: Vec[String],
+	passed: Vec[String],
+	listed: Vec[String],
+}
+
+impl Wired {
+	// Whether the run may have seen links where the checkout has none.
+	fn is_no_verdict(ref self) -> bool {
+		return self.listed.len() > 0 || (self.code != 0 && self.passed.len() > 0)
+	}
+
+	fn why(ref self) -> String {
+		if self.listed.len() > 0 { return f"it listed {self.listed.join(" ")}" }
+		return f"red after opening {self.passed.join(" ")}"
+	}
+}
+
+// Runs the command of the step NAME with every part but those in its `plain`
+// file a link, and adds to that file what it passed and listed.
+fn wired_run(name: String) -> Wired throws {
+	let dir = f"target/kept/{name}"
+	let mut plain = lines_of(read(f"{dir}/plain"))
+	let wires = links(plain)
+	let mut table: Vec[String] = []
+	for part in wires { table.push(f"{holder(part)}\t{part}\n") }
+	fs::write(f"{dir}/links", here(), table.join(""))
+	process::command("rm", ["-f", f"./{dir}/code"]).run()
+	let run = process::command(
+		"unshare",
+		["-m", "sh", "-c", wired_script(), "kept", "./" + name],
+	).run()
+	// The mounts went with the namespace; its directories are empty now.
+	sh(f"t=$(cat {dir}/tmp) && [ -n \"$t\" ] && cd \"$t\" && rmdir real over1 over2 over3 2>/dev/null; rmdir \"$t\"")
+	let made = fs::exists(f"{dir}/code", here())
+	let passed = lines_of(read(f"{dir}/passed"))
+	let listed = lines_of(read(f"{dir}/listed"))
+	if made {
+		for p in passed { if !plain.contains(p) { plain.push(p.clone()) } }
+		for p in listed { if !plain.contains(p) { plain.push(p.clone()) } }
+		fs::write(f"{dir}/plain", here(), plain.join("\n") + "\n")
+	}
+	return Wired {
+		made: made,
+		code: text::parse_i64(read(f"{dir}/code").trim()) ?? 1,
+		stdout: run.stdout,
+		stderr: run.stderr,
+		wires: wires,
+		passed: passed,
+		listed: listed,
+	}
+}
+
+// Ends with CODE, a command's exit: a signal's is 1.
+fn finish(code: i64) throws {
+	process::exit(if code < 0 || code > 255 { 1 } else { code })
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	let known = args.len() == 3
+		|| (args.len() == 5 && args[3] == "--output" && path::is_below(args[4]))
+	if !known || !path::is_component(args[1]) || !process::is_operand(args[1]) {
+		println("usage: nikaia run scripts/kept.nika -- NAME COMMAND [--output FILE]")
+		process::exit(2)
+	}
+	let name = args[1].clone()
+	let command = args[2].clone()
+	let output = if args.len() == 5 { args[4].clone() } else { "" }
+	let dir = f"target/kept/{name}"
+	fs::create_dir(dir, here(); recursive: true)
+	fs::write(f"{dir}/command", here(), command + "\n")
+	let outside = sh(outside_script()).stdout
+	let files = files_lines(dir)
+	let now = text::parse_i64(sh("date +%s").stdout.trim()) ?? 0
+
+	// `green`: when, at which commit, the output's digest; then the parts the
+	// green run did not open. `state`: its inputs.
+	let green = lines_of(read(f"{dir}/green"))
+	if green.len() >= 3 {
+		let mut unread: Vec[String] = []
+		for i in 3..<green.len() { unread.push(green[i].clone()) }
+		let state = kept_state(files, outside, command, unread)
+		let old = read(f"{dir}/state")
+		let age = now - (text::parse_i64(green[0]) ?? 0)
+		if old == state
+			&& age >= 0
+			&& age < 86400
+			&& green[2] == f"output {output_digest(output)}" {
+			let n = state.split("\n").count()
+			println(f"KEPT {name}: green at {green[1]}, {n} inputs unchanged (never opened: {unread.join(" ")})")
+			return
+		}
+		say(if old != state {
+			f"{name} runs: changed since {green[1]}: {difference(old, state)}"
+		} else {
+			f"{name} runs: the verdict of {green[1]} is over a day old, or its output changed"
+		})
+	}
+	fs::remove(f"{dir}/green", here()) catch {}
+
+	// The first run under links may be no verdict (a directory of links was
+	// listed, or it was red after passing one). It says which parts the step
+	// opens; the second leaves those plain, and may be kept. Where that is no
+	// verdict either, the command runs on the plain checkout.
+	let mut turn = wired_run(name)
+	if turn.made && turn.is_no_verdict() {
+		say(f"{name} runs again with what it opened left plain: {turn.why()}")
+		turn = wired_run(name)
+	}
+	if !turn.made || turn.is_no_verdict() {
+		say(if turn.made {
+			f"{name} runs again plain, nothing is kept: {turn.why()}"
+		} else {
+			f"{name} runs plain, nothing is kept: no mount namespace: {turn.stderr.trim()}"
+		})
+		let again = process::command("sh", [f"./{dir}/command"]).run()
+		print(again.stdout)
+		eprint(again.stderr)
+		finish(again.code)
+	}
+	print(turn.stdout)
+	eprint(turn.stderr)
+	if turn.code != 0 { finish(turn.code) }
+	let wires = turn.wires
+	let passed = turn.passed
+	if passed.contains(".git") || !wires.contains(".git") {
+		say(f"{name} green, not kept: it reads .git")
+		return
+	}
+	let left = read(f"{dir}/left").trim().clone()
+	if left != "" {
+		say(f"{name} green, not kept: it left a process running: {left}")
+		return
+	}
+	for line in files.split("\n") {
+		let (what, path) = line.split_once("  ") ?? ("", "")
+		if what != "twin" && what != "outside" { continue }
+		say(f"{name} green, not kept: {path} {if what == "twin" { "has a second name (a hard link)" } else { "leads out of the checkout" }}")
+		return
+	}
+	let mut unread: Vec[String] = []
+	for part in wires { if !passed.contains(part) { unread.push(part.clone()) } }
+	let state = kept_state(files, outside, command, unread)
+	if kept_state(files_lines(dir), sh(outside_script()).stdout, command, unread)
+		!= state {
+		say(f"{name} green, not kept: the checkout changed while it ran")
+		return
+	}
+	let sha = sh("git rev-parse --short=8 HEAD").stdout.trim().clone()
+	fs::write(f"{dir}/state", here(), state)
+	fs::write(
+		f"{dir}/green",
+		here(),
+		f"{now}\n{sha}\noutput {output_digest(output)}\n{unread.join("\n")}\n",
+	)
+}
