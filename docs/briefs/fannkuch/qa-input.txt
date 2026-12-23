@@ -1,0 +1,279 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/fannkuch/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 1 more than the census in 406 files counted
+  tests/compiler/tests/par_iter_runs_on_at_most_cores_threads.nika NK1111: 1, the census says 0
+    tests/compiler/tests/par_iter_runs_on_at_most_cores_threads.nika:24  NK1111  `{task::cores()}` here is plain text now; it used to insert a value.
+fix each new warning; never add it to the census
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+225946703 tests: a lent enum's text binding flows into a String result, so two refusal tests use a list and spec block #97 compiles
+4d2d9882a ledgers: regenerate for the tree under test
+13744f878 badges: regenerate for the tree under test
+96fd6571f fannkuch-redux: speed.nika works out the next permutation before the flips, as C #6 does
+6eafbb148 simd: sixteen byte lanes stay one vector, read whole and chosen by a constant
+b200bd86b std: walks, folds and pool tasks run on a rayon pool sized at task::cores(), not rayon's global pool
+398a47c58 Merge origin/red/next into the fannkuch lane: game.nika and its time test take red/next's side (it holds the lane's --samples, --together and --n), WALK_VERSION 11.0 for red/next's walk changes, the unproved ledger refreshed, lowered files re-lowered
+47970c32b Test: a par_iter walk at user-pool 2 runs on at most two threads, as a known defect
+9c1ce4f98 Regenerate the red batch's lowered files with its own compiler
+048b0ae08 Merge queue/selfhosting into the red batch (without queue/solver)
+835ad111d Merge remote-tracking branch 'origin/queue/euf' into red/batchB
+a8d819ee2 Merge remote-tracking branch 'origin/queue/performance' into red/batchB
+3e2a33d11 Merge origin/queue/quick into red/batchB
+570e37fcb Merge origin/queue/fannkuch into red/batchB (generated lowered files re-lowered at the end)
+f536941ee Merge remote-tracking branch 'origin/queue/kani' into red/batchB
+7e2b6204e Merge remote-tracking branch 'origin/queue/bugs-2' into red/batchB
+1ed0aee6e Merge remote-tracking branch 'origin/queue/solver-fixes' into red/batchB
+cf866d984 Merge remote-tracking branch 'origin/queue/priority' into red/batchB
+7b83a419e Merge origin/develop into the fannkuch lane: the unproved ledger keeps both sides' entries, WALK_VERSION 10.7 for the two walk changes, lowered files re-lowered
+4f7398c01 supervisor.md: the second bug lane (bugs-2)
+3d56fdc5c project_drive_static_libc finds --target with a for over 1..<len, so its index arithmetic is proved and the unproved-overflow ratchet holds
+fce0f65ec badges: regenerate for the tree under test
+019e17e63 Merge origin/develop: perf.baseline in instructions
+7af09952b perfgate: sum callgrind's summary line only; the x86 baselines halved to instructions
+2ebe8188c badges: regenerate for the tree under test
+84d0b773a check --bounds runs its one-file work on the calling thread again; only a lowering's single worker takes the 256 MB thread (385382f46 cost check.chain 3.8 %, check.gate 5.9 % in instructions)
+8db98c9bd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+641349b2b Static link: a built program links its C runtime statically; `[build] link = "dynamic"` forces the shared libc
+4a9efdb2f unproved ledger: check_simd's lane-bound code and emit_stmt's short-copy width are guarded where their values arrive
+c6bf03877 emit_expr_written: the catch, task and jump arms move to emit_expr_written_tasks, so a nested method chain fits the default stack again
+b76f3dfb3 a_short_copy_loop test: the included end is written `0..<r + 1`, as range_spelling's corpus guard asks
+7550baab4 perf.baseline: brc.nikaia re-recorded 46,687,694 to 32,664,892 instructions after task-block's extend, 30 % under its old line
+ec52c45b7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+385382f46 A lowering with one worker runs it on a thread of the same 256 MB stack as many, since the emitter takes 8 KB a level of a method chain and the main thread's 8 MB ends at about 950 links
+ebed2321c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+99157f077 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e8745f909 website: the thanks link Silicon Scaffolding's site in parentheses after the name
+ede1c6e8f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b7d849e93 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6f28283a9 Kani mode: standard output's write error is a plain type under cfg(kani) (ADR-proof-kani-v1 D4 amendment 9, ADR-platform-layer-v1)
+0cd2ee71e game.nika --time: the estimates compare against the program --reference names, and a dry run's start offsets are made up, so the test's samples are the same every run
+55235f775 game.nika --time: --samples keeps every run with three estimates, --together runs pairs, --n sizes a problem
+ed507bf35 ADR-proof-kani-v1 D4 amendment 11: no trace in Thrown and a plain due sort under cfg(kani)
+334233532 A run's iter hands views of any element to a closure as a list's does
+44fedf746 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+cf6eea488 std: the runtime's locks are single-threaded under cfg(kani) (ADR-proof-kani-v1 D4 amendment 10, ADR-platform-layer-v1)
+fe28b003b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c12a7d6b0 commit.nika writes every Fixes: and Part: line and reads a report below $TMPDIR
+d43f5008f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a19d2db7a decision-2383: the bumpalo row's figure from the corrected perf baseline
+b0b92e590 perf.baseline: re-record the callgrind counts after the double count's fix; nothing got faster
+f17fee56f perfgate: sum one totals line per callgrind file, not summary and totals both
+eaed8ff0a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b24e43479 game.nika --time keeps every run (--samples), prints three estimates with their spread, times the reference and each program at once on halves of the cores (--together, --pinned), and sizes a problem with --n
+ebc369a7f check: a typed let over a place is typed the view it binds, so a keeper handed it is NK1102
+d4904f32b ADR-proof-kani-v1 D4 amendment 10: the runtime's locks are single-threaded under cfg(kani)
+fa6d3e8f6 raw-sink help names a root apart from the value it joins (base.join(root), never dir.join(dir))
+dabbd0cc3 tests: a typed let over a list element, kept, is accepted and rustc refuses it (known defect)
+537b40b81 k-nucleotide finds section THREE with one search and writes its codes a line at a time with extend: input path about 9.8M instructions against Rust #3's 13.4M, 263.4 instructions a letter, 0.90 of Rust #3
+d9f5816d7 emit: a typed let over a list element or a field binds the view it lends
+aaa92735b task-block: a list's extend of an iterator of exact length goes through std's Vec::extend where its memory is the global allocator's, so a mapped byte loop is one vector loop: k-nucleotide's input loop 16.6M to 5.4M instructions
+4e6c0d09d tests: a typed let over a list element or a field is rustc NK1343 (known defect)
+56bae2ea7 check: a list's first or last over T? elements is one T?, not a T??
+18cf61d43 ADR-proof-kani-v1 D4 amendment 9: stdout's write error is a plain type under cfg(kani)
+5d1906730 toml test: a field given twice is refused at the second key (line 3)
+0e8cc8604 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+4131e0a76 tests: a list's first or last over T? elements is a T?? (known defect)
+c8ec46536 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+68c050166 benches: hello and json-small counted again after the two imports fewer: hello release 431,857 to 428,254, json-small's loader 151,088 to 149,250 against serde_json's 145,812
+a2eb971d0 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2f08eb48f Kani mode: stdout's write primitive at Fd::write under cfg(kani), Ok or a simple io::Error (ADR-proof-kani-v1 D4 amendment 8, ADR-platform-layer-v1)
+2e23581df std asks whether standard output is a terminal with rustix's ioctl on Linux, not libc's isatty: one symbol fewer for the loader, json-small's loader 149,663 to 149,250 instructions
+4c719ae64 task-block maps its pages through glibc's mmap64, the name std already imports: one symbol fewer for the loader, json-small's loader 151,088 to 149,663 instructions
+6bf9fe477 Merge origin/develop into the fannkuch lane: bounds_proven's WALK_VERSION 10.6 (develop's 10.5 and the lane's lane-bound walk change), lowered files re-lowered
+f5b044e40 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+fc8e1da00 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+62573841e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+bc252eb11 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0a64d8879 k-nucleotide sizes each map ahead for every key it can meet: 271.5 instructions a letter, 0.93 of Rust #3
+12626a709 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b65e7672a grammar: a members field given twice fails at the second key, not at the list's end
+5a48607da Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ff3582496 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+3f1d83d3d docs: the solver session integrates its sub-lanes; blocking fixes on queue/solver-fixes
+77d56550f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+05a11380c fix: a lent copy handed on by an arm beside a value of its own is copied out
+d6ba84fe3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c0cb04ef4 supervisor: the quick lane takes small, decision-free ready issues no lane holds
+743ecdb46 fix: a written `from` on a built result, and a key a cloned path-typed set only looks up, reach no view (Fixes #4493)
+ac93a1b2e ledgers: regenerate for the tree under test
+dfde8ea07 test: a key a cloned library set only looks up, reaching the result, as a known defect (Part of #4493)
+9fd5bb6ce bounds_returns: the walked memo keys on the walk's goals, not on everything asked
+a7d7c17d1 test: a written `from` on a struct or list built from the parameter, as a known defect (Part of #4493)
+3909a2078 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ae8647aaf Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b355db775 ADR-proof-kani-v1 D4 amendment 8: stdout's write primitive at Fd::write under cfg(kani)
+a8d468f42 badges: regenerate for the tree under test
+f6290cb1d Merge origin/develop: re-lowered with the merged emitter (cexport_wasm_js indexed, a sequence's position through ?. stays i64)
+33af0c9ca Merge origin/develop into develop: io.rs and gate.rs keep the cfg(kani) arms (stdout_is_terminal, Descriptor, Moment) beside develop's wasm32-unknown arms and the line's waker; cexport takes develop's hosted export with rt::caught; re-lowered
+79eb07207 A build walks the user cache only when its size record may pass the limit (cache_settle in Nikaia)
+207a66f31 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b7364c259 Merge origin/develop: re-lowered with the merged emitter (a map read with a fallback compares as itself)
+2c69d1dfc Kani mode: stdout under cfg(kani) takes a 1 KiB buffer, an arbitrary terminal test and one descriptor-and-write primitive with an arbitrary result (ADR-proof-kani-v1 D4 amendment 7, ADR-platform-layer-v1)
+fb41ebd57 A match binding of a lent enum is returned as a field read of a lent struct is, and contracts_sync_from returns its binding
+4d55e087e ADR-proof-kani-v1 D4 amendment 7: stdout under cfg(kani) (1 KiB buffer, arbitrary terminal test, one write primitive with an arbitrary result)
+fba491cb5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d21c31c91 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+10d18d0ac A call on a local list of views is a Vec's in the keeps column (#4476)
+f26ef1bd0 Pin the keeps column of a list of views filled beside an own push as a known defect (#4476)
+28c6215b6 Kani mode: the task gate's clock is rt::now(), a monotonic clock of arbitrary pace under cfg(kani) (ADR-proof-kani-v1 D4 amendment 6)
+18f14d48f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+684088872 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+3075ec2db ADR-proof-kani-v1 D4 amendment 6: under cfg(kani) the task gate's clock is rt::now(), a monotonic clock of arbitrary pace (from #4494)
+82c5fe942 Merge origin/develop into the Kani lane: task-block's kani_thread_start also resets the tally's counted and mark cells; lowered files re-lowered
+6af5d8aa8 Re-lower bounds_walk.rs: the merge's lowered file lacked the read-out of an Array run's iter items (E0277 &i64 == i64)
+028f67749 std runtime under cfg(kani): no JoinHandle, no OS thread, no thread-local destructor on a task's path (ADR-proof-kani-v1 D4 amendments 1 and 5)
+321176e02 Merge origin/develop: take #4297's path_root, bounding_reads_other and entry_point, re-lowered
+51d674b0a A name that shadows a parameter hides it from the keep walk for its scope
+264b3cd2e ADR-proof-kani-v1 D4 amendment 5: the std runtime keeps no JoinHandle under cfg(kani)
+fc2752d63 Known defect: a let, for or arm that shadows a parameter keeps the parameter
+7f1c18c37 simd: sixteen byte lanes take their least and greatest in one register, as they add and mask
+30d37d28a Kani mode moves a kept stream into the chain over it instead of an async closure puller (ADR-proof-kani-v1 D1 amendment 1)
+84998f2cc ADR-377 D10: a select on a wrapping_sub's top half proves a lookup's index; fannkuch-redux speed.nika drops the flip's mask: 68.9 instructions a permutation at x86-64-v3 (was 75.4)
+e2d319ed5 Drop the four NK1261 and NK1350 warnings that went over the census
+68e7054a9 known defect: D10 cannot prove a flip's index from a select on a wrapping_sub's sign without a mask (#4462)
+f24e83a3f ADR-proof-kani-v1 D1 amendment 1: the stream puller's state moves into the chain in Kani mode
+582d374f1 tools/kani.nika lists the project's tests with `ls` run in it, no stranger-chosen root; drop the inert kani.allow.toml; no needless clone in the test
+ab1881990 warnings: fix the 11 new Nikaia warnings of the fannkuch batch (redundant `ref String`, clones of a Range or a last use, a `??` on a value)
+aba1556a9 tests: a lent copy handed on by an arm beside a value of its own, as a known defect (#4393)
+59d545ee6 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c1522edd9 Kani mode writes each async closure as a closure returning an async block (ADR-proof-kani-v1 D1 amendment 1)
+bd4e66a22 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d587d8ce4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+aa03f788a fannkuch-redux speed.nika: C #6's flip in registers, two flips a turn: 3.5 cycles a flip (was 14.0), 75.4 instructions a permutation at x86-64-v3 (was 67.6), time 1275 against C #6's 1000 (was 2120)
+4c03bedf2 comptime: a kept value is keyed by the target's architecture as well as its CPU level, so a cross build no longer answers target::has for this machine (ADR-371 D6)
+5f58f770f ledgers: regenerate for the tree under test
+1017e8461 A dependency's pub comptime is published in its ledger and reads as its type
+7d6dc5477 ADR-proof-kani-v1 D1 amendment 1: Kani mode writes async closures as closures returning an async block
+d04497918 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f224ef773 check_simd: a let-mut byte vector assigned a lookup from another let-mut vector keeps its bound, resting on that one's (ADR-377 D10)
+6a9b094f8 Known defect: a dependency's pub comptime does not read as its type
+1725f2acf tools/kani.nika: accept an absolute --project path, run nikaia test in the project as --project .
+f707ec9f7 Kani mode: a par_iter walk is the list's own walk, since kani-compiler cannot compile rayon (ADR-proof-kani-v1 D6 amendment 3)
+344addcdd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2bbb62660 simd: sixteen byte lanes add, subtract and mask in one register, as they compare
+b07d679d5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6de7e40c3 A closure hands back a view of a field of the item it is lent where the let's written type asks for views
+aaf90d615 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+239ab02de docs: QF_AX is level, 346 of 346 inside the limit
+9b13e9f34 lowered: logic after the congruence check's early stop
+2f778280b logic: the congruence check stops at the first equality that holds
+5bba7a03f Known defect: a `map` closure that projects a field of a lent element into `Vec[ref P]` is refused (#4365)
+df66c4a45 ADR-proof-kani-v1 D6 amendment 2: a harness enters a task block, an async fn is polled to the bound
+2f59dc633 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+4ff79a257 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e5000accd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+585f4e8d3 A `for` at a list's last use takes the elements beside a number filled from the list and read after it (ADR-views-v5 D34)
+3389d2d0c lowering: a short copy loop over an Array runs over its whole width, so it does not become a memmove call (fannkuch_bytes with the `>=` exit 204.7 -> 171.9 at x86-64)
+bb6a01617 parser: a struct pattern takes a trailing comma, as `nikaia fmt` writes one broken over lines
+73ba188fd Kani mode: task-block hands out each allocation as its own object under cfg(kani) (ADR-proof-kani-v1 D4 amendment 3, ADR-platform-layer-v1)
+cc748e00e Known defect: a `for` at a list's last use lends when a number filled from the list is read after it (#4364)
+e3b841954 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+768c405ed Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f46040658 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+73e588647 Hand a copy of a lent list over item by item into a mixed list
+d9cfaac57 Kani: a map loop over two entries is proved under the run's bound and cap
+ee5e67f10 Pin a lent list's copy extending a mixed list as a known defect
+3dd950bdd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+adc411111 Drop the redundant ref and clone NK1261 and NK1350 flag in the compiler's sources
+26b9ac8ed Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+adeaedb31 fannkuch-redux speed.nika: the counts are i8 lanes compared signed, 67.6 instructions a permutation at x86-64-v3 (#4372)
+aee3e171e ADR-377 D7: an i64 splatted into i8, u16 or i16 lanes converts as a narrowing cast does (#4372)
+2992b7b2c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+59a889865 Kani mode: a contracted function with no frame gets a plain harness that assumes its requires and asserts its ensures (ADR-proof-kani-v1 D6 amendment 1)
+6d38c547f Known defect: an i64 splatted into i8, u16 or i16 lanes is refused by rustc (#4372)
+78cd44e51 docs: QF_AX after the closure stack of the congruence check
+bb6231b2c lowered: sv_check_euf after the closure stack
+1c1312465 logic: the congruence check keeps the closure of the last clause on a stack
+4ad4a2298 ADR-proof-kani-v1 D6 amendment 1: a contracted function without a frame gets a plain harness that assumes its requires (#4359)
+db1727787 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+5db88c830 fannkuch-redux speed.nika: n blocks by the first item on every core with par_iter fold, 69.6 instructions a permutation and 2120 against C #6's 1000
+a48c8537d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+dba20ea76 Kani run: each `nikaia test --kani` runs under an 8 GB address-space cap, and the run prints it
+0f28fb7d1 ADR-377 D7: a splat into i8, u16 or i16 lanes takes an i64 the prover keeps in range (#4372)
+ba07f1d81 bounds walk: a local Array's literal bounds its moved items, and a check that is its loop's only constant exit stays (fannkuch_bytes 181.5 -> 170.2 at x86-64)
+23f6fc696 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9566ac047 fannkuch-redux speed.nika: the next permutation by vector counts as C gcc #6, 69.6 instructions a permutation
+bcfa6cd2b simd: sixteen byte lanes compare and select in one register, a mask of them read four bits a lane on aarch64
+951a4694e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+faca9e9e7 badges: regenerate for the tree under test
+02522f92f B1: move contracts keeps, maps and send into Nikaia; host traits KeepsHost and EmitSeedsHost become closures
+f5cf178dd Kani mode unwinds to the run's bound of 17, one named constant, and the Kani run names it (ADR-proof-kani-v1 D5 amendment 1)
+f18fdb6b7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f0574f6fa Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ee91231e3 solver-workload: QF_AX 338 of 346, no wrong answer, the swap row by the check and lemma index
+f69afbbc3 lowered: the hashed congruence table and the array lemma index
+9c5fe9457 ADR-proof-kani-v1 D5 amendment 1: the run's bound is 17, for std's 16-lane group load (#4358)
+373d040ff Merge origin/develop into the kani lane (tools/kani.nika by hand, lowered files re-lowered)
+655d5ab59 B1: drop contracts/sync, touch and ty re-export modules; callers name nikaia_compiler
+8c83fb065 logic: the array lemmas find a select and an application through a map, not a walk over every application (ADR-solver-euf-v1)
+182f06028 logic: the congruence check keeps each clause's signatures in a hashed table that grows, not a dense scan (ADR-solver-euf-v1)
+4a5d043c0 Kani run names its field-sensitivity limit, read from what the build passed CBMC (ADR-proof-kani-v1 D4 amendment 4)
+a10a1b684 contracts/keep.rs leaves the Rust for ledger_columns.nika (#4183 item 1)
+b76be0142 lowered: sv_check_euf with the congruence index
+9b88f9417 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f3166c7e9 contracts/order, sharing and tether leave the Rust for ledger_columns.nika (#4183 item 1)
+bef054a26 sv_check: the replay holds the congruence index and hands it to each EUF clause (ADR-solver-euf-v1 D7)
+5d4dc4464 logic: the congruence check of a proof builds the query's closure once and undoes each clause's merges in dense arrays (ADR-solver-euf-v1)
+b2ffc5501 emit: a declared function's `ref T?` takes `None` and an opened option, not `&Option`
+a6165bbc5 ADR-proof-kani-v1 D4 amendment 4: the limit is 1024, sized to a crossing lock
+02d8a69a1 contracts/throws.rs leaves the Rust for ledger_columns.nika (#4183 item 1)
+6379ce2b1 A sequence's position through `?.` is an i64 (Part I 2.2)
+3e2be5010 Kani run tracks heap objects up to 1024 elements: a crossing lock's harness finishes (ADR-proof-kani-v1 D4 amendment 4)
+eafbb4dc4 tests: known defect, a local Array whose writes move its own items keeps no element bound (#4342)
+708796da5 A lambda's return gives map what it hands back, and extend hands a walk's items over into a mixed list
+0e7811106 ADR-proof-kani-v1 D4 amendment 4: the Kani run passes a raised field-sensitivity limit sized to small objects
+4a520dcc7 Known defect: a mixed Vec[String] refuses extend of owned text (Part of #4323)
+ffef6faf0 fannkuch-redux: speed.nika serves the unsafe row too, speed-unsafe.nika deleted
+6953faa0e fannkuch-redux speed.nika: the tables of flips and turns computed at the build, n bounded by 16 on both paths
+e9fd94f7b check: a vector repeated in a list of vectors takes the element type, as a list written out does (ADR-377 D3)
+fee9d78c0 A let over a choice of places, one read through something lent, lends each arm instead of moving out of a shared reference
+6d0efe895 Kani: a contract harness starts task-block's thread-locals at a thread's start values (ADR-proof-kani-v1 D4 amendment 2, ADR-platform-layer-v1)
+7f2bf165b Known defect: a let of a choice between places moves out of a shared reference (Part of #4322)
+dfb9cefc2 A map's keys() and values() lend their items, so a lambda's tuple pattern over them copies its number parts
+6976ecd80 ledgers: regenerate for the tree under test
+dc3e4b21b Known defect: a lambda's tuple pattern over a map's keys or values keeps its number part a view (Part of #4321)
+46c3aad84 sv_ask: the compiler's questions use the hand pick's pipeline, not the strategy table's rows
+e65a47c77 ADR-proof-kani-v1 D4 amendment 3: under cfg(kani) task-block hands out each allocation as its own object
+114b979b3 ledgers: regenerate for the tree under test
+08289893e The touch, locks and sync columns' adapters leave the Rust for crates/nikaia/src/ledger_columns.nika (#4183 item 1)
+59fb2ee4c Kani: two loops a map harness could not bound, now loop-free (task-block's refilter, text-key's type test)
+54609beee A comptime simd::Fixed crosses as its lanes, and its lanes prove a lookup's index (ADR-311 D17, ADR-377 D10)
+a067b6554 ADR-proof-kani-v1 D4 amendment 2: a contract harness starts the runtime's thread-locals at a thread's start values
+c0f9ede99 A let-mut byte vector keeps its lane bound, and a lane read of a proved vector is bounded for the bounds walk (ADR-377 D10)
+2a800628a parsed_view_of is Parsed::view in parsed.nika (#4182 item 4)
+fde21304b A literal of a dependency's record of views handed back points into what it reads
+fcffa72bd Fannkuch lane; ADR-377 D10 reads a let-mut vector, a comptime constant and a lane read; ADR-311 D17: a simd::Fixed crosses as its lanes
+a101ffc4e A ref T? field takes a T? of its own read off a place, lent inside its option
+f847ad1e3 The Ty, Sync, Variant and Signature extension traits leave the Rust (#4182 item 4)
+3a65f2aba Kani mode: a crossing lock's door asks no thread id under cfg(kani) (ADR-proof-kani-v1 D4, ADR-platform-layer-v1)
+cb88379c9 Parsed as a Nikaia record in crates/nikaia/src/parsed.nika (#4182 item 3)
+78a93bea3 A test facade nikaia::testing: the Rust tests reach the crate's internals only through it (ADR-294 D21)
+07401cd55 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+bb08aa803 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+57894405d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+8743a77c9 par_iter(stack_bytes:), process::spawn(group:) and Child::wait_timeout (ADR-host-primitives-v1 D2, D3)
+a27cf911b Build constants through one Rust accessor each, described in crate.contracts (ADR-host-primitives-v1 D1)
+489278811 nikaia check reads a crate dependency by its ledger, as lower-std does (ADR-toolchain-package-reach-v1 D1-D3)
+ccd06262c ADR-proof-kani-v1 D4, ADR-platform-layer-v1: one primitive catches a panic, `rt::caught`, and under cfg(kani) it runs the body directly
+
+Briefs and reports of this batch (docs/briefs/fannkuch/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4549.md
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4549.md.report.md
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4551.md
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4551.md.report.md
+docs/briefs/fannkuch/qa/qa-task.md
+docs/briefs/fannkuch/qa/qa-task.md.report.md
+docs/briefs/fannkuch/qa/qa-task.md
+docs/briefs/fannkuch/qa/qa-task.md.report.md
+docs/briefs/fannkuch/qa/qa-task.md
+docs/briefs/fannkuch/qa/qa-task.md.report.md
+docs/briefs/fannkuch/qa/qa-task.md
+docs/briefs/fannkuch/qa/qa-task.md.report.md
+docs/briefs/fannkuch/qa/qa-task.md
+docs/briefs/fannkuch/qa/qa-task.md.report.md
