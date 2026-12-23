@@ -263,6 +263,21 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   only refs that touch what is red; a ref that merges clean and touches no
   compiler, `std` or test source (a website page, a document) is landed
   while the red fix runs.
+* **A batch closes when the next check is free** (owner, 2026-12-23). What
+  bounds a batch is time, not a number of commits: it takes in queues while
+  the checks are busy and no longer. The red session steers by it and
+  departs from it where the case asks for it.
+  1. The short checks of `--land` are free: the batch is closed and they
+     start. From here it takes only fixes for what they find red.
+  2. Meanwhile the next batch is gathered on top of the closed one, in
+     another checkout, so it is merged and regenerated when the checks are
+     free again. Who does that is the red session's choice.
+  3. Short checks green and no CI run on `develop` under way: pushed. While
+     one runs the push waits for it, so one run goes at a time and a red one
+     is known before the next batch lies on top (73 of 200 runs from 12-14
+     to 12-22 overlapped the next). The fix of a red `develop` does not wait.
+  4. A red that is not fixed quickly takes its queue out of the batch and
+     into the next one, or back to its lane with the reason; the rest lands.
 * **`red/next` holds the integrator's newest state** (owner, 2026-12-22).
   `--queue-merge` force-pushes HEAD to `red/next` once the batch is merged
   and regenerated, and `--land` sets it to `develop`'s head after the push
