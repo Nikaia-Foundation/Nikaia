@@ -10715,7 +10715,8 @@ fn check_core_returned_callee(world: ref CheckWorld, func: ref Expr) -> String? 
 /// (ADR-327 D18, *Built whole in the turn*) is written down as a site
 /// `(-1, "", "*owner")`. Whole are a box site of the function's own, a
 /// call of a function of this file (whose own result the fixed point
-/// asks), a literal, a variant without parts and what an operator makes
+/// asks), a literal, a variant without parts or with scalars alone
+/// (`check_core_returned_scalars`) and what an operator makes
 /// (a number, a truth or text, never a box: Nikaia has no operator of its
 /// own types); a choice hands the question on to its arms. A name is
 /// written down with the site, `(-1, name, "*owner")`: one that is only
@@ -10736,13 +10737,16 @@ fn check_core_returned_part(
 				!state.facts.placed_in_block.contains(check_core_box_site_key(expr))
 			} else {
 				match check_core_returned_callee(world, func) {
-					null => false,
+					null => check_core_returned_scalars(world, expr, owner, sites),
 					named => candidates.contains(named),
 				}
 			}
 		},
-		Expr::StructLit { .. } => !check_core_box_site(state, world, expr).is_empty()
-			&& !state.facts.placed_in_block.contains(check_core_box_site_key(expr)),
+		Expr::StructLit { .. } => if check_core_box_site(state, world, expr).is_empty() {
+			check_core_returned_scalars(world, expr, owner, sites)
+		} else {
+			!state.facts.placed_in_block.contains(check_core_box_site_key(expr))
+		},
 		Expr::LitInt { .. } => true,
 		Expr::LitStr { .. } => true,
 		Expr::LitChar(_, _) => true,
@@ -10771,6 +10775,102 @@ fn check_core_returned_part(
 		}
 		sites.push((-1, name, f"*{owner}"))
 	}
+}
+
+/// **Whether `expr` is a variant or a struct built with scalars alone**,
+/// `Tree::Tip(d)`: it has no box, so its parts are placed outside the turn,
+/// and only one that needs no place is whole. A part's name is written down
+/// as a returned one is, for `check_core_scalar_name`; a call, a text and
+/// any other part answer `false`.
+fn check_core_returned_scalars(
+	world: ref CheckWorld,
+	expr: ref Expr,
+	owner: String,
+	mut sites: Vec[(i64, String, String)],
+) -> bool sync {
+	match expr {
+		Expr::Call { func, args, config, .. } => {
+			if config.len() > 0 || !check_core_a_variant(world, func) {
+				return false
+			}
+			for arg in args {
+				if !check_core_returned_scalar(world, arg, owner, sites) {
+					return false
+				}
+			}
+			return true
+		},
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				match field.value {
+					null => sites.push((
+						node_key(expr),
+						f"{world.words.resolve(field.name)}",
+						f"*{owner}",
+					)),
+					given => {
+						if !check_core_returned_scalar(world, given, owner, sites) {
+							return false
+						}
+					},
+				}
+			}
+			return true
+		},
+		else => return false,
+	}
+}
+
+/// One part of `check_core_returned_scalars`.
+fn check_core_returned_scalar(
+	world: ref CheckWorld,
+	part: ref Expr,
+	owner: String,
+	mut sites: Vec[(i64, String, String)],
+) -> bool sync {
+	match part {
+		Expr::Variable(sym, _) => {
+			sites.push((node_key(part), f"{world.words.resolve(sym)}", f"*{owner}"))
+			return true
+		},
+		Expr::LitInt { .. } => return true,
+		Expr::LitChar(_, _) => return true,
+		Expr::LitBool(_, _) => return true,
+		Expr::LitFloat(_, _) => return true,
+		Expr::Path(_, _) => return true,
+		Expr::Binary { .. } => return true,
+		Expr::Unary { op, .. } => match op {
+			UnaryOp::Ref => return false,
+			else => return true,
+		},
+		else => return check_core_returned_scalars(world, part, owner, sites),
+	}
+}
+
+/// Whether `func` names a variant with parts of an enum of this file, and no
+/// function: `Tree::Tip`.
+fn check_core_a_variant(world: ref CheckWorld, func: ref Expr) -> bool sync {
+	let segments = match func {
+		Expr::Path(segments, _) => segments,
+		else => return false,
+	}
+	if segments.len() != 2 {
+		return false
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Enum { name, variants, .. } => {
+				if world.words.resolve(name) != world.words.resolve(segments[0]) {
+					continue
+				}
+				return variants.iter().any(
+					fn(one) { world.words.resolve(one.name) == world.words.resolve(segments[1]) },
+				)
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 /// **Whether `name` is a number, a truth or a character wherever the free

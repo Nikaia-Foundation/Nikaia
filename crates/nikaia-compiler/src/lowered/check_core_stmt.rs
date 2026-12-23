@@ -6134,12 +6134,12 @@ pub(crate) fn check_core_returned_part(state: &CheckState, world: &CheckWorld<'_
             let func = nikaia_std::boxed::open(func);
             if !check_core_box_site(state, world, expr).is_empty() { !state.facts.placed_in_block.contains(&check_core_box_site_key(expr)) } else {
                 match check_core_returned_callee(world, func) {
-                    None => false,
+                    None => check_core_returned_scalars(world, expr, owner, sites),
                     Some(ref named) => candidates.contains(nikaia_std::index::as_text(&named)),
                 }
             }
         },
-        Expr::StructLit { .. } => !check_core_box_site(state, world, expr).is_empty() && !state.facts.placed_in_block.contains(&check_core_box_site_key(expr)),
+        Expr::StructLit { .. } => if check_core_box_site(state, world, expr).is_empty() { check_core_returned_scalars(world, expr, owner, sites) } else { !state.facts.placed_in_block.contains(&check_core_box_site_key(expr)) },
         Expr::LitInt { .. } => true,
         Expr::LitStr { .. } => true,
         Expr::LitChar(_, _) => true,
@@ -6165,6 +6165,73 @@ pub(crate) fn check_core_returned_part(state: &CheckState, world: &CheckWorld<'_
         };
         sites.push((-1, name, format!("*{}", owner)));
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_returned_scalars(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, owner: &str, sites: &mut Vec<(i64, String, String)>) -> bool {
+    match expr {
+        Expr::Call { func, args, config, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            if !config.is_empty() || !check_core_a_variant(world, func) { return false; }
+            for arg in args.iter() { if !check_core_returned_scalar(world, arg, owner, sites) { return false; } }
+            return true;
+        },
+        Expr::StructLit { fields, .. } => {
+            for field in fields.iter() {
+                match &field.value {
+                    None => { sites.push((node_key(expr), format!("{}", world.words.resolve(field.name)), format!("*{}", owner))); },
+                    Some(given) => { if !check_core_returned_scalar(world, given, owner, sites) { return false; } },
+                }
+            }
+            return true;
+        },
+        _ => return false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_returned_scalar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, part: &Expr, owner: &str, sites: &mut Vec<(i64, String, String)>) -> bool {
+    match part {
+        Expr::Variable(sym, _) => {
+            let sym = *sym;
+            sites.push((node_key(part), format!("{}", world.words.resolve(sym)), format!("*{}", owner)));
+            return true;
+        },
+        Expr::LitInt { .. } => return true,
+        Expr::LitChar(_, _) => return true,
+        Expr::LitBool(_, _) => return true,
+        Expr::LitFloat(_, _) => return true,
+        Expr::Path(_, _) => return true,
+        Expr::Binary { .. } => return true,
+        Expr::Unary { op, .. } => match op {
+            UnaryOp::Ref => return false,
+            _ => return true,
+        },
+        _ => return check_core_returned_scalars(world, part, owner, sites),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_variant(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> bool {
+    let segments = match func {
+        Expr::Path(segments, _) => segments,
+        _ => return false,
+    };
+    if segments.len() != 2 { return false; }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Enum { name, variants, .. } => {
+                let name = *name;
+                if world.words.resolve(name) != world.words.resolve(*(&segments[0])) { continue; }
+                return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(one.name) == world.words.resolve(*(&segments[1])) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+            },
+            _ => { },
+        }
+    }
+    false
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
