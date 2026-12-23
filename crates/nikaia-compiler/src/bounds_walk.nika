@@ -10411,10 +10411,12 @@ fn bounding_loop_invariant(
 			}
 		}
 		guesses = kept
-		// **Nor once more where those left could not** (#4565): the next
-		// walk only drops some of them.
+		// **Nor once more where those left could not**, past the free walks
+		// (#4565): the next walk only drops some of them.
 		if guesses.is_empty()
-			|| (open != null && !bounding_could_pay(walk, guesses, open ?? 0, ask)) {
+			|| (open != null
+			&& walk.walks > PAST_FREE_WALKS
+			&& !bounding_could_pay(walk, guesses, open ?? 0, ask)) {
 			break
 		}
 	}
@@ -11218,18 +11220,20 @@ fn bounding_past_named(
 /// **How many walks of a body's statements try every invariant past a
 /// loop** (#4565). An invariant that proves no open goal by itself may
 /// still carry a later loop's, which does; to find that costs a walk of the
-/// statements after the loop for each one tried. Past this many walks only
-/// one that proves an open goal itself is tried (`bounding_could_pay`).
+/// statements after the loop for each one tried. So does one only a flag asks
+/// for, which may prove nothing by itself and still leave the walk past it
+/// fewer facts for the same question. Past this many walks only one that
+/// proves an open goal itself is tried (`bounding_could_pay`).
 /// 150 is above what such a chain took in the compiler's own sources (128)
 /// and below the first of the three rounds of a body with 30 loops
 /// (`sv_xor_gather`), whose rows of loops make each one tried a full walk.
 comptime PAST_FREE_WALKS: i64 = 150
 
 /// **The invariant of the loop `here` worth a walk past it**: one that
-/// settles and, once the body took `PAST_FREE_WALKS` walks (#4565) or where
-/// only a flag asks for it, proves a goal left open after the loop when
-/// added to what held there. The walk's state is what the search left: the
-/// caller puts it back.
+/// settles and, once the body took `PAST_FREE_WALKS` walks (#4565), proves a
+/// goal left open after the loop when added to what held there. Where only a
+/// flag asks for it, its candidates must be able to pay before they settle.
+/// The walk's state is what the search left: the caller puts it back.
 fn bounding_past_invariant(
 	mut walk: BoundsWalk,
 	block: ref Block,
@@ -11241,9 +11245,9 @@ fn bounding_past_invariant(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> BoundsInvariant? {
-	let free = walk.walks <= PAST_FREE_WALKS
-		&& !bounding_past_named(walk, here, changed).is_empty()
-	if !free && bounding_past_hopeless(walk, here.start, wanted) {
+	let cheap = walk.walks <= PAST_FREE_WALKS
+	let free = cheap && !bounding_past_named(walk, here, changed).is_empty()
+	if !cheap && bounding_past_hopeless(walk, here.start, wanted) {
 		return null
 	}
 	let mut open: i64? = here.past.open
@@ -11270,7 +11274,7 @@ fn bounding_past_invariant(
 		return null
 	}
 	let stands = invariant.settled
-		&& (free || bounding_could_pay(walk, invariant.guesses, here.past.open, ask))
+		&& (cheap || bounding_could_pay(walk, invariant.guesses, here.past.open, ask))
 	bounding_past_note(walk, here.start, wanted, !stands)
 	return if stands { invariant } else { null }
 }

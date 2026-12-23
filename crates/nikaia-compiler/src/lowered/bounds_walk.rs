@@ -6002,7 +6002,7 @@ pub(crate) fn bounding_loop_invariant<__S0: nikaia_std::hash::Seed>(walk: &mut B
         let mut kept: Vec<i64> = vec![];
         for k in 0..guesses.len() as i64 { if !frame.failed.contains(&k) { kept.push(*unsafe { nikaia_std::proven::read(&guesses, (k) as usize) }); } }
         guesses = kept;
-        if guesses.is_empty() || open.is_some() && !bounding_could_pay(walk, &guesses, nikaia_std::index::or(open, || 0), &mut &mut *ask) { break; }
+        if guesses.is_empty() || open.is_some() && walk.walks > PAST_FREE_WALKS && !bounding_could_pay(walk, &guesses, nikaia_std::index::or(open, || 0), &mut &mut *ask) { break; }
     }
     walk.kept.truncate(nikaia_std::count::of(kept_from));
     for guess in guesses.iter() {
@@ -6517,8 +6517,9 @@ pub(crate) const PAST_FREE_WALKS: i64 = 150;
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_past_invariant<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, block: &Block, here: &BoundsPassed, changed: &BoundsChanged, wanted: &collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<BoundsInvariant> {
-    let free = walk.walks <= PAST_FREE_WALKS && !bounding_past_named(&walk, here, changed).is_empty();
-    if !free && bounding_past_hopeless(&walk, here.start, wanted) { return None; }
+    let cheap = walk.walks <= PAST_FREE_WALKS;
+    let free = cheap && !bounding_past_named(&walk, here, changed).is_empty();
+    if !cheap && bounding_past_hopeless(&walk, here.start, wanted) { return None; }
     let mut open: Option<i64> = Some(here.past.open);
     if free { open = None; }
     let found = bounding_loop_invariant(walk, &unsafe { nikaia_std::proven::read(&block.stmts, (here.at) as usize) }.node, here.start, here.entry.clone(), &here.written, &here.poisoned, changed, wanted, open, context, program, words, &mut &mut *ask);
@@ -6526,7 +6527,7 @@ pub(crate) fn bounding_past_invariant<__S0: nikaia_std::hash::Seed>(walk: &mut B
         bounding_past_note(walk, here.start, wanted, true);
         return None;
     } };
-    let stands = invariant.settled && (free || bounding_could_pay(walk, &invariant.guesses, here.past.open, &mut &mut *ask));
+    let stands = invariant.settled && (cheap || bounding_could_pay(walk, &invariant.guesses, here.past.open, &mut &mut *ask));
     bounding_past_note(walk, here.start, wanted, !stands);
     if stands { Some(invariant) } else { None }
 }
