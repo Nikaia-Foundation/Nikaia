@@ -3,7 +3,9 @@
 // `--locked`. A build that searched a question its file did not hold was
 // recorded in the cache all the same, and the next build was that hit: a
 // second `--locked` passed and a plain build left the entry unwritten. Only
-// a lowering whose proofs the file already holds is recorded now.
+// a lowering whose proofs the file already holds is recorded now. The
+// question is one past the cheap tier's budget of 64 branches, so that it
+// has an entry (ADR-prover-graph-v1 D6).
 use std::env
 use std::fs
 use std::process
@@ -30,17 +32,18 @@ fn main() throws {
 	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"asks\"\nversion = \"0.1.0\"\n")
-	fs::write("src/main.nika", p, "fn step(a: i64) -> i64 sync {\n\tif a > 0 && a < 100 {\n\t\tassert(a + 1 > 1)\n\t\treturn a + 1\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(step(4))\n}\n")
+	fs::write("src/main.nika", p, "fn odd(x0: i64, x1: i64, x2: i64, x3: i64, x4: i64, x5: i64, x6: i64, x7: i64) -> i64 sync {\n\tif (x0 == 1 || x0 == -1) && (x1 == 1 || x1 == -1) && (x2 == 1 || x2 == -1) && (x3 == 1 || x3 == -1) && (x4 == 1 || x4 == -1) && (x5 == 1 || x5 == -1) && (x6 == 1 || x6 == -1) && (x7 == 1 || x7 == -1) {\n\t\tassert(x0 + x1 + x2 + x3 + x4 + x5 + x6 + x7 != 1)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(odd(1, 1, 1, 1, 1, 1, 1, -1))\n}\n")
 	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
 	println(f"built: {first.code}, entries: {entries(p)}")
-	// One entry dropped: the file holds no answer for its question.
-	process::run("sed", ["-i", "$d", "nikaia.proofs"]; dir: p.path().to_text())
+	// Its entries and traces dropped: the file holds no answer for its
+	// questions.
+	process::run("sed", ["-i", "/^#/!d", "nikaia.proofs"]; dir: p.path().to_text())
 	let locked = process::run(nikaia, ["build", "--locked"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
-	println(f"--locked without one entry: {locked.code}, refused: {locked.stderr.contains("have no entry that checks")}")
+	println(f"--locked without the entries: {locked.code}, refused: {locked.stderr.contains("have no entry that checks")}")
 	let again = process::run(nikaia, ["build", "--locked"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
 	println(f"--locked again, warm cache: {again.code}, refused: {again.stderr.contains("have no entry that checks")}")
 	let plain = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
 	println(f"build, warm cache: {plain.code}, entries: {entries(p)}")
 	let settled = process::run(nikaia, ["build", "--locked"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
-	println(f"--locked with the entry: {settled.code}")
+	println(f"--locked with the entries: {settled.code}")
 }
