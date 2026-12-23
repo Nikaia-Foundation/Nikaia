@@ -1241,12 +1241,19 @@ jobs:
   # 50,966 R/S keys, both 50,760); `tools/alethe` writes each proved entry's
   # certificate as Alethe beside its question and has Carcara check it. Red
   # on an invalid proof, and on an R/S entry it could not write. x86 only:
-  # the certificates do not depend on the architecture.
+  # the certificates do not depend on the architecture. The dump holds 344k
+  # questions, which one job checked in over 40 minutes and never finished
+  # (develop 0944923223): each of eight jobs dumps them (20 minutes) and
+  # checks every eighth (`NIKAIA_ALETHE_PART`).
   certificates:
     needs: build
     if: ${{ !cancelled() && inputs.tests && inputs.arch == 'x64' && needs.build.outputs.packed == 'true' }}
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
       CARCARA_VERSION: 1.2.0
     steps:
@@ -1317,7 +1324,7 @@ jobs:
         run: |
           set -o pipefail
           carcara --version
-          env -u NIKAIA_DUMP_QUERIES target/release/nikaia run --project tools/alethe -- "$QUESTIONS" packages/logic/nikaia.proofs | tee "$RUNNER_TEMP/alethe.out"
+          env -u NIKAIA_DUMP_QUERIES NIKAIA_ALETHE_PART="${{ matrix.part }}/8" target/release/nikaia run --project tools/alethe -- "$QUESTIONS" packages/logic/nikaia.proofs | tee "$RUNNER_TEMP/alethe.out"
           last="$(tail -1 "$RUNNER_TEMP/alethe.out")"
           case "$last" in
             *"invalid 0, not exported 0"*) ;;
