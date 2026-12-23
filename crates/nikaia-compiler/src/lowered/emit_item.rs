@@ -183,7 +183,7 @@ impl EmitState {
             for (copy, names) in self.emit_item_method_copies(world, method, target) {
                 walk.value_copy = Some(copy.clone());
                 walk.value_bound = names.copy_owned();
-                self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), target, (match declared_by {
+                self.emit_item_method(world, walk, out, host, method, lifetimes, target, (match declared_by {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
                 }).as_deref(), bridged)?;
@@ -502,7 +502,7 @@ impl EmitState {
         if has_trait && trait_text == "Error" {
             let public = emit_item_public_type(world, &target_name);
             out.push(&format!("impl{} {}{} {{\n", params, target_name, params));
-            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, Some(public))?; }
+            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes, &target_name, None, Some(public))?; }
             out.push("}\n");
             out.push(&format!("impl{} std::fmt::Display for {}{} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        f.write_str(&self.message())\n    }}\n}}\n", params, target_name, params));
             out.push(&format!("impl{} std::error::Error for {}{} {{}}\n", params, target_name, params));
@@ -528,7 +528,7 @@ impl EmitState {
         }
         if has_trait && trait_text == "Cleanup" {
             out.push(&format!("impl{} {}{} {{\n", declares, target_name, applied));
-            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, None)?; }
+            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes, &target_name, None, None)?; }
             out.push("}\n");
             let awaited = if call_pauses(&self.own_contracts, &format!("{}::cleanup", target_name)) { ".await" } else { "" };
             let mut bridge = "Cleanup";
@@ -543,7 +543,7 @@ impl EmitState {
         if has_trait && (trait_text == "Eq" || trait_text == "Ord" || trait_text == "Hash") && !emit_item_declares_trait(world, &trait_text) {
             let public = emit_item_public_type(world, &target_name);
             out.push(&format!("impl{} {}{} {{\n", declares, target_name, applied));
-            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, Some(public))?; }
+            for method in methods.iter() { self.emit_item_method(world, walk, out, host, method, lifetimes, &target_name, None, Some(public))?; }
             out.push("}\n");
             let me = format!("{}{}", target_name, applied);
             if trait_text == "Eq" { out.push(&format!("impl{} ::core::cmp::PartialEq for {} {{\n    fn eq(&self, other: &Self) -> bool {{ {}::eq(self, other) }}\n}}\nimpl{} ::core::cmp::Eq for {} {{}}\n", declares, me, target_name, declares, me)); } else if trait_text == "Hash" { out.push(&format!("impl{} std::hash::Hash for {} {{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {{ {}::hash(self, state) }}\n}}\n", declares, me, target_name)); } else { out.push(&format!("impl{} ::core::cmp::PartialOrd for {} {{\n    fn partial_cmp(&self, other: &Self) -> {}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{} ::core::cmp::Ord for {} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {}::compare(self, other) }}\n}}\n", declares, me, self.rust_option(), declares, me, target_name)); }
@@ -573,7 +573,7 @@ impl EmitState {
                     },
                     _ => { },
                 }
-                self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, Some(public))?;
+                self.emit_item_method(world, walk, out, host, method, lifetimes, &target_name, None, Some(public))?;
             }
             out.push("}\n");
             let me = format!("{}{}", target_name, applied);
@@ -613,7 +613,7 @@ impl EmitState {
             let mut i: i64 = 0;
             for method in methods.iter() {
                 if (*unsafe { nikaia_std::proven::read(&wider, (i) as usize) }).is_some() {
-                    self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, (match declared_by.as_ref() {
+                    self.emit_item_method(world, walk, out, host, method, lifetimes, &target_name, (match declared_by.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }).as_deref(), Some(public))?;
@@ -646,7 +646,7 @@ impl EmitState {
             }
             match w {
                 None => {
-                    self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, (match declared_by.as_ref() {
+                    self.emit_item_method(world, walk, out, host, method, lifetimes, &target_name, (match declared_by.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }).as_deref(), None)?;
@@ -659,7 +659,7 @@ impl EmitState {
         }
         emit_seeds_leave(&mut walk.place);
         out.push("}\n");
-        for method in copied.iter() { self.emit_item_shape_walk_copies(world, walk, out, host, method, target, &head_parts, &lifetimes.clone(), borrows, hidden)?; }
+        for method in copied.iter() { self.emit_item_shape_walk_copies(world, walk, out, host, method, target, &head_parts, lifetimes, borrows, hidden)?; }
         Ok(())
     }
     pub(crate) fn emit_item_method_walks(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, target_name: &str, method: &Item) -> String {
@@ -678,7 +678,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_item_shape_walk_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &Spanned<Item>, target: &Type, head_parts: &[String], lifetimes: &EmitLifetimes, borrows: bool, hidden: i64) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_item_shape_walk_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &Spanned<Item>, target: &Type, head_parts: &[String], lifetimes: EmitLifetimes, borrows: bool, hidden: i64) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let target_name = emit_text(world, target.name);
         let parameter = self.emit_item_method_walks(world, &target_name, &method.node);
         let key: String = match &method.node {
@@ -701,7 +701,7 @@ impl EmitState {
             for s in emit_seeds_applied(0, hidden) { applied.push(s); }
             if hidden > 0 { emit_seeds_enter(&mut walk.place, &target_name, &emit_seeds_applied(0, hidden)); }
             out.push(&format!("impl{} {}{} {{\n", emit_angled(&declares), target_name, emit_angled(&applied)));
-            self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, None)?;
+            self.emit_item_method(world, walk, out, host, method, lifetimes, &target_name, None, None)?;
             if hidden > 0 { emit_seeds_leave(&mut walk.place); }
             out.push("}\n");
             walk.specialising = None;

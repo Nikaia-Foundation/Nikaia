@@ -1679,6 +1679,7 @@ fn bp_none() -> BoundsAllProven {
 		rules: [],
 		opened: collections::BTreeMap(),
 		kani_loops: collections::BTreeMap(),
+		work: "",
 	}
 }
 

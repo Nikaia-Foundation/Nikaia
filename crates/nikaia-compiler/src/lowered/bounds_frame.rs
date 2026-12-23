@@ -436,7 +436,7 @@ pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext)
             Item::Fn { name, receiver, args, .. } => {
                 let name = *name;
                 let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if receiver.is_none() { constructors.insert(nikaia_std::block::Text::from(words.resolve(written).to_string()), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { a.mutable }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); }
+                if receiver.is_none() { constructors.insert(nikaia_std::block::Text::from(words.resolve(written).to_string()), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { a.mutable }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); }
             },
             _ => { },
         }
@@ -798,7 +798,7 @@ pub(crate) fn fields_callee(func: &Expr, words: &winnow_grammar::InternerContext
     match func {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
         Expr::Path(segments, _) => {
-            let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             nikaia_std::block::Text::from(names.join("::"))
         },
         _ => String::from(""),
@@ -806,7 +806,7 @@ pub(crate) fn fields_callee(func: &Expr, words: &winnow_grammar::InternerContext
 }
 
 pub(crate) fn fields_elements_handed(callee: &str, args: &[Expr], words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) {
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
         let named = match fields_element_of(arg, words, &scan) { Some(__nikaia_value) => __nikaia_value, None => continue };
         scan.handed.insert(format!("{}|{}|{}", callee, at, named));

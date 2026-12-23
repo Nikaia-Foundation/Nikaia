@@ -2255,6 +2255,7 @@ fn prover_dependency_fields(
 			deep.name,
 			deep.ty,
 			deep.plain,
+			false,
 			entered,
 			stays,
 			words,

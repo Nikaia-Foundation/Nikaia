@@ -1418,7 +1418,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         }, || collections::BTreeSet::new().into()) { thrown.push(nikaia_std::block::Text::from(error.to_string())); }
         state.may_fail_here(world, host, key, &FnContract { fails_with: thrown, ..contract.clone() }, span);
     } else if !known_text {
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.fails_with.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |error| { throws_given(error) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.fails_with.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |error| { throws_given(error) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             let given = check_core_call_from_given(&state, world, host, contract, args);
             state.may_fail_here(world, host, key, &given, span);
             check_core_call_from_newly(state, world, host, contract, args, span);

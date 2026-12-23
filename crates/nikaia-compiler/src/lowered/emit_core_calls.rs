@@ -232,6 +232,8 @@ pub(crate) fn emit_call_fan_entry(entry: &str) -> String {
     String::from("")
 }
 
+pub(crate) fn emit_call_fan_each_kept() -> String { String::from("async fn __nikaia_fan_for_each<W: nikaia_std::par::Fanned, U, F: AsyncFn(W::Item) -> U>(mut walk: W, f: F) -> ::std::collections::VecDeque<U> { let tasks = walk.tasks(); nikaia_std::par::fanned(walk.into_iter(), tasks, &f).await }") }
+
 pub(crate) fn emit_walk_race_first_ok(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, policy: &Expr) -> bool {
     match policy {
         Expr::Path(segments, _) => !segments.is_empty() && emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }) == "FirstOk",
@@ -254,7 +256,7 @@ pub(crate) fn emit_call_named(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, rec
     }
 }
 
-pub(crate) fn emit_arity_refused(name: &str, count: i64, flow: &EmitFlow) -> EmitRefused { EmitRefused { message: format!("The compiler met `{}` with {} arguments, which its checker does not let through: this is a defect of the compiler.", name, count), at: Some(flow.statement) } }
+pub(crate) fn emit_arity_refused(name: &str, count: i64, flow: &EmitFlow) -> EmitRefused { EmitRefused { message: format!("The compiler met `{}` with {} arguments, which its checker does not let through: this is a defect of the compiler.", name, count), at: flow.refused_at() } }
 
 pub(crate) fn emit_chain_over_stream(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr, allowed: &[String], steps: &mut Vec<Expr>) -> Option<Expr> {
     match expr {
@@ -1092,7 +1094,7 @@ impl EmitState {
         let pausing = call_pausing_key(world.words, world.aliases, &self.own_contracts, world.library, func);
         if pausing.is_some() && flow.in_lambda {
             let callee = nikaia_std::index::or(pausing, || "".into());
-            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", callee, callee), at: Some(flow.statement) }, &"emit_core_call_unwrapped"));
+            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", callee, callee), at: flow.refused_at() }, &"emit_core_call_unwrapped"));
         }
         let awaits_a_parameter = self.emit_call_awaits_a_parameter(func, scope);
         let decided = pausing.is_none() && self.decided_by_its_lambda(world, func);
@@ -1126,13 +1128,15 @@ impl EmitState {
         let written = call_written_name(world.words, func);
         if written.is_some() {
             let name = unaliased_in(world.aliases, nikaia_std::index::or(written.as_deref(), || ""));
-            let mut opened = self.dependency_sum_opened(&name);
-            if opened == "" { opened = self.dependency_sum_opened(&format!("{}::new", name)); }
+            let mut opened = self.dependency_sum_opened(world, &name);
+            if opened == "" { opened = self.dependency_sum_opened(world, &format!("{}::new", name)); }
             out.push(&opened);
         }
         let code_fails = self.facts.run_code_fails.contains(&node_key(func));
         if flow.can_throw && !flow.caught && (code_fails || call_can_fail(world.words, world.aliases, &self.own_contracts, world.library, &self.described, func)) {
-            if code_fails { out.push(&self.box_into_channel(world, scope)); }
+            let mut boxes = code_fails;
+            if !boxes && written.is_some() { boxes = self.fails_in_the_box(world, &unaliased_in(world.aliases, nikaia_std::index::or(written.as_deref(), || ""))); }
+            if boxes { out.push(&self.box_into_channel(world, scope)); }
             out.push(&emit_async_settle(&walk));
             out.push("?");
         }
@@ -1266,7 +1270,7 @@ impl EmitState {
                         self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
                         out.push("))");
                     } else {
-                        if self.emit_stream_item_views(&stream_item) { self.emit_stream_thread_refused(&walk, &format!("{}{}::{}", package, book, rule), &stream_item, Some(flow.statement))?; }
+                        if self.emit_stream_item_views(&stream_item) { self.emit_stream_thread_refused(&walk, &format!("{}{}::{}", package, book, rule), &stream_item, flow.refused_at())?; }
                         out.push(&format!("Ok::<_, nikaia_std::grammar::ParseError>({}{}({}(::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{}>::as_ref(&*", package, emit_stream_walk_name(&book, &rule), side, seen_as));
                         self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
                         out.push(")))");
@@ -1633,7 +1637,7 @@ impl EmitState {
                 Expr::Variable(named, _) => {
                     let named = *named;
                     let written = emit_text(world, named);
-                    if self.grammars.contains_key(nikaia_std::index::as_text(&written)) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("A grammar's rules are reached with `::`, not a dot. Write `{}::{}(…)`.", written, name), at: Some(flow.statement) }, &"emit_core_method_call_body")); }
+                    if self.grammars.contains_key(nikaia_std::index::as_text(&written)) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("A grammar's rules are reached with `::`, not a dot. Write `{}::{}(…)`.", written, name), at: flow.refused_at() }, &"emit_core_method_call_body")); }
                 },
                 _ => { },
             }
@@ -2098,12 +2102,13 @@ impl EmitState {
         if timed { out.push("nikaia_std::par::ended("); }
         let kept_end = self.facts.kept_failure_ends.contains(&on_node) && !self.method_pauses(on_node);
         let kept_paused = self.facts.kept_failure_ends.contains(&on_node) && self.method_pauses(on_node) && name == "collect" && args.is_empty();
+        let kept_each_paused = self.facts.kept_failure_ends.contains(&on_node) && nikaia_std::index::or(self.facts.failing_through_calls.get(&on_node), || 0) == 3 && emit_call_pausing_entry(&self.facts, args).1 == "fan_for_each";
         let kept_collect = (kept_end || kept_paused) && name == "collect" && args.is_empty();
         let kept_each = kept_end && nikaia_std::index::or(self.facts.failing_through_calls.get(&on_node), || 0) == 3;
         if kept_collect {
             let declared_into = receiver.is_some() && self.facts.collected_into.contains(&node_key(match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) }));
             out.push(&if declared_into { String::from("nikaia_std::par::kept_failures(") } else if kept_paused { String::from("nikaia_std::par::kept_failures::<Vec<_>, _, _>(") } else { String::from("nikaia_std::par::kept_failures_listed(") });
-        } else if kept_each { out.push("nikaia_std::par::kept_failures::<(), _, _>("); }
+        } else if kept_each || kept_each_paused { out.push("nikaia_std::par::kept_failures::<(), _, _>("); }
         let joined_key = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &on_node), || "");
         let a_join = joined_key.starts_with("TaskHandle::join") || joined_key.starts_with("task::ChildHandle::join");
         let arriving = a_join && self.method_can_fail(on_node);
@@ -2120,7 +2125,7 @@ impl EmitState {
         let rust_text = kind == 0 && !timed && !boxed && answers_rust_text(&written, args.len() as i64) && emit_callee_is_std_text((*nikaia_std::index::get(&self.facts.method_callees, &on_node)).map(std::ops::Deref::deref)) && self.on_block_types() && !self.method_pauses(on_node) && !self.method_can_fail(on_node) && walk.compared_receiver != on_node;
         if rust_text { out.push(&block_text_open(self.on_block_types())); }
         let fan = entry.starts_with("fan_");
-        let eager = if fan { emit_call_fan_entry(&entry) } else { emit_call_eager_entry(&entry) };
+        let eager = if kept_each_paused { emit_call_fan_each_kept() } else if fan { emit_call_fan_entry(&entry) } else { emit_call_eager_entry(&entry) };
         if kind == 1 && fan && eager != "" {
             out.push(&format!("({{ {} __nikaia_{} }})(", eager, entry));
             self.emit_core_receiver_as_argument(world, walk, out, host, receiver, depth, flow, scope)?;
@@ -2133,7 +2138,7 @@ impl EmitState {
             out.push(&format!("{{ {} __nikaia_{}(&mut ", eager, entry));
             self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)?;
             out.push(", ");
-        } else if kind == 1 || kind == 2 { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda pauses, and the compiler has no loop for `{}` with it here. Write a `for x in … {{ … }}` loop instead, and do the work inside it.", name), at: Some(flow.statement) }, &"emit_core_method_call_body")); } else if kind == 3 {
+        } else if kind == 1 || kind == 2 { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda pauses, and the compiler has no loop for `{}` with it here. Write a `for x in … {{ … }}` loop instead, and do the work inside it.", name), at: flow.refused_at() }, &"emit_core_method_call_body")); } else if kind == 3 {
             self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)?;
             out.push(&format!(".{}(", entry));
         } else {
@@ -2238,14 +2243,11 @@ impl EmitState {
         if grown != "" { out.push(&format!(", nikaia_std::block::place::{}", grown)); }
         walk.hold_args = None;
         walk.hold_places = None;
-        let resolved = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &on_node) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into());
+        let resolved = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &on_node), || "");
         let tail = format!("::{}", name);
         let owner: Option<String> = match resolved.strip_suffix(&*tail) {
             None => None,
-            Some(prefix) => Some(nikaia_std::block::Text::from(nikaia_std::index::or((prefix.rsplit("::")).next(), || "").to_string())),
+            Some(prefix) => Some(nikaia_std::block::Text::from(nikaia_std::index::or(prefix.rsplit("::").next(), || "").to_string())),
         };
         let keeping = keeping_method_key(&self.own_contracts, world.own_methods, (emit_call_owner(&scope.function)).as_deref(), emit_call_on_self(world, receiver), &name, (owner).as_deref());
         if keeping.is_some() {
@@ -2295,14 +2297,14 @@ impl EmitState {
         }
         if boxed { out.push(")"); }
         if sends { out.push(&format!(") as {}<'_, _>)", emit_boxed_future_in(true))); }
-        if self.facts.pausing_walks.contains(&on_node) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` can't be used on a sequence whose steps pause. Write a `for x in … {{ … }}` loop instead, and do the work inside it.", name), at: Some(flow.statement) }, &"emit_core_method_call_body")); }
+        if self.facts.pausing_walks.contains(&on_node) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` can't be used on a sequence whose steps pause. Write a `for x in … {{ … }}` loop instead, and do the work inside it.", name), at: flow.refused_at() }, &"emit_core_method_call_body")); }
         if self.method_pauses(on_node) {
-            if flow.in_lambda { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", name, name), at: Some(flow.statement) }, &"emit_core_method_call_body")); }
+            if flow.in_lambda { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", name, name), at: flow.refused_at() }, &"emit_core_method_call_body")); }
             if callee.starts_with("task::ChildHandle::join") { out.push(&emit_async_child_wait(&walk)); } else { out.push(&emit_async_pause_in(&walk, callee)); }
         } else if decided && !settled { out.push(&emit_async_pause_in(&walk, callee)); }
         if settled { out.push(")"); }
         if (kind == 1 || kind == 2) && eager != "" && !fan { out.push(" }"); }
-        if kept_each { out.push(".collect::<Vec<_>>())"); } else if kept_collect { out.push(")"); }
+        if kept_each { out.push(".collect::<Vec<_>>())"); } else if kept_collect || kept_each_paused { out.push(")"); }
         if arriving {
             out.push(&format!(", &{})", rust_string(&scope.origin)));
             if uncrashing { out.push(")"); }
@@ -2314,7 +2316,9 @@ impl EmitState {
         let fails = self.method_can_fail(on_node);
         if name == "collect" && args.is_empty() && declared && !own && !kept_collect && self.method_pauses(on_node) { out.push(&if fails { String::from(".map(|__nikaia_all| __nikaia_all.into_iter().collect())") } else { String::from(".into_iter().collect()") }); }
         if fails && name == "next" && args.is_empty() && callee == "Seq::next" && self.method_pauses(on_node) { out.push(".transpose()"); }
+        if fails { out.push(&self.dependency_sum_opened(world, callee)); }
         if flow.can_throw && !flow.caught && fails {
+            if self.fails_in_the_box(world, callee) { out.push(&self.box_into_channel(world, scope)); }
             out.push(&emit_async_settle(&walk));
             out.push("?");
         }
@@ -2336,15 +2340,15 @@ impl EmitState {
         if policies.is_empty() { return Ok(false); }
         let policy: Option<Expr> = Some((*unsafe { nikaia_std::proven::read(&policies, (0) as usize) }).clone());
         let first_ok = emit_walk_race_first_ok(world, unsafe { nikaia_std::proven::read(&policies, (0) as usize) });
-        if !first_ok && !emit_race_first_ends(world, (policy).as_ref()) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`."), at: Some(flow.statement) }, &"emit_walk_race")); }
-        if flow.in_lambda { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda runs a race (`par_iter(race:).{}`), which pauses, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Run the race outside the lambda and pass in the value.", name), at: Some(flow.statement) }, &"emit_walk_race")); }
+        if !first_ok && !emit_race_first_ends(world, (policy).as_ref()) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`."), at: flow.refused_at() }, &"emit_walk_race")); }
+        if flow.in_lambda { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda runs a race (`par_iter(race:).{}`), which pauses, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Run the race outside the lambda and pass in the value.", name), at: flow.refused_at() }, &"emit_walk_race")); }
         let timed = !emit_call_option_named(world, &options, "within").is_empty();
         let lambda_fails = self.facts.failing_lambdas.contains(&(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64));
         let mut layers: i64 = 1;
         if timed { layers = unsafe { nikaia_std::proven::add::<i64>(layers, 1) }; }
         if lambda_fails && !first_ok { layers = unsafe { nikaia_std::proven::add::<i64>(layers, 1) }; }
         let breaks = flow.caught && flow.breaks_to >= 0;
-        if flow.caught && !breaks && layers > 1 { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("A `catch` right on a race over a walk that can fail in more than one way is not lowered yet. Run the race in a function of its own that `throws`, and handle its failure at that call."), at: Some(flow.statement) }, &"emit_walk_race")); }
+        if flow.caught && !breaks && layers > 1 { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("A `catch` right on a race over a walk that can fail in more than one way is not lowered yet. Run the race in a function of its own that `throws`, and handle its failure at that call."), at: flow.refused_at() }, &"emit_walk_race")); }
         if breaks { out.push(&nikaia_std::block::Text::from("match ".repeat(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(layers, 1) })))); }
         if timed { out.push("nikaia_std::par::ended("); }
         if first_ok { out.push("nikaia_std::par::race_first_ok("); } else { out.push("nikaia_std::par::race_first_ends("); }
@@ -3526,7 +3530,7 @@ impl EmitState {
             if over && through == 1 { return Ok(("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(__nikaia_error) => Err(::core::convert::From::from(__nikaia_error)) }")); }
             if over && through == 2 { return Ok(("filter_map", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => match (", ")(&__nikaia_kept) { Ok(true) => Some(Ok(__nikaia_kept)), Ok(false) => None, Err(__nikaia_error) => Some(Err(__nikaia_error)) }, Err(__nikaia_error) => Some(Err(::core::convert::From::from(__nikaia_error))) }")); }
             if over && through == 3 { return Ok(("try_for_each", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(__nikaia_error) => Err(::core::convert::From::from(__nikaia_error)) }")); }
-            if through != 0 { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` is given a lambda that can fail, over a sequence whose elements can already fail; only one step of a chain can fail so far. Collect the sequence first, with `… .collect() catch {{ … }}`, and walk the list.", name), at: Some(flow.statement) }, &"emit_call_failing_through")); }
+            if through != 0 { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` is given a lambda that can fail, over a sequence whose elements can already fail; only one step of a chain can fail so far. Collect the sequence first, with `… .collect() catch {{ … }}`, and walk the list.", name), at: flow.refused_at() }, &"emit_call_failing_through")); }
             if name == "map" { return Ok(("", "|__nikaia_item| __nikaia_item.map(", ")")); }
             if name == "filter" { return Ok(("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(_) => true }")); }
             if name == "take_while" { return Ok(("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(_) => true }")); }
@@ -3534,7 +3538,7 @@ impl EmitState {
             if name == "take" || name == "skip" || name == "step_by" || name == "collect" || name == "rev" || name == "enumerate" || name == "zip" { return Ok(("", "", "")); }
             if self.emit_call_failing_shunt(on_node, name) { return Ok(("", "", "")); }
             if name == "fold" && self.facts.kept_failure_ends.contains(&on_node) { return Ok(("", "", "")); }
-            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` can't be used yet on a sequence whose elements can fail. Walk it with `for x in … {{ … }}`, or collect it first with `… .collect() catch {{ … }}`.", name), at: Some(flow.statement) }, &"emit_call_failing_through"));
+            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` can't be used yet on a sequence whose elements can fail. Walk it with `for x in … {{ … }}`, or collect it first with `… .collect() catch {{ … }}`.", name), at: flow.refused_at() }, &"emit_call_failing_through"));
         }
         if through == 2 { return Ok(("filter_map", "|__nikaia_item| match (", ")(&__nikaia_item) { Ok(true) => Some(Ok(__nikaia_item)), Ok(false) => None, Err(__nikaia_error) => Some(Err(__nikaia_error)) }")); }
         if through == 3 { return Ok(("try_for_each", "", "")); }
@@ -4002,8 +4006,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple298567| {
-        let (i, word) = __nikaia_tuple298567;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple300021| {
+        let (i, word) = __nikaia_tuple300021;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }
