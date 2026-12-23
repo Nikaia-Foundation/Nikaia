@@ -2117,9 +2117,10 @@ impl EmitState {
 					&& emitted == escaped_name(own_name)
 					&& self.here_functions.contains(own_name)
 				let outer_here = walk.here_block
-				// A value copy's body is a block after its `let`s, which Rust
+				// A value copy's body is a block after its `let`s, and each turn
+				// a type's copy unrolls is one (`emit_stmt_for`), which Rust
 				// would call needless braces.
-				if value_lets != "" {
+				if value_lets != "" || walk.specialising != null {
 					out.push("#[allow(unused_braces)]\n")
 					out.push(pad)
 				}

@@ -957,7 +957,7 @@ impl EmitState {
                 let mut pending: Option<&'static str> = None;
                 let here_twin = depth == 0 && !has_owner && walk.specialising.is_none() && !walk.instance && pausing == "" && checks.is_empty() && (params.len() as i64) == args.len() as i64 && emitted == escaped_name(&own_name) && self.here_functions.contains(nikaia_std::index::as_text(&own_name));
                 let outer_here = walk.here_block;
-                if value_lets != "" {
+                if value_lets != "" || walk.specialising.is_some() {
                     out.push("#[allow(unused_braces)]\n");
                     out.push(&pad);
                 }
