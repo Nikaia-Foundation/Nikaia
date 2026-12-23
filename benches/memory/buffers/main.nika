@@ -1,0 +1,38 @@
+// buffers: large buffers that grow and shrink. Each round fills a fresh
+// list with up to 65535 numbers, pushed one at a time so the list grows as
+// it goes, then keeps the third that are divisible by 3 in a smaller list
+// and drops both. What it costs is the growing, the copy into the smaller
+// list and the memory given back between rounds.
+//
+//     nikaia run main.nika -- 200
+//     2215801 kept, checksum 18295774086794817664
+use std::cli
+use std::text
+
+fn next(mut state: u64) -> u64 {
+	state = state.wrapping_add(0x9e37_79b9_7f4a_7c15)
+	let mut z = state
+	z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+	z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb)
+	return z ^ (z >> 31)
+}
+
+fn main() throws {
+	let rounds = text::parse_i64(cli::args().nth(1) ?? "2000") ?? 2000
+	let mut state: u64 = 11
+	let mut kept: i64 = 0
+	let mut sum: u64 = 0
+	for _ in 0..<rounds {
+		let size = next(state) % 65_536
+		let mut all: Vec[u64] = []
+		for _ in 0..<size {
+			all.push(next(state))
+		}
+		let thirds: Vec[u64] = all.iter().filter(fn(x) { x % 3 == 0 }).collect()
+		kept += thirds.len()
+		for x in thirds {
+			sum = sum ^ x
+		}
+	}
+	println(f"{kept} kept, checksum {sum}")
+}

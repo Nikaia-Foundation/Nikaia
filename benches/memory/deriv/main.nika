@@ -1,0 +1,108 @@
+// deriv: symbolic derivatives, rebuilt ten times over.
+//
+// From the Perceus benchmark suite (Koka, `test/bench/koka/deriv.kk`, adapted
+// from Lean's `tests/bench/deriv.ml`): start from x^x and take the derivative
+// with respect to x ten times, printing the size of each result. The rule for
+// a product and for a power uses its operands twice, so parts of the old
+// expression are shared by the new one: their memory cannot simply be reused.
+
+use std::cli
+use std::text
+
+enum Expr {
+    Val(i64),
+    Var(String),
+    Add(Expr, Expr),
+    Mul(Expr, Expr),
+    Pow(Expr, Expr),
+    Ln(Expr),
+}
+
+fn pown(a: i64, b: i64) -> i64 sync {
+    if b < 0 { return 0 }
+    let mut r = 1
+    for _ in 0..<b {
+        r = r * a
+    }
+    return r
+}
+
+fn add(n0: Expr, m0: Expr) -> Expr sync {
+    return match (n0, m0) {
+        (Expr::Val(n), Expr::Val(m)) => Expr::Val(n + m),
+        (Expr::Val(0), f) => f,
+        (f, Expr::Val(0)) => f,
+        (f, Expr::Val(n)) => add(Expr::Val(n), f),
+        (Expr::Val(n), Expr::Add(Expr::Val(m), f)) => add(Expr::Val(n + m), f),
+        (f, Expr::Add(Expr::Val(n), g)) => add(Expr::Val(n), add(f, g)),
+        (Expr::Add(f, g), h) => add(f, add(g, h)),
+        (f, g) => Expr::Add(f, g),
+    }
+}
+
+fn mul(n0: Expr, m0: Expr) -> Expr sync {
+    return match (n0, m0) {
+        (Expr::Val(n), Expr::Val(m)) => Expr::Val(n * m),
+        (Expr::Val(0), _) => Expr::Val(0),
+        (_, Expr::Val(0)) => Expr::Val(0),
+        (Expr::Val(1), f) => f,
+        (f, Expr::Val(1)) => f,
+        (f, Expr::Val(n)) => mul(Expr::Val(n), f),
+        (Expr::Val(n), Expr::Mul(Expr::Val(m), f)) => mul(Expr::Val(n * m), f),
+        (f, Expr::Mul(Expr::Val(n), g)) => mul(Expr::Val(n), mul(f, g)),
+        (Expr::Mul(f, g), h) => mul(f, mul(g, h)),
+        (f, g) => Expr::Mul(f, g),
+    }
+}
+
+fn powr(m0: Expr, n0: Expr) -> Expr sync {
+    return match (m0, n0) {
+        (Expr::Val(m), Expr::Val(n)) => Expr::Val(pown(m, n)),
+        (_, Expr::Val(0)) => Expr::Val(1),
+        (f, Expr::Val(1)) => f,
+        (Expr::Val(0), _) => Expr::Val(0),
+        (f, g) => Expr::Pow(f, g),
+    }
+}
+
+fn ln(n: Expr) -> Expr sync {
+    return match n {
+        Expr::Val(1) => Expr::Val(0),
+        f => Expr::Ln(f),
+    }
+}
+
+fn d(x: String, e: Expr) -> Expr sync {
+    return match e {
+        Expr::Val(_) => Expr::Val(0),
+        Expr::Var(y) => if x == y { Expr::Val(1) } else { Expr::Val(0) },
+        Expr::Add(f, g) => add(d(x, f), d(x, g)),
+        Expr::Mul(f, g) => add(mul(f.clone(), d(x, g.clone())), mul(g, d(x, f))),
+        Expr::Pow(f, g) => mul(
+            powr(f.clone(), g.clone()),
+            add(mul(mul(g.clone(), d(x, f.clone())), powr(f.clone(), Expr::Val(-1))), mul(ln(f), d(x, g))),
+        ),
+        Expr::Ln(f) => mul(d(x, f.clone()), powr(f, Expr::Val(-1))),
+    }
+}
+
+fn count(e: Expr) -> i64 sync {
+    return match e {
+        Expr::Val(_) => 1,
+        Expr::Var(_) => 1,
+        Expr::Add(f, g) => count(f) + count(g),
+        Expr::Mul(f, g) => count(f) + count(g),
+        Expr::Pow(f, g) => count(f) + count(g),
+        Expr::Ln(f) => count(f),
+    }
+}
+
+fn main() throws {
+    let n = text::parse_i64(cli::args().nth(1) ?? "10") ?? 10
+    let mut e = powr(Expr::Var("x"), Expr::Var("x"))
+    for i in 0..<n {
+        e = d("x", e)
+        println(f"{i + 1} count: {count(e)}")
+    }
+    println("done")
+}
