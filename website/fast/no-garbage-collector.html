@@ -2,12 +2,15 @@
 layout: home
 title: Memory released where the code shows it
 description: >-
-  Memory is released at a point you can see in the code, without collector pauses.
+  The memory model Nikaia is built towards, how much of it is built, and what
+  the measurements show today, the losses with the wins.
 ---
 <!--
   Level 3: the topic in full. It links on to the specification, the decisions and
-  the issues. Every program and message here was run with a built compiler or is
-  taken from a file in the repository.
+  the issues. Every state below was read from GitHub on 2026-12-23, and every
+  figure is taken from benches/memory/README.md at 84228a7aa. The bar counts the
+  parts listed on this page: built ones out of all of them. When a part's state
+  changes, the list and the bar change together.
 -->
 
 <section class="home-section" id="check">
@@ -17,22 +20,107 @@ description: >-
     <div class="limit-class">
         <dl class="limit-steps">
           <dt>The problem</dt>
-          <dd><strong>A garbage collector pauses your program at moments you do not choose. Freeing memory by hand hands you the bugs.</strong></dd>
-          <dt>An example</dt>
-          <dd>A service that must answer in a steady time, without a pause while a collector runs, and without a use-after-free.</dd>
-          <dt>What Nikaia checks</dt>
-          <dd>Nikaia has no garbage collector and no <code>free</code>. Memory is released at a point you can see in the code, so there are no collector pauses. The compiler works out which data needs protecting and when memory can be freed.</dd>
+          <dd>A garbage collector pauses a program at moments it does not choose. Freeing memory by hand brings use-after-free and leaks.</dd>
+          <dt>What is built</dt>
+          <dd>A program writes no <code>free</code> and no lifetimes, and runs without a garbage collector. The compiler works out for every function which arguments it keeps, and releases a value with the frame that outlives it or, where no frame does, with a reference count. The count is atomic only where a value can reach another thread.</dd>
           <dt>The limit</dt>
-          <dd>Nikaia turns your program into a Rust crate, and Rust&rsquo;s compiler checks memory safety again. So release follows Rust&rsquo;s rules underneath, and an error from that last step is reported against your <code>.nika</code> line.</dd>
+          <dd>Nikaia turns a program into a Rust crate, and Rust&rsquo;s compiler checks memory safety again. A value that is used again after it was handed on is copied today, and some programs pay for that (the measurements below).</dd>
         </dl>
+    </div>
 
+    <div class="study-card markdown-body">
+      <h2>The target</h2>
+      <p>This is the model Nikaia is being built towards. Most of it is not built yet; the parts and their state follow below.</p>
+      <ul>
+        <li>No garbage collector, no <code>free</code> and no lifetimes in the program.</li>
+        <li>The memory of a value that has died is reused where it lies, for the value built next.</li>
+        <li>What lives and dies together is freed at once, in one step.</li>
+        <li>A value that is still in use is pointed at, not copied, wherever that is sound.</li>
+        <li>A deep recursion does not end the program: it becomes a loop, has a proved depth, or its stack goes on in memory.</li>
+        <li>All of this is decided while compiling. Reuse does not test a count while the program runs.</li>
+      </ul>
+      <p>The last point is what the target adds. Without a collector and without lifetimes in the program, reuse in place is also done by Koka and Lean, which test a reference count at run time to decide it. Nikaia&rsquo;s target is to decide it in the compiler, so that the program carries no such test.</p>
+    </div>
 
+    <div class="study-card markdown-body">
+      <h2>How much is built</h2>
+      <div class="rq-bars">
+        <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="6 of 22 parts built"><span class="rq-known" style="width: 100%"><span class="rq-done" style="width: 27%"></span></span></div></div>
+        <p class="rq-note">6 of the 22 parts listed below are built. The share counts parts, not effort: a part is built when its decision is in the compiler or its issue is closed.</p>
       </div>
+
+      <h3>Built (6)</h3>
+      <ul>
+        <li>Every function&rsquo;s borrow contract is inferred: which parameters it keeps, and what its result points into (<a href="{{ "/docs/specification/10-nikaia-light.html" | relative_url }}">Part I, &sect;6.7</a>, <a href="{{ "/docs/specification/adr/adr-005.html" | relative_url }}">ADR-005</a>).</li>
+        <li>A value is released by the frame that outlives it or, where none does, by a reference count; the count is atomic only where the value can reach another thread (<a href="{{ "/docs/specification/adr/adr-tether-v1.html" | relative_url }}">ADR-tether-v1</a>, <a href="{{ "/docs/specification/adr/adr-037.html" | relative_url }}">ADR-037</a>, <a href="{{ "/docs/specification/adr/adr-312.html" | relative_url }}">ADR-312</a>).</li>
+        <li>Big-integer arithmetic works in a dead operand&rsquo;s digits (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2823">BigInt arithmetic works in a dead operand&rsquo;s buffer (#2823)</a>).</li>
+        <li>A stream&rsquo;s buffer is reused for the next read (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2859">A buffer freed in a loop is the next read&rsquo;s buffer (#2859)</a>).</li>
+        <li>A <code>for</code> at a list&rsquo;s last use takes its elements instead of copying them (<a href="{{ "/docs/specification/adr/adr-views-v5.html" | relative_url }}">ADR-views-v5, D34</a>).</li>
+        <li>The values of a loop turn are built in one region and freed at once at the turn&rsquo;s end (<a href="{{ "/docs/specification/adr/adr-327.html" | relative_url }}">ADR-327, D18</a>).</li>
+      </ul>
+
+      <h3>Open (16)</h3>
+      <p>Reuse in place:</p>
+      <ul>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4763">A boxed child put back unchanged into the rebuilt node keeps its box (#4763)</a>, being built</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4768">A variant without values in a boxed field costs an allocation (#4768)</a>, ready to build</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4760">A function that rebuilds its argument reuses its memory at the caller&rsquo;s last use (#4760)</a>, ready to build</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/577">A tree rebuilt by value reuses the memory of the node it replaces (#577)</a>, waiting on another part</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4762">A report shows which functions reuse the memory of what they consume, and which line stops them (#4762)</a>, waiting on another part</li>
+      </ul>
+      <p>Growing without copying:</p>
+      <ul>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4771">A list that grows past a page in a task block is copied whole at every growth (#4771)</a>, ready to build</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4772">An f-string&rsquo;s text is not sized ahead (#4772)</a>, ready to build</li>
+      </ul>
+      <p>Freed at once:</p>
+      <ul>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4777">A tree whose nodes carry a scalar variable is not walked at its turn&rsquo;s end (#4777)</a>, being built</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4778">A long list built by a loop is freed at once with its turn or its task, instead of overflowing the stack (#4778)</a>, waiting on another part</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4595">A long list of a recursive type that must be freed piece by piece no longer overflows the stack (#4595)</a>, waiting on another part</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4774">Freeing a very deep, one-sided tree that outlives its region overflows the stack (#4774)</a>, waiting on another part</li>
+      </ul>
+      <p>Pointed at, not copied:</p>
+      <ul>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4773">A value pushed onto a list and read again is read where it landed (#4773)</a>, waiting on another part</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4769">Prototype: a rebuilt value points at the unchanged branches of one that is still used (#4769)</a>, waiting on another part</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4770">A named list that is walked only once is not built: its elements are computed in the walk (#4770)</a>, being built</li>
+      </ul>
+      <p>Recursion:</p>
+      <ul>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4761">A recursive call inside the returned constructor, and a plain <code>return f(x)</code>, run in constant stack (#4761)</a>, being built</li>
+        <li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4786">A recursion never ends the program: a loop, a proved depth, or a stack that goes on in memory (#4786)</a>, being built</li>
+      </ul>
+    </div>
+
+    <div class="study-card markdown-body">
+      <h2>What the measurements show today</h2>
+      <p>Nine programs, each written in Nikaia, Rust, Koka and Lean, are counted with callgrind: instructions, allocations, and the peak memory the process held. Lower is better in every column. The figures and the programs are in <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/84228a7aaf6eb718fe2b50655ab311647165189e/benches/memory/README.md">benches/memory</a> (2026-12-23).</p>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Program (argument)</th><th>What it does</th><th>Nikaia</th><th>Rust</th><th>Koka</th><th>Lean</th></tr></thead>
+        <tbody>
+          <tr><td>binarytrees (16)</td><td>short-lived trees</td><td>683,379,973 Ir<br>14,898,553 allocs<br>12,772 KB</td><td>3,779,647,468 Ir<br>14,898,530 allocs<br>12,796 KB</td><td>1,104,795,817 Ir<br>11,304 KB</td><td>669,002,812 Ir<br>12,780 KB</td></tr>
+          <tr><td>cfold (20)</td><td>a tree rewritten by value</td><td>495,308,047 Ir<br>25,165,829 allocs<br>640,592 KB</td><td>858,015,667 Ir<br>2,621,442 allocs<br>182,392 KB</td><td>547,976,534 Ir<br>158,356 KB</td><td>851,258,364 Ir<br>139,200 KB</td></tr>
+          <tr><td>deriv (10)</td><td>a tree rebuilt, parts shared</td><td>19,034,907,246 Ir<br>150,488,997 allocs<br>1,891,460 KB</td><td>15,106,540,567 Ir<br>36,632,261 allocs<br>997,600 KB</td><td>7,394,679,031 Ir<br>465,828 KB</td><td>10,409,677,251 Ir<br>441,608 KB</td></tr>
+          <tr><td>nqueens (13)</td><td>lists shared</td><td>9,630,241,797 Ir<br>48,978,900 allocs<br>209,056 KB</td><td>4,837,873,115 Ir<br>4,675,089 allocs<br>161,348 KB</td><td>4,612,099,349 Ir<br>97,876 KB</td><td>&ndash;&sup1;</td></tr>
+          <tr><td>rbtree (200000)</td><td>a persistent tree updated in place</td><td>974,808,375 Ir<br>13,595,929 allocs<br>14,176 KB</td><td>271,211,105 Ir<br>200,006 allocs<br>12,804 KB</td><td>268,093,358 Ir<br>11,220 KB</td><td>&ndash;&sup1;</td></tr>
+          <tr><td>rbtree-ck (4000)</td><td>old versions kept</td><td>333,380,176 Ir<br>3,380,354 allocs<br>101,688 KB</td><td>26,541,545 Ir<br>91,383 allocs<br>12,800 KB</td><td>6,908,891 Ir<br>11,276 KB</td><td>&ndash;&sup1;</td></tr>
+          <tr><td>wordfreq (1000000)</td><td>small strings in a hash map</td><td>714,356,364 Ir<br>1,000,024 allocs<br>12,820 KB</td><td>580,445,847 Ir<br>50,022 allocs<br>12,800 KB</td><td></td><td></td></tr>
+          <tr><td>buffers (2000)</td><td>large lists grow and drop</td><td>2,806,333,751 Ir<br>53,066 allocs, 34,047 reallocs<br>12,828 KB</td><td>2,354,780,958 Ir<br>23 allocs, 33 reallocs<br>12,788 KB</td><td></td><td></td></tr>
+          <tr><td>tasks (1000000)</td><td>values made in parallel tasks</td><td>815,907,600 Ir<br>&sup2;<br>12,976 KB</td><td>866,948,302 Ir<br>1,001,265 allocs<br>27,812 KB</td><td></td><td></td></tr>
+        </tbody>
+      </table></div>
+      <p>&sup1; The Lean ports were not verified to update in place, so they are left out. &sup2; Allocations in worker threads are not seen by the count, which watches the main thread.</p>
+      <p>Where Nikaia is ahead: binarytrees takes 5.5 times fewer instructions than Rust&rsquo;s boxed trees, about as few as Lean and fewer than Koka. cfold takes fewer instructions than the other three; tasks takes fewer instructions and less peak memory than Rust. wordfreq is behind the Rust in the table, which reuses one buffer, and ahead of the plainer Rust version (1,048,410,686 instructions).</p>
+      <p>Where Nikaia is behind by design: nqueens, rbtree-ck and part of deriv keep a value and use it again. Nikaia copies such a value today (<a href="{{ "/docs/specification/adr/adr-005.html" | relative_url }}">ADR-005</a>, <a href="{{ "/docs/specification/adr/adr-037.html" | relative_url }}">ADR-037</a>, <a href="{{ "/docs/specification/adr/adr-tether-v1.html" | relative_url }}">ADR-tether-v1</a>); a program that wants it shared says <code>Shared</code> or <code>SharedMut</code> (<a href="{{ "/docs/specification/adr/adr-312.html" | relative_url }}">ADR-312</a>). The parts under <em>Pointed at, not copied</em> are meant to close this.</p>
+      <p>Where Nikaia is behind through defects: rbtree, cfold and deriv allocate a box that could be kept (#4763, #4768), and reuse of a rebuilt tree waits on #4760 (#577). buffers spends 24 % of its instructions copying a growing list (#4771). tasks, wordfreq and buffers grow every f-string once (#4772). cfold&rsquo;s peak memory, 640 MB against Rust&rsquo;s 182 MB, is not explained yet.</p>
+      <p>How it was measured: instructions counted with callgrind, not time (<a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/docs/measuring.md">docs/measuring.md</a>). Nikaia and Rust at opt-level 3, one codegen unit, x86-64-v3, without LTO and without overflow checks; Nikaia with blocking I/O. Koka 3.1.2 at <code>-O2</code>, Lean 4.15.0 with <code>leanc -O3</code>. cfold and deriv run with an unlimited stack. Peak memory is the process&rsquo;s largest resident size, measured without valgrind.</p>
+    </div>
+
     <div class="safe-reading">
       <h2>Go deeper</h2>
-      <ul><li><a href="{{ "/docs/specification/30-nikaia-tooling.html" | relative_url }}">Specification, Part III: the memory a program holds at its end</a></li><li><a href="{{ "/docs/specification/adr/adr-348.html" | relative_url }}">ADR-348: the memory <code>main</code> still holds at its end</a></li><li><a href="{{ "/docs/specification/adr/adr-text-representation-v2.html" | relative_url }}">ADR-text-representation-v2: text and ownership</a></li></ul>
+      <ul><li><a href="{{ "/docs/specification/10-nikaia-light.html" | relative_url }}">Specification, Part I, &sect;6.7: the borrow contract ledger</a></li><li><a href="{{ "/docs/specification/adr/adr-tether-v1.html" | relative_url }}">ADR-tether-v1: what keeps a view&rsquo;s buffer alive</a></li><li><a href="{{ "/docs/specification/adr/adr-327.html" | relative_url }}">ADR-327: a task&rsquo;s memory budget, and D18, the loop turn&rsquo;s region</a></li><li><a href="{{ "/docs/specification/30-nikaia-tooling.html" | relative_url }}">Specification, Part III: the memory a program holds at its end</a></li><li><a href="{{ "/docs/specification/adr/adr-348.html" | relative_url }}">ADR-348: the memory <code>main</code> still holds at its end</a></li><li><a href="{{ "/docs/specification/adr/adr-text-representation-v2.html" | relative_url }}">ADR-text-representation-v2: text and ownership</a></li></ul>
     </div>
     <p class="safe-others">More under Very fast: <a href="{{ "/fast/against-tuned-rust.html" | relative_url }}">1BRC study: the Nikaia compiler vs. human vs. AI</a><a href="{{ "/fast/one-core-or-all.html" | relative_url }}">One core or all of them</a><a href="{{ "/fast/proved-checks-dropped.html" | relative_url }}">Runtime index and overflow checks removed where proved safe</a></p>
   </div>
 </section>
-
