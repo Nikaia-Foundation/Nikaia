@@ -91,8 +91,9 @@
 // invocation to put where the counted process runs (a `RUSTC` shim that
 // counts only the program's crate, docs/measuring.md #2016). Every counted
 // process of the row is summed. A `count` line holds a row's count on a basis
-// other than the first. `on <basis>` before a `build`, `nikaia` or `row`
-// line keeps that line to the one basis: the Rust references whose x86 SIMD
+// other than the first. A `run` row's command sees only `PATH` of the gate's
+// environment (and what its own words assign). `on <basis>` before a `build`,
+// `nikaia` or `row` line keeps that line to the one basis: the Rust references whose x86 SIMD
 // builds on x86 only are counted on `callgrind-x86_64` and skipped elsewhere.
 //
 // In every command `{repo}` is the repository's root, `{work}` the work
@@ -346,7 +347,17 @@ fn count(
 	}
 	// Every walk afresh (ADR-prover-loops-v1 D19): a walk the user cache
 	// kept from an earlier run is not counted.
-	let r = sh(f"cd {repo} && export NIKAIA_FRESH_WALKS=1 && {run} > {out}.stdout 2> {out}.log")
+	let script = f"cd {repo} && export NIKAIA_FRESH_WALKS=1 && {run} > {out}.stdout 2> {out}.log"
+	// A `run` row counts a program in a fixed environment, `PATH` alone:
+	// glibc reads every variable at a program's start, so the caller's
+	// environment was part of the count (139k instructions of brc's 16M in a
+	// session with 12 KB of variables, over its 1 %).
+	let path = env::var("PATH") ?? "/usr/bin:/bin"
+	let r = if row.kind == "run" {
+		process::run("env", ["-i", f"PATH={path}", "sh", "-c", script])
+	} else {
+		sh(script)
+	}
 	if r.code != 0 {
 		let tail = sh(f"tail -20 {out}.log").stdout
 		error(f"the run of {row.name} (exit {r.code}, log in {out}.log)", f"{tail}{r.stderr}")
