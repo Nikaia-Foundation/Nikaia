@@ -2106,6 +2106,11 @@ fn check_core_flow_arm[H: CheckHost](
 	if mut_subject != null && !through_the_reference {
 		check_core_flow_kept_in_place(state, arm.body, in_place)
 	}
+	// **A boxed part the arm only moves into a box it builds keeps its box**
+	// (#4763), once the arm says what it lends, copies and changes.
+	if mut_subject == null && !by_reference && !typed.is_a_view() && !lent_parts {
+		state.boxes_passed_through(world, host, arm.pattern, arm.guard, arm.body)
+	}
 	state.branch.pop()
 	state.scope.pop()
 	// An arm whose value is never there (Part I 7.1, ADR-276 D20) is not

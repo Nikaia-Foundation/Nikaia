@@ -804,6 +804,17 @@ pub struct CheckFacts {
 	/// (#3253): the arm binds them again for the body, and a `let` that binds
 	/// one the body does not read is not reported as unused.
 	pub guards_reading_boxes: collections::BTreeMap[i64, collections::BTreeSet[String]],
+	/// **A name put whole into a boxed part or field, by its binding**
+	/// (#4763): the binding's id and the argument's node, each place a
+	/// name of the same type as the boxed member is handed into one.
+	pub boxes_moved_in: collections::BTreeSet[(i64, i64)],
+	/// **A name an arm bound out of a boxed part and only moves whole into
+	/// a boxed part it builds**, by the arm's body (#4763): the arm does not
+	/// open it, and the part it goes into keeps its box (`boxes_kept`).
+	pub boxes_passed: collections::BTreeSet[(i64, String)],
+	/// **The argument or field value a box is moved through** (#4763): the
+	/// name of `boxes_passed`, written bare, without a new box.
+	pub boxes_kept: collections::BTreeSet[i64],
 	pub collected_into: collections::BTreeSet[i64],
 	/// **A `collect` of text views read from `String` slots**, by the
 	/// receiver (#1388): the items are `&String` below, so they are made the
@@ -1818,6 +1829,9 @@ impl CheckFacts {
 			arm_subjects: collections::BTreeMap(),
 			guards_inside_boxes: collections::BTreeMap(),
 			guards_reading_boxes: collections::BTreeMap(),
+			boxes_moved_in: collections::BTreeSet(),
+			boxes_passed: collections::BTreeSet(),
+			boxes_kept: collections::BTreeSet(),
 			collected_into: collections::BTreeSet(),
 			text_slot_collects: collections::BTreeSet(),
 			tuple_collects: collections::BTreeSet(),

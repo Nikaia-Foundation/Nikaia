@@ -1293,7 +1293,10 @@ impl EmitState {
 		}
 		let mut opened: Vec[String] = []
 		for name in self.boxed_bindings(world, pattern) {
-			if !guard_only.contains(name) {
+			// **A box the arm only moves into one it builds stays shut**
+			// (#4763): the part takes it as it is.
+			if !guard_only.contains(name)
+				&& !self.facts.boxes_passed.contains((node_key(body), name.clone())) {
 				opened.push(name.clone())
 			}
 		}

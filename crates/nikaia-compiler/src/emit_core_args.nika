@@ -1131,7 +1131,11 @@ impl EmitState {
 		}
 		// **A part of a variant that is boxed is built in its box** (ADR-246 D3),
 		// around everything else this argument is written with.
-		let boxed_here = i < boxed_mask.len() && boxed_mask[i]
+		// **A box moved through is handed on as it is** (#4763): the name the
+		// arm left shut, written bare.
+		let boxed_here = i < boxed_mask.len()
+			&& boxed_mask[i]
+			&& !self.facts.boxes_kept.contains(node_key(arg))
 		// **In the block at hand** (#3865): no read of the running one.
 		let boxed_in = boxed_here && walk.here_block && boxed_built != "new"
 		if boxed_in {

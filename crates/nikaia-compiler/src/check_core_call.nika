@@ -801,6 +801,8 @@ fn check_core_call_variant_parts[H: CheckHost](
 			// a view (ADR-views-v5 D5, #1564), as a field does.
 			if !parts[i].is_a_view() {
 				state.hands_over(world, arg, found_i, "put into a variant", span)
+				// **A name put whole into a boxed part may keep its box** (#4763).
+				state.a_box_moved_in(world, name, i, "", arg, found_i, parts[i])
 			}
 			// **Text of its own read off a place is lent to a part that holds
 			// a view** (ADR-views-v5 D5, #1564): `Tok::Word(n.raw)` is

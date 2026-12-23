@@ -441,7 +441,10 @@ pub(crate) fn check_core_call_variant_parts<H: CheckHost>(state: &mut CheckState
         if i >= parts.len() as i64 || i >= found.len() as i64 { break; }
         let found_i = nikaia_std::index::or(state.array_literal(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, span), || (*unsafe { nikaia_std::proven::read(&found, (i) as usize) }).clone().into());
         if state.text_literal(world, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, true).is_none() {
-            if !(*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }).is_a_view() { state.hands_over(world, arg, &found_i, "put into a variant", span); }
+            if !(*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }).is_a_view() {
+                state.hands_over(world, arg, &found_i, "put into a variant", span);
+                state.a_box_moved_in(world, name, i, "", arg, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) });
+            }
             let a_place = matches!(arg, Expr::Field { .. } | Expr::Index { .. });
             if a_place && check_core_places_lent_field(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, &found_i) { state.facts.lent_reads.insert(node_key(arg)); }
             check_core_places_give_handle(state, world, arg, &found_i, span);

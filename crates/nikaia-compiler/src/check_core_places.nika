@@ -811,6 +811,8 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		} else {
 			let v: ref Expr = value ?? return true
 			state.hands_over(world, v, given, to, span)
+			// **A name put whole into a boxed field may keep its box** (#4763).
+			state.a_box_moved_in(world, name, -1, field, v, given, want)
 		}
 	}
 	// **A handle on a shared value stored by value is duplicated**
