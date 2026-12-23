@@ -46,15 +46,11 @@ fn lg_pairs_broken(query: ref LgDeferred, values: ref collections::BTreeMap[Stri
         }
         read.insert(id, values.get(lg_read_name(id)) ?? 0)
     }
-    let mut broken = 0
-    for pair in query.pairs {
+    return query.pairs.iter().filter(fn(pair) {
         let x = index.get(pair.a)
         let y = index.get(pair.b)
-        if x == null || y == null || (x == y && read.get(pair.a) != read.get(pair.b)) {
-            broken += 1
-        }
-    }
-    return broken
+        x == null || y == null || (x == y && read.get(pair.a) != read.get(pair.b))
+    }).count()
 }
 
 /// How many branches the search has looked at.
@@ -318,12 +314,8 @@ fn lg_search_deferred(mut query: LgDeferred, budget: ref LgBudget, mut work: LgW
     let closed = lg_contradictory_at(query.indexed.atoms, first.held_atoms, budget)
     match closed {
         LgClosed::Consistent { found: true, values } => {
-            let mut broken = lg_pairs_broken(query, values)
-            for one in first.open_ors {
-                if !lg_or_kept(query.indexed, one, values) {
-                    broken += 1
-                }
-            }
+            let split = first.open_ors.iter().filter(fn(one) { !lg_or_kept(query.indexed, one, values) }).count()
+            let broken = split + lg_pairs_broken(query, values)
             if broken == 0 {
                 return LgSearched::Consistent { found: true, values: values.clone() }
             }
