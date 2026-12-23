@@ -42,15 +42,19 @@ const SOURCE: &str = "fn half(n: i64) -> i64 {\n\
 /// alone rejects the same guess one question earlier, keeps the same path
 /// and is adopted by its trace, so that entry is not asked again (ADR-270
 /// D19 as amended on 2026-11-30). Here every question is a check the build
-/// asks again when its entry is missing. The check is an addition the
+/// asks again when its entry is missing. The checks are arithmetic the
 /// compiler's own bounds walk cannot settle (it settles `n / 2` under
-/// `n >= 0` since the prover's bounds walk), so it goes to the solver.
-const NO_GUESS: &str = "fn next(n: i64) -> i64 {\n\
-     \x20   return n + 1\n\
+/// `n >= 0`, and `n + 1` by a precondition proved at the call), so they go to
+/// the solver.
+const NO_GUESS: &str = "fn next(n: i64, m: i64) -> i64 {\n\
+     \x20   assert(n >= 0)\n\
+     \x20   assert(m >= n)\n\
+     \x20   assert(m < 1000)\n\
+     \x20   return 2 * m - n + 1\n\
      }\n\
      \n\
      fn main() throws {\n\
-     \x20   println(f\"{next(4)}\")\n\
+     \x20   println(f\"{next(1, 2)}\")\n\
      }\n";
 
 #[test]
