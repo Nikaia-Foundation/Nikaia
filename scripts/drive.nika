@@ -2267,15 +2267,18 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	let mut reds: Vec[(String, String)] = []
 	let exe = drive_exe()
-	// The quick ones first, one after the other: some 10 seconds in all.
-	drive_plain(reds, "nikaia run scripts/check-adr-refs.nika", f"'{exe}' run scripts/check-adr-refs.nika")
-	if drive_rust_touched(paths) { drive_plain(reds, "cargo fmt --all --check", "cargo fmt --all --check") }
-	if drive_samples_touched(paths) {
-		drive_plain(
-			reds,
-			"nikaia interpret tests/samples/*.nika",
-			f"for s in tests/samples/*.nika; do '{exe}' interpret \"$s\" || {{ echo \"error: $s\"; exit 1; }}; done",
-		)
+	// The quick ones first, one after the other: some 10 seconds in all. A repair of a
+	// red develop leaves them to CI (--repair-check).
+	if !drive_repairing() {
+		drive_plain(reds, "nikaia run scripts/check-adr-refs.nika", f"'{exe}' run scripts/check-adr-refs.nika")
+		if drive_rust_touched(paths) { drive_plain(reds, "cargo fmt --all --check", "cargo fmt --all --check") }
+		if drive_samples_touched(paths) {
+			drive_plain(
+				reds,
+				"nikaia interpret tests/samples/*.nika",
+				f"for s in tests/samples/*.nika; do '{exe}' interpret \"$s\" || {{ echo \"error: $s\"; exit 1; }}; done",
+			)
+		}
 	}
 	let mut began = drive_now()
 	drive_log("LOCAL perfgate --digests")
