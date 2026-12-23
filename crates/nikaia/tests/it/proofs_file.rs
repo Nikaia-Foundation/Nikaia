@@ -213,6 +213,8 @@ fn keys(file: &Path) -> std::collections::BTreeSet<String> {
 
 /// **D23**: a dependency's own questions are in its own `nikaia.proofs`, not
 /// in the program's that uses it.
+/// `odd` asks the engine: what the cheap tier decides writes no entry
+/// (ADR-prover-graph-v1 D6).
 #[test]
 fn a_dependencys_questions_are_its_own() {
     let root = common::scratch_dir("proofs-dependency");
@@ -231,6 +233,14 @@ fn a_dependencys_questions_are_its_own() {
          \x20       sum = sum + xs[i]\n\
          \x20   }\n\
          \x20   return sum\n\
+         }\n\
+         \n\
+         pub fn odd(a: i64, b: i64, c: i64) -> i64 {\n\
+         \x20   if (a == 1 || a == -1) && (b == 1 || b == -1) && (c == 1 || c == -1) {\n\
+         \x20       assert(a + b + c != 0)\n\
+         \x20       return 1\n\
+         \x20   }\n\
+         \x20   return 0\n\
          }\n",
     )
     .expect("a source");
