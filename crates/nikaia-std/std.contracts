@@ -4032,13 +4032,16 @@ signature = "[K, V](self: ref collections::HashMap[K, V], key: ?) -> bool"
 # (`contracts::keeps::lends`), so the checker lends a lookup's key itself, for
 # exactly these entries (`check::is_a_lookup`, 0.0.235): the `&` where the key's
 # type is known, and `index::AsKey` where it is not.
-# A set with nothing in it. It is written `collections::HashSet()`.
+# A set with nothing in it. It is written `collections::HashSet()`, and
+# `collections::HashSet(capacity: n)` holds room for `n` elements ahead, so the
+# first `n` inserts ask for memory once (#3020). The room is a count: a negative
+# one stops the program, as every count `std` takes (ADR-285 D15).
 [fn."collections::HashSet::new"]
 pub = true
 panics = false
 sync = true
 touches = []
-signature = "() -> collections::HashSet[?]"
+signature = "(; capacity: i64 = 0) -> collections::HashSet[?]"
 
 # Put every element of a list, a set or a sequence in the set, as `insert` would
 # one by one (ADR-collections-v4 D2, D3).

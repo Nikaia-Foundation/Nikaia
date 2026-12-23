@@ -160,6 +160,18 @@ impl CheckState {
 		for option in signature.config {
 			names.push(option.name.clone())
 		}
+		// **Nothing to pass at all** (#3020): `collections::BTreeSet(capacity:
+		// 8)` has no plain argument to become either.
+		if names.len() == 0 && signature.params.len() == 0 && name != "trusted" {
+			self.findings.push(check_refusal(
+				"NK1109",
+				span,
+				f"`{key}` has no option called `{name}`.",
+				[f"`{key}` takes no arguments and no options."],
+				f"Leave `{name}` out.",
+			))
+			return
+		}
 		self.no_such_option_among(key, name, names, span)
 	}
 
