@@ -674,18 +674,37 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let one = vec![manifest_test_table(String::from("build"), String::from("x86_64-linux"), true), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("codegen-units"), String::from("1"), Some(1))];
+    let manifest = match manifest_parse(&one) {
+        Ok(value) => value,
+        Err(_error) => {
+            if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };
+            return Ok(());
+        },
+    };
+    if !(nikaia_std::index::or(*nikaia_std::index::get(&manifest_codegen_for(&manifest, "x86_64-linux", false), "codegen-units"), || "") == "1") { nikaia_std::abort::assertion_failed("assert((manifest_codegen_for(manifest, \"x86_64-linux\", false)[\"codegen-units\"] ?? \"\") == \"1\")", None, &[("manifest_codegen_for(manifest, \"x86_64-linux\", false)[\"codegen-units\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&manifest_codegen_for(&manifest, "x86_64-linux", false), "codegen-units"), || "")))).shown()), ]) };
+    for (written, units) in [("0", Some(0)), ("\"16\"", None), ("1.5", None), ("-3", Some(-3))] {
+        let items = vec![manifest_test_table(String::from("build"), String::from("x86_64-linux"), true), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("codegen-units"), nikaia_std::block::Text::from(written.to_string()), units)];
+        let said = manifest_test_refusal(&items);
+        if !(said.contains("whole number from 1")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"whole number from 1\"))", None, &[]) };
+        if !(::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(said)), ::core::convert::AsRef::<str>::as_ref(&(written)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("not `") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "not `".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("`")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })) { nikaia_std::abort::assertion_failed("assert(said.contains(f\"not `{written}`\"))", None, &[]) };
+    }
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("build"), String::from("x86_65-linux"), false), manifest_test_value(String::from("build"), String::from("x86_65-linux"), String::from("opt-level"), String::from("3"), Some(3))];
     if !(manifest_test_refusal(&items).contains("x86_64-linux")) { nikaia_std::abort::assertion_failed("assert(manifest_test_refusal(items).contains(\"x86_64-linux\"))", None, &[]) };
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("dependencies"), String::from("x"), false), manifest_test_word(String::from("dependencies"), String::from("x"), String::from("type"), String::from("c")), manifest_test_word(String::from("dependencies"), String::from("x"), String::from("version"), String::from("1"))];
     if !(manifest_test_refusal(&items).contains("rust")) { nikaia_std::abort::assertion_failed("assert(manifest_test_refusal(items).contains(\"rust\"))", None, &[]) };
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("dependencies"), String::from("x"), false), manifest_test_value(String::from("dependencies"), String::from("x"), String::from("type"), String::from("1"), Some(1)), manifest_test_word(String::from("dependencies"), String::from("x"), String::from("path"), String::from("../x"))];
     let said = manifest_test_refusal(&items);
     if !(said.contains("`x`")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"`x`\"))", None, &[]) };
@@ -693,7 +712,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("dependencies"), String::from("http"), false), manifest_test_word(String::from("dependencies"), String::from("http"), String::from("path"), String::from("../http")), manifest_test_table(String::from("dependencies"), String::from("hyper-shim"), false), manifest_test_word(String::from("dependencies"), String::from("hyper-shim"), String::from("type"), String::from("rust")), manifest_test_word(String::from("dependencies"), String::from("hyper-shim"), String::from("version"), String::from("1"))];
     let manifest = match manifest_parse(&items) {
         Ok(value) => value,
@@ -708,7 +727,7 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("dependencies"), String::from("compiler"), false), manifest_test_word(String::from("dependencies"), String::from("compiler"), String::from("path"), String::from("../compiler")), manifest_test_word(String::from("dependencies"), String::from("compiler"), String::from("crate"), String::from("nikaia_compiler")), manifest_test_table(String::from("dependencies"), String::from("json"), false), manifest_test_word(String::from("dependencies"), String::from("json"), String::from("path"), String::from("../json"))];
     let manifest = match manifest_parse(&items) {
         Ok(value) => value,
@@ -724,13 +743,13 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("dependencies"), String::from("compiler"), false), manifest_test_word(String::from("dependencies"), String::from("compiler"), String::from("version"), String::from("1")), manifest_test_word(String::from("dependencies"), String::from("compiler"), String::from("crate"), String::from("nikaia_compiler"))];
     if !(manifest_test_refusal(&items).contains("says `crate`")) { nikaia_std::abort::assertion_failed("assert(manifest_test_refusal(items).contains(\"says `crate`\"))", None, &[]) };
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_word(String::from("build"), String::from("cleanup-deadline"), String::from(""), String::from("30s"))];
     let manifest = match manifest_parse(&items) {
         Ok(value) => value,
@@ -748,7 +767,7 @@ pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_word(String::from("build"), String::from("target"), String::from(""), String::from("x86_64-linux"))];
     let manifest = match manifest_parse(&items) {
         Ok(value) => value,
@@ -761,7 +780,7 @@ pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_word(String::from("build"), String::from("ordering"), String::from(""), String::from("strict"))];
     let said = manifest_test_refusal(&items);
     if !(said.contains("`ordering`")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"`ordering`\"))", None, &[]) };
@@ -772,7 +791,7 @@ pub(crate) fn __nikaia_test_14() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_value(String::from("build"), String::from("reentrancy-check"), String::from(""), String::from("false"), None)];
     let manifest = match manifest_parse(&items) {
         Ok(value) => value,
@@ -785,7 +804,7 @@ pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let items = vec![manifest_test_table(String::from("build"), String::from(""), false), manifest_test_word(String::from("build"), String::from("user-parallelism"), String::from(""), String::from("yes"))];
     let said = manifest_test_refusal(&items);
     if !(said.contains("user-pool")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"user-pool\"))", None, &[]) };
@@ -803,16 +822,17 @@ pub(crate) fn manifest_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), s
         ("manifest::a_per_target_table_is_not_a_switch", __nikaia_test_3),
         ("manifest::release_builds_with_the_target_s_table_or_at_opt_level_3", __nikaia_test_4),
         ("manifest::an_unknown_codegen_key_is_named_rather_than_ignored", __nikaia_test_5),
-        ("manifest::a_per_target_table_for_no_machine_is_refused", __nikaia_test_6),
-        ("manifest::a_dependency_naming_no_ecosystem_is_refused", __nikaia_test_7),
-        ("manifest::a_dependency_type_that_is_not_a_word_is_refused", __nikaia_test_8),
-        ("manifest::a_path_dependency_is_a_path_and_a_crate_key_is_underscored", __nikaia_test_9),
-        ("manifest::a_path_dependency_may_name_the_crate_it_is_lowered_into", __nikaia_test_10),
-        ("manifest::a_crate_without_a_path_is_refused", __nikaia_test_11),
-        ("manifest::the_cleanup_deadline_is_accepted_and_says_where_it_went", __nikaia_test_12),
-        ("manifest::a_manifest_without_a_moved_key_has_nothing_to_say", __nikaia_test_13),
-        ("manifest::a_withdrawn_key_is_refused_saying_what_replaced_it", __nikaia_test_14),
-        ("manifest::a_non_string_reaches_the_switch_that_can_explain_it", __nikaia_test_15),
-        ("manifest::user_parallelism_is_refused_naming_user_pool", __nikaia_test_16),
+        ("manifest::codegen_units_is_a_whole_number_from_one", __nikaia_test_6),
+        ("manifest::a_per_target_table_for_no_machine_is_refused", __nikaia_test_7),
+        ("manifest::a_dependency_naming_no_ecosystem_is_refused", __nikaia_test_8),
+        ("manifest::a_dependency_type_that_is_not_a_word_is_refused", __nikaia_test_9),
+        ("manifest::a_path_dependency_is_a_path_and_a_crate_key_is_underscored", __nikaia_test_10),
+        ("manifest::a_path_dependency_may_name_the_crate_it_is_lowered_into", __nikaia_test_11),
+        ("manifest::a_crate_without_a_path_is_refused", __nikaia_test_12),
+        ("manifest::the_cleanup_deadline_is_accepted_and_says_where_it_went", __nikaia_test_13),
+        ("manifest::a_manifest_without_a_moved_key_has_nothing_to_say", __nikaia_test_14),
+        ("manifest::a_withdrawn_key_is_refused_saying_what_replaced_it", __nikaia_test_15),
+        ("manifest::a_non_string_reaches_the_switch_that_can_explain_it", __nikaia_test_16),
+        ("manifest::user_parallelism_is_refused_naming_user_pool", __nikaia_test_17),
     ]
 }
