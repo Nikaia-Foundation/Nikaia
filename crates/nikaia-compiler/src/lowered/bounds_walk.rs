@@ -1179,12 +1179,12 @@ pub(crate) fn bounding_census<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
         counts[nikaia_std::index::at(form)] += 1;
     }
     let mut tally: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for form in 0..7 { if *unsafe { nikaia_std::proven::read(&counts, (form) as usize) } > 0 { tally.push_in(format!("{} {}", bounding_form_name(form), *unsafe { nikaia_std::proven::read(&counts, (form) as usize) }), nikaia_std::block::place::Block); } }
+    for form in 0i64..7i64 { if *unsafe { nikaia_std::proven::read(&counts, (form) as usize) } > 0 { tally.push_in(format!("{} {}", bounding_form_name(form), *unsafe { nikaia_std::proven::read(&counts, (form) as usize) }), nikaia_std::block::place::Block); } }
     let held = if tally.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(tally.join(", ")) };
     let none: Vec<i64> = vec![];
     if ask(&walk.arena, &none, goal) { return format!("    census: proved by no fact; facts: {}", held); }
     let mut asked: i64 = 0;
-    for form in 0..7 {
+    for form in 0i64..7i64 {
         let mut some: Vec<i64> = vec![];
         for k in 0..known.len() as i64 { if *unsafe { nikaia_std::proven::read(&forms, (k) as usize) } <= form { some.push(*unsafe { nikaia_std::proven::read(&known, (k) as usize) }); } }
         if (some.len() as i64) == asked { continue; }
