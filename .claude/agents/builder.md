@@ -67,6 +67,9 @@ several runs: take as much of its *To build* as the run holds, in order.
   is run once against the unfixed compiler (stash the fix) and the report
   says it failed there. **New tests are Nikaia programs in `tests/compiler/tests/`,
   never a new Rust `#[test]`** (CLAUDE.md).
+  Before any full check cycle, a new test is run on its own (#4032 run 3: four
+  cycles, most of them over slips in its own new test): `nikaia fmt` it,
+  `nikaia run scripts/warnings.nika -- FILE`, then `nikaia test` with its name.
 * **If the task names a brief file, read it first**; it replaces reading the
   plan, the call graph and the issue yourself. A research task (no edits, no
   commit) writes such a brief, at most 80 lines, and reports its path.
