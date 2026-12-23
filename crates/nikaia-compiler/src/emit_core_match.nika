@@ -2066,6 +2066,9 @@ impl EmitState {
 			out.push(if self.facts.changed_scrutinees.contains(node_key(value)) { "&mut " } else {
 				"&"
 			})
+		} else if self.facts.changed_scrutinees.contains(node_key(value)) && !text {
+			// A `for mut` element matched whole: its arms bind the parts in place.
+			out.push("&mut ")
 		}
 		let subject_flow = flow with { subject_copies: emit_match_is_match(value) }
 		emit_match_subject(
@@ -2152,7 +2155,8 @@ impl EmitState {
 				let mut place = EmitOut::empty()
 				self.emit_expr(world, walk, place, host, value, depth, flow, scope)
 				let mut place_text = place.buf.clone()
-				if !emit_match_is_variable(value) {
+				if !emit_match_is_variable(value)
+					|| self.facts.changed_scrutinees.contains(node_key(value)) {
 					place_text = f"&mut {place.buf}"
 				}
 				let mut bound = EmitOut::empty()

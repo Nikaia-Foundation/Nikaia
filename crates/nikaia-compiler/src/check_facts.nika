@@ -760,6 +760,7 @@ pub struct CheckFacts {
 	/// **Of those, a field of a `for mut` element whose arms change a part**,
 	/// by the subject (#1267): it is written `&mut subject`, so the parts the
 	/// arms bind are `&mut` of the element's own and change it in place.
+	/// So is the element itself, matched whole.
 	pub changed_scrutinees: collections::BTreeSet[i64],
 	/// **A `match` over an owned `String` with a text literal among its
 	/// patterns**, by the subject (#704): the language below matches a

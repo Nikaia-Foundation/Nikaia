@@ -1332,7 +1332,12 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     for arm in arms.iter() { if check_core_flow_a_null_pattern(&arm.pattern) { null_arm = true; } }
     if null_arm { typed = check_core_flow_inside(&typed); }
     let lendable = state.an_owned_place(world, value, &typed);
-    let mut_subject: Option<String> = state.a_mut_parameter_place(world, value);
+    let mut mut_subject: Option<String> = state.a_mut_parameter_place(world, value);
+    let an_element_name = mut_subject.is_none() && check_core_flow_a_mut_element(&state, world, value, &typed, arms, null_arm);
+    if an_element_name {
+        mut_subject = Some(nikaia_std::block::Text::from(subject.to_string()));
+        if nikaia_std::index::or(state.binding(&subject).map(|__nikaia_it| __nikaia_it.view_of), || "".into()) != "" { state.facts.changed_scrutinees.insert(id_of(value) as i64); }
+    }
     let a_variable = matches!(value, Expr::Variable(_, _));
     let in_place_binding = if a_variable { check_core_flow_bound_in_place(&state, world, value) } else { -1 };
     let in_place_name = in_place_binding >= 0;
@@ -1362,7 +1367,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         _ => { },
     }
     let lent_name = check_core_flow_a_lent_name(&state, world, value) || state.a_lent_let(world, value);
-    if lent_name && !typed.is_a_view() && state.takes_away(world, &typed) { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
+    if !an_element_name && lent_name && !typed.is_a_view() && state.takes_away(world, &typed) { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
     let a_named_type = matches!(typed, Ty::Named { .. } | Ty::Nullable(_));
     if a_lent_parameter && a_named_type { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
     let outer_condition = state.stamped_condition;
@@ -1460,6 +1465,15 @@ pub(crate) fn check_core_flow_changed_through_a_mut_element(state: &mut CheckSta
     if changed.is_empty() { return; }
     for one in changed.iter() { state.facts.changed_bindings.remove(one); }
     state.facts.changed_scrutinees.insert(at);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_a_mut_element(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, typed: &Ty, arms: &[MatchArm], null_arm: bool) -> bool {
+    let name = check_core_flow_variable(world, value);
+    if name == "" { return false; }
+    let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    !local.changing && state.a_changing_view(&name) && (state.does_not_copy(world, typed) || null_arm && check_core_flow_owned_text(typed)) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { check_core_flow_a_list(&arm.pattern) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

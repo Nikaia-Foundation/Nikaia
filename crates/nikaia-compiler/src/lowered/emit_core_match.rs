@@ -1003,7 +1003,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         }
         out.push("match ");
         let text = self.facts.text_scrutinees.contains(&node_key(value));
-        if self.facts.lent_scrutinees.contains(&node_key(value)) && !text { out.push(&if self.facts.changed_scrutinees.contains(&node_key(value)) { String::from("&mut ") } else { String::from("&") }); }
+        if self.facts.lent_scrutinees.contains(&node_key(value)) && !text { out.push(&if self.facts.changed_scrutinees.contains(&node_key(value)) { String::from("&mut ") } else { String::from("&") }); } else if self.facts.changed_scrutinees.contains(&node_key(value)) && !text { out.push("&mut "); }
         let subject_flow = EmitFlow { subject_copies: emit_match_is_match(value), ..flow };
         emit_match_subject(self, world, walk, out, host, value, arms, depth, subject_flow, scope, &self.emit_match_lent_subject(world, value), text, self.facts.copied_walks.contains(&node_key(value)))?;
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
@@ -1033,7 +1033,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 let mut place = EmitOut::empty();
                 self.emit_expr(world, walk, &mut place, host, value, depth, flow, scope)?;
                 let mut place_text = nikaia_std::block::Text::from(place.buf.to_string());
-                if !emit_match_is_variable(value) { place_text = format!("&mut {}", place.buf); }
+                if !emit_match_is_variable(value) || self.facts.changed_scrutinees.contains(&node_key(value)) { place_text = format!("&mut {}", place.buf); }
                 let mut bound = EmitOut::empty();
                 self.emit_core_arm_pattern_written(world, walk, &mut bound, host, arm, false, -1, boxed, depth + 1, flow, scope)?;
                 let mut taken = nikaia_std::block::Text::from(bound.buf.to_string());
