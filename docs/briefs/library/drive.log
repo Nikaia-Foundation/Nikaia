@@ -1,0 +1,89 @@
+STARTED 22462
+BACKUP 3d525d9a and docs/briefs/library pushed to drive-backup/library
+SKIPPED #518 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #643 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #717 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #729 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #749 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1001 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1004 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1019 issue-check: possible missing Needs #1108: #1108 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+SKIPPED #1020 issue-check: no *To build* list (docs/issues.md I9)
+SKIPPED #1040 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1162 issue-check: no *To build* list (docs/issues.md I9)
+SKIPPED #1216 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1219 waits for #2501, #1020
+SKIPPED #2503 waits for #2501
+SKIPPED #2504 waits for #2501
+SKIPPED #2638 waits for #2636
+SKIPPED #2639 waits for #2637
+SKIPPED #2709 waits for #2708
+SKIPPED #2710 waits for #2709
+SKIPPED #4375 fixed on develop
+SKIPPED #4376 fixed on develop
+SKIPPED #4377 fixed on develop
+QUEUED #1413 library
+QUEUED #2495 library
+QUEUED #2498 library
+QUEUED #2499 library
+QUEUED #2637 library
+QUEUED #2708 library
+QUEUED #2744 library
+QUEUED #2746 library
+QUEUED #4459 library
+QUEUED #4523 library
+QUEUED #4524 library
+QUEUED #4531 library
+QUEUED #4532 library
+QUEUED #4556 library
+QUEUED-FLAG +#3020
+QUEUED-FLAG +#4671
+QUEUED-FLAG +#749
+QUEUED-FLAG +#643
+QUEUED-FLAG +#1040
+QUEUED-FLAG +#2636
+QUEUED-FLAG +#4489
+QUEUED-FLAG +#2624
+QUEUED-FLAG +#1216
+QUEUED-FLAG +#518
+QUEUED-FLAG +#1413
+QUEUED-FLAG +#2495
+QUEUED-FLAG +#2498
+QUEUED-FLAG +#2499
+QUEUED-FLAG +#2637
+QUEUED-FLAG +#2708
+QUEUED-FLAG +#2744
+QUEUED-FLAG +#2746
+QUEUED-FLAG +#4459
+QUEUED-FLAG +#4523
+QUEUED-FLAG +#4524
+QUEUED-FLAG +#4531
+QUEUED-FLAG +#4532
+QUEUED-FLAG +#4556
+MERGE skipped before the next issue: develop red at 89677583
+BINS 3d525d9a1ade made
+builder done 394dcb7c report /home/user/Nikaia/docs/briefs/library/issue-3020.md.report.md cost 1.661015 turns 5
+FOUND issue-3020: Found: A brace literal of a `std` type that lists no fields passes the checker and ends in NK1343 (older than this commit; the check that sh...
+FILED #4684 issue-3020
+BACKUP 394dcb7c and docs/briefs/library pushed to drive-backup/library
+BACKUP 394dcb7c and docs/briefs/library pushed to drive-backup/library
+SKIPPED #4375 fixed on develop
+SKIPPED #4376 fixed on develop
+SKIPPED #4377 fixed on develop
+QUEUED #3154 library
+QUEUED #3813 library
+QUEUED #4104 library
+QUEUED #4304 library
+QUEUED #4329 library
+QUEUED #4652 library
+QUEUED-FLAG +#3154
+QUEUED-FLAG +#3813
+QUEUED-FLAG +#4104
+QUEUED-FLAG +#4304
+QUEUED-FLAG +#4329
+QUEUED-FLAG +#4652
+MERGE skipped before the next issue: develop red at 89677583
+BINS 394dcb7c0f01 made
+builder done cc6f03d5 report /home/user/Nikaia/docs/briefs/library/issue-4671.md.report.md cost 1.6299759999999996 turns 6
+FOUND issue-4671: Found: NK1350 is not said of a plain number in a rule that takes types when every copy of the rule is made for that number's type (a lost hi...
+FILED #4688 issue-4671
