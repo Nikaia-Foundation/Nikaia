@@ -1482,6 +1482,9 @@ pub(crate) fn prover_found_facts(walk: &mut ProverWalk, name: &str, found: &Expr
             let own = prover_length_of(walk, receiver, scope, words);
             if own.is_some() { given.insert(length_of("self"), nikaia_std::index::or(own, || 0)); }
             let mut k: i64 = 0;
+            names.insert(String::from("self"));
+            let on = lin_term(receiver, words, &mut |n| { scope.ints.contains(nikaia_std::index::as_text(&n)) }, &mut |n| { prover_pinned(&walk.state.pinned, scope, n) }, &mut walk.arena.nodes);
+            if on.is_some() && !walk.arena.mentions(nikaia_std::index::or(on, || 0), name) { given.insert(String::from("self"), nikaia_std::index::or(on, || 0)); }
             for (param, _) in signature.params.iter() {
                 if param == "self" { continue; }
                 names.insert(nikaia_std::block::Text::from(param.to_string()));
@@ -1489,9 +1492,9 @@ pub(crate) fn prover_found_facts(walk: &mut ProverWalk, name: &str, found: &Expr
                 if ((k) as usize) < args.len() {
                     let arg = unsafe { nikaia_std::proven::read(&args, (k) as usize) };
                     let term = lin_term(arg, words, &mut |n| { scope.ints.contains(nikaia_std::index::as_text(&n)) }, &mut |n| { prover_pinned(&walk.state.pinned, scope, n) }, &mut walk.arena.nodes);
-                    if term.is_some() { given.insert(nikaia_std::block::Text::from(param.to_string()), nikaia_std::index::or(term, || 0)); }
+                    if term.is_some() && !walk.arena.mentions(nikaia_std::index::or(term, || 0), name) { given.insert(nikaia_std::block::Text::from(param.to_string()), nikaia_std::index::or(term, || 0)); }
                     let length = prover_length_of(walk, arg, scope, words);
-                    if length.is_some() { given.insert(length_of(param), nikaia_std::index::or(length, || 0)); }
+                    if length.is_some() && !walk.arena.mentions(nikaia_std::index::or(length, || 0), &length_of(name)) { given.insert(length_of(param), nikaia_std::index::or(length, || 0)); }
                 }
                 k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             }

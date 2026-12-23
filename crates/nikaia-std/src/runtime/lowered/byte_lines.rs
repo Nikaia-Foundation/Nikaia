@@ -5,7 +5,7 @@
 // this was written - see `contracts::sync`.
 pub fn byte_line_cut(rest: &[u8], ended: bool, cap: i64) -> Option<(i64, i64, bool, bool)> {
     let newline = nikaia_std::index::or(rest.find(10, 0), || -1);
-    if newline >= 0 { return Some((newline, newline + 1, true, newline > cap)); }
+    if newline >= 0 { return Some((newline, unsafe { nikaia_std::proven::add::<i64>(newline, 1) }, true, newline > cap)); }
     if (rest.len() as i64) > cap { return Some((rest.len() as i64, rest.len() as i64, false, true)); }
     if ended && !rest.is_empty() { return Some((rest.len() as i64, rest.len() as i64, false, false)); }
     None

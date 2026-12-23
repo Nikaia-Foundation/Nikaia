@@ -3215,6 +3215,18 @@ fn prover_found_facts(
 				given.insert(length_of("self"), own ?? 0)
 			}
 			let mut k = 0
+			// A number's method speaks of the number: `n.checked_u32()` gives `n`.
+			names.insert("self")
+			let on = lin_term(
+				receiver,
+				words,
+				fn(n) { scope.ints.contains(n) },
+				fn(n) { prover_pinned(walk.state.pinned, scope, n) },
+				walk.arena.nodes,
+			)
+			if on != null && !walk.arena.mentions(on ?? 0, name) {
+				given.insert("self", on ?? 0)
+			}
 			for (param, _) in signature.params {
 				if param == "self" {
 					continue
@@ -3230,11 +3242,13 @@ fn prover_found_facts(
 						fn(n) { prover_pinned(walk.state.pinned, scope, n) },
 						walk.arena.nodes,
 					)
-					if term != null {
+					// An argument that reads the name it shadows, `let n =
+					// a.checked_add(n) ?? return`, is about the old one.
+					if term != null && !walk.arena.mentions(term ?? 0, name) {
 						given.insert(param.clone(), term ?? 0)
 					}
 					let length = prover_length_of(walk, arg, scope, words)
-					if length != null {
+					if length != null && !walk.arena.mentions(length ?? 0, length_of(name)) {
 						given.insert(length_of(param), length ?? 0)
 					}
 				}

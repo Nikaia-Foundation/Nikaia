@@ -228,9 +228,14 @@ fn bm_ensured(
 			let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 			names.extend(params.clone())
 			names.insert("result")
+			// The receiver, a number or a list, is what the call is on.
+			names.insert("self")
+			names.insert("self.len()")
 			let mut conditions: Vec[Vec[logic::SolverTerm]] = []
 			for text in contract.ensures {
-				let nodes = read(text, names)
+				// What an optional result ensures is said of the number it
+				// holds, the only one the walk reads (`x.m() ?? return`).
+				let nodes = read(text.strip_prefix("result == null || ") ?? text, names)
 				if nodes.len() > 0 {
 					conditions.push(nodes)
 				}
@@ -492,16 +497,16 @@ pub fn bm_text_twins_agree(ledger: ref Ledger) -> bool {
 			if contract.ensures.len() > 0
 				|| contract.requires.len() > 0
 				|| contract.ensures_each.len() > 0 {
-					return false
-				}
+				return false
+			}
 			continue
 		}
 		let twin = found ?? continue
 		if contract.ensures != twin.ensures
 			|| contract.requires != twin.requires
 			|| contract.ensures_each != twin.ensures_each {
-				return false
-			}
+			return false
+		}
 		if bm_read_params(contract) != bm_read_params(twin) {
 			return false
 		}

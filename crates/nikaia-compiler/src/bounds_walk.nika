@@ -5358,17 +5358,17 @@ fn bounding_parts_touched(
 	earlier: String,
 	under: String,
 ) -> bool {
-		for n in walk.arena.variable_ids(fact) {
-			let v = walk.arena.variable_name(n)
-			// A loop's value where it was reached (`at.len()@98`) is no part.
-			if (v.starts_with(under) || v.starts_with(f"{name}["))
-				&& v != length
-				&& v != room
-				&& !v.starts_with(earlier)
-				&& !v.contains("@") {
+	for n in walk.arena.variable_ids(fact) {
+		let v = walk.arena.variable_name(n)
+		// A loop's value where it was reached (`at.len()@98`) is no part.
+		if (v.starts_with(under) || v.starts_with(f"{name}["))
+			&& v != length
+			&& v != room
+			&& !v.starts_with(earlier)
+			&& !v.contains("@") {
 			return true
-			}
 		}
+	}
 	return false
 }
 
@@ -6532,11 +6532,18 @@ fn bounding_lin(
 		},
 		// **`x ?? d` where `x != null` holds is `x`** (#2833): the
 		// default is never taken.
-		Expr::Coalesce { value: held, .. } => match held {
+		// **And `x.m() ?? return` what the ledger ensures of the number `m`
+		// gives**, as the rest is read only where it gives one.
+		Expr::Coalesce { value: held, fallback, .. } => match held {
 			Expr::Variable(name, _) => {
 				let text = words.resolve(name)
 				if facts.ints.contains(text) && bounding_present(walk, facts, text) {
 					return walk.arena.var(text)
+				}
+			},
+			Expr::MethodCall { .. } => {
+				if bounding_leaves(fallback) {
+					return bounding_lin(walk, held, facts, context, program, words)
 				}
 			},
 			else => {},
@@ -6592,6 +6599,7 @@ fn bounding_lin(
 						return bounding_ensured(
 							walk,
 							summed ?? return null,
+							null,
 							args,
 							facts,
 							context,
@@ -6605,7 +6613,7 @@ fn bounding_lin(
 			// D3): `x.trailing_zeros()` of a `u64` is in `0..=64`.
 			let ty = context.std_receivers[node_key(expr)] ?? return null
 			let ensured = context.ensured[f"{ty}::{words.resolve(method)}"] ?? return null
-			return bounding_ensured(walk, ensured, args, facts, context, program, words)
+			return bounding_ensured(walk, ensured, receiver, args, facts, context, program, words)
 		},
 		// **A path of fields from a name** (ADR-prover-walk-v1 D3), of a whole-number
 		// type: a number of its own, `p.end`.
@@ -6686,7 +6694,16 @@ fn bounding_lin(
 					}
 				}
 				let ensured = context.ensured[callee] ?? return null
-				let result = bounding_ensured(walk, ensured, args, facts, context, program, words)
+				let result = bounding_ensured(
+					walk,
+					ensured,
+					null,
+					args,
+					facts,
+					context,
+					program,
+					words,
+				)
 					?? return null
 				bounding_found_axioms(walk, expr, result, facts, context, program, words)
 				return result
@@ -7033,6 +7050,7 @@ fn bounding_callee(func: ref Expr, words: ref winnow_grammar::InternerContext) -
 fn bounding_ensured(
 	mut walk: BoundsWalk,
 	ensured: ref Ensured,
+	receiver: ref Expr?,
 	args: ref Vec[Expr],
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
@@ -7073,6 +7091,22 @@ fn bounding_ensured(
 			continue
 		}
 		let mut length: i64? = null
+		if receiver != null {
+			let on = receiver ?? continue
+			if name == "self" {
+				length = bounding_lin(walk, on, facts, context, program, words)
+			} else if name == "self.len()" {
+				let path = path_of(on, words)
+				if path != null {
+					length = bounding_length(walk, on, path ?? "", context)
+					// A call `std` answers is on a value of `std`, whose
+					// length is the one its indexes are asked against.
+					if length == null && !walk.pinned.contains(path_root(path ?? "")) {
+						length = bounding_length_named(walk, path ?? "", true)
+					}
+				}
+			}
+		}
 		for k in 0..<args.len() {
 			if length_of(ensured.params[k]) == name {
 				let path = path_of(args[k], words)
@@ -7085,7 +7119,18 @@ fn bounding_ensured(
 	}
 	let mut holds: Vec[i64] = []
 	for condition in read {
-		holds.push(walk.arena.substitute(condition, given))
+		let held = walk.arena.substitute(condition, given)
+		// **`result == e` is `e`**, no number of its own: `n.checked_u32()
+		// ?? return` is `n`.
+		match walk.arena.nodes[held] {
+			logic::SolverTerm::Eq(left, right) => {
+				if left == result && !walk.arena.mentions(right, name) {
+					return right
+				}
+			},
+			else => {},
+		}
+		holds.push(held)
 	}
 	walk.axioms.insert(name, holds)
 	return result
@@ -7972,7 +8017,7 @@ fn bounding_each(
 			} else {
 				bounding_fresh(walk)
 			}
-			given.insert(length_of("self"), length)
+			given.insert("self.len()", length)
 			for nodes in each.conditions {
 				let read = walk.arena.adopt(nodes)
 				out.push(walk.arena.substitute(read, given))

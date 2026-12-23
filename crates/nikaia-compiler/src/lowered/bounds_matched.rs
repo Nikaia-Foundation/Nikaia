@@ -148,9 +148,11 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &colle
             let mut names: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
             names.extend(params.iter().cloned());
             names.insert(String::from("result"));
+            names.insert(String::from("self"));
+            names.insert(String::from("self.len()"));
             let mut conditions: Vec<Vec<logic::SolverTerm>> = vec![];
             for text in contract.ensures.iter() {
-                let nodes = read(text, &names);
+                let nodes = read(nikaia_std::index::or(text.strip_prefix("result == null || "), || std::convert::AsRef::<str>::as_ref(text)), &names);
                 if !nodes.is_empty() { conditions.push(nodes); }
             }
             if conditions.is_empty() { continue; }
