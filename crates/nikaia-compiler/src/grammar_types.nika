@@ -651,6 +651,9 @@ pub fn grammar_types_functions(
 			called = f"{owner}::{called}"
 		}
 		work.path = [grammar_types_called(words, called, types)]
+		if place < 0 || place >= out.len() {
+			continue
+		}
 		let mut made = out[place].clone()
 		let mut walk = grammar_types_asking(package, aliases, owner != "")
 		let numbered = node_numbers_item_again(grammar_types_function(

@@ -383,7 +383,8 @@ pub fn grammar_types_functions(items: &[Spanned<Item>], owner: &str, shared: &wi
         let mut called: String = nikaia_std::block::Text::from(asked.rule.to_string());
         if owner != "" { called = format!("{}::{}", owner, called); }
         work.path = vec![grammar_types_called(words, &called, &types)];
-        let mut made = (*(&out[nikaia_std::index::at(place)])).clone();
+        if place < 0 || place >= out.len() as i64 { continue; }
+        let mut made = (*unsafe { nikaia_std::proven::read(&out, (place) as usize) }).clone();
         let mut walk = grammar_types_asking(&package, aliases, owner != "");
         let numbered = node_numbers_item_again(grammar_types_function(made.node, intern(&copy), &types, words, &mut *intern, &mut work));
         made.node = numbered.item;
