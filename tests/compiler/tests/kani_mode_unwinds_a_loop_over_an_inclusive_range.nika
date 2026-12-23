@@ -1,0 +1,38 @@
+// Kani's loop contracts take a `Range` and no `RangeInclusive`
+// (ADR-proof-kani-v1 D2, D5): a `for` over `a..b`, the end included, gets no
+// `kani::loop_invariant`, which `cargo kani` refused with E0277, and its
+// harness reports it unwound; one over `a..<b` keeps its invariant.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let source = "fn through(xs: Vec[i64]) -> i64 {\n\tlet mut n = 0\n\tfor k in 1..xs.len() {\n\t\tn = n + 1\n\t}\n\treturn n\n}\n\nfn below(xs: Vec[i64]) -> i64 {\n\tlet mut n = 0\n\tfor k in 0..<xs.len() {\n\t\tn = n + 1\n\t}\n\treturn n\n}\n\nfn main() throws {\n\tprintln(f\"{through([3, 4])} {below([3, 4])}\")\n}\n"
+	fs::write("p.nika", tmp, source)
+	let lowered = process::command(
+		toolchain(),
+		["lower", "--kani", "p.nika", "-o", "p.rs"],
+	).dir(tmp.path().to_text()).run()
+	if !lowered.stdout.contains("Lowered p.nika") {
+		println(lowered.stderr)
+	}
+	for line in fs::read_to_string("p.rs", tmp).lines() {
+		let bare = line.trim()
+		if bare.starts_with("#[cfg_attr(kani, kani::loop_invariant(") {
+			println("loop_invariant")
+		} else if bare.starts_with("for k in ") || bare.starts_with("// unwound:") {
+			println(bare.split(" {").next() ?? "")
+		}
+	}
+	let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
+	print(ran.stdout)
+}
