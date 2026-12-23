@@ -1,0 +1,7 @@
+HTTP/1.1 200 OK
+content-type: text/plain
+content-length: 35
+connection: close
+
+POST /greet from Ada at test: hello
+the server returned after one connection

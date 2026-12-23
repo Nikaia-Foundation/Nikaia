@@ -13,7 +13,7 @@
 // walked most. A file proved more than once (the check's pass, the ledger's,
 // the lowering's) has a line each: their walks and asks are summed, its worst
 // is the largest. A file's name is cut to its path from the first
-// directory `work_root` names on (`examples/http/src/main.nika`), since CI
+// directory `work_root` names on (`packages/http/src/main.nika`), since CI
 // builds in temporary copies; a file under none is named by its last part
 // (the sweep's `it-<digest>.nika`).
 //

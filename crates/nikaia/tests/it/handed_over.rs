@@ -418,7 +418,7 @@ fn the_text_form_of_text_is_the_text() {
 /// `more` and hand it to something that keeps it are two names to the reader,
 /// and were one to the walk that finds a read after a hand-over: the second
 /// loop's `more.len()` was taken for a read of the first loop's `more`. It was
-/// found when a `catch` began to have a type, so `examples/http`'s
+/// found when a `catch` began to have a type, so `packages/http`'s
 /// `connection.read() catch { return }` was data at last. A `let` gives the
 /// name a value again, as an assignment does; a real read after a hand-over is
 /// still refused.

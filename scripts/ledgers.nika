@@ -110,7 +110,7 @@ fn ledgers_flags(dir: String) -> Vec[String] {
 	return []
 }
 
-// The ledger directories of the copy at TMP, sorted, so `examples/http` is
+// The ledger directories of the copy at TMP, sorted, so `packages/http` is
 // built after `examples/hello-http`, which writes the dependency's ledger too.
 fn ledgers_dirs(tmp: String) -> Vec[String] throws {
 	let found = process::command(

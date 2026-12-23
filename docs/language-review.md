@@ -103,7 +103,7 @@ takes a lambda and passes it on.*
 
 Probe: `fn twice(x: i64, f: fn(i64) -> i64)` — parse error at the `fn`. So a
 user cannot write `route`, cannot write `retry(fn { … })`, cannot write a
-`sort_by`. `examples/http/` is meant to be the package that grows into the
+`sort_by`. `packages/http/` is meant to be the package that grows into the
 server, and it cannot take a handler. The panic hook, `par_iter`'s `map`,
 `supervisor::start_link` are all functions that take a lambda, and all of them
 are things a library author outside `std` would want to write.
@@ -117,7 +117,7 @@ its parameter's. But 13.5 already solved exactly that for `std` with
 **Recommendation:** add the function type `fn(A, B) -> R` to the type grammar,
 record `from(f)` for any function that runs its parameter during the call, and
 reserve `@detached` for one that stores or spawns it. The ledger already has
-the column. The same question, measured against `examples/http/`, is
+the column. The same question, measured against `packages/http/`, is
 the former `open-decisions.md`'s entry on how a package receives a handler.
 
 ### 1.3 Traits reintroduce the colour the language removed
@@ -339,7 +339,7 @@ Ordered by how early a newcomer meets it. Each was reproduced unless marked
 
 | construct | today |
 | :--- | :--- |
-| `else if` | **parse error** — `expected '{'; found 'if'`. Every language has it; the examples work around it with nested blocks and sequential `if`s (`http/src/main.nika:status_line`). *Decided since:* [ADR-132](specification/adr/adr-132.md) — an `else` whose block is one `if`, braces left out; not built. |
+| `else if` | **parse error** — `expected '{'; found 'if'`. Every language has it; the examples work around it with nested blocks and sequential `if`s (`packages/http/src/main.nika:status_line`). *Decided since:* [ADR-132](specification/adr/adr-132.md) — an `else` whose block is one `if`, braces left out; not built. |
 | `let (a, b) = pair` | was a parse error at `61849da`; **built since** by [ADR-291](specification/adr/adr-291.md), a flat tuple of names. |
 | `[1, 2, 3]` | parse error. A list literal is the first thing a scripting-language reader types. `Vec::new()` then `push`, four times, is what `n-body.nika` and `jumps.nika` do instead. *Built since:* [ADR-135](specification/adr/adr-135.md) — `[]` takes its element type from the first use and is refused where none says one, and a `[` at the start of a line begins a literal. `n-body.nika` and `jumps.nika` write the literal now. |
 | `1_000_000`, `0xFF`, `0b1010` | `NK1117: nothing declares _000_000`. A language with `u8`, `Bytes`, `wrapping_shl`, an x86 DSL and a benchmark full of physical constants has no hex and no digit groups. *Built since:* [ADR-285](specification/adr/adr-285.md) — the four forms, and the radix is a spelling so `0xFF` is `255`. |

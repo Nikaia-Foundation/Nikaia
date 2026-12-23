@@ -15,8 +15,8 @@
 //     curl localhost:8080/crashes         how often it did
 //     curl localhost:8080/elsewhere       not found
 //
-// Shows: a package reached by a path (`../http`, named in `nikaia.toml`), a
-// function passed as the last argument after the call, `??` for a value that
+// Shows: a package reached by a path (`../../packages/http`, named in
+// `nikaia.toml`), a function passed as the last argument after the call, `??` for a value that
 // may be missing, and a supervisor (Part II 12.8): the server and a refresher
 // run side by side, and the refresher is started again when it crashes while
 // the server goes on answering.

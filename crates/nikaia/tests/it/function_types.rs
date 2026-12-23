@@ -669,7 +669,7 @@ fn a_handler_passed_on_inside_a_loop_is_lent() {
 /// not declared as mutable* — about a file nobody wrote
 /// ([Part III C.1](../../../docs/specification/30-nikaia-tooling.md)).
 ///
-/// The first program to meet it was `examples/http`'s server, whose `answer`
+/// The first program to meet it was `packages/http`'s server, whose `answer`
 /// hands its connection to a `refuse`.
 #[test]
 fn a_mut_parameter_handed_to_another_mut_parameter_gains_no_second_reference() {

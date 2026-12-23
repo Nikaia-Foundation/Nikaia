@@ -4,10 +4,10 @@ Fourteen of the fifteen programs here compile, run, and are checked by `cargo te
 fifteenth is written at specification level — it shows what Nikaia 0.0.7 is meant to look like,
 and what it needs is listed under *Gaps* below.
 
-Two of them are a **pair**: `http/` is a package and `hello-http/` is a program that reaches it
-by a path ([ADR-http-v1](../docs/specification/adr/adr-http-v1.md) D1). Everything else here is a program
-on its own, so the pair is the only place in this directory where the dependency arm is written
-down rather than described.
+One of them reaches a **package by a path**: `hello-http/` is a program over
+[`packages/http`](../packages/http/), the official HTTP server
+([ADR-http-v1](../docs/specification/adr/adr-http-v1.md) D1). Everything else here is a program
+on its own.
 
 **Eleven of them are packages that test themselves**
 ([ADR-269](../docs/specification/adr/adr-269.md) D13, [ADR-247](../docs/specification/adr/adr-247.md)):
@@ -40,7 +40,6 @@ nikaia test --bless            # write the expectations from what the program di
 | [`tally/`](tally/) | a pipe read line by line in **constant memory**, and a loop that can fail | ✅ `nikaia test`: its own `tests/`, the file it writes included |
 | [`inventory/`](inventory/) | `report.nika` again, in **three files**: what a module boundary buys and costs | ✅ `nikaia test`: its own `tests/`, the file it writes included |
 | [`fortunes/`](fortunes/src/main.nika) | the TechEmpower benchmark: a SQL DSL and an HTML template DSL in one handler | ❌ needs G6 and G7 |
-| [`http/`](http/) | the `http` **package**: what a handler is given and gives back, and **the server** — one connection at a time, with the caps as options | ✅ through its consumer |
 | [`hello-http/`](hello-http/) | a **server**, and a program that reaches `http` **by a path**: one address and one function that decides | ✅ `crates/nikaia/tests/it/project.rs`, over a real socket |
 | [`sqlite/`](sqlite/) | a real **C library**, end to end: a buffer, two handles with their `cleanup`, an out-parameter and text the library owns | ✅ `crates/nikaia/tests/it/foreign_pointers.rs`, skipped where the machine has no `libsqlite3` |
 | [`c-library/`](c-library/) | the other direction: a **library C calls**, with a handle, text into the caller's buffer, an `enum` and a callback | ✅ `crates/nikaia/tests/it/c_library.rs`, with its C program |
@@ -48,7 +47,7 @@ nikaia test --bless            # write the expectations from what the program di
 
 Each of the twelve programs - eleven of them packages now - is compiled and run **at both
 settings**, and their output must be identical — that is the claim the switches rest on, and a test is where it belongs
-rather than in a paragraph. The pair is built once, through its consumer, because what it is
+rather than in a paragraph. `hello-http/` is built once, with the package it reaches, because what it is
 there to show is the dependency arm rather than a body of code. Each is the real file: the
 tests read the examples rather than a copy, so an example cannot drift from what is checked.
 

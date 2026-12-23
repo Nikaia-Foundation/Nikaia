@@ -779,14 +779,14 @@ fn main() throws {
     );
 }
 
-/// **`examples/http` without `ref` on its results lowers to the same Rust**
+/// **`packages/http` without `ref` on its results lowers to the same Rust**
 /// (#663, #654): its accessors hand back views of the head `std::http1`
 /// parsed and of the body, which is what the results are decided to be.
 #[test]
 fn the_http_example_without_ref_on_its_results_lowers_the_same() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/http/src/main.nika");
-    let source = std::fs::read_to_string(&path).expect("examples/http/src/main.nika");
+        .join("../../packages/http/src/main.nika");
+    let source = std::fs::read_to_string(&path).expect("packages/http/src/main.nika");
     assert!(
         !source.contains("-> ref String"),
         "the example writes no `ref`"
@@ -881,15 +881,15 @@ fn a_lent_parameter_or_option_handed_on_lowers_as_a_written_view() {
     );
 }
 
-/// **`examples/http` writes no `ref` and lowers to the same Rust as with `ref`
+/// **`packages/http` writes no `ref` and lowers to the same Rust as with `ref`
 /// on its methods' parameters** (#654, ADR-views-v5 D1): a parameter is lent
 /// unless written `keep`, so `ref self, name: ref String` says what
 /// `self, name: String` already says.
 #[test]
 fn the_http_example_without_ref_but_on_method_parameters_lowers_the_same() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/http/src/main.nika");
-    let source = std::fs::read_to_string(&path).expect("examples/http/src/main.nika");
+        .join("../../packages/http/src/main.nika");
+    let source = std::fs::read_to_string(&path).expect("packages/http/src/main.nika");
     assert!(
         !source.contains("ref String"),
         "the example writes no `ref`"

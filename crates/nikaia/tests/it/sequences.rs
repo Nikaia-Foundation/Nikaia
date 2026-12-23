@@ -247,7 +247,7 @@ fn a_loop_over_standard_input_binds_a_string_and_still_costs_throws() {
 /// receiver like the ten before it.
 ///
 /// **62 at 0.0.166**, and the eleven have **one** cause with one exception.
-/// `examples/http/`'s server arrived, and **a binding whose value came through a
+/// `packages/http/`'s server arrived, and **a binding whose value came through a
 /// `catch` has no type in this compiler** — the same gap [Part I
 /// 6.5](../../../docs/specification/10-nikaia-light.md)'s status block already
 /// names for the `&` it cannot write. Four of the five `let`s in `answer` are

@@ -1836,7 +1836,7 @@ fn the_http_package_serves_its_example() {
     let built = nikaia(&["build"], &consumer);
     assert!(
         built.status.success(),
-        "examples/hello-http builds against examples/http: {}",
+        "examples/hello-http builds against packages/http: {}",
         said(&built)
     );
 
@@ -2821,7 +2821,7 @@ fn a_type_that_implements_nothing_is_refused_at_a_path_bound() {
 ///
 /// **And the first fix was wrong in a way this test would not have caught**, so
 /// the second claim below is here on purpose: un-qualifying the *keys* left the
-/// types **inside** each signature qualified, and `examples/http`'s own
+/// types **inside** each signature qualified, and `packages/http`'s own
 /// `answer(connection, handler)` was told that its `fn(Request) -> Response` is
 /// not a `fn(http::Request) -> http::Response`. What the checker gets now is the
 /// ledger that package was inferred with, kept rather than reconstructed.

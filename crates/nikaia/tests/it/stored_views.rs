@@ -487,7 +487,7 @@ fn a_read_only_parameter_of_a_borrowing_impl_has_its_own_lifetime() {
 /// **A call says which of its arguments its result may point into**, and a
 /// parameter that is none of them does not escape through it.
 ///
-/// `examples/http`'s `Request::query` is what found this: `http1::Head::query`
+/// `packages/http`'s `Request::query` is what found this: `http1::Head::query`
 /// is written `returns = "borrows(self)"`, so its result points into the head
 /// and never into the name it was asked about — and the refusal still landed on
 /// the name, because the walk read *a call took it* and stopped there. The

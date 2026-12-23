@@ -265,7 +265,7 @@ pub fn trusted_library(
 /// a lambda's `serve(at)` the build accepts. Every other file is checked alone.
 ///
 /// **With a build-time directory, as the build has one** (ADR-321 D19, #1530): an option
-/// default such as `examples/http`'s `head_timeout: time::Duration =
+/// default such as `packages/http`'s `head_timeout: time::Duration =
 /// 10.seconds()` is computed by compiling it, and a check handed no place to
 /// compile refuses it with `NK1127` although `nikaia build` accepts it.
 ///

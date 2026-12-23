@@ -24,7 +24,7 @@ file examples/crate-ledger/src/main.nika 7 0 main 7
 file examples/escaping/src/main.nika 5 0 main 3
 file examples/foreign-runtime/serve/src/main.nika 1 0 main 1
 file examples/hello-http/src/main.nika 12 0 refresh 4
-file examples/http/src/main.nika 308 74 request 28
+file packages/http/src/main.nika 308 74 request 28
 file examples/inventory/src/main.nika 4 0 main 4
 file examples/inventory/src/page.nika 1 0 render 1
 file examples/inventory/src/stock.nika 10 7 total 4
