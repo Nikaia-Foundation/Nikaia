@@ -1,0 +1,40 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/turn-drop/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from 3dce78dc6
+PERF check.gate 1029229707 1062689445 -3.15
+PERF check.chain 561593479 574288486 -2.21
+PERF brc.nikaia 16291828 16120481 +1.06 over 1%
+Perf: red brc.nikaia
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+3dce78dc6 perf.baseline: record check.drive's and check.gate's output after the unpushed drive.nika and gate.nika change
+0d9bbe82f check, emit: the turn-place reads of the compiler are proved in bounds
+57a166cd9 ledgers: regenerate for the tree under test
+00b238e90 emit: a throw in the lambda of a std step goes into the lambda's own channel
+0c564a47d ledger: a par_iter element's task::OverBudget is in the throw set of the function that hands it on
+9a2d49929 drive: a long finding is cut at a whole character, not inside one
+d32990226 check, emit: a tree of a turn gives its place back after its last use
+0f30b8601 ADR-327 D21, the turn lane: a value of a turn gives its place back after its last use
+c86ae5785 task-block: a segment no block holds goes to the program's pool of pages, not to the system
+70b106996 check, emit: a tree a `let` binds in a turn and only lends is not dropped box by box
+
+Briefs and reports of this batch (docs/briefs/turn-drop/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md.report.md
+docs/briefs/turn-drop/issue-4637.md
+docs/briefs/turn-drop/issue-4637.md.report.md
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4639.md
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4639.md.report.md
+docs/briefs/turn-drop/qa/qa-task.md
+docs/briefs/turn-drop/qa/qa-task.md.report.md
+docs/briefs/turn-drop/qa/qa-task.md
+docs/briefs/turn-drop/qa/qa-task.md.report.md
+docs/briefs/turn-drop/qa/qa-task.md
+docs/briefs/turn-drop/qa/qa-task.md.report.md
