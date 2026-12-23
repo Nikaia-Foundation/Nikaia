@@ -332,15 +332,6 @@ fn check_simd_made(wanted: ref Ty?, name: String, args: ref Vec[Expr]) -> Ty syn
 	return Ty::Unknown
 }
 
-/// The lane bound of the binding at `slot` of one frame: the frame is
-/// handed over on its own, since the prover knows no inner length of a list
-/// of lists (#385).
-fn check_simd_most_in(mut frame: Vec[CheckLocal], slot: i64, most: i64?) sync {
-	if slot >= 0 && slot < frame.len() {
-		frame[slot].lanes_at_most = most
-	}
-}
-
 impl CheckState {
 	/// **An operator with a vector or a mask on one side** (D3, D4): `& | ^`
 	/// between two of one type, `<<` and `>>` by a constant below the lane's
