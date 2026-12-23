@@ -113,6 +113,10 @@ struct KeepsWalk {
 	/// lends `v` while `r` stays, and keeps it where `r` is handed back
 	/// (ADR-views-v5 D2: "a struct or collection handed back").
 	held: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The type of each name an arm binds** (`keeps_bound_types`, #4600), so
+	/// a number read off one is a copy; `Unknown` for a name of no known
+	/// type, or bound at two.
+	parts: collections::BTreeMap[String, Ty],
 }
 
 /// What `body` does with each of its function's parameters.
@@ -136,6 +140,7 @@ pub fn uses_in(
 		literals: collections::BTreeMap(),
 		bytes_of: collections::BTreeMap(),
 		held: collections::BTreeMap(),
+		parts: collections::BTreeMap(),
 	}
 	keeps_block_from(
 		body,
@@ -275,6 +280,11 @@ fn keeps_block_binding(
 	library: ref Ledger,
 	mut walk: KeepsWalk,
 ) {
+	for name in bound {
+		if walk.parts.contains_key(name) {
+			walk.parts.insert(name.clone(), Ty::Unknown)
+		}
+	}
 	let hidden = keeps_hidden_of(bound, context)
 	if hidden.len() == 0 {
 		keeps_block(block, interner, holes_of, context, own, library, walk)
@@ -403,7 +413,16 @@ fn keeps_statement(
 			} else {
 				keeps_bytes_source(value, interner, context)
 			}
+			let from_part = walk.parts.contains_key(field_root(value, interner) ?? "")
 			for bound in names {
+				if from_part || walk.parts.contains_key(interner.resolve(bound)) {
+					let ty = if names.len() == 1 {
+						keeps_place_type(value, interner, context, own, library, walk.parts)
+					} else {
+						Ty::Unknown
+					}
+					keeps_note_part(interner.resolve(bound), ty, walk.parts)
+				}
 				walk.literals.remove(interner.resolve(bound))
 				walk.bytes_of.remove(interner.resolve(bound))
 				walk.held.remove(interner.resolve(bound))
@@ -958,9 +977,17 @@ fn reached_of(
 			}
 			let subject = parameter_named(value, interner, context) ?? return found
 			if !context.lent.contains(subject)
-				&& an_arm_hands_on_what_it_binds(arms, interner, context) {
-				found.insert(subject)
-			}
+				&& an_arm_hands_on_what_it_binds(
+					value,
+					arms,
+					interner,
+					context,
+					own,
+					library,
+					walk.parts,
+				) {
+					found.insert(subject)
+				}
 		}
 		Expr::Block(block, _) => reached_by_last(
 			block,
@@ -1002,8 +1029,18 @@ fn reached_of(
 					?? collections::BTreeSet(),
 				else => collections::BTreeSet(),
 			}
+			// **A name an arm bound has a type of its own** (#4600): its
+			// field is not the parameter's field of the same name.
+			let of_a_part = walk.parts.contains_key(field_root(base, interner) ?? "")
+			let copied = of_a_part
+				&& keeps_a_copied_scalar(
+					keeps_place_type(expr, interner, context, own, library, walk.parts),
+				)
 			for one in aliased {
-				if one != "self" && !a_field_that_copies(one, interner.resolve(name), context) {
+				let copies = if of_a_part { copied } else {
+					a_field_that_copies(one, interner.resolve(name), context)
+				}
+				if one != "self" && !copies {
 					found.insert(one.clone())
 				}
 			}
@@ -1802,9 +1839,17 @@ fn classify(
 		Expr::Match { value, arms, .. } => {
 			if parameter_named(value, interner, context) == null {
 				if part_of_a_parameter(value, interner, context) != null
-					&& an_arm_hands_on_what_it_binds(arms, interner, context) {
-					keep_part(value, interner, context, own, library, walk)
-				}
+					&& an_arm_hands_on_what_it_binds(
+						value,
+						arms,
+						interner,
+						context,
+						own,
+						library,
+						walk.parts,
+					) {
+						keep_part(value, interner, context, own, library, walk)
+					}
 				// **What an arm binds of a part of a parameter is a part of
 				// the parameter** (#2417), as it is for the whole one below:
 				// `match n.v { V::S(s) => out.push(s) }` keeps `n`.
@@ -1830,7 +1875,15 @@ fn classify(
 				// field of a name a `let` bound to the parameter** (#928):
 				// `let w = m` or `let w = f(m)`, then `match w.value { V::Map(es)
 				// => es }` moves the field out of what `m` handed over.
-				if an_arm_hands_on_what_it_binds(arms, interner, context) {
+				if an_arm_hands_on_what_it_binds(
+					value,
+					arms,
+					interner,
+					context,
+					own,
+					library,
+					walk.parts,
+				) {
 					let root = field_root(value, interner) ?? ""
 					let aliased = walk.aliases[root]?.clone() ?? collections::BTreeSet()
 					for one in aliased {
@@ -1839,6 +1892,7 @@ fn classify(
 						}
 					}
 				}
+				keeps_note_arms(value, arms, interner, context, own, library, walk)
 				return
 			}
 			let name = parameter_named(value, interner, context) ?? return
@@ -1847,6 +1901,7 @@ fn classify(
 			}
 			let mut whole: collections::BTreeSet[String] = collections::BTreeSet()
 			whole.insert(name)
+			keeps_note_arms(value, arms, interner, context, own, library, walk)
 			for arm in arms {
 				let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 				names_a_pattern_binds(arm.pattern, interner, bound)
@@ -3157,25 +3212,222 @@ fn name_as_it_is(name: String) -> String sync {
 /// (ADR-views-v5 D1, #3716): `F::On(flag, _) => flag` over a `bool` hands on
 /// a copy and takes nothing of the subject, so the names are asked again
 /// without those a variant binds at a copied scalar, only where the cheap
-/// question said yes.
+/// question said yes. **Nor is a number read off a part** (#4600): `next =>
+/// next.value` over a `Node?` copies the `i64` and leaves the node, so the
+/// names are asked with the types `subject` gives them (`keeps_bound_types`).
 fn an_arm_hands_on_what_it_binds(
+	subject: ref Expr,
 	arms: ref Vec[MatchArm],
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	parts: ref collections::BTreeMap[String, Ty],
 ) -> bool {
+	let untyped: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	for arm in arms {
 		let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 		names_a_pattern_binds(arm.pattern, interner, bound)
-		if bound.is_empty() || !hands_on_a_bound_name(arm.body, interner, bound) {
+		if bound.is_empty()
+			|| !hands_on_a_bound_name(arm.body, interner, bound, own, library, untyped) {
 			continue
 		}
 		let mut moving: collections::BTreeSet[String] = collections::BTreeSet()
 		names_a_pattern_moves(arm.pattern, interner, context.view, moving)
-		if !moving.is_empty() && hands_on_a_bound_name(arm.body, interner, moving) {
+		if moving.is_empty() {
+			continue
+		}
+		let ty = keeps_place_type(subject, interner, context, own, library, parts)
+		let mut types: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+		keeps_bound_types(arm.pattern, ty, interner, own, library, types)
+		if hands_on_a_bound_name(arm.body, interner, moving, own, library, types) {
 			return true
 		}
 	}
 	return false
+}
+
+/// The types an arm's names have, kept for the arms' bodies
+/// (`KeepsWalk.parts`, #4600).
+fn keeps_note_arms(
+	subject: ref Expr,
+	arms: ref Vec[MatchArm],
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut walk: KeepsWalk,
+) {
+	let ty = keeps_place_type(subject, interner, context, own, library, walk.parts)
+	for arm in arms {
+		keeps_bound_types(arm.pattern, ty, interner, own, library, walk.parts)
+	}
+}
+
+/// A name bound at `ty`: a second binding of another type leaves none, since
+/// the walk's names are the body's and not a scope's.
+fn keeps_note_part(name: String, ty: Ty, mut into: collections::BTreeMap[String, Ty]) {
+	let before = into[name]?.clone() ?? ty.clone()
+	into.insert(name.clone(), if before == ty { ty.clone() } else { Ty::Unknown })
+}
+
+/// The declared type of a parameter, of a name an arm bound (`parts`), or of a
+/// field of either; `Unknown` for anything else.
+fn keeps_place_type(
+	place: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	parts: ref collections::BTreeMap[String, Ty],
+) -> Ty {
+	match place {
+		Expr::Variable(ident, _) => {
+			let name = interner.resolve(ident)
+			if context.parameters.contains(name) {
+				let written = context.types[name] ?? return Ty::Unknown
+				return Ty::Named { name: written.clone(), args: [], view: false }
+			}
+			return parts[name]?.clone() ?? Ty::Unknown
+		},
+		Expr::Field { base, name, .. } => {
+			let field = interner.resolve(name)
+			match parameter_named(base, interner, context) {
+				parameter => match context.fields[parameter] {
+					fields => return fields[field]?.clone() ?? Ty::Unknown,
+					null => {},
+				},
+				null => {},
+			}
+			let of = keeps_place_type(base, interner, context, own, library, parts)
+			return keeps_field_type(of, field, own, library)
+		},
+		else => return Ty::Unknown,
+	}
+}
+
+/// The type of `ty`'s field `field`, where a ledger declares the struct.
+fn keeps_field_type(ty: ref Ty, field: String, own: ref Ledger, library: ref Ledger) -> Ty {
+	match ty {
+		Ty::Named { name, .. } => {
+			let ours = own.types.contains_key(name)
+			let contract = own.types[name] ?? library.types[name] ?? return Ty::Unknown
+			for one in contract.fields {
+				if one.name == field {
+					return keeps_part_type(one.ty, ours)
+				}
+			}
+			return Ty::Unknown
+		},
+		else => return Ty::Unknown,
+	}
+}
+
+/// A part's declared type. **Another package's names are its own**, so of a
+/// part declared there only a copied scalar is known here.
+fn keeps_part_type(ty: ref Ty, ours: bool) -> Ty {
+	if ours || keeps_a_copied_scalar(ty) {
+		return ty.clone()
+	}
+	return Ty::Unknown
+}
+
+/// The type of the part a pattern takes at `field`, or at the position `at`:
+/// a variant's, by the enum the path or the subject names, or a struct's field.
+fn keeps_taken_type(
+	path: ref Vec[winnow_grammar::Symbol],
+	ty: ref Ty,
+	field: String,
+	at: i64,
+	interner: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> Ty {
+	if path.is_empty() {
+		return match ty {
+			Ty::Tuple(parts) => if at >= 0 && at < parts.len() { parts[at].clone() } else {
+				Ty::Unknown
+			},
+			else => Ty::Unknown,
+		}
+	}
+	let last = interner.resolve(path[path.len() - 1])
+	let owner = match ty {
+		Ty::Named { name, .. } => name.clone(),
+		else => return Ty::Unknown,
+	}
+	let ours = own.types.contains_key(owner)
+	let contract = own.types[owner] ?? library.types[owner] ?? return Ty::Unknown
+	for variant in contract.variants {
+		if variant.name != last {
+			continue
+		}
+		if variant.positional {
+			if at >= 0 && at < variant.holds.len() {
+				return keeps_part_type(variant.holds[at].ty, ours)
+			}
+			return Ty::Unknown
+		}
+		for one in variant.holds {
+			if one.name == field {
+				return keeps_part_type(one.ty, ours)
+			}
+		}
+		return Ty::Unknown
+	}
+	return keeps_field_type(ty, field, own, library)
+}
+
+/// **The type of every name a pattern binds** over a subject of type `ty`
+/// (#4600): a lone name over a `T?` binds the `T`; a name whose part no
+/// ledger declares is `Unknown`.
+fn keeps_bound_types(
+	pattern: ref MatchPattern,
+	ty: ref Ty,
+	interner: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut into: collections::BTreeMap[String, Ty],
+) {
+	match ty {
+		Ty::Nullable(inner) => {
+			keeps_bound_types(pattern, inner, interner, own, library, into)
+			return
+		},
+		else => {},
+	}
+	match pattern {
+		MatchPattern::Path(segments) => {
+			if segments.len() == 1 && !names_a_type(interner.resolve(segments[0])) {
+				keeps_note_part(interner.resolve(segments[0]), ty.clone(), into)
+			}
+		},
+		MatchPattern::Tuple { path, parts } => {
+			for at in 0..<parts.len() {
+				let part = keeps_taken_type(path, ty, "", at, interner, own, library)
+				keeps_bound_types(parts[at], part, interner, own, library, into)
+			}
+		},
+		MatchPattern::Named { path, fields, .. } => {
+			for field in fields {
+				let named = interner.resolve(field.name)
+				let part = keeps_taken_type(path, ty, named, -1, interner, own, library)
+				keeps_bound_types(field.pat, part, interner, own, library, into)
+			}
+		},
+		MatchPattern::Or(alternatives) => {
+			for part in alternatives {
+				keeps_bound_types(part, ty, interner, own, library, into)
+			}
+		},
+		else => {
+			let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+			names_a_pattern_binds(pattern, interner, bound)
+			for one in bound {
+				keeps_note_part(one, Ty::Unknown, into)
+			}
+		},
+	}
 }
 
 /// The names a pattern binds, less those a variant or a struct binds at a
@@ -3337,31 +3589,73 @@ fn names_a_pattern_binds(
 }
 
 /// Whether a value is a bound name, a field of one, or a branch or a
-/// `return` that ends in one.
+/// `return` that ends in one, and is no copied scalar by `types`.
 fn hands_on_a_bound_name(
 	value: ref Expr,
 	interner: ref winnow_grammar::InternerContext,
 	bound: ref collections::BTreeSet[String],
+	own: ref Ledger,
+	library: ref Ledger,
+	types: ref collections::BTreeMap[String, Ty],
 ) -> bool {
 	return match value {
-		Expr::Variable(ident, _) => bound.contains(interner.resolve(ident)),
-		Expr::Field { base, .. } => hands_on_a_bound_name(base, interner, bound),
+		Expr::Variable(ident, _) => bound.contains(interner.resolve(ident))
+			&& !keeps_a_copied_scalar(keeps_part_place(value, interner, own, library, types)),
+		Expr::Field { base, .. } => hands_on_a_bound_name(
+			base,
+			interner,
+			bound,
+			own,
+			library,
+			types,
+		)
+			&& !keeps_a_copied_scalar(keeps_part_place(value, interner, own, library, types)),
 		Expr::Return(held, _) => match held {
 			null => false,
-			one => hands_on_a_bound_name(one, interner, bound),
+			one => hands_on_a_bound_name(one, interner, bound, own, library, types),
 		},
-		Expr::Block(block, _) => hands_on_a_bound_tail(block, interner, bound),
-		Expr::AsyncGroup(block, _, _, _, _) => hands_on_a_bound_tail(block, interner, bound),
+		Expr::Block(block, _) => hands_on_a_bound_tail(block, interner, bound, own, library, types),
+		Expr::AsyncGroup(block, _, _, _, _) => hands_on_a_bound_tail(
+			block,
+			interner,
+			bound,
+			own,
+			library,
+			types,
+		),
 		Expr::If { then_branch, else_branch, .. } => hands_on_a_bound_tail(
 			then_branch,
 			interner,
 			bound,
+			own,
+			library,
+			types,
 		)
 			|| match else_branch {
 			null => false,
-			other => hands_on_a_bound_tail(other, interner, bound),
+			other => hands_on_a_bound_tail(other, interner, bound, own, library, types),
 		},
 		else => false,
+	}
+}
+
+/// The type of a bound name or a field chain of one, by `types` alone.
+fn keeps_part_place(
+	place: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	types: ref collections::BTreeMap[String, Ty],
+) -> Ty {
+	return match place {
+		Expr::Variable(ident, _) => types[interner.resolve(ident)]?.clone() ?? Ty::Unknown,
+		Expr::Field { base, name, .. } => keeps_field_type(
+			keeps_part_place(base, interner, own, library, types),
+			interner.resolve(name),
+			own,
+			library,
+		),
+		else => Ty::Unknown,
 	}
 }
 
@@ -3369,9 +3663,12 @@ fn hands_on_a_bound_tail(
 	block: ref Block,
 	interner: ref winnow_grammar::InternerContext,
 	bound: ref collections::BTreeSet[String],
+	own: ref Ledger,
+	library: ref Ledger,
+	types: ref collections::BTreeMap[String, Ty],
 ) -> bool {
 	for tail in block_tail(block) {
-		if hands_on_a_bound_name(tail, interner, bound) {
+		if hands_on_a_bound_name(tail, interner, bound, own, library, types) {
 			return true
 		}
 	}

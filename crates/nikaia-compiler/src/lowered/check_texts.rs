@@ -648,7 +648,7 @@ pub(crate) fn check_texts_text_for(element: &Ty, item: &Expr) -> bool {
             let view = *view;
             if !view && name == "Vec" && args.len() == 1 {
                 return match item {
-                    Expr::ListLit { items: nested, .. } => !nested.is_empty() && check_texts_all_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, nested),
+                    Expr::ListLit { items: nested, .. } => if nested.is_empty() { check_texts_holds_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { check_texts_all_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, nested) },
                     _ => false,
                 };
             }
@@ -662,6 +662,21 @@ pub(crate) fn check_texts_text_for(element: &Ty, item: &Expr) -> bool {
     if each.is_empty() { return false; }
     match item {
         Expr::Tuple(parts, _) => (parts.len() as i64) == each.len() as i64 && check_texts_tuple_all_text(&each, parts),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_texts_holds_text(ty: &Ty) -> bool {
+    if a_plain_string(ty) { return true; }
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_texts_holds_text(inner) },
+        Ty::Named { name, args, view } => { let view = *view; !view && name == "Vec" && args.len() == 1 && check_texts_holds_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
+        Ty::Tuple(each) => {
+            for part in each.iter() { if !check_texts_holds_text(part) { return false; } }
+            return !each.is_empty();
+        },
         _ => false,
     }
 }

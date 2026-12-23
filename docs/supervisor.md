@@ -963,6 +963,11 @@ own driver run:
   labelled `turn-drop`: when the memory of a loop's turn is given back and used
   again (ADR-327 D18, D20, D21), and the defects found on the way there. It
   queues on `queue/turn-drop`. No version raise (`--no-bump`).
+* **Third bug lane, `docs/briefs/bugs-3/`** (owner, 2026-12-22): the `ready`
+  defects labelled `bugs-3`, beside the other two: the old checker and
+  lowering issues no lane had queued (a program the checker passes and rustc
+  refuses, a false refusal, a missing refusal). It works on `red/next`. Its
+  `NK` block is NK1420 to NK1429. No version raise (`--no-bump`).
 * **Improvement lane, `docs/briefs/improve/`** (owner, 2026-11-15): the
   issues labelled `improve`, which the supervisor files by hand from the
   reports' `Issue:`, `Needs:` and `Friction:` when a point recurs or is worth

@@ -545,9 +545,10 @@ fn check_gives_back(
 	return check_gives_back_tail(body, name, words) || check_gives_back_returns(body, name, words)
 }
 
-/// **The fields of `name` the body ends in** (#1092): `model.values` at the
-/// tail of an arm, of a branch or of a block, as the paths of field names
-/// after `name`. Whether one moves is the caller's to say, by its type.
+/// **The fields of `name` the body ends in or returns** (#1092):
+/// `model.values` at the tail of an arm, of a branch or of a block, and in
+/// `return model.values`, as the paths of field names after `name`. Whether
+/// one moves is the caller's to say, by its type.
 fn check_gives_back_parts(
 	body: ref Expr,
 	name: String,
@@ -555,7 +556,84 @@ fn check_gives_back_parts(
 ) -> Vec[Vec[String]] {
 	let mut found: Vec[Vec[String]] = []
 	check_gives_back_parts_into(body, name, words, found)
+	check_gives_back_parts_returned(body, name, words, found)
 	return found
+}
+
+/// The fields of `name` a `return` inside an expression hands back.
+fn check_gives_back_parts_returned(
+	expr: ref Expr,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	mut found: Vec[Vec[String]],
+) {
+	for inner in visited_in_expr(expr) {
+		match inner {
+			Expr::Return(value, _) => match value {
+				null => {},
+				given => check_gives_back_parts_into(given, name, words, found),
+			},
+			Expr::Block(block, _) => check_gives_back_parts_in_block(block, name, words, found),
+			Expr::AsyncGroup(block, _, _, _, _) => check_gives_back_parts_in_block(
+				block,
+				name,
+				words,
+				found,
+			),
+			Expr::Unsafe(block, _) => check_gives_back_parts_in_block(block, name, words, found),
+			Expr::If { then_branch, else_branch, .. } => {
+				check_gives_back_parts_in_block(then_branch, name, words, found)
+				match else_branch {
+					null => {},
+					other => check_gives_back_parts_in_block(other, name, words, found),
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// The same for the statements of a block.
+fn check_gives_back_parts_in_block(
+	block: ref Block,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	mut found: Vec[Vec[String]],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Return(value) => match value {
+				null => {},
+				given => {
+					check_gives_back_parts_into(given, name, words, found)
+					check_gives_back_parts_returned(given, name, words, found)
+				},
+			},
+			Stmt::For { iter, body, .. } => {
+				check_gives_back_parts_returned(iter, name, words, found)
+				check_gives_back_parts_in_block(body, name, words, found)
+			},
+			Stmt::While { cond, body } => {
+				check_gives_back_parts_returned(cond, name, words, found)
+				check_gives_back_parts_in_block(body, name, words, found)
+			},
+			Stmt::Let { value, .. } => check_gives_back_parts_returned(value, name, words, found),
+			Stmt::Comptime { value, .. } => check_gives_back_parts_returned(
+				value,
+				name,
+				words,
+				found,
+			),
+			Stmt::Assign { value, .. } => check_gives_back_parts_returned(
+				value,
+				name,
+				words,
+				found,
+			),
+			Stmt::Expr(value) => check_gives_back_parts_returned(value, name, words, found),
+			else => {},
+		}
+	}
 }
 
 fn check_gives_back_parts_into(

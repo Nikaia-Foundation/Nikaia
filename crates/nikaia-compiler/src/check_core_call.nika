@@ -1059,6 +1059,53 @@ fn check_core_call_a_method_by_its_path(
 	))
 }
 
+/// **A text literal put into a hull is the hull's own text** (ADR-281 D2,
+/// ADR-text-representation-v2 D4, #3120): `SharedMut("waiting")` is a
+/// `SharedMut[String]` whose text is its own, as `["a"]` put into a
+/// `Vec[String]` is, and so are the literals of a list or a tuple written
+/// there. Anything else keeps the type it has.
+fn check_core_call_hulled_text(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	found: ref Ty,
+) -> Ty sync {
+	let want = check_core_call_own_texts(found)
+	if want == found {
+		return found.clone()
+	}
+	return state.text_literal(world, want, value, true)
+		?? state.tuple_literal(world, found, want, value)
+		?? state.tuple_list_literal(world, found, want, value)
+		?? found.clone()
+}
+
+/// `ty` with each view of text in it, also in a list or a tuple, as text of
+/// its own.
+fn check_core_call_own_texts(ty: ref Ty) -> Ty sync {
+	return match ty {
+		Ty::Named { name, args, view } => if view && args.is_empty() {
+			if name == "str" || name == "String" { string_ty() } else { ty.clone() }
+		} else if !view && name == "Vec" && args.len() == 1 {
+			Ty::Named {
+				name: name.clone(),
+				args: [check_core_call_own_texts(args[0])],
+				view: false,
+			}
+		} else {
+			ty.clone()
+		},
+		Ty::Tuple(parts) => {
+			let mut own: Vec[Ty] = []
+			for part in parts {
+				own.push(check_core_call_own_texts(part))
+			}
+			Ty::Tuple(own)
+		},
+		else => ty.clone(),
+	}
+}
+
 /// A call the ledger describes: reached, asked, and typed from its signature
 /// and what the arguments bind.
 fn check_core_call_described[H: CheckHost](
@@ -2002,6 +2049,9 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **A hull you can observe, you write** (ADR-281 D2).
 	if is_hull(name) {
+		if args.len() == 1 && found.len() == 1 {
+			found = [check_core_call_hulled_text(state, world, args[0], found[0])]
+		}
 		let built = state.hull(name, args.len() as i64, found, span)
 		check_core_call_on_weighs(state, built, "new")
 		return built
