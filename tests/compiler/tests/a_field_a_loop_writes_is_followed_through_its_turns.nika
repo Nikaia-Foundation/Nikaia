@@ -1,0 +1,63 @@
+// A field a loop writes is a name of the loop's state, and each write of it
+// counts (ADR-prover-loops-v1 D2, ADR-prover-walk-v1 D15). The prover passed
+// over the write, so `p.hi == 2` was proved past a loop that adds to it, and
+// an index read from such a claim lost its check. A true claim over the field
+// is proved now: the counter and the field go up together.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let p = "struct P {\n\thi: i64,\n\tb: i64,\n}\n\nimpl P {\n\tfn turned(mut self, xs: Vec[i64]) -> i64 {\n\t\tself.hi = 0\n\t\tlet mut n = 0\n\t\twhile n < 3 {\n\t\t\tself.hi += 1\n\t\t\tn += 1\n\t\t}\n\t\tassert(CLAIM)\n\t\treturn n\n\t}\n}\n\n"
+	let cases = [
+		(
+			"a for, false",
+			"self.hi >= 0",
+			"\tfor i in 0..<3 {\n\t\tp.hi += 1\n\t}\n\tassert(p.hi == 2)\n",
+		),
+		(
+			"a while, false",
+			"self.hi >= 0",
+			"\tlet mut i = 0\n\twhile i < 3 {\n\t\tp.hi += 1\n\t\ti += 1\n\t}\n\tassert(p.hi == 2)\n",
+		),
+		(
+			"a write in a branch, false",
+			"self.hi >= 0",
+			"\tfor i in 0..<3 {\n\t\tif i == 1 {\n\t\t\tp.hi = 7\n\t\t}\n\t}\n\tassert(p.hi == 2)\n",
+		),
+		("a field of self, false", "self.hi == 0", ""),
+		(
+			"a for, true",
+			"self.hi >= 0",
+			"\tfor i in 0..<3 {\n\t\tp.hi += 1\n\t}\n\tassert(p.hi == 5)\n",
+		),
+		(
+			"a while and self, true",
+			"self.hi == 3",
+			"\tlet mut i = 0\n\twhile i < 3 {\n\t\tp.hi += 1\n\t\ti += 1\n\t}\n\tassert(p.hi >= 2)\n",
+		),
+	]
+	for (what, claim, body) in cases {
+		let used = f"\tprintln(f\"{{p.hi}} {{p.b}} {{p.turned([1])}}\")\n"
+		fs::write(
+			"main.nika",
+			tmp,
+			f"{p.replace("CLAIM", claim)}fn main() throws {{\n\tlet mut p = P {{ hi: 2, b: 1 }}\n{body}{used}}}\n",
+		)
+		let out = process::run(nikaia, ["check", "main.nika"]; dir: tmp.path().to_text())
+		println(f"-- {what}: exit {out.code}")
+		for line in out.stderr.lines() {
+			if line.starts_with("error") {
+				println(line)
+			}
+		}
+	}
+}

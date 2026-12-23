@@ -561,9 +561,10 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                     if leaves_stmt(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, true) { return None; }
                     let name = match target {
                         Expr::Variable(s, _) => { let s = *s; nikaia_std::block::Text::from(words.resolve(s).to_string()) },
+                        Expr::Field { .. } => nikaia_std::index::or(path_of(target, words), || "".into()),
                         _ => String::from(""),
                     };
-                    if name != "" && p.values.contains_key(nikaia_std::index::as_text(&name)) {
+                    if !p.values.contains_key(nikaia_std::index::as_text(&name)) { for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(nikaia_std::index::as_text(&n)) { loop_forget(arena, &mut p, &n); } } } else {
                         let read = loop_value(arena, value, &mut p, ints, &mut &mut *pinned, words);
                         let old = nikaia_std::index::or(*nikaia_std::index::get(&p.values, &name), || arena.var(&name).into());
                         let mut updated: Option<i64> = None;

@@ -420,9 +420,9 @@ fn loop_record_of(
 				Expr::If { cond, then_branch, else_branch, .. } => {
 					let only_break = then_branch.stmts.len() == 1
 						&& match then_branch.stmts[0].node {
-							Stmt::Break => true,
-							else => false,
-						}
+						Stmt::Break => true,
+						else => false,
+					}
 					if else_branch == null && only_break {
 						let at_head = LoopPath {
 							constraints: [],
@@ -519,8 +519,8 @@ fn loop_record_of(
 					unsteady.insert(name.clone())
 					if loop_steps_by_a_pick(arena, name, value)
 						|| loop_steps_to_a_made_up(arena, value, end.path.constraints) {
-							ranged.insert(name.clone())
-						}
+						ranged.insert(name.clone())
+					}
 				} else {
 					let mut seen = steps.remove(name) ?? []
 					seen.push(delta ?? 0)
@@ -585,8 +585,8 @@ fn loop_record_of(
 			for n in read {
 				if !state.contains(n)
 					&& (end.path.values.contains_key(n) || end.path.unread.contains(n)) {
-						local = true
-					}
+					local = true
+				}
 			}
 		}
 		if !local {
@@ -795,15 +795,15 @@ fn loop_value(
 		Expr::LitBool(b, _) => arena.int(if b { 1 } else { 0 }),
 		Expr::MethodCall { receiver, method, args, .. } if args.len() == 1
 			&& (words.resolve(method) == "min" || words.resolve(method) == "max") => {
-				let a = loop_read(arena, receiver, path, ints, pinned, words, false) ?? return null
-				let b = loop_read(arena, args[0], path, ints, pinned, words, false) ?? return null
-				let picked = words.resolve(method)
-				let result = arena.var(f"{picked}~{arena.nodes.len()}")
-				for fact in min_max_facts(arena, picked, result, a, b) {
-					path.constraints.push(fact)
-				}
-				result
-			},
+			let a = loop_read(arena, receiver, path, ints, pinned, words, false) ?? return null
+			let b = loop_read(arena, args[0], path, ints, pinned, words, false) ?? return null
+			let picked = words.resolve(method)
+			let result = arena.var(f"{picked}~{arena.nodes.len()}")
+			for fact in min_max_facts(arena, picked, result, a, b) {
+				path.constraints.push(fact)
+			}
+			result
+		},
 		else => {
 			// **A mask or a shift inside it is a name of its own** (#3105),
 			// fresh on the path, with what `mask_facts` or `shift_facts` says
@@ -1145,19 +1145,19 @@ fn loop_block(
 					if term == null
 						&& names.len() == 1
 						&& loop_whole_let(ty, value, inferred, words) {
-							// A whole number nothing here reads is a name of
-							// its own, fresh on each path, so what tests it
-							// constrains it (`let d: i64 = ds[k]`, then
-							// `return 0 if d > 15`).
-							let n = words.resolve(names[0]).clone()
-							let fresh = arena.var(f"{n}~{arena.nodes.len()}")
-							// An unsigned one is not negative, by its type.
-							if loop_unsigned_let(ty, value, inferred, words) {
-								let zero = arena.int(0)
-								p.constraints.push(arena.ge(fresh, zero))
-							}
-							term = fresh
+						// A whole number nothing here reads is a name of
+						// its own, fresh on each path, so what tests it
+						// constrains it (`let d: i64 = ds[k]`, then
+						// `return 0 if d > 15`).
+						let n = words.resolve(names[0]).clone()
+						let fresh = arena.var(f"{n}~{arena.nodes.len()}")
+						// An unsigned one is not negative, by its type.
+						if loop_unsigned_let(ty, value, inferred, words) {
+							let zero = arena.int(0)
+							p.constraints.push(arena.ge(fresh, zero))
 						}
+						term = fresh
+					}
 					if term != null && names.len() == 1 {
 						let n = words.resolve(names[0]).clone()
 						p.unread.remove(n)
@@ -1168,11 +1168,20 @@ fn loop_block(
 					if leaves_stmt(stmt.node, throwing, holes_of, true) {
 						return null
 					}
+					// **A followed field is written by its path** (`p.hi += 1`,
+					// `self.at = i`), as a name is.
 					let name = match target {
 						Expr::Variable(s, _) => words.resolve(s).clone(),
+						Expr::Field { .. } => path_of(target, words) ?? "",
 						else => "",
 					}
-					if name != "" && p.values.contains_key(name) {
+					if !p.values.contains_key(name) {
+						for n in assigned_in_statement(stmt.node, words) {
+							if p.values.contains_key(n) {
+								loop_forget(arena, p, n)
+							}
+						}
+					} else {
 						let read = loop_value(arena, value, p, ints, pinned, words)
 						let old = p.values[name] ?? arena.var(name)
 						let mut updated: i64? = null
