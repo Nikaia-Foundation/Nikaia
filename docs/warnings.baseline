@@ -607,7 +607,6 @@ tests/compiler/tests/drive_merge_one_side.nika NK1350 8
 tests/compiler/tests/drive_merge_shared_checkout.nika NK1350 12
 tests/compiler/tests/drive_named_filters.nika NK1350 10
 tests/compiler/tests/drive_perf_lines.nika NK1350 6
-tests/compiler/tests/drive_pin.nika NK1350 14
 tests/compiler/tests/drive_proved.nika NK1350 20
 tests/compiler/tests/drive_pull.nika NK1350 24
 tests/compiler/tests/drive_push_rounds.nika NK1308 1

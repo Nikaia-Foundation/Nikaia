@@ -861,7 +861,7 @@ fn fb_magnitude(range: ref Range) -> u64? {
 	let hi = range.hi ?? return null
 	let mut low: u64 = 0
 	if lo < 0 {
-		low = (0 as u64).wrapping_sub(lo as u64)
+		low = ((0 as i64).wrapping_sub(lo).wrapping_sub(1) as u64).wrapping_add(1)
 	}
 	let mut high: u64 = 0
 	if hi > 0 {
@@ -876,7 +876,7 @@ fn fb_holds(range: ref Range, ty: String) -> bool {
 	let room = fb_range(ty) ?? return false
 	let lo = range.lo ?? return false
 	let hi = range.hi ?? return false
-	if lo < 0 && (0 as u64).wrapping_sub(lo as u64) > room.below {
+	if lo < 0 && ((0 as i64).wrapping_sub(lo).wrapping_sub(1) as u64).wrapping_add(1) > room.below {
 		return false
 	}
 	if hi > 0 && hi as u64 > room.above {
