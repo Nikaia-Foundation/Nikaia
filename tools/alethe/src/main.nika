@@ -13,7 +13,9 @@
 // counts, `exported N, valid N, invalid N, not exported N (by form: ...)`,
 // each file Carcara did not find valid on standard error; the exit status
 // is 1 where any is invalid. Other entries (`st`, refuted, unknown) are not
-// this tool's.
+// this tool's. `NIKAIA_ALETHE_PART=i/n` takes only every n-th question of
+// the sorted dump, from the i-th on (counted from 0), so that n jobs check
+// the dump between them: one job checks 344k questions too slowly for CI.
 
 use logic
 use std::cli
@@ -21,6 +23,7 @@ use std::env
 use std::collections
 use std::fs
 use std::process
+use std::text
 
 /// How the files came out.
 struct Counts {
@@ -104,6 +107,21 @@ fn exported(source: String, certificate_text: String, mut proof: String) -> Stri
 	}
 }
 
+/// `i/n` of `NIKAIA_ALETHE_PART`: this job's part and the number of parts;
+/// what does not read as `0 <= i < n` stops the tool.
+fn part_of(given: String) -> (i64, i64) throws {
+	let halves: Vec[String] = given.split("/").collect()
+	if halves.len() == 2 {
+		let part = text::parse_i64(halves[0]) ?? -1
+		let parts = text::parse_i64(halves[1]) ?? 0
+		if part >= 0 && part < parts {
+			return (part, parts)
+		}
+	}
+	eprintln(f"NIKAIA_ALETHE_PART: `{given}` is not `i/n` with 0 <= i < n")
+	process::exit(2)
+}
+
 fn main() throws {
 	let mut args: Vec[String] = []
 	for a in cli::args() {
@@ -129,6 +147,8 @@ fn main() throws {
 		}
 	}
 	names.sort()
+	let (part, parts) = part_of(env::var("NIKAIA_ALETHE_PART") ?? "0/1")
+	let mut index = -1
 	let mut counts = Counts {
 		exported: 0,
 		valid: 0,
@@ -137,6 +157,10 @@ fn main() throws {
 		forms: collections::BTreeMap(),
 	}
 	for name in names {
+		index += 1
+		if index % parts != part {
+			continue
+		}
 		let source = fs::read_to_string(name, at)
 		let key = key_of(source) ?? continue
 		let base = (name.strip_suffix(".smt2") ?? continue).clone()

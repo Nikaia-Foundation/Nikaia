@@ -52,6 +52,26 @@ description: >-
   </div>
 </section>
 
+<!-- Nik, the mascot (owner, 2026-12-22). The still picture is there at once;
+     assets/js/nik.js replaces it with the 3D model. -->
+<section class="nik" id="nik" aria-labelledby="nik-heading" data-model="{{ "/assets/nik.glb?v=" | append: site.github.build_revision | relative_url }}">
+  <img class="nik-still" src="{{ "/assets/nik.webp" | relative_url }}" alt="Nik, a fluffy flying squirrel with big round eyes, sitting with its gliding membrane around it like a coat" width="1200" height="1200" loading="lazy">
+  <canvas class="nik-canvas" tabindex="0" role="img" aria-label="Nik, a fluffy flying squirrel with big round eyes, as a 3D model. The arrow keys turn it." hidden></canvas>
+  <div class="nik-text">
+    <h2>Nik, the Nikaia mascot</h2>
+    <p>Nik is a flying squirrel.<span class="nik-hint" hidden> Drag to turn it in any direction.</span></p>
+  </div>
+  <div class="nik-controls" role="group" aria-label="Pose" hidden>
+    <button type="button" data-pose="sit" aria-pressed="true">Sitting</button>
+    <button type="button" data-pose="glide" aria-pressed="false">Gliding</button>
+  </div>
+  <div class="nik-status" role="status" hidden>
+    <span></span>
+    <progress max="1" value="0" aria-label="Loading progress" hidden></progress>
+    <button type="button" hidden>Load the 3D model (3 MB)</button>
+  </div>
+</section>
+
 <section class="home-section" id="safe">
   <div class="home-inner">
     <p class="home-eyebrow home-eyebrow-center">Safe, secure, reliable</p>

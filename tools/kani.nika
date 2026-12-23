@@ -329,7 +329,7 @@ fn main() throws {
 	}
 	let mut all: Vec[String] = asked
 	if all.is_empty() {
-		for file in process::command("ls", ["tests"]).dir(project.clone()).run().stdout.lines() {
+		for file in process::command("ls", ["tests"]).dir(project).run().stdout.lines() {
 			match file.strip_suffix(".nika") {
 				null => {},
 				name => all.push(name.clone()),

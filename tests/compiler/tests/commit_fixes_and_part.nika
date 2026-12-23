@@ -36,7 +36,7 @@ fn main() throws {
 			"--",
 			"--dry-run",
 			f"{pad.path().to_text()}/X.md.report.md",
-		]).dir(at.clone()).env("TMPDIR", pad.path().to_text()).run()
+		]).dir(at).env("TMPDIR", pad.path().to_text()).run()
 	println(out.stdout.trim())
 	println(fs::read_to_string("X.md.report.md", pad).contains("Reviewed:"))
 	let far = process::command(
