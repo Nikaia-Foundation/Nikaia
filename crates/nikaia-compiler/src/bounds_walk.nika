@@ -5157,7 +5157,7 @@ fn bounding_unnamed_old(
 			continue
 		}
 		let length = length_of(f"unnamed#{walk.codes}")
-		walk.codes += 1
+		walk.codes = walk.codes.wrapping_add(1)
 		let u = walk.arena.var(length)
 		walk.typed.insert(length.clone(), "i64")
 		let zero = walk.arena.int(0)
