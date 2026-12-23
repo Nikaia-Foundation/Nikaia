@@ -521,7 +521,6 @@ tests/compiler/tests/a_library_raw_sink_builds_only_where_the_application_allows
 tests/compiler/tests/a_literal_changed_after_the_last_use_of_its_view.nika NK1261 1
 tests/compiler/tests/a_literal_reassigned_in_a_loop_under_a_view.nika NK1261 1
 tests/compiler/tests/a_local_tree_is_built_in_the_block.nika NK1395 1
-tests/compiler/tests/a_locked_build_with_missing_entries_searches_nothing.nika NK1261 1
 tests/compiler/tests/a_map_built_in_the_block_grows_there.nika NK2127 1
 tests/compiler/tests/a_map_read_beside_an_owned_arm_is_copied_out.nika NK1350 12
 tests/compiler/tests/a_markup_part_from_outside_through_a_parameter_is_checked_at_the_site.nika NK1308 2
