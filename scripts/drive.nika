@@ -2908,6 +2908,12 @@ fn drive_handover(dir: String) -> bool throws {
 		if !std.ok { why = "nikaia test --std\n" + drive_tail(std.stdout + std.stderr, 30) }
 	}
 	if why == "" {
+		// The solver program first, as before the driver's local tests: a test
+		// that finds it missing builds it inside its own 300 s and is ended.
+		process::command(
+			"sh",
+			["-c", f"cd '{wt}' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' run scripts/solver.nika -- build 2>&1"],
+		).run()
 		let ran = process::command(
 			"sh",
 			["-c", f"cd '{wt}/tests/compiler' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --filter solver_ --filter prover_ --filter lowered_digest_names_its_set 2>&1"],
