@@ -1,6 +1,6 @@
 # ADR-registry-1: Nikaia Packages Have a Registry of Their Own — a Git Index Whose Versions Arrive by Pull Request, a Canonical Archive Hashed With SHA-256, and Mirrors Anyone Can Run; crates.io Carries No Nikaia Package
 
-**Status:** Open
+**Status:** Accepted (owner, December 22, 2026: D5 and D13 as rewritten that day; [#1429](https://github.com/Nikaia-Foundation/Nikaia/issues/1429))
 **Date:** November 8, 2026
 **Answers:** whether a Nikaia package keeps being published to crates.io under
 the `nikaia_` prefix with its `.nika` sources ([ADR-286](adr-286.md) D23-D27),
@@ -11,7 +11,7 @@ account cannot poison the ecosystem
 **Supersedes / Related:**
 [ADR-286](adr-286.md) D23-D27 — a published package is the crate
 `nikaia_<name>` on crates.io, resolved and fetched by Cargo, with a stub
-manifest; this record replaces them if it is accepted, and §6 of ADR-286 left
+manifest; this record replaces them, and §6 of ADR-286 left
 the question open ("Reversible: the compiler reads a directory");
 [ADR-286](adr-286.md) D15, D19-D21 — a package is depended on by path, is its
 own crate, a type's identity is the package's directory, a transitive package
@@ -134,8 +134,9 @@ version; the Git URL of the source repository; the commit; the content hash
 (D4); the direct dependencies with their ranges; the lowest Nikaia version the
 package builds with; the licence and a one-line description; whether the
 version is yanked or removed (D15); and, per dependency, whether it is public
-(D17). The head of the file names the owners and their public signing keys
-(D5). A client reads only the files it needs, one by one over HTTP; it never
+(D17), and the fingerprint of the key that signed it. The head of the file
+names the owners, as GitHub accounts (D5). A client reads only the files it
+needs, one by one over HTTP from the registry's subdomain (D13); it never
 clones the whole index.
 
 ### D2 — A new version arrives by pull request, and the pull request carries metadata only.
@@ -192,23 +193,44 @@ index, the lockfile and a mirror's file names carry all 64 hexadecimal digits.
 The Git commit is recorded as where to fetch from, not as what is checked:
 what is checked is the content hash, not Git's SHA-1.
 
-### D5 — Ownership is proved by the commit and kept by a signature with a key that is not the GitHub login.
+### D5 — Ownership is a list of GitHub accounts; a version is signed with an SSH key GitHub lists for its owner, and the index is signed by the registry.
 
-At a package's **first registration**, `nikaia.toml` in the registered commit
-names the owners and their public keys; only someone with write access to the
-repository can put them there. The CI checks that the pull request's author is
-in that list and that the release tag is signed by one of those keys (an SSH
-signature or Sigstore).
+Nikaia keeps **no accounts and no key management of its own** (owner,
+2026-12-22). An account of its own would have to be trusted more than GitHub
+and could not be kept safer than GitHub; and a key the registry keeps for an
+author leaves the author locked out the day the key is lost.
 
-From the **second version** on, the key that counts is the one in the index,
-not the one in the repository: whoever takes over the GitHub account and edits
-the list in the repository does not get through.
+**Owners** are GitHub accounts. At a package's first registration
+`nikaia.toml` in the registered commit names them; only someone with write
+access to the repository can put them there. From then on the list in the
+index counts, not the one in the repository. The pull request for a version
+must come from one of the owners.
 
-**Owners and keys change** by a pull request on the index, signed with a
-current key, after a waiting period during which the current owners are told.
+**A version is signed with an SSH key.** `nikaia publish` signs the version's
+tag with the author's SSH key (Git's SSH signing). The CI fetches the public
+keys GitHub lists for the pull request's author, the signing keys and the
+authentication keys, and checks the tag against them. A key that is lost or
+replaced is replaced at GitHub, as the author would anyway; the registry
+learns of it at the next check.
 
-A **new package and a change of owner** need a human review. A new version of a
-known package is merged automatically when every check is green.
+**A new key waits.** The index records the fingerprint of the key that signed
+each version. A version signed with a key already recorded for one of its
+owners is merged when every check is green. A version signed with a key not
+yet recorded is held for a waiting period during which the owners are told,
+unless the change is signed once with a key already recorded; then the new
+key counts at once. Whoever takes over a GitHub account and adds a key of
+their own there does not get a version through before the owners have heard
+of it.
+
+**The registry signs the index.** The workflow that merges (D3) signs each
+commit of the index with the registry's own key, held only by that workflow.
+A client accepts an index commit only with that signature; it checks one key,
+not one per author. The authors' signatures stay in the index, for whoever
+wants to check them too.
+
+A **new package and a change of owner** need a human review and the same
+waiting period, with the current owners told. A new version of a known
+package is merged automatically when every check is green.
 
 ### D6 — Resolution takes the newest compatible version, and the result is defined, not the search.
 
@@ -314,14 +336,28 @@ and the registry's CI checks regularly that each is complete and reachable.
 For the long term, the registry's CI asks Software Heritage to archive the
 source repository at every registration.
 
-### D13 — Search is on the website, static, with Pagefind.
+### D13 — The registry has its own subdomain, `packages.nikaia-lang.org`, static, with Pagefind for search.
 
-When the website is built, a `tools/*.nika` writes one page per package under
-`/packages/<name>/` from the index: description, versions, licence, repository,
-the public surface from the ledger, the mirrors. Pagefind indexes the pages,
-and search runs in the browser as WebAssembly, with filters such as licence.
-There is no search server, and the pages run on any static host. `nikaia
-search` on the command line reads the index directly.
+The registry is published on a subdomain of its own (owner, 2026-12-22), not
+under the website: `packages.nikaia-lang.org`. It is built by the index
+repository's workflow on every merge, so a new version is visible within
+minutes, without waiting for the website's deploy, and the registry can move
+host without the website.
+
+The subdomain serves two things, both static files:
+
+* **The index**, the files of D1, under `/index/`. A client reads the index
+  from there; when the index repository moves off GitHub, the address does
+  not change and no client needs a new configuration.
+* **The pages**: a `tools/*.nika` writes one page per package under
+  `/<name>/` from the index: description, versions, licence, repository, the
+  owners, the public surface from the ledger, the mirrors. Pagefind indexes
+  the pages, and search runs in the browser as WebAssembly, with filters such
+  as licence.
+
+There is no search server, and the subdomain runs on any static host.
+`nikaia search` on the command line reads the index directly. The website
+links to the subdomain.
 
 ### D14 — Names.
 
@@ -389,9 +425,12 @@ Two major versions side by side are a case of this rule, not a separate one.
 * The running cost is nothing. What it rests on is GitHub for the index and the
   CI and GitHub or Codeberg for the mirrors, each replaceable without changing
   the logic, because every check is a tool and every mirror is files.
-* A hijacked GitHub account cannot register a version without the signing key,
-  and cannot change one already registered; if it gets through anyway, the
-  cooling period and the ledger difference slow it down.
+* Nikaia keeps no accounts and no keys of authors: a lost key is replaced at
+  GitHub. A hijacked GitHub account cannot change a version already
+  registered; a version signed with a key it added waits, and the owners are
+  told; if it gets through anyway, the cooling period and the ledger
+  difference slow it down. The registry's own key is the one key the
+  foundation keeps.
 * The compiler itself is still published to crates.io ([ADR-336](adr-336.md)
   D2); its packages are not. #551 changes accordingly.
 
@@ -401,11 +440,14 @@ Two major versions side by side are a case of this rule, not a separate one.
 * A transparency log or TUF metadata for the index itself; until then the
   client accepts only fast-forwards of the index.
 * How a private registry authenticates access.
+* The length of D5's waiting period for a new key, how the owners are told,
+  and how the registry's own key is replaced and announced to clients.
 * Which compression a mirror may offer besides zstd, and the values of D4's
   limits on archive size, file size, file count and path length.
 * Who keeps the registry: its maintainers, its reviewers, who decides a
   removal.
 * Whether the index later moves off GitHub, and where.
+* Which static host serves `packages.nikaia-lang.org`.
 * Whether the compiler can recognise global state itself, so that D17's
   `single = true` is derived instead of declared.
 * How versions enter the names of the generated crates (`nikaia_http_1_2`):

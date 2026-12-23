@@ -1,52 +1,34 @@
 built: true
-named by a key: 1
+named by a key: each
+SMT-LIB 2 with its check: each
+a proof stated unsat: yes
+the step's questions dumped: 0
 (set-logic QF_LIA)
 (set-info :status unsat)
-; nikaia.proofs key bTbgE1]2/LN[(trQ?iS/.5~a~DT6%]MS`pylJ{GW
+; nikaia.proofs key +Pg_T0u}AFxT6I4OTU9*N0WdO7emj5wA+q@K(IE8
 (declare-const v0 Int)
-(assert (not (or (< v0 0) (<= 0 v0))))
-(check-sat)
-named by a key: 1
-(set-logic QF_LIA)
-(set-info :status unsat)
-; nikaia.proofs key hkkB?`%xl].r6~}D^+ws:*VW)y=Alw/)Q$fcIr)~
-(declare-const v0 Int)
-(assert (< 0 v0))
-(assert (< v0 10))
-(assert (not (< 1 (+ v0 1))))
-(check-sat)
-named by a key: 1
-(set-logic QF_LIA)
-(set-info :status unsat)
-; nikaia.proofs key CnE6VNJQ1lB4t$Tj0.p`*S_T9qd._D1k+QNUV4x*
-(declare-const v0 Int)
-(assert (< 0 v0))
-(assert (< v0 10))
-(assert (< v0 1152921504606846976))
-(assert (<= 0 v0))
-(assert (not (<= (+ v0 1) 4611686018427387904)))
-(check-sat)
-named by a key: 1
-(set-logic QF_LIA)
-(set-info :status sat)
-; nikaia.proofs key J0lLT4_mKH6Z8m4I[i3bnh!~.9lW5[i[JhJ[XK/0
-(declare-const v0 Int)
-(assert (not (<= v0 0)))
-(check-sat)
-named by a key: 1
-(set-logic QF_LIA)
-(set-info :status unsat)
-; nikaia.proofs key .bXSDW{a~=XaSSYuchBfEpY_^+@i1LVZH{=HfZw+
-(declare-const v0 Int)
-(assert (< 0 v0))
-(assert (< v0 10))
-(assert (not (<= (+ v0 1) 4611686018427387904)))
-(check-sat)
-named by a key: 1
-(set-logic QF_LIA)
-; nikaia.proofs key ?wLm/{[^_Sl`~VTK`Z+hF7gJ7vwqgA)#Yu1MOicK
-(declare-const v0 Int)
-(assert (< 0 v0))
-(assert (< v0 10))
-(assert (not (not (and (<= (- 9223372036854775808) (+ v0 1)) (<= (+ v0 1) 9223372036854775807)))))
+(declare-const v1 Int)
+(declare-const v10 Int)
+(declare-const v11 Int)
+(declare-const v2 Int)
+(declare-const v3 Int)
+(declare-const v4 Int)
+(declare-const v5 Int)
+(declare-const v6 Int)
+(declare-const v7 Int)
+(declare-const v8 Int)
+(declare-const v9 Int)
+(assert (or (= v0 1) (= v0 (- 1))))
+(assert (or (= v1 1) (= v1 (- 1))))
+(assert (or (= v2 1) (= v2 (- 1))))
+(assert (or (= v3 1) (= v3 (- 1))))
+(assert (or (= v4 1) (= v4 (- 1))))
+(assert (or (= v5 1) (= v5 (- 1))))
+(assert (or (= v6 1) (= v6 (- 1))))
+(assert (or (= v7 1) (= v7 (- 1))))
+(assert (or (= v8 1) (= v8 (- 1))))
+(assert (or (= v9 1) (= v9 (- 1))))
+(assert (or (= v10 1) (= v10 (- 1))))
+(assert (or (= v11 1) (= v11 (- 1))))
+(assert (not (and (<= (- 4611686018427387904) (+ (+ v0 v1) v2)) (<= (+ (+ v0 v1) v2) 4611686018427387904))))
 (check-sat)

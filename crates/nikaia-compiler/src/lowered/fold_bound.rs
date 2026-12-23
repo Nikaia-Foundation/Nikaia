@@ -1557,7 +1557,7 @@ pub(crate) fn fb_nothing_proved() -> FbProved { FbProved { sites: vec![], below:
 pub(crate) fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> Option<u64> {
     if k == 0u64 { return None; }
     if start > room { return None; }
-    let most = (room - start) / k;
+    let most = room.wrapping_sub(start) / k;
     match most.checked_add(1u64).as_ref() {
         Some(__nikaia_it) => __nikaia_it.checked_mul(width.max(1u64)),
         None => None,
