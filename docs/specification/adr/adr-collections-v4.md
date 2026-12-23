@@ -458,7 +458,10 @@ function's result declares a map the items fit as pairs, a set they fit, or
 list in between; below, the turbofish is left off. What the items do not fit
 is `NK1103`. An argument is not such a place. Where the place declares `C[T]?`
 and the items are `T?`, it builds the `C[T]` and is `null` at the first `null`
-item, which ends the walk (#1161).
+item, which ends the walk (#1161). Where the items are plain `T`, it builds the
+`C[T]`, never `null`, and the place takes it as any `T?` takes a `T` (#4734;
+an obvious extension, decided by the supervisor under *Language decisions* of
+`docs/supervisor.md`).
 
 #### D36 — Into a map whose key or value is mixed text, the pairs go through `either_keys`, `either_values` or `either_pairs`.
 
