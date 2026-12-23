@@ -280,11 +280,8 @@ fn check_simd_path(world: ref CheckWorld, func: ref Expr) -> String sync {
 /// its element type on to each constructor in it, as under a `let`.
 fn check_simd_wanted(world: ref CheckWorld, value: ref Expr, want: ref Ty?) -> Ty? sync {
 	let ty: Ty = want?.clone() ?? return null
-	let list = match value {
-		Expr::ListLit { .. } => true,
-		else => false,
-	}
-	if list && check_simd_element(ty) != null {
+	if is_a_list_literal(value)
+		&& (check_simd_element(ty) != null || check_core_args_array_element(ty) != null) {
 		return ty
 	}
 	if !check_simd_a_call(world, value) || check_simd_kind(ty).is_empty() {

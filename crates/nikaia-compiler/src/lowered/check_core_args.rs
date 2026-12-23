@@ -714,9 +714,25 @@ pub(crate) fn check_core_args_plain_name(ty: &Ty) -> String {
 pub(crate) fn check_core_args_array_element(declared: Option<&Ty>) -> Option<Ty> {
     let ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return None };
     match ty {
-        Ty::Named { name, args, .. } => if name == "Array" && args.len() == 2 && holds_an_array(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()) } else { None },
+        Ty::Named { name, args, .. } => {
+            let list = name == "Array" && args.len() == 2 || name == "Vec" && args.len() == 1;
+            if list && holds_an_array(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()) } else { None }
+        },
         _ => None,
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_made_as(found: &Ty, wanted: &Ty) -> Ty {
+    let into = match wanted {
+        Ty::Named { name, args, .. } => if name == "Array" && args.len() == 2 { args.copy_owned() } else { return found.clone(); },
+        _ => return found.clone(),
+    };
+    let held = named_arguments_of(found);
+    if held.len() != 1 { return found.clone(); }
+    let element = check_core_args_made_as(unsafe { nikaia_std::proven::read(&held, (0) as usize) }, (&into[0]));
+    Ty::Named { name: String::from("Array"), args: vec![element, (*(&into[1])).clone()], view: false }
 }
 
 pub(crate) fn check_core_args_a_closure(value: &Expr) -> bool { matches!(value, Expr::Closure { .. }) }
@@ -742,7 +758,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
-        } else { state.flow.lambda_expected = check_simd_wanted(world, item, (check_simd_element((declared).as_ref())).as_ref()); }
+        } else { state.flow.lambda_expected = check_simd_wanted(world, item, (nikaia_std::index::or_maybe(check_simd_element((declared).as_ref()), || check_core_args_array_element((declared).as_ref()))).as_ref()); }
         let found = check_core_expr(state, world, host, item, span);
         state.flow.lambda_expected = None;
         walked.push_in(found, nikaia_std::block::place::Block);
@@ -902,11 +918,22 @@ pub(crate) fn check_core_list_repeat<H: CheckHost>(state: &mut CheckState, world
     };
     state.flow.lambda_expected = None;
     let inner_array = wanted.is_some() && is_a_list_literal(value);
-    if inner_array { state.flow.lambda_expected = wanted; } else { state.flow.lambda_expected = check_simd_wanted(world, value, (check_simd_element((declared).as_ref())).as_ref()); }
+    if inner_array {
+        state.flow.lambda_expected = match wanted.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+    } else { state.flow.lambda_expected = check_simd_wanted(world, value, (check_simd_element((declared).as_ref())).as_ref()); }
     let element = check_core_expr(state, world, host, value, span);
     state.flow.lambda_expected = None;
     check_core_expr(state, world, host, count, span);
-    if !inner_array && !element.is_open() && state.takes_away(world, &element) { state.findings.push(a_repeated_value_that_does_not_copy(world.words, value, count, &element, span)); }
+    let mut copied: Ty = element.clone();
+    if inner_array {
+        let into: Ty = nikaia_std::index::or(wanted, || Ty::Unknown);
+        copied = check_core_args_made_as(&element, &into);
+        if !state.takes_away(world, &copied) && state.takes_away(world, &into) { copied = into; }
+    }
+    if !copied.is_open() && state.takes_away(world, &copied) { state.findings.push(a_repeated_value_that_does_not_copy(world.words, value, count, &copied, span)); }
     Ty::Named { name: String::from("Vec"), args: vec![element], view: false }
 }
 

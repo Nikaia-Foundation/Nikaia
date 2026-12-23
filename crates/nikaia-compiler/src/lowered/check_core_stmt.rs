@@ -2104,7 +2104,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     }
     if op.is_none() && state.mixed_text_assigned(world, target, value, &found) { return check_core_stmt_unit(); }
     if op.is_none() {
-        let built = state.text_literal(world, &into, value, true);
+        let built = nikaia_std::index::or_maybe(state.text_literal(world, &into, value, true), || state.array_literal(world, &found, &into, value, span));
         if built.is_some() { found = nikaia_std::index::or(built, || found.clone().into()); }
     }
     if !check_core_stmt_a_shift(op) {
@@ -3154,7 +3154,10 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
         Stmt::Return(value) => check_core_stmt_return(state, world, host, (value).as_ref(), span),
         Stmt::Break => check_core_stmt_jump(state, "break", span),
         Stmt::Continue => check_core_stmt_jump(state, "continue", span),
-        Stmt::Expr(expr) => check_core_expr(state, world, host, expr, span),
+        Stmt::Expr(expr) => {
+            if state.flow.tail_value == id_of(expr) as i64 { state.flow.lambda_expected = check_simd_wanted(world, expr, (state.expected).as_ref()); }
+            check_core_expr(state, world, host, expr, span)
+        },
         Stmt::Emit(value) => check_core_stmt_emit(state, world, host, value, span),
     }
 }

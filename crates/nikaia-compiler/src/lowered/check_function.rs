@@ -734,7 +734,10 @@ pub(crate) fn check_function_action<H: CheckHost>(state: &mut CheckState, world:
     };
     state.scope.push(frame);
     let count = action.stmts.len() as i64;
+    let outer_value = state.flow.tail_value;
+    state.flow.tail_value = check_function_tail_value(action);
     let mut tail = check_core_block(state, world, host, action);
+    state.flow.tail_value = outer_value;
     state.scope.pop();
     if expected.is_some() && count > 0 {
         let wanted = nikaia_std::index::or(match expected {
@@ -756,6 +759,15 @@ pub(crate) fn check_function_action<H: CheckHost>(state: &mut CheckState, world:
         }
     }
     state.expected = outer;
+}
+
+pub(crate) fn check_function_tail_value(body: &Block) -> i64 {
+    let count = body.stmts.len() as i64;
+    if count == 0 { return -1; }
+    match &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
+        Stmt::Expr(value) => id_of(value) as i64,
+        _ => -1,
+    }
 }
 
 pub(crate) fn check_function_first_span(body: &Block) -> Span {
@@ -997,6 +1009,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
             if !lending {
                 if !tail_view { state.narrowed_reads_given_back(value); }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
+                if result.is_none() { result = state.array_literal(world, &shown, expected, value, span); }
                 if result.is_none() { result = state.tuple_literal(world, &shown, expected, value); }
                 if result.is_none() { result = number_where_no_number_is(expected, value); }
                 shown = nikaia_std::index::or(result, || shown.into());
@@ -1229,7 +1242,10 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     let outer_walks = state.flow.last_walks.copy_owned();
     state.flow.last_walks = check_last_walks(world.here.words, body);
     if expected.is_none() { check_core_stmt_tail_unused(state, body); }
+    let outer_value = state.flow.tail_value;
+    state.flow.tail_value = check_function_tail_value(body);
     let tail = check_core_block(state, world, host, body);
+    state.flow.tail_value = outer_value;
     state.flow.grown_text = outer_grown;
     state.flow.grown_only_text = outer_grown_only;
     state.flow.kept_names = outer_kept;
