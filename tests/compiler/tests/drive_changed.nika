@@ -24,6 +24,6 @@ fn main() throws {
     let repo = root()
     let nikaia = toolchain()
     let same = fs::read_to_string("scripts/drive.nika", fs::Root::Dir(repo.clone()))
-    case(nikaia.clone(), repo.clone(), "changed", "an older script\n")
-    case(nikaia.clone(), repo.clone(), "same", same)
+    case(nikaia, repo, "changed", "an older script\n")
+    case(nikaia, repo, "same", same)
 }

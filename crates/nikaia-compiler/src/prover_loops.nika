@@ -611,7 +611,7 @@ fn loop_record_of(
 		capped.insert(name.clone(), cap)
 	}
 	let problem = logic::LgLoop {
-		state: state.clone(),
+		state: state,
 		fixed: fixed,
 		entry: entry,
 		condition: condition,
@@ -1139,7 +1139,7 @@ fn loop_block(
 							return null
 						}
 						p.values.remove(n)
-						p.unread.insert(n.clone())
+						p.unread.insert(n)
 					}
 					let inferred = typed(stmt.span.start as i64)
 					if term == null
@@ -1963,7 +1963,7 @@ fn loop_candidates(
 	for (name, k) in steady {
 		for g in guards {
 			let bound = loop_offset_bound(arena, g, name, record.problem.state) ?? continue
-			let op = bound.op.clone()
+			let op = bound.op
 			let e = bound.value
 			let here = arena.var(name)
 			let before = arena.var(loop_before_name(name, start))
@@ -2022,7 +2022,7 @@ fn loop_candidates(
 		if up {
 			found.push((arena.ge(here, at_start), "intervals"))
 			let found_limit = limit ?? continue
-			let op = found_limit.op.clone()
+			let op = found_limit.op
 			let value = found_limit.value
 			let mut top: i64? = null
 			if op == "<" {
@@ -2037,7 +2037,7 @@ fn loop_candidates(
 		} else {
 			found.push((arena.le(here, at_start), "intervals"))
 			let found_limit = limit ?? continue
-			let op = found_limit.op.clone()
+			let op = found_limit.op
 			let value = found_limit.value
 			let mut bottom: i64? = null
 			if op == ">" {
@@ -2324,7 +2324,7 @@ fn loop_octagons(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i6
 	for a in 0..<names.len() {
 		for b in (a + 1)..<names.len() {
 			let x = names[a].clone()
-			let y = names[b].clone()
+			let y = names[b]
 			let dx = record.steps[x] ?? continue
 			let dy = record.steps[y] ?? continue
 			if dx.is_empty() || dx.len() != dy.len() {

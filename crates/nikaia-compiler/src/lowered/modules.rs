@@ -26,15 +26,14 @@ pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<I
     let mut once: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (_, called, span) in named.iter() {
         let span = *span;
-        if once.contains(nikaia_std::index::as_text(&called)) { return Some(refusal("NK1338", span.clone(), format!("`{}` is used twice in this file.", called), vec![String::from("Two packages can't have the same name in one file.")], String::from("Write `use … as …` to give one of them another name."))); }
+        if once.contains(nikaia_std::index::as_text(&called)) { return Some(refusal("NK1338", span, format!("`{}` is used twice in this file.", called), vec![String::from("Two packages can't have the same name in one file.")], String::from("Write `use … as …` to give one of them another name."))); }
         once.insert(nikaia_std::block::Text::from(called.to_string()));
     }
-    for (package, _, span) in named.iter() {
-        let span = *span;
+    for (package, _, span) in named {
         if reachable.contains(nikaia_std::index::as_text(&package)) { continue; }
-        if alone { return Some(refusal("NK1339", span.clone(), format!("a single file outside a project has no dependencies, so there's no `{}` to use.", package), vec![String::from("Dependencies are declared in a project's `nikaia.toml`.")], format!("Put this file in a project whose `nikaia.toml` declares it:\n    [dependencies]\n    {} = {{ path = \"../{}\" }}", package, package))); }
-        if beside(package) { return Some(refusal("NK1340", span.clone(), String::from("the files of a package already see each other, so there's nothing to bring in."), vec![], String::from("Remove the line and use the name directly."))); }
-        return Some(refusal("NK1341", span.clone(), format!("there's no dependency called `{}`.", package), vec![], format!("Add it to the project's `[dependencies]` under that name:\n    [dependencies]\n    {} = {{ path = \"../{}\" }}", package, package)));
+        if alone { return Some(refusal("NK1339", span, format!("a single file outside a project has no dependencies, so there's no `{}` to use.", package), vec![String::from("Dependencies are declared in a project's `nikaia.toml`.")], format!("Put this file in a project whose `nikaia.toml` declares it:\n    [dependencies]\n    {} = {{ path = \"../{}\" }}", package, package))); }
+        if beside(&package) { return Some(refusal("NK1340", span, String::from("the files of a package already see each other, so there's nothing to bring in."), vec![], String::from("Remove the line and use the name directly."))); }
+        return Some(refusal("NK1341", span, format!("there's no dependency called `{}`.", package), vec![], format!("Add it to the project's `[dependencies]` under that name:\n    [dependencies]\n    {} = {{ path = \"../{}\" }}", package, package)));
     }
     None
 }
@@ -220,7 +219,7 @@ pub fn declared_once(paths: &[String], declared: &[Vec<(String, Span)>]) -> Opti
             if seen.contains_key(nikaia_std::index::as_text(&name)) {
                 let first = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&seen, name), || "").to_string());
                 if first == path { continue; }
-                return Some((at, refusal("NK1148", span.clone(), format!("`{}` is declared twice in this package: in {} and in {}.", name, first, path), vec![String::from("All files of a package share their names.")], String::from("Rename one of the two, or keep one declaration and use it from the other file."))));
+                return Some((at, refusal("NK1148", span, format!("`{}` is declared twice in this package: in {} and in {}.", name, first, path), vec![String::from("All files of a package share their names.")], String::from("Rename one of the two, or keep one declaration and use it from the other file."))));
             }
             seen.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(path.to_string()));
         }
@@ -247,6 +246,18 @@ pub(crate) fn as_promised(ledger: &mut Ledger, another: &mut impl FnMut(&str) ->
         entry.sync_claim = Sync::Unpromised;
         ledger.functions.insert(nikaia_std::block::Text::from(key.to_string()), entry);
     }
+}
+
+pub fn contracts_of_today(ledger: &Ledger) -> Ledger {
+    let mut today = ledger.clone();
+    let mut seen: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for (key, contract) in ledger.functions.iter() { if contract.sync_claim == Sync::Unpromised { seen.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
+    for key in seen.iter() {
+        let mut entry = match *nikaia_std::index::get(&today.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
+        entry.sync_claim = Sync::Inferred;
+        today.functions.insert(nikaia_std::block::Text::from(key.to_string()), entry);
+    }
+    today
 }
 
 pub fn contracts_as_promised(contracts: &Ledger, theirs: &collections::BTreeMap<String, Ledger>) -> Ledger {
@@ -815,6 +826,7 @@ pub trait ModulesProgramHost<P: EmitHolesHost> {
     fn unit_words(&self, at: i64) -> &winnow_grammar::InternerContext;
     fn unit_path(&self, at: i64) -> fs::Path;
     fn unit_source<'r>(&'r self, at: i64) -> &'r str;
+    fn unit_is_copy(&self, at: i64) -> bool;
     fn trust_table(&self) -> Vec<String>;
     fn infer_group(&self, from: i64, to: i64, beside: &[i64], dependency: bool, library: &Ledger) -> ModulesInferred;
     fn render_finding(&self, at: i64, finding: &CheckFinding) -> String;
@@ -822,13 +834,17 @@ pub trait ModulesProgramHost<P: EmitHolesHost> {
 
 pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, dependencies: &[ProjectMembersDependency], package: Option<&str>, from: i64, to: i64, beside: &[i64], library: &Ledger) -> (Ledger, ModulesNoted) {
     if from < 0 || to < from { return (host.empty_ledger(), modules_noted_none()); }
-    let mut paths: Vec<fs::Path> = vec![];
+    let mut paths: Vec<fs::Path> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut own_paths: Vec<fs::Path> = vec![];
     let mut texts: Vec<String> = vec![];
     for at in from..to {
-        paths.push(host.unit_path(at));
-        texts.push(nikaia_std::block::Text::from(host.unit_source(at).to_string()));
+        paths.push_in(host.unit_path(at), nikaia_std::block::place::Block);
+        if !host.unit_is_copy(at) {
+            own_paths.push(host.unit_path(at));
+            texts.push(nikaia_std::block::Text::from(host.unit_source(at).to_string()));
+        }
     }
-    let sources = modules_sources_of(&paths, &texts, host);
+    let sources = modules_sources_of(&own_paths, &texts, host);
     let mut dependency = false;
     match package {
         Some(name) => {
@@ -1077,7 +1093,7 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
             }, || String::new().into());
             if body.refused_at.is_some() && at < shown.len() as i64 && at < sources.len() as i64 {
                 let line = host.render_refusal(&error, nikaia_std::index::or(body.refused_at, || 0), unsafe { nikaia_std::proven::read(&shown, (at) as usize) }, *unsafe { nikaia_std::proven::read(&sources, (at) as usize) });
-                host.fail(at, Some(&nikaia_std::block::Text::from(line.to_string())));
+                host.fail(at, Some(&line));
                 return Err(nikaia_std::error::throwing(ModulesRefusal::Refused(line), &"modules_emit_reading"));
             }
             host.fail(at, None);

@@ -64,7 +64,7 @@ pub struct CheckPlace {
 pub trait CheckHost {
 	/// The expression written in the hole `text` of a literal at byte `site`,
 	/// where it parses.
-	fn hole(ref self, site: u32, text: ref String) -> Expr? sync
+	fn hole(ref self, site: u32, text: String) -> Expr? sync
 	/// The parameters and the call a named function, or a method named by its
 	/// path (`func`, as written), stands for where a function value is kept:
 	/// a method call on the first parameter where it takes a `self`
@@ -76,7 +76,7 @@ pub trait CheckHost {
 		receiver: bool,
 	) -> (Vec[winnow_grammar::Symbol], Expr) sync
 	/// A symbol for a name, in the interner of this file.
-	fn intern(ref self, text: ref String) -> winnow_grammar::Symbol sync
+	fn intern(ref self, text: String) -> winnow_grammar::Symbol sync
 	/// The holes of a literal the emitter reads again, with the names a
 	/// template's `<for>` binds around each.
 	fn literal_holes(ref self, literal: ref Expr) -> Vec[Expr] sync
@@ -95,7 +95,7 @@ pub trait CheckHost {
 		ref self,
 		value: ref Expr,
 		found: ref Ty,
-		bound: ref String,
+		bound: String,
 		known: ref collections::BTreeMap[String, BuildValue],
 		typed: ref collections::BTreeMap[String, Ty],
 		steps: u64?,
@@ -104,11 +104,11 @@ pub trait CheckHost {
 	/// Whether a grammar can be run anywhere (a build-time directory to build it in).
 	fn somewhere(ref self) -> bool sync
 	/// The text a literal in source stands for.
-	fn decoded(ref self, literal: ref String) -> String? sync
+	fn decoded(ref self, literal: String) -> String? sync
 	/// The text composed (NFC), by `std`'s own normalisation (ADR-320 D8).
-	fn composed(ref self, text: ref String) -> String sync
+	fn composed(ref self, text: String) -> String sync
 	/// The file a build reads, by the rules every read keeps.
-	fn read(ref self, path: ref String) -> BtRead sync
+	fn read(ref self, path: String) -> BtRead sync
 	/// The name the `comptime` itself runs under.
 	fn value_fn(ref self) -> String sync
 	/// The first escape in a literal that this language's set does not name
@@ -602,7 +602,7 @@ impl CheckState {
 			let single = collapsed ?? ""
 			self.warn_migration(
 				span,
-				"`{{` in a plain string is now two braces.",
+				f"`{{{{` in a plain string is now two braces.",
 				f"Braces in a plain string don't need escaping any more: write `\"{single}\"`.",
 			)
 			return

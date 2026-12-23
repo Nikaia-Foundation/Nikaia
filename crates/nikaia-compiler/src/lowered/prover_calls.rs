@@ -500,7 +500,7 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
                 declared.insert(nikaia_std::block::Text::from(n.to_string()));
                 if outside {
                     tainted.insert(nikaia_std::block::Text::from(n.to_string()));
-                    if !source.is_empty() { sources.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(source.to_string())); }
+                    if !source.is_empty() { sources.insert(n, nikaia_std::block::Text::from(source.to_string())); }
                 } else { tainted.remove(nikaia_std::index::as_text(&n)); }
             }
             return;
@@ -517,7 +517,7 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
                 inner.insert(nikaia_std::block::Text::from(n.to_string()));
                 if outside {
                     seen.insert(nikaia_std::block::Text::from(n.to_string()));
-                    if !source.is_empty() { named.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(source.to_string())); }
+                    if !source.is_empty() { named.insert(n, nikaia_std::block::Text::from(source.to_string())); }
                 } else { seen.remove(nikaia_std::index::as_text(&n)); }
             }
             for turn in 0..2 {
@@ -1690,7 +1690,7 @@ pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &
                 match &field.value {
                     None => {
                         if tainted.contains(nikaia_std::index::as_text(&named)) {
-                            found.fields.insert(nikaia_std::block::Text::from(at.to_string()), nikaia_std::index::or(match *nikaia_std::index::get(&sources, named) {
+                            found.fields.insert(at, nikaia_std::index::or(match *nikaia_std::index::get(&sources, named) {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
                             }, || nikaia_std::block::Text::from(named.to_string()).into()));
@@ -1699,7 +1699,7 @@ pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &
                     Some(given) => {
                         if from_outside(given, tainted, words, library, state, &mut *holes_of) {
                             let source = nikaia_std::index::or(outside_source(given, tainted, sources, words, library, state, &mut *holes_of), || nikaia_std::block::Text::from(at.to_string()).into());
-                            found.fields.insert(nikaia_std::block::Text::from(at.to_string()), source);
+                            found.fields.insert(at, source);
                         }
                     },
                 }

@@ -120,9 +120,9 @@ pub fn absorb_into(
 	for (field, holds) in other.code_locks {
 		let (head, _) = field.split_once(".") ?? (field, "")
 		if qualified && declared.contains(head) {
-			ledger.code_locks.insert(f"{prefix}::{field}", holds.clone())
+			ledger.code_locks.insert(f"{prefix}::{field}", holds)
 		} else {
-			ledger.code_locks.insert(field.clone(), holds.clone())
+			ledger.code_locks.insert(field.clone(), holds)
 		}
 	}
 	for (field, set) in other.code_throws {

@@ -30,7 +30,7 @@ fn main() throws {
     println(h.f(g))
     println(g)
     println(h.f(made()))
-    println(through(h.clone(), g))
+    println(through(h, g))
     let w = W { h: H { f: fn(s) { s.bytes.len() + 1 } } }
     println(w.h.f(g))
     let hs = [h]

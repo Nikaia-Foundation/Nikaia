@@ -69,7 +69,7 @@ pub(crate) fn grammar_a_stream_entry_named(world: &CheckWorld<'_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_a_stream_entry_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, book: &str, rule: &str) -> bool {
+pub(crate) fn grammar_a_stream_entry_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, book: &str, rule: &str) -> bool {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => { if view.text(def.name) == book { for r in def.rules.iter() { if r.is_entry && r.stream && view.text(r.name) == rule { return r.ret_type.is_some(); } } } },
@@ -378,7 +378,7 @@ pub(crate) fn grammar_position_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_position_in_view(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, named: &str) -> String {
+pub(crate) fn grammar_position_in_view(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, named: &str) -> String {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => {

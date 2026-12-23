@@ -1483,7 +1483,7 @@ fn drive_queue_regenerate(base: String, lanes: Vec[String], tips: Vec[String], l
 		let mut at = drive_now()
 		if k > 0 {
 			// The lane's compiler goes into the tree target, where LOWER finds it.
-			let lane_tree = drive_operand(process::command("git", ["rev-parse", tips[k - 1].clone() + "^{tree}"]).run().stdout.trim().clone())
+			let lane_tree = drive_operand(process::command("git", ["rev-parse", tips[k - 1].clone() + f"^{{tree}}"]).run().stdout.trim().clone())
 			let exe = drive_tree_exe(lane_tree)
 			times.push(f"{start}'s build {drive_now() - at}s")
 			if exe == "" {
@@ -8396,7 +8396,7 @@ fn drive_watch_why(dir: String) -> String throws {
 // The number of whole lines of DIR/driver.out (the last one ends with a
 // newline once it is whole).
 fn drive_watch_count(dir: String) -> i64 throws {
-	return drive_read(f"{dir}/driver.out").split("\n").collect().len() - 1
+	return drive_read(f"{dir}/driver.out").split("\n").count() - 1
 }
 
 // Starts the driver of DIR detached (#3965): its own session (`setsid`),

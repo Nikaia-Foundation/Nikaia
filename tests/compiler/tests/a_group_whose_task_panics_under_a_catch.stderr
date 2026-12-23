@@ -1,0 +1,20 @@
+warning[NK2127]: This task isn't checked against what runs beside it: what `panic` touches isn't known.
+   --> tests/a_group_whose_task_panics_under_a_catch.nika:12:9
+    |
+ 12 |         async fn { panic("boom") }
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `panic`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+warning[NK2127]: This task isn't checked against what runs beside it: what `panic` touches isn't known.
+   --> tests/a_group_whose_task_panics_under_a_catch.nika:22:9
+    |
+ 22 |         async fn { panic("boom") }
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `panic`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+tests/a_group_whose_task_panics_under_a_catch.nika:22: a task stopped: boom
+tests/a_group_whose_task_panics_under_a_catch.nika:12: a task stopped: boom

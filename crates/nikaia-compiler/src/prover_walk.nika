@@ -1197,7 +1197,7 @@ fn prover_stmt(
 				let value = walk.arena.int(computed ?? 0)
 				let fact = walk.arena.equal(named, value)
 				scope.facts.push(fact)
-				scope.entry.insert(bound.clone(), value)
+				scope.entry.insert(bound, value)
 			}
 			false
 		},
@@ -2572,7 +2572,7 @@ fn prover_let(
 			scope.start_names.insert(n.clone(), start_name.clone())
 		}
 		if !mutable {
-			scope.fixed.insert(n.clone())
+			scope.fixed.insert(n)
 		}
 	}
 	// **A `bool` or a fieldless `enum` shows as one of a few words**
@@ -3195,7 +3195,7 @@ fn prover_call_results(
 				written_of(expr),
 			)
 			if alts != null {
-				scope.summed.insert(name.clone(), alts ?? [])
+				scope.summed.insert(name, alts ?? [])
 			}
 		},
 		// **A method of this program's own `impl` in a value** (ADR-359
@@ -3261,7 +3261,7 @@ fn prover_call_results(
 				written_of(expr),
 			)
 			if alts != null {
-				scope.summed.insert(name.clone(), alts ?? [])
+				scope.summed.insert(name, alts ?? [])
 			}
 		},
 		else => {},
@@ -3316,7 +3316,7 @@ fn prover_bits(
 		scope.facts.push(fact)
 	}
 	scope.ints.insert(name.clone())
-	scope.loose.insert(name.clone())
+	scope.loose.insert(name)
 }
 
 /// **The result of `a.min(b)` or `a.max(b)` a name of its own** (#3068),
@@ -3380,7 +3380,7 @@ fn prover_min_max(
 		scope.facts.push(fact)
 	}
 	scope.ints.insert(name.clone())
-	scope.loose.insert(name.clone())
+	scope.loose.insert(name)
 	return true
 }
 
@@ -8629,7 +8629,7 @@ fn raw_sink_root_through(
 		null => {
 			if !raw_sink_scratch(arg, words)
 				&& raw_sink_carried_root(arg, scope, words, library, walk.state, holes_of) {
-				root_parts.push(arg.clone())
+				root_parts.push(arg)
 			}
 		},
 	}
@@ -10484,7 +10484,7 @@ fn raw_sink_option_start(
 			match raw_sink_call_start(first, walk.state, words) {
 				null => {},
 				lead => {
-					let at = lead ?? -1
+					let at = lead
 					if at < 0 {
 						return null
 					}
@@ -15185,7 +15185,7 @@ fn prover_std_ensures_after(
 				let named = walk.arena.var(name)
 				let one = walk.arena.int(1)
 				scope.facts.push(walk.arena.equal(named, one))
-				scope.known_from.insert(name.clone(), f"what `{callee}` ensures")
+				scope.known_from.insert(name, f"what `{callee}` ensures")
 			}
 		},
 		else => {},
@@ -15831,7 +15831,7 @@ fn prover_follow_mutables(
 				if of_call && untracked.contains(n) {
 					scope.rebind(walk.arena, n)
 				} else if of_call {
-					scope.mutables.insert(n.clone())
+					scope.mutables.insert(n)
 				} else if !untracked.contains(n) && term != null && !walk.arena.mentions(term ?? 0,
 					n) {
 						let v = term ?? 0
@@ -15841,7 +15841,7 @@ fn prover_follow_mutables(
 						let named = walk.arena.var(n)
 						scope.facts.push(walk.arena.equal(named, v))
 						if at_entry != null {
-							scope.entry.insert(n.clone(), at_entry ?? 0)
+							scope.entry.insert(n, at_entry ?? 0)
 						}
 					} else if !untracked.contains(n) && valued != null && !walk.arena.mentions(valued
 							?? 0,
@@ -15859,7 +15859,7 @@ fn prover_follow_mutables(
 								// D9, #2108), as a `let`'s is (`prover_let`).
 								scope.ints.insert(n.clone())
 								scope.loose.insert(n.clone())
-								scope.mutables.insert(n.clone())
+								scope.mutables.insert(n)
 							}
 			}
 		},
@@ -15968,7 +15968,7 @@ fn prover_follow_elements(
 						let named = walk.arena.var(element)
 						scope.facts.push(walk.arena.equal(named, term))
 						if at_entry != null {
-							scope.entry.insert(element.clone(), at_entry ?? 0)
+							scope.entry.insert(element, at_entry ?? 0)
 						}
 					}
 				},
@@ -16297,7 +16297,7 @@ fn prover_length_set(
 				scope.history.push(walk.arena.or([first, second]))
 				scope.ints.insert(length.clone())
 				scope.not_negative(walk.arena, length)
-				scope.loose.insert(length.clone())
+				scope.loose.insert(length)
 				return true
 			}
 			false

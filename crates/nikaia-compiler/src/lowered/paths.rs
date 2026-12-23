@@ -72,7 +72,7 @@ pub fn exported(at: &str, text: &str) -> Vec<Export> {
     let p: Vec<scalar> = nikaia_std::list::scalars(path.chars());
     let cut = find_last_text(&p, "::");
     let mut prefix: String = String::from("");
-    let mut name = nikaia_std::block::Text::from(path.to_string());
+    let mut name = path;
     if cut >= 0 {
         prefix = slice(&p, 0, cut);
         let rest = slice(&p, unsafe { nikaia_std::proven::add::<i64>(cut, 2) }, p.len() as i64);

@@ -224,7 +224,7 @@ pub fn resolve(mut surface: Surface) {
 					for name in names {
 						let offered_as = joined(export.at, name)
 						if !surface.reachable.contains_key(ref offered_as) {
-							surface.reachable.insert(offered_as.clone(), f"{base}::{name}")
+							surface.reachable.insert(offered_as, f"{base}::{name}")
 							added = true
 						}
 					}

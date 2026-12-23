@@ -271,6 +271,7 @@ pub(crate) enum Seek {
     ElementsChanged(String),
     Rebound(String),
     ReboundAny(collections::BTreeSet<String>),
+    GivenToMut(String),
     Mentioned(String),
     ValuesRead(String),
     Unvisited(collections::BTreeSet<i64>),
@@ -292,6 +293,8 @@ pub(crate) fn only_grows_or_measures(method: &str) -> bool { method == "push" ||
 pub(crate) fn rebinds_any(body: &Block, names: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool { seek_block(body, &Seek::ReboundAny(names.copy_owned()), words) }
 
 pub(crate) fn rebinds(body: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool { seek_block(body, &Seek::Rebound(nikaia_std::block::Text::from(name.to_string())), words) }
+
+pub(crate) fn gives_to_a_mut(body: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool { seek_block(body, &Seek::GivenToMut(nikaia_std::block::Text::from(name.to_string())), words) }
 
 pub(crate) fn path_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
     match expr {
@@ -413,6 +416,10 @@ pub(crate) fn statement_says(stmt: &Stmt, seek: &Seek, words: &winnow_grammar::I
             },
             _ => false,
         },
+        Seek::GivenToMut(name) => match stmt {
+            Stmt::Let { value, mutable, .. } => { let mutable = *mutable; mutable && (is_variable(value, name, words) || nikaia_std::index::or(given_cut_source(value, words), || "".into()) == *name) },
+            _ => false,
+        },
         Seek::Mentioned(name) => match stmt {
             Stmt::Assign { target, .. } => is_variable(target, name, words),
             _ => false,
@@ -459,6 +466,7 @@ pub(crate) fn expression_says(expr: &Expr, seek: &Seek, words: &winnow_grammar::
             Expr::Closure { params, .. } => any_symbol_in(params, names, words),
             _ => false,
         },
+        Seek::GivenToMut(_) => false,
         Seek::Mentioned(name) => is_variable(expr, name, words),
         Seek::ValuesRead(name) => match expr {
             Expr::Closure { params, .. } => any_symbol(params, name, words),

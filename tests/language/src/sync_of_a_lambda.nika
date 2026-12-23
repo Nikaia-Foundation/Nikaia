@@ -49,7 +49,7 @@ impl SyncOfALambdaHolder {
     }
 
     fn plain(self, r: SyncOfALambdaRow) -> SyncOfALambdaRow {
-        return r.clone()
+        return r
     }
 
     fn name_copy(self) -> String {
@@ -71,13 +71,13 @@ test "a clone of a declared type is sync" {
 // `contracts::keep`'s walk into Nikaia, ADR-294).
 fn sync_of_a_lambda_first(pair: (i64, String)) -> i64 {
     let copy = pair.clone()
-    return copy.0.clone()
+    return copy.0
 }
 
 test "a clone of a number or a tuple is sync" {
     let at: i64 = 4
     let x: String = "x"
-    let pair = (at.clone(), x)
+    let pair = (at, x)
     let first = sync_of_a_lambda_first(pair)
     assert(first == 4)
 }

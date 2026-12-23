@@ -181,6 +181,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_tuple_part_is_lent(&mut self, lent: bool, bound: &str, part: &Ty, at: i64, frame: i64) {
         if bound == "_" { return; }
+        self.lent_lets.remove(&(nikaia_std::block::Text::from(bound.to_string()), frame));
         let viewed = match part {
             Ty::Named { name, args, view } => { let view = *view; view && a_copy_by_value(&Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }) },
             _ => false,

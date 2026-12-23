@@ -358,7 +358,7 @@ impl EmitState {
         for part in parts.iter() {
             match part {
                 FPart::Text(written) => {
-                    let piece = nikaia_std::search::replaced(nikaia_std::block::Text::from(written.replace("{{", "{")), &"}}", &"}");
+                    let piece = nikaia_std::search::replaced(nikaia_std::block::Text::from(written.replace(&*nikaia_std::block::Text::from("{{"), &*nikaia_std::block::Text::from("{"))), &nikaia_std::block::Text::from("}}"), &nikaia_std::block::Text::from("}"));
                     if piece != "" { pieces.push(format!("\"{}\"", piece)); }
                 },
                 FPart::Hole { expr, at, .. } => {

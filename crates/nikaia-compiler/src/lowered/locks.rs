@@ -63,7 +63,7 @@ pub(crate) fn unit_reaches(items: &[Spanned<Item>], names: &winnow_grammar::Inte
     }
 }
 
-pub fn locks_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, holes_of: &mut impl FnMut(i64, &Expr) -> Vec<Expr>) {
+pub fn locks_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, holes_of: &mut impl FnMut(i64, &Expr) -> Vec<Expr>) {
     let calls: collections::BTreeMap<String, BodyCalls> = resolved.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), outside_a_task(entry.1)) }).collect();
     let mut graph: collections::BTreeMap<String, Reaches> = collections::BTreeMap::new();
     for (field, code) in stored.iter() { stored_reaches(field, &code.resolved, code.unresolved, &code.free, &mut graph); }
@@ -157,7 +157,7 @@ pub(crate) fn rules_reaches(def: &GrammarDef, names: &winnow_grammar::InternerCo
     for rule in def.rules.iter() {
         if !rule.is_entry { continue; }
         let key = format!("{}::{}", named, names.resolve(rule.name));
-        let mut reaches = Reaches { itself: whole.itself.clone(), callees: whole.callees.copy_owned() };
+        let mut reaches = Reaches { itself: whole.itself, callees: whole.callees.copy_owned() };
         resolved_into(*nikaia_std::index::get(&calls, &key), false, &mut reaches);
         graph.insert(key, reaches);
     }
@@ -230,9 +230,9 @@ pub(crate) fn settled(touches: &collections::BTreeMap<String, Lock>, own: &Ledge
         if name.starts_with("field:") {
             let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
             let field = slice(&c, 6, c.len() as i64);
-            let settled = if published(own, &field) { holds.clone().or(&Lock::Undecided) } else { holds.clone() };
+            let settled = if published(own, &field) { holds.or(&Lock::Undecided) } else { holds };
             answer.fields.insert(field, settled);
-        } else if own.functions.contains_key(nikaia_std::index::as_text(&name)) { answer.functions.insert(nikaia_std::block::Text::from(name.to_string()), holds.clone()); }
+        } else if own.functions.contains_key(nikaia_std::index::as_text(&name)) { answer.functions.insert(nikaia_std::block::Text::from(name.to_string()), holds); }
     }
     answer
 }

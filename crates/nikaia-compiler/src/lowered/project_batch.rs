@@ -74,8 +74,8 @@ pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, 
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, made) = __nikaia_item; 
         if k >= listed.len() as i64 || k >= entries.len() as i64 { continue; }
         let (rust, read, warnings) = match made { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let entry = nikaia_std::fs::path::clone(&(*(&entries[nikaia_std::index::at(k)])));
-        match fs::write(&project_batch_warned(&entry), &fs::Root::Anywhere, warnings, false, true).await {
+        let entry = (&entries[nikaia_std::index::at(k)]);
+        match fs::write(&project_batch_warned(entry), &fs::Root::Anywhere, warnings, false, true).await {
             Ok(_) => {},
             Err(error) => { return Err(nikaia_std::error::throwing(ProjectDriveRefusal::Failed(format!("writing the warnings of {}: {}", nikaia_std::fs::path::display(&(entry)), error)), &"project_batch_lowered")); },
         };

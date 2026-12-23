@@ -189,7 +189,7 @@ pub(crate) fn count_checked_calls(walk: &mut ProverWalk) {
             ClaimHeld::Precondition(function, _) => ClaimHeld::Precondition(nikaia_std::block::Text::from(function.to_string()), checked_through(&checked, &carried, &walk.findings, function)),
             _ => held.clone(),
         };
-        counted.insert(key.clone(), now);
+        counted.insert(key, now);
     }
     walk.held = counted;
 }

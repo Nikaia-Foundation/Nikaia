@@ -10,7 +10,7 @@ fn option_defaults_twice(n: i64) -> i64 {
     return n * 2
 }
 
-fn option_defaults_wait(label: ref String; timeout: i64 = 30 * 1000, tries: i64 = option_defaults_twice(OPTION_DEFAULTS_BASE), name: ref String = "a" + "b") -> String {
+fn option_defaults_wait(label: String; timeout: i64 = 30 * 1000, tries: i64 = option_defaults_twice(OPTION_DEFAULTS_BASE), name: String = "a" + "b") -> String {
     return f"{label} {timeout} {tries} {name}"
 }
 
@@ -25,7 +25,7 @@ test "a computed default is evaluated once and handed to the call" {
     assert(y == "y 30000 1 ab")
 }
 
-fn option_defaults_literal(t: i64 = -3, s: ref String = "x") -> String {
+fn option_defaults_literal(t: i64 = -3, s: String = "x") -> String {
     return f"{t}{s}"
 }
 
@@ -64,7 +64,7 @@ fn option_defaults_origin() -> OptionDefaultsPoint {
     return OptionDefaultsPoint { x: 1, y: 2 }
 }
 
-fn option_defaults_show(label: ref String; at: OptionDefaultsPoint = option_defaults_origin()) -> String {
+fn option_defaults_show(label: String; at: OptionDefaultsPoint = option_defaults_origin()) -> String {
     return f"{label} {at.x} {at.y}"
 }
 
@@ -81,7 +81,7 @@ fn option_defaults_three() -> Vec[i64] {
     return [1, 2, 3]
 }
 
-fn option_defaults_total(label: ref String; xs: ref Vec[i64] = option_defaults_three()) -> String {
+fn option_defaults_total(label: String; xs: ref Vec[i64] = option_defaults_three()) -> String {
     let mut sum = 0
     for x in xs {
         sum = sum + x
@@ -89,7 +89,7 @@ fn option_defaults_total(label: ref String; xs: ref Vec[i64] = option_defaults_t
     return f"{label} {sum}"
 }
 
-fn option_defaults_lit(label: ref String; xs: ref Vec[i64] = [4, 5]) -> String {
+fn option_defaults_lit(label: String; xs: ref Vec[i64] = [4, 5]) -> String {
     return f"{label} {xs.len()}"
 }
 
@@ -104,7 +104,7 @@ test "a view of a list takes a list default" {
     assert(c == "c 30")
 }
 
-fn option_defaults_shout(word: ref String; mark: String = "!!!") -> String {
+fn option_defaults_shout(word: String; mark: String = "!!!") -> String {
     return f"{word}{mark}"
 }
 
@@ -133,7 +133,7 @@ test "a comptime reads an earlier duration" {
     assert(OPTION_DEFAULTS_SPAN_SECONDS == 90)
 }
 
-fn option_defaults_patience(label: ref String; timeout: time::Duration = 250.millis()) -> String {
+fn option_defaults_patience(label: String; timeout: time::Duration = 250.millis()) -> String {
     return f"{label} {timeout.in_millis()}"
 }
 
@@ -146,11 +146,11 @@ test "a duration default is handed to the call" {
     assert(b == "b 2000")
 }
 
-fn option_defaults_exclaim(word: ref String; mark: ref String = "!".repeat(3)) -> String sync {
+fn option_defaults_exclaim(word: String; mark: String = "!".repeat(3)) -> String sync {
     return f"{word}{mark}"
 }
 
-fn option_defaults_exclaim_owned(word: ref String; mark: String = "!".repeat(3)) -> String sync {
+fn option_defaults_exclaim_owned(word: String; mark: String = "!".repeat(3)) -> String sync {
     return f"{word}{mark}"
 }
 

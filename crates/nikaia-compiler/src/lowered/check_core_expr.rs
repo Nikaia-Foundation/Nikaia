@@ -761,7 +761,7 @@ pub(crate) fn check_core_expr_variable<H: CheckHost>(state: &mut CheckState, wor
         return Ty::Unknown;
     }
     if check_core_call_the_prelude_claim(&state, world, expr, "assume") {
-        state.an_assert_of_another_shape(String::from("`assume` is a function, and is called: write `unsafe { assume(cond) }`"), span);
+        state.an_assert_of_another_shape(nikaia_std::block::Text::from("`assume` is a function, and is called: write `unsafe { assume(cond) }`"), span);
         return Ty::Unknown;
     }
     let as_value: Option<Ty> = state.function_as_a_value(world, &name);

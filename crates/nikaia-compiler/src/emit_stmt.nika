@@ -3123,7 +3123,7 @@ impl EmitState {
 				}
 				if outer_name != null {
 					walk.field_names.insert(first.clone(), (outer_name ?? "").clone())
-					walk.field_types.insert(first.clone(), (outer_type ?? "").clone())
+					walk.field_types.insert(first, (outer_type ?? "").clone())
 				}
 				return
 			}
@@ -3204,14 +3204,14 @@ impl EmitState {
 			let body = match arm.body {
 				Expr::Block(inner, inner_id) => {
 					let mut stmts = inner.stmts.clone()
-					stmts.push(Spanned(Stmt::Continue, at.clone()))
+					stmts.push(Spanned(Stmt::Continue, at))
 					Expr::Block(Block { stmts: stmts }, inner_id)
 				},
 				else => Expr::Block(
 					Block {
 						stmts: [
-							Spanned(Stmt::Expr(arm.body.clone()), at.clone()),
-							Spanned(Stmt::Continue, at.clone()),
+							Spanned(Stmt::Expr(arm.body.clone()), at),
+							Spanned(Stmt::Continue, at),
 						],
 					},
 					fresh_id(),
@@ -3877,7 +3877,7 @@ impl EmitState {
 		if copied == "" {
 			opening = unwrap
 		} else if unwrap == null {
-			opening = copied.clone()
+			opening = copied
 		} else {
 			opening = f"{unwrap ?? ""} {copied}"
 		}
@@ -3889,7 +3889,7 @@ impl EmitState {
 				let marked = !map_view || mut_names[index]
 				index += 1
 				if emit_text(world, one) != "_" && marked {
-					changed.push(one.clone())
+					changed.push(one)
 				}
 			}
 			inside = scope.clone() with { changed: changed }

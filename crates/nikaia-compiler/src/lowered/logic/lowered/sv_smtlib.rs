@@ -108,7 +108,7 @@ pub(crate) fn sv_lin_add(a: &SvLin, b: &SvLin) -> Option<SvLin> {
     for (name, k) in b.terms.iter() {
         let k = *k;
         let sum = match terms.get(nikaia_std::index::as_text(&name)) {
-            None => k.clone(),
+            None => k,
             Some(old) => match sv_rat_add(&old, &k) { Some(__nikaia_value) => __nikaia_value, None => return None },
         };
         if sum.num == 0 { terms.remove(nikaia_std::index::as_text(&name)); } else { terms.insert(nikaia_std::block::Text::from(name.to_string()), sum); }
@@ -204,7 +204,7 @@ pub(crate) fn sv_lin_unit(a: &SvLin) -> SvRat {
     if a.terms.len() == 1 && a.c.num == 0 {
         for (_, k) in a.terms.iter() {
             let k = *k;
-            return k.clone();
+            return k;
         }
     }
     sv_int(1)
@@ -466,7 +466,7 @@ impl SvSmtReader {
         let name = self.fresh_name("arg");
         if self.is_real(a) { self.reals.insert(nikaia_std::block::Text::from(name.to_string())); } else { self.ints.insert(nikaia_std::block::Text::from(name.to_string())); }
         self.nl_names.insert(key, nikaia_std::block::Text::from(name.to_string()));
-        let d = match sv_lin_sub(&sv_lin_var(&nikaia_std::block::Text::from(name.to_string())), a) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let d = match sv_lin_sub(&sv_lin_var(&name), a) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let fact = match sv_lin_atom(&mut self.arena, "=", &d) { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.side.push(fact);
         Some(name)

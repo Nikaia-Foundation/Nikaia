@@ -66,7 +66,7 @@ pub trait ProjectDriveHost {
 		at: i64,
 		no_cache: bool,
 		writes: bool,
-		crate_root: ref String,
+		crate_root: String,
 	) -> ProjectDriveLowered sync throws
 	/// **The libraries the `extern` blocks of `own` name** (ADR-324 D2), each
 	/// with the first file naming it; a file that does not read or parse
@@ -84,9 +84,9 @@ pub trait ProjectDriveHost {
 	/// Whether this is `nikaia test`'s test build of a package.
 	fn tests_build(ref self) -> bool sync
 	/// Writes `text` to stderr as it is.
-	fn eprint(ref self, text: ref String) sync
+	fn eprint(ref self, text: String) sync
 	/// Writes `text` to `path` where it differs from what is there.
-	fn write_if_changed(ref self, path: ref fs::Path, text: ref String) sync throws
+	fn write_if_changed(ref self, path: ref fs::Path, text: String) sync throws
 	/// Where the generated Rust goes.
 	fn gen_dir(ref self) -> fs::Path sync
 	/// The entry package as `cargo publish` takes it:
@@ -95,7 +95,7 @@ pub trait ProjectDriveHost {
 	/// The entry package's crate with its hand-written root (ADR-rust-boundary-1 D23):
 	/// `project_drive_spliced` over its root and its manifest, into the
 	/// crate's `src` with the `lowered` package.
-	fn write_spliced(ref self, src: ref fs::Path, lowered: ref String) sync throws
+	fn write_spliced(ref self, src: ref fs::Path, lowered: String) sync throws
 	/// `project_drive_hand_modules` over its root and its manifest: the hand
 	/// root's modules, for a test build to splice in (ADR-rust-boundary-1
 	/// D24).
@@ -125,17 +125,17 @@ pub trait ProjectDriveHost {
 	/// The machine this compiler runs on, null where it is none it knows.
 	fn host_triple(ref self) -> String? sync
 	/// Whether the toolchain has a `std` for `triple`, or cannot tell.
-	fn toolchain_can_build_for(ref self, triple: ref String) -> bool sync
+	fn toolchain_can_build_for(ref self, triple: String) -> bool sync
 	/// Writes the generated workspace of the members as lowered, its root
 	/// manifest ending in `std_tree` (`cr_std_tree_profile`): its manifest.
 	fn write_workspace(
 		ref self,
 		rust: ref Vec[String],
-		std_tree: ref String,
+		std_tree: String,
 	) -> fs::Path sync throws
 	/// **Member `at`'s manifest as a library** of the generated workspace,
 	/// over its lowered `rust`: the dependency tables a build writes for it.
-	fn member_manifest(ref self, at: i64, rust: ref String) -> String sync throws
+	fn member_manifest(ref self, at: i64, rust: String) -> String sync throws
 	/// `[features]` of the manifest (ADR-393 D2), as read.
 	fn features(ref self) -> Vec[ManifestFeature] sync
 	/// `[rust-library]` of the manifest (ADR-rust-boundary-1 D23), where it has the table.
@@ -146,7 +146,7 @@ pub trait ProjectDriveHost {
 	fn runs_without_cargo(ref self, link_flags: ref Vec[String]) -> bool sync
 	/// Compiles the entry's Rust against `std` as a dynamic library; null
 	/// where that library cannot be built.
-	fn compile_fast(ref self, rust: ref String) -> ProjectDriveFast? sync throws
+	fn compile_fast(ref self, rust: String) -> ProjectDriveFast? sync throws
 	/// The build's switches as environment variables.
 	fn settings_env(ref self) -> Vec[(String, String)] sync
 	/// What sets this project's program apart in the shared directory.
@@ -181,7 +181,7 @@ pub trait ProjectDriveHost {
 	/// Holds the user cache to its limit.
 	fn settle(ref self) sync
 	/// Says what the backend said, against the `.nika` line it was about.
-	fn report(ref self, messages: ref String) sync throws
+	fn report(ref self, messages: String) sync throws
 	/// The package's `[package] name`, where it has one.
 	fn package_name(ref self) -> String? sync
 	/// The binding asked for (`--bind`), where one was.
@@ -1812,7 +1812,7 @@ fn project_drive_c_library[H: ProjectDriveHost](
 	java: String?,
 	js: String?,
 	dts: String?,
-	messages: ref String,
+	messages: String,
 ) sync throws {
 	let made = host.own_dir().join("c-library")
 	project_drive_make_dir(made)
@@ -2601,7 +2601,7 @@ pub trait ProjectDriveWrapperHost {
 	/// The `.nika` source the invocation compiles; null for any other.
 	fn source_path(ref self) -> fs::Path? sync
 	/// Records the invocation, if anybody asked (`project_settings_trace`).
-	fn trace(ref self, verdict: ref String) sync
+	fn trace(ref self, verdict: String) sync
 	/// Runs the invocation as it stands: `rustc`'s exit code.
 	fn run(ref self) -> i32 sync throws
 	/// The `--crate-name` Cargo passed, where it passed one.
@@ -2633,13 +2633,13 @@ pub trait ProjectDriveWrapperHost {
 		no_cache: bool,
 	) -> Vec[(String, Vec[fs::Path], String)?] sync
 	/// Writes `text` to `path` where it differs from what is there.
-	fn write_if_changed(ref self, path: ref fs::Path, text: ref String) sync throws
+	fn write_if_changed(ref self, path: ref fs::Path, text: String) sync throws
 	/// Points the invocation at `generated` in place of the `.nika` source.
 	fn replace_source(ref self, generated: ref fs::Path) sync
 	/// The invocation's arguments.
 	fn args(ref self) -> Vec[String] sync
 	/// Adds `arg` to the invocation.
-	fn push_arg(ref self, arg: ref String) sync
+	fn push_arg(ref self, arg: String) sync
 	/// Adds `inputs` to the dependency file `rustc` wrote, where it wrote one.
 	fn record_dependencies(ref self, inputs: ref Vec[fs::Path]) sync throws
 	/// The `rustc` Cargo named, which [`run`] runs.

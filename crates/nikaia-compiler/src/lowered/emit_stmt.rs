@@ -1581,7 +1581,7 @@ impl EmitState {
                 if outer_owner.is_some() { walk.field_owners.insert(nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(nikaia_std::index::or(outer_owner.as_deref(), || "").to_string())); }
                 if outer_name.is_some() {
                     walk.field_names.insert(nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(nikaia_std::index::or(outer_name.as_deref(), || "").to_string()));
-                    walk.field_types.insert(nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(nikaia_std::index::or(outer_type.as_deref(), || "").to_string()));
+                    walk.field_types.insert(first, nikaia_std::block::Text::from(nikaia_std::index::or(outer_type.as_deref(), || "").to_string()));
                 }
                 return Ok(());
             }
@@ -1621,10 +1621,10 @@ impl EmitState {
                 Expr::Block(inner, inner_id) => {
                     let inner_id = *inner_id;
                     let mut stmts = inner.stmts.copy_owned();
-                    stmts.push(Spanned::new(Stmt::Continue, at.clone()));
+                    stmts.push(Spanned::new(Stmt::Continue, at));
                     Expr::Block(Block { stmts }, inner_id)
                 },
-                _ => Expr::Block(Block { stmts: vec![Spanned::new(Stmt::Expr(arm.body.clone()), at.clone()), Spanned::new(Stmt::Continue, at.clone())] }, fresh_id()),
+                _ => Expr::Block(Block { stmts: vec![Spanned::new(Stmt::Expr(arm.body.clone()), at), Spanned::new(Stmt::Continue, at)] }, fresh_id()),
             };
             out.push(MatchArm { pattern: arm.pattern.clone(), guard: match arm.guard.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1878,7 +1878,7 @@ impl EmitState {
         if taken_apart { unwrap = Some(format!("{}let {} = {}{};", handled, bound, lent_item, emit_stmt_stepped(&held, (stepped_by).as_deref()))); } else if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("{}let {} = {}{};", handled, names, lent_item, emit_stmt_stepped(&nikaia_std::block::Text::from(each.join(", ")), (stepped_by).as_deref()))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", names, names)); }
         let copied = format!("{}{}", dereffed, self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key));
         let mut opening: Option<String> = None;
-        if copied == "" { opening = unwrap; } else if unwrap.is_none() { opening = Some(nikaia_std::block::Text::from(copied.to_string())); } else { opening = Some(format!("{} {}", nikaia_std::index::or(unwrap.as_deref(), || ""), copied)); }
+        if copied == "" { opening = unwrap; } else if unwrap.is_none() { opening = Some(copied); } else { opening = Some(format!("{} {}", nikaia_std::index::or(unwrap.as_deref(), || ""), copied)); }
         let mut inside = scope.clone();
         if viewed {
             let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
@@ -1887,7 +1887,7 @@ impl EmitState {
                 let one = *one;
                 let marked = !map_view || *(&mut_names[(index) as usize]);
                 index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
-                if emit_text(world, one) != "_" && marked { changed.push(one.copy_owned()); }
+                if emit_text(world, one) != "_" && marked { changed.push(one); }
             }
             inside = EmitScope { changed: changed, ..scope.clone() };
         }

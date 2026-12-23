@@ -274,7 +274,7 @@ impl SvTh for SvTheory {
                     }
                 }
             },
-            LgClosed::Unknown(why) => SvChecked::Unknown(why.clone()),
+            LgClosed::Unknown(why) => SvChecked::Unknown(why),
         };
         book.rewind(&mark);
         got

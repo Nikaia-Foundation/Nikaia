@@ -241,7 +241,7 @@ pub(crate) fn tr_collect(words: &winnow_grammar::InternerContext, intern: &mut i
                     },
                 }
                 let binding = intern(&tr_binding_of(&type_name, &field_names));
-                ruled.insert(nikaia_std::block::Text::from(type_name.to_string()), TrRuled { fields: field_names, rules: read, binding });
+                ruled.insert(type_name, TrRuled { fields: field_names, rules: read, binding });
             },
             _ => { },
         }

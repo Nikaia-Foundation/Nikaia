@@ -2032,7 +2032,7 @@ fn check_pos_source_param(signature: ref Signature, at: i64) -> i64 sync {
 	if single >= 0 {
 		return single
 	}
-	let named: ref String = signature.params[at].0
+	let named = signature.params[at].0
 	for (position, source) in signature.pos_from {
 		if position == named {
 			return check_pos_param_named(signature.params, source)

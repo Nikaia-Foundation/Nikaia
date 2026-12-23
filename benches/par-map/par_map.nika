@@ -101,7 +101,7 @@ fn main() throws {
 	let out = f"{repo}/target/par-map-bench"
 	must("command -v valgrind", "par_map.nika needs valgrind (callgrind):")
 	must(f"mkdir -p {out}", "mkdir")
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	must(
 		f"cargo build -q --release -p par-map-bench --manifest-path {repo}/Cargo.toml",
 		"the Rayon side's release build",

@@ -133,7 +133,7 @@ fn check_program_program[H: CheckHost](
 			Item::Comptime { .. } => {},
 			Item::Extern { abi, .. } => {
 				if abi != null {
-					let written = abi.clone() ?? continue
+					let written = abi.clone()
 					check_program_extern_convention(state, written, item.span)
 				}
 			},

@@ -308,7 +308,7 @@ pub(crate) fn sv_walk_test_smt(status: &str, sort: &str, names: &[&'static str],
 #[inline(always)]
 pub(crate) fn sv_walk_test_each(name: &str, source: &str) -> String {
     let mut reals: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let script = match sv_smtlib_script(&nikaia_std::block::Text::from(source.to_string())) {
+    let script = match sv_smtlib_script(source) {
         SvSmtRead::Script(ref s, ref sorts) => {
             reals = sorts.reals.copy_owned();
             s.clone()

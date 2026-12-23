@@ -719,7 +719,7 @@ impl EmitState {
                 if lifted_whole && !nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'a")); }
                 if shared && source_stored && nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'r: 'a")); } else if shared { declared.insert(0, String::from("'r")); }
                 if !either_first.is_empty() { declared.insert(0, String::from("'e")); }
-                walk.either_prelude = either_first.copy_owned();
+                walk.either_prelude = either_first;
                 let mut returned: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 match ret_type {
                     Some(ty) => {
@@ -826,7 +826,7 @@ impl EmitState {
                 if throws_ { ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, channel); } else if ret_type.is_some() { ret = format!(" -> {}", returned); }
                 let a_copy = walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string())));
                 let weighed = self.facts.weighed_of(&key);
-                let mut clauses: Vec<String> = projected_bounds.copy_owned();
+                let mut clauses: Vec<String> = projected_bounds;
                 if !a_copy { clauses.reserve(weighed.iter().size_hint().0); for each in weighed.iter() { clauses.push(format!("{}: nikaia_std::block::DeepSize", each)); } }
                 if !clauses.is_empty() {
                     let joined = nikaia_std::block::Text::from(clauses.join(", "));
@@ -976,7 +976,7 @@ impl EmitState {
                     out.push(&pad);
                     out.push(&emit_fn_signature(vis, pausing, &emitted, &declared, &signed, &ret));
                     out.push(&format!("{{ nikaia_std::block::here(move |__here| {}__here({})) }}\n{}", emitted, nikaia_std::block::Text::from(forwarded.join(", ")), pad));
-                    let mut handed = signed.copy_owned();
+                    let mut handed = signed;
                     handed.push(String::from("__here: &nikaia_std::block::Block"));
                     if handed.len() > 7 {
                         out.push("#[allow(clippy::too_many_arguments)]\n");

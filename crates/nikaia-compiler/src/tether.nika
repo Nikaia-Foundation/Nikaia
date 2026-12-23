@@ -847,8 +847,8 @@ fn counting_words(counting: String) -> String {
 /// ref String`, whose body calls `callee`.
 fn tether_test_fn(
 	words: ref winnow_grammar::InternerContext,
-	name: ref String,
-	param: ref String,
+	name: String,
+	param: String,
 	viewed: bool,
 	result: bool,
 	callee: ref String?,
@@ -949,6 +949,7 @@ test "the per-function tether entry gives the whole-package column" {
 		viewed_arms: arms,
 		given_pushes: pushes,
 		weights: weights,
+		copied_from: null,
 	}]
 	let mut whole = own.clone()
 	tether_infer(whole, units, Ledger::blank())

@@ -233,7 +233,7 @@ incremental = false
 fn build_nikaia(nikaia: String, repo: String, work: String, name: String, source: String) throws {
 	let dir = f"{work}/{name}"
 	must(f"mkdir -p {dir}/src && cp {source} {dir}/src/main.nika", "copy")
-	nikaia_toml(dir.clone(), repo.clone())
+	nikaia_toml(dir, repo)
 	must(
 		f"cd {dir} && RUSTFLAGS='-C overflow-checks=off' {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/bench {work}/bin/{name}",
 		f"nikaia build of {name} (log in {dir}/build.log)",
@@ -487,7 +487,7 @@ fn main() throws {
 		print(history_rows(repo, work, mb, rows, dry))
 		return
 	}
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	must(f"mkdir -p {work}/bin {work}/inputs {work}/out", "mkdir")
 	must("command -v valgrind", "bench.nika needs valgrind (callgrind):")
 	println(f"compiler: {nikaia}")
@@ -552,7 +552,7 @@ fn main() throws {
 	println("|---|---:|")
 	for group in [events, load, typed] {
 		for p in group {
-			println(f"| {p.name} | {tokens(repo, nikaia, p.source.clone())} |")
+			println(f"| {p.name} | {tokens(repo, nikaia, p.source)} |")
 		}
 	}
 }

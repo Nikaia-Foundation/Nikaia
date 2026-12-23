@@ -381,7 +381,7 @@ impl EmitState {
 			n += 1
 			match part {
 				FPart::Text(text) => {
-					let shown = text.replace("{{", "{").replace("}}", "}")
+					let shown = text.replace(f"{{{{", f"{{").replace(f"}}}}", f"}}")
 					out.push(f"std::ffi::OsStr::new(\"{shown}\")")
 				},
 				FPart::Hole { expr, at, .. } => {
@@ -540,7 +540,7 @@ impl EmitState {
 				if !emit_leaf_has_holes(parts) {
 					// No `format!` around it, so the doubled braces of the
 					// source are written once (#1099).
-					let text = format_of(parts).replace("{{", "{").replace("}}", "}")
+					let text = format_of(parts).replace(f"{{{{", f"{{").replace(f"}}}}", f"}}")
 					// On the block types (#490) the block's text is made
 					// from the literal itself, with no Rust `String` first.
 					if self.on_block_types() {

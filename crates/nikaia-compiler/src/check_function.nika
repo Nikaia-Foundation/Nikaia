@@ -1036,7 +1036,21 @@ fn check_function_grammar[H: CheckHost](
 					let outer_guarded: CheckGuarded? = state.flow.guarded?.clone()
 					state.flow.guarded = CheckGuarded::nothing()
 					let changed_from = state.changed.len() as i64
+					let said = state.findings.len()
 					check_function_action(state, world, host, action, expected, frame)
+					// **One type's copy of a rule says nothing of a `.clone()`**
+					// (#4360): what copies by itself as an `i64` is text of its
+					// own in the copy for `String`, and the source is one.
+					if world.words.resolve(rule.name).contains("__") {
+						let mut each = said
+						while each >= 0 && each < state.findings.len() {
+							if state.findings[each].code == "NK1350" {
+								state.findings.remove(each)
+							} else {
+								each += 1
+							}
+						}
+					}
 					check_function_changed_bindings(
 						state,
 						bound_here,

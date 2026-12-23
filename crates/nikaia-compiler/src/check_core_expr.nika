@@ -1230,7 +1230,7 @@ fn check_core_expr_variable[H: CheckHost](
 	}
 	if check_core_call_the_prelude_claim(state, world, expr, "assume") {
 		state.an_assert_of_another_shape(
-			"`assume` is a function, and is called: write `unsafe { assume(cond) }`",
+			f"`assume` is a function, and is called: write `unsafe {{ assume(cond) }}`",
 			span,
 		)
 		return Ty::Unknown

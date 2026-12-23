@@ -232,7 +232,7 @@ pub(crate) fn check_grammar_entry_interns(world: &CheckWorld<'_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
+pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => { if view.text(def.name) == owner { return Some(grammar_entry_interns(view.words, def, entry)); } },
@@ -394,7 +394,8 @@ pub(crate) fn check_core_type_argument(state: &mut CheckState, world: &CheckWorl
             let symbol = *symbol;
             let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
             if state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { return Ty::Unknown; }
-            if state.lookup(&name).is_none() && check_reflect_a_type(&state, &name) { return Ty::Named { name, args: vec![], view: false }; }
+            let a_type = check_reflect_a_type(&state, &name) || state.shape_of(&world.here, world, &name).is_some();
+            if state.lookup(&name).is_none() && a_type { return Ty::Named { name, args: vec![], view: false }; }
             let before = state.findings.len() as i64;
             state.nothing_declares_it(world, arg, &check_span_at(world, arg, span));
             if (state.findings.len() as i64) > before { return Ty::Unknown; }
@@ -693,7 +694,8 @@ pub(crate) fn check_core_field_copies(state: &mut CheckState, world: &CheckWorld
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     for on in check_program_reached(&state, &turn.on) {
-        if !state.structs.contains_key(nikaia_std::index::as_text(&on)) { continue; }
+        let beside = !on.contains("::") && world.own.types.contains_key(nikaia_std::index::as_text(&on)) && !state.enums.contains_key(nikaia_std::index::as_text(&on));
+        if !state.structs.contains_key(nikaia_std::index::as_text(&on)) && !beside { continue; }
         let fields: Vec<FieldContract> = match state.shape_of(&world.here, world, &on) { Some(__nikaia_value) => __nikaia_value, None => continue };
         state.facts.field_copies.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string())), fields);
     }

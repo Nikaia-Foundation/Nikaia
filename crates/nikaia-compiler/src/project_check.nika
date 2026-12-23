@@ -465,7 +465,7 @@ pub fn project_check_raw_path_checks(
 		if site.helps.iter().any(fn(help) {
 			!project_check_raw_sink_allowed(help, allow, package)
 		}) {
-			out.insert(call.clone(), site.root)
+			out.insert(call, site.root)
 		}
 	}
 	return out
@@ -477,7 +477,7 @@ pub fn project_check_raw_path_checks(
 /// default lets a program's, a warning with no `[allow]` key.
 pub fn project_check_raw_sinks_in_std(findings: ref Vec[CheckFinding]) -> Vec[CheckFinding] {
 	let allow: Vec[String] = []
-	return project_check_let_raw_sinks_through(findings.clone(), "warn", allow, "")
+	return project_check_let_raw_sinks_through(findings, "warn", allow, "")
 }
 
 /// **What a unit's walk lets through, by where the unit is**: a package
@@ -626,14 +626,14 @@ pub trait ProjectCheckHost {
 	fn foreign_check(ref self) -> Vec[CheckFinding] sync
 	/// **The entry points a library for `triple` cannot build yet**
 	/// (`check_extern`'s `ext_memory_only`, ADR-284 D36): it needs the ledgers.
-	fn memory_only(ref self, triple: ref String) -> Vec[CheckFinding] sync
+	fn memory_only(ref self, triple: String) -> Vec[CheckFinding] sync
 	/// **Each index, overflow and division the walk does not prove**, as
 	/// `NK1313` (`bounds_report_unproved`, ADR-prover-refusals-v1 D5), over the facts
 	/// `check_against` kept, where `refuses` (`unproved-checks = "error"`); and
 	/// each index a rule over a `pub` field another package may write would
 	/// prove, as `NK1316` (ADR-prover-found-facts-v1 D3), a warning unless
 	/// `refuses`. Asked only at `unproved-checks = "warn"` or `"error"`.
-	fn unproved_checks(ref self, source: ref String, refuses: bool) -> Vec[CheckFinding] sync
+	fn unproved_checks(ref self, source: String, refuses: bool) -> Vec[CheckFinding] sync
 	/// **Each operation on a raw pointer the walk met** (ADR-pointers-v1 D10),
 	/// in source order, as an `NK1309`, over the facts `check_against` kept.
 	fn pointer_operations(ref self) -> Vec[CheckFinding] sync
@@ -641,12 +641,12 @@ pub trait ProjectCheckHost {
 	/// host keeps them, named by their index.
 	fn sync_violations(ref self) -> i64 sync
 	/// The violation `at`, rendered against the file.
-	fn render_sync_violation(ref self, at: i64, path: ref String, source: ref String) -> String sync
+	fn render_sync_violation(ref self, at: i64, path: String, source: String) -> String sync
 	/// A finding, rendered against the file's lines.
 	fn render_finding_in(
 		ref self,
 		finding: ref CheckFinding,
-		path: ref String,
+		path: String,
 		lines: ref Vec[String],
 	) -> String sync
 	/// Whether this is the `rustc` wrapper's lowering, or a build that has

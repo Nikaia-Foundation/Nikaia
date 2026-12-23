@@ -1235,7 +1235,7 @@ fn pointed_at(viewed: String) -> Ty? {
 		return null
 	}
 	if !slice {
-		inner = rest.clone()
+		inner = rest
 	}
 	let item = parse(inner)
 	if absent {

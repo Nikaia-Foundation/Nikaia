@@ -130,21 +130,21 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["key: borrowed"]
-signature = "(ref mut self, key: ref String) -> i64"
+signature = "(ref mut self, key: String) -> i64"
 
 [fn."DefectsIds::of"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(ref mut self, a: ref String, b: ref String) -> i64"
+signature = "(ref mut self, a: String, b: String) -> i64"
 
 [fn."DefectsNames::add"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(ref mut self, name: ref String) -> i64"
+signature = "(ref mut self, name: String) -> i64"
 
 [fn."DefectsStack::pop"]
 sync = "inferred"
@@ -184,8 +184,7 @@ signature = "(ref self, at: ref DefectsWhere) -> String"
 sync = "inferred"
 panics = false
 touches = []
-views = ["function: borrowed"]
-signature = "(ref self, function: ref String?) -> String"
+signature = "(ref self, function: String?) -> String"
 
 [fn."DslParametersDb::prepare"]
 sync = "inferred"
@@ -290,7 +289,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["greeting: borrowed"]
-signature = "(ref self, greeting: ref String) -> String"
+signature = "(ref self, greeting: String) -> String"
 
 [fn."NullableHeld::first"]
 sync = "inferred"
@@ -348,7 +347,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["word: borrowed"]
-signature = "(ref self, word: ref String) -> String"
+signature = "(ref self, word: String) -> String"
 
 [fn."RacingTimeout::message"]
 sync = "inferred"
@@ -467,7 +466,8 @@ signature = "(ref self) -> String"
 sync = "inferred"
 panics = false
 touches = []
-signature = "(ref self, r: SyncOfALambdaRow) -> SyncOfALambdaRow"
+views = ["r: borrowed", "<result>: borrowed"]
+signature = "(ref self, r: ref SyncOfALambdaRow) -> SyncOfALambdaRow from r"
 
 [fn."SyncOfALambdaHolder::row_copy"]
 sync = "inferred"
@@ -703,7 +703,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["counts: borrowed", "name: borrowed"]
-signature = "(counts: ref collections::BTreeMap[String, i64], name: ref String, n: i64) -> bool"
+signature = "(counts: ref collections::BTreeMap[String, i64], name: String, n: i64) -> bool"
 
 [fn."defects_describe"]
 sync = "inferred"
@@ -794,14 +794,14 @@ sync = true
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(name: ref String, n: i64) -> String"
+signature = "(name: String, n: i64) -> String"
 
 [fn."defects_holds"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["xs: borrowed", "name: borrowed"]
-signature = "(xs: ref Vec[String], name: ref String) -> bool"
+signature = "(xs: ref Vec[String], name: String) -> bool"
 
 [fn."defects_joined"]
 sync = true
@@ -858,7 +858,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: ref String) -> String"
+signature = "(name: String) -> String"
 
 [fn."defects_letter"]
 sync = "inferred"
@@ -942,7 +942,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["seen: borrowed", "name: borrowed"]
-signature = "(seen: ref collections::BTreeMap[String, String], name: ref String) -> bool"
+signature = "(seen: ref collections::BTreeMap[String, String], name: String) -> bool"
 
 [fn."defects_same_ends"]
 sync = "inferred"
@@ -1008,7 +1008,7 @@ sync = true
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(mut seen: collections::BTreeSet[String], name: ref String) -> bool"
+signature = "(mut seen: collections::BTreeSet[String], name: String) -> bool"
 
 [fn."else_if_grade"]
 sync = "inferred"
@@ -1251,7 +1251,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> i64"
+signature = "(text: String) -> i64"
 
 [fn."handed_over_first"]
 sync = "inferred"
@@ -1296,7 +1296,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: ref String) -> String"
+signature = "(name: String) -> String"
 
 [fn."handed_over_stop"]
 sync = "inferred"
@@ -1317,7 +1317,7 @@ panics = false
 touches = []
 views = ["s: borrowed"]
 inferred = ["result == s.len()"]
-signature = "(s: ref String) -> i64"
+signature = "(s: String) -> i64"
 
 [fn."integer_widening_area"]
 sync = "inferred"
@@ -1396,7 +1396,7 @@ inferred = ["result == 2"]
 from = ["return"]
 signature = "() -> i64"
 
-[fn."joining_catch_on_a_select"]
+[fn."joining_catch_on_a_race"]
 panics = false
 reaches = ["readiness", "tasks", "timers"]
 touches = []
@@ -1763,7 +1763,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> String"
+signature = "(text: String) -> String"
 
 [fn."nullable_c"]
 sync = "inferred"
@@ -1776,7 +1776,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["key: borrowed", "calls: borrowed"]
-signature = "(key: ref String, calls: ref collections::BTreeMap[String, Vec[String]]) -> i64"
+signature = "(key: String, calls: ref collections::BTreeMap[String, Vec[String]]) -> i64"
 
 [fn."nullable_describe"]
 sync = "inferred"
@@ -1789,8 +1789,7 @@ signature = "(s: ref NullableShape) -> String"
 sync = "inferred"
 panics = false
 touches = []
-views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref String?, b: ref String?) -> String?"
+signature = "(a: String?, b: ref String?) -> String?"
 
 [fn."nullable_f"]
 sync = "inferred"
@@ -1827,7 +1826,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: ref String) -> NullableNicked?"
+signature = "(name: String) -> NullableNicked?"
 
 [fn."nullable_find_outer"]
 sync = "inferred"
@@ -1949,7 +1948,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["user: borrowed", "who: borrowed"]
-signature = "(user: ref NullablePerson?, who: ref String) -> i64"
+signature = "(user: ref NullablePerson?, who: String) -> i64"
 
 [fn."nullable_pick_words"]
 sync = "inferred"
@@ -1962,7 +1961,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["call: borrowed", "imports: borrowed"]
-signature = "(call: ref String, imports: ref collections::BTreeMap[String, String]) -> String"
+signature = "(call: String, imports: ref collections::BTreeMap[String, String]) -> String"
 
 [fn."nullable_row"]
 sync = "inferred"
@@ -1983,7 +1982,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> String"
+signature = "(text: String) -> String"
 
 [fn."nullable_shown_name"]
 sync = "inferred"
@@ -2021,7 +2020,6 @@ signature = "(n: i64) -> NullableTag?"
 sync = "inferred"
 panics = false
 touches = []
-views = ["t: borrowed"]
 signature = "(t: ref String?) -> String"
 
 [fn."number_methods_calc"]

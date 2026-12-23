@@ -1075,6 +1075,11 @@ own driver run:
   labelled `quick`: `ready` issues that no other lane holds, that wait long,
   need no decision and have a short *To build*. Its session picks them from
   the free `ready` issues, oldest first, and sets the label.
+* **Registry lane, `docs/briefs/registry/`** (owner, 2026-12-22): the issues
+  labelled `registry`: the package registry of ADR-registry-1 (the index
+  file, `nikaia registry check`, `nikaia publish`, the index repository's
+  workflows, the pages on packages.nikaia-lang.org), in the order of their
+  `Needs`. The secrets and the write access are the owner's to plug in.
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
   one of them first.

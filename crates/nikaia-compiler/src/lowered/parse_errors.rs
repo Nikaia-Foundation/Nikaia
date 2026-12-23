@@ -158,7 +158,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
     }
     let closer_wanted = lists(&error.expected, "`}`") || lists(&error.expected, "`)`") || lists(&error.expected, "`]`");
     if closer_wanted && has_found {
-        let word = nikaia_std::block::Text::from(found_word.to_string());
+        let word = found_word;
         if !word.is_empty() {
             let letters: Vec<scalar> = nikaia_std::list::scalars(word.chars());
             if letters.is_empty() { return None; }
@@ -300,7 +300,7 @@ pub(crate) fn what_was_expected(error: &Failure) -> String {
     }
     let mut found: Option<String> = None;
     if error.has_found {
-        let word = nikaia_std::block::Text::from(error.found.to_string());
+        let word = &error.found;
         if word == "newline" { found = Some(String::from("the end of the line")); } else { found = Some(format!("`{}`", word)); }
     }
     if wanted.is_some() && found.is_some() { return format!("Expected {} here, but found {}.", nikaia_std::index::or(wanted.as_deref(), || ""), nikaia_std::index::or(found.as_deref(), || "")); }

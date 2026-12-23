@@ -4039,7 +4039,7 @@ fn bounding_range(
 		}
 		let shaped = bounding_range_shaped(walk, expr, facts, context, program, words, ask)
 			?? return found
-		let solved = found ?? return shaped
+		let solved = found
 		return solved.meet(shaped)
 	}
 	return bounding_range_shaped(walk, expr, facts, context, program, words, ask)
@@ -4287,7 +4287,7 @@ fn bounding_decided(
 /// `text` without its first `count` characters.
 fn bounding_dropped(text: String, count: i64) -> String {
 	let c: Vec[scalar] = text.scalars.collect()
-	let mut out: String = ""
+	let mut out = String(capacity: text.bytes.len())
 	for k in count..<c.len() {
 		out.push(c[k])
 	}

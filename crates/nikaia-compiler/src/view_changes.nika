@@ -1093,7 +1093,7 @@ fn vc_view_beside_mut(
 			let view = match named {
 				null => vc_view_of(at, "", call.lent_args[j], views, ask),
 				name => {
-					let v = vc_last_named(views, name ?? continue)
+					let v = vc_last_named(views, name)
 					if v < 0 {
 						continue
 					}
@@ -1129,7 +1129,7 @@ fn vc_view_beside_mut(
 fn vc_fn_lends(callee: String, index: i64, ask: ref VcAsk) -> bool {
 	match ask.own.functions[callee] {
 		null => {}
-		contract => return lends_in_own(contract ?? return false, index, [ask.library]),
+		contract => return lends_in_own(contract, index, [ask.library]),
 	}
 	let contract = ask.library.functions[callee] ?? return false
 	return lends_in(contract, index, [ask.library])
@@ -1423,7 +1423,7 @@ fn vc_view_of(
 						}
 						outer[named].clone()
 					}
-					given => vc_view_of(at, name, given ?? continue, outer, ask) ?? continue,
+					given => vc_view_of(at, name, given, outer, ask) ?? continue,
 				}
 				part.name = name.clone()
 				part.made = at.clone()
@@ -1469,7 +1469,7 @@ fn vc_loop_view(iter: ref Expr, at: ref Span, ask: ref VcAsk) -> VcView? {
 		f"`{path}` is lent to this loop"
 	}
 	return VcView {
-		name: path.clone(),
+		name: path,
 		roots: roots,
 		parts: parts,
 		made: at.clone(),
@@ -2117,7 +2117,7 @@ fn vc_block_from(
 				if view.used == null
 					&& !view.lent_only
 					&& vc_mentions_stmt(stmt.node, name, ask, holes_of) {
-					view.used = vc_first_use(stmt.node, name, ask, holes_of) ?? at.clone()
+					view.used = vc_first_use(stmt.node, name, ask, holes_of) ?? at
 				}
 			}
 		}
@@ -2192,7 +2192,7 @@ fn vc_descend(
 				match arm.guard {
 					null => {}
 					guard => {
-						for inner in check_visit_expr_blocks(guard ?? continue) {
+						for inner in check_visit_expr_blocks(guard) {
 							vc_block(inner, arm_views, ask, holes_of, walk)
 						}
 					}
@@ -2396,7 +2396,7 @@ fn vc_let(
 	match ask.positions[at.start as i64] {
 		null => {}
 		taken => {
-			for (_, text) in taken ?? [] {
+			for (_, text) in taken {
 				let mut view = vc_place_view(at, name, text, views, ask) ?? continue
 				let of = root_of(ask.names, text) ?? ""
 				view.from = f"`{name}` is a position in `{of}`"
@@ -2508,7 +2508,7 @@ fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String,
 				match field.value {
 					null => out.push((label.clone(), f"{name}.{label}", -1)),
 					given => {
-						let item = given ?? continue
+						let item = given
 						out.push((
 							vc_variable(item, ask) ?? continue,
 							f"{name}.{label}",
@@ -2580,7 +2580,7 @@ fn vc_refuse_move(
 		return false
 	}
 	let viewer = view.name.clone()
-	let position = refusal.position.clone()
+	let position = refusal.position
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{position}` must hold text of its own", true),
 		vc_label(view.made.clone(), viewer, view.from.clone(), false),
@@ -2599,7 +2599,7 @@ fn vc_refuse_move(
 	}
 	match view.used {
 		null => {}
-		used => labels.push(vc_label(used.clone(), viewer, f"`{viewer}` is read here", false)),
+		used => labels.push(vc_label(used, viewer, f"`{viewer}` is read here", false)),
 	}
 	let mut notes: Vec[String] = []
 	match view.way_out[root] {
@@ -2677,7 +2677,7 @@ fn vc_refuse_hand_over(
 	]
 	match view.used {
 		null => {}
-		used => labels.push(vc_label(used.clone(), name, f"`{name}` is read here", false)),
+		used => labels.push(vc_label(used, name, f"`{name}` is read here", false)),
 	}
 	let mut notes: Vec[String] = []
 	match view.way_out[root] {
@@ -2728,7 +2728,7 @@ fn vc_refuse_given_cut(
 	]
 	match view.used {
 		null => {}
-		used => labels.push(vc_label(used.clone(), viewer, f"`{viewer}` is read here", false)),
+		used => labels.push(vc_label(used, viewer, f"`{viewer}` is read here", false)),
 	}
 	let notes: Vec[String] = [f"A cut that is changed takes the buffer of the text it is cut from and cuts it down in place (ADR-text-representation-v2 D32), which `{viewer}` still points into."]
 	let help = f"Read `{viewer}` before `{name}` is cut, or make `{name}` a copy: add `.clone()` after the cut."
@@ -2996,7 +2996,7 @@ fn vc_ended_after(
 	walk.ended.truncate(from)
 	for mut ended in found {
 		if ended.ends == null {
-			ended.ends = at.clone()
+			ended.ends = at
 		}
 		match vc_pointer_used_after(block, j + 1, ended.name, ask, holes_of) {
 			null => {
@@ -3159,8 +3159,8 @@ fn vc_temporary_of(place: ref Expr, ask: ref VcAsk) -> String? {
 /// (ADR-pointers-v1 D4): `NK2306`, where the place ends.
 fn vc_refuse_ended(ended: VcEnded, used: Span, mut walk: VcWalk) {
 	let root = ended.root.clone()
-	let name = ended.name.clone()
-	let ends = ended.ends ?? ended.made.clone()
+	let name = ended.name
+	let ends = ended.ends ?? ended.made
 	let said = if root.starts_with("the value of") { root.clone() } else { f"`{root}`" }
 	let into = if root.starts_with("the value of") { f"a pointer into {root}" } else {
 		f"a pointer into `{root}`"
@@ -3169,19 +3169,19 @@ fn vc_refuse_ended(ended: VcEnded, used: Span, mut walk: VcWalk) {
 	let mut labels: Vec[CheckLabel] = []
 	if at_once {
 		labels.push(vc_label(
-			ends.clone(),
+			ends,
 			name,
 			f"`{name}` is taken here, {into}, which ends with this statement",
 			true,
 		))
 	} else {
-		labels.push(vc_label(ends.clone(), root, f"{said} ends with this statement", true))
-		labels.push(vc_label(ended.made.clone(), name, f"`{name}` is taken here, {into}", false))
+		labels.push(vc_label(ends, root, f"{said} ends with this statement", true))
+		labels.push(vc_label(ended.made, name, f"`{name}` is taken here, {into}", false))
 	}
 	labels.push(vc_label(used, name, f"`{name}` is used here, after it", false))
 	walk.findings.push(Finding {
 		code: "NK2306",
-		span: ends.clone(),
+		span: ends,
 		message: f"{said} ends with this statement, but the raw pointer `{name}` into it is used later.",
 		notes: [f"A pointer into a place holds until the place is moved, changed other than through the pointer, or ends."],
 		help: f"Keep the place `{name}` points into for as long as `{name}` is used: declare it where `{name}` is declared, or before.",
@@ -3200,7 +3200,7 @@ fn vc_refuse_pointer(
 	view: ref VcView,
 	mut walk: VcWalk,
 ) {
-	let name = view.name.clone()
+	let name = view.name
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{root}` is {verb} here", true),
 		vc_label(view.made.clone(), name, view.from.clone(), false),
@@ -3208,7 +3208,7 @@ fn vc_refuse_pointer(
 	match view.used {
 		null => {}
 		used => labels.push(vc_label(
-			used.clone(),
+			used,
 			name,
 			f"`{name}` is used here, after it",
 			false,
@@ -3520,7 +3520,7 @@ fn vc_refuse_by(
 	match view.used {
 		null => {}
 		used => labels.push(vc_label(
-			used.clone(),
+			used,
 			name,
 			f"`{name}` is used here, after the change",
 			false,
@@ -3550,7 +3550,7 @@ fn vc_refuse_by(
 fn vc_refuse_read(root: String, at: ref Span, view: ref VcView, mut walk: VcWalk) {
 	// A looped view's name is the list's place as written (`self.pending`),
 	// which the index loop walks (#971).
-	let name = view.name.clone()
+	let name = view.name
 	if view.looped {
 		let labels: Vec[CheckLabel] = [
 			vc_label(at.clone(), root, f"`{root}` is read here", true),
@@ -3574,7 +3574,7 @@ fn vc_refuse_read(root: String, at: ref Span, view: ref VcView, mut walk: VcWalk
 	match view.used {
 		null => {}
 		used => labels.push(vc_label(
-			used.clone(),
+			used,
 			name,
 			f"`{name}` is used here, after the read",
 			false,

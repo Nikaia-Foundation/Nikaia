@@ -17,13 +17,13 @@ test "a tuple of tasks that cannot pause is a pause" {
 fn joining_a() -> i64 { return 1 }
 fn joining_b() -> i64 { return 2 }
 
-// The same for a `select`, because it is the same mechanism. One of the two
-// arms wins and the other is dropped; which one is the executor's to say, so
-// this asserts that an arm answered.
-test "a select of arms that cannot pause is a pause" {
-    let got = select {
-        x = joining_a() => { x }
-        y = joining_b() => { y }
+// The same for a race, because it is the same mechanism. One of the two tasks
+// wins and the other is cancelled; which one is the executor's to say, so
+// this asserts that a task answered.
+test "a race of tasks that cannot pause is a pause" {
+    let got = async(race) {
+        joining_a()
+        joining_b()
     }
     assert(got == 1 || got == 2)
 }
@@ -95,20 +95,16 @@ test "a handler on the block matches the branches variants" {
     assert(got == "missing a")
 }
 
-fn joining_catch_on_a_select() -> String {
-    let mut got = ""
-    select {
-        x = joining_load("a") => { got = f"a {x}" }
-        y = joining_load("b") => { got = f"b {y}" }
-    } catch {
-        got = f"caught: {error}"
-    }
+fn joining_catch_on_a_race() -> String {
+    let got = async(race) {
+        joining_load("a")
+        joining_load("b")
+    } catch { return f"caught: {error}" }
     return got
 }
 
-// The same for a `select`, whose arms take their failure apart themselves
-// where the handler is on the block - a `?` there would leave the function.
-test "a handler on a select gets the blocks outcome" {
-    let got = joining_catch_on_a_select()
-    assert(got == "caught: a is missing" || got == "b b")
+// The same for a race, whose first task to end is its outcome, a failure too.
+test "a handler on a race gets the blocks outcome" {
+    let got = joining_catch_on_a_race()
+    assert(got == "caught: a is missing" || got == "caught: b is broken")
 }
