@@ -613,19 +613,23 @@ impl LgIndexed {
 		}
 	}
 
+	/// A disjunction of no part or of one takes no number: the script written
+	/// for the query leaves its `or` out (#4752).
 	fn items_of_or(ref mut self, mut parts: Vec[LgFormula]) -> Vec[LgItem] {
+		if parts.len() == 0 {
+			return self.atom(lg_constant(1))
+		}
+		if parts.len() == 1 {
+			for part in parts.drain() {
+				return self.items(part)
+			}
+		}
 		let at = self.ors.len()
 		let empty: Vec[Vec[LgItem]] = []
 		self.ors.push(empty)
 		let mut alternatives: Vec[Vec[LgItem]] = []
 		for part in parts.drain() {
 			alternatives.push(self.items(part))
-		}
-		if alternatives.len() == 0 {
-			return self.atom(lg_constant(1))
-		}
-		if alternatives.len() == 1 {
-			return alternatives[0].clone()
 		}
 		for alternative in alternatives {
 			if alternative.len() == 0 {

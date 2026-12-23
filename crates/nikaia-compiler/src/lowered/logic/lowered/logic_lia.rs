@@ -426,13 +426,13 @@ impl LgIndexed {
     }
     #[inline(always)]
     pub(crate) fn items_of_or(&mut self, parts: &mut Vec<LgFormula>) -> Vec<LgItem> {
+        if parts.is_empty() { return self.atom(lg_constant(1)); }
+        if parts.len() == 1 { for part in parts.drain(..) { return self.items(part); } }
         let at = self.ors.len() as i64;
         let empty: Vec<Vec<LgItem>> = vec![];
         self.ors.push(empty);
         let mut alternatives: Vec<Vec<LgItem>> = vec![];
         for part in parts.drain(..) { alternatives.push(self.items(part)); }
-        if alternatives.is_empty() { return self.atom(lg_constant(1)); }
-        if alternatives.len() == 1 { return (*unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }).copy_owned(); }
         for alternative in alternatives.iter() { if alternative.is_empty() { return vec![]; } }
         let mut items: Vec<LgItem> = vec![LgItem { atom: false, n: at }];
         for hull in self.hull(&alternatives) { items.extend(self.atom(hull)); }
