@@ -141,14 +141,11 @@ pub async fn cr_std_tree(manifest: &std::path::Path, base: &str, triple: &str, c
         Err(_error) => { String::from("") },
     };
     if ::core::convert::identity(match (AsRef::<str>::as_ref(&(held)), AsRef::<str>::as_ref(&(key)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("\n")).is_some() }) { return cr_std_tree_held(&dir).await; }
-    let mut args: Vec<String> = vec![String::from("tree"), String::from("--manifest-path"), nikaia_std::fs::path::display(&(manifest))];
-    for value in config.iter() {
-        args.push(String::from("--config"));
-        args.push(nikaia_std::block::Text::from(value.to_string()));
-    }
+    let mut args: Vec<String> = vec![String::from("tree"), format!("--manifest-path={}", nikaia_std::fs::path::display(&(manifest)))];
+    args.reserve(config.iter().size_hint().0); for value in config.iter() { args.push(format!("--config={}", value)); }
     if locked { args.push(String::from("--locked")); }
-    for arg in ["-p", "nikaia-std", "-e", "normal,no-proc-macro", "--prefix", "none", "--target"] { args.push(nikaia_std::block::Text::from(arg.to_string())); }
-    args.push(nikaia_std::block::Text::from(triple.to_string()));
+    for arg in ["-p", "nikaia-std", "-e", "normal,no-proc-macro", "--prefix", "none"] { args.push(nikaia_std::block::Text::from(arg.to_string())); }
+    args.push(format!("--target={}", triple));
     let ran = match process::command(cargo, args).dir(start).envs(env.copy_owned()).env_removes(env_remove.copy_owned()).run().await {
         Ok(value) => value,
         Err(_error) => { return vec![]; },
