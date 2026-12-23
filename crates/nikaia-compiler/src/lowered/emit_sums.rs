@@ -28,7 +28,7 @@ pub(crate) fn std_sum_opened(name: &str, decl: &str, params: &str, theirs: &str,
     let from = format!("nikaia_std::runtime::{}", theirs);
     let mut arms: String = String::from("");
     for (member, _) in pairs.iter() { arms = format!("{}            {}::{}(e) => e.into(),\n", arms, from, sum_variant(member)); }
-    format!("impl{} From<{}> for {}{} {{\n    fn from(error: {}) -> {}{} {{\n        match error {{\n{}        }}\n    }}\n}}\n", decl, from, name, params, from, name, params, arms)
+    format!("impl{} ::core::convert::From<{}> for {}{} {{\n    fn from(error: {}) -> {}{} {{\n        match error {{\n{}        }}\n    }}\n}}\n", decl, from, name, params, from, name, params, arms)
 }
 
 impl EmitState {
@@ -251,16 +251,16 @@ impl EmitState {
                     let why = self.sum_member_value(world, "task::Abandoned", "why.clone()");
                     taken = format!("{}        if let Some(why) = error.abandoned_by() {{\n            return {}::{}({});\n        }}\n", taken, name, SUM_ABANDONED, why);
                 }
-                out.push(&format!("impl{} From<nikaia_std::task::Crashed> for {}{} {{\n    fn from(error: nikaia_std::task::Crashed) -> {}{} {{\n{}        {}\n    }}\n}}\n", decl, name, params, name, params, taken, rest));
+                out.push(&format!("impl{} ::core::convert::From<nikaia_std::task::Crashed> for {}{} {{\n    fn from(error: nikaia_std::task::Crashed) -> {}{} {{\n{}        {}\n    }}\n}}\n", decl, name, params, name, params, taken, rest));
             }
             for member in members.iter() {
                 let variant = sum_variant(member);
                 let held = self.sum_member_held(world, member, &params);
                 if parted && member == "task::Crashed" { continue; }
-                out.push(&format!("impl{} From<{}> for {}{} {{\n    fn from(error: {}) -> {}{} {{ {}::{}(error) }}\n}}\n", decl, held, name, params, held, name, params, name, variant));
+                out.push(&format!("impl{} ::core::convert::From<{}> for {}{} {{\n    fn from(error: {}) -> {}{} {{ {}::{}(error) }}\n}}\n", decl, held, name, params, held, name, params, name, variant));
                 if self.name_of_error(world, member) == 2 {
                     let bare = library_error_path(member, self.is_std);
-                    out.push(&format!("impl{} From<{}> for {}{} {{\n    fn from(error: {}) -> {}{} {{ {}::{}(nikaia_std::error::Thrown::from(error)) }}\n}}\n", decl, bare, name, params, bare, name, params, name, variant));
+                    out.push(&format!("impl{} ::core::convert::From<{}> for {}{} {{\n    fn from(error: {}) -> {}{} {{ {}::{}(nikaia_std::error::Thrown::from(error)) }}\n}}\n", decl, bare, name, params, bare, name, params, name, variant));
                 }
             }
             let mut crashed = false;
@@ -275,21 +275,21 @@ impl EmitState {
                 if member == "supervisor::Escalated" { escalated = true; }
                 if member == "supervisor::Handed" { handed = true; }
             }
-            if escalated && handed { out.push(&format!("impl{} From<nikaia_std::supervisor::Stopped> for {}{} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {}{} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
+            if escalated && handed { out.push(&format!("impl{} ::core::convert::From<nikaia_std::supervisor::Stopped> for {}{} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {}{} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
             let mut io_failed = false;
             for member in members.iter() { if member == "io::IoError" { io_failed = true; } }
-            if io_failed && timed_out { out.push(&format!("impl{} From<nikaia_std::io::ReadFailed> for {}{} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
+            if io_failed && timed_out { out.push(&format!("impl{} ::core::convert::From<nikaia_std::io::ReadFailed> for {}{} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
             for (theirs, pairs) in std_sums.iter() {
                 if self.is_std && self.sums_written.contains(nikaia_std::index::as_text(&theirs)) { continue; }
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match pairs.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |pair| { nikaia_std::list::contains(&members, &pair.1) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { out.push(&std_sum_opened(name, &decl, &params, theirs, pairs)); }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match pairs.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |pair| { nikaia_std::list::contains(&members, &pair.1) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { out.push(&std_sum_opened(name, &decl, &params, theirs, pairs)); }
             }
             let mut too_long = false;
             for member in members.iter() { if member == "io::LineTooLong" { too_long = true; } }
             if io_failed && too_long {
-                out.push(&format!("impl{} From<nikaia_std::io::LineFailed> for {}{} {{\n    fn from(error: nikaia_std::io::LineFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::LineFailed::Io(e) => e.into(),\n            nikaia_std::io::LineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params));
-                if timed_out { out.push(&format!("impl{} From<nikaia_std::io::TimedLineFailed> for {}{} {{\n    fn from(error: nikaia_std::io::TimedLineFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::TimedLineFailed::Io(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TimedOut(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
+                out.push(&format!("impl{} ::core::convert::From<nikaia_std::io::LineFailed> for {}{} {{\n    fn from(error: nikaia_std::io::LineFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::LineFailed::Io(e) => e.into(),\n            nikaia_std::io::LineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params));
+                if timed_out { out.push(&format!("impl{} ::core::convert::From<nikaia_std::io::TimedLineFailed> for {}{} {{\n    fn from(error: nikaia_std::io::TimedLineFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::TimedLineFailed::Io(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TimedOut(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
             }
-            if crashed && timed_out { out.push(&format!("impl{} From<nikaia_std::task::Late> for {}{} {{\n    fn from(error: nikaia_std::task::Late) -> {}{} {{\n        match error {{\n            nikaia_std::task::Late::Crashed(e) => e.into(),\n            nikaia_std::task::Late::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
+            if crashed && timed_out { out.push(&format!("impl{} ::core::convert::From<nikaia_std::task::Late> for {}{} {{\n    fn from(error: nikaia_std::task::Late) -> {}{} {{\n        match error {{\n            nikaia_std::task::Late::Crashed(e) => e.into(),\n            nikaia_std::task::Late::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
             out.push(&format!("impl{} std::fmt::Display for {}{} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        match self {{\n", decl, name, params));
             for member in members.iter() {
                 let variant = sum_variant(member);
@@ -373,7 +373,7 @@ impl EmitState {
                             let variant = sum_variant(member);
                             cases = format!("{}            {}::{}(e) => {}::{}(e),\n", cases, small, variant, name, variant);
                         }
-                        out.push(&format!("impl From<{}> for {} {{\n    fn from(error: {}) -> {} {{\n        match error {{\n{}        }}\n    }}\n}}\n\n", small, name, small, name, cases));
+                        out.push(&format!("impl ::core::convert::From<{}> for {} {{\n    fn from(error: {}) -> {} {{\n        match error {{\n{}        }}\n    }}\n}}\n\n", small, name, small, name, cases));
                     }
                 }
             }
@@ -521,12 +521,12 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || vec![].into());
-    let ours: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match pairs.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { nikaia_std::block::Text::from(pair.1.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let ours: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match pairs.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { nikaia_std::block::Text::from(pair.1.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if !(ours == vec!["process::ProcessError", "io::IoError"]) { nikaia_std::abort::assertion_failed("assert(ours == [\"process::ProcessError\", \"io::IoError\"])", None, &[("ours", (&&nikaia_std::abort::Operand(&(ours))).shown()), ("[\"process::ProcessError\", \"io::IoError\"]", (&&nikaia_std::abort::Operand(&(vec!["process::ProcessError", "io::IoError"]))).shown()), ]) };
     let opened = std_sum_opened("Ours", "", "", &theirs, &pairs);
-    if !(::core::convert::identity(match (AsRef::<str>::as_ref(&(opened)), AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("impl From<nikaia_std::runtime::") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "impl From<nikaia_std::runtime::".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("> for Ours")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })) { nikaia_std::abort::assertion_failed("assert(opened.contains(f\"impl From<nikaia_std::runtime::{theirs}> for Ours\"))", None, &[]) };
-    if !(::core::convert::identity(match (AsRef::<str>::as_ref(&(opened)), AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("nikaia_std::runtime::") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "nikaia_std::runtime::".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::ProcessError(e) => e.into()")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })) { nikaia_std::abort::assertion_failed("assert(opened.contains(f\"nikaia_std::runtime::{theirs}::ProcessError(e) => e.into()\"))", None, &[]) };
-    if !(::core::convert::identity(match (AsRef::<str>::as_ref(&(opened)), AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("nikaia_std::runtime::") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "nikaia_std::runtime::".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::io_IoError(e) => e.into()")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })) { nikaia_std::abort::assertion_failed("assert(opened.contains(f\"nikaia_std::runtime::{theirs}::io_IoError(e) => e.into()\"))", None, &[]) };
+    if !(::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(opened)), ::core::convert::AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("impl ::core::convert::From<nikaia_std::runtime::") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "impl ::core::convert::From<nikaia_std::runtime::".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("> for Ours")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })) { nikaia_std::abort::assertion_failed("assert(opened.contains(f\"impl ::core::convert::From<nikaia_std::runtime::{theirs}> for Ours\"))", None, &[]) };
+    if !(::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(opened)), ::core::convert::AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("nikaia_std::runtime::") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "nikaia_std::runtime::".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::ProcessError(e) => e.into()")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })) { nikaia_std::abort::assertion_failed("assert(opened.contains(f\"nikaia_std::runtime::{theirs}::ProcessError(e) => e.into()\"))", None, &[]) };
+    if !(::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(opened)), ::core::convert::AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("nikaia_std::runtime::") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "nikaia_std::runtime::".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::io_IoError(e) => e.into()")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })) { nikaia_std::abort::assertion_failed("assert(opened.contains(f\"nikaia_std::runtime::{theirs}::io_IoError(e) => e.into()\"))", None, &[]) };
     Ok(())
 }
 

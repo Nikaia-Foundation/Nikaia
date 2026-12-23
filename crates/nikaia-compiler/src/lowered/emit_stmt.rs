@@ -349,7 +349,7 @@ impl EmitState {
             if at != next { return false; }
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
         }
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |stmt| {
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |stmt| {
             match &stmt.node {
                 Stmt::Let { value, .. } => self.facts.turn_regions.contains_key(&node_key(value)),
                 _ => false,

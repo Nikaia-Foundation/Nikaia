@@ -240,9 +240,9 @@ pub async fn comptime_bundle_bundle<H: ComptimeBundleHost>(host: &H) -> Result<C
 }
 
 pub fn comptime_bundle_wanted(items: &[Spanned<Item>]) -> bool {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| {
         match &item.node {
-            Item::Comptime { value, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { comptime_bundle_calls_code(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Item::Comptime { value, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { comptime_bundle_calls_code(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
             _ => false,
         }
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
@@ -303,7 +303,7 @@ pub(crate) async fn comptime_bundle_sources_held(sources: &std::path::Path, base
     };
     let lines: Vec<&str> = nikaia_std::text::text_lines(&text).collect::<Vec<_>>();
     if lines.len() < 2 || !(*unsafe { nikaia_std::proven::read(&lines, (0) as usize) }).contains(':') { return None; }
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lines.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
         let line = __nikaia_item; 
         let (kind, rest) = match line.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return None };
         let (time, below) = match rest.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -313,8 +313,8 @@ pub(crate) async fn comptime_bundle_sources_held(sources: &std::path::Path, base
             Ok(value) => value,
             Err(_error) => { return None; },
         };
-        if meta.is_dir() != (AsRef::<str>::as_ref(&(kind)) == AsRef::<str>::as_ref(&("d"))) { return None; }
-        if AsRef::<str>::as_ref(&(format!("{}", meta.modified().in_nanos()))) != AsRef::<str>::as_ref(&(time)) { return None; }
+        if meta.is_dir() != (::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("d"))) { return None; }
+        if ::core::convert::AsRef::<str>::as_ref(&(format!("{}", meta.modified().in_nanos()))) != ::core::convert::AsRef::<str>::as_ref(&(time)) { return None; }
     } } } }
     Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&lines, (0) as usize) }).to_string()))
 }

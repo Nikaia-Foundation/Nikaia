@@ -87,7 +87,7 @@ pub async fn libraries_static_flags(package: &str, entries: &collections::BTreeM
             }, || format!("lib{}.a", linked).into());
             match libraries_archive(&file, &searched) {
                 None => { if why.is_none() { why = Some(format!("`{}` was not found", file)); } },
-                Some(ref found) => { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match archives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { a.stamp == *found }) { __nikaia_found = true; break; } } __nikaia_found } } }) { archives.push(LibrariesArchive { stamp: nikaia_std::block::Text::from(found.to_string()), package: nikaia_std::block::Text::from(package.to_string()), name: nikaia_std::block::Text::from(name.to_string()), found_by: nikaia_std::block::Text::from(found_by.to_string()) }); } },
+                Some(ref found) => { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match archives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { a.stamp == *found }) { __nikaia_found = true; break; } } __nikaia_found } } }) { archives.push(LibrariesArchive { stamp: nikaia_std::block::Text::from(found.to_string()), package: nikaia_std::block::Text::from(package.to_string()), name: nikaia_std::block::Text::from(name.to_string()), found_by: nikaia_std::block::Text::from(found_by.to_string()) }); } },
             }
         }
         match why {
@@ -157,7 +157,7 @@ pub(crate) fn libraries_archive_in(line: &str) -> String {
     }, || "".into())
 }
 
-pub(crate) fn libraries_stamped(file: &str, stamps: &[String]) -> bool { !file.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match stamps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |stamp| { ::core::convert::identity(match (AsRef::<str>::as_ref(&(nikaia_std::index::or(stamp.split('/').last(), || ""))), AsRef::<str>::as_ref(&(file)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" ")).is_some() }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn libraries_stamped(file: &str, stamps: &[String]) -> bool { !file.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match stamps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |stamp| { ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(nikaia_std::index::or(stamp.split('/').last(), || ""))), ::core::convert::AsRef::<str>::as_ref(&(file)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" ")).is_some() }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub fn libraries_linked_again(archives: &[LibrariesArchive], file: &str, symbol: &str) -> String {
     for archive in archives.iter() {
