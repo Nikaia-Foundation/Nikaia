@@ -230,6 +230,9 @@ impl EmitState {
         let rests = walk.async_rests.len() as i64;
         let order = emit_async_moved_order(&walk, block, host.order_of(block));
         let given_back = self.emit_stmt_given_back(block, &order);
+        let lives = walk.turn_lives;
+        walk.turn_lives = self.emit_stmt_takes_regions(block, &order);
+        if walk.turn_lives { out.push(&format!("{}let _nikaia_lives = nikaia_std::block::Lives::start();\n", inner_pad)); }
         let mut pos: i64 = 0;
         while ((pos) as usize) < order.len() {
             let i = *unsafe { nikaia_std::proven::read(&order, (pos) as usize) };
@@ -297,10 +300,12 @@ impl EmitState {
                 let ends = *ends;
                 if ends == i { out.push(&format!(" nikaia_std::block::turn_reset({});", mark)); }
             }
+            if walk.turn_lives { self.emit_stmt_region_resets(out, block, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64); }
             out.push("\n");
             pos = unsafe { nikaia_std::proven::add::<i64>(pos, 1) };
         }
         walk.async_keeps = keeps;
+        walk.turn_lives = lives;
         let finished = emit_stmt_finish_rests(walk, rests, &inner_pad);
         if finished != "" {
             out.push(&finished);
@@ -335,6 +340,33 @@ impl EmitState {
             }
         }
         marks
+    }
+    pub(crate) fn emit_stmt_takes_regions(&self, block: &Block, order: &[i64]) -> bool {
+        if self.facts.turn_regions.is_empty() { return false; }
+        let mut next: i64 = 0;
+        for at in order.iter() {
+            let at = *at;
+            if at != next { return false; }
+            next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
+        }
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |stmt| {
+            match &stmt.node {
+                Stmt::Let { value, .. } => self.facts.turn_regions.contains_key(&node_key(value)),
+                _ => false,
+            }
+        }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    }
+    #[inline(always)]
+    pub(crate) fn emit_stmt_region_resets(&self, out: &mut EmitOut, block: &Block, ended: i64) {
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Let { value, .. } => {
+                    let (region, ends) = match self.facts.turn_regions.get(&node_key(value)) { Some(__nikaia_value) => __nikaia_value, None => continue }; let region = nikaia_std::num::value(region); let ends = nikaia_std::num::value(ends);
+                    if ends == ended { out.push(&format!(" nikaia_std::block::region_reset({});", region)); }
+                },
+                _ => { },
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -887,7 +919,15 @@ impl EmitState {
         if self.facts.unwalked_in_turn.contains(&node_key(value)) {
             if self.facts.given_back_early.contains_key(&node_key(value)) { out.push(&format!("let {} = nikaia_std::block::turn_mark(); ", emit_stmt_turn_mark(value))); }
             out.push(&format!("let {} = &*::core::mem::ManuallyDrop::new(", local));
+            let region: Option<i64> = if walk.turn_lives {
+                match self.facts.turn_regions.get(&node_key(value)) {
+                    None => None,
+                    Some((k, _)) => { let k = *k; Some(k) },
+                }
+            } else { None };
+            if region.is_some() { out.push(&format!("{{ let _nikaia_region = nikaia_std::block::region({}); ", nikaia_std::index::or(region, || 0))); }
             self.emit_expr(world, walk, out, host, value, depth, flow, &inner)?;
+            if region.is_some() { out.push(" }"); }
             out.push(");");
             return Ok(());
         }

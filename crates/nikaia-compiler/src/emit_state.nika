@@ -541,6 +541,10 @@ pub struct EmitWalk {
 	/// 8.2, #987): set by a block's loop for a statement that is not its
 	/// tail, so the block can finish the cell at its end.
 	pub async_keeps: bool,
+	/// **The block being written cuts into regions of its own** (ADR-327
+	/// D21): it opened with a `block::Lives`, so a `let` of `turn_regions`
+	/// in it is cut into its region.
+	pub turn_lives: bool,
 	/// The cells of rests the statement being written asked for, declared
 	/// before it once it is written.
 	pub async_kept: Vec[String],
@@ -754,6 +758,7 @@ impl EmitWalk {
 			async_pending: [],
 			async_handles: collections::BTreeMap(),
 			async_keeps: false,
+			turn_lives: false,
 			async_kept: [],
 			async_rests: [],
 			async_body_ret: null,

@@ -10035,8 +10035,12 @@ fn check_core_lives_in(
 	for named in life.others {
 		life.scalars.remove(named)
 	}
+	let mut held: Vec[(i64, i64, i64)] = []
+	// A block stands before the ones inside it, so a value of an outer block
+	// has its region first.
 	for block in blocks {
 		check_core_lives_of(state, world, block, owner, life)
+		check_core_regions_of(state, world, block, owner, life, held)
 	}
 }
 
@@ -10109,6 +10113,83 @@ fn check_core_lives_of(
 				f"{owner}: `{name}` is not dropped box by box: it is only lent, and its place is given back after its last use (ADR-327 D21)",
 			)
 		}
+	}
+}
+
+/// **A region for each value of `block` whose life crosses another's**
+/// (ADR-327 D21, *Lives that cross take separate regions*): the `let`s no
+/// mark covers (`given_back_early`) and whose life holds only what
+/// `check_core_life_stmt` allows. Another such value may live on, since each
+/// is cut into a region that nothing else is cut into. At each `let` the
+/// lowest region whose value is dead is taken; where none is, the value
+/// stays in the turn's own to its end. `held` is every region given out in
+/// the body, `(region, from, to)` in the source: a block inside one of those
+/// lives leaves its region alone. Only where one of the values dies before
+/// something else is cut: else the turn's end is as early for all.
+fn check_core_regions_of(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	owner: String,
+	life: ref CheckGivenBack,
+	mut held: Vec[(i64, i64, i64)],
+) sync {
+	let count = block.stmts.len() as i64
+	let mut lives: Vec[(i64, i64, i64, String)] = []
+	let mut spares = false
+	for at in 0..<count {
+		let (name, key) = check_core_life_begun(state, world, block.stmts[at].node) ?? continue
+		if state.facts.given_back_early.contains_key(key) {
+			continue
+		}
+		let last = check_core_life_end(world, block, at, name)
+		let mut allowed = true
+		for inside in at..<count {
+			if inside <= last {
+				allowed = allowed
+					&& check_core_life_stmt(state, world, block.stmts[inside].node, life)
+			}
+		}
+		if !allowed {
+			continue
+		}
+		for after in at..<count {
+			if after > last && !spares {
+				spares = visited_in_stmt(block.stmts[after].node).iter().any(
+					fn(expr) { state.facts.unwalked_in_turn.contains(node_key(expr)) },
+				)
+			}
+		}
+		lives.push((at, last, key, name))
+	}
+	if !spares {
+		return
+	}
+	for (at, last, key, name) in lives {
+		if at < 0 || at >= count || last < 0 || last >= count {
+			continue
+		}
+		let from = block.stmts[at].span.start as i64
+		let to = block.stmts[last].span.end as i64
+		let mut region = 1
+		while region < 4 && held.iter().any(
+			fn(given) { given.0 == region && given.1 <= from && from < given.2 },
+		) {
+			region += 1
+		}
+		if region == 4 {
+			continue
+		}
+		held.push((region, from, to))
+		let ends = if last == count - 1 { -1 } else { block.stmts[last].span.start as i64 }
+		state.facts.turn_regions.insert(key, (region, ends))
+		let until = if ends == -1 { "the turn's end gives it back" } else {
+			"it is given back after its last use"
+		}
+		state.facts.box_sites.insert(
+			key,
+			f"{owner}: `{name}` is not dropped box by box: it is only lent, and lies in region {region} of the turn: {until} (ADR-327 D21)",
+		)
 	}
 }
 

@@ -5,7 +5,8 @@
 // `kept` a tree keeps its place to the turn's end, and its name says why:
 // what its life leaves would lie where the next value is cut. Only
 // `ends_later` gives its place back there, whose life `crossed` does not
-// begin in.
+// begin in, and `crossed`, which it crosses, from a region of its own;
+// `ends_the_block` lies in that region after it.
 enum Tree { Leaf, Node(Tree, Tree) }
 
 struct Deep { at: i64 }

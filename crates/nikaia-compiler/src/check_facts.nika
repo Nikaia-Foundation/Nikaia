@@ -725,6 +725,12 @@ pub struct CheckFacts {
 	/// `let` and goes back to it after that statement
 	/// (`check_core_give_back_early`).
 	pub given_back_early: collections::BTreeMap[i64, i64],
+	/// **The `let`s of `unwalked_in_turn` cut into a region of their own**
+	/// (ADR-327 D21, *Lives that cross take separate regions*), by the
+	/// value's key, with the region, 1 to 3, and the start of the statement
+	/// of the same block after which it is emptied, -1 where the block's end
+	/// does (`check_core_regions_of`).
+	pub turn_regions: collections::BTreeMap[i64, (i64, i64)],
 	/// **The lists of views a `let` binds what they may view after** (#490),
 	/// by the `let`'s start, with whether the list's `let` said `mut`: the
 	/// emitter binds each list again right after it, so the list is dropped
@@ -1776,6 +1782,7 @@ impl CheckFacts {
 			turn_loops: collections::BTreeSet(),
 			unwalked_in_turn: collections::BTreeSet(),
 			given_back_early: collections::BTreeMap(),
+			turn_regions: collections::BTreeMap(),
 			view_list_rebinds: collections::BTreeMap(),
 			view_list_rebound: collections::BTreeSet(),
 			counted: collections::BTreeSet(),

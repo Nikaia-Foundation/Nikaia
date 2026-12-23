@@ -5704,9 +5704,11 @@ pub(crate) fn check_core_lives_in(state: &mut CheckState, world: &CheckWorld<'_,
     }
     for named in constants.iter() { if !life.others.contains(nikaia_std::index::as_text(&named)) { life.scalars.insert(nikaia_std::block::Text::from(named.to_string())); } }
     for named in life.others.iter() { life.scalars.remove(nikaia_std::index::as_text(&named)); }
+    let mut held: Vec<(i64, i64, i64)> = vec![];
     for block in blocks.iter() {
         let block = *block;
         check_core_lives_of(state, world, block, owner, &life);
+        check_core_regions_of(state, world, block, owner, &life, &mut held);
     }
 }
 
@@ -5770,6 +5772,38 @@ pub(crate) fn check_core_lives_of(state: &mut CheckState, world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_regions_of(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, owner: &str, life: &CheckGivenBack, held: &mut Vec<(i64, i64, i64)>) {
+    let count = block.stmts.len() as i64;
+    let mut lives: Vec<(i64, i64, i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut spares = false;
+    for at in 0..count {
+        let (name, key) = match check_core_life_begun(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if state.facts.given_back_early.contains_key(&key) { continue; }
+        let last = check_core_life_end(world, block, at, &name);
+        let mut allowed = true;
+        for inside in at..count { if inside <= last { allowed = allowed && check_core_life_stmt(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (inside) as usize) }.node, life); } }
+        if !allowed { continue; }
+        for after in at..count { if after > last && !spares { spares = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match visited_in_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (after) as usize) }.node).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { state.facts.unwalked_in_turn.contains(&node_key(expr)) }) { __nikaia_found = true; break; } } __nikaia_found } } }); } }
+        lives.push_in((at, last, key, name), nikaia_std::block::place::Block);
+    }
+    if !spares { return; }
+    for (at, last, key, name) in lives {
+        if at < 0 || at >= count || last < 0 || last >= count { continue; }
+        let from = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.start as i64;
+        let to = unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.span.end as i64;
+        let mut region: i64 = 1;
+        while region < 4 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |given| { given.0 == region && given.1 <= from && from < given.2 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { region = unsafe { nikaia_std::proven::add::<i64>(region, 1) }; }
+        if region == 4 { continue; }
+        held.push((region, from, to));
+        let ends = if last == unsafe { nikaia_std::proven::sub::<i64>(count, 1) } { -1 } else { unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.span.start as i64 };
+        state.facts.turn_regions.insert(key, (region, ends));
+        let until = if ends == -1 { "the turn's end gives it back" } else { "it is given back after its last use" };
+        state.facts.box_sites.insert(key, format!("{}: `{}` is not dropped box by box: it is only lent, and lies in region {} of the turn: {} (ADR-327 D21)", owner, name, region, until));
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_life_begun(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt) -> Option<(String, i64)> {
     match stmt {
         Stmt::Let { names, value, .. } => {
@@ -5782,7 +5816,6 @@ pub(crate) fn check_core_life_begun(state: &CheckState, world: &CheckWorld<'_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_core_life_end(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, name: &str) -> i64 {
     let mut last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
     while last > at {
