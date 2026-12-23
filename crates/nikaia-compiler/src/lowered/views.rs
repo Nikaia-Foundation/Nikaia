@@ -64,10 +64,7 @@ pub(crate) fn read_by_free_functions(asked: &Asked<'_, '_, '_>) -> collections::
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (key, contract) in asked.own.functions.iter() {
         if key.contains("::") { continue; }
-        let signature = match match contract.signature.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if signature.takes_a_receiver() { continue; }
         for i in 0..signature.params.len() as i64 { if !nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) { out.insert(format!("{}#{}", key, i)); } }
     }
@@ -79,25 +76,25 @@ pub(crate) fn owned_result_methods(asked: &Asked<'_, '_, '_>) -> collections::BT
     let mut not: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (key, contract) in asked.own.functions.iter() {
         if !key.contains("::") { continue; }
-        let last = nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string());
+        let last = nikaia_std::index::or(key.rsplit(':').next(), || "");
+        if not.contains(nikaia_std::index::as_text(&last)) { continue; }
         let mut holds = true;
         if contract.signature.is_some() {
-            let signature = match match contract.signature.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             holds = false;
             if signature.result.is_some() {
-                let result = nikaia_std::index::or(match signature.result.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                }, || Ty::Unknown);
-                holds = rsrc_ty_holds_view(asked, &result);
+                let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                holds = rsrc_ty_holds_view(asked, result);
             }
         }
-        if holds { not.insert(last); } else { owned.insert(last); }
+        if holds { not.insert(nikaia_std::block::Text::from(last.to_string())); } else if !owned.contains(nikaia_std::index::as_text(&last)) { owned.insert(nikaia_std::block::Text::from(last.to_string())); }
     }
-    for (key, _) in asked.library.functions.iter() { if key.contains("::") { not.insert(nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string())); } }
+    for (key, _) in asked.library.functions.iter() {
+        if key.contains("::") {
+            let last = nikaia_std::index::or(key.rsplit(':').next(), || "");
+            if owned.contains(nikaia_std::index::as_text(&last)) { owned.remove(nikaia_std::index::as_text(&last)); }
+        }
+    }
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in owned.iter() { if !not.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
     out

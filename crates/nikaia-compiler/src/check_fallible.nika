@@ -20,15 +20,14 @@ pub struct CheckCleanup {
 
 /// What stands after the last `::` of a name.
 fn check_base(name: String) -> String {
-	let parts: Vec[ref String] = name.split("::").collect()
-	return parts[parts.len() - 1].clone()
+	return (name.rsplit("::").next() ?? "").clone()
 }
 
 /// Whether a ledger has an `impl <teardown>` for a type whose base is `base`.
 fn check_implements_in(ledger: ref Ledger, teardown: String, base: String) -> bool {
 	let types = ledger.implementations[teardown] ?? return false
 	for one in types {
-		if check_base(one) == base {
+		if one.ends_with(base) && check_base(one) == base {
 			return true
 		}
 	}
@@ -50,7 +49,7 @@ fn check_cleanup_in(
 		if qualified {
 			hit = one == name || name.ends_with(ref tail)
 		} else {
-			hit = check_base(one) == base
+			hit = one.ends_with(base) && check_base(one) == base
 		}
 		if hit {
 			return one.clone()

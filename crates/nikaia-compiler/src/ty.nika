@@ -3497,7 +3497,9 @@ pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 	let mut keys: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for (key, _) in ledger.functions {
 		// A bucket already made grows in place: no text for its name again.
-		let last = key.rsplit("::").next() ?? ""
+		// One character is looked for, not a text: this runs over every key of
+		// a ledger, and a name holds `:` only in `::`.
+		let last = key.rsplit(':').next() ?? ""
 		if keys.contains_key(last) {
 			let mut held = keys.get(last) ?? continue
 			held.push(key.clone())
@@ -3514,7 +3516,7 @@ pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 fn method_keys(index: ref MethodIndex, method: String) -> Vec[String] {
 	// The last segment of `::{method}` is the method's own: no text is made
 	// for a name no key ends in (#727).
-	let last = method.rsplit("::").next() ?? ""
+	let last = method.rsplit(':').next() ?? ""
 	let bucket = index.keys[last] ?? return []
 	let suffix = f"::{method}"
 	let mut out: Vec[String] = []
