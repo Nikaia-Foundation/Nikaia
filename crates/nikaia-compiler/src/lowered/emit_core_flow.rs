@@ -189,7 +189,7 @@ impl EmitState {
         let found = match self.facts.kept_owned.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         found.copy_owned()
     }
-    pub(crate) fn emit_flow_inside_scope(&self, changed: Vec<winnow_grammar::Symbol>) -> EmitScope { EmitScope { changed: changed, ..EmitScope::plain() } }
+    pub(crate) fn emit_flow_inside_scope(&self, changed: Vec<winnow_grammar::Symbol>, origin: String) -> EmitScope { EmitScope { origin: origin, changed: changed, ..EmitScope::plain() } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -258,7 +258,7 @@ impl EmitState {
             if !copied { changed.push(each.copy_owned()); }
         }
         let inside = EmitFlow { in_lambda: !pauses, statement: flow.statement, ..EmitFlow::plain() };
-        let inside_scope = EmitScope { changed: changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
+        let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed: changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
         if copied && pauses { out.push(&format!("{{ let mut {} = *__nikaia_slot; async ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if copied { out.push(&format!("{{ let mut {} = *__nikaia_slot; (|| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
         let valueless = self.facts.valueless_lambdas.contains(&node_key(node));
         let value_tail = if valueless { EmitTail::Statement } else { EmitTail::Value };
@@ -274,7 +274,7 @@ impl EmitState {
                 let thrown: Vec<String> = nikaia_std::index::or(through, || vec![].into());
                 let channel = __keep_frame.put(self.channel_of(world, &thrown, true, "'_", "'static", false));
                 out.push(&format!("-> {}<_, {}> ", self.rust_result(), channel));
-                failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), ..inside_scope };
+                failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: thrown.copy_owned(), ..inside_scope };
             }
             out.push(&if leaves { String::from("{ ") } else { String::from("{ let __nikaia_done = ") });
             self.emit_core_block(world, walk, out, host, body, depth, EmitFlow { can_throw: true, ..inside }, &failing_scope, &value_tail)?;
@@ -332,7 +332,7 @@ impl EmitState {
             if !params.contains(&each) { changed.push(each.copy_owned()); }
         }
         let inside = EmitFlow { in_lambda: !pauses, can_throw: fails, statement: flow.statement, ..EmitFlow::plain() };
-        let inside_scope = self.emit_flow_inside_scope(changed);
+        let inside_scope = self.emit_flow_inside_scope(changed, nikaia_std::block::Text::from(scope.origin.to_string()));
         if pauses {
             if block {
                 out.push("{ ");
@@ -941,7 +941,7 @@ impl EmitState {
         if caught { sum = self.caught_sum(world, guarded_expr); }
         let mut boxed = false; #[allow(clippy::redundant_locals)] let passing = passing;
         if caught && sum.is_none() && emit_catch_is_a_join(world, guarded_expr) && !walk.plain_tasks.contains(nikaia_std::index::as_text(&(emit_join_receiver(world, guarded_expr)))) {
-            let own_sum = self.sum_of(&scope.function);
+            let own_sum = self.sum_in(scope);
             if own_sum.is_some() { sum = std::convert::identity(own_sum); } else if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
                 sum = Some(String::from(""));
                 boxed = true;
@@ -953,7 +953,7 @@ impl EmitState {
         }
         let mut read_into: String = String::from("");
         if caught && sum.is_none() && self.emit_catch_is_a_timed_read(guarded_expr) {
-            let own = nikaia_std::index::or(self.sum_of(&scope.function), || "".into());
+            let own = nikaia_std::index::or(self.sum_in(scope), || "".into());
             if own != "" && self.emit_sum_holds_a_read_failed(&own) {
                 read_into = format!("{}{}", self.sum_root(), own);
                 sum = Some(own);
@@ -966,7 +966,7 @@ impl EmitState {
         if caught && sum.is_none() {
             let members = self.emit_std_sum_caught(world, guarded_expr);
             if !members.is_empty() {
-                let own = nikaia_std::index::or(self.sum_of(&scope.function), || "".into());
+                let own = nikaia_std::index::or(self.sum_in(scope), || "".into());
                 let held = nikaia_std::index::or(self.sum_members(&own), || vec![].into());
                 named = false;
                 if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |member| { nikaia_std::list::contains(&held, &member) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
@@ -1174,7 +1174,7 @@ impl EmitState {
                 out.push(&format!("return Err(nikaia_std::error::reopened::<{}>({}))", ty, local));
                 return Ok(());
             }
-            if self.sum_of(&scope.function).is_some() {
+            if self.sum_in(scope).is_some() {
                 let opening = self.box_opening(world, scope);
                 if opening != "" {
                     out.push(&format!("return Err(({})({}))", opening, local));
@@ -1194,13 +1194,13 @@ impl EmitState {
             if scope.caught_sum.is_some() && scope.caught_member.is_some() {
                 let sum = nikaia_std::block::Text::from(nikaia_std::index::or(scope.caught_sum.as_deref(), || "").to_string());
                 let member = nikaia_std::block::Text::from(nikaia_std::index::or(scope.caught_member.as_deref(), || "").to_string());
-                let own: String = nikaia_std::block::Text::from(nikaia_std::index::or(self.sum_of(&scope.function), || "".into()).to_string());
+                let own: String = nikaia_std::block::Text::from(nikaia_std::index::or(self.sum_in(scope), || "".into()).to_string());
                 if sum == "" || own != sum { held = format!("{}.into()", held); } else { held = format!("{}{}::{}({})", self.sum_root(), sum, sum_variant(&member), held); }
             }
             out.push(&format!("return Err({})", held));
             return Ok(());
         }
-        if self.sum_of(&scope.function).is_some() {
+        if self.sum_in(scope).is_some() {
             let mut thrown: String = nikaia_std::index::or(match host.error_type(inner).as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -1213,8 +1213,11 @@ impl EmitState {
             }
             let own = thrown != "" && self.name_of_error(world, &thrown) != 0;
             if own {
+                let owned = scope.function == "" && self.borrowing.contains(nikaia_std::index::as_text(&(self.emit_core_thrown_struct(world, host, inner))));
                 out.push("return Err(nikaia_std::error::throwing(");
+                if owned { out.push("("); }
                 self.emit_expr(world, walk, out, host, inner, depth, flow, scope)?;
+                if owned { out.push(").__owned()"); }
                 out.push(&format!(", &{}).into())", rust_string(&scope.origin)));
             } else {
                 out.push("return Err(");
@@ -1223,7 +1226,7 @@ impl EmitState {
             }
             return Ok(());
         }
-        if self.named_error(world, &scope.function) != 0 && scope.channel != "std::boxed::Box<dyn std::error::Error>" { out.push("return Err(nikaia_std::error::throwing("); } else { out.push("return Err(nikaia_std::error::raise("); }
+        if self.named_error_of(world, &self.set_in(scope)) != 0 && scope.channel != "std::boxed::Box<dyn std::error::Error>" { out.push("return Err(nikaia_std::error::throwing("); } else { out.push("return Err(nikaia_std::error::raise("); }
         let thrown_name = self.emit_core_thrown_struct(world, host, inner);
         let owned = self.borrowing.contains(nikaia_std::index::as_text(&thrown_name));
         if owned { out.push("("); }
@@ -1358,7 +1361,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |handle| { nikaia_std::block::
         let mut inner = EmitOut::empty();
         if flow.can_throw || alone {
             let inside = EmitFlow { statement: flow.statement, can_throw: true, ..EmitFlow::plain() };
-            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), ..EmitScope::plain() };
+            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: if channel == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, ..EmitScope::plain() };
             if fallback_inside { walk.async_bound = String::from("__nikaia_deadline"); }
             if self.task_holds_failure(world, &scope.function, started, &channel) && (deadline == "" || self.task_holds_a_timeout(world, &scope.function, &channel)) { hold = format!("__hold_{}", started); }
             walk.async_hold = nikaia_std::block::Text::from(hold.to_string());

@@ -1660,7 +1660,7 @@ impl EmitState {
             let timed = self.emit_catch_is_a_timed_read(iter);
             let byte_walk = nikaia_std::index::or(call_callee_name(world.words, world.aliases, iter), || "".into()) == "io::byte_lines";
             if name != "_" && (timed || self.facts.boxed_step_loops.contains(&at)) {
-                let own = nikaia_std::index::or(self.sum_of(&scope.function), || "".into());
+                let own = nikaia_std::index::or(self.sum_in(scope), || "".into());
                 let takes_the_step = !byte_walk || self.emit_sum_holds_a_line_too_long(&own);
                 if timed && own != "" && self.emit_sum_holds_a_read_failed(&own) && takes_the_step {
                     opening = Some(format!("let {}: {}{} = {}.into();", name, self.sum_root(), own, name));

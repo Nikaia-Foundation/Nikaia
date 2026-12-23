@@ -65,6 +65,24 @@ impl EmitState {
 		return found.clone()
 	}
 
+	/// **What the code in `scope` fails with**: its function's set, and in a
+	/// lambda a `std` step fails through, which is no function, the lambda's
+	/// own (#3846).
+	fn set_in(ref self, scope: ref EmitScope) -> Vec[String] {
+		if scope.function == "" {
+			return scope.fails_with.clone()
+		}
+		let contract = self.own_contracts.functions.get(scope.function) ?? return []
+		return contract.fails_with.clone()
+	}
+
+	/// The generated sum the code in `scope` fails in, as `sum_of` says it of
+	/// a function.
+	fn sum_in(ref self, scope: ref EmitScope) -> String? {
+		let found = self.sums.get(self.set_in(scope)) ?? return null
+		return found.clone()
+	}
+
 	/// **The package another crate's function `key` comes from** (#3007): the
 	/// first segment of a key a dependency's ledger was absorbed under
 	/// (`modules::dependency_ledgers`), where it names no type or trait of the
@@ -914,12 +932,12 @@ impl EmitState {
 	/// handler's `throw error` hands the box it holds to (#3836). Empty where
 	/// the channel is the box itself.
 	fn box_opening(ref self, world: ref EmitWorld, scope: ref EmitScope) -> String {
-		if scope.channel == "std::boxed::Box<dyn std::error::Error>" || scope.function == "" {
+		if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
 			return ""
 		}
-		let contract = self.own_contracts.functions.get(scope.function) ?? return ""
+		let set = self.set_in(scope)
 		let mut arms: String = ""
-		for member in contract.fails_with {
+		for member in set {
 			let kind = self.name_of_error(world, member)
 			if kind == 0 {
 				return ""
@@ -943,7 +961,7 @@ impl EmitState {
 			let mut inside = members.len() > 0
 			let mut borrows = false
 			for member in members {
-				if !contract.fails_with.contains(member) {
+				if !set.contains(member) {
 					inside = false
 				}
 				if self.borrows_named(world, member) {
