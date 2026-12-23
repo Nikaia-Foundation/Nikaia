@@ -39,32 +39,20 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"parity\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, program())
 	fs::write("src/other.nika", p, parity("even"))
-	process::run(nikaia, ["build", "--no-cache"]; dir: p.path().to_text(), env: env.clone())
+	process::command(nikaia, ["build", "--no-cache"]).dir(p.path().to_text()).envs(env.clone()).run()
 	// The last premise of one derived step of every log gets a digit more, as
 	// a log written for other clauses names entries the query has not.
 	let step = "s/,(l[0-9.]+)\\/([0-9.]+),/,\\1\\/\\27,/"
-	process::run("sh", ["-c", f"sed -i -E '/ proved st:/ {step}' nikaia.proofs"]; dir: p.path().to_text())
-	let stale = process::run(
-		nikaia,
-		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
-		env: env.clone(),
-	)
+	process::command("sh", ["-c", f"sed -i -E '/ proved st:/ {step}' nikaia.proofs"]).dir(p.path().to_text()).run()
+	let stale = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"--locked with stale logs refuses: {stale.stderr.contains("commit `nikaia.proofs`")}")
-	let again = process::run(
-		nikaia,
-		["build", "--no-cache"]; dir: p.path().to_text(),
-		env: env.clone(),
-	)
+	let again = process::command(nikaia, ["build", "--no-cache"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"searched again: {again.code}")
-	let locked = process::run(
-		nikaia,
-		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
-		env: env,
-	)
+	let locked = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(p.path().to_text()).envs(env).run()
 	println(f"--locked with what the build wrote: {locked.code}")
 }
