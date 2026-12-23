@@ -3545,7 +3545,7 @@ pub mod check_visit {}
 pub mod check_walk {}
 pub mod check_walked {
     #[allow(unused_imports)]
-    pub use super::{check_walked_kept_call, check_walked_unrolling, CheckWalkedProved, CheckWalkedPasses, check_walked_walk, check_walked_with_described, CheckMultiLock};
+    pub use super::{check_walked_kept_call, check_walked_unrolling_report, CheckWalkedProved, CheckWalkedPasses, check_walked_walk, check_walked_with_described, CheckMultiLock};
 }
 pub mod check_walks {}
 pub mod check_widen {

@@ -3381,7 +3381,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
         self.program.units[at as usize].path.display().to_text()
     }
 
-    fn unrolling_report(&self) -> String {
+    fn unrolling_facts(&self, at: i64) -> crate::check::CheckFacts {
         let beside: Vec<&crate::parser::Parsed> =
             self.program.units.iter().map(|unit| &unit.parsed).collect();
         // **`Reads::none()`**, because what is reported is which types a
@@ -3389,9 +3389,11 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
         // Handing it a real allowlist would run a grammar to answer a question
         // about call sites
         // ([ADR-grammar-build-time-v1](../../../docs/specification/adr/adr-grammar-build-time-v1.md)).
-        crate::check::unrolling_report(
+        crate::check::propagation_against(
+            beside[at as usize],
             &beside,
             &self.program.contracts,
+            &crate::contracts::Ledger::empty(),
             &crate::assets::Reads::none(),
         )
     }

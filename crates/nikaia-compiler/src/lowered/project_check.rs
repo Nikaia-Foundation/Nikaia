@@ -340,13 +340,13 @@ pub fn project_check_keeps_that_moved(committed: &Ledger, inferred: &Ledger) -> 
 pub trait ProjectCheckExplainHost {
     fn units(&self) -> i64;
     fn unit_path(&self, at: i64) -> String;
-    fn unrolling_report(&self) -> String;
+    fn unrolling_facts(&self, at: i64) -> CheckFacts;
     fn explain_report(&self, kind: &str, at: i64) -> String;
 }
 
 pub fn project_check_explain<H: ProjectCheckExplainHost>(host: &H, comptime_asked: bool, kinds: &[String]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     if !comptime_asked && kinds.is_empty() { return Ok(()); }
-    if comptime_asked { nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(host.unrolling_report()))), false, false)?; }
+    if comptime_asked { nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_walked_unrolling_report(host.units(), &mut |at| { host.unrolling_facts(at) })))), false, false)?; }
     let mut races: Option<String> = None;
     let mut each: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for kind in kinds.iter() { if kind.starts_with("races") { races = Some(nikaia_std::block::Text::from(kind.to_string())); } else { each.push_in(nikaia_std::block::Text::from(kind.to_string()), nikaia_std::block::place::Block); } }
@@ -413,11 +413,11 @@ pub(crate) fn project_check_json(text: &str) -> String {
 
 #[allow(clippy::too_many_arguments)]
 pub fn project_check_explain_kinds(overlaps: bool, sharing: bool, tethers: bool, asserts: bool, bounds: bool, trust: bool, order_free: bool, constructs: bool, races: Option<&str>) -> Vec<String> {
-    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free), ("constructs", constructs)].iter().filter(|&__nikaia_tuple42497| {
-        let (_, asked) = __nikaia_tuple42497; let asked = nikaia_std::num::value(asked);
+    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free), ("constructs", constructs)].iter().filter(|&__nikaia_tuple42623| {
+        let (_, asked) = __nikaia_tuple42623; let asked = nikaia_std::num::value(asked);
         asked
-    }).map(|__nikaia_tuple42532| {
-        let (kind, _) = __nikaia_tuple42532;
+    }).map(|__nikaia_tuple42658| {
+        let (kind, _) = __nikaia_tuple42658;
         nikaia_std::block::Text::from(kind.to_string())
     }).collect::<Vec<_>>();
     let filter = match races { Some(__nikaia_value) => __nikaia_value, None => return kinds };
