@@ -16552,8 +16552,10 @@ fn bounding_expr(
 		// off it is not the whole.
 		Expr::Variable(name, _) => rules_handed_whole(walk, words.resolve(name), facts, ask),
 		Expr::Field { base, .. } => {
-			if bounding_variable(base, words) == null {
+			if path_of(base, words) == null {
 				bounding_expr(walk, base, facts, context, program, words, ask)
+			} else {
+				rules_places_hold(walk, facts, path_of(expr, words) ?? "", ask)
 			}
 		},
 		// Not entered: a lambda or a task may run at any later moment.
@@ -16704,6 +16706,7 @@ fn bounding_expr(
 					claimed,
 					args,
 					changed,
+					frame != null,
 					facts,
 					context,
 					program,
@@ -16724,6 +16727,13 @@ fn bounding_expr(
 					words,
 				)
 				bounding_by_frame(walk, facts, given, func, args, words)
+				let handed = frame_handed(args, words)
+				rules_places_given(
+					walk,
+					facts,
+					rules_whole_of(null, handed),
+					frame_at_call(given, null, handed),
+				)
 				bounding_call_left(walk, facts, left, given, args, words)
 				return
 			}
@@ -17276,6 +17286,7 @@ fn bounding_method_call(
 			method,
 			args,
 			changed,
+			frame != null,
 			facts,
 			context,
 			program,
@@ -17288,6 +17299,12 @@ fn bounding_method_call(
 		bounding_by_frame(walk, facts, known, receiver, args, words)
 		let written = frame_at_call(known, receiver_path, frame_handed(args, words))
 		rules_after_call(walk, facts, call, path_of(receiver, words), context, false, written)
+		rules_places_given(
+			walk,
+			facts,
+			rules_whole_of(receiver_path, frame_handed(args, words)),
+			written,
+		)
 		return
 	}
 	// **A method on an element may change it** and, the index not being

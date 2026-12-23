@@ -9460,7 +9460,7 @@ pub(crate) fn bounding_expr<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
         Expr::Variable(name, _) => { let name = *name; rules_handed_whole(walk, words.resolve(name), &facts, &mut &mut *ask); },
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            if bounding_variable(base, words).is_none() { bounding_expr(walk, base, facts, context, program, words, &mut &mut *ask); }
+            if path_of(base, words).is_none() { bounding_expr(walk, base, facts, context, program, words, &mut &mut *ask); } else { rules_places_hold(walk, &facts, &nikaia_std::index::or(path_of(expr, words), || "".into()), &mut &mut *ask); }
         },
         Expr::Closure { .. } => { },
         Expr::Spawn { .. } => { },
@@ -9507,12 +9507,14 @@ pub(crate) fn bounding_expr<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
                 }
                 let mut changed = rules_changed_by((frame).as_ref(), None, &frame_handed(args, words), &handed);
                 changed_elements_handed((frame).as_ref(), args, &hands, words, &mut changed);
-                rules_at_call(walk, expr, None, &claimed, args, &changed, &facts, context, program, words, &mut &mut *ask);
+                rules_at_call(walk, expr, None, &claimed, args, &changed, frame.is_some(), &facts, context, program, words, &mut &mut *ask);
             }
             if frame.is_some() && loaded == 0 {
                 let given = nikaia_std::index::or(frame, || nothing_changed().into());
                 let left = bounding_call_leaves(walk, facts, &called, &proved, args, context, program, words);
                 bounding_by_frame(walk, facts, &given, func, args, words);
+                let handed = frame_handed(args, words);
+                rules_places_given(walk, facts, &rules_whole_of(None, &handed), &frame_at_call(&given, None, &handed));
                 bounding_call_left(walk, facts, &left, &given, args, words);
                 return;
             }
@@ -9808,13 +9810,14 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
         }
         let mut changed = rules_changed_by((frame).as_ref(), (receiver_path).as_deref(), &frame_handed(args, words), &handed);
         changed_elements_handed((frame).as_ref(), args, &hands, words, &mut changed);
-        rules_at_call(walk, call, (receiver_path).as_deref(), method, args, &changed, &facts, context, program, words, &mut &mut *ask);
+        rules_at_call(walk, call, (receiver_path).as_deref(), method, args, &changed, frame.is_some(), &facts, context, program, words, &mut &mut *ask);
     }
     if frame.is_some() {
         let known = nikaia_std::index::or(frame, || nothing_changed().into());
         bounding_by_frame(walk, facts, &known, receiver, args, words);
         let written = frame_at_call(&known, (receiver_path).as_deref(), &frame_handed(args, words));
         rules_after_call(walk, facts, call, (path_of(receiver, words)).as_deref(), context, false, &written);
+        rules_places_given(walk, facts, &rules_whole_of((receiver_path).as_deref(), &frame_handed(args, words)), &written);
         return;
     }
     let grown = bounding_grown_inner(receiver, method, context, words);

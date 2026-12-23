@@ -464,9 +464,9 @@ impl SvSat {
         }
         for k in 0..self.pb.start.len() as i64 {
             let from = *unsafe { nikaia_std::proven::read(&self.pb.start, (k) as usize) };
-            for j in 0..*(&self.pb.size[nikaia_std::index::at(k)]) {
+            for j in 0..*unsafe { nikaia_std::proven::read(&self.pb.size, (k) as usize) } {
                 let l = *(&self.pb.lits[nikaia_std::index::at(from + j)]) as i64;
-                if !*(&self.pb.wide[nikaia_std::index::at(k)]) {
+                if !*unsafe { nikaia_std::proven::read(&self.pb.wide, (k) as usize) } {
                     self.pb.occ[nikaia_std::index::at(l)].push(u32::try_from(k).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
                     self.pb.occ_k[nikaia_std::index::at(l)].push(*(&self.pb.coefs[nikaia_std::index::at(from + j)]));
                 } else if *(&self.pb.watched[nikaia_std::index::at(from + j)]) {

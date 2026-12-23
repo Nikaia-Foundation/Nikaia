@@ -1610,8 +1610,8 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) -> Option
 }
 
 pub(crate) fn derived_enter(around: &mut Around) -> Option<i64> {
-    if around.derived.walked >= around.derived.order.len() as i64 { return None; }
-    let next = *(&around.derived.order[nikaia_std::index::at(around.derived.walked)]);
+    if around.derived.walked < 0 || around.derived.walked >= around.derived.order.len() as i64 { return None; }
+    let next = *unsafe { nikaia_std::proven::read(&around.derived.order, (around.derived.walked) as usize) };
     for (_, function) in around.derived.functions.iter() {
         if function.position != next { continue; }
         let mut held: Vec<DerivedClaim> = vec![];

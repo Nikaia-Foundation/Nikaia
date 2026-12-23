@@ -848,7 +848,7 @@ impl SvSat {
                     self.gauss.plain.push(v);
                 }
             }
-            local = unsafe { nikaia_std::proven::add::<i64>(local, 1) };
+            local += 1;
         }
         if dense { self.xor_eliminate(c); } else { self.gauss.stats.plain += rows.len() as i64; }
         let mut i = col0;
