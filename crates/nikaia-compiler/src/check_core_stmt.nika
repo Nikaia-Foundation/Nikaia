@@ -10713,14 +10713,16 @@ fn check_core_returned_callee(world: ref CheckWorld, func: ref Expr) -> String? 
 
 /// **A part of `owner`'s result that is not built whole in the turn**
 /// (ADR-327 D18, *Built whole in the turn*) is written down as a site
-/// `(-1, "", "*owner")`. Whole are a box site of the function's own, a
+/// `(key, "", "*owner")`. Whole are a box site of the function's own, a
 /// call of a function of this file (whose own result the fixed point
 /// asks), a literal, a variant without parts or with scalars alone
 /// (`check_core_returned_scalars`) and what an operator makes
 /// (a number, a truth or text, never a box: Nikaia has no operator of its
 /// own types); a choice hands the question on to its arms. A name is
-/// written down with the site, `(-1, name, "*owner")`: one that is only
-/// ever a scalar is a whole part (`check_core_scalar_name`). Anything else
+/// written down with the site, `(key, name, "*owner")`: one that is only
+/// ever a scalar is a whole part (`check_core_scalar_name`), and so is a
+/// `let` moved here once, `(key, name, "+owner")`, whose value is asked
+/// instead (`check_core_moved_into_result`). Anything else
 /// (a parameter, a capture, a field, an element, a method's result, the
 /// result of any other call) may hold a part from outside the turn.
 fn check_core_returned_part(
@@ -10773,7 +10775,7 @@ fn check_core_returned_part(
 			Expr::Variable(sym, _) => f"{world.words.resolve(sym)}",
 			else => String(),
 		}
-		sites.push((-1, name, f"*{owner}"))
+		sites.push((node_key(expr), name, f"*{owner}"))
 	}
 }
 
@@ -11014,6 +11016,12 @@ fn check_core_built_whole(
 	sites: ref Vec[(i64, String, String)],
 ) -> collections::BTreeSet[String] sync {
 	let mut whole = turned.clone()
+	let mut moved: collections::BTreeSet[String] = collections::BTreeSet()
+	for (key, name, made) in sites {
+		if made.starts_with("+") {
+			moved.insert(f"{key} {name}")
+		}
+	}
 	for (key, name, made) in sites {
 		match made.strip_prefix("*") {
 			null => {
@@ -11024,9 +11032,11 @@ fn check_core_built_whole(
 			},
 			owner => {
 				if whole.contains(owner)
-					&& (name.is_empty() || !check_core_scalar_name(state, world, owner, name)) {
-					whole.remove(owner)
-				}
+					&& (name.is_empty()
+							|| !moved.contains(f"{key} {name}")
+							&& !check_core_scalar_name(state, world, owner, name)) {
+								whole.remove(owner)
+							}
 			},
 		}
 	}
@@ -11385,6 +11395,235 @@ fn check_core_names_read(files: ref Vec[ParsedView], with_here: bool) -> CheckNa
 	return CheckNamesRead { named: named, grammars: grammars, with_here: with_here }
 }
 
+/// Whether `value` is a call of a function of this file or builds a value of
+/// a type: what a `let` moved into a result may bind.
+fn check_core_builds(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	candidates: ref collections::BTreeSet[String],
+) -> bool sync {
+	return match value {
+		Expr::Call { func, .. } => match check_core_returned_callee(world, func) {
+			null => !check_core_box_site(state, world, value).is_empty()
+				|| check_core_a_variant(world, func),
+			named => candidates.contains(named),
+		},
+		Expr::StructLit { .. } => true,
+		Expr::Path(segments, _) => segments.len() > 1,
+		else => false,
+	}
+}
+
+/// **Where the `let` of `name` at `bound_at` moves into `owner`'s result**
+/// (ADR-327 D18, *Built whole in the turn*): the key of the part in the
+/// constructor a `return` of the same `block` hands back, -1 where it does
+/// not. The value then lives as long as a call written there. Its name
+/// stands nowhere else, and nothing between the two may leave the function
+/// or the turn: the value would end there and keep its place to the turn's
+/// end.
+fn check_core_moved_into_result(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	bound_at: i64,
+	name: String,
+	owner: String,
+) -> i64 sync {
+	let fails = check_core_can_fail(world, owner)
+	let mut later = bound_at + 1
+	while later < block.stmts.len() as i64 {
+		let stmt = block.stmts[later].node
+		let given: ref Expr? = match stmt {
+			Stmt::Return(value) => value,
+			Stmt::Expr(value) => match value {
+				Expr::Return(inner, _) => inner,
+				else => null,
+			},
+			else => null,
+		}
+		match given {
+			null => {
+				let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+				names_in_statement(stmt, world.words, read)
+				if read.contains(name)
+					|| rebinds_in_statement(stmt, name, world.words)
+					|| check_core_jumps(stmt, fails)
+					|| !check_core_runs_through(world, visited_in_stmt(stmt), fails) {
+					return -1
+				}
+			},
+			result => {
+				let mut parts: Vec[i64] = []
+				if check_core_parts_named(state, world, result, name, parts)
+					&& parts.len() == 1
+					&& check_core_runs_through(world, visited_in_expr(result), fails) {
+					return parts[0]
+				}
+				return -1
+			},
+		}
+		later += 1
+	}
+	return -1
+}
+
+/// The parts of the constructor `expr`, and of the ones written into it,
+/// that are `name`, pushed to `parts`; `false` where `expr` has no box in
+/// the result or the name stands anywhere else in it.
+fn check_core_parts_named(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	name: String,
+	mut parts: Vec[i64],
+) -> bool sync {
+	if check_core_box_site(state, world, expr).is_empty()
+		|| state.facts.placed_in_block.contains(check_core_box_site_key(expr)) {
+		return false
+	}
+	match expr {
+		Expr::Call { args, config, .. } => {
+			if config.len() > 0 {
+				return false
+			}
+			for arg in args {
+				if !check_core_part_named(state, world, arg, name, parts) {
+					return false
+				}
+			}
+			return true
+		},
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				match field.value {
+					null => {
+						if world.words.resolve(field.name) == name {
+							parts.push(node_key(expr))
+						}
+					},
+					given => {
+						if !check_core_part_named(state, world, given, name, parts) {
+							return false
+						}
+					},
+				}
+			}
+			return true
+		},
+		else => return false,
+	}
+}
+
+/// One part of `check_core_parts_named`.
+fn check_core_part_named(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	part: ref Expr,
+	name: String,
+	mut parts: Vec[i64],
+) -> bool sync {
+	if check_core_is_the_name(world, part, name) {
+		parts.push(node_key(part))
+		return true
+	}
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(part, world.words, read)
+	return !read.contains(name) || check_core_parts_named(state, world, part, name, parts)
+}
+
+/// Whether a statement of `block`, or of the loops among them, may leave it
+/// (`check_core_jumps`).
+fn check_core_jumps_among(block: ref Block, fails: bool) -> bool sync {
+	return block.stmts.iter().any(fn(stmt) { check_core_jumps(stmt.node, fails) })
+}
+
+/// Whether `stmt` is a `return`, a `break`, a `continue` or an `emit`, or a
+/// loop with one or with a `catch`; in a function that `fails` every `for`,
+/// whose step may.
+fn check_core_jumps(stmt: ref Stmt, fails: bool) -> bool sync {
+	return match stmt {
+		Stmt::Return(_) => true,
+		Stmt::Break => true,
+		Stmt::Continue => true,
+		Stmt::Emit(_) => true,
+		Stmt::For { body, handler, .. } => fails
+			|| handler != null
+			|| check_core_jumps_among(body, fails),
+		Stmt::While { body, .. } => check_core_jumps_among(body, fails),
+		else => false,
+	}
+}
+
+/// **Whether every expression of `exprs` hands on to the next one**: none
+/// jumps, throws or starts a task. Every shape is allowed by name. In a
+/// function that `fails`, of the calls only a constructor and a function of
+/// this file that cannot fail are; in any other a call that fails is refused
+/// (NK2605).
+fn check_core_runs_through(world: ref CheckWorld, exprs: Vec[ref Expr], fails: bool) -> bool sync {
+	for one in exprs {
+		let through = match one {
+			Expr::Variable(_, _) => true,
+			Expr::Path(_, _) => true,
+			Expr::LitInt { .. } => true,
+			Expr::LitStr { .. } => true,
+			Expr::LitChar(_, _) => true,
+			Expr::LitBool(_, _) => true,
+			Expr::LitFloat(_, _) => true,
+			Expr::LitNull(_) => true,
+			Expr::Binary { .. } => true,
+			Expr::Unary { .. } => true,
+			Expr::Field { .. } => true,
+			Expr::StructLit { .. } => true,
+			Expr::Range { .. } => true,
+			Expr::Tuple(_, _) => true,
+			Expr::ListLit { .. } => true,
+			Expr::SafeField { .. } => true,
+			Expr::Coalesce { .. } => true,
+			Expr::Cast { .. } => !fails,
+			// A guard is not among the visited expressions.
+			Expr::Match { arms, .. } => !fails
+				|| arms.iter().all(fn(arm) { arm.guard == null }),
+			Expr::If { then_branch, else_branch, .. } => !check_core_jumps_among(then_branch, fails)
+				&& match else_branch {
+				null => true,
+				given => !check_core_jumps_among(given, fails),
+			},
+			Expr::Block(inner, _) => !check_core_jumps_among(inner, fails),
+			Expr::Call { func, .. } => !fails
+				|| check_core_a_variant(world, func)
+				|| match check_core_returned_callee(world, func) {
+				null => false,
+				named => !check_core_can_fail(world, named),
+			},
+			Expr::MethodCall { .. } => !fails,
+			Expr::LitInterpolated { .. } => !fails,
+			Expr::Index { .. } => !fails,
+			else => false,
+		}
+		if !through {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether the free function `named` of this file is declared `throws`; any
+/// other name may fail.
+fn check_core_can_fail(world: ref CheckWorld, named: String) -> bool sync {
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name, can_throw, .. } => {
+				if world.words.resolve(name ?? continue) == named {
+					return can_throw
+				}
+			},
+			else => {},
+		}
+	}
+	return true
+}
+
 /// **Where each statement of `block` sends the values it computes**, in
 /// `owner`; `dest` is where the block's own value goes: `=` kept in the
 /// task, `<f` the result of `f`, `!f` leaving it from `f`.
@@ -11405,8 +11644,9 @@ fn check_core_returned_block(
 	let mut at = 0
 	while at < count {
 		match block.stmts[at].node {
-			Stmt::Let { names, mutable, ty, value, .. } => {
+			Stmt::Let { names, shape, mutable, ty, value, .. } => {
 				let mut kept = false
+				let mut moved = false
 				if names.len() == 1 {
 					let name = f"{world.words.resolve(names[0])}"
 					kept = check_core_view_list_bound_once(world, block, name)
@@ -11438,13 +11678,31 @@ fn check_core_returned_block(
 							sites,
 						)
 					}
+					if !kept
+						&& !mutable
+						&& plain
+						&& shape.len() == 0
+						&& check_core_builds(state, world, value, candidates) {
+						let part = check_core_moved_into_result(
+							state,
+							world,
+							block,
+							at,
+							name,
+							owner,
+						)
+						if part >= 0 {
+							sites.push((part, name.clone(), f"+{owner}"))
+							moved = true
+						}
+					}
 				}
 				check_core_returned_expr(
 					state,
 					world,
 					value,
 					owner,
-					if kept { "=" } else { leaves },
+					if kept { "=" } else if moved { result } else { leaves },
 					candidates,
 					calls,
 					sites,
