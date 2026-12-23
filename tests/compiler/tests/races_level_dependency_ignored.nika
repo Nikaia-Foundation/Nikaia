@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
 
 fn checked(nikaia: String, tmp: ref fs::Root, label: String, app: String) throws {
     fs::write("app/nikaia.toml", tmp, app)
-    let out = process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(nikaia, ["check", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     println(f"-- {label}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.starts_with("error") || line.starts_with("warning") || line.starts_with("Checked") {

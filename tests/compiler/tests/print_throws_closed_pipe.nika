@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
 }
 
 fn closed(nikaia: String, tmp: ref fs::Root, name: String) throws {
-    let out = process::run("sh", ["-c", f"({nikaia} run {tmp.path().to_text()}/{name}.nika 2>{tmp.path().to_text()}/{name}.err; echo $? >{tmp.path().to_text()}/{name}.status) | true"])
+    let out = process::command("sh", ["-c", f"({nikaia} run {tmp.path().to_text()}/{name}.nika 2>{tmp.path().to_text()}/{name}.err; echo $? >{tmp.path().to_text()}/{name}.status) | true"]).run()
     let status = fs::read_to_string(f"{name}.status", tmp).trim().clone()
     let said = fs::read_to_string(f"{name}.err", tmp)
     print(f"{name}: status {status}\n{said}{out.stderr}")

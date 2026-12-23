@@ -34,7 +34,7 @@ fn summary(said: String) -> String {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/rs/src", f"{tmp.path().to_text()}/r/src", f"{tmp.path().to_text()}/r/tests", f"{tmp.path().to_text()}/r/contracts"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/rs/src", f"{tmp.path().to_text()}/r/src", f"{tmp.path().to_text()}/r/tests", f"{tmp.path().to_text()}/r/contracts"]).run()
 	let env = [
 		("RUST_BACKTRACE", "0"),
 		("CARGO_TERM_COLOR", "never"),
@@ -51,19 +51,19 @@ fn main() throws {
 		"[package]\nname = \"r\"\nversion = \"0.1.0\"\n\n[dependencies]\nkeeper = { type = \"rust\", path = \"../rs\" }\n",
 	)
 	fs::write("contracts/keeper.contracts", r, "version = 4\n\n[fn.\"keeper::seven\"]\npub = true\nsync = true\nsignature = \"() -> u64\"\n")
-	let hash = process::run("sh", ["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"]).stdout.trim().clone()
+	let hash = process::command("sh", ["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"]).run().stdout.trim().clone()
 	fs::write("contracts/keeper.derived", r, "version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"src/lib.rs\" = \"" + hash + "\"\n")
 	fs::write("src/lib.nika", r, "pub fn one() -> i64 {\n\treturn 1\n}\n")
 	fs::write("tests/t.nika", r, "use keeper\n\nfn main() throws {\n\tprintln(f\"{keeper::seven()}\")\n}\n")
 	fs::write("tests/t.stdout", r, "7\n")
 
-	let checked = process::run(nikaia, ["check", "tests/t.nika"]; dir: r.path().to_text(), env: env.clone())
+	let checked = process::command(nikaia, ["check", "tests/t.nika"]).dir(r.path().to_text()).envs(env.clone()).run()
 	println(f"check: {checked.code}")
 	// Line by line: a line break inside the text printed is escaped.
 	for line in f"{checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
 		println(line)
 	}
-	let alone = process::run(nikaia, ["test"]; dir: r.path().to_text(), env: env.clone())
+	let alone = process::command(nikaia, ["test"]).dir(r.path().to_text()).envs(env.clone()).run()
 	println(f"test alone: {alone.code}, {summary(alone.stdout)}")
 	if alone.code != 0 {
 		eprintln(alone.stdout)
@@ -78,7 +78,7 @@ fn main() throws {
 		)
 		fs::write(f"tests/more{k}.stdout", r, f"{7 + k}\n")
 	}
-	let batched = process::run(nikaia, ["test"]; dir: r.path().to_text(), env: env)
+	let batched = process::command(nikaia, ["test"]).dir(r.path().to_text()).envs(env).run()
 	println(f"test batched: {batched.code}, {summary(batched.stdout)}")
 	if batched.code != 0 {
 		eprintln(batched.stdout)

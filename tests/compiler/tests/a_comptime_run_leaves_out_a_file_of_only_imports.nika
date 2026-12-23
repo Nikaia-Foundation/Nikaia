@@ -19,15 +19,15 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let fresh = process::run("date", ["+%s%N"]).stdout.trim().clone()
+	let fresh = process::command("date", ["+%s%N"]).run().stdout.trim().clone()
 	let p = tmp.join("p")
-	process::run("mkdir", ["-p", f"{p.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{p.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", p, "[package]\nname = \"three\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, "comptime TOTAL: i64 = triple(14)\n\nfn main() throws {\n\tprintln(TOTAL)\n\tprintln(unrelated())\n}\n")
 	fs::write("src/other.nika", p, "pub fn triple(n: i64) -> i64 sync {\n\treturn n * 3\n}\n")
 	let head = "use std::text\nuse std::collections\n\npub fn unrelated() -> i64 {\n\treturn "
 	fs::write("src/imports.nika", p, f"{head}{fresh} - {fresh} + 7\n}}\n")
-	let out = process::run(nikaia, ["run"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let out = process::command(nikaia, ["run"]).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"{out.stdout.trim()} (exit {out.code})")
 	if out.code != 0 {
 		eprintln(out.stderr)

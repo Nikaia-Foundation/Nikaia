@@ -17,10 +17,10 @@ fn toolchain() -> String throws {
 }
 
 fn missing() -> String throws {
-	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+	if process::command("sh", ["-c", "command -v node"]).run().code != 0 {
 		return "node is not installed"
 	}
-	let target = process::run("sh", ["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""])
+	let target = process::command("sh", ["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""]).run()
 	if target.code != 0 {
 		return "the target wasm32-unknown-unknown is not installed"
 	}
@@ -67,11 +67,11 @@ fn main() throws {
 	}
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"vcfcheck\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n")
 	fs::write("src/main.nika", tmp, "pub extern fn count_lines(data: ref Array[u8]) -> i64 sync {\n\tlet mut n = 0\n\tfor b in data {\n\t\tif b == 10 {\n\t\t\tn = n + 1\n\t\t}\n\t}\n\treturn n\n}\n\npub extern fn greet(name: ref String) -> String sync {\n\treturn f\"Hello, {name}\"\n}\n")
 	fs::write("host.js", tmp, host())
-	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	let built = process::command(toolchain(), ["build"]).dir(dir).env("RUST_BACKTRACE", "0").run()
 	println(f"build: exit {built.code}")
 	for line in built.stdout.lines() {
 		if line.starts_with("library:") {
@@ -82,7 +82,7 @@ fn main() throws {
 		println(built.stderr)
 		return
 	}
-	let ran = process::run("node", ["host.js", "target/nikaia/c-library/vcfcheck.wasm"]; dir: dir)
+	let ran = process::command("node", ["host.js", "target/nikaia/c-library/vcfcheck.wasm"]).dir(dir).run()
 	print(ran.stdout)
 	if ran.code != 0 {
 		println(ran.stderr)

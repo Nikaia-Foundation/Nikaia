@@ -56,7 +56,7 @@ fn show(tree: fs::Root, file: String) throws {
 fn run(dir: String, nikaia: String, args: Vec[String]) throws {
 	let mut all: Vec[String] = ["run", "adr-rename.nika", "--"]
 	for a in args { all.push(a.clone()) }
-	let out = process::run(nikaia, all; dir: dir)
+	let out = process::command(nikaia, all).dir(dir).run()
 	println(masked(out.stdout.trim()))
 	if !out.stderr.trim().is_empty() { println(masked(out.stderr.trim())) }
 	println(f"exit {out.code}")

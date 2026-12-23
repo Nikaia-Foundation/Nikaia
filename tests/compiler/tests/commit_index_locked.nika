@@ -21,11 +21,11 @@ fn root() -> String throws {
 fn git(dir: String, args: Vec[String]) -> String throws {
     let mut all: Vec[String] = ["-c", "user.name=T", "-c", "user.email=t@example.com"]
     for a in args { all.push(a.clone()) }
-    return process::run("git", all; dir: dir).stdout.trim().clone()
+    return process::command("git", all).dir(dir).run().stdout.trim().clone()
 }
 
 fn run_commit(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws {
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]; dir: tmp.path().to_text(), env: [("GIT_AUTHOR_NAME", "T"), ("GIT_AUTHOR_EMAIL", "t@example.com"), ("GIT_COMMITTER_NAME", "T"), ("GIT_COMMITTER_EMAIL", "t@example.com")])
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).env("GIT_AUTHOR_NAME", "T").env("GIT_AUTHOR_EMAIL", "t@example.com").env("GIT_COMMITTER_NAME", "T").env("GIT_COMMITTER_EMAIL", "t@example.com").run()
     return out.stdout.trim().clone()
 }
 
@@ -39,7 +39,7 @@ fn main() throws {
         git(tmp.path().to_text(), ["add", "a.txt"])
         git(tmp.path().to_text(), ["commit", "-q", "-m", "base"])
         // Two new, untracked test files and a changed one, as #1798 committed.
-        process::run("mkdir", ["-p", f"{tmp.path().to_text()}/tests"])
+        process::command("mkdir", ["-p", f"{tmp.path().to_text()}/tests"]).run()
         fs::write("tests/new.nika", tmp, "new\n")
         fs::write("tests/new.stdout", tmp, "out\n")
         fs::write("a.txt", tmp, "mine\n")
@@ -47,11 +47,11 @@ fn main() throws {
         // Another agent's git holds the shared index's lock: for a second,
         // or for the whole run.
         fs::write(".git/index.lock", tmp, "")
-        if mode == "brief" { process::run("sh", ["-c", f"(sleep 1; rm -f {tmp.path().to_text()}/.git/index.lock) >/dev/null 2>&1 &"]) }
+        if mode == "brief" { process::command("sh", ["-c", f"(sleep 1; rm -f {tmp.path().to_text()}/.git/index.lock) >/dev/null 2>&1 &"]).run() }
         println(f"== lock {mode}")
         println(run_commit(nikaia.clone(), repo.clone(), tmp).replace(git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"]), "SHA8"))
-        process::run("sleep", ["1.2"])
-        process::run("rm", ["-f", f"{tmp.path().to_text()}/.git/index.lock"])
+        process::command("sleep", ["1.2"]).run()
+        process::command("rm", ["-f", f"{tmp.path().to_text()}/.git/index.lock"]).run()
         println("status:")
         println(git(tmp.path().to_text(), ["status", "--short"]))
         if mode == "held" {

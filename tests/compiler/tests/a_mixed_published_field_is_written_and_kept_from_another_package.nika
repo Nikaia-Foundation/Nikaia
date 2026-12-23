@@ -44,7 +44,7 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let root = tmp.path().to_text()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{root}/xlib/src", f"{root}/xuse/src"])
+	process::command("mkdir", ["-p", f"{root}/xlib/src", f"{root}/xuse/src"]).run()
 	fs::write("xlib/nikaia.toml", tmp, "[package]\nname = \"xlib\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"xuse/nikaia.toml",
@@ -88,7 +88,7 @@ fn main() throws {
     println(f\"{m.name} {m.n} {k}\")
 }
 ")
-	let run = process::run(nikaia, ["run"]; dir: f"{root}/xuse")
+	let run = process::command(nikaia, ["run"]).dir(f"{root}/xuse").run()
 	println("-- the program in another package")
 	print(run.stdout)
 	for line in shown(run.stderr, root) { println(line) }

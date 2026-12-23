@@ -149,7 +149,7 @@ pub async fn cr_std_tree(manifest: &std::path::Path, base: &str, triple: &str, c
     if locked { args.push(String::from("--locked")); }
     for arg in ["-p", "nikaia-std", "-e", "normal,no-proc-macro", "--prefix", "none", "--target"] { args.push(nikaia_std::block::Text::from(arg.to_string())); }
     args.push(nikaia_std::block::Text::from(triple.to_string()));
-    let ran = match process::run(cargo, args, start, env.copy_owned(), env_remove.copy_owned(), false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    let ran = match process::command(cargo, args).dir(start).envs(env.copy_owned()).env_removes(env_remove.copy_owned()).run().await {
         Ok(value) => value,
         Err(_error) => { return vec![]; },
     };

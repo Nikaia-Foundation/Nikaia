@@ -23,7 +23,7 @@ fn words(n: i64) -> Vec[String] {
 }
 
 fn echoed() -> String throws {
-    let out = process::run("echo", [" abc "]).stdout
+    let out = process::command("echo", [" abc "]).run().stdout
     return out.trim()
 }
 

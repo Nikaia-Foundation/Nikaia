@@ -54,7 +54,7 @@ fn batch_field(text: String, key: String) -> String {
 fn batch_info(brief: String) -> String throws {
     for exe in ["target/fast/nikaia", "target/release/nikaia"] {
         if fs::exists(exe, fs::Root::Anywhere) {
-            let out = process::run(exe, ["run", "scripts/agent.nika", "--", "--info", brief.clone()])
+            let out = process::command(exe, ["run", "scripts/agent.nika", "--", "--info", brief.clone()]).run()
             let line = out.stdout.trim().clone()
             if out.ok && line.split(" ").count() == 5 { return line }
             return "builder sonnet 120 20 medium"
@@ -141,7 +141,7 @@ fn batch_issue_brief(dir: String, line: String) -> String throws {
             area = " " + fs::read_to_string(lane_area, fs::Root::Dir(".")).trim().clone()
         }
         fs::write(file, fs::Root::Dir("."), template.replace("{N}", n).replace("{AREA}", area))
-        let abs = process::run("realpath", [file.clone()]).stdout.trim().clone()
+        let abs = process::command("realpath", [file.clone()]).run().stdout.trim().clone()
         let text = fs::read_to_string(file, fs::Root::Dir("."))
         fs::write(file, fs::Root::Dir("."), text.replace("{REPORT}", f"{abs}.report.md"))
     }
@@ -159,7 +159,7 @@ fn batch_run(dir: String) -> String throws {
         let path = batch_report_path(dir, brief)
         if path == "" {
             if !fs::exists(f"{dir}/{brief}", fs::Root::Dir(".")) { return f"CUT {brief}: brief missing" }
-            let abs = process::run("realpath", [f"{dir}/{brief}"])
+            let abs = process::command("realpath", [f"{dir}/{brief}"]).run()
             let path_abs = abs.stdout.trim().clone()
             // The brief as a relative path: agent.nika refuses one outside the working directory.
             let info = batch_info(f"{dir}/{brief}")
@@ -167,7 +167,7 @@ fn batch_run(dir: String) -> String throws {
         }
         let mut text = fs::read_to_string(path, fs::Root::Dir("."))
         if batch_auto(text) {
-            let date = process::run("date", ["+%Y-%m-%d"]).stdout.trim().clone()
+            let date = process::command("date", ["+%Y-%m-%d"]).run().stdout.trim().clone()
             if !text.ends_with("\n") { text = text + "\n" }
             text = text + f"Supervisor: {date}: auto-accepted (Result/Deviation as written)\n"
             fs::write(path, fs::Root::Dir("."), text.clone())

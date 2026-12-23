@@ -13,12 +13,12 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/words/src", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/words/src", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("words/nikaia.toml", tmp, "[package]\nname = \"words\"\nversion = \"0.1.0\"\n")
     fs::write("words/src/main.nika", tmp, "pub grammar Interned {\n\t@stream entry rule names -> winnow_grammar::Symbol = name+\n\tentry rule all -> Vec[winnow_grammar::Symbol] = ns:name+ eof -> { ns }\n\tentry rule count -> i64 = ns:name+ eof -> { ns.len() as i64 }\n\tentry rule plain -> String = w:until(\";\") \";\" eof -> { w.clone() }\n\trule name -> winnow_grammar::Symbol = n:ident \";\" -> { n }\n}\n")
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nwords = { path = \"../words\" }\n")
     fs::write("app/src/main.nika", tmp, "use words\nuse std::winnow_grammar\n\nfn main() throws {\n\tlet table = winnow_grammar::InternerContext()\n\tprintln(words::Interned::all(\"x;y;\").len())\n\tprintln(words::Interned::plain(\"x;\"; words: table))\n}\n")
-    let out = process::run(toolchain(), ["run", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["run", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     let mut shown: Vec[String] = []
     for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
         let text = line.trim()

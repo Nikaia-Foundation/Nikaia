@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 
 fn run(nikaia: String, tmp: ref fs::Root, given: String) throws {
 	let at = tmp.path().to_text()
-	let out = process::run(
+	let out = process::command(
 		"sh",
 		[
 			"-c",
@@ -24,11 +24,11 @@ fn run(nikaia: String, tmp: ref fs::Root, given: String) throws {
 			given.clone(),
 			at.clone(),
 		],
-	)
-	let built = process::run(
+	).run()
+	let built = process::command(
 		"sh",
 		["-c", "grep -c '^stop ledger inferred' \"$0/trace\"", at],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	let stop = out.stdout.trim().clone()
 	println(f"{given}: lowered {built} time(s), stop names it: {stop.starts_with(f"{given}:6: the program stopped")}")
 }

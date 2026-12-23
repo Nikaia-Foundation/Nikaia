@@ -24,15 +24,15 @@ fn main() throws {
 	)
 	let file = f"{tmp.path().to_text()}/reads.nika"
 	let rust = f"{tmp.path().to_text()}/reads.rs"
-	let lowered = process::run(nikaia, ["lower", "-o", rust.clone(), file.clone()])
+	let lowered = process::command(nikaia, ["lower", "-o", rust.clone(), file.clone()]).run()
 	println(f"lowered: exit {lowered.code}")
-	let text = process::run("cat", [rust]).stdout
+	let text = process::command("cat", [rust]).run().stdout
 	for line in text.lines() {
 		if line.contains("xs[") || line.contains("grid[") || line.contains("index::get") {
 			println(line.trim())
 		}
 	}
-	let ran = process::run(nikaia, ["run", file])
+	let ran = process::command(nikaia, ["run", file]).run()
 	println(f"ran: exit {ran.code}")
 	print(ran.stdout)
 	for line in ran.stderr.lines() {

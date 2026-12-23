@@ -38,7 +38,7 @@ fn main() throws {
 }
 "
     fs::write("p.nika", tmp, source)
-    let out = process::run(nikaia, ["lower", "--trust", "-o", "p.rs", "p.nika"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["lower", "--trust", "-o", "p.rs", "p.nika"]).dir(tmp.path().to_text()).run()
     println("-- --trust")
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.starts_with("input provenance") || line.starts_with("    ") && line.contains(" is ") {
@@ -51,6 +51,6 @@ fn main() throws {
             println(line.trim())
         }
     }
-    let ran = process::run(nikaia, ["run", "p.nika", "--", "w"]; dir: tmp.path().to_text())
+    let ran = process::command(nikaia, ["run", "p.nika", "--", "w"]).dir(tmp.path().to_text()).run()
     println(f"-- run\n{ran.stdout.trim()}")
 }

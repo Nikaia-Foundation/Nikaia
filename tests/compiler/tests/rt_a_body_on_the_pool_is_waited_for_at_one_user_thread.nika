@@ -29,10 +29,10 @@ fn main() throws {
 		let mut right = 0
 		let mut runs = 0
 		while runs < 20 {
-			let out = process::run(
+			let out = process::command(
 				toolchain(),
-				["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
-			)
+				["run", "child.nika"],
+			).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml").run()
 			if out.code == 0 && out.stdout.trim() == "a!b!" {
 				right += 1
 			}

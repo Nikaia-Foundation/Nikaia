@@ -51,6 +51,11 @@ reports under *Briefs and reports*.
   named by what it is ("the JSON reader for the tools", "the language
   server"), with its issue number only in brackets after the name, never the
   number alone.
+* **No internal labels in a message to the owner** (owner, 2026-12-20): a
+  message says what a thing is, never by a label that points elsewhere, such
+  as a decision number (`D30`), a name like "Way A", an ADR name, a question
+  number of another issue or a date of an earlier ruling. Where an earlier
+  ruling matters, the message says what it ruled, in a sentence of its own.
 * **Left out**: the machinery of getting there, such as a suite that went red
   and then green, a QA round, a merge conflict, a badge regenerated or a fix
   of our own slip. These belong in the drive log and the reports. A report
@@ -95,6 +100,14 @@ reports under *Briefs and reports*.
   changed, the work gate as CI runs it (`NIKAIA_WORK_LOG=target/work.log
   nikaia run scripts/ledgers.nika -- --check`, then `nikaia run
   scripts/workgate.nika -- --log target/work.log`). Red means no push.
+  **A merge refreshes the ledgers first and checks them once, at the end**:
+  after the last source change (the lowered files settled, the fixes in)
+  `nikaia run scripts/ledgers.nika -- --refresh`, commit what it wrote, then
+  the one `--check` above on that commit. Two merged branches almost always
+  leave a ledger stale, so a `--check` before the refresh only says so, and
+  must run again (2026-12-22: 40 minutes check, 16 refresh, 39 check again).
+  `--queue-merge` and `--land` do it in this order, and `--land` does not
+  refresh again a tree the last green refresh left as it is.
 * **Green is green** (owner, 2026-11-17): a batch the full suite passed is
   not tested in full again only because `develop` moved meanwhile. The driver
   merges `origin/develop` and runs the short checks, up to three rounds
@@ -250,10 +263,27 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   only refs that touch what is red; a ref that merges clean and touches no
   compiler, `std` or test source (a website page, a document) is landed
   while the red fix runs.
+* **A batch closes when the next check is free** (owner, 2026-12-23). What
+  bounds a batch is time, not a number of commits: it takes in queues while
+  the checks are busy and no longer. The red session steers by it and
+  departs from it where the case asks for it.
+  1. The short checks of `--land` are free: the batch is closed and they
+     start. From here it takes only fixes for what they find red.
+  2. Meanwhile the next batch is gathered on top of the closed one, in
+     another checkout, so it is merged and regenerated when the checks are
+     free again. Who does that is the red session's choice.
+  3. Short checks green and no CI run on `develop` under way: pushed. While
+     one runs the push waits for it, so one run goes at a time and a red one
+     is known before the next batch lies on top (73 of 200 runs from 12-14
+     to 12-22 overlapped the next). The fix of a red `develop` does not wait.
+  4. A red that is not fixed quickly takes its queue out of the batch and
+     into the next one, or back to its lane with the reason; the rest lands.
 * **`red/next` holds the integrator's newest state** (owner, 2026-12-22).
   `--queue-merge` force-pushes HEAD to `red/next` once the batch is merged
   and regenerated, and `--land` sets it to `develop`'s head after the push
-  and the release (`RED-NEXT <sha>` in the output). A lane rebases or merges
+  and the release (`RED-NEXT <sha>` in the output). A batch whose ledger
+  refresh failed is not published (`RED-NEXT not published`): the red session
+  repairs the ledgers or takes the batch back first. A lane rebases or merges
   its queue onto `origin/red/next`, not onto `develop`, so the next batch
   starts from the state the integrator already regenerated and its merge
   makes the generated files again in fewer rounds. When a queue is dropped
@@ -334,7 +364,13 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     the changed scripts and the changed tests, and the tests of the areas the
     change touches by `scripts/area-tests.txt` (#4112; `pre-push.nika`'s
     `area-tests` runs the same list before each commit). When a red run on
-    `develop` shows an area the list lacks, the red lane adds its line;
+    `develop` shows an area the list lacks, the red lane adds its line; A round
+    runs every step and names each red one (only a compiler that does not
+    build ends it), so QA gets the defects of a batch together; the log has each
+    step's verdict when it ends (`LOCAL GREEN`, `LOCAL RED` with the failing
+    tests and first errors), so a repair can begin before the round is over;
+    `drive.nika --merge-check BASE` runs the same round on HEAD and pushes
+    nothing;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
     passed; that `develop` is merged in first when HEAD lacks it, and its
     changes are short-checked. Pending, or red from another lane's push:
@@ -1023,6 +1059,13 @@ own driver run:
   the issues labelled `sat-search`: the search of the SAT core (#4074):
   modes and phases, minimisation, inprocessing in `sv_inproc.nika`,
   chronological backtracking; propagation and the arena stay sat-core's.
+* **Alethe lane, `docs/briefs/alethe/`** (owner, 2026-12-20): the issues
+  labelled `alethe`: every certificate of the proof books exported as Alethe
+  and checked by Carcara in CI (ADR-270 D5, D6), first the `R` and `S`
+  certificates (#4258), then the `st` logs (#4259); and the checker proved
+  sound by Nikaia's own prover (ADR-270 D30, owner 2026-12-20): each rule's
+  soundness a claim, the unproved claims the language's work list (#798,
+  #386), cross-checked by Carcara, Kani and a second verified kernel.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose

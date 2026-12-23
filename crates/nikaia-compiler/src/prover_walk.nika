@@ -670,6 +670,17 @@ fn prover_function(
 				if arg.ty.generics.is_empty() && raw_sink_few_words(ty, program, words) {
 					scope.worded.insert(arg_name.clone())
 				}
+				// **A parameter of a type that compares by its parts is a
+				// value name** (ADR-prover-opaque-values-v1 D1): no
+				// precondition reads it.
+				if !arg.mutable
+					&& arg.ty.generics.is_empty()
+					&& !arg.ty.is_nullable
+					&& !arg.ty.is_tuple
+					&& !is_whole_number(ty)
+					&& prover_value_type(ty, program, words) {
+					scope.ints.insert(value_key(arg_name))
+				}
 				if !arg.mutable && arg.ty.generics.is_empty() && is_whole_number(ty) {
 					scope.ints.insert(arg_name.clone())
 					scope.loose.insert(arg_name.clone())
@@ -1283,7 +1294,8 @@ fn prover_stmt(
 					if carried == null && op != null {
 						carried = scope.carried_from[n]?.clone()
 					}
-					if !prover_assigned(walk, n, op, value, span, scope, words) {
+					if !prover_assigned(walk, n, op, value, span, scope, words)
+						&& !prover_value_forgotten(walk, scope, n) {
 						// **An unreadable value of a followed whole number is
 						// a fresh loose name** (ADR-prover-loops-v1 D9, #2108).
 						let followed = scope.mutables.contains(n) && scope.ints.contains(n)
@@ -1673,7 +1685,7 @@ fn prover_resumable(
 				}
 				let mut fields: Vec[String] = []
 				for path in scope.ints.clone() {
-					if !path.starts_with("self.") || path.contains("#") {
+					if !path.starts_with("self.") || path.contains("#") || path.ends_with(" =") {
 						continue
 					}
 					let now = walk.arena.var(path)
@@ -1872,14 +1884,20 @@ fn prover_parameter_fields(
 			Item::Struct { name: declared, fields, .. } => {
 				if words.resolve(declared) == ty {
 					for field in fields {
+						let field_ty = words.resolve(field.ty.name)
+						let plain = field.ty.generics.is_empty()
 						prover_parameter_path(
 							walk,
 							scope,
 							params,
 							name,
 							words.resolve(field.name),
-							words.resolve(field.ty.name),
-							field.ty.generics.is_empty(),
+							field_ty,
+							plain,
+							plain
+								&& !field.ty.is_nullable
+								&& !field.ty.is_tuple
+								&& prover_value_type(field_ty, program, words),
 							entered,
 							stays,
 							words,
@@ -1915,11 +1933,20 @@ fn prover_kept_lengths(
 						|| elements_stay(body, path, words) {
 						continue
 					}
-					if !length_stays(body, path, words) {
+					// **One the body may change is followed** as a `mut` list
+					// parameter's is (#3010): `self.cols.push(c)` makes it one
+					// more, `self.cols.clear()` 0, and anything else that may
+					// change it leaves it unknown (`prover_follow_lengths`).
+					// Not where a lambda or a task may change it.
+					let moves = !length_stays(body, path, words)
+					if moves && pinned_in(body, words).contains("self") {
 						continue
 					}
 					scope.has_length(walk.arena, path, null)
 					let length = length_of(path)
+					if moves {
+						scope.mutables.insert(length.clone())
+					}
 					let at_entry = walk.arena.var(length)
 					scope.entry.insert(length, at_entry)
 				}
@@ -1965,6 +1992,7 @@ fn prover_dependency_fields(
 				field.name,
 				field_ty,
 				held.is_empty() && !view,
+				held.is_empty() && !view && (field_ty == "String" || field_ty == "bool"),
 				true,
 				stays,
 				words,
@@ -1984,6 +2012,7 @@ fn prover_parameter_path(
 	field: String,
 	field_ty: String,
 	plain: bool,
+	valued: bool,
 	entered: bool,
 	stays: ref Block?,
 	words: ref winnow_grammar::InternerContext,
@@ -1991,6 +2020,14 @@ fn prover_parameter_path(
 	let path = f"{name}.{field}"
 	// Only a field `stays` cannot change, where it is given.
 	if stays != null && !elements_stay(stays ?? return, path, words) {
+		// **A value field the body writes is followed too**
+		// (ADR-prover-opaque-values-v1 D3).
+		let written = stays ?? return
+		if valued && !is_whole_number(field_ty) && !pinned_in(written, words).contains(name) {
+			scope.ints.insert(value_key(path))
+			scope.mutables.insert(path.clone())
+			return
+		}
 		// **A whole number the body writes is followed as a `let mut` is**
 		// (ADR-prover-walk-v1 D15, #3652): its entry value until the first
 		// write, the written value after it, unknown again where anything
@@ -2012,6 +2049,11 @@ fn prover_parameter_path(
 			scope.not_negative(walk.arena, path)
 		}
 		return
+	}
+	// **A field of a type that compares by its parts is a value name**
+	// (ADR-prover-opaque-values-v1 D1): no precondition reads it.
+	if valued && !is_whole_number(field_ty) {
+		scope.ints.insert(value_key(path))
 	}
 	if plain && is_whole_number(field_ty) {
 		scope.ints.insert(path.clone())
@@ -2166,6 +2208,17 @@ fn prover_literal_fields(
 		let field_name = words.resolve(field.name)
 		let path = f"{name}.{field_name}"
 		let term = prover_field_value(walk, scope, field.value, field_name, words)
+		// **A field given a value constant or a value name is a value name**
+		// (ADR-prover-opaque-values-v1 D3): `R { why: "" }`.
+		if term == null {
+			let valued = prover_field_valued(walk, scope, field.value, field_name, words)
+			if valued != null {
+				scope.ints.insert(value_key(path))
+				let named = walk.arena.var(path)
+				let fact = walk.arena.equal(named, valued ?? 0)
+				scope.facts.push(fact)
+			}
+		}
 		if term != null {
 			scope.ints.insert(path.clone())
 			scope.loose.remove(path)
@@ -2228,6 +2281,57 @@ fn prover_field_value(
 		fn(n) { prover_pinned(walk.state.pinned, scope, n) },
 		walk.arena.nodes,
 	)
+}
+
+/// A field's value as a value constant or a value name
+/// (ADR-prover-opaque-values-v1 D3), where `prover_field_value` reads no
+/// whole number.
+fn prover_field_valued(
+	mut walk: ProverWalk,
+	scope: ref ProverScope,
+	value: ref Expr?,
+	field_name: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	if value == null {
+		if !scope.ints.contains(value_key(field_name)) {
+			return null
+		}
+		return walk.arena.var(field_name)
+	}
+	let written = value ?? return null
+	return value_side(
+		written,
+		words,
+		fn(n) { scope.ints.contains(n) },
+		fn(n) { prover_pinned(walk.state.pinned, scope, n) },
+		walk.arena.nodes,
+	)
+}
+
+/// **A `let` of a value constant or a value name binds a value name**
+/// (ADR-prover-opaque-values-v1 D3): `let s = ""` knows `s == ""`.
+fn prover_let_valued(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	name: ref String,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let valued = value_side(
+		value,
+		words,
+		fn(n) { scope.ints.contains(n) },
+		fn(n) { prover_pinned(walk.state.pinned, scope, n) },
+		walk.arena.nodes,
+	)
+		?? return false
+	scope.ints.insert(value_key(name))
+	if !walk.arena.mentions(valued, name) {
+		let named = walk.arena.var(name)
+		scope.facts.push(walk.arena.equal(named, valued))
+	}
+	return true
 }
 
 /// The list a field is given by name, or by the same name.
@@ -2536,7 +2640,17 @@ fn prover_let(
 		// **A call's result is read through its fields** (supervisor
 		// decision, 2026-11-12, for ADR-prover-refusals-v1 D9), as a parameter is (ADR-prover-walk-v1
 		// D3): `shape.code.len()` of `let shape = where_shape(lines)`.
-		Expr::Call { .. } => prover_result_fields(walk, scope, name, ty, span, program, words),
+		Expr::Call { .. } => prover_result_fields(
+			walk,
+			scope,
+			name,
+			ty,
+			span,
+			program,
+			words,
+			own,
+			library,
+		),
 		Expr::MethodCall { .. } => prover_result_fields(
 			walk,
 			scope,
@@ -2545,10 +2659,22 @@ fn prover_let(
 			span,
 			program,
 			words,
+			own,
+			library,
 		),
 		// **So is an element taken from a list** (ADR-369 D3, #3063): `u.len`
 		// of `let u = all[i]` or `let u = all.first() ?? return 0`.
-		Expr::Index { .. } => prover_result_fields(walk, scope, name, ty, span, program, words),
+		Expr::Index { .. } => prover_result_fields(
+			walk,
+			scope,
+			name,
+			ty,
+			span,
+			program,
+			words,
+			own,
+			library,
+		),
 		Expr::Coalesce { .. } => prover_result_fields(
 			walk,
 			scope,
@@ -2557,6 +2683,8 @@ fn prover_let(
 			span,
 			program,
 			words,
+			own,
+			library,
 		),
 		else => {},
 	}
@@ -2585,6 +2713,8 @@ fn prover_let(
 		if value_at_entry != null {
 			scope.entry.insert(name.clone(), value_at_entry ?? 0)
 		}
+	} else if prover_let_valued(walk, scope, name, value, words) {
+		// A value name (ADR-prover-opaque-values-v1 D3): `let s = ""`.
 	} else if prover_let_typed(walk, ty, span, words, 0) || (called && called_whole) {
 		scope.ints.insert(name.clone())
 		scope.loose.insert(name.clone())
@@ -2641,6 +2771,8 @@ fn prover_result_fields(
 	span: Span,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
 ) {
 	let mut declared: String = ""
 	if ty != null {
@@ -2653,6 +2785,42 @@ fn prover_result_fields(
 	}
 	let mut not_params: collections::BTreeSet[String] = collections::BTreeSet()
 	prover_parameter_fields(walk, scope, not_params, name, declared, false, null, program, words)
+	prover_result_value_fields(scope, name, declared, program, words, own, library)
+}
+
+/// **A dependency's result's text and `bool` fields are value names**
+/// (ADR-prover-opaque-values-v1 D1): `ruled.why` of `let ruled =
+/// logic::sv_rule_input(..)`, whose type the program does not declare.
+fn prover_result_value_fields(
+	mut scope: ProverScope,
+	name: ref String,
+	ty: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+) {
+	for item in program.items {
+		match item.node {
+			Item::Struct { name: declared, .. } => {
+				if words.resolve(declared) == ty {
+					return
+				}
+			},
+			else => {},
+		}
+	}
+	let contract = own.types[ty]?.clone() ?? library.types[ty]?.clone() ?? return
+	for field in contract.fields {
+		match field.ty {
+			Ty::Named { name: field_ty, args: held, view } => {
+				if held.is_empty() && !view && (field_ty == "String" || field_ty == "bool") {
+					scope.ints.insert(value_key(f"{name}.{field.name}"))
+				}
+			},
+			else => {},
+		}
+	}
 }
 
 /// **What the ledger ensures of an optional result, where `??` takes it**
@@ -4781,7 +4949,7 @@ fn prover_if(
 		written_of,
 		condition,
 	)
-	prover_condition_lengths(walk, cond, scope, words)
+	prover_condition_lengths(walk, cond, scope, program, words)
 	// **A call in the condition is a whole number of its own** (ADR-prover-stated-facts-v1
 	// D3), as in a `let`'s value: `if kind(t) == 0` reads `kind`'s summary
 	// as `let k = kind(t)` then `if k == 0` does (ADR-359 D14).
@@ -5518,7 +5686,7 @@ fn prover_match(
 		written_of,
 		condition,
 	)
-	prover_condition_lengths(walk, value, scope, words)
+	prover_condition_lengths(walk, value, scope, program, words)
 	let cond_leaves = leaves_expr(
 		value,
 		fn(e) { prover_throws(e, at, program, words, own, library, unaliased) },
@@ -7747,7 +7915,7 @@ fn prover_outside_index(
 /// **Data from outside at a raw sink** (ADR-raw-sinks-1 D2, D3, D10, D11,
 /// D14, D15): each part of the markup of `html::Raw`, of the text of
 /// `db::raw` (after the guard `db::is_identifier`), of the program
-/// `process::run` runs, and each part of a path under a root that may name
+/// `process::command` runs, and each part of a path under a root that may name
 /// any file (`fs::Root::Anywhere`, `Dir("/")`, or a `Dir` whose directory
 /// comes from outside, D11) that comes from outside, is not a whole number
 /// the walk follows, and is not proved to meet the sink's precondition, is
@@ -7832,7 +8000,10 @@ fn prover_raw_sink(
 			ask,
 			written_of,
 		)
-	} else if callee == "process::run" && !args.is_empty() {
+	} else if callee == "process::command" && !args.is_empty() {
+		// ADR-process-command-v1 D5: `process::command(program, args)` names
+		// a program and its arguments, and each step of a joined command is
+		// one such call.
 		let mut parts: Vec[Expr] = []
 		raw_sink_parts(args[0], holes_of, parts)
 		// D14: a guarded name joined after a clean part names a file inside
@@ -7845,7 +8016,7 @@ fn prover_raw_sink(
 		let sink = ParamSink {
 			index: -1,
 			kind: "program",
-			sink: "the program `process::run` runs",
+			sink: "the program `process::command` names",
 			operation: "",
 			root_part: false,
 			guard: guard,
@@ -7873,6 +8044,7 @@ fn prover_raw_sink(
 				walk,
 				args[1],
 				"",
+				callee,
 				span,
 				scope,
 				at,
@@ -7884,10 +8056,12 @@ fn prover_raw_sink(
 				written_of,
 			)
 		}
-	} else if callee == "process::Stream::File" && !args.is_empty() {
+	} else if raw_sink_process_file(callee) && !args.is_empty() {
 		// ADR-243 D11: the file a child's stream goes to is opened by this
 		// program for writing, under no root, so it may name any file, as a
-		// path under `fs::Root::Anywhere` (ADR-raw-sinks-1 D11, D14).
+		// path under `fs::Root::Anywhere` (ADR-raw-sinks-1 D11, D14); so is
+		// a file it appends to, copies it into or reads its input from
+		// (ADR-process-command-v1 D2, D5).
 		let mut parts: Vec[Expr] = []
 		raw_sink_parts(args[0], holes_of, parts)
 		let mut guard = String()
@@ -7897,8 +8071,14 @@ fn prover_raw_sink(
 		let sink = ParamSink {
 			index: -1,
 			kind: "path",
-			sink: "the file `process::Stream::File` opens for a program's output, which may name any file",
-			operation: "write",
+			sink: if callee == "process::Input::File" {
+				f"the file `{callee}` opens for a program's input, which may name any file"
+			} else if callee == "process::Stream::Tee" {
+				f"the file `{callee}` opens for a copy of a program's output, which may name any file"
+			} else {
+				f"the file `{callee}` opens for a program's output, which may name any file"
+			},
+			operation: if callee == "process::Input::File" { "read" } else { "write" },
 			root_part: false,
 			guard: guard,
 			stated: false,
@@ -8157,6 +8337,7 @@ fn raw_sink_through(
 				walk,
 				all[sink.index],
 				f", through `{callee}`",
+				raw_sink_runner(sink.operation),
 				span,
 				scope,
 				at,
@@ -8191,7 +8372,7 @@ fn raw_sink_through(
 		if sink.kind == "option" {
 			let first = raw_sink_option_judged(walk, all[sink.index], scope, words, ask, written_of)
 				?? continue
-			// A list handed on (`for p in paths { process::run(…, [p]) }`) is
+			// A list handed on (`for p in paths { process::command(…, [p]).run() }`) is
 			// no text to check where it runs: it stays a warning, as a list
 			// built out of sight does (#2694).
 			if !(function.texts.get(sink.index) ?? false) {
@@ -8333,7 +8514,7 @@ fn raw_sink_through(
 	}
 }
 
-/// **A list handed to a parameter whose elements reach `process::run`**
+/// **A list handed to a parameter whose elements reach `process::command`**
 /// (ADR-raw-sinks-1 D18 item 1, #3353): the list is judged as a whole
 /// (`NK1308` where it comes from outside and was not filled with proved
 /// values), but no check stands at the call: the elements the callee picks
@@ -8560,13 +8741,13 @@ pub fn raw_check_sql() -> i64 sync {
 	return -2
 }
 
-/// The check the start of an argument of `process::run` stands for in
+/// The check the start of an argument of `process::command` stands for in
 /// `raw_paths` (D18): `process::is_operand`.
 pub fn raw_check_option() -> i64 sync {
 	return -3
 }
 
-/// The check a list of arguments of `process::run` stands for in
+/// The check a list of arguments of `process::command` stands for in
 /// `raw_paths` (D18, #2694): `process::is_operand` of each element, a list
 /// bound or handed through a parameter, which no literal shows.
 pub fn raw_check_options() -> i64 sync {
@@ -8624,7 +8805,7 @@ fn raw_sink_checked_parts(
 /// (ADR-raw-sinks-1 D7): `raw_sink_part`, its `NK1308` kept in `raw_paths`
 /// by the id of `whole` with `check` where `checked`, else noted as refused
 /// under `warn` too (`note`, one of `raw_sink_unchecked_notes`). `whole` is
-/// the value the part starts (an argument of `process::run`, D18), checked
+/// the value the part starts (an argument of `process::command`, D18), checked
 /// as a whole where it runs: the hole of an `f"…"` is no value of its own,
 /// and a whole that starts with an option is refused even where its first
 /// part is empty (#2694).
@@ -8706,7 +8887,7 @@ fn raw_sink_checked_part(
 	}
 }
 
-/// **Whether an argument of `process::run` is checked where it runs**
+/// **Whether an argument of `process::command` is checked where it runs**
 /// (ADR-raw-sinks-1 D7, D18): its error is the call's own,
 /// `io::IoError::Other`, which leaves a function that `throws` or goes to
 /// the `catch` that guards the call; not in a lambda.
@@ -8790,11 +8971,11 @@ pub fn raw_sink_unchecked_note() -> String sync {
 	return "`raw-sinks = \"warn\"` checks a part like this one where it runs only in a function that `throws`, so it refuses it here too."
 }
 
-/// The note of an argument of `process::run` no run-time check can stand
+/// The note of an argument of `process::command` no run-time check can stand
 /// for (D7, D18): neither does the function `throw` nor does a `catch`
 /// guard the call.
 pub fn raw_sink_unchecked_option_note() -> String sync {
-	return "`raw-sinks = \"warn\"` checks an argument of `process::run` where it runs only in a function that `throws` or under a `catch` that guards the call, so it refuses it here too."
+	return "`raw-sinks = \"warn\"` checks an argument of `process::command` where it runs only in a function that `throws` or under a `catch` that guards the call, so it refuses it here too."
 }
 
 /// The note of an `NK1308` at a call of a function that states the sink's
@@ -8858,7 +9039,7 @@ fn raw_sink_part(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	written_of: fn(ref Expr) -> String sync,
 ) {
-	// A list handed whole to a parameter that reaches `process::run`
+	// A list handed whole to a parameter that reaches `process::command`
 	// passes where every value pushed into it was proved (D18 item 3).
 	if raw_sink_worded(part, scope, program, words)
 		|| ((sink.kind == "options" || sink.kind == "element")
@@ -8941,7 +9122,7 @@ fn raw_sink_part(
 		words,
 	) {
 		kind = "element"
-		shown = "`process::run` through the elements of it that start an argument, which the program may read as an option"
+		shown = f"`{raw_sink_runner(sink.operation)}` through the elements of it that start an argument, which the program may read as an option"
 	}
 	let carried = ParamSink {
 		index: index,
@@ -9098,7 +9279,7 @@ fn raw_sink_operand_call(
 
 /// **A list whose every value starts proved** (ADR-raw-sinks-1 D18 item 3,
 /// `ProverState::option_lists`): a list the walk followed, handed to a
-/// parameter whose elements reach `process::run`, or an element of it a
+/// parameter whose elements reach `process::command`, or an element of it a
 /// `for` binds (`prover_for`).
 fn raw_sink_proved_list(
 	walk: ref ProverWalk,
@@ -9200,7 +9381,7 @@ fn raw_sink_finding(
 	})
 }
 
-/// **The arguments of `process::run`** (ADR-raw-sinks-1 D18): the start of
+/// **The arguments of `process::command`** (ADR-raw-sinks-1 D18): the start of
 /// each element of a list literal is a raw sink, its guard
 /// `process::is_operand`. A literal `"--"` proves no element after it: it
 /// ends only the `-` options, and a Windows program reads a leading `/` as
@@ -9247,6 +9428,7 @@ fn raw_sink_options(
 	mut walk: ProverWalk,
 	list: ref Expr,
 	through: String,
+	runner: String,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
@@ -9263,6 +9445,7 @@ fn raw_sink_options(
 				walk,
 				items,
 				through,
+				runner,
 				span,
 				scope,
 				at,
@@ -9301,6 +9484,7 @@ fn raw_sink_options(
 					walk,
 					carried,
 					through,
+					runner,
 					span,
 					scope,
 					at,
@@ -9319,8 +9503,8 @@ fn raw_sink_options(
 			let sink = ParamSink {
 				index: -1,
 				kind: "options",
-				sink: "the arguments of `process::run`, each of which the program may read as an option",
-				operation: "",
+				sink: f"the arguments of `{runner}`, each of which the program may read as an option",
+				operation: runner.clone(),
 				root_part: false,
 				guard: "",
 				stated: false,
@@ -9351,7 +9535,28 @@ fn raw_sink_options(
 	}
 }
 
-/// **The items of a list that fills the arguments of `process::run`, each
+/// **A file a program's stream is opened on** (ADR-243 D11,
+/// ADR-process-command-v1 D2): written by `Stream::File`, `Append` and
+/// `Tee`, read by `Input::File`.
+fn raw_sink_process_file(callee: String) -> bool sync {
+	return callee == "process::Stream::File"
+		|| callee == "process::Stream::Append"
+		|| callee == "process::Stream::Tee"
+		|| callee == "process::Input::File"
+}
+
+/// **The function that starts a program, kept by an argument sink**
+/// (ADR-process-command-v1 D5): a sink of kind `options`, `option` or
+/// `element` keeps it in `operation`, which only a path's reads, `""` for
+/// `process::command`, so a carried sink names the call it reaches.
+fn raw_sink_runner(operation: String) -> String sync {
+	if operation.is_empty() {
+		return "process::command"
+	}
+	return operation.clone()
+}
+
+/// **The items of a list that fills the arguments of `process::command`, each
 /// judged by the part it starts with** (ADR-raw-sinks-1 D18 item 1,
 /// `raw_sink_options`): the items of a list literal there, or the values
 /// put into a followed list that start with a parameter (#3131).
@@ -9359,6 +9564,7 @@ fn raw_sink_option_items(
 	mut walk: ProverWalk,
 	items: ref Vec[Expr],
 	through: String,
+	runner: String,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
@@ -9372,8 +9578,8 @@ fn raw_sink_option_items(
 	let sink = ParamSink {
 		index: -1,
 		kind: "option",
-		sink: "the start of an argument of `process::run`, which the program may read as an option",
-		operation: "",
+		sink: f"the start of an argument of `{runner}`, which the program may read as an option",
+		operation: runner.clone(),
 		root_part: false,
 		guard: "process::is_operand",
 		stated: false,
@@ -9392,6 +9598,7 @@ fn raw_sink_option_items(
 				walk,
 				carried,
 				through,
+				runner,
 				span,
 				scope,
 				at,
@@ -9581,7 +9788,7 @@ fn raw_sink_may_be_empty(
 	return raw_sink_may_be_empty(walk, bound, scope, words, written_of, depth + 1)
 }
 
-/// **The part of an argument of `process::run` to judge**
+/// **The part of an argument of `process::command` to judge**
 /// (`raw_sink_option_start`), none where the name it starts with is proved
 /// `process::is_operand` itself (ADR-raw-sinks-1 D18 item 1): `let dir =
 /// lane.clone()` checked as `dir` is proved, whatever `lane` holds.
@@ -10236,7 +10443,7 @@ fn mut_start_judged(
 	return false
 }
 
-/// **The part an argument of `process::run` starts with, through a root**
+/// **The part an argument of `process::command` starts with, through a root**
 /// (ADR-raw-sinks-1 D18 item 4): `raw_sink_first_part`, and where that part
 /// is the path of a root (`root.path()`, `root.join(part).path()`, through
 /// `.to_text()` or `.display()`), the part the root's own directory starts
@@ -10347,7 +10554,7 @@ fn raw_sink_call_start(
 	}
 }
 
-/// **A list that fills the arguments of `process::run`, followed**
+/// **A list that fills the arguments of `process::command`, followed**
 /// (ADR-raw-sinks-1 D18, `ProverState::option_lists`): a `let` of one name
 /// to a list literal starts it, judged by its elements as the sink judges
 /// them; a `push` of a value from outside whose start is not proved opens
@@ -10482,7 +10689,7 @@ fn raw_sink_option_list(
 /// 2 for a value from outside whose start is not proved
 /// `process::is_operand`, else 0. One that starts with a parameter of the
 /// function walked is kept in `option_carried` under the list's name, to be
-/// judged at `process::run` (D18 item 3, #3131).
+/// judged at `process::command` (D18 item 3, #3131).
 fn raw_sink_option_pushed(
 	mut walk: ProverWalk,
 	list: String,
@@ -10614,6 +10821,95 @@ fn raw_sink_few_words(
 		}
 	}
 	return false
+}
+
+/// **Whether `ty`'s `==` is its structural equality**
+/// (ADR-prover-opaque-values-v1 D1): a `String`, a `bool`, an enum of the
+/// program without data (`prover_value_enum`). A float is not one: `NaN`
+/// is not equal to itself.
+fn prover_value_type(
+	ty: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return ty == "String" || ty == "bool" || prover_value_enum(ty, program, words)
+}
+
+/// **An enum without data whose `==` is not written** (ADR-prover-opaque-values-v1
+/// D1): declared once in the program, every case without data, and no
+/// `impl Eq` for it, whose `==` is a function.
+fn prover_value_enum(
+	ty: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let mut found = false
+	for item in program.items {
+		match item.node {
+			Item::Enum { name, variants, .. } => {
+				if words.resolve(name) != ty {
+					continue
+				}
+				if found {
+					return false
+				}
+				found = variants.iter().all(fn(variant) {
+					match variant.fields {
+						VariantFields::Unit => true,
+						else => false,
+					}
+				})
+				if !found {
+					return false
+				}
+			},
+			Item::Impl { trait_name, target, .. } => {
+				let written = trait_name ?? continue
+				if words.resolve(written) == "Eq" && words.resolve(target.name) == ty {
+					return false
+				}
+			},
+			else => {},
+		}
+	}
+	return found
+}
+
+/// **Each case of an enum `prover_value_enum` admits is a value constant**
+/// (ADR-prover-opaque-values-v1 D2): `=case Kind::A` pinned to its place
+/// among `Kind`'s cases, so two cases are two numbers.
+fn prover_pin_cases(
+	mut pinned: collections::BTreeMap[String, i64],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
+	for item in program.items {
+		match item.node {
+			Item::Enum { name, variants, .. } => {
+				let ty = words.resolve(name)
+				if !prover_value_enum(ty, program, words) {
+					continue
+				}
+				for (i, variant) in variants.iter().enumerate() {
+					pinned.insert(case_key(f"{ty}::{words.resolve(variant.name)}"), i)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **A value name forgotten** (ADR-prover-opaque-values-v1 D3): one a write
+/// or a call changes the walk cannot read stays a value name, of no known
+/// value.
+fn prover_value_forgotten(mut walk: ProverWalk, mut scope: ProverScope, n: ref String) -> bool {
+	let key = value_key(n)
+	if !scope.ints.contains(key) {
+		return false
+	}
+	scope.rebind(walk.arena, n)
+	scope.ints.insert(key)
+	return true
 }
 
 /// `raw_sink_few_words` of a `let`'s type, the one written or the one the
@@ -10915,7 +11211,7 @@ fn raw_sink_proved_join(
 
 /// Whether a joined text starts with a part that is not outside, a literal
 /// piece or a clean value (ADR-raw-sinks-1 D14, the program of
-/// `process::run`): `f"/r/{key}/x"` does, `f"{key}/x"` and `key` do not.
+/// `process::command`): `f"/r/{key}/x"` does, `f"{key}/x"` and `key` do not.
 fn raw_sink_clean_lead(
 	arg: ref Expr,
 	scope: ref ProverScope,
@@ -13118,6 +13414,9 @@ fn prover_path_written(
 	if !scope.mutables.contains(n) || prover_assigned(walk, n, op, value, span, scope, words) {
 		return
 	}
+	if prover_value_forgotten(walk, scope, n) {
+		return
+	}
 	scope.rebind(walk.arena, n)
 	scope.ints.insert(n.clone())
 	scope.loose.insert(n.clone())
@@ -13179,6 +13478,52 @@ fn prover_path_changed(
 	for block in check_visit_stmt_blocks(stmt) {
 		for inner in block.stmts {
 			if prover_path_changed(inner.node, path, state, program, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// **Whether `stmt` may change the length of the list at the path `list`**
+/// (`self.cols`): as `prover_path_changed`, asked of the length, so a write
+/// to an item and a method that keeps the length change nothing.
+fn prover_list_path_changed(
+	stmt: ref Stmt,
+	list: String,
+	state: ref ProverState,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let seek = Seek::LengthChanged(list.clone())
+	if statement_says(stmt, seek, words) {
+		return true
+	}
+	for expr in check_visit_stmt(stmt) {
+		let lent = match expr {
+			Expr::MethodCall { receiver, args, .. } => {
+				let on = path_of(receiver, words) ?? ""
+				if on == list || !path_within(list, on) {
+					false
+				} else {
+					let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
+					prover_lends_receiver(program, words, callee) && !any_holds_path(
+						args,
+						list,
+						words,
+					)
+				}
+			},
+			else => false,
+		}
+		if !lent
+			&& prover_changes_here(expr, seek, list, state.mut_params, state.code_params, words) {
+			return true
+		}
+	}
+	for block in check_visit_stmt_blocks(stmt) {
+		for inner in block.stmts {
+			if prover_list_path_changed(inner.node, list, state, program, words) {
 				return true
 			}
 		}
@@ -13263,6 +13608,9 @@ fn prover_paths_changed(
 			else => false,
 		}
 		if before && (looped || prover_a_branch(stmt) || !prover_reads_path(stmt, n, words)) {
+			continue
+		}
+		if prover_value_forgotten(walk, scope, n) {
 			continue
 		}
 		scope.rebind(walk.arena, n)
@@ -15254,14 +15602,33 @@ fn prover_assigned(
 	if !scope.mutables.contains(n) {
 		return false
 	}
-	let read = value_term(
+	let whole = value_term(
 		value,
 		words,
 		fn(name) { scope.ints.contains(name) },
 		fn(name) { prover_pinned(walk.state.pinned, scope, name) },
 		walk.arena.nodes,
 	)
-		?? return false
+	// **A value name takes a value constant or a value name**
+	// (ADR-prover-opaque-values-v1 D3): `r.why = ""`.
+	if whole == null {
+		if op != null || !scope.ints.contains(value_key(n)) {
+			return false
+		}
+		let valued = value_side(
+			value,
+			words,
+			fn(name) { scope.ints.contains(name) },
+			fn(name) { prover_pinned(walk.state.pinned, scope, name) },
+			walk.arena.nodes,
+		)
+			?? return false
+		prover_assign_term(walk, n, valued, span, scope)
+		scope.ints.remove(n)
+		scope.ints.insert(value_key(n))
+		return true
+	}
+	let read = whole ?? return false
 	let mut term = read
 	if op != null {
 		if !scope.ints.contains(n) {
@@ -15407,7 +15774,7 @@ fn prover_follow_mutables(
 		let rules = walk.rule_loops.get(span.start as i64)?.clone() ?? []
 		prover_rules_given(walk, scope, rules)
 	}
-	prover_follow_lengths(walk, stmt, span, scope, words)
+	prover_follow_lengths(walk, stmt, span, scope, program, words)
 	prover_follow_elements(walk, stmt, scope, program, words)
 	match stmt {
 		Stmt::Let { names, mutable, ty, value, .. } => {
@@ -15449,6 +15816,18 @@ fn prover_follow_mutables(
 					Expr::Call { .. } => scope.ints.contains(n),
 					else => false,
 				}
+				// **A value constant or a value name makes a value name**
+				// (ADR-prover-opaque-values-v1 D3): `let mut s = ""`.
+				let mut valued: i64? = null
+				if term == null && !of_call {
+					valued = value_side(
+						value,
+						words,
+						fn(name) { scope.ints.contains(name) },
+						fn(name) { prover_pinned(walk.state.pinned, scope, name) },
+						walk.arena.nodes,
+					)
+				}
 				if of_call && untracked.contains(n) {
 					scope.rebind(walk.arena, n)
 				} else if of_call {
@@ -15464,13 +15843,24 @@ fn prover_follow_mutables(
 						if at_entry != null {
 							scope.entry.insert(n.clone(), at_entry ?? 0)
 						}
-					} else if !untracked.contains(n) && prover_let_typed(walk, ty, span, words, 0) {
-						// **A value the walk cannot read is a loose name** (ADR-prover-loops-v1
-						// D9, #2108), as a `let`'s is (`prover_let`).
-						scope.ints.insert(n.clone())
-						scope.loose.insert(n.clone())
-						scope.mutables.insert(n.clone())
-					}
+					} else if !untracked.contains(n) && valued != null && !walk.arena.mentions(valued
+							?? 0,
+						n) {
+							scope.ints.insert(value_key(n))
+							scope.mutables.insert(n.clone())
+							let named = walk.arena.var(n)
+							scope.facts.push(walk.arena.equal(named, valued ?? 0))
+						} else if !untracked.contains(n) && prover_let_typed(walk,
+							ty,
+							span,
+							words,
+							0) {
+								// **A value the walk cannot read is a loose name** (ADR-prover-loops-v1
+								// D9, #2108), as a `let`'s is (`prover_let`).
+								scope.ints.insert(n.clone())
+								scope.loose.insert(n.clone())
+								scope.mutables.insert(n.clone())
+							}
 			}
 		},
 		Stmt::While { .. } => {},
@@ -15716,6 +16106,7 @@ fn prover_follow_lengths(
 	stmt: ref Stmt,
 	span: Span,
 	mut scope: ProverScope,
+	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) {
 	match stmt {
@@ -15736,7 +16127,12 @@ fn prover_follow_lengths(
 		if prover_list_given(walk, stmt, list, scope, words) {
 			continue
 		}
-		if !changes_length_in_statement(stmt, list, walk.state.readers, words) {
+		let changes = if list.contains(".") {
+			prover_list_path_changed(stmt, list, walk.state, program, words)
+		} else {
+			changes_length_in_statement(stmt, list, walk.state.readers, words)
+		}
+		if !changes {
 			continue
 		}
 		if !prover_length_set(walk, stmt, list, span, scope, words) {
@@ -15764,12 +16160,12 @@ fn prover_list_given(
 				return false
 			}
 			match target {
-				Expr::Variable(name, _) => {
-					if words.resolve(name) != list {
-						return false
-					}
-				},
+				Expr::Variable(_, _) => {},
+				Expr::Field { .. } => {},
 				else => return false,
+			}
+			if (path_of(target, words) ?? "") != list {
+				return false
 			}
 			value
 		},
@@ -15798,6 +16194,7 @@ fn prover_condition_lengths(
 	mut walk: ProverWalk,
 	cond: ref Expr,
 	mut scope: ProverScope,
+	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) sync {
 	let mut lists: Vec[String] = []
@@ -15807,7 +16204,13 @@ fn prover_condition_lengths(
 		}
 	}
 	for list in lists {
-		if changes_length_in_expr(cond, list, walk.state.readers, words) {
+		// A method that only lends `self` changes no list of it.
+		let changes = if list.contains(".") {
+			prover_list_path_changed(Stmt::Expr(cond.clone()), list, walk.state, program, words)
+		} else {
+			changes_length_in_expr(cond, list, walk.state.readers, words)
+		}
+		if changes {
 			let length = length_of(list)
 			scope.rebind(walk.arena, length)
 			scope.has_length(walk.arena, list, null)
@@ -15842,11 +16245,7 @@ fn prover_length_set(
 	}
 	return match expr {
 		Expr::MethodCall { receiver, method, args, .. } => {
-			let on = match receiver {
-				Expr::Variable(name, _) => words.resolve(name) == list,
-				else => false,
-			}
-			if !on {
+			if (path_of(receiver, words) ?? "") != list {
 				return false
 			}
 			let m = words.resolve(method).clone()
@@ -16104,7 +16503,25 @@ fn prover_length_follows(
 		return true
 	}
 	let list = (n.strip_suffix(".len()") ?? "").clone()
+	// A field's list given a new value has the new one's length.
+	if list.contains(".") && prover_path_assigned(body, list, words) {
+		return false
+	}
 	return !changes_length_in_expr(cond, list, readers, words) && !rebinds(body, list, words)
+}
+
+/// Whether `body` writes `path`, or what holds it, as a whole, at any depth.
+fn prover_path_assigned(
+	body: ref Block,
+	path: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for name in assigned_in(body, words) {
+		if path_within(path, name) {
+			return true
+		}
+	}
+	return false
 }
 
 /// **A followed list a loop changes only through an index** (#782) keeps
@@ -16912,7 +17329,7 @@ fn prover_loop_rules(
 		let under = f"{b}."
 		let mut paths: Vec[String] = []
 		for n in scope.mutables {
-			if n.starts_with(under) && !n.ends_with(".len()") && !n.contains("#") {
+			if n.starts_with(under) && !n.contains("#") {
 				paths.push(n.clone())
 			}
 		}
@@ -16927,7 +17344,12 @@ fn prover_loop_rules(
 		if cond != null {
 			let head = Stmt::Expr((cond ?? return kept).clone())
 			for p in paths {
-				keeps = keeps && !prover_path_changed(head, p, walk.state, program, words)
+				let list = p.strip_suffix(".len()")
+				keeps = keeps && !(if list != null {
+					prover_list_path_changed(head, list?.clone() ?? "", walk.state, program, words)
+				} else {
+					prover_path_changed(head, p, walk.state, program, words)
+				})
 			}
 		}
 		if !keeps {
@@ -16938,9 +17360,12 @@ fn prover_loop_rules(
 			let term = claim_term(
 				claim,
 				words,
-				fn(name) { fields.contains(name) && scope.ints.contains(f"{b}.{name}") },
 				fn(name) {
-					if fields.contains(name) {
+					fields.contains(name.strip_suffix(".len()") ?? name)
+						&& scope.ints.contains(f"{b}.{name}")
+				},
+				fn(name) {
+					if fields.contains(name.strip_suffix(".len()") ?? name) {
 						return null
 					}
 					return prover_pinned(walk.state.pinned, scope, name)
@@ -16951,6 +17376,10 @@ fn prover_loop_rules(
 			for f in fields {
 				if scope.ints.contains(f"{b}.{f}") {
 					renames.insert(f.clone(), walk.arena.var(f"{b}.{f}"))
+				}
+				let length = length_of(f"{b}.{f}")
+				if scope.ints.contains(length) {
+					renames.insert(length_of(f), walk.arena.var(length))
 				}
 			}
 			let over = walk.arena.substitute(term, renames)
@@ -17029,8 +17458,14 @@ fn prover_keeps_rule(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
-	for p in paths {
-		let seek = Seek::ElementsChanged(p.clone())
+	for written in paths {
+		let counted = written.ends_with(".len()")
+		let p = written.strip_suffix(".len()") ?? written
+		let seek = if counted {
+			Seek::LengthChanged(p.clone())
+		} else {
+			Seek::ElementsChanged(p.clone())
+		}
 		if statement_says(stmt, seek, words) {
 			return false
 		}
@@ -17042,7 +17477,8 @@ fn prover_keeps_rule(
 					if on == b && callee.starts_with(f"{owner}::") {
 						!any_holds_path(args, p, words)
 					} else if on == p {
-						!any_holds_path(args, p, words)
+						// A method on the list itself is judged below.
+						!counted && !any_holds_path(args, p, words)
 					} else if !path_within(p, on) {
 						false
 					} else {
@@ -17145,6 +17581,18 @@ fn prover_mutable_fields(
 				}
 				for field in fields {
 					let field_ty = words.resolve(field.ty.name)
+					// **A value field is followed too** (ADR-prover-opaque-values-v1 D3).
+					if field.ty.generics.is_empty()
+						&& !field.ty.is_nullable
+						&& !field.ty.is_tuple
+						&& !is_whole_number(field_ty)
+						&& prover_value_type(field_ty, program, words) {
+						let path = f"{name}.{words.resolve(field.name)}"
+						scope.rebind(walk.arena, path)
+						scope.ints.insert(value_key(path))
+						scope.mutables.insert(path)
+						continue
+					}
 					if !field.ty.generics.is_empty() || !is_whole_number(field_ty) {
 						continue
 					}

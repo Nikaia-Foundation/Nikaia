@@ -45,21 +45,21 @@ fn main() throws {
 		root,
 		"fn through(b: ref mut Bag, s: String) { put(b, s) }\n\nfn main() throws {\n    let mut b = Bag { items: [] }\n    through(b, \"x\")\n}\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		nikaia,
 		["migrate", "views-3", f"{tmp}/alone.nika", f"{tmp}/guide.md", f"{tmp}/pkg"],
-	)
+	).run()
 	print(f"{out.stdout}{out.stderr}".replace(tmp, "TMP"))
 	show(root, "alone.nika")
 	show(root, "guide.md")
 	show(root, "pkg/src/bag.nika")
 	show(root, "pkg/src/main.nika")
-	let checked = process::run(nikaia, ["check", f"{tmp}/alone.nika"])
+	let checked = process::command(nikaia, ["check", f"{tmp}/alone.nika"]).run()
 	println(f"-- check: {checked.code}")
 	print(f"{checked.stdout}{checked.stderr}".replace(tmp, "TMP"))
-	let again = process::run(
+	let again = process::command(
 		nikaia,
 		["migrate", "views-3", f"{tmp}/alone.nika", f"{tmp}/guide.md", f"{tmp}/pkg"],
-	)
+	).run()
 	println(f"second run: [{again.stdout}{again.stderr}]")
 }

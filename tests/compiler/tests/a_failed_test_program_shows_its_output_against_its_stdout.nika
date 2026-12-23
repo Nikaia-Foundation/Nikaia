@@ -16,7 +16,7 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let at = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{at}/src", f"{at}/tests"])
+	process::command("mkdir", ["-p", f"{at}/src", f"{at}/tests"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"printed\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", tmp, "fn main() {}\n")
 	fs::write(
@@ -25,7 +25,7 @@ fn main() throws {
 		"fn main() throws {\n\tprintln(\"1\")\n\tprintln(\"2\")\n\tprintln(\"3\")\n}\n",
 	)
 	fs::write("tests/counts.stdout", tmp, "1\ntwo\n3\n")
-	let out = process::run(nikaia, ["test"]; dir: at)
+	let out = process::command(nikaia, ["test"]).dir(at).run()
 	println(f"exit {out.code}")
 	let mut shown = false
 	for line in out.stdout.lines() {

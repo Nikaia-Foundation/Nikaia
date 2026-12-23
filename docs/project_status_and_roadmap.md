@@ -149,7 +149,7 @@ from outside; and the decision for a registry of Nikaia's own
   reaches the log escaped. Raw sinks are built
   ([ADR-raw-sinks-1](specification/adr/adr-raw-sinks-1.md)): data from outside
   that reaches `db::raw`, `html::Raw`, a root, a name joined under one, a path
-  under `fs::Root::Anywhere`, the program `process::run` starts or the start
+  under `fs::Root::Anywhere`, the program `process::command` names or the start
   of one of its arguments needs a guard that proves the precondition, or an
   `[allow]` key in the manifest, else `NK1308`; the check follows the data into
   called functions, lists and a library's public parameters, a library's own

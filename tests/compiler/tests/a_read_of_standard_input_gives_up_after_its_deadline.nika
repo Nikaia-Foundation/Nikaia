@@ -23,12 +23,11 @@ fn main() throws {
 		"use std::fs\nuse std::io\nuse std::task\nuse std::time\n\nfn main() throws {\n    let early = io::read_line(within: 300.millis()) catch {\n        match error {\n            task::TimedOut => {\n                println(\"timed out\")\n                null\n            }\n            else => {\n                println(\"failed\")\n                return\n            }\n        }\n    }\n    println(f\"early: {early ?? \"(end)\"}\")\n    fs::write(\"go\", fs::Root::Anywhere, \"go\")\n    let line = io::read_line() ?? \"(end)\"\n    println(f\"line: {line}\")\n}\n",
 	)
 	// Once with closed input, so that it is compiled before the pipe starts.
-	process::run(nikaia, ["run", "child.nika"]; dir: tmp.path().to_text())
+	process::command(nikaia, ["run", "child.nika"]).dir(tmp.path().to_text()).run()
 	let feed = "rm -f go; printf 'half'; i=0; while [ ! -e go ] && [ $i -lt 1200 ]; do sleep 0.05; i=$((i+1)); done; printf ' a line\\n'"
-	let out = process::run(
+	let out = process::command(
 		"sh",
-		["-c", f"({feed}) | '{nikaia}' run child.nika"]; dir: tmp.path().to_text(),
-		within: 60.seconds(),
-	)
+		["-c", f"({feed}) | '{nikaia}' run child.nika"],
+	).dir(tmp.path().to_text()).within(60.seconds()).run()
 	print(out.stdout)
 }

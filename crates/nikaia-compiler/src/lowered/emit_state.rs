@@ -14,14 +14,16 @@ pub struct EmitKeptCall {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct EmitWorld<'a, 'a1, 'a2, 'a3, 'a4> {
+pub struct EmitWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     pub words: &'a winnow_grammar::InternerContext,
     pub aliases: &'a1 collections::BTreeMap<String, String>,
     pub items: &'a2 [Spanned<Item>],
     pub library: &'a3 Ledger,
-    pub weights: &'a4 collections::BTreeMap<i64, bool>,
+    pub own_methods: &'a4 MethodIndex,
+    pub library_methods: &'a5 MethodIndex,
+    pub weights: &'a6 collections::BTreeMap<i64, bool>,
 }
-impl<'a, 'a1, 'a2, 'a3, 'a4> EmitWorld<'a, 'a1, 'a2, 'a3, 'a4> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> EmitWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
@@ -30,8 +32,6 @@ impl<'a, 'a1, 'a2, 'a3, 'a4> EmitWorld<'a, 'a1, 'a2, 'a3, 'a4> {
 pub struct EmitState {
     pub facts: CheckFacts,
     pub own_contracts: Ledger,
-    pub own_methods: MethodIndex,
-    pub library_methods: MethodIndex,
     pub described: Ledger,
     pub borrowing: collections::BTreeSet<String>,
     pub tethered: collections::BTreeSet<String>,

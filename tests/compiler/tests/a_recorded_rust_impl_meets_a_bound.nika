@@ -17,7 +17,7 @@ fn toolchain() -> String throws {
 /// The crate `shapes`, declaring `lib`, and a program beside it that
 /// depends on it.
 fn project(tmp: ref fs::Root, lib: String) throws {
-	process::run(
+	process::command(
 		"mkdir",
 		[
 			"-p",
@@ -25,7 +25,7 @@ fn project(tmp: ref fs::Root, lib: String) throws {
 			f"{tmp.path().to_text()}/app/src",
 			f"{tmp.path().to_text()}/app/contracts",
 		],
-	)
+	).run()
 	fs::write(
 		"rs/Cargo.toml",
 		tmp,
@@ -47,10 +47,10 @@ fn project(tmp: ref fs::Root, lib: String) throws {
 /// reviewed against.
 fn described(tmp: ref fs::Root, entries: String) throws {
 	fs::write("app/contracts/shapes.contracts", tmp, entries)
-	let hash = process::run(
+	let hash = process::command(
 		"sh",
 		["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	fs::write(
 		"app/contracts/shapes.derived",
 		tmp,
@@ -63,10 +63,10 @@ fn described(tmp: ref fs::Root, entries: String) throws {
 /// `nikaia COMMAND src/main.nika` on `main`, in the program's directory.
 fn ran(tmp: ref fs::Root, command: String, case: String, main: String) throws {
 	fs::write("app/src/main.nika", tmp, main)
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		[command, "src/main.nika"]; dir: f"{tmp.path().to_text()}/app",
-	)
+		[command, "src/main.nika"],
+	).dir(f"{tmp.path().to_text()}/app").run()
 	println(f"--- {case}: exit {out.code}")
 	print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
 }

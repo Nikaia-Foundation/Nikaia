@@ -18,7 +18,7 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     fs::write("a.nika", tmp, "trait Named {\n    fn name(ref self) -> ref String\n    fn first(a: ref String, n: i64) -> ref String\n    fn either(a: ref String, b: ref String) -> ref String\n    fn made(self) -> String\n    fn told(self, a: ref String) -> ref String from a\n}\n\nstruct P {\n    n: String,\n}\n\nimpl Named for P {\n    fn name(ref self) -> ref String {\n        return self.n\n    }\n    fn first(a: ref String, n: i64) -> ref String {\n        return a\n    }\n    fn either(a: ref String, b: ref String) -> ref String {\n        return a\n    }\n    fn made(self) -> String {\n        return \"m\"\n    }\n    fn told(self, a: ref String) -> ref String {\n        return a\n    }\n}\n\nfn main() {\n    let p = P { n: \"x\" }\n    println(p.name())\n}\n")
-    let out = process::run(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/a.nika"])
+    let out = process::command(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/a.nika"]).run()
     print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("a.nika", tmp))
 }

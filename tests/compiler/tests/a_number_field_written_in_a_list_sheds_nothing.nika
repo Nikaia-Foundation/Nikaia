@@ -49,10 +49,10 @@ fn main() throws {
 		"}",
 	].join("\n")
 	fs::write("main.nika", tmp, f"{program}\n")
-	let lowered = process::run(
+	let lowered = process::command(
 		toolchain(),
-		["lower", "--tethers", "main.nika"]; dir: tmp.path().to_text(),
-	)
+		["lower", "--tethers", "main.nika"],
+	).dir(tmp.path().to_text()).run()
 	let mut on = false
 	for line in lowered.stdout.lines() {
 		if line == "main (keeps):" {
@@ -64,7 +64,7 @@ fn main() throws {
 			println(line)
 		}
 	}
-	let ran = process::run(toolchain(), ["run", "main.nika"]; dir: tmp.path().to_text())
+	let ran = process::command(toolchain(), ["run", "main.nika"]).dir(tmp.path().to_text()).run()
 	print(ran.stdout)
 	println(f"exit {lowered.code} {ran.code}")
 }

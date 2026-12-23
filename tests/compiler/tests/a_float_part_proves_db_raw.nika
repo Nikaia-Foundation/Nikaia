@@ -22,7 +22,7 @@ fn said(nikaia: String, repo: String, label: String, manifest: String, body: Str
     fs::create_dir("src", root)
     fs::write("nikaia.toml", root, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[dependencies]\ndb = {{ path = \"{repo}/packages/db\" }}\n{manifest}")
     fs::write("src/main.nika", root, f"use db\nuse std::io\nuse std::text\n\nfn ratio(s: String) -> f64 {{\n    return text::parse_f64(s) ?? 1.5\n}}\n\npub fn shown(at: f64) {{\n    let s = db::raw(f\"SELECT {{at}}\")\n}}\n\nfn main() throws {{\n    let name = io::read_line() ?? \"\"\n{body}}}\n")
-    let out = process::run(nikaia, ["check", "src/main.nika"]; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, ["check", "src/main.nika"]).dir(tmp).env("RUST_BACKTRACE", "0").run()
     println(f"-- {label}")
     println(f"exit {out.code}")
     for line in f"{out.stdout}{out.stderr}".lines() {

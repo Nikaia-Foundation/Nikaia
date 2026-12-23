@@ -18,8 +18,13 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 /// Whether the process was started with more rights than its caller.
+///
+/// Under Miri, which runs a program's tests and a Nikaia program's lowered
+/// Rust as an interpreter started by its caller with the caller's rights
+/// (ADR-pointers-v1 D11), the answer is `false` without asking the kernel:
+/// Miri models neither `getauxval` nor `issetugid`.
 pub fn privileged() -> bool {
-    imp::privileged()
+    !cfg!(miri) && imp::privileged()
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
