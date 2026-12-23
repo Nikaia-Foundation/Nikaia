@@ -1,0 +1,23 @@
+// Memory a handle owns is a view of the handle (ADR-c-boundary-v2 D15, D19):
+// used before the call that changes the handle, it builds and runs.
+// `readdir`'s entry is memory the `DIR` keeps until the next `readdir`, here
+// its first 8 bytes by a constant length: the same shape as SQLite's
+// `sqlite3_column_blob(stmt, column)` and `sqlite3_step(stmt)`, in the C
+// library every program links.
+
+extern {
+	opaque type DIR released by closedir
+	fn opendir(path: ref Array[u8]) -> DIR?
+	fn closedir(dir: DIR) -> i32
+	fn dirfd(ref dir: DIR) -> i32
+	fn readdir(mut dir: DIR) -> ref Array[u8]? of dir len 8
+}
+
+fn main() throws {
+	let mut dir = unsafe { opendir("/\0") } ?? return
+	let entry = unsafe { readdir(dir) } ?? []
+	let n = entry.len()
+	unsafe { readdir(dir) }
+	let fd = unsafe { dirfd(dir) }
+	println(f"{n} {fd > 2}")
+}

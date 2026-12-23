@@ -23,7 +23,7 @@ impl Levels {
 		if at < 0 || !(at < self.level()) {
 			return -1
 		}
-		self.marks.clear()
+		self.marks.pop()
 		return self.marks[at]
 	}
 }

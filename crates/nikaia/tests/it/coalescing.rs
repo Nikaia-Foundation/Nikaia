@@ -1,7 +1,7 @@
 //! There is no postfix `??`, and the three things one is reached for each have
 //! a spelling ([ADR-279](../../../docs/specification/adr/adr-279.md)).
 //!
-//! [ADR-289](../../../docs/specification/adr/adr-289.md) D19 wrote
+//! [ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md) D18 wrote
 //! `lookup(a.query("id")??)` and Part III 17.1 copied it, against a Part I 3.5
 //! that defines `??` as `a ?? b` and nothing else. The question — *does the
 //! language have a postfix unwrap?* — is answered **no**, and the argument is

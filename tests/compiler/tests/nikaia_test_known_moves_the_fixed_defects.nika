@@ -18,7 +18,7 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let at = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{at}/src", f"{at}/tests/known"])
+	process::command("mkdir", ["-p", f"{at}/src", f"{at}/tests/known"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"known\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", tmp, "fn main() {}\n")
 	fs::write("tests/plain.nika", tmp, "fn main() throws {\n\tprintln(\"plain\")\n}\n")
@@ -41,12 +41,12 @@ fn main() throws {
 		"// Known defect: prints three (#8)\nfn main() throws {\n\tprintln(\"three\")\n}\n",
 	)
 	fs::write("tests/known/alone.stdout", tmp, "three\n")
-	let plain = process::run(nikaia, ["test"]; dir: at)
+	let plain = process::command(nikaia, ["test"]).dir(at).run()
 	println(f"plain run: exit {plain.code}")
 	for line in plain.stdout.lines() {
 		if line.starts_with("test result") { println(line) }
 	}
-	let out = process::run(nikaia, ["test", "--known"]; dir: at)
+	let out = process::command(nikaia, ["test", "--known"]).dir(at).run()
 	println(f"known run: exit {out.code}")
 	for line in out.stdout.lines() {
 		if line.starts_with("program ") || line.starts_with("  ") || line.starts_with("known") {
@@ -57,24 +57,24 @@ fn main() throws {
 		let mut names: Vec[String] = []
 		for name in fs::read_dir(dir, tmp) {
 			let text = name.text_of()
-			if text.contains(".") { names.push(text.clone()) }
+			if text.contains(".") { names.push(text) }
 		}
 		names.sort()
 		println(f"{dir}: {names.join(" ")}")
 	}
-	let after = process::run(nikaia, ["test"]; dir: at)
+	let after = process::command(nikaia, ["test"]).dir(at).run()
 	println(f"after: exit {after.code}")
 	for line in after.stdout.lines() {
 		if line.starts_with("test result") { println(line) }
 	}
-	let details = process::run(nikaia, ["test", "--known", "--details"]; dir: at)
+	let details = process::command(nikaia, ["test", "--known", "--details"]).dir(at).run()
 	println(f"details: exit {details.code}")
 	for line in details.stdout.lines() {
 		if line.starts_with("failures") || line.starts_with("--- ") || line.starts_with("  ") {
 			println(line)
 		}
 	}
-	let none = process::run(nikaia, ["test", "--known", "--filter", "nothing"]; dir: at)
+	let none = process::command(nikaia, ["test", "--known", "--filter", "nothing"]).dir(at).run()
 	println(f"filtered: exit {none.code}")
 	print(none.stdout)
 }

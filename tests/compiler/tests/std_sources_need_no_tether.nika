@@ -24,10 +24,10 @@ fn root() -> String throws {
 fn main() throws {
 	let repo = root()
 	let nikaia = toolchain()
-	let listed = process::run(
+	let listed = process::command(
 		"git",
-		["ls-files", "--", "crates/nikaia-std/src/*.nika"]; dir: repo.clone(),
-	)
+		["ls-files", "--", "crates/nikaia-std/src/*.nika"],
+	).dir(repo).run()
 	// The runtime package by its first file, in the order `git` lists them,
 	// and each loose module.
 	let mut files: Vec[String] = []
@@ -40,7 +40,7 @@ fn main() throws {
 		files.push(line.clone())
 	}
 	let outs = files.par_iter(limit: 8).map fn(file) {
-		process::run(nikaia.clone(), ["check", "--tethers", file.clone()]; dir: repo.clone())
+		process::command(nikaia, ["check", "--tethers", file.clone()]).dir(repo).run()
 	}.collect()
 	let mut tethered: Vec[String] = []
 	let mut refused: Vec[String] = []

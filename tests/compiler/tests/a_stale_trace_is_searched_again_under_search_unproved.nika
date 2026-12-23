@@ -34,21 +34,20 @@ fn program() -> String {
 }
 
 fn sh(dir: ref fs::Root, script: String) -> String throws {
-	return process::run(
+	return process::command(
 		"sh",
-		["-c", script.clone()]; dir: dir.path().to_text(),
-	).stdout.trim().clone()
+		["-c", script.clone()]).dir(dir.path().to_text()).run().stdout.trim().clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"stale\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, program())
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"built: {first.code}, proved: {sh(p, "grep -c ' proved ' nikaia.proofs")}, traces: {sh(p, "grep -c '^trace ' nikaia.proofs")}")
 	// One proved entry gone, the trace kept, as if the prover had not
 	// proved it when the trace was written: the first such entry a build
@@ -57,16 +56,12 @@ fn main() throws {
 	let cache = tmp.join("cache").path().to_text()
 	let drop = f"cp nikaia.proofs first.proofs; for k in $(grep ' proved ' first.proofs | cut -d' ' -f1); do grep -vF \"$k \" first.proofs > nikaia.proofs; NIKAIA_CACHE_DIR={cache} {nikaia} build --no-cache >/dev/null 2>&1; grep -qF \"$k \" nikaia.proofs || {{ echo yes; exit 0; }}; done"
 	println(f"a build with the trace leaves a proved entry out: {sh(p, drop)}")
-	let again = process::run(
+	let again = process::command(
 		nikaia,
-		["build", "--search-unproved"]; dir: p.path().to_text(),
-		env: env.clone(),
-	)
+		["build", "--search-unproved"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"--search-unproved: {again.code}, the first book again: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes")}")
-	let locked = process::run(
+	let locked = process::command(
 		nikaia,
-		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
-		env: env,
-	)
+		["build", "--no-cache", "--locked"]).dir(p.path().to_text()).envs(env).run()
 	println(f"--locked: {locked.code}")
 }

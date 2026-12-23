@@ -16,7 +16,7 @@ fn root() -> String throws {
 
 fn case(nikaia: String, repo: String, tmp: ref fs::Root, lane: String, name: String, report: String) throws {
     fs::write("r.md", tmp, report)
-    let out = process::run(nikaia, ["run", "scripts/drive.nika", "--", "--rewrite", f"{lane}/r.md", f"{lane}/log"]; dir: repo)
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--rewrite", f"{lane}/r.md", f"{lane}/log"]).dir(repo).run()
     println(f"== {name}")
     println(out.stdout.trim())
 }
@@ -38,10 +38,10 @@ fn main() throws {
     let tmp = fs::Root::Dir(f"{repo}/{lane}")
     let nikaia = toolchain()
     fs::write("log", tmp, "abc1234\tother subject\ndef5678\tdrive: the subject\n")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "found", "Result: done\nCommit: drive: the subject\nPushed: rejected\nTests: ok\n")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "none found", "Result: done\nCommit: drive: the subject\nPushed: none\nTests: ok\n")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "not found", "Result: done\nCommit: another subject\nPushed: rejected\nTests: ok\n")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "pushed", "Result: done\nCommit: drive: the subject\nPushed: 9999999\nTests: ok\n")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "partial", "Result: partial\nCommit: drive: the subject\nPushed: rejected\nTests: ok\n")
+    case(nikaia, repo, tmp, lane, "found", "Result: done\nCommit: drive: the subject\nPushed: rejected\nTests: ok\n")
+    case(nikaia, repo, tmp, lane, "none found", "Result: done\nCommit: drive: the subject\nPushed: none\nTests: ok\n")
+    case(nikaia, repo, tmp, lane, "not found", "Result: done\nCommit: another subject\nPushed: rejected\nTests: ok\n")
+    case(nikaia, repo, tmp, lane, "pushed", "Result: done\nCommit: drive: the subject\nPushed: 9999999\nTests: ok\n")
+    case(nikaia, repo, tmp, lane, "partial", "Result: partial\nCommit: drive: the subject\nPushed: rejected\nTests: ok\n")
     fs::remove(lane, fs::Root::Dir(repo); recursive: true)
 }

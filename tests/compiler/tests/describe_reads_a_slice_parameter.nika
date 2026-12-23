@@ -13,14 +13,14 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/rs/src", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/rs/src", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("rs/Cargo.toml", tmp, "[package]\nname = \"keeper\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n")
     fs::write("rs/src/lib.rs", tmp, "pub fn lends_list(items: &[u8]) -> u64 {\n    items.len() as u64\n}\n\npub fn lends_words(words: &[String]) -> u64 {\n    words.len() as u64\n}\n\npub fn fixed(items: &[u8; 4]) -> u64 {\n    items.len() as u64\n}\n\npub fn owns_text(text: String) -> u64 {\n    text.len() as u64\n}\n")
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nkeeper = { type = \"rust\", path = \"../rs\" }\n")
     fs::write("app/src/main.nika", tmp, "use keeper\n\nfn main() throws {\n\tlet items: Vec[u8] = [1, 2, 3]\n\tprintln(f\"{keeper::lends_list(items)} {keeper::lends_words([])} {keeper::fixed(items)} {keeper::owns_text(\"b\")}\")\n}\n")
-    let out = process::run(toolchain(), ["describe", "keeper"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["describe", "keeper"]).dir(f"{tmp.path().to_text()}/app").run()
     println(f"exit {out.code}")
-    let text = process::run("cat", [f"{tmp.path().to_text()}/app/contracts/keeper.contracts"]).stdout
+    let text = process::command("cat", [f"{tmp.path().to_text()}/app/contracts/keeper.contracts"]).run().stdout
     for line in text.lines() {
         if line.starts_with("[fn.") || line.starts_with("signature") {
             println(line)

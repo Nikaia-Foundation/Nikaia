@@ -281,7 +281,7 @@ fn emit_holes_ask_block[H: EmitHolesHost](
 	for expr in visited_in_block(body) {
 		let site = id_of(expr)
 		for (text, _) in emit_holes_template_texts(words, expr) {
-			match host.hole(site, text.clone()) {
+			match host.hole(site, text) {
 				EmitHole::Refused(said) => {
 					errors.insert((site as i64, text.clone()), said.clone())
 				},
@@ -355,7 +355,7 @@ fn emit_holes_fold_callees[H: EmitHolesHost](
 		}
 	}
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-	names.extend(found.clone())
+	names.extend(found)
 	return names
 }
 

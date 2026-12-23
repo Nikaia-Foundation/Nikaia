@@ -14,12 +14,12 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"traitlib\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "pub trait H {\n    fn ask(ref self, known: fn(ref String) -> i64? sync) -> i64? sync\n}\n")
     fs::write("tests/runs.nika", tmp, "use traitlib\nstruct Plain { base: i64 }\nimpl traitlib::H for Plain {\n    fn ask(ref self, known: fn(ref String) -> i64? sync) -> i64? sync { return known(\"a\") }\n}\nfn main() throws {\n    let p = Plain { base: 1 }\n    println(p.ask(fn(n) { if n == \"a\" { 4 } else { null } }) ?? 0)\n}\n")
     fs::write("tests/runs.stdout", tmp, "4\n")
-    let out = process::run(nikaia, ["test", "--project", "."]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).run()
     if out.stdout.contains("1 passed; 0 failed") {
         println("passes")
     } else {

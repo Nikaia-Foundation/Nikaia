@@ -289,7 +289,7 @@ impl Splitter {
 			throw Refused::Because(f"a template loop is written `<for name in :collection>`, not `<for{header}>`")
 		}
 		let binding = words[0].clone()
-		let written = words[2].clone()
+		let written = words[2]
 		if !written.starts_with(":") {
 			throw Refused::Because(f"`{written}` is captured from the enclosing scope, so it is written `:{written}` - the colon is where the template's names end and the program's begin (ADR-grammar-build-time-v1 D11)")
 		}

@@ -24,7 +24,7 @@ fn main() throws {
 	let nikaia = toolchain()
 	let at = tmp.path().to_text()
 	let src = tmp.join("pk/src")
-	process::run("mkdir", ["-p", src.path().to_text(), f"{at}/cache"])
+	process::command("mkdir", ["-p", src.path().to_text(), f"{at}/cache"]).run()
 	let p = f"{at}/pk"
 	fs::write("nikaia.toml", tmp.join("pk"), "[package]\nname = \"pk\"\n")
 	fs::write("nikaia.proofs", tmp.join("pk"), "")
@@ -39,7 +39,7 @@ fn main() throws {
 		("NIKAIA_NO_CACHE", "1"),
 		("NIKAIA_BOUNDS_COUNT", "1"),
 	]
-	let built = process::run(nikaia, ["build", "--locked", "--bounds"]; dir: p, env: env)
+	let built = process::command(nikaia, ["build", "--locked", "--bounds"]).dir(p).envs(env).run()
 	let mut unsearched = 0
 	let mut cheap = 0
 	for line in built.stderr.lines() {

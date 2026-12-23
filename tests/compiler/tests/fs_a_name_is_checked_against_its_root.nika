@@ -35,7 +35,7 @@ fn main() throws {
     fs::write("outside.txt", scratch, "secret")
     fs::write("store2/near.txt", scratch, "near")
     let top = fs::canonical(".", scratch).to_text()
-    process::run("sh", ["-c", "ln -s ../outside.txt store/link.txt; ln -s ../outside.txt store/out; ln -s \"$PWD/store/ok.txt\" store/abs.txt"]; dir: top.clone())
+    process::command("sh", ["-c", "ln -s ../outside.txt store/link.txt; ln -s ../outside.txt store/out; ln -s \"$PWD/store/ok.txt\" store/abs.txt"]).dir(top).run()
     let root = fs::Root::Dir(f"{top}/store")
     let base = fs::canonical(".", root).to_text()
     for name in ["ok.txt", "./ok.txt", "sub/deep.txt", "sub/../ok.txt", "../outside.txt", "sub/../../outside.txt", "../store2/near.txt", "../store/ok.txt", "link.txt", "abs.txt", "gone/../ok.txt"] {

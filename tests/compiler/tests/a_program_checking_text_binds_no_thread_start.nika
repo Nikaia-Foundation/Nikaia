@@ -19,19 +19,19 @@ fn toolchain() -> String throws {
 }
 
 fn imported(bin: String, symbol: String) -> String throws {
-    let found = process::run("sh", ["-c", f"nm -D --undefined-only {bin} | grep -c '{symbol}@'"])
+    let found = process::command("sh", ["-c", f"nm -D --undefined-only {bin} | grep -c '{symbol}@'"]).run()
     return found.stdout.trim().clone()
 }
 
 fn looked_up(bin: String, dir: String, file: String) -> String throws {
-    let found = process::run("sh", ["-c", f"LD_DEBUG=bindings {bin} {file} 2>&1 >/dev/null | grep -c 'symbol .pthread_create'"]; dir: dir)
+    let found = process::command("sh", ["-c", f"LD_DEBUG=bindings {bin} {file} 2>&1 >/dev/null | grep -c 'symbol .pthread_create'"]).dir(dir).run()
     return found.stdout.trim().clone()
 }
 
 fn main() throws {
     let tmp = fs::scratch()
     let dir = tmp.path().to_text()
-    process::run("mkdir", ["-p", f"{dir}/check/src"])
+    process::command("mkdir", ["-p", f"{dir}/check/src"]).run()
     fs::write("check/nikaia.toml", tmp, "[package]\nname = \"check\"\nversion = \"0.1.0\"\n\n[build]\nlink = \"dynamic\"\n\n[allow]\nuntrusted-paths-read = [\"args\"]\n")
     fs::write("check/src/main.nika", tmp, "use std::cli\nuse std::fs\n\nfn main() throws {\n\tlet mut args = cli::args()\n\targs.nth(0)\n\tfor path in args {\n\t\tlet m = fs::map(path, fs::Root::Anywhere)\n\t\tlet t = m.text() catch {\n\t\t\tprintln(f\"{path}: {error.message()}\")\n\t\t\tcontinue\n\t\t}\n\t\tprintln(f\"{path}: text of {t.bytes.len()} bytes\")\n\t}\n}\n")
     let small: Vec[u8] = [104, 105, 10]
@@ -45,7 +45,7 @@ fn main() throws {
     fs::write("check/large", tmp, big.clone())
     big[1500001] = 255
     fs::write("check/broken", tmp, big)
-    let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: f"{dir}/check")
+    let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(f"{dir}/check").run()
     if built.code != 0 {
         println(built.stdout)
     }
@@ -54,7 +54,7 @@ fn main() throws {
         println(f"imports {symbol}: {imported(bin, symbol)}")
     }
     for file in ["small", "large", "broken"] {
-        let ran = process::run(bin, [f"{file}"]; dir: f"{dir}/check")
+        let ran = process::command(bin, [f"{file}"]).dir(f"{dir}/check").run()
         print(ran.stdout)
         println(f"{file} looks up pthread_create: {looked_up(bin, f"{dir}/check", file)}")
     }

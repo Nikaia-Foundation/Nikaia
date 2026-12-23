@@ -18,25 +18,25 @@ fn toolchain() -> String throws {
 	return exe
 }
 
-fn sh(dir: ref String, script: String) -> String throws {
-	return process::run("sh", ["-c", script.clone()]; dir: dir.clone()).stdout.trim().clone()
+fn sh(dir: String, script: String) -> String throws {
+	return process::command("sh", ["-c", script.clone()]).dir(dir).run().stdout.trim().clone()
 }
 
 fn from_no_book(
-	repo: ref String,
-	tmp: ref String,
-	nikaia: ref String,
+	repo: String,
+	tmp: String,
+	nikaia: String,
 	package: String,
 	name: String,
 ) throws {
 	let p = f"{tmp}/{name}"
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{tmp}/cache-{name}")]
-	process::run("mkdir", ["-p", p.clone()])
+	process::command("mkdir", ["-p", p.clone()]).run()
 	sh(
 		p,
 		f"cd {repo}/{package} && tar --exclude=./target --exclude=./nikaia.proofs -cf - . | tar -xf - -C {p}",
 	)
-	let built = process::run(nikaia, ["build"]; dir: p.clone(), env: env)
+	let built = process::command(nikaia, ["build"]).dir(p).envs(env).run()
 	println(f"{package} built from no book: {built.code}")
 	let same = sh(
 		p,
@@ -49,7 +49,7 @@ fn from_no_book(
 }
 
 fn main() throws {
-	let repo = process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let t = tmp.path().to_text()

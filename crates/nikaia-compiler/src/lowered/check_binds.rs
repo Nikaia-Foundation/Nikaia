@@ -181,6 +181,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_tuple_part_is_lent(&mut self, lent: bool, bound: &str, part: &Ty, at: i64, frame: i64) {
         if bound == "_" { return; }
+        self.lent_lets.remove(&(nikaia_std::block::Text::from(bound.to_string()), frame));
         let viewed = match part {
             Ty::Named { name, args, view } => { let view = *view; view && a_copy_by_value(&Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }) },
             _ => false,
@@ -260,8 +261,9 @@ pub(crate) fn binds_tuple_parts(found: &Ty, count: i64) -> Vec<Ty> {
 // this was written - see `contracts::sync`.
 pub(crate) fn binds_a_receiver_parameter(signature: &Signature, name: &str) -> bool {
     if !signature.takes_a_receiver() || signature.params.is_empty() { return false; }
-    match &unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1 {
-        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| {
+    let receiver = &match signature.params.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match &receiver.1 {
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| {
             match arg {
                 Ty::Var { name: held, .. } => held == name,
                 _ => false,

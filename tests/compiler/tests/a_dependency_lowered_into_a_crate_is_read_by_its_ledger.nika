@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 
 fn check(tmp: ref fs::Root, main: String) throws {
     fs::write("app/src/main.nika", tmp, main)
-    let out = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["check", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     print(out.stdout)
     print(out.stderr.replace(tmp.path().to_text(), "TMP"))
     println(f"exit {out.code}")
@@ -23,7 +23,7 @@ fn check(tmp: ref fs::Root, main: String) throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/compiler/src", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/compiler/src", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("compiler/Cargo.toml", tmp, "[package]\nname = \"my-compiler\"\nversion = \"0.1.0\"\n")
     fs::write("compiler/src/nikaia.toml", tmp, "[package]\nname = \"compiler\"\n")
     fs::write("compiler/src/lexer.nika", tmp, "pub fn double(n: i64) -> i64 {\n    return n * 2\n}\n")

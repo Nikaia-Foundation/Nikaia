@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "12.1"
+pub comptime WALK_VERSION: ref String = "34.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -67,6 +67,43 @@ pub fn bounds_walk_recorded(recorded: String) -> String {
 pub fn bounds_walk_record_ours(recorded: String) -> String? {
 	let rest = recorded.strip_prefix(f"v {WALK_VERSION}\n") ?? return null
 	return rest.clone()
+}
+
+/// **The variable by which a caller vouches for the user cache** (D19 as
+/// amended on 2026-12-22): set, every walk in it was made in the caller's own
+/// run by this compiler, as `scripts/ledgers.nika` makes a cache of its own
+/// for each run.
+pub comptime RUN_WALKS: ref String = "NIKAIA_RUN_WALKS"
+
+/// Whether the environment names `name`, whatever its value.
+fn bounds_walks_set(name: String) -> bool {
+	return env::var(name) != null
+}
+
+/// **Whether a kept walk may be read** (D19): never in a run told to walk
+/// `afresh`, for `--kani` (a kept walk holds no loop's Kani invariant, #3869),
+/// under `--search-unproved` (`unproved`), or where `NIKAIA_FRESH_WALKS` or
+/// `NIKAIA_PROVER_COUNTS` is set. Under `--locked`, where `CI` is set and
+/// where the walks' work is logged, only where the caller vouches for the
+/// cache ([`RUN_WALKS`]): what is read is then this run's own walk.
+pub fn bounds_walks_read(afresh: bool, kani: bool, locked: bool, unproved: bool) -> bool {
+	if afresh || kani || unproved {
+		return false
+	}
+	if bounds_walks_set("NIKAIA_FRESH_WALKS") || bounds_walks_set("NIKAIA_PROVER_COUNTS") {
+		return false
+	}
+	if bounds_walks_set(RUN_WALKS) {
+		return true
+	}
+	return !locked && !bounds_walks_set("CI") && !bounds_walks_set(WORK_LOG)
+}
+
+/// **Whether a kept walk's record must agree with the open book** (D19):
+/// where the build writes or checks the book after (`book_written`), and in
+/// every build of a run that vouches for its cache ([`RUN_WALKS`]).
+pub fn bounds_walk_record_read(book_written: bool) -> bool {
+	return book_written || bounds_walks_set(RUN_WALKS)
 }
 
 /// **What the walks proved** over one file: index nodes, arithmetic
@@ -106,6 +143,10 @@ pub struct BoundsAllProven {
 	/// **Each loop's invariant for Kani** (ADR-proof-kani-v1 D2, #3869), by
 	/// the loop's node, where `--kani` asked (`BoundsProven::kani_loops`).
 	pub kani_loops: collections::BTreeMap[i64, String],
+	/// **The walk's `WORK` line** (#2897), empty where it has none: kept
+	/// with the walk, and logged again where the walk is taken
+	/// ([`bounds_work_again`]).
+	pub work: String,
 }
 
 /// **Every index and every operation the walks prove**, whatever a build
@@ -210,7 +251,8 @@ pub fn bounds_proven(
 	if !run.seen.is_empty() {
 		keep("", 0, run.seen, BP_RULES_KEEP)
 	}
-	bp_work_log(file, run.work, opened)
+	run.out.work = bp_work_line(file, run.work, opened)
+	bounds_work_again(run.out.work)
 	return run.out
 }
 
@@ -266,6 +308,7 @@ fn bp_proven_run(
 		rules: [],
 		opened: collections::BTreeMap(),
 		kani_loops: collections::BTreeMap(),
+		work: "",
 	}
 	// **Opened, nothing to walk in a program or a library without a
 	// `pub` field of a `pub` type** (#4009), known before the frames.
@@ -347,8 +390,15 @@ fn bp_proven_run(
 	}
 	let order = derived_order(context.around, starts)
 	let mut work = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
+	// **What each body's walks proved, by its place** (ADR-prover-graph-v1
+	// D4): a walk that read a claim removed later is replaced by the one
+	// walked again; added to `out` once every claim has settled.
+	let mut parts: collections::BTreeMap[i64, BoundsAllProven] = collections::BTreeMap()
 	// The rules of each type each body's walk started from, by its place.
 	let mut used: collections::BTreeMap[i64, collections::BTreeMap[String, collections::BTreeSet[String]]] = collections::BTreeMap()
+	// The body first in order is entered before any walk (a callee only
+	// another file calls has no walk before it to enter it).
+	derived_enter(context.around)
 	for k in order {
 		let item = bodies[k]
 		match item.node {
@@ -393,19 +443,22 @@ fn bp_proven_run(
 				if changed != null {
 					rules_held_drop(context, changed ?? 0)
 				}
-				bp_add(out, walked)
-				bp_opened(out, walked, context.around.rules_open)
+				let mut part = bp_none()
+				bp_add(part, walked)
+				bp_opened(part, walked, context.around.rules_open)
+				parts.insert(k, part)
 			},
 			else => {},
 		}
 	}
-	// **In rounds, until no derived precondition grows**
-	// (ADR-prover-found-facts-v1 D11, widened on #3386, #3454): a body walked
-	// before its type's rules or its own entry settled is walked again, its
-	// answers at its calls added, and the entries settled once more; at most
-	// once per function in the call graph.
-	let mut grown: collections::BTreeSet[i64] = collections::BTreeSet()
-	for _round in 0..<context.around.derived.functions.len() + 1 {
+	// **Settled by removal** (ADR-prover-graph-v1 D4, ADR-prover-found-facts-v1
+	// D11, #3454): a claim a call site did not prove is removed, and the
+	// callee's body is walked again with what stands, as is a body whose
+	// type's rules read it, or that may read rules held since; until no
+	// claim is removed. After the first settle claims only go: this ends.
+	let mut shrunk: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut first = true
+	while true {
 		bp_rules_again(
 			context,
 			program,
@@ -413,22 +466,27 @@ fn bp_proven_run(
 			bodies,
 			owners,
 			order,
-			grown,
+			shrunk,
 			used,
 			work,
-			out,
+			parts,
 			ask_in,
 			keep,
 			counted,
 		)
-		grown = collections::BTreeSet()
-		for (key, position) in derived_settle(context.around) {
+		shrunk = collections::BTreeSet()
+		for (key, position) in derived_settle(context.around, first) {
 			rules_held_drop(context, key)
-			grown.insert(position)
+			shrunk.insert(position)
 		}
-		if grown.is_empty() {
+		first = false
+		if shrunk.is_empty() {
 			break
 		}
+	}
+	for k in order {
+		let part = parts.get(k) ?? continue
+		bp_merge(out, part)
 	}
 	// **The parameters every caller keeps at or above zero**, settled
 	// (ADR-prover-found-facts-v1 D11, #3634): never negative in the body,
@@ -989,14 +1047,27 @@ fn bp_context(
 		opened,
 		words,
 	)
+	// The types a call's receiver has, and the file's own.
+	let mut types: collections::BTreeSet[String] = collections::BTreeSet()
+	for (_, ty) in facts.std_receivers {
+		types.insert(ty.clone())
+	}
+	for item in program.items {
+		match item.node {
+			Item::Impl { target, .. } => {
+				types.insert(words.resolve(target.name).clone())
+			},
+			else => {},
+		}
+	}
 	let mut context = BoundsContext {
 		lengths: facts.std_lengths.clone(),
 		sized: facts.sized_lengths.clone(),
 		char_codes: facts.char_codes.clone(),
-		ensured: bm_ensured(ledgers, read),
-		required: bm_required(ledgers, read),
-		each: bm_each(ledgers, read),
-		collected: bm_collected(ledgers, read),
+		ensured: bm_ensured(ledgers, types, read),
+		required: bm_required(ledgers, types, read),
+		each: bm_each(ledgers, types, read),
+		collected: bm_collected(ledgers, types, read),
 		std_receivers: facts.std_receivers.clone(),
 		wide_calls: facts.wide_calls.clone(),
 		simd_loads: facts.simd_loads.clone(),
@@ -1142,11 +1213,12 @@ fn bp_names_of(
 /// those it did not use names a field or method the body reaches
 /// (`bp_names_reached`; elsewhere the walk would read none of them), as is
 /// one whose type's rules it does not hold (that walk finds them, for the
-/// bodies after). So is each body at a place in `grown`, whose derived
-/// precondition grew in the round before (#3454). Bodies go callers first
-/// (`order`); each walk's answers at its calls are added to the earlier
-/// ones (`derived_renote`). What either walk proves is proved:
-/// each starts from rules and entries that hold.
+/// bodies after). So is each body at a place in `shrunk`, whose derived
+/// precondition lost a claim (ADR-prover-graph-v1 D4, #3454). Bodies go
+/// callers first (`order`). A body walked again because what it read was
+/// removed (its entry, or its type's rules dropped) has its answers and
+/// what it proved replaced (`derived_renote`, `parts`); one walked again
+/// for rules added keeps both walks': each starts from what stands.
 fn bp_rules_again(
 	mut context: BoundsContext,
 	program: ref Program,
@@ -1154,16 +1226,18 @@ fn bp_rules_again(
 	bodies: ref Vec[ref Spanned[Item]],
 	owners: ref Vec[String],
 	order: ref Vec[i64],
-	grown: ref collections::BTreeSet[i64],
+	shrunk: ref collections::BTreeSet[i64],
 	mut used: collections::BTreeMap[i64, collections::BTreeMap[String, collections::BTreeSet[String]]],
 	mut work: BpWork,
-	mut out: BoundsAllProven,
+	mut parts: collections::BTreeMap[i64, BoundsAllProven],
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
 ) {
 	for k in order {
-		let mut again = grown.contains(k)
+		let mut again = shrunk.contains(k)
+		// Walked again because what its last walk read was removed.
+		let mut fresh = again
 		// The rules held now that the body's walk did not use: walked
 		// again only where one of them can be read (`bp_names_reached`).
 		let mut added: Vec[String] = []
@@ -1171,6 +1245,7 @@ fn bp_rules_again(
 		for (of, keys) in started {
 			let held = context.around.held.get(of) ?? {
 				again = true
+				fresh = true
 				break
 			}
 			for rule in held {
@@ -1218,9 +1293,11 @@ fn bp_rules_again(
 				}
 				rules_held_keep(context, walked.held, walked.held_reads)
 				rules_checked_keep(context, walked.checked)
-				derived_renote(context.around, walked)
-				bp_add(out, walked)
-				bp_opened(out, walked, context.around.rules_open)
+				derived_renote(context.around, walked, fresh)
+				let mut part = if fresh { bp_none() } else { parts.get(k)?.clone() ?? bp_none() }
+				bp_add(part, walked)
+				bp_opened(part, walked, context.around.rules_open)
+				parts.insert(k, part)
 			},
 			else => {},
 		}
@@ -1405,27 +1482,34 @@ fn bp_work_add(mut work: BpWork, name: String, walked: ref BoundsProven) {
 	}
 }
 
-/// **The `WORK` line of one file**, appended where `WORK_LOG` names a log
-/// and the host named the file. A log that cannot be written is said once
-/// and skipped: the count is a gate's input, never the build's.
-/// A failed write to standard error is not written again (ADR-392 D2).
-fn bp_work_log(file: String, work: ref BpWork, opened: bool) sync {
-	let log = env::var(WORK_LOG) ?? return
-	if log.is_empty() || file.is_empty() {
-		return
-	}
-	// The opened walk (#4221) has a line of its own, `opened` after the
-	// file, and none where it walked nothing.
-	if opened && work.walks == 0 {
-		return
+/// **The `WORK` line of one file**, without its line break; empty where the
+/// host named no file. The opened walk (#4221) has a line of its own,
+/// `opened` after the file, and none where it walked nothing.
+fn bp_work_line(file: String, work: ref BpWork, opened: bool) -> String sync {
+	if file.is_empty() || (opened && work.walks == 0) {
+		return ""
 	}
 	let marked = if opened { f"{file} opened" } else { file.clone() }
-	let line = f"WORK {marked} walks {work.walks} asks {work.asks} worst {work.worst} {work.most}\n"
+	return f"WORK {marked} walks {work.walks} asks {work.asks} worst {work.worst} {work.most}"
+}
+
+/// **A walk's `WORK` line, appended** where `WORK_LOG` names a log: as the
+/// walk ends, and again where a kept walk is taken in its place (D19 as
+/// amended on 2026-12-22), so the log holds what the build would have walked
+/// and the work gate's sums do not depend on what was shared. A log that
+/// cannot be written is said once and skipped: the count is a gate's input,
+/// never the build's.
+/// A failed write to standard error is not written again (ADR-392 D2).
+pub fn bounds_work_again(line: String) sync {
+	let log = env::var(WORK_LOG) ?? return
+	if log.is_empty() || line.is_empty() {
+		return
+	}
 	let mut out = fs::open(log, fs::Root::Anywhere; write: true, append: true, create: true) catch {
 		eprintln(f"{WORK_LOG}: {log}: {error}") catch {}
 		return
 	}
-	out.write(line) catch { eprintln(f"{WORK_LOG}: {log}: {error}") catch {} }
+	out.write(f"{line}\n") catch { eprintln(f"{WORK_LOG}: {log}: {error}") catch {} }
 	out.close() catch { eprintln(f"{WORK_LOG}: {log}: {error}") catch {} }
 }
 
@@ -1576,6 +1660,52 @@ fn bp_given(
 		out.insert(bound.clone(), range.clone())
 	}
 	return out
+}
+
+/// Nothing proved yet.
+fn bp_none() -> BoundsAllProven {
+	return BoundsAllProven {
+		indices: collections::BTreeSet(),
+		arithmetic: collections::BTreeSet(),
+		nonnegative: collections::BTreeSet(),
+		negations: collections::BTreeSet(),
+		conversions: collections::BTreeSet(),
+		appends_open: collections::BTreeSet(),
+		calls: collections::BTreeMap(),
+		derived: [],
+		gates: collections::BTreeMap(),
+		across: collections::BTreeMap(),
+		trace: [],
+		rules: [],
+		opened: collections::BTreeMap(),
+		kani_loops: collections::BTreeMap(),
+		work: "",
+	}
+}
+
+/// **What one body's walks proved (`part`), added to the file's**: what
+/// `bp_add` and `bp_opened` put into it.
+fn bp_merge(mut out: BoundsAllProven, part: ref BoundsAllProven) {
+	out.indices.extend(part.indices.clone())
+	out.arithmetic.extend(part.arithmetic.clone())
+	out.nonnegative.extend(part.nonnegative.clone())
+	out.negations.extend(part.negations.clone())
+	out.conversions.extend(part.conversions.clone())
+	out.appends_open.extend(part.appends_open.clone())
+	for (at, key) in part.calls {
+		out.calls.insert(at, key.clone())
+	}
+	for row in part.trace {
+		if !out.trace.contains(row) {
+			out.trace.push(row.clone())
+		}
+	}
+	for (at, invariant) in part.kani_loops {
+		out.kani_loops.insert(at, invariant.clone())
+	}
+	for (at, fields) in part.opened {
+		out.opened.insert(at, fields.clone())
+	}
 }
 
 /// What one walk proved, added to `out`.

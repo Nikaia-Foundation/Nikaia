@@ -45,6 +45,7 @@ pub use nikaia_compiler::check_state::{
 use nikaia_compiler::check_state::{CheckState, CheckWorld};
 use nikaia_compiler::check_walked;
 use nikaia_compiler::check_widen::{self};
+use nikaia_compiler::ty::MethodIndex;
 use nikaia_compiler::ty::Ty;
 
 /// A finding's code as the `&'static str` the compiler's tables and its tests
@@ -269,19 +270,12 @@ pub fn check_against_in<'a>(
     package: Option<&PackageFacts>,
 ) -> Checked {
     let mut checked = walked(
-        parsed, beside, own, library, modules, newly, reads, false, true, package,
+        parsed, beside, own, library, modules, newly, reads, false, true, package, None,
     );
     // **The steps after the walk** (#4161): their order is
     // `project_check_finished`'s; they come before the dump, which writes
     // only a program the check accepted (#705).
-    finish(
-        parsed,
-        beside,
-        own,
-        library,
-        package.map(|facts| &facts.results),
-        &mut checked,
-    );
+    finish(parsed, beside, own, library, package, &mut checked);
     if beside.is_empty() && modules.is_empty() {
         dump_accepted(parsed, &checked);
     }
@@ -355,6 +349,7 @@ pub(crate) fn check_for_the_ledger<'a>(
         false,
         false,
         package,
+        None,
     )
 }
 
@@ -387,6 +382,7 @@ fn instantiations_in<'a>(
         true,
         true,
         None,
+        None,
     )
     .facts
     .unrolled
@@ -407,21 +403,29 @@ fn walked<'a>(
     // **The package's facts made once for all its files** (#2685), or `None`
     // where the walk works them out itself.
     package: Option<&'a PackageFacts>,
+    // **`own`'s method index, where the caller holds it** (#4396) and has no
+    // package facts.
+    own_methods: Option<&'a MethodIndex>,
 ) -> Checked {
     let views: Vec<_> = beside.iter().map(|other| other.view()).collect();
     let here_at = beside
         .iter()
         .position(|other| std::ptr::eq(*other, parsed))
         .map_or(-1, |at| at as i64);
-    let own_methods = nikaia_compiler::ty::method_index(own);
-    let library_methods = nikaia_compiler::ty::method_index(library);
+    let mut built = (None, None);
+    let (own_methods, library_methods) =
+        method_indexes(package, own_methods, own, library, &mut built);
+    let here = parsed.view();
+    // Each callee's declaration, indexed once for the file (#4452).
+    let callees = nikaia_compiler::check_calls::check_callees(&here, &views);
     let world = CheckWorld {
         words: &parsed.interner,
         own,
         library,
-        own_methods: &own_methods,
-        library_methods: &library_methods,
-        here: parsed.view(),
+        own_methods,
+        library_methods,
+        here,
+        callees,
         parts_beside: nikaia_compiler::check_copies::check_parts_beside(&views, here_at),
         beside: views,
         here_at,
@@ -464,6 +468,30 @@ fn walked<'a>(
     finished(checker)
 }
 
+/// **The ledgers' method indexes** (#4388): the package's, which it made once
+/// for all its files, else built here into `built`, which the caller holds.
+fn method_indexes<'a>(
+    package: Option<&'a PackageFacts>,
+    // `own`'s index where the caller holds it (#4396).
+    given_own: Option<&'a MethodIndex>,
+    own: &Ledger,
+    library: &Ledger,
+    built: &'a mut (Option<MethodIndex>, Option<MethodIndex>),
+) -> (&'a MethodIndex, &'a MethodIndex) {
+    match package {
+        Some(facts) => (&facts.own_methods, &facts.library_methods),
+        None => {
+            let (built_own, built_library) = built;
+            let own_methods = match given_own {
+                Some(given) => given,
+                None => built_own.insert(nikaia_compiler::ty::method_index(own)),
+            };
+            let library_methods = built_library.insert(nikaia_compiler::ty::method_index(library));
+            (own_methods, library_methods)
+        }
+    }
+}
+
 /// What the walk found: the state's findings go into the table the emitter reads.
 fn finished(checker: Checker<'_>) -> Checked {
     let state = checker.s.into_state();
@@ -504,40 +532,6 @@ pub fn fallible_loops_against(parsed: &Parsed, own: &Ledger) -> BTreeSet<i64> {
     propagation_against(parsed, &[], own, &Ledger::empty(), &Reads::none()).fallible_loops
 }
 
-/// **What a `T::fields` loop was unrolled to, for the types actually used**
-/// ([ADR-304](../../docs/specification/adr/adr-304.md) D9, built as
-/// [ADR-304](../../docs/specification/adr/adr-304.md) D10's `--comptime`).
-///
-/// Every build-time system shares one readability problem: you cannot see what
-/// a function becomes for a given type without unrolling it in your head. The
-/// usual answer is to invent syntax; this project already has the other one,
-/// and `--overlaps`, `--sharing`, `--tethers` and `--trust` are it. So this is
-/// the **same information** [ADR-304](../../docs/specification/adr/adr-304.md)
-/// D3's diagnostic carries, offered on demand instead of on failure.
-///
-/// **A function that walks a shape and was never called is printed too**, with
-/// its own line. It is the one thing a reader could not otherwise find out: no
-/// copy is emitted for it at all, so nothing in the generated file says it
-/// exists.
-///
-/// The whole program at once, because an instantiation is a fact about a
-/// **call** and a call may stand in a different file from the function it names.
-pub fn unrolling_report(beside: &[&Parsed], own: &Ledger, reads: &Reads) -> String {
-    // **Every unit and not just the first**, because the two halves of one
-    // line may stand in three different files: the function is declared in
-    // one, called from a second, and the report is asked for by a build that
-    // has a third. A report built from one file would say *nothing calls it*
-    // about a function called twice.
-    let mut walks_fields: BTreeMap<String, String> = BTreeMap::new();
-    let mut unrolled: BTreeMap<(String, String), Vec<FieldContract>> = BTreeMap::new();
-    for parsed in beside {
-        let found = propagation_against(parsed, beside, own, &Ledger::empty(), reads);
-        walks_fields.extend(found.walks_fields);
-        unrolled.extend(found.unrolled);
-    }
-    check_walked::check_walked_unrolling(&walks_fields, &unrolled)
-}
-
 /// Both halves of ADR-023 D8's propagation, against contracts the caller
 /// already has.
 pub fn propagation_against(
@@ -547,7 +541,29 @@ pub fn propagation_against(
     described: &Ledger,
     reads: &Reads,
 ) -> CheckFacts {
-    propagation(parsed, beside, own, described, reads, true, None)
+    propagation(parsed, beside, own, described, reads, true, None, None)
+}
+
+/// [`propagation_against`] handed `own`'s method index, which the emitter
+/// made once for the file (#4396).
+pub(crate) fn propagation_against_indexed(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    own: &Ledger,
+    described: &Ledger,
+    reads: &Reads,
+    own_methods: &MethodIndex,
+) -> CheckFacts {
+    propagation(
+        parsed,
+        beside,
+        own,
+        described,
+        reads,
+        true,
+        None,
+        Some(own_methods),
+    )
 }
 
 /// [`propagation_against`] handed the package's facts, made once for all its
@@ -560,7 +576,7 @@ pub fn propagation_against_in(
     reads: &Reads,
     package: Option<&PackageFacts>,
 ) -> CheckFacts {
-    propagation(parsed, beside, own, described, reads, true, package)
+    propagation(parsed, beside, own, described, reads, true, package, None)
 }
 
 /// **The library a propagation walks against**: `std`'s, and the described
@@ -583,10 +599,22 @@ pub(crate) fn propagation_leaving_values(
     own: &Ledger,
     described: &Ledger,
     reads: &Reads,
+    // `own`'s method index, which the emitter made once for the file (#4396).
+    own_methods: &MethodIndex,
 ) -> CheckFacts {
-    propagation(parsed, beside, own, described, reads, false, None)
+    propagation(
+        parsed,
+        beside,
+        own,
+        described,
+        reads,
+        false,
+        None,
+        Some(own_methods),
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn propagation(
     parsed: &Parsed,
     beside: &[&Parsed],
@@ -595,6 +623,8 @@ fn propagation(
     reads: &Reads,
     computes: bool,
     package: Option<&PackageFacts>,
+    // `own`'s method index, where the caller holds it (#4396).
+    own_methods: Option<&MethodIndex>,
 ) -> CheckFacts {
     let library = propagation_library(described);
     // **The same walk the refusal ran**, `beside` included: a `comptime` that
@@ -617,6 +647,7 @@ fn propagation(
         false,
         computes,
         package,
+        own_methods,
     );
     checked.facts
 }
@@ -679,6 +710,8 @@ impl<'a> Checker<'a> {
             reads: self.reads,
             own: self.world.own,
             library: self.world.library,
+            own_methods: self.world.own_methods,
+            library_methods: self.world.library_methods,
             package: self.package,
             keys: self.keys,
         }
@@ -828,16 +861,23 @@ fn finish(
     beside: &[&Parsed],
     own: &Ledger,
     library: &Ledger,
-    results: Option<&nikaia_compiler::views::ResultPackage>,
+    // The package's facts: its result sources and its method indexes (#4388).
+    package: Option<&PackageFacts>,
     checked: &mut Checked,
 ) {
     let findings = std::mem::take(&mut checked.findings);
+    let mut built = (None, None);
+    let (own_methods, library_methods) = method_indexes(package, None, own, library, &mut built);
     let host = Finishing {
         parsed,
         beside,
         own,
         library,
-        results,
+        results: package.map(|facts| &facts.results),
+        indexes: nikaia_compiler::keeps::KeepsIndexes {
+            own: own_methods,
+            library: library_methods,
+        },
         facts: &checked.facts,
         methods: &checked.methods,
     };
@@ -856,6 +896,8 @@ struct Finishing<'a> {
     own: &'a Ledger,
     library: &'a Ledger,
     results: Option<&'a nikaia_compiler::views::ResultPackage>,
+    // The ledgers' method indexes, the package's where it made them (#4388).
+    indexes: nikaia_compiler::keeps::KeepsIndexes<'a, 'a>,
     facts: &'a CheckFacts,
     methods: &'a BTreeMap<String, MethodCalls>,
 }
@@ -866,17 +908,12 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
     fn keep_marks(&self) -> Vec<Finding> {
         let view = self.parsed.view();
         let others: Vec<_> = self.beside.iter().map(|other| other.view()).collect();
-        let own_methods = nikaia_compiler::ty::method_index(self.own);
-        let library_methods = nikaia_compiler::ty::method_index(self.library);
         nikaia_compiler::check_keep_marks::keep_marks_check(
             &view,
             &others,
             self.own,
             self.library,
-            &nikaia_compiler::keeps::KeepsIndexes {
-                own: &own_methods,
-                library: &library_methods,
-            },
+            &self.indexes,
             self.methods,
             &mut |expr: &Expr| crate::emit::literal_expressions(self.parsed, expr),
         )
@@ -894,8 +931,6 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
         }
         units.extend(self.beside.iter().copied());
         let views: Vec<_> = units.iter().map(|unit| unit.view()).collect();
-        let own_methods = nikaia_compiler::ty::method_index(self.own);
-        let library_methods = nikaia_compiler::ty::method_index(self.library);
         nikaia_compiler::check_keep_marks::keep_marks_sites(
             findings,
             &self.facts.kept_by_calls,
@@ -903,10 +938,7 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
             here_at.map_or(0, |at| at as i64),
             self.own,
             self.library,
-            &nikaia_compiler::keeps::KeepsIndexes {
-                own: &own_methods,
-                library: &library_methods,
-            },
+            &self.indexes,
             self.methods,
             &mut |unit: i64, expr: &Expr| {
                 crate::emit::literal_expressions(units[unit as usize], expr)

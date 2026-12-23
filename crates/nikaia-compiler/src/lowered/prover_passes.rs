@@ -14,7 +14,7 @@ pub struct ProverAnswers {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn prover_passes(walk: &mut ProverWalk, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> ProverAnswers {
+pub fn prover_passes(walk: &mut ProverWalk, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> ProverAnswers {
     walk.state.std_properties = prover_std_properties(library);
     walk.state.std_ensured = prover_std_ensured(library, &walk.state.std_properties);
     let theirs = prover_std_properties(own);
@@ -117,7 +117,7 @@ pub(crate) fn precondition_texts(arena: &logic::TermArena, m: &collections::BTre
     out
 }
 
-pub(crate) fn checked_entries(walk: &ProverWalk, escape: &mut impl FnMut(&str) -> String) -> collections::BTreeMap<String, Vec<PreconditionCheck>> {
+pub(crate) fn checked_entries(walk: &ProverWalk, escape: &mut impl ::core::ops::FnMut(&str) -> String) -> collections::BTreeMap<String, Vec<PreconditionCheck>> {
     let mut entries: collections::BTreeMap<String, Vec<PreconditionCheck>> = collections::BTreeMap::new();
     for (function, pre) in walk.state.preconditions.iter() {
         let mut checks: Vec<PreconditionCheck> = vec![];
@@ -189,7 +189,7 @@ pub(crate) fn count_checked_calls(walk: &mut ProverWalk) {
             ClaimHeld::Precondition(function, _) => ClaimHeld::Precondition(nikaia_std::block::Text::from(function.to_string()), checked_through(&checked, &carried, &walk.findings, function)),
             _ => held.clone(),
         };
-        counted.insert(key.clone(), now);
+        counted.insert(key, now);
     }
     walk.held = counted;
 }
@@ -215,7 +215,7 @@ pub(crate) fn checked_through(checked: &collections::BTreeMap<String, i64>, carr
         let next = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         if seen.contains(nikaia_std::index::as_text(&next)) { continue; }
         let mut calls = nikaia_std::index::or(*nikaia_std::index::get(&checked, &next), || 0);
-        if next != function { for found in findings.iter() { if found.code == "NK1207" && ::core::convert::identity(match (AsRef::<str>::as_ref(&(found.message)), AsRef::<str>::as_ref(&(next)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("`") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "`".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("`'s precondition")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { calls -= 1; } } }
+        if next != function { for found in findings.iter() { if found.code == "NK1207" && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(found.message)), ::core::convert::AsRef::<str>::as_ref(&(next)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("`") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "`".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("`'s precondition")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { calls -= 1; } } }
         if calls > 0 { total += calls; }
         let callers = match *nikaia_std::index::get(&carried, &next) { Some(__nikaia_value) => __nikaia_value, None => {
             seen.insert(next);

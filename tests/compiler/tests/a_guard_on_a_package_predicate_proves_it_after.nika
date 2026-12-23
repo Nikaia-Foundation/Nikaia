@@ -25,7 +25,7 @@ fn main() throws {
     fs::create_dir("src", scratch)
     fs::write("nikaia.toml", scratch, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[dependencies]\ndb = {{ path = \"{repo}/packages/db\" }}\n")
     fs::write("src/main.nika", scratch, "use db\n\nfn shown(name: String) throws {\n    if !db::is_identifier(name) {\n        println(\"refused\")\n        return\n    }\n    assert(db::is_identifier(name))\n    println(name)\n}\n\nfn main() throws {\n    shown(\"users\")\n    shown(\"1; DROP\")\n}\n")
-    let out = process::run(nikaia, ["check", "src/main.nika"]; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, ["check", "src/main.nika"]).dir(tmp).env("RUST_BACKTRACE", "0").run()
     println(f"exit {out.code}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.contains("NK") || line.contains(" --> ") {

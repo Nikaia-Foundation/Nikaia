@@ -23,13 +23,13 @@ fn toolchain(repo: String) -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/docs/briefs/lane"])
+    let nikaia = toolchain(repo)
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/docs/briefs/lane"]).run()
     fs::write("docs/builder-facts.md", tmp, "# Builder facts\n\n## Core\n\n### Every run\n\n* a core fact\n")
     fs::write("docs/builder-facts-lookup.md", tmp, "# Lookup\n\n### Packages\n\nPaths: `nikaia.toml`\n\n* a package trap\n\n### Lowering and lower-std\n\nPaths: `lowered/`\n\nA paragraph wrapped at **[defect\n#N]**: still the same paragraph.\n")
     fs::write("docs/briefs/lane/issue-1.md.debrief.md", tmp, "(5) knowledge: Packages | cargo judges path crates by mtime.\n(6) Fact: none\n")
     fs::write("docs/briefs/lane/issue-1.md.report.md", tmp, "Result: done\nIssue: rules-gap: no rule names it; knowledge: Lowering | a lowered file names its source.\n")
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/facts-collect.nika", "--", "--apply"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/facts-collect.nika", "--", "--apply"]).dir(tmp.path().to_text()).run()
     println(out.stdout.trim())
     println(fs::read_to_string("docs/builder-facts-lookup.md", tmp))
 }

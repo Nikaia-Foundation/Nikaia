@@ -114,50 +114,54 @@ impl CheckState {
 		))
 	}
 
-	/// **`NK1286`: an environment entry no platform accepts, written as a
-	/// literal in a `process::run` or `process::spawn` call** (ADR-243 D7,
-	/// D11). A name in `env` or
-	/// `env_remove` that is empty or holds `=` or a NUL, and a value in `env`
-	/// that holds a NUL, is refused where it is written; one the program
-	/// computes is `run`'s to refuse when it is called.
-	fn an_environment_entry_invalid[H: CheckHost](
+	/// **`NK1286` at the links of a `process::Command`**
+	/// (ADR-process-command-v1 D2, ADR-243 D7): a literal name of
+	/// `.env(name, value)` or `.env_remove(name)` that is empty or holds `=`
+	/// or a NUL, a literal value of `.env` that holds a NUL, and such an
+	/// entry of a list literal handed to `.envs` or `.env_removes`, refused
+	/// where it is written.
+	fn an_environment_link_invalid[H: CheckHost](
 		ref mut self,
 		world: ref CheckWorld,
 		host: ref H,
 		key: String,
-		config: ref Vec[ConfigArg],
+		args: ref Vec[Expr],
 		span: ref Span,
 	) sync {
-		if key != "process::run" && key != "process::spawn" {
-			return
-		}
-		for option in config {
-			let named = world.words.resolve(option.name)
-			if named != "env" && named != "env_remove" {
-				continue
-			}
-			match option.value {
-				Expr::ListLit { items, .. } => {
-					for item in items {
-						let fault: String? = if named == "env" {
-							arith_env_pair_fault(host, item)
-						} else {
-							arith_env_name_fault(host, item)
+		let mut faults: Vec[(Expr, String)] = []
+		if key == "process::Command::env" && args.len() == 2 {
+			let fault = arith_env_parts_fault(host, args[0], args[1]) ?? return
+			faults.push((args[0].clone(), fault))
+		} else if key == "process::Command::env_remove" && args.len() == 1 {
+			let fault = arith_env_name_fault(host, args[0]) ?? return
+			faults.push((args[0].clone(), fault))
+		} else if (key == "process::Command::envs" || key == "process::Command::env_removes")
+			&& args.len() == 1 {
+				match args[0] {
+					Expr::ListLit { items, .. } => {
+						for item in items {
+							let fault: String? = if key == "process::Command::envs" {
+								arith_env_pair_fault(host, item)
+							} else {
+								arith_env_name_fault(host, item)
+							}
+							let message = fault ?? continue
+							faults.push((item.clone(), message))
 						}
-						let message = fault ?? continue
-						let at = check_span_at(world, item, span)
-						let note: String = "The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable."
-						self.findings.push(check_refusal(
-							"NK1286",
-							at,
-							message,
-							[note],
-							"An environment name is not empty and holds no `=` and no NUL; its value holds no NUL.",
-						))
-					}
-				},
-				else => {},
+					},
+					else => {},
+				}
 			}
+		for (item, message) in faults {
+			let at = check_span_at(world, item, span)
+			let note: String = "The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable."
+			self.findings.push(check_refusal(
+				"NK1286",
+				at,
+				message,
+				[note],
+				"An environment name is not empty and holds no `=` and no NUL; its value holds no NUL.",
+			))
 		}
 	}
 
@@ -505,7 +509,7 @@ fn arith_structural(expr: ref Expr) -> bool {
 		Expr::Unary { .. } => true,
 		Expr::If { .. } => true,
 		Expr::Block(_, _) => true,
-		// **An `unsafe` block is a block** (ADR-c-boundary-v1 D3, #3614): a
+		// **An `unsafe` block is a block** (ADR-c-boundary-v2 D3, #3614): a
 		// `return` in it leaves the function, and what its last statement
 		// leaves untyped was asked there.
 		Expr::Unsafe(_, _) => true,
@@ -942,11 +946,12 @@ impl CheckState {
 	}
 
 	/// `xs ?? 0` and `xs ?? return` over a `T?` nothing typed: the number's
-	/// uses, or the jump, leave the type to what the left side holds.
+	/// uses, or the jump, leave the type to what the left side holds, and so
+	/// does a block that leaves (#947).
 	fn a_coalesce_of_numbers(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
 		return match expr {
 			Expr::Coalesce { fallback, .. } => self.number_shaped(world, fallback)
-				|| self.jumps(world, fallback),
+				|| self.leaves(world, fallback),
 			else => false,
 		}
 	}

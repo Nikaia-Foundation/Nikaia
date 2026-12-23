@@ -1142,6 +1142,145 @@ body {
   font-style: italic;
 }
 
+/* Nik, the mascot: a coloured stage over the full width, gold on the light and
+   sepia themes and petrol on the dark one, so that the fur stands out. The 3D
+   model fills it (assets/js/nik.js); the still picture has the same framing,
+   so the change from one to the other does not jump. */
+.nik {
+  --nik-ground: #f5d78f;
+  --nik-text: #1b2436;
+  --nik-button: #fff4d8;
+  --nik-active: #1b2436;
+  --nik-active-text: #fff4d8;
+  --nik-shadow: #7a5418;
+  position: relative;
+  height: clamp(480px, 80vh, 720px);
+  overflow: hidden;
+  background-color: var(--nik-ground);
+  color: var(--nik-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .nik {
+    --nik-ground: #1f4a58;
+    --nik-text: #f7ecd6;
+    --nik-button: #2d6172;
+    --nik-active: #f7ecd6;
+    --nik-active-text: #17323c;
+    --nik-shadow: #0b2028;
+  }
+}
+
+:root[data-theme="dark"] .nik {
+  --nik-ground: #1f4a58;
+  --nik-text: #f7ecd6;
+  --nik-button: #2d6172;
+  --nik-active: #f7ecd6;
+  --nik-active-text: #17323c;
+  --nik-shadow: #0b2028;
+}
+
+.nik [hidden] {
+  display: none;
+}
+
+/* As large as the model in nik.js (`resize`), so that nothing jumps when the
+   model takes the picture's place. */
+.nik-still {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: auto;
+  max-width: none;
+  height: min((100% - 150px) * 4 / 3, 100vw * 4 / 3);
+  transform: translate(-50%, -50%);
+}
+
+/* `pan-y`: an up-and-down swipe scrolls the page past the stage. */
+.nik-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.nik-canvas:active {
+  cursor: grabbing;
+}
+
+.nik-canvas:focus-visible {
+  outline: 3px solid var(--nik-text);
+  outline-offset: -3px;
+}
+
+.nik-text {
+  position: absolute;
+  top: clamp(1rem, 3vw, 2rem);
+  right: 1rem;
+  left: clamp(1rem, 4vw, 3rem);
+  pointer-events: none;
+}
+
+.nik-text h2 {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  line-height: 1.15;
+}
+
+.nik-text p {
+  margin: 0.3rem 0 0;
+}
+
+.nik-controls,
+.nik-status {
+  position: absolute;
+  bottom: clamp(1rem, 4vh, 2.2rem);
+  left: 50%;
+  display: flex;
+  gap: 0.5rem;
+  transform: translateX(-50%);
+}
+
+.nik-status {
+  flex-direction: column;
+  align-items: center;
+  width: min(90%, 30rem);
+  text-align: center;
+}
+
+.nik-status progress {
+  width: 200px;
+  accent-color: var(--nik-text);
+}
+
+.nik button {
+  min-height: 44px;
+  padding: 0.5rem 1.3rem;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--nik-button);
+  color: var(--nik-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nik button[aria-pressed="true"] {
+  background-color: var(--nik-active);
+  color: var(--nik-active-text);
+}
+
+.nik button:focus-visible {
+  outline: 3px solid var(--nik-text);
+  outline-offset: 3px;
+}
+
 .home-section-alt {
   border-top: 1px solid var(--nk-border);
   border-bottom: 1px solid var(--nk-border);

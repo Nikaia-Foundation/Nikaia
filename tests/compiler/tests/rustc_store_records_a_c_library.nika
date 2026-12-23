@@ -21,35 +21,30 @@ fn toolchain() -> String throws {
 // What the store said for each crate since the last call, the crate's tag
 // (`_` and the project's digest, #495) left out, and the trace emptied.
 fn verdicts(trace: ref fs::Root) -> String throws {
-	let said = process::run(
+	let said = process::command(
 		"sh",
 		["-c", f"grep ' rustc ' {trace.path().to_text()} | sed -E 's/_[0-9a-f]{{16,}} / /'; rm -f {trace.path().to_text()}"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	return said.replace("\n", ", ")
 }
 
 // Another compiler, as far as the build can tell; and the libraries the
 // last build put in place removed, so the next one must make them again.
 fn another_compiler(p: ref fs::Root) throws {
-	process::run(
+	process::command(
 		"sh",
 		[
 			"-c",
 			"sed -i '$ s/.*/another-compiler/' target/nikaia/gen/switches; find target -name cargo-fresh -delete; rm -rf target/nikaia/c-library",
-		]; dir: p.path().to_text(),
-	)
+		],
+	).dir(p.path().to_text()).run()
 }
 
 fn build(nikaia: String, p: ref fs::Root, cache: ref fs::Root, trace: ref fs::Root) -> String throws {
-	let built = process::run(
+	let built = process::command(
 		nikaia,
-		["build"]; dir: p.path().to_text(),
-		env: [
-			("RUST_BACKTRACE", "0"),
-			("NIKAIA_CACHE_DIR", cache.path().to_text()),
-			("NIKAIA_WRAPPER_TRACE", trace.path().to_text()),
-		],
-	)
+		["build"],
+	).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).env("NIKAIA_WRAPPER_TRACE", trace.path().to_text()).run()
 	if built.code != 0 {
 		eprintln(built.stderr)
 	}
@@ -58,10 +53,10 @@ fn build(nikaia: String, p: ref fs::Root, cache: ref fs::Root, trace: ref fs::Ro
 
 // The libraries in `target/nikaia/c-library/`, by kind.
 fn libraries(p: ref fs::Root) -> String throws {
-	return process::run(
+	return process::command(
 		"sh",
-		["-c", "cd target/nikaia/c-library && ls | grep -E '\\.(so|dylib|a)$' | sed -E 's/.*\\.//' | sort | tr '\\n' ' '"]; dir: p.path().to_text(),
-	).stdout.trim().clone()
+		["-c", "cd target/nikaia/c-library && ls | grep -E '\\.(so|dylib|a)$' | sed -E 's/.*\\.//' | sort | tr '\\n' ' '"],
+	).dir(p.path().to_text()).run().stdout.trim().clone()
 }
 
 fn main() throws {
@@ -70,7 +65,7 @@ fn main() throws {
 	let cache = tmp.join("cache")
 	let trace = tmp.join("trace")
 	let p = tmp.join("tally")
-	process::run("mkdir", ["-p", f"{p.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{p.path().to_text()}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		p,

@@ -10,7 +10,7 @@ struct Page {
 
 fn load() -> Vec[Page] throws {
     let mut out: Vec[Page] = []
-    let text = process::run("echo", ["a b"]).stdout
+    let text = process::command("echo", ["a b"]).run().stdout
     out.push(Page { path: "p", lines: text.split(" ").collect() })
     return out
 }

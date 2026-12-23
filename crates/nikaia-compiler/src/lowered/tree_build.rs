@@ -35,13 +35,13 @@ pub fn unpacked(body: &mut Block, unpacks: &[(winnow_grammar::Symbol, Vec<winnow
 
 pub fn flat_shape(pattern: (Vec<winnow_grammar::Symbol>, Vec<i64>)) -> (Vec<winnow_grammar::Symbol>, Vec<i64>) {
     let (names, shape) = pattern;
-    let tuples = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match shape.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, |&w| { w > 0 }) as i64; } __nikaia_count } } });
+    let tuples = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match shape.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, |&w| { w > 0 }) as i64; } __nikaia_count } } });
     if tuples <= 1 { return (names, vec![]); }
     (names, shape)
 }
 
 pub fn marked_names(whole: bool, marks: Vec<bool>) -> (bool, Vec<bool>) {
-    let marked = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match marks.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, |&m| { m }) as i64; } __nikaia_count } } });
+    let marked = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match marks.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, |&m| { m }) as i64; } __nikaia_count } } });
     if whole || marked == 0 { return (whole, vec![]); }
     if marked == marks.len() as i64 { return (true, vec![]); }
     (true, marks)
@@ -165,14 +165,14 @@ pub(crate) fn tree_build_written_count(e: &Expr) -> Option<u32> {
     }
 }
 
-pub fn bracket_arguments(args: Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
+pub fn bracket_arguments(args: Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
     let mut parts: Vec<Expr> = vec![];
     for arg in args.into_iter() { parts.push(tree_build_type_argument(arg, words, &mut *intern)); }
     if parts.len() == 1 { return parts.remove(0); }
     Expr::Tuple(parts, node_id::NodeId::parsed())
 }
 
-pub(crate) fn tree_build_type_argument(arg: Expr, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
+pub(crate) fn tree_build_type_argument(arg: Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
     let id = match arg {
         Expr::Index { id, .. } => id,
         Expr::Tuple(_, id) => id,
@@ -182,11 +182,11 @@ pub(crate) fn tree_build_type_argument(arg: Expr, words: &winnow_grammar::Intern
     Expr::TypeArgument(ty, id)
 }
 
-pub(crate) fn tree_build_type_of(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol) -> Option<Type> {
+pub(crate) fn tree_build_type_of(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Option<Type> {
     match expr {
         Expr::Variable(name, _) => { let name = *name; return Some(tree_build_type_named(name, vec![], false)) },
         Expr::Path(segments, _) => {
-            let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             return Some(tree_build_type_named(intern(&nikaia_std::block::Text::from(spelled.join("::"))), vec![], false));
         },
         Expr::Index { base, index, .. } => {

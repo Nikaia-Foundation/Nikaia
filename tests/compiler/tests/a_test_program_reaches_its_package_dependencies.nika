@@ -32,7 +32,7 @@ fn summary(said: String) -> String {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/pk/src", f"{tmp.path().to_text()}/user/src", f"{tmp.path().to_text()}/user/tests"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/pk/src", f"{tmp.path().to_text()}/user/src", f"{tmp.path().to_text()}/user/tests"]).run()
 	let env = [
 		("RUST_BACKTRACE", "0"),
 		("CARGO_TERM_COLOR", "never"),
@@ -55,9 +55,9 @@ fn main() throws {
 	)
 	fs::write("tests/other.stdout", user, "42\n")
 
-	let checked = process::run(nikaia, ["check", "tests/other.nika"]; dir: user.path().to_text(), env: env.clone())
+	let checked = process::command(nikaia, ["check", "tests/other.nika"]).dir(user.path().to_text()).envs(env.clone()).run()
 	println(f"check: {checked.code}, {checked.stdout.trim()}{checked.stderr.trim()}")
-	let alone = process::run(nikaia, ["test"]; dir: user.path().to_text(), env: env.clone())
+	let alone = process::command(nikaia, ["test"]).dir(user.path().to_text()).envs(env.clone()).run()
 	println(f"test alone: {alone.code}, {summary(alone.stdout)}")
 	if alone.code != 0 {
 		eprintln(alone.stdout)
@@ -72,7 +72,7 @@ fn main() throws {
 		)
 		fs::write(f"tests/more{k}.stdout", user, f"{84 + k}\n")
 	}
-	let batched = process::run(nikaia, ["test"]; dir: user.path().to_text(), env: env)
+	let batched = process::command(nikaia, ["test"]).dir(user.path().to_text()).envs(env).run()
 	println(f"test batched: {batched.code}, {summary(batched.stdout)}")
 	if batched.code != 0 {
 		eprintln(batched.stdout)

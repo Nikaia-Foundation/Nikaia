@@ -79,7 +79,7 @@ pub(crate) fn sv_cnf_euf(arena: &TermArena, facts: &[i64], goal: i64, reals: &co
     let mut real_cols: Vec<u32> = vec![];
     let mut c: u32 = 0u32;
     while c < columns {
-        if t.real_names.contains(nikaia_std::index::as_text(&(*(&t.vars.names[nikaia_std::index::at(c as i64)])))) { real_cols.push(c); }
+        if t.real_names.contains(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&t.vars.names, (c as i64) as usize) }))) { real_cols.push(c); }
         c += 1;
     }
     Some(SvCnf { query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns, reals: real_cols, xors: vec![], apps: query_apps }, names: t.vars.names, definition: t.definition })
@@ -571,7 +571,7 @@ pub(crate) fn sv_cnf_test_row(r: &SvRow, names: &[String]) -> String {
     let mut i: i64 = 0;
     while ((i) as usize) < r.cols.len() {
         let k = *(&r.ks[(i) as usize]);
-        let name = nikaia_std::block::Text::from((*(&names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64)])).to_string());
+        let name = (&names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64)]);
         let size = if k < 0 { -k } else { k };
         let sign = if k < 0 { if i == 0 { "-" } else { " - " } } else if i == 0 { "" } else { " + " };
         let factor = if size == 1 { String::from("") } else { format!("{}·", size) };

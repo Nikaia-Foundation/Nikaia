@@ -14,7 +14,7 @@ fn toolchain() -> String throws {
 
 fn main() throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
 	fs::write(
 		"lib/nikaia.toml",
 		tmp,
@@ -35,7 +35,7 @@ fn main() throws {
 		tmp,
 		"use lib\nuse std::text\n\nfn main() throws {\n\tlet names = [\"red\", \"green\", \"blue\"]\n\tlet request = lib::request()\n\tlet at = text::parse_i64(request.query(\"color\") ?? \"0\") ?? 0\n\tprintln(names[at])\n\tassert(at >= 0)\n}\n",
 	)
-	let out = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+	let out = process::command(toolchain(), ["check", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
 	let mut shown: Vec[String] = []
 	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
 		if !line.trim().starts_with("Compiling") {

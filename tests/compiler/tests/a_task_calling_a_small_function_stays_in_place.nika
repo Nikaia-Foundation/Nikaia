@@ -24,9 +24,9 @@ fn main() throws {
 		"use std::thread\n\nfn twice(n: i64) -> i64 {\n\treturn n * 2 + 1\n}\n\nfn twice_twice(n: i64) -> i64 {\n\treturn twice(n) + twice(n + 1)\n}\n\nfn sum_to(n: i64) -> i64 {\n\tlet mut s = 0\n\tlet mut i = 0\n\twhile i < n {\n\t\ts += i\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn down(n: i64) -> i64 {\n\treturn down(n - 1)\n}\n\nfn small(n: i64) -> i64 throws {\n\tlet a = async twice(n)\n\tlet b = twice(n + 5)\n\treturn a + b\n}\n\nfn nested(n: i64) -> i64 throws {\n\tlet a = async twice_twice(n)\n\tlet b = twice(n + 5)\n\treturn a + b\n}\n\nfn handled(n: i64) -> i64 throws {\n\tlet a = async(handle) fn { twice(n) }\n\tlet b = twice(n + 5)\n\treturn a.join() + b\n}\n\nfn looped(n: i64) -> i64 throws {\n\tlet a = async sum_to(n)\n\tlet b = twice(n + 5)\n\treturn a + b\n}\n\nfn recursive(n: i64) -> i64 throws {\n\tlet a = async down(n)\n\tlet b = twice(n + 5)\n\treturn a + b\n}\n\nfn in_std() -> bool throws {\n\tlet a = async thread::id()\n\tlet m = thread::id()\n\treturn a == m\n}\n\nfn main() throws {\n\tprintln(f\"{small(1)} {nested(1)} {handled(1)} {looped(10)}\")\n}\n",
 	)
 	let dir = tmp.path().to_text()
-	let lowered = process::run(toolchain(), ["lower", "child.nika"]; dir: dir)
+	let lowered = process::command(toolchain(), ["lower", "child.nika"]).dir(dir).run()
 	println(f"lower, exit {lowered.code}")
-	let rust = process::run("cat", ["child.rs"]; dir: dir).stdout
+	let rust = process::command("cat", ["child.rs"]).dir(dir).run().stdout
 	for part in rust.split("\nasync fn ") {
 		let name = part.split("(").next() ?? ""
 		for wanted in ["small", "nested", "handled", "looped", "recursive", "in_std"] {
@@ -36,6 +36,6 @@ fn main() throws {
 			}
 		}
 	}
-	let ran = process::run(toolchain(), ["run", "child.nika"]; dir: dir)
+	let ran = process::command(toolchain(), ["run", "child.nika"]).dir(dir).run()
 	println(f"run, exit {ran.code}: {ran.stdout.trim()}")
 }

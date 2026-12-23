@@ -2,7 +2,7 @@
 // Edit emit_entry.nika in the directory above, not this file.
 
 impl EmitState {
-    pub(crate) fn user_main(&self, world: &EmitWorld<'_, '_, '_, '_, '_>) -> Option<bool> {
+    pub(crate) fn user_main(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>) -> Option<bool> {
         if !self.entry { return None; }
         for item in world.items.iter() {
             match &item.node {
@@ -16,7 +16,7 @@ impl EmitState {
         }
         None
     }
-    pub(crate) fn main_is_never(&self, world: &EmitWorld<'_, '_, '_, '_, '_>) -> bool {
+    pub(crate) fn main_is_never(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>) -> bool {
         for item in world.items.iter() {
             match &item.node {
                 Item::Fn { name, receiver, ret_type, .. } => {
@@ -30,13 +30,13 @@ impl EmitState {
         false
     }
     pub(crate) fn as_a_module(&self) -> bool { !self.is_std && self.crate_root != "crate" }
-    pub(crate) fn named_by_main(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, name: &str) -> bool {
+    pub(crate) fn named_by_main(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
         if !self.as_a_module() || self.user_main(world).is_none() { return false; }
         let contract = match self.own_contracts.functions.get("main") { Some(__nikaia_value) => __nikaia_value, None => return false };
         nikaia_std::list::contains(&contract.fails_with, &name)
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn entry_point(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, concurrent: bool, task_view: bool, plain: bool, channel: &str, types: &[String], passing: &[String]) -> String {
+    pub(crate) fn entry_point(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, concurrent: bool, task_view: bool, plain: bool, channel: &str, types: &[String], passing: &[String]) -> String {
         let fails = match self.user_main(world) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let (reads, passed) = self.main_words(world, types, passing);
         let mut user_code: &'static str = "Sequential";
@@ -51,7 +51,7 @@ impl EmitState {
         text = format!("{}{}", text, reads);
         let body: &'static str = "__nikaia_main";
         let never = self.main_is_never(world);
-        let closing: &'static str = if !never { "" } else if fails { ".map(|never| -> () { never.absurd() })" } else { ".absurd()" };
+        let closing: String = if !never { String::from("") } else if fails { nikaia_std::block::Text::from(".map(|never| -> () { never.absurd() })") } else { String::from(".absurd()") };
         let returns: &'static str = if never && !fails { " -> ()" } else { "" };
         text = format!("{}{}{}", text, self.fatal_registrations(world), self.crossing_registrations(world));
         if plain { text = format!("{}    nikaia_std::block::count_nothing_outside();\n", text); }
@@ -67,7 +67,7 @@ impl EmitState {
         if exits { text = format!("{}    nikaia_runtime.finish();\n    nikaia_std::process::ended(outcome)\n}}\n", text); } else { text = format!("{}    nikaia_runtime.finish();\n    outcome\n}}\n", text); }
         text
     }
-    pub(crate) fn main_words(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, types: &[String], passing: &[String]) -> (String, String) {
+    pub(crate) fn main_words(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, types: &[String], passing: &[String]) -> (String, String) {
         for item in world.items.iter() {
             match &item.node {
                 Item::Fn { name, receiver, args, config, .. } => {
@@ -83,7 +83,7 @@ impl EmitState {
         }
         (String::from(""), String::from(""))
     }
-    pub(crate) fn main_words_of(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, args: &[FnArg], config: &[ConfigParam], about: &str, types: &[String], passing: &[String]) -> (String, String) {
+    pub(crate) fn main_words_of(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], config: &[ConfigParam], about: &str, types: &[String], passing: &[String]) -> (String, String) {
         let mut checks: Vec<PreconditionCheck> = vec![];
         if self.facts.entries.contains_key("main") { checks = match self.facts.entries.get("main") { Some(__nikaia_value) => __nikaia_value, None => return (String::from(""), String::from("")) }.copy_owned(); }
         let mut options: Vec<ConfigContract> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -142,7 +142,7 @@ impl EmitState {
             let mut kind: &'static str = "Option";
             if ty == "bool" { kind = "Flag"; }
             reads = format!("{}    let {}: {} = match __nikaia_words.option({}) {{ Some(__nikaia_word) => __nikaia_word, None => {} }};\n", reads, local, rust, at, default);
-            if at < passing.len() as i64 { passed.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passing, (at) as usize) }).replace("{}", &local)), nikaia_std::block::place::Block); } else { passed.push_in(nikaia_std::block::Text::from(local.to_string()), nikaia_std::block::place::Block); }
+            if at < passing.len() as i64 { passed.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passing, (at) as usize) }).replace("{}", &local)), nikaia_std::block::place::Block); } else { passed.push_in(local, nikaia_std::block::place::Block); }
             params.push_in(format!("nikaia_std::cli::Param {{ name: {}, ty: {}, kind: nikaia_std::cli::Kind::{}, default: {}, pre: &[{}] }}", rust_string(&param), rust_string(&ty), kind, rust_string(&shown), main_claims_of(&checks, &param)), nikaia_std::block::place::Block);
         }
         let mut text: String = format!("    static __NIKAIA_INTERFACE: nikaia_std::cli::Interface = nikaia_std::cli::Interface {{ about: {}, params: &[{}] }};\n", rust_string(about), nikaia_std::block::Text::from(params.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut passed = passed;
@@ -154,7 +154,7 @@ impl EmitState {
         }
         (text, nikaia_std::block::Text::from(passed.join(", ")))
     }
-    pub(crate) fn fatal_registrations(&self, world: &EmitWorld<'_, '_, '_, '_, '_>) -> String {
+    pub(crate) fn fatal_registrations(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>) -> String {
         let mut text: String = String::from("");
         for (members, name) in self.sums.iter() {
             let mut fatal_member = false;
@@ -184,13 +184,13 @@ impl EmitState {
         }
         text
     }
-    pub(crate) fn crossing_registrations(&self, world: &EmitWorld<'_, '_, '_, '_, '_>) -> String {
+    pub(crate) fn crossing_registrations(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>) -> String {
         let errors = match self.own_contracts.implementations.get("Error") { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut text: String = String::from("");
         for bare in self.crossing_candidates.iter() { if errors.contains(nikaia_std::index::as_text(&bare)) && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = format!("{}    {{ #[allow(unused_imports)] use nikaia_std::task::{{CrossNot as _, CrossSend as _}}; (&&nikaia_std::task::Cross::<{}>::new()).register(); }}\n", text, escaped_name(bare)); } }
         text
     }
-    pub(crate) fn held_structs(&self, world: &EmitWorld<'_, '_, '_, '_, '_>) -> String {
+    pub(crate) fn held_structs(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>) -> String {
         let mut pays = false;
         for (_, plan) in self.keep_plans.iter() { if !plan.element_keepers.is_empty() || plan.task_keep { pays = true; } }
         if !pays { return String::from(""); }
@@ -209,7 +209,7 @@ impl EmitState {
     }
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
-    pub(crate) fn emit_held_struct(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &str, a: &str, any: &str, long: &str, short: &str, fields: &[FieldDef]) -> String {
+    pub(crate) fn emit_held_struct(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &str, a: &str, any: &str, long: &str, short: &str, fields: &[FieldDef]) -> String {
         #[allow(unused_mut)] let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         #[allow(unused_mut)] let mut near: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
         let mut at: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts; #[allow(unused_mut, clippy::redundant_locals)] let mut near = near;
@@ -303,7 +303,7 @@ pub(crate) fn main_claims_of(checks: &[PreconditionCheck], param: &str) -> Strin
     nikaia_std::block::Text::from(claims.join(", "))
 }
 
-pub(crate) fn main_never(world: &EmitWorld<'_, '_, '_, '_, '_>, ret_type: Option<&Type>) -> bool {
+pub(crate) fn main_never(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ret_type: Option<&Type>) -> bool {
     let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
     world.words.resolve(ty.name) == "never" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_view && !ty.is_tuple
 }

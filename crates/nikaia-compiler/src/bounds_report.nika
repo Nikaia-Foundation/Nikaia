@@ -88,9 +88,8 @@ struct BoundsReportWalk {
 	gate: String,
 	/// The statement walked, where a site has no span of its own.
 	at: Span,
-	/// The statement of the function's body holding each node
-	/// ([`site_holders`], #3768).
-	holders: collections::BTreeMap[i64, i64],
+	/// What the reasons ask of the whole function ([`site_index`], #3768).
+	index: SiteIndex,
 }
 
 /// The gate `gates` names for the function `name`; a function it does not
@@ -254,7 +253,7 @@ fn bounds_report_sites(
 		sites: [],
 		gate: bounds_report_no_function(),
 		at: Span { start: 0, end: 0 },
-		holders: collections::BTreeMap(),
+		index: site_index_empty(),
 	}
 	let none: Vec[FnArg] = []
 	for item in program.items {
@@ -440,7 +439,7 @@ fn bounds_report_function(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut walk: BoundsReportWalk,
 ) {
-	walk.holders = site_holders(body)
+	walk.index = site_index(body, words)
 	bounds_report_block(body, args, body, words, source, facts, holes_of, walk)
 }
 
@@ -675,7 +674,7 @@ fn bounds_report_stmt(
 						value,
 						args,
 						body,
-						walk.holders,
+						walk.index,
 						words,
 						source,
 						walk.gate,
@@ -772,7 +771,7 @@ fn bounds_report_site(
 						index,
 						args,
 						body,
-						walk.holders,
+						walk.index,
 						words,
 						source,
 						walk.gate,
@@ -806,7 +805,7 @@ fn bounds_report_site(
 						given[1],
 						args,
 						body,
-						walk.holders,
+						walk.index,
 						words,
 						source,
 						walk.gate,
@@ -850,7 +849,7 @@ fn bounds_report_site(
 						given[0],
 						args,
 						body,
-						walk.holders,
+						walk.index,
 						words,
 						source,
 						walk.gate,
@@ -882,7 +881,7 @@ fn bounds_report_site(
 						rhs,
 						args,
 						body,
-						walk.holders,
+						walk.index,
 						words,
 						source,
 						walk.gate,

@@ -66,7 +66,7 @@ fn tree_struct(ast: String, name: String) -> String {
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     let tools = fs::Root::Dir(f"{repo}/crates/nikaia-compiler/src")
     let rules = fs::read_to_string("parser_grammar.nika", tools)
@@ -115,7 +115,7 @@ fn main() throws {
         fs::write(f"case{i}.txt", tmp, c)
         args.push(f"case{i}.txt")
     }
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
     println(out.stdout.trim())
     if out.stdout.trim().is_empty() { println(out.stderr) }
 }

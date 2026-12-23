@@ -5,7 +5,7 @@ pub(crate) fn emit_candidates(ledger: &Ledger, method: &str) -> Vec<FnContract> 
     let suffix = format!("::{}", method);
     let mut out: Vec<FnContract> = vec![];
     for key in ledger.functions.keys() {
-        if !key.ends_with(AsRef::<str>::as_ref(&suffix)) { continue; }
+        if !key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { continue; }
         let contract = match ledger.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if emit_takes_self(contract) { out.push(contract.clone()); }
     }
@@ -113,7 +113,7 @@ impl EmitState {
         if contract.is_some() { return emit_keeps_code(match contract { Some(__nikaia_value) => __nikaia_value, None => return false }, i); }
         let candidates = emit_candidates(&self.own_contracts, callee);
         if candidates.is_empty() { return false; }
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match candidates.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |candidate| { emit_keeps_code(candidate, i) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match candidates.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |candidate| { emit_keeps_code(candidate, i) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     pub(crate) fn runs_code_at(&self, callee: &str, i: i64) -> bool {
         let contract = self.own_contracts.functions.get(nikaia_std::index::as_text(&callee));
@@ -140,7 +140,7 @@ impl EmitState {
         for mutable in signature.mutable.iter() { if mutable == name { return true; } }
         false
     }
-    pub(crate) fn a_lent_fixed_array(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, function: &str, base: &Expr) -> bool {
+    pub(crate) fn a_lent_fixed_array(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, base: &Expr) -> bool {
         let name = match base {
             Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
             _ => return false,
@@ -177,7 +177,7 @@ impl EmitState {
         let range = matches!(index, Expr::Range { .. });
         range || self.facts.slice_indices.contains(&node_key(index))
     }
-    pub(crate) fn walked_parameter<'r>(&self, world: &'r EmitWorld<'r, 'r, 'r, 'r, 'r>, item: &Item) -> &'r str {
+    pub(crate) fn walked_parameter<'r>(&self, world: &'r EmitWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r>, item: &Item) -> &'r str {
         match item {
             Item::Fn { generics, .. } => self.first_generic(world.words, generics),
             _ => "",
@@ -187,7 +187,7 @@ impl EmitState {
         if generics.is_empty() { return ""; }
         words.resolve(unsafe { nikaia_std::proven::read(&generics, (0) as usize) }.name)
     }
-    pub(crate) fn walks_a_shape(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, item: &Item) -> Option<String> {
+    pub(crate) fn walks_a_shape(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, item: &Item) -> Option<String> {
         match item {
             Item::Fn { name, .. } => {
                 let name = *name;
@@ -199,13 +199,13 @@ impl EmitState {
         }
         None
     }
-    pub(crate) fn constructs_by_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, name: &str) -> bool {
+    pub(crate) fn constructs_by_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
         let constructor = format!("{}::new", name);
         if self.declares_a_struct(name) { return self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&constructor)); }
         world.library.functions.contains_key(nikaia_std::index::as_text(&constructor))
     }
     pub(crate) fn is_counted(&self, receiver: &Expr, method: &str, args: &[Expr]) -> bool { method == "count" && args.is_empty() && self.facts.counted.contains(&node_key(receiver)) }
-    pub(crate) fn emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Cast { .. } => true,
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.emits_wide_maker(func) },
@@ -213,23 +213,23 @@ impl EmitState {
             _ => false,
         }
     }
-    pub(crate) fn method_emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr]) -> bool {
+    pub(crate) fn method_emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr]) -> bool {
         let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
         truncating(&name).is_some() || is_length(&name, args) || self.is_counted(receiver, &name, args)
     }
-    pub(crate) fn ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Binary { op, rhs, .. } => { let rhs = nikaia_std::boxed::open(rhs); self.rhs_ends_in_a_cast(world, op, rhs) },
             _ => self.emits_as_cast(world, expr),
         }
     }
-    pub(crate) fn rhs_ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, outer: &BinaryOp, rhs: &Expr) -> bool {
+    pub(crate) fn rhs_ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, outer: &BinaryOp, rhs: &Expr) -> bool {
         match rhs {
             Expr::Binary { op, .. } => self.inner_ends_in_a_cast(world, &outer, op, rhs),
             _ => self.ends_in_a_cast(world, rhs),
         }
     }
-    pub(crate) fn inner_ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, op: &BinaryOp, inner: &BinaryOp, rhs: &Expr) -> bool {
+    pub(crate) fn inner_ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, inner: &BinaryOp, rhs: &Expr) -> bool {
         if precedence(&inner) < precedence(&op) + 1 { return false; }
         self.ends_in_a_cast(world, rhs)
     }
@@ -240,9 +240,13 @@ impl EmitState {
         }
         nikaia_std::block::Text::from(name.to_string())
     }
+    pub(crate) fn bare_map_name(&self, trusting: bool, name: &str) -> String {
+        if self.prelude_taken.contains(nikaia_std::index::as_text(&name)) { return nikaia_std::block::Text::from(name.to_string()); }
+        self.map_name(trusting, name)
+    }
     pub(crate) fn mapped_path(&self, trusting: bool, name: &str) -> String {
         let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
-        if parts.len() < 2 { return self.map_name(trusting, name); }
+        if parts.len() < 2 { return self.bare_map_name(trusting, name); }
         let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
         let mut module: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for at in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } { module.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
@@ -251,7 +255,7 @@ impl EmitState {
 }
 
 impl EmitWalk {
-    pub(crate) fn never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, function: &str, expr: &Expr) -> bool {
+    pub(crate) fn never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, expr: &Expr) -> bool {
         match expr {
             Expr::LitInt { negative, .. } => { let negative = *negative; !negative },
             Expr::Variable(name, _) => { let name = *name; self.local_never_negative(world, function, name) },
@@ -259,11 +263,11 @@ impl EmitWalk {
             _ => false,
         }
     }
-    pub(crate) fn local_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, function: &str, name: winnow_grammar::Symbol) -> bool {
+    pub(crate) fn local_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, name: winnow_grammar::Symbol) -> bool {
         let set = match self.nonnegative.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         set.contains(nikaia_std::index::as_text(&(world.words.resolve(name))))
     }
-    pub(crate) fn sum_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, function: &str, op: &BinaryOp, lhs: &Expr, rhs: &Expr) -> bool {
+    pub(crate) fn sum_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, op: &BinaryOp, lhs: &Expr, rhs: &Expr) -> bool {
         let sums = matches!(op, BinaryOp::Add | BinaryOp::Mul);
         sums && self.never_negative(world, function, lhs) && self.never_negative(world, function, rhs)
     }

@@ -16,12 +16,12 @@ fn main() throws {
     let tmp = fs::scratch()
     let source = "fn make() -> String {\n    let mut s = String()\n    s.push_str(\"h\u{e9}llo\")\n    return s\n}\n\nfn piece(s: String, a: i64, b: i64) -> String {\n    return s.bytes[a..<b].text() catch { \"refused\" }\n}\n\nfn main() throws {\n    let s = make()\n    println(piece(s, 1, 3))\n    println(piece(s, 1, 2))\n    println(make().bytes[0..<1].text() catch { \"refused\" })\n}\n"
     fs::write("p.nika", tmp, source)
-    let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+    let lowered = process::command(toolchain(), ["lower", "p.nika", "-o", "p.rs"]).dir(tmp.path().to_text()).run()
     if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
     let rust = fs::read_to_string("p.rs", tmp)
     println(f"cuts read at their ends: {rust.split("bytes::text_of_a_cut(").count() - 1}")
     println(f"cuts read whole: {rust.split(").text()").count() - 1}")
-    let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
     println(ran.stdout.trim())
     println(ran.stderr.trim())
 }

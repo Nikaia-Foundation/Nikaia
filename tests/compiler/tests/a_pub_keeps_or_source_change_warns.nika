@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 }
 
 fn build(nikaia: String, tmp: ref fs::Root, label: String) throws {
-    let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["build"]).dir(tmp.path().to_text()).run()
     println(f"-- {label}")
     let mut inside = false
     for line in f"{out.stdout}{out.stderr}".lines() {
@@ -47,7 +47,7 @@ fn build(nikaia: String, tmp: ref fs::Root, label: String) throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"pubcol\"\nversion = \"0.1.0\"\n")
     let common = "pub struct Box { held: Vec[String] }\npub fn wide(a: String, b: String) -> String from a | b {\n    return a.trim()\n}\n"
     let lends = "pub fn stash(mut bx: Box, s: String) -> i64 {\n    return s.bytes.len()\n}\npub fn pick(a: String, b: String) -> String {\n    return a.trim()\n}\n"

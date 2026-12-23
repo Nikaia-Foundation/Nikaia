@@ -285,7 +285,7 @@ pub(crate) fn sv_array_scan(apps: &[SvUfTerm], arrays: &collections::BTreeMap<St
         let v = *v;
         values.push_in(v, nikaia_std::block::place::Block);
     }
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match values.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match values.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (ia, a) = __nikaia_item; 
         for b in nikaia_std::index::get(&values, nikaia_std::index::at(ia + 1..)).iter() {
             let b = *b;
@@ -348,7 +348,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let head = "(set-logic QF_ALIA)(declare-const a (Array Int Int))(declare-const i Int)(declare-const j Int)";
     let out = sv_uf_test_lines(&vec![(String::from("int"), format!("(set-info :status unsat){}(assert (= j (+ i 1)))(assert (> (select (store a i 5) j) (select a (+ i 1))))(check-sat)", head)), (String::from("int hit"), format!("(set-info :status unsat){}(assert (< (select (store a i (+ j 1)) i) j))(check-sat)", head)), (String::from("int sat"), format!("(set-info :status sat){}(assert (= (select a i) 3))(assert (= (select (store a j 4) i) 4))(check-sat)", head)), (String::from("int ite"), format!("(set-info :status unsat){}(assert (= (select (ite (> i 0) (store a i 1) (store a j 1)) (ite (> i 0) i j)) 2))(check-sat)", head))]);
-    let expected = vec!["int new: proved 30", "int new-fm: unknown (no contradiction) 2", "int new-simplex: proved 30", "int hit new: proved 5", "int hit new-fm: proved 1", "int hit new-simplex: proved 5", "int sat new: refuted 9", "int sat new-fm: refuted 8", "int sat new-simplex: refuted 9", "int ite new: proved 19", "int ite new-fm: proved 13", "int ite new-simplex: proved 19"];
+    let expected = vec!["int new: proved 30", "int new-fm: proved 18", "int new-simplex: proved 30", "int hit new: proved 5", "int hit new-fm: proved 1", "int hit new-simplex: proved 5", "int sat new: refuted 9", "int sat new-fm: refuted 8", "int sat new-simplex: refuted 9", "int ite new: proved 19", "int ite new-fm: proved 13", "int ite new-simplex: proved 19"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

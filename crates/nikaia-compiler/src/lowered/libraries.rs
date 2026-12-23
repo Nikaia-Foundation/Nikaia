@@ -29,7 +29,8 @@ pub fn libraries_checked(package: &str, manifest: &std::path::Path, entries: &co
 pub async fn libraries_link_flags(package: &str, entries: &collections::BTreeMap<String, String>, on_macos: bool) -> Result<Vec<String>, nikaia_std::error::Thrown<LibrariesRefusal>> {
     let mut out: Vec<String> = vec![];
     for (name, found_by) in entries.iter() {
-        let said = match process::run("pkg-config", vec![String::from("--libs"), nikaia_std::block::Text::from(found_by.to_string())], ".", vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+        if !process::is_operand(found_by) { return Err(nikaia_std::error::throwing(libraries_not_found(package, name, found_by, "The name of a library starts with neither `-` nor `/`."), &"libraries_link_flags")); }
+        let said = match process::command("pkg-config", vec![String::from("--libs"), nikaia_std::block::Text::from(found_by.to_string())]).run().await {
             Ok(value) => value,
             Err(error) => {
                 let note = match error {
@@ -43,6 +44,147 @@ pub async fn libraries_link_flags(package: &str, entries: &collections::BTreeMap
         for flag in libraries_taken(package, found_by, &said.stdout, on_macos)? { if !nikaia_std::list::contains(&out, &flag) { out.push(nikaia_std::block::Text::from(flag.to_string())); } }
     }
     Ok(out)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LibrariesStatic {
+    pub flags: Vec<String>,
+    pub archives: Vec<LibrariesArchive>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LibrariesArchive {
+    pub stamp: String,
+    pub package: String,
+    pub name: String,
+    pub found_by: String,
+}
+
+pub async fn libraries_static_flags(package: &str, entries: &collections::BTreeMap<String, String>, dirs: &[String]) -> LibrariesStatic {
+    #[allow(unused_mut)] let mut flags: Vec<String> = vec![];
+    let mut archives: Vec<LibrariesArchive> = vec![];
+    let mut warnings: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut flags = flags;
+    for (name, found_by) in entries.iter() {
+        let told = libraries_static_taken(found_by).await;
+        let taken = nikaia_std::index::or(match told.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        let searched: Vec<String> = taken.iter().filter(|&f| { f.starts_with("-L") }).map(|f| {
+            nikaia_std::index::or(match f.strip_prefix("-L") {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            }, || "".into())
+        }).chain(dirs.iter().map(|d| { nikaia_std::block::Text::from(d.to_string()) })).collect::<Vec<_>>();
+        let mut why: Option<String> = None; #[allow(clippy::redundant_locals)] let searched = searched;
+        if told.is_none() { why = Some(format!("`pkg-config --static --libs {}` gives no flags the build can link it with", found_by)); }
+        for flag in taken.iter() {
+            let linked = match flag.strip_prefix("-l") { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let file = nikaia_std::index::or(match linked.strip_prefix(':') {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            }, || format!("lib{}.a", linked).into());
+            match libraries_archive(&file, &searched) {
+                None => { if why.is_none() { why = Some(format!("`{}` was not found", file)); } },
+                Some(ref found) => { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match archives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { a.stamp == *found }) { __nikaia_found = true; break; } } __nikaia_found } } }) { archives.push(LibrariesArchive { stamp: nikaia_std::block::Text::from(found.to_string()), package: nikaia_std::block::Text::from(package.to_string()), name: nikaia_std::block::Text::from(name.to_string()), found_by: nikaia_std::block::Text::from(found_by.to_string()) }); } },
+            }
+        }
+        match why {
+            None => { },
+            Some(ref reason) => { warnings.push(format!("warning[NK1266]: package `{}` links `{}` dynamically: {}, so the program uses the system's shared C library.\n  = help: Install the library's static archive (often its `-dev` or `-static` package) to link it statically, or write `link = \"dynamic\"` in the `[build]` table of the manifest to choose the shared link and silence this.\n", package, name, reason)); },
+        }
+        for flag in taken.iter() { if !nikaia_std::list::contains(&flags, &flag) { flags.push(nikaia_std::block::Text::from(flag.to_string())); } }
+    }
+    LibrariesStatic { flags, archives, warnings }
+}
+
+pub(crate) async fn libraries_static_taken(found_by: &str) -> Option<Vec<String>> {
+    if !process::is_operand(found_by) { return None; }
+    let said = match process::command("pkg-config", vec![String::from("--static"), String::from("--libs"), nikaia_std::block::Text::from(found_by.to_string())]).run().await {
+        Ok(value) => value,
+        Err(_error) => { return None; },
+    };
+    if !said.ok { return None; }
+    match filtered(&said.stdout, false) {
+        Flags::Taken { ref flags } => Some(flags.copy_owned()),
+        Flags::Refused { word: _ } => None,
+    }
+}
+
+#[inline(always)]
+pub(crate) fn libraries_archive(file: &str, dirs: &[String]) -> Option<String> {
+    if !file.ends_with(".a") || !path::is_component(file) { return None; }
+    for dir in dirs.iter() {
+        let at: fs::Path = std::path::PathBuf::from(format!("{}/{}", dir, file));
+        let meta = match fs::metadata(&at, &fs::Root::Anywhere) {
+            Ok(value) => value,
+            Err(_error) => { continue; },
+        };
+        if meta.is_file() { return Some(format!("{} {} {}", nikaia_std::fs::path::display(&(at)), meta.len() as i64, meta.modified().in_nanos())); }
+    }
+    None
+}
+
+pub fn libraries_undefined_in(said: &str, stamps: &[String]) -> Option<(String, String)> {
+    let mut symbol: String = String::from("");
+    let mut within: String = String::from("");
+    for line in nikaia_std::text::text_lines(&said) {
+        let named = libraries_archive_in(line);
+        if line.contains("undefined symbol: ") {
+            let (_, wanted) = match line.split_once("undefined symbol: ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+            symbol = nikaia_std::block::Text::from(wanted.trim().to_string());
+            continue;
+        }
+        if line.trim().starts_with(">>>") {
+            if !symbol.is_empty() && libraries_stamped(&named, stamps) { return Some((symbol, named)); }
+            continue;
+        }
+        if line.contains(": in function ") || !named.is_empty() { within = named; }
+        let (_, wanted) = match line.split_once("undefined reference to ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if libraries_stamped(&within, stamps) { return Some((nikaia_std::search::replaced(nikaia_std::block::Text::from(wanted.trim().replace('`', "")), &"'", &""), within)); }
+    }
+    None
+}
+
+pub(crate) fn libraries_archive_in(line: &str) -> String {
+    let (_, whole) = nikaia_std::index::or(line.split_once(" in archive "), || ("", ""));
+    let (member, _) = nikaia_std::index::or(line.split_once(".a("), || ("", ""));
+    let path = if !whole.is_empty() { nikaia_std::block::Text::from(whole.trim().to_string()) } else if !member.is_empty() { format!("{}.a", member) } else { return String::from(""); };
+    nikaia_std::index::or(match path.split('/').last() {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into())
+}
+
+pub(crate) fn libraries_stamped(file: &str, stamps: &[String]) -> bool { !file.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match stamps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |stamp| { ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(nikaia_std::index::or(stamp.split('/').last(), || ""))), ::core::convert::AsRef::<str>::as_ref(&(file)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" ")).is_some() }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+pub fn libraries_linked_again(archives: &[LibrariesArchive], file: &str, symbol: &str) -> String {
+    for archive in archives.iter() {
+        if libraries_stamped(file, &vec![nikaia_std::block::Text::from(archive.stamp.to_string())]) {
+            let pc = format!("{}.pc", archive.found_by);
+            return format!("warning[NK1266]: package `{}` links `{}` dynamically: `{}` needs `{}`, and `{}` names no library that has it, so the program uses the system's shared C library.\n  = help: Name the missing library in `{}` (`Requires.private` or `Libs.private`) to link it statically, or write `link = \"dynamic\"` in the `[build]` table of the manifest to choose the shared link and silence this.\n", archive.package, archive.name, file, symbol, pc, pc);
+        }
+    }
+    String::from("")
+}
+
+pub async fn libraries_archive_dirs(triple: &str, native: bool) -> Vec<String> {
+    let machine = nikaia_std::index::or(triple.split('-').next(), || "");
+    let mut dirs: Vec<String> = vec![format!("/usr/lib/{}-linux-gnu", machine), format!("/lib/{}-linux-gnu", machine), String::from("/usr/local/lib"), String::from("/usr/lib")];
+    if !native { return dirs; }
+    let said = match process::command("cc", vec![String::from("-print-search-dirs")]).run().await {
+        Ok(value) => value,
+        Err(_error) => { return dirs; },
+    };
+    for line in nikaia_std::text::text_lines(&said.stdout) {
+        let listed = match line.strip_prefix("libraries: =") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for dir in listed.split(':') {
+            let bare = nikaia_std::index::or(dir.strip_suffix('/'), || std::convert::AsRef::<str>::as_ref(dir));
+            if !bare.is_empty() && !nikaia_std::list::contains(&dirs, &bare) { dirs.push(nikaia_std::block::Text::from(bare.to_string())); }
+        }
+    }
+    dirs
 }
 
 pub(crate) fn libraries_not_found(package: &str, name: &str, found_by: &str, note: &str) -> LibrariesRefusal { LibrariesRefusal::Refused(format!("error[NK1224]: package `{}` needs the system library `{}`, and `pkg-config` does not find `{}`.\n  = note: {}\n  = help: Install the library's development files, or set `PKG_CONFIG_PATH` to the directory of its `{}.pc`.", package, name, found_by, note, found_by)) }
@@ -67,7 +209,7 @@ pub fn filtered(said: &str, on_macos: bool) -> Flags {
         if framework {
             out.push(format!("-framework {}", word));
             framework = false;
-        } else if on_macos && AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&("-framework")) { framework = true; } else if word.starts_with("-l") && word.as_bytes().len() > 2 || word.starts_with("-L") && word.as_bytes().len() > 2 || AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&("-pthread")) || on_macos && word.starts_with("-F") && word.as_bytes().len() > 2 { out.push(nikaia_std::block::Text::from(word.to_string())); } else { return Flags::Refused { word: nikaia_std::block::Text::from(word.to_string()) }; }
+        } else if on_macos && ::core::convert::AsRef::<str>::as_ref(&(word)) == ::core::convert::AsRef::<str>::as_ref(&("-framework")) { framework = true; } else if word.starts_with("-l") && word.as_bytes().len() > 2 || word.starts_with("-L") && word.as_bytes().len() > 2 || ::core::convert::AsRef::<str>::as_ref(&(word)) == ::core::convert::AsRef::<str>::as_ref(&("-pthread")) || on_macos && word.starts_with("-F") && word.as_bytes().len() > 2 { out.push(nikaia_std::block::Text::from(word.to_string())); } else { return Flags::Refused { word: nikaia_std::block::Text::from(word.to_string()) }; }
     }
     if framework { return Flags::Refused { word: String::from("-framework") }; }
     Flags::Taken { flags: out }
@@ -90,6 +232,13 @@ pub fn as_rustc_args(flags: &[String]) -> Vec<String> {
             out.push(format!("framework={}", name));
         } else { out.push(format!("-Clink-arg={}", flag)); }
     }
+    out
+}
+
+pub fn as_static_rustc_args(flags: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = vec![String::from("-Clink-arg=-Wl,-Bstatic,--start-group")];
+    for arg in as_rustc_args(flags) { out.push(arg); }
+    for arg in ["-lgcc", "-lgcc_eh", "-lc", "-Wl,--end-group"] { out.push(format!("-Clink-arg={}", arg)); }
     out
 }
 

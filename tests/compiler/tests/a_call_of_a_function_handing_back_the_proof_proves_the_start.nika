@@ -31,7 +31,7 @@ fn said(
 	)
 	let mut args = verb.clone()
 	args.push("src/main.nika")
-	let out = process::run(nikaia, args; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+	let out = process::command(nikaia, args).dir(tmp).env("RUST_BACKTRACE", "0").run()
 	println(f"-- {label}")
 	println(f"exit {out.code}")
 	let mut listing = false
@@ -54,7 +54,7 @@ fn main() throws {
 		nikaia,
 		"a call of a function handing back a root path, then a literal",
 		"",
-		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"    process::command(\"rm\", [\"-f\", place(name)]).run()\n",
 		"\nuse std::fs\n\nfn root(name: String) -> String throws {\n    return fs::Root::Dir(\"target\").join(name).path().to_text()\n}\n\nfn place(name: String) -> String throws {\n    return root(name) + \"/x\"\n}\n",
 		check,
 	)
@@ -62,7 +62,7 @@ fn main() throws {
 		nikaia,
 		"two calls deep",
 		"",
-		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"    process::command(\"rm\", [\"-f\", place(name)]).run()\n",
 		"\nuse std::fs\n\nfn root(name: String) -> String throws {\n    return fs::scratch().join(name).path().to_text()\n}\n\nfn middle(name: String) -> String throws {\n    return f\"{root(name)}/lock\"\n}\n\nfn place(name: String) -> String throws {\n    return middle(name) + \"/x\"\n}\n",
 		check,
 	)
@@ -70,7 +70,7 @@ fn main() throws {
 		nikaia,
 		"a callee handing back outside text",
 		"",
-		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"    process::command(\"rm\", [\"-f\", place(name)]).run()\n",
 		"\nfn base(name: String) -> String {\n    return name\n}\n\nfn place(name: String) -> String {\n    return base(name) + \"/x\"\n}\n",
 		check,
 	)
@@ -78,7 +78,7 @@ fn main() throws {
 		nikaia,
 		"a function calling itself",
 		"",
-		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"    process::command(\"rm\", [\"-f\", place(name)]).run()\n",
 		"\nfn place(name: String) -> String {\n    if name == \"\" {\n        return place(name) + \"/x\"\n    }\n    return place(name)\n}\n",
 		check,
 	)

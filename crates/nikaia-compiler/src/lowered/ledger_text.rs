@@ -119,7 +119,7 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
             None => None,
         }, || vec![].into());
         if !rust_types.is_empty() {
-            let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rust_types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { format!("{}: {}", r.0, r.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rust_types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { format!("{}: {}", r.0, r.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("rust_types = [{}]\n", quoted_all(&shown))); };
         }
     }
@@ -133,7 +133,7 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
                 None => None,
             }, || vec![].into());
             if !fixed.is_empty() {
-                let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fixed.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { format!("{} = {}", f.0, f.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fixed.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { format!("{} = {}", f.0, f.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("types = [{}]\n", quoted_all(&shown))); };
             }
         }
@@ -147,7 +147,7 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
 }
 
 pub(crate) fn bounded_names(named: &[(String, Vec<String>)]) -> Vec<String> {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| {
         let (param, bounds) = p;
         if bounds.is_empty() { nikaia_std::block::Text::from(param.to_string()) } else { format!("{}: {}", param, nikaia_std::block::Text::from(bounds.join(" + "))) }
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
@@ -236,6 +236,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     if contract.interns { out.push_str("interns = true\n"); }
     if contract.streams { out.push_str("iterates = \"stream\"\n"); }
     if !contract.step_throws.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("step_throws = [{}]\n", quoted_all(&contract.step_throws))); }; }
+    if !contract.throws_sum.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("throws_sum = [{}]\n", quoted_all(&contract.throws_sum))); }; }
     if !contract.resumes.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("resumes = [{}]\n", quoted_all(&contract.resumes))); }; }
     if !contract.consumers.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("consumers = [{}]\n", quoted_all(&contract.consumers))); }; }
     out.push_str(&claims_text("requires", &contract.requires));
@@ -274,7 +275,7 @@ pub(crate) fn type_text(contract: &TypeContract) -> String {
         for field in contract.fields.iter() { attributes.reserve(field.attributes.iter().size_hint().0); for attribute in field.attributes.iter() { attributes.push(ledger_escaped(&format!("{}: {}", field.name, attribute))); } }
         if !attributes.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("field_attributes = [{}]\n", quoted_all(&attributes))); }; }
     }
-    if !contract.rules.is_empty() {
+    if contract.public && !contract.rules.is_empty() {
         let mut escaped: Vec<String> = vec![];
         escaped.reserve(contract.rules.iter().size_hint().0); for rule in contract.rules.iter() { escaped.push(ledger_escaped(rule)); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("rules = [{}]\n", quoted_all(&escaped))); };

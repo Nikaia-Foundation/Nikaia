@@ -19,17 +19,17 @@ fn main() throws {
     let file = f"{tmp.path().to_text()}/main.nika"
     let source = "struct W { n: i64 }\n\nimpl W {\n    fn chars(ref self) -> i64 {\n        return self.n\n    }\n}\n\nfn vowels(s: ref str) -> i64 {\n    let mut n = 0\n    for c in s.chars() {\n        if c == 'a' || c == 'e' {\n            n += 1\n        }\n    }\n    return n\n}\n\nfn main() throws {\n    let s = \"tea\"\n    println(vowels(s))\n    println(s.chars().count())\n    let v: Vec[scalar] = \"abc\".chars().collect()\n    println(v.len())\n    println(\"  hi \".trim().chars().all(fn(c) { c.is_alphabetic() }))\n    let w = W { n: 7 }\n    println(w.chars())\n}\n"
     fs::write("main.nika", tmp, source)
-    let before = process::run(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"])
+    let before = process::command(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"]).run()
     let refusals = before.stderr.split("error[NK1353]").count() - 1
     println(f"refused before: {!before.ok}, NK1353 {refusals} times")
-    let dry = process::run(nikaia, ["fix", "--dry-run", f"{tmp.path().to_text()}/main.nika"])
+    let dry = process::command(nikaia, ["fix", "--dry-run", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"dry run: {dry.stdout}{dry.stderr}".replace(tmp.path().to_text(), "TMP"))
     println(f"unchanged after the dry run: {fs::read_to_string("main.nika", tmp) == source}")
-    let fixed = process::run(nikaia, ["fix", f"{tmp.path().to_text()}/main.nika"])
+    let fixed = process::command(nikaia, ["fix", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("main.nika", tmp))
-    let checked = process::run(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"])
+    let checked = process::command(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
-    let after = process::run(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"])
+    let after = process::command(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"]).run()
     print(after.stdout)
 }

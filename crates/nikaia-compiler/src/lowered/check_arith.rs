@@ -71,23 +71,30 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_environment_entry_invalid<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, config: &[ConfigArg], span: &Span) {
-        if key != "process::run" && key != "process::spawn" { return; }
-        for option in config.iter() {
-            let named = world.words.resolve(option.name);
-            if named != "env" && named != "env_remove" { continue; }
-            match &option.value {
+    pub(crate) fn an_environment_link_invalid<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, args: &[Expr], span: &Span) {
+        let mut faults: Vec<(Expr, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        if key == "process::Command::env" && args.len() == 2 {
+            let fault = match arith_env_parts_fault(host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&args, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return };
+            faults.push_in(((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), fault), nikaia_std::block::place::Block);
+        } else if key == "process::Command::env_remove" && args.len() == 1 {
+            let fault = match arith_env_name_fault(host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return };
+            faults.push_in(((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), fault), nikaia_std::block::place::Block);
+        } else if (key == "process::Command::envs" || key == "process::Command::env_removes") && args.len() == 1 {
+            match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                 Expr::ListLit { items, .. } => {
-                    for item in items.iter() {
-                        let fault: Option<String> = if named == "env" { arith_env_pair_fault(host, item) } else { arith_env_name_fault(host, item) };
+                    faults.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
+                        let fault: Option<String> = if key == "process::Command::envs" { arith_env_pair_fault(host, item) } else { arith_env_name_fault(host, item) };
                         let message = match fault { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        let at = check_span_at(world, item, span);
-                        let note: String = String::from("The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable.");
-                        self.findings.push(check_refusal("NK1286", &at, message, vec![note], Some(String::from("An environment name is not empty and holds no `=` and no NUL; its value holds no NUL."))));
+                        faults.push_in((item.clone(), message), nikaia_std::block::place::Block);
                     }
                 },
                 _ => { },
             }
+        }
+        for (item, message) in faults {
+            let at = check_span_at(world, &item, span);
+            let note: String = String::from("The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable.");
+            self.findings.push(check_refusal("NK1286", &at, message, vec![note], Some(String::from("An environment name is not empty and holds no `=` and no NUL; its value holds no NUL."))));
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -187,7 +194,7 @@ pub(crate) fn arith_library_number_asked(world: &CheckWorld<'_, '_, '_, '_, '_, 
         let parts: Vec<&str> = entry.split(' ').collect::<Vec<_>>();
         if parts.len() < 2 || parts.len() != 2 && !library_operator_resulting(&parts) { continue; }
         let (said, want) = if first { (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) } else { (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) };
-        if AsRef::<str>::as_ref(&(said)) == AsRef::<str>::as_ref(&(symbol)) && a_number_name(want) { return Some(Ty::Named { name: nikaia_std::block::Text::from(want.to_string()), args: vec![], view: false }); }
+        if ::core::convert::AsRef::<str>::as_ref(&(said)) == ::core::convert::AsRef::<str>::as_ref(&(symbol)) && a_number_name(want) { return Some(Ty::Named { name: nikaia_std::block::Text::from(want.to_string()), args: vec![], view: false }); }
     }
     None
 }
@@ -483,7 +490,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_coalesce_of_numbers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
-            Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); self.number_shaped(world, fallback) || self.jumps(world, fallback) },
+            Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); self.number_shaped(world, fallback) || self.leaves(world, fallback) },
             _ => false,
         }
     }
@@ -506,7 +513,7 @@ impl CheckState {
         };
         let first = match args.first() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let calls = match *nikaia_std::index::get(&self.flow.open_calls, &(id_of(&first) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match calls.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |at| { self.number_shaped(world, (&args[nikaia_std::index::at(at)])) || self.a_member_of_an_open_argument(world, (&args[nikaia_std::index::at(at)])) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match calls.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |at| { self.number_shaped(world, (&args[nikaia_std::index::at(at)])) || self.a_member_of_an_open_argument(world, (&args[nikaia_std::index::at(at)])) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

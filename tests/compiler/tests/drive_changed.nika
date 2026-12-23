@@ -15,7 +15,7 @@ fn root() -> String throws {
 }
 
 fn case(nikaia: String, repo: String, name: String, old: String) throws {
-    let out = process::run(nikaia, ["run", "scripts/drive.nika", "--", "--changed"]; dir: repo, stdin: process::Input::Text(old))
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--changed"]).dir(repo).stdin(process::Input::Text(old)).run()
     println(f"== {name}")
     println(out.stdout.trim())
 }
@@ -24,6 +24,6 @@ fn main() throws {
     let repo = root()
     let nikaia = toolchain()
     let same = fs::read_to_string("scripts/drive.nika", fs::Root::Dir(repo.clone()))
-    case(nikaia.clone(), repo.clone(), "changed", "an older script\n")
-    case(nikaia.clone(), repo.clone(), "same", same)
+    case(nikaia, repo, "changed", "an older script\n")
+    case(nikaia, repo, "same", same)
 }

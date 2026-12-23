@@ -113,6 +113,27 @@ pub fn address_mut<T>(place: &mut T) -> NonNull<T> {
     NonNull::from(place)
 }
 
+/// `raw::address(xs[i])` of an element of a `Vec` or an `Array`: the address
+/// of the run moved to element `at` (D2), so that the pointer carries the
+/// provenance of the whole run and `p.offset(n)` reaches its other elements
+/// (D11: a borrow of the one element would end at it). `at` is checked as
+/// `xs[i]` is.
+#[track_caller]
+pub fn element_address<T>(run: &[T], at: usize) -> NonNull<T> {
+    let _ = &run[at];
+    let first = NonNull::from(run).cast::<T>();
+    NonNull::new(first.as_ptr().wrapping_add(at)).unwrap_or(first)
+}
+
+/// `raw::address_mut(xs[i])` of an element of a `Vec` or an `Array`, read
+/// and written through, with the provenance of the whole run (D2, D3, D11).
+#[track_caller]
+pub fn element_address_mut<T>(run: &mut [T], at: usize) -> NonNull<T> {
+    let _ = &mut run[at];
+    let first = NonNull::from(run).cast::<T>();
+    NonNull::new(first.as_ptr().wrapping_add(at)).unwrap_or(first)
+}
+
 /// `raw::from_address[T](a)`: the pointer at an integer address, `None` for
 /// `0` (D2). Its provenance is the one `to_address` exposed, as C's is.
 pub fn from_address<T>(a: u64) -> Option<NonNull<T>> {

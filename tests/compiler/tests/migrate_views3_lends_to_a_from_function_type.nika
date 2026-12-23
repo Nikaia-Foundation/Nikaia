@@ -14,7 +14,7 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     fs::write("a.nika", tmp, "fn first(s: String) -> String {\n    return s.trim()\n}\n\nfn apply(f: fn(s: String) -> String from s, s: String) -> i64 {\n    return f(s).len()\n}\n\nfn main() {\n    println(apply(first, \" ab \"))\n}\n")
-    let out = process::run(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/a.nika"])
+    let out = process::command(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/a.nika"]).run()
     print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("a.nika", tmp))
 }

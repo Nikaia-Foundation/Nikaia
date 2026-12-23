@@ -4,7 +4,9 @@
 // order, and refuses a linker plugin with `NK1225` naming the word; the flags
 // are handed to `rustc` in its own words. The compiler's file runs here as a
 // program of its own, with a `main` after it (#4025, which moved the Rust
-// tests of `libraries.rs` here).
+// tests of `libraries.rs` here). The symbol an archive lacks is read out of what
+// GNU `ld` and `ld.lld` say, and no other failure of a link is
+// (ADR-static-link-v1 D2, #4597).
 use std::env
 use std::fs
 use std::process
@@ -30,10 +32,10 @@ fn main() throws {
 	let tmp = fs::scratch()
 	fs::create_dir("src", tmp; recursive: true)
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"libraries_flags\"\nversion = \"0.1.0\"\n")
-	let source = process::run("cat", [f"{repo}/crates/nikaia-compiler/src/libraries.nika"]).stdout
-	let probe = "\nfn main() throws {\n\tlet flags = libraries_taken(\"p\", \"x\", \"-L/opt/x/lib -lx -pthread\\n\", false)\n\tprintln(flags.iter().join(\" \"))\n\tprintln(as_rustc_args(flags).iter().join(\" \"))\n\tlibraries_taken(\"p\", \"x\", \"-lx -Wl,-plugin,/x.so\", false) catch {\n\t\tprintln(error.message())\n\t\treturn\n\t}\n\tprintln(\"the plugin was taken\")\n}\n"
+	let source = process::command("cat", [f"{repo}/crates/nikaia-compiler/src/libraries.nika"]).run().stdout
+	let probe = "\nfn main() throws {\n\tlet flags = libraries_taken(\"p\", \"x\", \"-L/opt/x/lib -lx -pthread\\n\", false)\n\tprintln(flags.iter().join(\" \"))\n\tprintln(as_rustc_args(flags).iter().join(\" \"))\n\tlet stamps = [\"/opt/x y/libzed.a 10 20\"]\n\tfor said in [\n\t\t\"/usr/bin/ld: /opt/x y/libzed.a(a.o): in function `zed':\\na.c:(.text+0x9): undefined reference to `zlibVersion'\",\n\t\t\"rust-lld: error: undefined symbol: zlibVersion\\n>>> referenced by a.c\\n>>>               a.o:(zed) in archive /opt/x y/libzed.a\",\n\t\t\"/usr/bin/ld: main.o: in function `main':\\nmain.c:(.text+0x9): undefined reference to `absent'\",\n\t\t\"rust-lld: error: undefined symbol: absent\\n>>> referenced by main.o:(main)\",\n\t\t\"rust-lld: error: duplicate symbol: zed\\n>>> defined at a.o in archive /opt/x y/libzed.a\",\n\t] {\n\t\tlet (symbol, file) = libraries_undefined_in(said, stamps) ?? (\"nothing\", \"no archive\")\n\t\tprintln(f\"{symbol} in {file}\")\n\t}\n\tlibraries_taken(\"p\", \"x\", \"-lx -Wl,-plugin,/x.so\", false) catch {\n\t\tprintln(error.message())\n\t\treturn\n\t}\n\tprintln(\"the plugin was taken\")\n}\n"
 	fs::write("src/main.nika", tmp, source + probe)
-	let ran = process::run(nikaia, ["run"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let ran = process::command(nikaia, ["run"]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	print(ran.stdout)
 	if !ran.ok {
 		println(ran.stderr)

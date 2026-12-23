@@ -13,15 +13,15 @@ fn toolchain() -> String throws {
 }
 
 fn shown(tmp: ref fs::Root, args: Vec[String]) -> String throws {
-    let out = process::run(toolchain(), args; dir: tmp.path().to_text())
-    let real = process::run("realpath", [tmp.path().to_text()]).stdout.trim().clone()
+    let out = process::command(toolchain(), args).dir(tmp.path().to_text()).run()
+    let real = process::command("realpath", [tmp.path().to_text()]).run().stdout.trim().clone()
     let told = f"{out.stdout}{out.stderr}".replace(real, "TMP").replace(tmp.path().to_text(), "TMP")
     return f"{told.trim()}\nexit {out.code}"
 }
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests", f"{tmp.path().to_text()}/tools"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests", f"{tmp.path().to_text()}/tools"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
     let hello = "fn main() throws {\n\tprintln(\"hello\")\n}\n"
     fs::write("src/main.nika", tmp, hello)

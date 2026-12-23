@@ -1,6 +1,6 @@
 // A program's own strategy sees the runtime count, since its last decision,
 // the tasks that started and those that reached their first halt, a pause or
-// their end (ADR-async-v7 D51, ADR-326 D2, #3537). The strategy starts one
+// their end (ADR-async-v7 D51, ADR-net-serve-v1 D9, #3537). The strategy starts one
 // task per ask; each task pauses once, so between asks tasks start and halt.
 use std::task
 use std::time
