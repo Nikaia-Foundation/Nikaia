@@ -3544,7 +3544,7 @@ pub mod check_visit {}
 pub mod check_walk {}
 pub mod check_walked {
     #[allow(unused_imports)]
-    pub use super::{check_walked_kept_call, check_walked_unrolling, CheckWalkedProved, CheckWalkedPasses, check_walked_walk, check_walked_with_described, CheckMultiLock};
+    pub use super::{check_walked_kept_call, check_walked_unrolling_report, CheckWalkedProved, CheckWalkedPasses, check_walked_walk, check_walked_with_described, CheckMultiLock};
 }
 pub mod check_walks {}
 pub mod check_widen {
@@ -4207,4 +4207,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "dd4c3384e9060dabf0e9e5d319dd626b580c266a4cecf370bbd517d7e564f24d";
+pub const LOWERED_DIGEST: &str = "794d815bc62237fda16d0943e87d4e2fb1f0cc38f089c7a1482c7e69b7d1c833";
