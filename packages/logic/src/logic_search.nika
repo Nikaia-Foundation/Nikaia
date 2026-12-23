@@ -33,6 +33,30 @@ impl LgBranch {
     }
 }
 
+/// How many of the congruences `query` defers `values` break: the two
+/// indexes are one, and the two reads are not. One whose index has no value
+/// in `i64` counts as broken.
+fn lg_pairs_broken(query: ref LgDeferred, values: ref collections::BTreeMap[String, i64]) -> i64 {
+    let mut index: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+    let mut read: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+    for (id, row) in query.rows.iter() {
+        let at = lg_value_under(row, values)
+        if at != null {
+            index.insert(id, at ?? 0)
+        }
+        read.insert(id, values.get(lg_read_name(id)) ?? 0)
+    }
+    let mut broken = 0
+    for pair in query.pairs {
+        let x = index.get(pair.a)
+        let y = index.get(pair.b)
+        if x == null || y == null || (x == y && read.get(pair.a) != read.get(pair.b)) {
+            broken += 1
+        }
+    }
+    return broken
+}
+
 /// How many branches the search has looked at.
 struct LgWork {
     n: i64,
@@ -72,12 +96,19 @@ fn lg_or_holds(indexed: ref LgIndexed, n: i64, values: ref collections::BTreeMap
 
 /// Whether `atom <= 0` under `values`; not where a sum leaves `i64`.
 fn lg_atom_holds(atom: ref LgLin, values: ref collections::BTreeMap[String, i64]) -> bool {
-    let mut sum = atom.constant
-    for (name, k) in atom.terms {
-        let product = k.checked_mul(values.get(name) ?? 0) ?? return false
-        sum = sum.checked_add(product) ?? return false
-    }
+    let sum = lg_value_under(atom, values) ?? return false
     return sum <= 0
+}
+
+/// `row`'s value under `values`, a name they do not give being zero; `null`
+/// where it leaves `i64`.
+fn lg_value_under(row: ref LgLin, values: ref collections::BTreeMap[String, i64]) -> i64? {
+    let mut sum = row.constant
+    for (name, k) in row.terms {
+        let product = k.checked_mul(values.get(name) ?? 0) ?? return null
+        sum = sum.checked_add(product) ?? return null
+    }
+    return sum
 }
 
 /// The branch `state` closed by `refutation`: its steps over the atoms of the
@@ -125,12 +156,29 @@ fn lg_next_split(indexed: ref LgIndexed, state: ref LgBranch, open: ref Vec[bool
 /// not looked at - the search jumps back to the last choice it relied on. The
 /// certificate is the tree that is left, and the choices it relies on come with
 /// it.
-fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, mut work: LgWork) -> LgSearched {
+fn lg_search(
+    indexed: ref LgIndexed,
+    state: ref LgBranch,
+    budget: ref LgBudget,
+    mut work: LgWork,
+) -> LgSearched {
     work.n += 1
     if work.n > budget.cases {
         return LgSearched::Unknown(LgUnknown::TooManyCases)
     }
     let closed = lg_contradictory_at(indexed.atoms, state.held_atoms, budget)
+    return lg_search_closed(indexed, state, closed, budget, work)
+}
+
+/// The rest of `lg_search` of the branch `state`, `closed` what its bounds
+/// say.
+fn lg_search_closed(
+    indexed: ref LgIndexed,
+    state: ref LgBranch,
+    closed: ref LgClosed,
+    budget: ref LgBudget,
+    mut work: LgWork,
+) -> LgSearched {
     // Whether each open disjunction may be split; empty where all may.
     let mut open: Vec[bool] = []
     match closed {
@@ -168,7 +216,12 @@ fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, 
         },
     }
     let at = lg_next_split(indexed, state, open)
-    let mut rest = LgBranch { held_atoms: state.held_atoms.clone(), held_why: state.held_why.clone(), open_ors: [], open_why: [] }
+    let mut rest = LgBranch {
+        held_atoms: state.held_atoms.clone(),
+        held_why: state.held_why.clone(),
+        open_ors: [],
+        open_why: [],
+    }
     let mut position = 0
     let mut disjunction = 0
     let mut brought: collections::BTreeSet[i64] = collections::BTreeSet()
@@ -187,13 +240,21 @@ fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, 
     let mut cases: Vec[LgCertificate] = []
     let mut reliance = brought.clone()
     for alternative in indexed.ors[disjunction] {
-        let mut branch = LgBranch { held_atoms: rest.held_atoms.clone(), held_why: rest.held_why.clone(), open_ors: rest.open_ors.clone(), open_why: rest.open_why.clone() }
+        let mut branch = LgBranch {
+            held_atoms: rest.held_atoms.clone(),
+            held_why: rest.held_why.clone(),
+            open_ors: rest.open_ors.clone(),
+            open_why: rest.open_why.clone(),
+        }
         branch.absorb(alternative, why)
         let found = lg_search(indexed, branch, budget, work)
         match found {
             LgSearched::Done { certificate, relies } => {
                 if !relies.contains(disjunction) {
-                    return LgSearched::Done { certificate: certificate.clone(), relies: relies.clone() }
+                    return LgSearched::Done {
+                        certificate: certificate.clone(),
+                        relies: relies.clone(),
+                    }
                 }
                 for one in relies {
                     if one != disjunction {
@@ -210,7 +271,10 @@ fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, 
             },
         }
     }
-    return LgSearched::Done { certificate: LgCertificate::Split { disjunction: disjunction, cases: cases }, relies: reliance }
+    return LgSearched::Done {
+        certificate: LgCertificate::Split { disjunction: disjunction, cases: cases },
+        relies: reliance,
+    }
 }
 
 /// A case's values made a model of the whole query: every variable the query
@@ -236,23 +300,80 @@ fn lg_refuted(arena: ref TermArena, facts: ref Vec[i64], goal: i64, values: ref 
     return null
 }
 
-/// Fourier-Motzkin elimination with integer tightening (ADR-270 D1): the
-/// reference solver's answer to whether `facts` imply `goal`.
-pub fn lg_check(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> LgAnswer sync {
-    let mut why = lg_why()
-    let read = lg_indexed(arena, facts, goal, why)
-    if read == null {
-        return LgAnswer::Unknown { why: why.unknown.clone() }
-    }
-    let indexed = read ?? return LgAnswer::Unknown { why: LgUnknown::NoContradiction }
+/// The branch a search starts from: what `indexed` holds without a choice.
+fn lg_first_branch(indexed: ref LgIndexed) -> LgBranch {
     let mut state = LgBranch { held_atoms: [], held_why: [], open_ors: [], open_why: [] }
     let none: collections::BTreeSet[i64] = collections::BTreeSet()
     state.absorb(indexed.top, none)
+    return state
+}
+
+/// `lg_search` of the whole query `query`. Its first case is closed without
+/// the congruences, which add no bound to it: a refutation, values that keep
+/// every disjunction and values that break more than the budget has cases
+/// end there. Of the bounds walk's undecided questions the last kind took
+/// half the time, for some 2 000 congruences built and not looked at again.
+fn lg_search_deferred(mut query: LgDeferred, budget: ref LgBudget, mut work: LgWork) -> LgSearched {
+    let first = lg_first_branch(query.indexed)
+    let closed = lg_contradictory_at(query.indexed.atoms, first.held_atoms, budget)
+    match closed {
+        LgClosed::Consistent { found: true, values } => {
+            let mut broken = lg_pairs_broken(query, values)
+            for one in first.open_ors {
+                if !lg_or_holds(query.indexed, one, values) {
+                    broken += 1
+                }
+            }
+            if broken == 0 {
+                return LgSearched::Consistent { found: true, values: values.clone() }
+            }
+            if broken > budget.cases {
+                return LgSearched::Unknown(LgUnknown::TooManyCases)
+            }
+        },
+        LgClosed::Consistent { .. } => {},
+        else => return lg_search_closed(query.indexed, first, closed, budget, work),
+    }
+    let mut why = lg_why()
+    for pair in query.pairs {
+        let made = lg_congruent(pair, query.rows, why)
+            ?? return LgSearched::Unknown(why.unknown.clone())
+        query.indexed.top.extend(query.indexed.items(made))
+    }
+    work.n += 1
+    return lg_search_closed(query.indexed, lg_first_branch(query.indexed), closed, budget, work)
+}
+
+/// Fourier-Motzkin elimination with integer tightening (ADR-270 D1): the
+/// reference solver's answer to whether `facts` imply `goal`.
+pub fn lg_check(
+    arena: ref TermArena,
+    facts: ref Vec[i64],
+    goal: i64,
+    budget: ref LgBudget,
+) -> LgAnswer sync {
     let mut work = LgWork { n: 0 }
-    let found = lg_search(indexed, state, budget, work)
+    let deferred = lg_deferred(arena, facts, goal)
+    let found = match deferred {
+        null => {
+            let mut why = lg_why()
+            let indexed = lg_indexed(arena, facts, goal, why)
+                ?? return LgAnswer::Unknown { why: why.unknown.clone() }
+            lg_search(indexed, lg_first_branch(indexed), budget, work)
+        },
+        query => lg_search_deferred(query, budget, work),
+    }
     return match found {
-        LgSearched::Done { certificate, .. } => LgAnswer::Proved { certificate: certificate.clone() },
-        LgSearched::Consistent { found, values } => lg_consistent_answer(arena, facts, goal, found, values),
+        LgSearched::Done { certificate, .. } => LgAnswer::Proved {
+            certificate: certificate.clone()
+        },
+        LgSearched::Consistent { found, values } => lg_consistent_answer(
+            arena,
+            facts,
+            goal,
+            found,
+            values,
+        ),
         LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not.clone() },
     }
 }
