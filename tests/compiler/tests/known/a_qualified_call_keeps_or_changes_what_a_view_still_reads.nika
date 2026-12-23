@@ -1,0 +1,87 @@
+// Known defect: A caller in another package that moves text into a kept library parameter reaches rustc instead of NK2305 (#3794)
+// ADR-views-v5 D9, D11, Part I 6.6: a call written with a path
+// (`xlib::plain(base)`, an alias `y::plain`, `Bag::of(base)`) keeps, changes
+// and views its arguments as one written with a bare name does. While a view
+// of `base` is still read, each is refused. The last program reads the view
+// first, hands a copy or gives the text up, and runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{root}/xlib/src", f"{root}/xuse/src"]).run()
+	fs::write("xlib/nikaia.toml", tmp, "[package]\nname = \"xlib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"xuse/nikaia.toml",
+		tmp,
+		"[package]\nname = \"xuse\"\nversion = \"0.1.0\"\n\n[dependencies]\nxlib = { path = \"../xlib\" }\n",
+	)
+	fs::write("xlib/src/lib.nika", tmp, "pub struct Bag { pub items: Vec[String] }
+impl Bag {
+    pub fn of(who: String) -> Bag { return Bag { items: [who] } }
+}
+pub fn plain(who: String) -> int {
+    let mut all: Vec[String] = []
+    all.push(who)
+    return all[0].bytes.len()
+}
+pub fn cut(t: String) -> String { return t.trim() }
+pub fn grow(mut v: Vec[i64]) { v.push(1) }
+pub fn grow_by(mut v: Vec[i64], w: ref Array[i64]) { v.push(w.len()) }
+")
+	let text = "    let mut base = f\" a b {1} \"\n"
+	let programs: Vec[(String, String)] = [
+		(
+			"kept by a function",
+			f"use xlib\nfn main() throws {{\n{text}    let line = base.trim()\n    println(f\"{{xlib::plain(base)}}\")\n    println(line)\n}}\n",
+		),
+		(
+			"kept through an alias",
+			f"use xlib as y\nfn main() throws {{\n{text}    let line = base.trim()\n    println(f\"{{y::plain(base)}}\")\n    println(line)\n}}\n",
+		),
+		(
+			"kept by a type's function",
+			f"use xlib\nfn main() throws {{\n{text}    let line = base.trim()\n    let bag = xlib::Bag::of(base)\n    println(f\"{{bag.items.len()}} {{line}}\")\n}}\n",
+		),
+		(
+			"kept by the program's own type's function",
+			f"struct Own {{ items: Vec[String] }}\nimpl Own {{\n    fn of(who: String) -> Own {{ return Own {{ items: [who] }} }}\n}}\nfn main() throws {{\n{text}    let line = base.trim()\n    let own = Own::of(base)\n    println(f\"{{own.items.len()}} {{line}}\")\n}}\n",
+		),
+		(
+			"changed under a view the call handed back",
+			f"use xlib\nfn main() throws {{\n{text}    let line = xlib::cut(base)\n    base.push_str(\"x\")\n    println(line)\n}}\n",
+		),
+		(
+			"changed by the call while a loop walks it",
+			"use xlib\nfn main() throws {\n    let mut v: Vec[i64] = [1, 2]\n    for x in v {\n        if x == 1 { xlib::grow(v) }\n    }\n    println(f\"{v.len()}\")\n}\n",
+		),
+		(
+			"changed by the call that reads it",
+			"use xlib\nfn main() throws {\n    let mut v: Vec[i64] = [1, 2]\n    xlib::grow_by(v, v[0..])\n    println(f\"{v.len()}\")\n}\n",
+		),
+		(
+			"the view is read first, a copy is handed, or the text is given up",
+			f"use xlib\nfn main() throws {{\n{text}    let line = xlib::cut(base)\n    println(f\"{{xlib::plain(base.clone())}} {{line}}\")\n    base = f\"new {{2}}\"\n    println(f\"{{line}} {{base}}\")\n    println(f\"{{xlib::plain(base)}}\")\n}}\n",
+		),
+	]
+	for (name, source) in programs {
+		println(f"-- {name}")
+		fs::write("xuse/src/main.nika", tmp, source)
+		let run = process::command(nikaia, ["run"]).dir(f"{root}/xuse").run()
+		print(run.stdout)
+		for line in run.stderr.lines() {
+			if line.starts_with("error") || line.contains("= help") {
+				println(line.trim())
+			}
+		}
+	}
+}
