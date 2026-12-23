@@ -1,0 +1,19 @@
+structs a
+structs b
+short a
+some b
+toks a
+toks b
+fields x
+fields y
+field_toks y
+field_toks x
+each a
+each b
+into a
+into b
+mixed a
+mixed b
+mixed own
+all c
+2 2 1 1
