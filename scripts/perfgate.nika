@@ -38,10 +38,9 @@
 // output's digest with the one recorded, one line per row, `DIGEST <name>
 // <digest>`, with `output <digest>, recorded <digest>` added where they
 // differ; last `Perf: digests green` (exit 0) or `Perf: red <rows>` (exit 1).
-// The driver's check before every push (scripts/drive.nika): a change of what
-// the compiler says about a program changes the row's output on every basis,
+// The driver's check before every push (scripts/drive.nika): a change to a
+// compiled script (its warnings) changes the row's output on every basis,
 // and `check.drive` is too slow to count locally, so CI alone would see it.
-// The programs the `check.*` rows read are fixed (benches/check/README.md).
 //
 // Counts, never a clock (docs/measuring.md): the same binary's time moves
 // 1.4-1.9x between days, its instruction count does not.

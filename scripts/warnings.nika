@@ -21,10 +21,8 @@
 //   or `.stops` beside it pins is not counted (it keeps its warnings on
 //   purpose, as `--deny-warnings` leaves it, `project_tests_pinned`).
 // Left out: `target/`, `lowered/`, the error fixtures of `tests/errors/`,
-// `tests/samples/` and `tests/accepted/` (Rust tests pin their output),
-// `crates/nikaia/src/` (`nikaia check` cannot read its package yet) and
-// `benches/check/` (fixed copies the perf gate measures the compiler on; the
-// files they were taken from are counted, benches/check/README.md).
+// `tests/samples/` and `tests/accepted/` (Rust tests pin their output), and
+// `crates/nikaia/src/` (`nikaia check` cannot read its package yet).
 //
 // The census holds one line per file and code with its count,
 // `crates/nikaia-compiler/src/fix.nika NK1261 12`, sorted; `#` starts a
@@ -63,7 +61,7 @@ fn warnings_counted(rel: String) -> bool {
 	if rel.contains("/target/") || rel.starts_with("target/") || rel.contains("/lowered/") {
 		return false
 	}
-	for out in ["tests/errors/", "tests/samples/", "tests/accepted/", "crates/nikaia/src/", "benches/check/"] {
+	for out in ["tests/errors/", "tests/samples/", "tests/accepted/", "crates/nikaia/src/"] {
 		if rel.starts_with(out) { return false }
 	}
 	return true
