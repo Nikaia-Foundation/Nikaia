@@ -132,7 +132,18 @@ pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut i
     for slot in slots.iter() { if !held.contains(&slot.node) { state.findings.push(check_unsigned_slot_refused(slot)); } }
 }
 
-pub fn check_walked_unrolling(walks_fields: &collections::BTreeMap<String, String>, unrolled: &collections::BTreeMap<(String, String), Vec<FieldContract>>) -> String {
+pub fn check_walked_unrolling_report(units: i64, facts_of: &mut impl ::core::ops::FnMut(i64) -> CheckFacts) -> String {
+    let mut walks_fields: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let mut unrolled: collections::BTreeMap<(String, String), Vec<FieldContract>> = collections::BTreeMap::new();
+    for at in 0..units {
+        let found = facts_of(at);
+        walks_fields.extend(found.walks_fields);
+        unrolled.extend(found.unrolled);
+    }
+    check_walked_unrolling(&walks_fields, &unrolled)
+}
+
+pub(crate) fn check_walked_unrolling(walks_fields: &collections::BTreeMap<String, String>, unrolled: &collections::BTreeMap<(String, String), Vec<FieldContract>>) -> String {
     let mut out: String = String::from("");
     for (function, parameter) in walks_fields.iter() {
         if function.starts_with('$') { continue; }
