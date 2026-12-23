@@ -51,6 +51,12 @@ quotes a figure.
   partition, accepted by the owner 2026-12-02), and CI's ARM build counts it
   with `perf stat` after building; `--bless` writes new counts after a change that moves them on
   purpose.
+* **A counted `nikaia` gets an empty user cache** (#4593): the run that adds an
+  entry to a filled cache may walk all of it (`cache_settle`), the next run of
+  the same commit finds the entry and does not. On a cache of 35,000 files that
+  was 35 M instructions in `check.gate` and `check.chain` alike (2026-12-22,
+  3098605994, callgrind-x86_64). The gate gives each row `{work}/cache`; a
+  count by hand sets `NIKAIA_CACHE_DIR` to a new empty directory.
 * **A compile row measures the checker, never the growth of its input** (owner,
   2026-12-22, #4588). A program that gains a function must not fail the gate:
   * *A frozen input.* A compile row checks a file that changes only on purpose:
@@ -91,7 +97,12 @@ quotes a figure.
   wrote to lose. Each Rust program is a binary of its own: two programs in one
   binary change what LLVM inlines (it cost `tuned` 40 instructions a row).
 * **Release builds on both sides, the same settings**: `opt-level = 3`, link-time
-  optimisation on both or on neither, and say which. Nikaia keeps its overflow
+  optimisation on both or on neither, and say which. Each side is built as its
+  users build it, and linked alike: a Nikaia program links glibc statically
+  (ADR-static-link-v1), so the Rust one is built with
+  `RUSTFLAGS="-C target-feature=+crt-static"` (with `--target host-tuple`
+  where a dependency has a proc macro), or it pays about 200,000 instructions
+  for the dynamic loader. Nikaia keeps its overflow
   checks; measure them off as a second row (`RUSTFLAGS="-C overflow-checks=off"`)
   rather than leaving them out.
 * **The same output first**, byte for byte, or the counts mean nothing.

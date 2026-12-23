@@ -18,7 +18,9 @@ name: bench-history
 # rows are kept there as `rust.tsv`, whose first line names the
 # `benches/game/Cargo.lock` and the `rustc --version` they were counted with;
 # while both are the same the entries are not counted again
-# (`--rust-from`). It runs on its own, not in promote.
+# (`--rust-from`). Every key of such a file begins with how the Rust programs
+# are linked (`static`, #4602), so a change of that counts them again. It
+# runs on its own, not in promote.
 #
 # Then `benches/yaml/bench.nika -- 1 --tsv` counts the yaml package against
 # the Rust YAML libraries (#3291) at the 1 MB size; its Rust rows are kept
@@ -161,7 +163,7 @@ jobs:
           # The C and C++ entries' rows are kept too (#3744), keyed on their
           # sources and the gcc and g++ versions.
           entries="$(cat benches/game/Cargo.lock benches/game/*/c-*.c benches/game/*/cpp-*.cpp | sha256sum | cut -d' ' -f1)"
-          key="# $entries $(rustc --version) $(gcc --version | head -1) $(g++ --version | head -1)"
+          key="# static $entries $(rustc --version) $(gcc --version | head -1) $(g++ --version | head -1)"
           from=""
           if [ -f "$H/rust.tsv" ] && [ "$(head -1 "$H/rust.tsv")" = "$key" ]; then
             cp "$H/rust.tsv" target/bench-history/rust-from.tsv
@@ -178,7 +180,7 @@ jobs:
         run: |
           set -eu
           H=target/bench-history/branch
-          key="# $(cat benches/yaml/Cargo.lock benches/yaml/facade/Cargo.toml | sha256sum | cut -d' ' -f1) $(rustc --version) 1 MB"
+          key="# static $(cat benches/yaml/Cargo.lock benches/yaml/facade/Cargo.toml | sha256sum | cut -d' ' -f1) $(rustc --version) 1 MB"
           from=""
           if [ -f "$H/rust-yaml.tsv" ] && [ "$(head -1 "$H/rust-yaml.tsv")" = "$key" ]; then
             cp "$H/rust-yaml.tsv" target/bench-history/rust-yaml-from.tsv
@@ -200,7 +202,7 @@ jobs:
           set -eu
           H=target/bench-history/branch
           sources="$(find Cargo.lock benches/brc/Cargo.toml benches/brc/src benches/brc/human -type f | sort | xargs cat | sha256sum | cut -d' ' -f1)"
-          key="# $sources $(rustc --version) $(g++ --version | head -1) 1000000 rows"
+          key="# static $sources $(rustc --version) $(g++ --version | head -1) 1000000 rows"
           from=""
           if [ -f "$H/rust-brc.tsv" ] && [ "$(head -1 "$H/rust-brc.tsv")" = "$key" ]; then
             cp "$H/rust-brc.tsv" target/bench-history/rust-brc-from.tsv

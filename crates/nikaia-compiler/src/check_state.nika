@@ -289,6 +289,9 @@ pub struct CheckPendingCoalesce {
 	pub fallback: i64,
 	/// The fallback's type.
 	pub fallback_ty: Ty,
+	/// The `NK1131` of each side that is part of a list's element (#4597),
+	/// said where the `??` is taken.
+	pub elements: Vec[CheckFinding],
 }
 
 /// **A name of owned text beside a `+`** (ADR-081, #1324): its buffer is

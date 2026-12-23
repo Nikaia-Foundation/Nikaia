@@ -1,0 +1,76 @@
+// ADR-static-link-v1 D2 (#4597): every archive the library names is there, but its
+// archive calls `zlib`, which its `.pc` does not say. The static link fails on
+// that symbol, the program is linked again dynamically, and every build warns
+// (`NK1266`) with the library, the symbol and the `.pc`. `[build] link =
+// "dynamic"` says nothing, a `.pc` that names the dependency links statically,
+// and a function no library has stays an error of the build.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn sh(dir: String, line: String) throws {
+	let ran = process::run("sh", ["-c", line]; dir: dir)
+	if !ran.ok {
+		println(ran.stderr)
+	}
+}
+
+fn built(dir: String, what: String) throws {
+	let vars = [("PKG_CONFIG_PATH", f"{dir}/c"), ("LD_LIBRARY_PATH", f"{dir}/c")]
+	let build = process::run(toolchain(), ["build"]; dir: dir, env: vars)
+	println(f"{what}: built {build.ok}, warned {build.stderr.contains("NK1266")}")
+	for line in build.stderr.lines() {
+		if line.contains("NK1266")
+			|| line.contains("= help") && build.ok
+			|| line.starts_with("error") && build.ok {
+			println(line)
+		}
+	}
+	if build.ok {
+		let ran = process::run(
+			f"{dir}/target/nikaia/bin/app",
+			[]; dir: dir, env: [("LD_LIBRARY_PATH", f"{dir}/c")],
+		)
+		print(ran.stdout)
+	}
+}
+
+fn program(called: String) -> String {
+	let text = "use std::fs\n\nextern(library: \"nikaia_zed\") {\n\tfn CALLED() -> i32\n}\n\nfn main() throws {\n\tlet answer = unsafe { CALLED() }\n\tlet maps = fs::read_to_string(\"/proc/self/maps\", fs::Root::Anywhere)\n\tlet c = maps.contains(\"libc.so\")\n\tprintln(f\"answer {answer}, maps libc.so: {c}\")\n}\n"
+	return text.replace("CALLED", called)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::create_dir("src", tmp)
+	fs::create_dir("c", tmp)
+	fs::write(
+		"c/a.c",
+		tmp,
+		"extern const char *zlibVersion(void);\nint nikaia_zed(void) { return zlibVersion()[0] != 0; }\n",
+	)
+	let pc = f"Name: nikaia_zed\nDescription: a test\nVersion: 1\nLibs: -L{dir}/c -lnikaia_zed\n"
+	fs::write("c/nikaia_zed.pc", tmp, pc.clone())
+	sh(dir, "cc -shared -fPIC c/a.c -o c/libnikaia_zed.so -lz")
+	sh(dir, "cc -c -fPIC c/a.c -o c/a.o && ar rcs c/libnikaia_zed.a c/a.o")
+	let manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[library.nikaia_zed]\npkg-config = \"nikaia_zed\"\n"
+	fs::write("nikaia.toml", tmp, manifest)
+	fs::write("src/main.nika", tmp, program("nikaia_zed"))
+	built(dir, "an incomplete .pc")
+	built(dir, "nothing changed")
+	fs::write("nikaia.toml", tmp, manifest + "\n[build]\nlink = \"dynamic\"\n")
+	built(dir, "link = dynamic")
+	fs::write("nikaia.toml", tmp, manifest)
+	fs::write("src/main.nika", tmp, program("nikaia_absent"))
+	built(dir, "a function no library has")
+	fs::write("src/main.nika", tmp, program("nikaia_zed"))
+	fs::write("c/nikaia_zed.pc", tmp, f"{pc}Libs.private: -lz\n")
+	built(dir, "a complete .pc")
+}

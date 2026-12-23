@@ -89,6 +89,17 @@ dynamically against the system's C library, as the library was built, and the
 build prints a warning naming the package, the library and the archive it did
 not find. The build does not fail.
 
+**The same holds where every archive is there and one of them needs more than
+its `.pc` file names** (owner, 2026-12-22): the static link fails on a symbol
+that archive uses and nothing on the link line has. The program is then linked
+once more, dynamically against the system's C library, and the build prints the
+same warning, naming the package, the library, the first such symbol and the
+`.pc` file that omits its library. Only this failure is retried. A link that
+fails on anything else, a failure of the dynamic link, and a program that names
+no C library stay errors. While nothing changes, a later build reuses the
+program and warns again; after a change the static link is tried first, and D3
+skips it.
+
 **Rejected:** failing the build when an archive is missing - a library that is
 installed and works should not stop a program; mixing a static C runtime with
 a shared C library in one process - two C runtimes, two heaps, two `errno`.
@@ -124,10 +135,12 @@ program depending on such a lookup is built with D3.
   glibc version.
 * A program with a C library whose archives are installed (most distributions
   ship `lib*.a` in their `-dev` / `-devel` packages) is static as well.
-* A program whose library has no archive is dynamic, and its build says so.
+* A program whose library has no archive, or an archive whose `.pc` file omits
+  a library it needs, is dynamic, and its build says so.
 * The program file is larger by the part of the C library it uses.
 * **What it costs:** a `pkg-config --static` call and a file lookup per
-  library per build; the NSS limit of D5.
+  library per build; the NSS limit of D5; the program's crate compiled a second
+  time where a `.pc` file is incomplete.
 * The build: D1 to D4 are built.
 
 ## 6. What this does not decide
