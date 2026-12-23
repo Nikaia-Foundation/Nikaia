@@ -32,6 +32,6 @@ fn main() throws {
         time::sleep(1.millis())
         if x == 9 { throw Boom { n: x } }
     })
-    xs.par_iter().for_each(fn(x) { time::sleep(1.millis()) })
+    xs.par_iter().for_each(fn(_x) { time::sleep(1.millis()) })
     println("done")
 }

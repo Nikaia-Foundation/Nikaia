@@ -378,6 +378,12 @@ fn emit_call_fan_entry(entry: String) -> String {
 	return ""
 }
 
+/// **`fan_for_each` whose lambda can fail** (ADR-async-v7 D26, #3846): it
+/// hands every task's result back in input order, for `par::kept_failures`.
+fn emit_call_fan_each_kept() -> String {
+	return "async fn __nikaia_fan_for_each<W: nikaia_std::par::Fanned, U, F: AsyncFn(W::Item) -> U>(mut walk: W, f: F) -> ::std::collections::VecDeque<U> { let tasks = walk.tasks(); nikaia_std::par::fanned(walk.into_iter(), tasks, &f).await }"
+}
+
 /// **`race: task::Race::FirstOk` written as the path** (ADR-async-v7 D48,
 /// D44), the policy of a race over a walk.
 fn emit_walk_race_first_ok(world: ref EmitWorld, policy: ref Expr) -> bool {
@@ -4133,6 +4139,11 @@ impl EmitState {
 			&& self.method_pauses(on_node)
 			&& name == "collect"
 			&& args.len() == 0
+		// **So does its `for_each` whose lambda pauses and fails** (#3846): the
+		// tasks' results, which the entry hands back.
+		let kept_each_paused = self.facts.kept_failure_ends.contains(on_node)
+			&& (self.facts.failing_through_calls.get(on_node) ?? 0) == 3
+			&& emit_call_pausing_entry(self.facts, args).1 == "fan_for_each"
 		let kept_collect = (kept_end || kept_paused) && name == "collect" && args.len() == 0
 		let kept_each = kept_end && (self.facts.failing_through_calls.get(on_node) ?? 0) == 3
 		if kept_collect {
@@ -4146,7 +4157,7 @@ impl EmitState {
 			} else if kept_paused { "nikaia_std::par::kept_failures::<Vec<_>, _, _>(" } else {
 				"nikaia_std::par::kept_failures_listed("
 			})
-		} else if kept_each {
+		} else if kept_each || kept_each_paused {
 			out.push("nikaia_std::par::kept_failures::<(), _, _>(")
 		}
 		// **A handle's `join` is where its task's failure arrives**
@@ -4212,7 +4223,9 @@ impl EmitState {
 		// the call stands after it, so a list the walk borrows lives to the
 		// end of the statement, as a call's argument does.
 		let fan = entry.starts_with("fan_")
-		let eager = if fan { emit_call_fan_entry(entry) } else { emit_call_eager_entry(entry) }
+		let eager = if kept_each_paused { emit_call_fan_each_kept() } else if fan {
+			emit_call_fan_entry(entry)
+		} else { emit_call_eager_entry(entry) }
 		if kind == 1 && fan && eager != "" {
 			out.push(f"({{ {eager} __nikaia_{entry} }})(")
 			self.emit_core_receiver_as_argument(
@@ -4636,7 +4649,7 @@ impl EmitState {
 		}
 		if kept_each {
 			out.push(".collect::<Vec<_>>())")
-		} else if kept_collect {
+		} else if kept_collect || kept_each_paused {
 			out.push(")")
 		}
 		if arriving {

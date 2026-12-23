@@ -492,7 +492,9 @@ impl EmitState {
 			let mut failing_scope = inside_scope.clone()
 			if through != null {
 				let thrown: Vec[String] = through ?? []
-				let channel = self.channel_of(world, thrown, true, "'_", "'static", false)
+				// **An error with a view points into what the walk reads**
+				// (#3846): the closure's own lifetime, left to be inferred.
+				let channel = self.channel_of(world, thrown, true, "'_", "'_", false)
 				out.push(f"-> {self.rust_result()}<_, {channel}> ")
 				// **A group in it fails in that channel** (ADR-async-v7 D20,
 				// #3047), as a function's group fails in the function's.
@@ -2351,6 +2353,24 @@ impl EmitState {
 		// guarded half is a labelled block its failures leave in the box, and
 		// a `throw` there leaves it as a failing call does, with its site.
 		if flow.breaks_to >= 0 {
+			// **A caught error is passed on as it is** (ADR-280 D11, #3846):
+			// the box a handler holds, or the error it opened, with the site
+			// it was raised at.
+			let caught: String = match inner {
+				Expr::Variable(name, _) => emit_text(world, name),
+				else => "",
+			}
+			if caught != "" && scope.caught_boxed.contains(caught) {
+				let local = emit_local_name(self.facts.comptime_names, caught)
+				out.push(f"break '__nikaia_caught_{flow.breaks_to} Err({local})")
+				return
+			}
+			if is_the_binding && flow.caught_named {
+				out.push(
+					f"break '__nikaia_caught_{flow.breaks_to} Err(__nikaia_site.refill(error).into())",
+				)
+				return
+			}
 			out.push(f"break '__nikaia_caught_{flow.breaks_to} Err(nikaia_std::error::raise(")
 			self.emit_expr(world, walk, out, host, inner, depth, flow, scope)
 			out.push(f", &{rust_string(scope.origin)}))")
@@ -2434,8 +2454,8 @@ impl EmitState {
 			}
 			let own = thrown != "" && self.name_of_error(world, thrown) != 0
 			if own {
-				// A lambda's sum names no lifetime of a frame, so a struct of
-				// views owns its text there, as in the box below.
+				// A struct of views raised in a lambda owns its text, as one
+				// raised in the box below does.
 				let owned = scope.function == ""
 					&& self.borrowing.contains(self.emit_core_thrown_struct(world, host, inner))
 				out.push("return Err(nikaia_std::error::throwing(")
