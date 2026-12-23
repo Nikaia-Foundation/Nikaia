@@ -7208,7 +7208,7 @@ fn check_core_view_list_rebound(
 			Stmt::For { iter, .. } => own_text && check_core_is_the_name(world, iter, name),
 			else => false,
 		}
-		if walks {
+		if walks || check_core_list_only_lent(state, world, block.stmts[later].node, name) {
 			later += 1
 			continue
 		}
@@ -7263,6 +7263,30 @@ fn check_core_view_list_rebound(
 		}
 		later += 1
 	}
+}
+
+/// **Whether a statement only lends the list `name`** (#3786): every place
+/// that names it is an argument handed over as a `&`, `into(out, name)`.
+/// Nothing goes into the list there; what the call fills may view it, so the
+/// list must outlive that and is not bound after it.
+fn check_core_list_only_lent(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	name: String,
+) -> bool sync {
+	let mut named = 0
+	let mut lent = 0
+	for expr in visited_in_stmt(stmt) {
+		if check_core_is_the_name(world, expr, name) {
+			named += 1
+			let key = node_key(expr)
+			if state.facts.lent_args.contains(key) && !state.facts.mut_args.contains(key) {
+				lent += 1
+			}
+		}
+	}
+	return named > 0 && named == lent
 }
 
 /// **Whether the binding `holder`, bound by the `let` at `from`, keeps a
