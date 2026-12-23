@@ -2,8 +2,9 @@
 
 From nothing to a running Nikaia program, and what to try after that.
 
-Nikaia is **pre-alpha**. Expect small programs to work and larger ones to hit a missing
-piece. The [roadmap](../docs/project_status_and_roadmap.md#where-the-project-actually-stands)
+Nikaia is **experimental and built in the open**: it is not for production use, parts are
+missing and rules still change. Expect small programs to work and larger ones to hit a
+missing piece. The [roadmap](../docs/project_status_and_roadmap.md#where-the-project-actually-stands)
 lists which.
 
 ## What you need

@@ -19,7 +19,7 @@ description: >-
         <div class="study-card markdown-body">
           <h2>1. What the study asks</h2>
           <p>The <a href="https://github.com/gunnarmorling/1brc">One Billion Row Challenge</a> reads a file of weather readings, one <code>station;temperature</code> a line, and prints each station's minimum, mean and maximum. It is small enough to read in one sitting and hard enough that people have spent months on the fastest answer, because the input has to be searched, hashed, parsed and counted with almost nothing wasted.</p>
-          <p>The study asks Nikaia, which is pre-alpha, three questions.</p>
+          <p>The study asks Nikaia, which is experimental and built in the open, three questions.</p>
           <ul>
             <li><strong>What does the compiler make of a plain program?</strong> <code>examples/1brc.nika</code> is written the way the problem reads, as a grammar for a line and a fold over the rows. Making it fast is the compiler's job.</li>
             <li><strong>What does hand-tuned Nikaia reach today?</strong> <code>fast.nika</code> uses the same building blocks as the fastest Rust programs, with no <code>unsafe</code>. Every index and overflow is proved or checked. <code>fast-unsafe.nika</code> is the same program with the claims about the input written <code>unsafe { assume(…) }</code>, believed rather than checked.</li>

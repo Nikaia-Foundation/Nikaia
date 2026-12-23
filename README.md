@@ -42,7 +42,8 @@ optimises are the same program. The language chooses its concepts freely, becaus
 code holds it back, and it builds on the Rust ecosystem from the start. The
 [Manifesto](manifesto.md#6-how-it-can-be-all-three) argues the aim and the evidence for it.
 
-The compiler is pre-alpha. What works today is in
+Nikaia is experimental and built in the open: it is not for production use, parts
+are missing and rules still change. What works today is in
 [Status & roadmap](docs/project_status_and_roadmap.md); the reasons behind the project are in
 the [Manifesto](manifesto.md).
 
@@ -237,7 +238,7 @@ motto is *good wins*.
 | **Built for** | services that have to keep running; data processing and batch jobs; backends under load; small machines and cloud bills; code a model writes, with the compiler as reviewer ([Manifesto](manifesto.md), §8); many tasks at once; languages and formats; libraries with one version of each function; small tools that grow |
 | **Not planned** | an interactive REPL: the checks look at the whole program, and a typed line has none |
 | **Not yet** | something to ship next quarter, a large ecosystem, years of answered questions online |
-| **Status** | pre-alpha. A calculator, a JSON parser, a log analyser, a small HTTP server and the One Billion Row Challenge build today ([`examples/`](examples/)). `nikaia fmt` formats, `nikaia lsp` shows the checker's messages in the editor, and a dependency is found by version through crates.io, though no Nikaia package is published there yet. The HTTP server speaks HTTPS through `rustls` ([guide](guide/getting-started.md#serving-over-tls)). There is no database access yet |
+| **Status** | Experimental, built in the open: not for production use, parts are missing and rules still change. A calculator, a JSON parser, a log analyser, a small HTTP server and the One Billion Row Challenge build today ([`examples/`](examples/)). `nikaia fmt` formats, `nikaia lsp` shows the checker's messages in the editor, and a dependency is found by version through crates.io, though no Nikaia package is published there yet. The HTTP server speaks HTTPS through `rustls` ([guide](guide/getting-started.md#serving-over-tls)). There is no database access yet |
 
 No model has Nikaia in its training data yet. Generating it means putting the specification in
 the model's context, and `docs/specification/` together with `examples/` serves for that today.
