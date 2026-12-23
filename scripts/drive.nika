@@ -2161,7 +2161,9 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // (owner, 2026-12-06): the prover's files (drive_prover_touched) run every
 // compiler test with a `.bounds` file, guide/ the page examples, and the
 // compiler, std's runtime or a Cargo manifest or lock (drive_perf_touched)
-// count `brc.nikaia`, `check.gate` and `check.chain` with
+// count `brc.nikaia`, `check.gate`, `check.chain` and the two x86-64-v3 rows
+// `fannkuch-redux-v3.nikaia` and `reverse-complement-v3.nikaia` (no other run
+// counts those, #4758) with
 // scripts/perfgate.nika (the rows that went red on the ARM runner;
 // `check.drive` takes some 15 minutes under callgrind and is CI's alone to
 // count). Every batch, whatever its paths, compares the output digests of
@@ -2243,15 +2245,15 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 	let digests = process::run("sh", ["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"])
 	if !digests.ok { return "nikaia run scripts/perfgate.nika -- --digests\n" + drive_tail(digests.stdout + digests.stderr, 60) }
 	if drive_perf_touched(paths) {
-		drive_log("LOCAL perfgate brc.nikaia,check.gate,check.chain")
+		drive_log("LOCAL perfgate brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia")
 		let perf = process::run(
 			"sh",
-			["-c", f"'{exe}' run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain 2>&1"],
+			["-c", f"'{exe}' run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia 2>&1"],
 		)
 		// The suite and the merges build into target/fast and the tree target,
 		// never target/release (#3668).
 		drive_drop_incremental("target/release", "the perf gate")
-		if !perf.ok { return "nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain\n" + drive_tail(perf.stdout + perf.stderr, 60) }
+		if !perf.ok { return "nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia\n" + drive_tail(perf.stdout + perf.stderr, 60) }
 	}
 	return ""
 }
