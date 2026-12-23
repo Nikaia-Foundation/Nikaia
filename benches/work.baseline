@@ -9,6 +9,8 @@
 # prover. A raise that seems needed goes to the owner as a `decision` issue
 # with its measurement; only the owner's decision allows it. Lowering a line
 # after the work went down is always allowed.
+# Since 2026-12-23 the owner leaves a raise to the red lane's decision; the
+# commit names it and the measurement.
 #
 # Re-bless (lowering, or a raise the owner decided; the commit names it):
 #   NIKAIA_WORK_LOG="$PWD/target/work.log" nikaia run scripts/ledgers.nika -- --check --exe "$PWD/target/fast/nikaia"
@@ -37,9 +39,9 @@ file main.nika 113 184 main 45
 file packages/db/src/main.nika 26 17 Row.text 7
 file packages/json/src/main.nika 448 1062 write_string 55
 file packages/logic/rod/src/main.nika 48 54 main 24
-file packages/logic/src/logic_alethe.nika 756 1824 lg_opened 80
+file packages/logic/src/logic_alethe.nika 2176 3321 lg_exported 139
 file packages/logic/src/logic_horn.nika 240 428 lg_horn_write 65
-file packages/logic/src/logic_lia.nika 4986 44102 lg_contradictory_at 1939
+file packages/logic/src/logic_lia.nika 7941 17253 lg_contradictory_in 545
 file packages/logic/src/logic_normal.nika 400 300 lg_copy 32
 file packages/logic/src/logic_search.nika 1113 2889 lg_search 125
 file packages/logic/src/logic_smtlib.nika 1777 3234 LgReader.application 138
@@ -47,24 +49,24 @@ file packages/logic/src/main.nika 0 0 - 0
 file packages/logic/src/prover_arena.nika 308 2780 merged_ids 33
 file packages/logic/src/solver_terms.nika 0 0 - 0
 file packages/logic/src/sv_ask.nika 214 42 sv_srcs_of 13
-file packages/logic/src/sv_check.nika 6018 8824 sv_substitute_why 567
-file packages/logic/src/sv_cnf.nika 3100 6077 sv_cnf_test_show 320
+file packages/logic/src/sv_check.nika 6221 11575 sv_rule_xor_gather 179
+file packages/logic/src/sv_cnf.nika 5100 9438 sv_cnf_test_show 320
 file packages/logic/src/sv_elim.nika 7922 60262 sv_eliminate 2405
 file packages/logic/src/sv_fast.nika 490 3984 sv_fast_interval 89
 file packages/logic/src/sv_lemma.nika 296 214 sv_lemma_formula 111
 file packages/logic/src/sv_nl.nika 946 2880 sv_nl_candidates 202
 file packages/logic/src/sv_num.nika 1462 2200 sv_rat_cmp 71
 file packages/logic/src/sv_pre.nika 1829 3150 sv_pre 582
-file packages/logic/src/sv_proof.nika 1657 2887 SvAssumes.assumed 122
+file packages/logic/src/sv_proof.nika 2957 5079 SvAssumes.gather 167
 file packages/logic/src/sv_rod_line.nika 146 2 sv_new_line 20
 file packages/logic/src/sv_row.nika 560 3438 sv_row_of 20
-file packages/logic/src/sv_sat.nika 8504 28059 SvSat.analyze 277
-file packages/logic/src/sv_simplex.nika 15294 38510 SvSimplex.big_enter 708
-file packages/logic/src/sv_smt.nika 2110 8282 sv_smt_congruence 193
-file packages/logic/src/sv_smtlib.nika 4245 1946 SvSmtReader.operation 203
-file packages/logic/src/sv_strategy.nika 4998 15562 sv_strategy_lineality 442
+file packages/logic/src/sv_sat.nika 12448 41125 SvSat.analyze 277
+file packages/logic/src/sv_simplex.nika 22117 57515 SvSimplex.big_enter 708
+file packages/logic/src/sv_smt.nika 3477 7449 sv_smt_search_live 496
+file packages/logic/src/sv_smtlib.nika 6044 2807 SvSmtReader.operation 203
+file packages/logic/src/sv_strategy.nika 6904 22206 sv_strategy_lineality 402
 file packages/logic/src/sv_theory.nika 348 482 SvTheory.propagate 26
-file packages/logic/src/sv_walk.nika 806 3416 sv_walk_start 168
+file packages/logic/src/sv_walk.nika 2257 6149 sv_walk_start 136
 file packages/logic/src/term_text.nika 44 92 term_whole 7
 file packages/yaml/src/main.nika 2110 6202 allowed 123
 file scripts/ledgers.nika 113 184 main 45
