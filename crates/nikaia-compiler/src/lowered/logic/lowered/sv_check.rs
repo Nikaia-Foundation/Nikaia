@@ -751,27 +751,10 @@ pub(crate) fn sv_substitute_why(atoms: &[SvAtom], entries: &[SvEntry], lits: &[u
         if ((l / 2u32) as i64) >= n { return format!("literal {} names no atom", l); }
     }
     if witness.len() as i64 % 2 != 0 { return String::from("the witness has an odd length"); }
-    let mut image: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut l: u32 = 0u32;
-    while ((l / 2u32) as i64) < n {
-        image.push_in(l, nikaia_std::block::place::Block);
-        l += 1;
-    }
+    let mut image: Vec<u32> = vec![];
     let mut mapped: Vec<bool> = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(n));
-    let mut i: i64 = 0;
-    while ((i) as usize) < witness.len() {
-        let key = *unsafe { nikaia_std::proven::read(&witness, (i) as usize) };
-        let to = *unsafe { nikaia_std::proven::read(&witness, (nikaia_std::proven::add::<i64>(i, 1)) as usize) };
-        i = unsafe { nikaia_std::proven::add::<i64>(i, 2) };
-        let a = (key / 2u32) as i64;
-        if key % 2u32 != 0u32 || a >= n { return format!("witness key {} is no atom's positive literal", key); }
-        if *(&mapped[nikaia_std::index::at(a)]) { return format!("atom {} is mapped twice", a); }
-        if to != SV_TRUE && to != SV_FALSE && ((to / 2u32) as i64) >= n { return format!("witness image {} names no atom", to); }
-        for b in [a, if to < SV_FALSE { (to / 2u32) as i64 } else { a }] { if !(&atoms[nikaia_std::index::at(b)]).row.cols.is_empty() { return format!("atom {} is no Boolean atom", b); } }
-        { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut mapped, (a) as usize, __nikaia_stored) }; }
-        { let __nikaia_stored = to; unsafe { nikaia_std::proven::write(&mut image, (key as i64) as usize, __nikaia_stored) }; }
-        { let __nikaia_stored = if to == SV_TRUE { SV_FALSE } else if to == SV_FALSE { SV_TRUE } else { to ^ 1u32 }; unsafe { nikaia_std::proven::write(&mut image, ((nikaia_std::proven::add::<u32>(key, 1u32)) as i64) as usize, __nikaia_stored) }; }
-    }
+    let unread = sv_witness_image(atoms, witness, &mut image, &mut mapped);
+    if unread != "" { return unread; }
     let mut value: Vec<i64> = nikaia_std::block::List::zeroed(0, nikaia_std::count::of(n));
     for l in lits.iter() {
         let l = *l;
@@ -779,6 +762,53 @@ pub(crate) fn sv_substitute_why(atoms: &[SvAtom], entries: &[SvEntry], lits: &[u
         sv_assign(&mut value, l ^ 1u32);
     }
     let mut alive: collections::BTreeSet<Vec<u32>> = collections::BTreeSet::new();
+    let touched = sv_clauses_alive(entries, &mapped, &mut alive);
+    if touched != "" { return touched; }
+    let mut at: i64 = 0;
+    while ((at) as usize) <= entries.len() {
+        let clause = if ((at) as usize) < entries.len() {
+            match unsafe { nikaia_std::proven::read(&entries, (at) as usize) } {
+                SvEntry::Clause(c) => c,
+                _ => {
+                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                    continue;
+                },
+            }
+        } else { lits };
+        if !sv_image_follows(entries, &alive, &image, &mut value, clause) {
+            let what = if ((at) as usize) < entries.len() { format!("entry {}", at) } else { String::from("the clause") };
+            return format!("the image of {} does not follow", what);
+        }
+        at += 1;
+    }
+    String::from("")
+}
+
+pub(crate) fn sv_witness_image(atoms: &[SvAtom], witness: &[u32], image: &mut Vec<u32>, mapped: &mut Vec<bool>) -> String {
+    let n = atoms.len() as i64;
+    let mut l: u32 = 0u32;
+    while ((l / 2u32) as i64) < n {
+        image.push_in(l, nikaia_std::block::place::Outside);
+        l += 1;
+    }
+    let mut i: i64 = 0;
+    while ((i) as usize) < witness.len() {
+        let key = *unsafe { nikaia_std::proven::read(&witness, (i) as usize) };
+        let to = *(&witness[(unsafe { nikaia_std::proven::add::<i64>(i, 1) }) as usize]);
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 2) };
+        let a = (key / 2u32) as i64;
+        if key % 2u32 != 0u32 || a >= n { return format!("witness key {} is no atom's positive literal", key); }
+        if *(&mapped[nikaia_std::index::at(a)]) { return format!("atom {} is mapped twice", a); }
+        if to != SV_TRUE && to != SV_FALSE && ((to / 2u32) as i64) >= n { return format!("witness image {} names no atom", to); }
+        for b in [a, if to < SV_FALSE { (to / 2u32) as i64 } else { a }] { if !(&atoms[nikaia_std::index::at(b)]).row.cols.is_empty() { return format!("atom {} is no Boolean atom", b); } }
+        { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut *mapped, (a) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = to; unsafe { nikaia_std::proven::write(&mut *image, (key as i64) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = if to == SV_TRUE { SV_FALSE } else if to == SV_FALSE { SV_TRUE } else { to ^ 1u32 }; unsafe { nikaia_std::proven::write(&mut *image, ((nikaia_std::proven::add::<u32>(key, 1u32)) as i64) as usize, __nikaia_stored) }; }
+    }
+    String::from("")
+}
+
+pub(crate) fn sv_clauses_alive(entries: &[SvEntry], mapped: &[bool], alive: &mut collections::BTreeSet<Vec<u32>>) -> String {
     let mut at: i64 = 0;
     while ((at) as usize) < entries.len() {
         match unsafe { nikaia_std::proven::read(&entries, (at) as usize) } {
@@ -798,46 +828,35 @@ pub(crate) fn sv_substitute_why(atoms: &[SvAtom], entries: &[SvEntry], lits: &[u
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
-    at = 0;
-    while ((at) as usize) <= entries.len() {
-        let clause = if ((at) as usize) < entries.len() {
-            match unsafe { nikaia_std::proven::read(&entries, (at) as usize) } {
-                SvEntry::Clause(c) => c,
-                _ => {
-                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-                    continue;
-                },
-            }
-        } else { lits };
-        let mut full: Vec<u32> = vec![];
-        let mut holds = false;
-        for l in clause.iter() {
-            let l = *l;
-            let m = *(&image[nikaia_std::index::at(l as i64)]);
-            if m == SV_TRUE || m != SV_FALSE && sv_value(&value, m) > 0 {
-                holds = true;
-                break;
-            }
-            if m != SV_FALSE { full.push(m); }
-        }
-        if !holds {
-            full.sort();
-            full.dedup();
-            let mut k: i64 = 1;
-            while ((k) as usize) < full.len() && !holds {
-                holds = *unsafe { nikaia_std::proven::read(&full, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) } == *unsafe { nikaia_std::proven::read(&full, (k) as usize) } ^ 1u32;
-                k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
-            }
-        }
-        if !holds && !alive.contains(&full) && !sv_refutes(entries, &mut value, &full) {
-            let what = if ((at) as usize) < entries.len() { format!("entry {}", at) } else { String::from("the clause") };
-            return format!("the image of {} does not follow", what);
-        }
-        at += 1;
-    }
     String::from("")
 }
 
+#[inline(always)]
+pub(crate) fn sv_image_follows(entries: &[SvEntry], alive: &collections::BTreeSet<Vec<u32>>, image: &[u32], value: &mut Vec<i64>, clause: &[u32]) -> bool {
+    let mut full: Vec<u32> = vec![];
+    let mut holds = false;
+    for l in clause.iter() {
+        let l = *l;
+        let m = *(&image[nikaia_std::index::at(l as i64)]);
+        if m == SV_TRUE || m != SV_FALSE && sv_value(&value, m) > 0 {
+            holds = true;
+            break;
+        }
+        if m != SV_FALSE { full.push(m); }
+    }
+    if !holds {
+        full.sort();
+        full.dedup();
+        let mut k: i64 = 1;
+        while ((k) as usize) < full.len() && !holds {
+            holds = *unsafe { nikaia_std::proven::read(&full, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) } == *unsafe { nikaia_std::proven::read(&full, (k) as usize) } ^ 1u32;
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+        }
+    }
+    holds || alive.contains(&full) || sv_refutes(entries, value, &full)
+}
+
+#[inline(always)]
 pub(crate) fn sv_refutes(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u32]) -> bool {
     let mut touched: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for l in lits.iter() {

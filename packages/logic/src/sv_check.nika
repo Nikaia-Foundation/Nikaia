@@ -1175,12 +1175,60 @@ fn sv_substitute_why(
 		return "the witness has an odd length"
 	}
 	let mut image: Vec[u32] = []
+	let mut mapped: Vec[bool] = [false; n]
+	let unread = sv_witness_image(atoms, witness, image, mapped)
+	if unread != "" {
+		return unread
+	}
+	let mut value: Vec[i64] = [0; n]
+	for l in lits {
+		if sv_value(value, l) > 0 {
+			// A tautology.
+			return ""
+		}
+		sv_assign(value, l ^ 1)
+	}
+	let mut alive: collections::BTreeSet[Vec[u32]] = collections::BTreeSet()
+	let touched = sv_clauses_alive(entries, mapped, alive)
+	if touched != "" {
+		return touched
+	}
+	let mut at = 0
+	while at <= entries.len() {
+		let clause = if at < entries.len() {
+			match entries[at] {
+				SvEntry::Clause(c) => c,
+				else => {
+					at += 1
+					continue
+				},
+			}
+		} else {
+			lits
+		}
+		if !sv_image_follows(entries, alive, image, value, clause) {
+			let what = if at < entries.len() { f"entry {at}" } else { "the clause" }
+			return f"the image of {what} does not follow"
+		}
+		at += 1
+	}
+	return ""
+}
+
+/// `witness` read into `image`, the literal or constant of each literal of
+/// `atoms`, and `mapped`, the atoms it maps: `""`, or why it is no witness.
+fn sv_witness_image(
+	atoms: ref Vec[SvAtom],
+	witness: ref Vec[u32],
+	mut image: Vec[u32],
+	mut mapped: Vec[bool],
+) -> String {
+	let n = atoms.len()
 	let mut l: u32 = 0
 	while (l / 2) as i64 < n {
 		image.push(l)
 		l += 1
 	}
-	let mut mapped: Vec[bool] = [false; n]
 	let mut i = 0
 	while i < witness.len() {
 		let key = witness[i]
@@ -1209,15 +1257,16 @@ fn sv_substitute_why(
 			to ^ 1
 		}
 	}
-	let mut value: Vec[i64] = [0; n]
-	for l in lits {
-		if sv_value(value, l) > 0 {
-			// A tautology.
-			return ""
-		}
-		sv_assign(value, l ^ 1)
-	}
-	let mut alive: collections::BTreeSet[Vec[u32]] = collections::BTreeSet()
+	return ""
+}
+
+/// The clauses alive in `entries` into `alive`, each sorted and without a
+/// literal twice: `""`, or which XOR alive an atom of `mapped` is in.
+fn sv_clauses_alive(
+	entries: ref Vec[SvEntry],
+	mapped: ref Vec[bool],
+	mut alive: collections::BTreeSet[Vec[u32]],
+) -> String {
 	let mut at = 0
 	while at < entries.len() {
 		match entries[at] {
@@ -1238,47 +1287,40 @@ fn sv_substitute_why(
 		}
 		at += 1
 	}
-	at = 0
-	while at <= entries.len() {
-		let clause = if at < entries.len() {
-			match entries[at] {
-				SvEntry::Clause(c) => c,
-				else => {
-					at += 1
-					continue
-				},
-			}
-		} else {
-			lits
-		}
-		let mut full: Vec[u32] = []
-		let mut holds = false
-		for l in clause {
-			let m = image[l as i64]
-			if m == SV_TRUE || (m != SV_FALSE && sv_value(value, m) > 0) {
-				holds = true
-				break
-			}
-			if m != SV_FALSE {
-				full.push(m)
-			}
-		}
-		if !holds {
-			full.sort()
-			full.dedup()
-			let mut k = 1
-			while k < full.len() && !holds {
-				holds = full[k - 1] == (full[k] ^ 1)
-				k += 1
-			}
-		}
-		if !holds && !alive.contains(full) && !sv_refutes(entries, value, full) {
-			let what = if at < entries.len() { f"entry {at}" } else { "the clause" }
-			return f"the image of {what} does not follow"
-		}
-		at += 1
-	}
 	return ""
+}
+
+/// Whether the image of `clause` holds: a literal of it is true in `value`,
+/// it is a tautology or a clause alive, or its negation is refuted.
+fn sv_image_follows(
+	entries: ref Vec[SvEntry],
+	alive: ref collections::BTreeSet[Vec[u32]],
+	image: ref Vec[u32],
+	mut value: Vec[i64],
+	clause: ref Vec[u32],
+) -> bool {
+	let mut full: Vec[u32] = []
+	let mut holds = false
+	for l in clause {
+		let m = image[l as i64]
+		if m == SV_TRUE || (m != SV_FALSE && sv_value(value, m) > 0) {
+			holds = true
+			break
+		}
+		if m != SV_FALSE {
+			full.push(m)
+		}
+	}
+	if !holds {
+		full.sort()
+		full.dedup()
+		let mut k = 1
+		while k < full.len() && !holds {
+			holds = full[k - 1] == (full[k] ^ 1)
+			k += 1
+		}
+	}
+	return holds || alive.contains(full) || sv_refutes(entries, value, full)
 }
 
 /// Whether unit propagation over the clauses of `entries`, from `value` and

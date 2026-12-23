@@ -65,35 +65,55 @@ pub(crate) fn lg_atom_holds(atom: &LgLin, values: &collections::BTreeMap<String,
     sum <= 0
 }
 
+#[inline(always)]
+pub(crate) fn lg_branch_refuted(state: &LgBranch, refutation: &LgRefutation) -> LgSearched {
+    let mut relies: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut steps: Vec<LgStep> = vec![];
+    for step in refutation.steps.iter() {
+        let step = *step;
+        match step {
+            LgStep::Hypothesis(i) => {
+                relies.extend((*(&state.held_why[nikaia_std::index::at(i)])).iter().cloned());
+                steps.push(LgStep::Hypothesis(*(&state.held_atoms[nikaia_std::index::at(i)])));
+            },
+            _ => { steps.push(step.clone()); },
+        }
+    }
+    LgSearched::Done { certificate: LgCertificate::Refuted(LgRefutation { steps }), relies }
+}
+
+#[inline(always)]
+pub(crate) fn lg_next_split(indexed: &LgIndexed, state: &LgBranch, open: &[bool]) -> i64 {
+    let mut at: i64 = 0;
+    let mut index: i64 = 1;
+    while ((index) as usize) < state.open_ors.len() {
+        let here = *unsafe { nikaia_std::proven::read(&state.open_ors, (index) as usize) };
+        let best = *unsafe { nikaia_std::proven::read(&state.open_ors, (at) as usize) };
+        let fewer = ((*(&indexed.ors[nikaia_std::index::at(here)])).len() as i64) < (*(&indexed.ors[nikaia_std::index::at(best)])).len() as i64;
+        let same = ((*unsafe { nikaia_std::proven::read(&indexed.ors, (here) as usize) }).len() as i64) == (*unsafe { nikaia_std::proven::read(&indexed.ors, (best) as usize) }).len() as i64;
+        let may = open.is_empty() || *(&open[(index) as usize]);
+        let kept = open.is_empty() || *(&open[nikaia_std::index::at(at)]);
+        if may && (!kept || fewer || same && here < best) { at = index; }
+        index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
+    }
+    at
+}
+
 pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget, work: &mut LgWork) -> LgSearched {
     work.n += 1;
     if work.n > budget.cases { return LgSearched::Unknown(LgUnknown::TooManyCases); }
     let closed = lg_contradictory_at(&indexed.atoms, &state.held_atoms, budget);
-    let mut open: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut open: Vec<bool> = vec![];
     match closed {
-        LgClosed::Refuted(ref refutation) => {
-            let mut relies: collections::BTreeSet<i64> = collections::BTreeSet::new();
-            let mut steps: Vec<LgStep> = vec![];
-            for step in refutation.steps.iter() {
-                let step = *step;
-                match step {
-                    LgStep::Hypothesis(i) => {
-                        relies.extend((*(&state.held_why[nikaia_std::index::at(i)])).iter().cloned());
-                        steps.push(LgStep::Hypothesis(*(&state.held_atoms[nikaia_std::index::at(i)])));
-                    },
-                    _ => { steps.push(step.clone()); },
-                }
-            }
-            return LgSearched::Done { certificate: LgCertificate::Refuted(LgRefutation { steps }), relies };
-        },
+        LgClosed::Refuted(ref refutation) => { return lg_branch_refuted(state, refutation); },
         LgClosed::Consistent { found, ref values } => {
             if state.open_ors.is_empty() { return LgSearched::Consistent { found, values: values.copy_owned() }; }
             if found {
                 let mut broken: i64 = 0;
-                open.reserve_in(state.open_ors.iter().size_hint().0, nikaia_std::block::place::Block); for one in state.open_ors.iter() {
+                open.reserve(state.open_ors.iter().size_hint().0); for one in state.open_ors.iter() {
                     let one = *one;
                     let holds = lg_or_holds(indexed, one, values);
-                    open.push_in(!holds, nikaia_std::block::place::Block);
+                    open.push(!holds);
                     if !holds { broken = unsafe { nikaia_std::proven::add::<i64>(broken, 1) }; }
                 }
                 if broken == 0 { return LgSearched::Consistent { found, values: values.copy_owned() }; }
@@ -102,18 +122,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
         },
         LgClosed::Unknown(why) => { return LgSearched::Unknown(why.clone()); },
     }
-    let mut at: i64 = 0;
-    let mut index: i64 = 1;
-    while ((index) as usize) < state.open_ors.len() {
-        let here = *unsafe { nikaia_std::proven::read(&state.open_ors, (index) as usize) };
-        let best = *unsafe { nikaia_std::proven::read(&state.open_ors, (at) as usize) };
-        let fewer = ((*(&indexed.ors[nikaia_std::index::at(here)])).len() as i64) < (*(&indexed.ors[nikaia_std::index::at(best)])).len() as i64;
-        let same = ((*unsafe { nikaia_std::proven::read(&indexed.ors, (here) as usize) }).len() as i64) == (*unsafe { nikaia_std::proven::read(&indexed.ors, (best) as usize) }).len() as i64;
-        let may = open.is_empty() || *unsafe { nikaia_std::proven::read(&open, (index) as usize) };
-        let kept = open.is_empty() || *unsafe { nikaia_std::proven::read(&open, (at) as usize) };
-        if may && (!kept || fewer || same && here < best) { at = index; }
-        index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
-    }
+    let at = lg_next_split(indexed, state, &open);
     let mut rest = LgBranch { held_atoms: state.held_atoms.copy_owned(), held_why: state.held_why.copy_owned(), open_ors: vec![], open_why: vec![] };
     let mut position: i64 = 0;
     let mut disjunction: i64 = 0;
