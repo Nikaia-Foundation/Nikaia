@@ -2537,7 +2537,8 @@ fn check_core_call_on_described[H: CheckHost](
 	}
 	// **`retain` takes out an item that copies** (ADR-231 D2): its lambda's
 	// parameter is the item the pattern `&a` copies out, not a view of it.
-	if key == "Vec::retain"
+	let set_retain = key == "collections::HashSet::retain" || key == "collections::BTreeSet::retain"
+	if (key == "Vec::retain" || set_retain)
 		&& args.len() == 1
 		&& expected.len() == 1
 		&& check_core_call_on_item_copies(on, args[0], 1) {

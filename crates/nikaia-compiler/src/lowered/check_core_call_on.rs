@@ -1443,7 +1443,8 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
             }
         }
     }
-    if key == "Vec::retain" && args.len() == 1 && expected.len() == 1 && check_core_call_on_item_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 1) { { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; } }
+    let set_retain = key == "collections::HashSet::retain" || key == "collections::BTreeSet::retain";
+    if (key == "Vec::retain" || set_retain) && args.len() == 1 && expected.len() == 1 && check_core_call_on_item_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 1) { { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; } }
     let map_retain = key == "collections::HashMap::retain" || key == "collections::BTreeMap::retain";
     if map_retain && args.len() == 1 && expected.len() == 1 {
         let parts: Vec<Ty> = match on {
