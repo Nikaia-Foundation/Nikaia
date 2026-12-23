@@ -1,0 +1,89 @@
+// **A certificate names the disjunctions its script holds** (#4752): the
+// compiler asks a goal `a -> (and b)`, whose one-part `and` the script leaves
+// out, so the certificate's split has to count it as no disjunction. The
+// question is one of this package's own (its key in the book is
+// `A[~Jn[Zfm7bK[E07M{.AbL7-8j$1p^/x^4Z0q7!q`): proved as the compiler asks
+// it, its certificate checks against the script written of it; the number
+// the book held before, one too high, does not. The same holds for a fact
+// `(or a)` of one part and for an `or` of none.
+use logic
+
+/// The facts and the goal a written script asserts.
+struct Asked {
+	arena: logic::TermArena,
+	facts: Vec[i64],
+	goal: i64,
+}
+
+/// `source` read back: its last assertion is the goal negated.
+fn asked(source: String) -> Asked? {
+	let script = match logic::lg_smtlib_read(source) {
+		logic::LgRead::Script(script) => script,
+		logic::LgRead::Failed(_) => return null,
+	}
+	let mut facts = script.assertions.clone()
+	let last = facts.pop() ?? return null
+	let goal = match script.arena.at(last) {
+		logic::SolverTerm::Not(g) => g,
+		else => return null,
+	}
+	return Asked { arena: script.arena.clone(), facts: facts, goal: goal }
+}
+
+/// Whether the certificate `text` checks for `q`.
+fn checks(q: Asked, text: String) -> bool {
+	let certificate = logic::lg_certificate_of(text) ?? return false
+	return logic::lg_verify(q.arena, q.facts, q.goal, certificate) == null
+}
+
+/// Proves `q` and checks the certificate against it and against its script.
+fn both(name: String, q: Asked) throws {
+	let certificate = match logic::lg_check(q.arena, q.facts, q.goal, logic::lg_budget()) {
+		logic::LgAnswer::Proved { certificate } => certificate,
+		else => {
+			println(f"{name}: not proved")
+			return
+		},
+	}
+	let text = logic::lg_certificate_text(certificate)
+	let script = asked(logic::lg_smtlib_write(q.arena, q.facts, q.goal))
+	let read = script ?? {
+		println(f"{name}: the script does not read")
+		return
+	}
+	println(f"{name}: {text}")
+	println(f"  the question checks it: {checks(q, text)}, its script: {checks(read, text)}")
+}
+
+fn main() throws {
+	let source = "(set-logic QF_LIA)\n(declare-const v0 Int)\n(declare-const v1 Int)\n(declare-const v10 Int)\n(declare-const v11 Int)\n(declare-const v12 Int)\n(declare-const v13 Int)\n(declare-const v14 Int)\n(declare-const v15 Int)\n(declare-const v16 Int)\n(declare-const v17 Int)\n(declare-const v2 Int)\n(declare-const v3 Int)\n(declare-const v4 Int)\n(declare-const v5 Int)\n(declare-const v6 Int)\n(declare-const v7 Int)\n(declare-const v8 Int)\n(declare-const v9 Int)\n(assert (< v0 v1))\n(assert (< v0 v2))\n(assert (< v0 v3))\n(assert (< v4 v5))\n(assert (< v4 v6))\n(assert (< v7 v8))\n(assert (< v0 v6))\n(assert (<= 0 v8))\n(assert (<= 0 v6))\n(assert (<= 0 v5))\n(assert (<= 0 v9))\n(assert (<= 0 v10))\n(assert (<= 0 v1))\n(assert (<= 0 v2))\n(assert (<= 0 v3))\n(assert (<= 0 v11))\n(assert (<= 0 v4))\n(assert (<= 0 v0))\n(assert (<= 0 v12))\n(assert (<= 1 v6))\n(assert (<= v12 1152921504606846976))\n(assert (= v11 v8))\n(assert (= v11 v6))\n(assert (= v11 v5))\n(assert (= v11 v9))\n(assert (= v11 v10))\n(assert (= v11 v1))\n(assert (= v11 v2))\n(assert (= v11 v3))\n(assert (= v4 v13))\n(assert (= v0 v14))\n(assert (= v15 v7))\n(assert (= v16 v4))\n(assert (= v16 v17))\n(assert (not (or (not (= v16 v4)) (= v16 v17))))\n(check-sat)\n"
+	let read = asked(source) ?? return
+	let mut arena = read.arena.clone()
+	let (premise, conclusion) = match arena.at(read.goal) {
+		logic::SolverTerm::Or(parts) => (parts[0], parts[1]),
+		else => return,
+	}
+	// The goal as the compiler asks it: its conclusion a one-part `and`.
+	let part = arena.and([conclusion])
+	let goal = arena.or([premise, part])
+	both("the book's question", Asked { arena: arena, facts: read.facts.clone(), goal: goal })
+	let held = "[R(h46,h49,c0:1:1:1)|R(h45,h50,c1:1:0:1)]"
+	println(f"  split 0: {checks(read, "S0" + held)}, split 1: {checks(read, "S1" + held)}")
+	// A fact `(or (x = 1))`, one `(or (x = 2) (x = 3))` after it, no goal.
+	let mut small = logic::TermArena::empty()
+	let x = small.var("x")
+	let y = small.var("y")
+	let one = small.int(1)
+	let nine = small.int(9)
+	let only = small.equal(y, one)
+	let low = small.lt(x, y)
+	let high = small.lt(nine, x)
+	let facts = [
+		small.or([only]),
+		small.or([low, high]),
+		small.le(one, x),
+		small.le(x, nine),
+	]
+	let none = small.or([])
+	both("a fact of one part", Asked { arena: small, facts: facts, goal: none })
+}

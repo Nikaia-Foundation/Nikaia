@@ -11,8 +11,9 @@
 // (`logic::lg_alethe_of`) to `<hex>.alethe` beside it. Where `carcara` is on
 // PATH (or the program `NIKAIA_CARCARA` names), `carcara check <hex>.alethe <hex>.smt2` checks each. One line of
 // counts, `exported N, valid N, invalid N, not exported N (by form: ...)`,
-// each file Carcara did not find valid on standard error; the exit status
-// is 1 where any is invalid. Other entries (`st`, refuted, unknown) are not
+// each question not exported (`not exported: <script>: <form>`) and each file
+// Carcara did not find valid on standard error; the exit status is 1 where
+// any is invalid. Other entries (`st`, refuted, unknown) are not
 // this tool's. `NIKAIA_ALETHE_PART=i/n` takes only every n-th question of
 // the sorted dump, from the i-th on (counted from 0), so that n jobs check
 // the dump between them: one job checks 344k questions too slowly for CI.
@@ -180,6 +181,7 @@ fn main() throws {
 		if refused != "" {
 			counts.not_exported += 1
 			counts.forms.insert(refused.clone(), (counts.forms.get(refused) ?? 0) + 1)
+			eprintln(f"not exported: {dir}/{name}: {refused}")
 			continue
 		}
 		counts.exported += 1

@@ -1,0 +1,5 @@
+the book's question: S0[R(h46,h49,c0:1:1:1)|R(h45,h50,c1:1:0:1)]
+  the question checks it: true, its script: true
+  split 0: true, split 1: false
+a fact of one part: S0[R(h0,h4,h2,c2:1:1:1,c0:1:3:1)|R(h5,h3,c0:1:1:1)]
+  the question checks it: true, its script: true

@@ -613,19 +613,23 @@ impl LgIndexed {
 		}
 	}
 
+	/// What a disjunction adds. **One of a single part, or of none, takes no
+	/// number**: it is that part, or `false`, and `lg_smtlib_write` writes it
+	/// so. Numbered, a certificate counted a disjunction its script does not
+	/// hold (#4752); a one-part `and` negated is one.
     fn items_of_or(ref mut self, mut parts: Vec[LgFormula]) -> Vec[LgItem] {
+		if parts.len() == 0 {
+			return self.atom(lg_constant(1))
+		}
+		if parts.len() == 1 {
+			return self.items(parts.remove(0))
+		}
 		let at = self.ors.len()
 		let empty: Vec[Vec[LgItem]] = []
 		self.ors.push(empty)
 		let mut alternatives: Vec[Vec[LgItem]] = []
         for part in parts.drain() {
 			alternatives.push(self.items(part))
-		}
-		if alternatives.len() == 0 {
-			return self.atom(lg_constant(1))
-		}
-		if alternatives.len() == 1 {
-			return alternatives[0].clone()
 		}
 		for alternative in alternatives {
 			if alternative.len() == 0 {
