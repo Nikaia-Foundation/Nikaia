@@ -3,6 +3,7 @@
 // counter where it has one, under callgrind otherwise.
 //
 //     nikaia run scripts/perfgate.nika [-- --only TEXT[,TEXT...]] [--bless]
+//         [--running]
 //         [--digests] [--baseline FILE] [--work DIR]
 //
 // Reads `benches/perf.baseline` (or FILE), runs its `build` lines in order
@@ -43,7 +44,10 @@
 // change, a new row, or a toolchain (rustc, valgrind) update, in the same
 // commit. `--only TEXT` counts only the rows whose name contains TEXT, or
 // one of several TEXTs written with commas between (the driver's short
-// check, scripts/drive.nika), and still runs every build line.
+// check, scripts/drive.nika), and builds only what those rows run: a
+// `nikaia <name>` line runs where a counted row's command names
+// `{work}/bin/<name>`, a `build` line kept to other rows by `for` does not
+// run, and one without `for` always does.
 //
 // `--digests` counts nothing and builds nothing: it runs each `compile`
 // row's command once, natively, with the compiler that runs the gate as
@@ -54,6 +58,16 @@
 // The driver's check before every push (scripts/drive.nika): a change to
 // what the checker says changes the row's output on every basis,
 // and `check.drive` is too slow to count locally, so CI alone would see it.
+//
+// `--running` counts first with the compiler that runs the gate as `{nikaia}`,
+// and builds none (the baseline's `compiler` line, minutes): the driver's was
+// built from the same tree with the same settings, and its counts differ from
+// the release build's by what rustc's partition moves (0.01 to 0.47 % on the
+// three rows of a driver's round, 2026-12-23). Only a row more than 1 % below
+// its limit is judged so. Every other one, and one with another output or not
+// recorded, is counted again by this script without `--running`, and that run
+// alone says whether it is red. The line `Perf: compiler` names the binary
+// each run counted. It does not go with `--bless`.
 //
 // Counts, never a clock (docs/measuring.md): the same binary's time moves
 // 1.4-1.9x between days, its instruction count does not.
@@ -75,14 +89,17 @@
 //
 // The baseline, one item per line; `#` starts a comment line:
 //
+//     compiler <shell command>
 //     build <shell command>
 //     nikaia <name> <source.nika> [<package>] [trust=<key>,...]
 //     row <name> <kind> <instructions>[/<tokens>] <tolerance %> <digest> <command>
 //     count <basis> <name> <instructions>[/<tokens>]
 //     reads <name> <file>...
 //     on <basis> <build, nikaia or row line>
+//     for <base>[,<base>...] <build line>
 //
-// `build` runs a shell command from the repository's root. `nikaia` builds
+// `build` runs a shell command from the repository's root, `compiler` the one
+// that builds `{nikaia}`, which `--running` leaves out. `nikaia` builds
 // the program `source` (from the root) as a project of its own under
 // `{work}/<name>` (opt-level 3, one codegen unit, not incremental; with
 // `packages/<package>` as a dependency) and copies the binary to
@@ -114,6 +131,9 @@
 // other than the first. `on <basis>` before a `build`, `nikaia` or `row`
 // line keeps that line to the one basis: the Rust references whose x86 SIMD
 // builds on x86 only are counted on `callgrind-x86_64` and skipped elsewhere.
+// `for <base>` before a `build` line (after an `on`) says that only the rows
+// `<base>` or `<base>.*` use what it builds; a base no row has is an error. A
+// line whose use is in doubt is written without it.
 //
 // In every command `{repo}` is the repository's root, `{work}` the work
 // directory (default `target/perfgate`), `{nikaia}` the compiler the gate
@@ -329,10 +349,10 @@ fn split_env(command: String) -> Vec[String] throws {
 			&& !w.starts_with("-")
 			&& !w.starts_with("{")
 			&& !w.starts_with("/") {
-				env_words.push(w.clone())
-			} else {
-				run.push(w.clone())
-			}
+			env_words.push(w.clone())
+		} else {
+			run.push(w.clone())
+		}
 	}
 	return [env_words.join(" "), run.join(" ")]
 }
@@ -479,6 +499,30 @@ fn on_basis(words: Vec[String], basis: String) -> Vec[String] throws {
 	return kept
 }
 
+// The words of a build line without its `for <base>,...` prefix; empty where
+// none of the counted rows CHOSEN is of a base it names. ALL are the names of
+// every row: a base none of them has is an error.
+fn for_rows(
+	words: ref Vec[String],
+	all: ref Vec[String],
+	chosen: ref Vec[String],
+) -> Vec[String] throws {
+	if words.len() < 3 || words[0] != "for" { return words.clone() }
+	let mut wanted = false
+	for base in words[1].split(",") {
+		let mut known = false
+		for name in all {
+			if name == base || name.starts_with(f"{base}.") { known = true }
+		}
+		if !known { error(f"for {words[1]}: no row {base}", "") }
+		for name in chosen {
+			if name == base || name.starts_with(f"{base}.") { wanted = true }
+		}
+	}
+	if !wanted { return [] }
+	return words.iter().skip(2).cloned().collect()
+}
+
 fn row_line(row: Row, figure: String, digest: String) -> String {
 	return f"row {row.name} {row.kind} {figure} {row.tolerance} {digest} {row.command}"
 }
@@ -543,6 +587,7 @@ fn main() throws {
 	let mut only: String = ""
 	let mut bless = false
 	let mut digests = false
+	let mut with_running = false
 	let mut args: Vec[String] = []
 	for a in cli::args() {
 		args.push(a)
@@ -554,6 +599,8 @@ fn main() throws {
 			bless = true
 		} else if a == "--digests" {
 			digests = true
+		} else if a == "--running" {
+			with_running = true
 		} else if (a == "--baseline" || a == "--work" || a == "--only") && i + 1 < args.len() {
 			let v = args[i + 1].clone()
 			if a == "--baseline" {
@@ -578,11 +625,16 @@ fn main() throws {
 			process::exit(2)
 		}
 	}
-	let nikaia = f"{repo}/target/release/nikaia"
+	if with_running && bless {
+		println("perfgate: --bless records the release build's counts, not --running's")
+		process::exit(2)
+	}
+	let release = f"{repo}/target/release/nikaia"
 	process::command("mkdir", ["-p", f"./{at}/out", f"./{at}/bin"]).run()
 	let work = process::command("realpath", [f"./{at}"]).run().stdout.trim().clone()
 	// The compiler that runs the gate: the driver's, built from the batch.
-	let running = env::current_exe()?.display() ?? nikaia.clone()
+	let running = env::current_exe()?.display() ?? release.clone()
+	let nikaia = if with_running { running.clone() } else { release }
 	if digests {
 		check_digests(baseline, repo, work, running, only)
 		return
@@ -612,16 +664,36 @@ fn main() throws {
 	let mut basis_counts: Vec[(i64, i64)] = []
 	// The `reads` lines: a compile row's name and its files.
 	let mut reads: Vec[(String, String)] = []
+	// Every row's name, and of the rows this run counts the names and commands:
+	// a build line runs where one of these uses what it builds. A name is known
+	// on every basis, so `for` can name a row another basis keeps.
+	let mut known: Vec[String] = []
+	let mut chosen: Vec[String] = []
+	let mut commands: String = " "
+	for line in text.split("\n") {
+		let all: Vec[String] = line.split_whitespace().collect()
+		let own = if all.len() >= 3 && all[0] == "on" { all[1].clone() } else { basis.clone() }
+		let words = on_basis(all, own)
+		if words.len() < 7 || words[0] != "row" { continue }
+		known.push(words[1].clone())
+		if own != basis || !named(words[1], only) { continue }
+		chosen.push(words[1].clone())
+		commands.push_str(f"{rest(words, 6)} ")
+	}
 	for line in text.split("\n") {
 		let all: Vec[String] = line.split_whitespace().collect()
 		if all.len() > 0 && all[0].starts_with("#") { continue }
-		let words = on_basis(all, basis)
+		let words = for_rows(on_basis(all, basis), known, chosen)
 		if words.len() == 0 { continue }
-		if words[0] == "build" {
+		if words[0] == "compiler" && with_running { continue }
+		if words[0] == "build" || words[0] == "compiler" {
 			let command = fill(rest(words, 1), repo, work, nikaia)
 			let built = sh(f"cd {repo} && {command}")
 			if built.code != 0 { error(f"build: {command}", f"{built.stdout}{built.stderr}") }
 		} else if words[0] == "nikaia" {
+			if words.len() > 1
+				&& !only.is_empty()
+				&& !commands.contains(f"{{work}}/bin/{words[1]} ") { continue }
 			build_nikaia(repo, work, at, nikaia, words)
 		} else if words[0] == "row" && words.len() >= 7 {
 			let tolerance = words[4].clone()
@@ -646,11 +718,11 @@ fn main() throws {
 		} else if words[0] == "reads" && words.len() >= 3 {
 			reads.push((words[1].clone(), fill(rest(words, 2), repo, work, nikaia)))
 		} else {
-			error(f"a line of {baseline} that is no build, nikaia, row, count or reads: {line}", "")
+			error(f"a line of {baseline} that is no compiler, build, nikaia, row, count or reads: {line}", "")
 		}
 	}
-	// Which compiler the rows count (#4578): the build lines above built it
-	// from this tree, so its commit and whether the tree differs from it.
+	// Which compiler the rows count (#4578): the build lines above, or whoever
+	// runs the gate (`--running`), built it from this tree, so its commit and whether the tree differs from it.
 	let head = sh(f"git -C {repo} rev-parse --short HEAD").stdout.trim().clone()
 	let dirty = sh(f"git -C {repo} status --porcelain --untracked-files=no").stdout.trim() != ""
 	let mark = if dirty { " with uncommitted changes" } else { "" }
@@ -658,6 +730,8 @@ fn main() throws {
 	let mut counted: Vec[Counted] = []
 	let mut red: Vec[String] = []
 	let mut stale: Vec[String] = []
+	// The rows `--running` does not judge: the release build counts them again.
+	let mut unsure: Vec[String] = []
 	for row in rows {
 		if !only.is_empty() {
 			let mut named = false
@@ -701,6 +775,13 @@ fn main() throws {
 			said = f"{said} per token {ratio(held, 100)} {ratio(against, 100)} {delta(held, against)}"
 		}
 		let limit = 10000 + hundredths(row.tolerance)
+		let near = held * 10000 > against * (limit - 100)
+			&& c.instructions * 10000 > recorded * (limit - 100)
+		if with_running && (near || against <= 0 || row.digest != c.digest) {
+			unsure.push(row.name.clone())
+			println(f"{said} counted again with the release build")
+			continue
+		}
 		if row.digest != "-" && row.digest != c.digest {
 			said = f"{said} output {c.digest}, recorded {row.digest}"
 			red.push(row.name.clone())
@@ -775,6 +856,16 @@ fn main() throws {
 		fs::write(baseline, fs::Root::Dir("."), lines.join("\n"))
 		println(f"Perf: blessed {counted.len()} rows")
 		return
+	}
+	if unsure.len() > 0 {
+		let script = f"{repo}/scripts/perfgate.nika"
+		let which = unsure.join(",")
+		if !process::is_operand(which) { process::exit(2) }
+		let again = process::command(
+			running,
+			["run", script, "--", "--baseline", "./" + baseline, "--work", "./" + at, "--only", which],
+		).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).run()
+		if !again.ok { process::exit(if again.code == 1 { 1 } else { 2 }) }
 	}
 	if stale.len() > 0 {
 		println(f"Perf: stale {stale.join(" ")} (more than 10 % under the baseline: re-record them)")

@@ -4,7 +4,8 @@
 // or `S` certificate it writes `<hex>.alethe` beside the script, and counts.
 // With `NIKAIA_CARCARA` naming no program nothing is checked: `valid 0`. A question the
 // book does not prove, or proves with a certificate the script does not
-// check, is not exported. The tool is copied to a scratch package beside the
+// check, is not exported. `NIKAIA_ALETHE_PART` splits the dump between
+// jobs. The tool is copied to a scratch package beside the
 // package `logic` it writes with.
 use std::env
 use std::fs
@@ -67,5 +68,20 @@ fn main() throws {
 	print(out.stdout)
 	for name in ["aa", "bb", "cc", "dd"] {
 		println(f"{name}.alethe written: {fs::exists(f"dump/{name}.alethe", tmp)}")
+	}
+	// `NIKAIA_ALETHE_PART=i/n`: the parts take every n-th question between
+	// them, so their counts add up to the whole; a part that is not `i/n`
+	// stops the tool.
+	for part in ["0/2", "1/2", "2/2"] {
+		let one = process::command(
+			nikaia,
+			["run", "--", f"{dir}/dump", f"{dir}/book"]).dir(dir).env("NIKAIA_CARCARA", "carcara-not-installed").env("NIKAIA_ALETHE_PART", part).env_remove("NIKAIA_DUMP_QUERIES").run()
+		println(f"part {part}: exit {one.code}")
+		print(one.stdout)
+		for line in one.stderr.lines() {
+			if line.starts_with("NIKAIA_ALETHE_PART") {
+				println(line)
+			}
+		}
 	}
 }

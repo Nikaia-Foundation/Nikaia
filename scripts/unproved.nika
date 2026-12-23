@@ -59,7 +59,8 @@ struct Census {
 	total: Vec[i64],
 	files: Vec[Tally],
 	sites: Vec[String],
-	// The first refusal that is no unproved check, "" where none.
+	// The first refusal that is no unproved check, with its place and notes,
+	// "" where none: the notes are where the compiler says why (`NK1127`).
 	other: String,
 }
 
@@ -95,13 +96,19 @@ fn unproved_census(out: String) -> Census throws {
 	let mut census = Census { total: unproved_zero(), files: [], sites: [], other: "" }
 	let mut kind: i64 = -2
 	let mut message: String = ""
+	let mut telling = false
 	for line in out.lines() {
+		if line.starts_with("error") || line.starts_with("warning") { telling = false }
+		if telling { census.other = f"{census.other}\n  {line}" }
 		if line.starts_with("error[") {
 			let (head, said) = line.split_once("]: ") ?? (line, "")
 			let code = head.strip_prefix("error[") ?? ""
 			kind = unproved_kind(code, said)
 			message = said.clone()
-			if kind == -1 && census.other == "" { census.other = line.clone() }
+			if kind == -1 && census.other == "" {
+				census.other = line.clone()
+				telling = true
+			}
 			continue
 		}
 		if kind < 0 { continue }
@@ -221,7 +228,7 @@ fn unproved_walk(exe: String, dir: String) -> Census? throws {
 	let out = process::command(exe, ["check", file, "--unproved-checks=error"]).dir(dir).run()
 	let census = unproved_census(f"{out.stdout}\n{out.stderr}")
 	if census.other != "" {
-		println(f"{dir}: does not check: {census.other}")
+		println(f"{dir}: does not check: {census.other.trim_end()}")
 		return null
 	}
 	// A check that failed without a refusal (it could not start, or broke).
