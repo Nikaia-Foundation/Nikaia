@@ -1,0 +1,62 @@
+Gate: red short-checks
+cargo test --test it
+....................................................................................... 1168/2794
+....................................................................................... 1255/2794
+....................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+................................................... 1342/2794
+...................................................................iiiii............... 1429/2794
+...........test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+............................................................................ 1516/2794
+....................................................................................... 1603/2794
+.......................................................i............................... 1690/2794
+....................................................................................... 1777/2794
+....................................................................................... 1864/2794
+....................................................................................... 1951/2794
+............................................ 1995/2794
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2083/2794
+....................................................................................... 2170/2794
+....................................................................................... 2257/2794
+....................................................................................... 2344/2794
+....................................................................................... 2431/2794
+......................................................................... 2504/2794
+text_views::ref_string_outside_the_c_boundary_is_a_warning --- FAILED
+....................................................................................... 2592/2794
+....................................................................................... 2679/2794
+....................................................................................... 2766/2794
+............................
+failures:
+
+---- contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources stdout ----
+
+thread 'contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources' (32383) panicked at crates/nikaia/tests/it/contracts.rs:746:13:
+assertion `left == right` failed: std.contracts and bigint.nika disagree about `bigint::BigInt::parse`
+  left: FnContract { public: true, twin_of: "", twin: "", rust_signature: "", default_body: false, sync_claim: Asserted, pauses_on: [], pauses_here: "", fails_with: [], throws_from: [], touches: [], touches_known: true, provenance: None, trusted: [], provenance_by: "", trusted_by: "", trusted_below: [], signature: Some(Signature { bounds: [], params: [("text", Named { name: "str", args: [], view: true })], mutable: [], config: [], result: Some(Nullable(Named { name: "bigint::BigInt", args: [], view: false })), pos_from: [], comptime_params: [] }), borrows: [], returns: "", stores: [], by_value: [], keeps: [], copies_whole: [], copies_run: [], held_whole: [], at_once: [], par_iter: [], os_text: [], mixed: [], mutates: false, touches_a_lock: No, panics: Yes, places: false, reaches: [], threads: Undecided, views: [Held { position: "text", state: Borrowed }], sharing: [], maps: [], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: [], resumes: [], consumers: [], requires: [], ensures: [], ensures_each: [], inferred: [], from: [], described: false }
+ right: FnContract { public: true, twin_of: "", twin: "", rust_signature: "", default_body: false, sync_claim: Asserted, pauses_on: [], pauses_here: "", fails_with: [], throws_from: [], touches: [], touches_known: true, provenance: None, trusted: [], provenance_by: "", trusted_by: "", trusted_below: [], signature: Some(Signature { bounds: [], params: [("text", Named { name: "String", args: [], view: false })], mutable: [], config: [], result: Some(Nullable(Named { name: "bigint::BigInt", args: [], view: false })), pos_from: [], comptime_params: [] }), borrows: [], returns: "", stores: [], by_value: [], keeps: [], copies_whole: [], copies_run: [], held_whole: [], at_once: [], par_iter: [], os_text: [], mixed: [], mutates: false, touches_a_lock: No, panics: Yes, places: false, reaches: [], threads: Undecided, views: [Held { position: "text", state: Borrowed }], sharing: [], maps: [], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: [], resumes: [], consumers: [], requires: [], ensures: [], ensures_each: [], inferred: [], from: [], described: false }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (1222) panicked at crates/nikaia/tests/it/range_spelling.rs:155:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/ref_that_changes_the_meaning_is_no_warning.nika:70: for n in 1..2 {
+
+---- text_views::ref_string_outside_the_c_boundary_is_a_warning stdout ----
+
+thread 'text_views::ref_string_outside_the_c_boundary_is_a_warning' (10343) panicked at crates/nikaia/tests/it/text_views.rs:320:9:
+a result written `ref String`: [
+    "`ref` is redundant here: a field written `ref String?` says what `String?` already says.",
+    "`ref` is redundant here: a parameter written `ref String` says what `String` already says.",
+    "`ref` is redundant here: a parameter written `ref String` says what `String` already says.",
+    "`ref` is redundant here: a `let` written `ref String` says what `String` already says.",
+]
+
+
+failures:
+    contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+    text_views::ref_string_outside_the_c_boundary_is_a_warning
+
+test result: FAILED. 2779 passed; 3 failed; 12 ignored; 0 measured; 7 filtered out; finished in 455.22s
+
+error: test failed, to rerun pass `-p nikaia --test it`
