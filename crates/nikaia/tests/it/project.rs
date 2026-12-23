@@ -810,8 +810,21 @@ fn a_second_project_links_the_std_the_first_one_built() {
     // share the cache and build under other settings, each its own key. What this
     // build must not do is move one that was there, so every file seen after the
     // first build is checked for the same write time.
+    // An entry may also have gone whole: the cache is held to its limit, and
+    // any build of the suite prunes the entries used longest ago, an older
+    // toolchain's std among them. That is no write. A file gone or moved
+    // inside an entry that is still there is one.
     let now = compiled_stds(&shared_cache_dir());
+    let entries = shared_cache_dir().join("rlib");
     for (path, when) in &after_first {
+        let evicted = path
+            .strip_prefix(&entries)
+            .ok()
+            .and_then(|inside| inside.components().next())
+            .is_some_and(|key| !entries.join(key).exists());
+        if evicted {
+            continue;
+        }
         assert_eq!(
             now.get(path),
             Some(when),
