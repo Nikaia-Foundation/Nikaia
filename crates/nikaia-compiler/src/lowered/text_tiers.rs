@@ -4272,7 +4272,7 @@ pub(crate) fn late_stmt(stmt: &Stmt, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
     match stmt {
         Stmt::Let { names, value, .. } => {
             let sources = late_sources(value, ask, &late);
-            let alias = late_alias(value, ask, &late); #[allow(clippy::redundant_locals)] let sources = sources;
+            let alias = late_alias(value, ask, &late);
             late_lendable(value, ask, late);
             late_expr(value, false, ask, late);
             for name in names.iter() {
@@ -5667,7 +5667,14 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     let walked = list_of_elements(receiver, ask, walk);
     given.reserve(args.iter().size_hint().0); for arg in args.iter() {
         let bound = lambda_list_bound(arg, (walked).as_ref(), ask, walk);
+        let element = lent_step_binding(receiver, method, arg, ask, walk);
+        if element != "" {
+            open_tier_scope(walk);
+            let local = lent_step_local(receiver, &received, ask, walk);
+            bind_tier_local(nikaia_std::block::Text::from(element.to_string()), local, walk);
+        }
         given.push(tier_expr(arg, ask, walk));
+        if element != "" { close_tier_scope(walk); }
         if bound != "" { walk.lambda_lists.remove(nikaia_std::index::as_text(&bound)); }
     }
     elements_by_name(receiver, args, ask, walk);
@@ -5709,7 +5716,7 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     if method == "fold" && args.len() == 2 && given.len() == 2 {
         match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
             Expr::Closure { params, body, .. } => {
-                let made = mapped(params, body, &received, ask, walk);
+                let made = mapped(params, body, &plain_local(received), ask, walk);
                 if made.owned {
                     let word = text_source_word(Some(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), ask, walk);
                     if word.is_some() { flow_word(nikaia_std::index::or(word.as_deref(), || ""), &owned_kinds(), walk); }
@@ -5721,7 +5728,10 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     }
     if (method == "map" || method == "filter_map") && args.len() == 1 {
         match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Expr::Closure { params, body, .. } => { return mapped(params, body, &received, ask, walk); },
+            Expr::Closure { params, body, .. } => {
+                let local = if lent_step_binding(receiver, method, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, ask, walk) != "" { lent_step_local(receiver, &received, ask, walk) } else { plain_local(received) };
+                return mapped(params, body, &local, ask, walk);
+            },
             _ => { },
         }
     }
@@ -5984,7 +5994,43 @@ pub(crate) fn pair_kinds(pairs: &Expr, keys: bool, given: &Kinds, ask: &TierAsk<
     element_kinds(&found, keys, ask, walk)
 }
 
-pub(crate) fn mapped(params: &[winnow_grammar::Symbol], body: &Block, received: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
+pub(crate) fn lent_steps_of<'r>(receiver: &'r Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>) -> Option<&'r Expr> {
+    match receiver {
+        Expr::MethodCall { receiver: inner, method, .. } => {
+            let inner = nikaia_std::boxed::open(inner); let method = *method;
+            let name = ask.names.resolve(method);
+            if name == "iter" && a_walked_place(inner) { return Some(inner); }
+            if name == "filter" || name == "rev" || name == "skip" || name == "take" || name == "step_by" { return lent_steps_of(inner, ask); }
+            return None;
+        },
+        _ => return None,
+    }
+}
+
+pub(crate) fn lent_step_binding(receiver: &Expr, method: &str, arg: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> String {
+    if method != "map" && method != "filter_map" && method != "for_each" { return String::from(""); }
+    let name = match arg {
+        Expr::Closure { params, .. } => {
+            if params.len() != 1 { return String::from(""); }
+            nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string())
+        },
+        _ => return String::from(""),
+    };
+    let list = match lent_steps_of(receiver, ask) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    if !rooted_in_a_parameter(list, ask, walk) { return String::from(""); }
+    name
+}
+
+pub(crate) fn lent_step_local(receiver: &Expr, received: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> TierLocal {
+    let mut local = plain_local(received.clone());
+    let list = match lent_steps_of(receiver, ask) { Some(__nikaia_value) => __nikaia_value, None => return local };
+    local.of = walked_struct(list, ask, walk);
+    local.lent_walk = lent_walked_list(list, ask, walk);
+    local.walked = true;
+    local
+}
+
+pub(crate) fn mapped(params: &[winnow_grammar::Symbol], body: &Block, local: &TierLocal, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
     let held = match walk.result.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -5993,10 +6039,10 @@ pub(crate) fn mapped(params: &[winnow_grammar::Symbol], body: &Block, received: 
     let walks = walk.local_walks;
     walk.local_walks = false;
     open_tier_scope(walk);
-    if params.is_empty() { bind_tier_local(String::from("a"), plain_local(received.clone()), walk); }
+    if params.is_empty() { bind_tier_local(String::from("a"), local.clone(), walk); }
     for param in params.iter() {
         let param = *param;
-        bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(param).to_string()), plain_local(received.clone()), walk);
+        bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(param).to_string()), local.clone(), walk);
     }
     let back = walk.lambda_back.clone();
     walk.lambda_back = no_kinds();
@@ -8860,7 +8906,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_471708 = nikaia_std::tether::Keep::new();
+    let __keep_474254 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

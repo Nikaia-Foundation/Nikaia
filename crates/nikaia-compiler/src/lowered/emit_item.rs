@@ -158,12 +158,12 @@ impl EmitState {
                     members.reserve(declared.iter().size_hint().0); for (member, _) in declared.iter() { members.push(nikaia_std::block::Text::from(member.to_string())); }
                 }
                 if members.is_empty() { continue; }
-                #[allow(unused_mut)] let mut parts: Vec<String> = vec![];
+                let mut parts: Vec<String> = vec![];
                 match g.bound_args.get(nikaia_std::count::of(at)) {
                     None => { },
                     Some(args) => { parts.reserve(args.iter().size_hint().0); for t in args.iter() { parts.push(self.emit_item_ty(world, walk, host, t, &EmitLifetimes::Elided)); } },
                 }
-                let written = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { escaped_name(&trait_text) }; #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
+                let written = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { escaped_name(&trait_text) };
                 for member in members.iter() {
                     let key = format!("{}.{}", name, member);
                     if !out.contains_key(nikaia_std::index::as_text(&key)) { out.insert(key, format!("<{} as {}{}>::{}", name, written, emit_angled(&parts), member)); }
@@ -382,7 +382,7 @@ impl EmitState {
                 }
                 if !self.is_std {
                     #[allow(unused_mut)] let mut declared: Vec<String> = vec![];
-                    #[allow(unused_mut)] let mut applied: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                    let mut applied: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                     if self.borrowing.contains(nikaia_std::index::as_text(&text)) {
                         declared.push(String::from("'a"));
                         applied.push(String::from("'a"));
@@ -399,7 +399,7 @@ impl EmitState {
                     }
                     for s in emit_seeds_declared(0, hidden, false) { declared.push(s); }
                     for s in emit_seeds_applied(0, hidden) { applied.push(s); }
-                    let mut walked: String = String::from("0"); #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared; #[allow(unused_mut, clippy::redundant_locals)] let mut applied = applied;
+                    let mut walked: String = String::from("0");
                     for f in fields.iter() { walked = format!("{} + nikaia_std::__nikaia_deep_size!(self.{})", walked, escaped_name(&emit_text(world, f.name))); }
                     out.push(test_gate);
                     out.push(&format!("#[automatically_derived]\nimpl{} nikaia_std::block::DeepSize for {}{} {{\n    fn heap(&self) -> usize {{\n        {}\n    }}\n}}\n", emit_angled(&declared), escaped_name(&text), emit_angled(&applied), walked));
@@ -616,9 +616,9 @@ impl EmitState {
             out.push("}\n");
         }
         if has_trait {
-            #[allow(unused_mut)] let mut given: Vec<String> = vec![];
+            let mut given: Vec<String> = vec![];
             given.reserve(trait_args.iter().size_hint().0); for a in trait_args.iter() { given.push(self.emit_item_ty(world, walk, host, a, &EmitLifetimes::Elided)); }
-            let rust_trait = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { nikaia_std::block::Text::from(trait_text.to_string()) }; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+            let rust_trait = if self.described.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { format!("::{}", trait_text) } else { nikaia_std::block::Text::from(trait_text.to_string()) };
             out.push(&format!("impl{} {}{} for {}{} {{\n", declares, rust_trait, emit_angled(&given), target_name, applied));
             for fixed in types.iter() {
                 let ty = self.emit_item_ty(world, walk, host, &fixed.ty, &EmitLifetimes::Elided);

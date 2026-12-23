@@ -4015,7 +4015,7 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
             Stmt::For { iter, .. } => own_text && check_core_is_the_name(world, iter, name),
             _ => false,
         };
-        if walks {
+        if walks || check_core_list_only_lent(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, name) {
             later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
             continue;
         }
@@ -4063,6 +4063,22 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
         }
         later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_list_only_lent(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, name: &str) -> bool {
+    let mut named = 0;
+    let mut lent = 0;
+    for expr in visited_in_stmt(stmt) {
+        if check_core_is_the_name(world, expr, name) {
+            named += 1;
+            let key = node_key(expr);
+            if state.facts.lent_args.contains(&key) && !state.facts.mut_args.contains(&key) { lent += 1; }
+        }
+    }
+    named > 0 && named == lent
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -5462,7 +5478,7 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
     }
     if candidates.is_empty() { return; }
     #[allow(unused_mut)] let mut calls: Vec<(String, String)> = vec![];
-    #[allow(unused_mut)] let mut sites: Vec<(i64, String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
+    let mut sites: Vec<(i64, String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
     for item in world.here.items.iter() {
         match &item.node {
             Item::Fn { name, body, config, .. } => {
@@ -5529,7 +5545,7 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
             }
         }
     }
-    let mut turned = local.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls; #[allow(unused_mut, clippy::redundant_locals)] let mut sites = sites;
+    let mut turned = local.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
     changed = true;
     while changed {
         changed = false;

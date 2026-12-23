@@ -489,19 +489,19 @@ impl CxJava {
             after = vec![];
         }
         lines.extend(after);
-        #[allow(unused_mut)] let mut body: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines;
+        let mut body: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines;
         if arena {
             body.push(String::from("try (Arena arena = Arena.ofConfined()) {"));
             body.reserve(lines.iter().size_hint().0); for line in lines.iter() { body.push(format!("    {}", line)); }
             body.push(String::from("}"));
         } else { body = lines; }
-        let java = cx_java_camel(&entry.name); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
-        let docs = format!("    /** `{}`, through `{}`. */\n", entry.written(), symbol); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
+        let java = cx_java_camel(&entry.name); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+        let docs = format!("    /** `{}`, through `{}`. */\n", entry.written(), symbol); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         if owner_name.is_none() {
             self.functions.push(format!("{}    public static {} {}({}) {{\n{}    }}\n", docs, returns, java, nikaia_std::block::Text::from(params.join(", ")), cx_java_indent(&body, "        ")));
             return;
         }
-        let owner = nikaia_std::block::Text::from(owner_text.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
+        let owner = nikaia_std::block::Text::from(owner_text.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         if made_here {
             let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             names.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Block); for one in params.iter() {
