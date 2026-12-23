@@ -1,0 +1,662 @@
+// tools/strategy-search.nika
+//
+// **The offline search for the strategy table** (ADR-solver-reformulation-v1
+// D2 and D3 step 5, ADR-270 D14, #4021): a Monte Carlo tree search over
+// pipelines (`SvPipeline`, `sv_strategy.nika`), one tree per query class
+// (`sv_features_class`), scored in work units, not in time.
+//
+//   nikaia run tools/strategy-search.nika -- KEY DIR [--rounds N] [--seed S] [--jobs J] [--timeout T] [--write]
+//
+// `scripts/solver.nika search` builds the rod and runs this program; KEY is
+// the key of the rod it built (`target/solver-rod/KEY/solver_rod`), DIR the SMT-LIB set
+// (`target/smtlib/qflia`). The set is split once, by a hash of each file's
+// name: the files whose SHA-256 begins with an even hex digit train, the
+// others are held out. On the training half, each class with four files or
+// more gets its own tree; a node is a prefix of stages, an edge one stage of
+// `search_menu()`, and a playout ends the pipeline at random. A pipeline's
+// rank is its unsolved count first, then its PAR-2 on the class's files at
+// the rod's case budget (the work of a solved file, twice the budget for one
+// not solved; a solved file can cost more than that, so PAR-2 alone could
+// prefer solving nothing); a pipeline that answers one file wrong ranks last.
+// Every run has the proof log's step budget of the regression set
+// (`search_steps`): a file a pipeline runs past it on counts as not solved.
+// The tree's reward is per mille: 900 for all files solved, 100 for the least
+// PAR-2. The random choices come from a seeded generator and every answer is
+// a count, so a run gives the same table every time (the wall-clock limit,
+// `--timeout`, only guards against a hang and is no score). Each answer is
+// kept in `target/strategy-search/KEY.tsv`, so a second run re-runs nothing.
+//
+// Each class keeps the pipeline of least rank that beats the hand pick
+// (`new`, no `stages`) on its training files, its trailing stages that run
+// nothing dropped, if it solves more of them or saves a twentieth of the
+// pick's PAR-2 (`search_gain`). The best single pipeline is the one of
+// those, or the hand pick, of least rank on all training files.
+// On the held-out half the program prints the hand pick, the best single
+// pipeline and the table, each as solved count and PAR-2: the rows of
+// `docs/solver-research.md`. `--write` writes the table into
+// `packages/logic/src/sv_strategy_table.nika`, which `sv_strategy_pick`
+// reads.
+
+use std::cli
+use std::collections
+use std::env
+use std::fs
+use std::hash
+use std::path
+use std::process
+use std::text
+
+// The rod's case budget (`lg_budget()`, `solver_budget()` of
+// `scripts/solver.nika`): an unsolved file costs twice this.
+fn search_budget() -> i64 {
+	return 1024
+}
+
+// The stages a pipeline is built of: the representation changes, and the
+// stages that answer with their shares and settings.
+fn search_menu() -> Vec[String] {
+	return [
+		"walk@100",
+		"walk@250",
+		"walk",
+		"lineality",
+		"search",
+		"search@250",
+		"search@500",
+		"search[theory=simplex]",
+		"search[theory=fm]",
+		"search[cut_kind=cg]",
+		"cube",
+		"hermite",
+		"gomory",
+		"turns",
+		"encode",
+		"lattice",
+	]
+}
+
+// The most stages a pipeline holds.
+fn search_depth() -> i64 {
+	return 4
+}
+
+// Whether `stage` answers (a walk, the lineality pass or a search).
+fn search_runs(stage: String) -> bool {
+	return stage.starts_with("walk")
+		|| stage.starts_with("lineality")
+		|| stage.starts_with("search")
+}
+
+struct SearchRandom {
+	state: i64,
+}
+
+impl SearchRandom {
+	fn below(mut self, n: i64) -> i64 {
+		self.state = (self.state * 1103515245 + 12345) % 2147483648
+		return (self.state / 65536) % n
+	}
+}
+
+// One file of the set: its path, status (`sat`, `unsat` or `""`) and class.
+struct SearchFile {
+	path: String,
+	status: String,
+	class: String,
+}
+
+// A node of a class's tree: the stages so far, the children's indices and
+// the stage each child added, the visits and the summed reward (per mille).
+struct SearchNode {
+	stages: Vec[String],
+	children: Vec[i64],
+	added: Vec[String],
+	visits: i64,
+	reward: i64,
+}
+
+// The file's status, from its `(set-info :status ...)` line.
+fn search_status(source: String) -> String {
+	for raw in source.lines() {
+		let line = raw.trim()
+		if line.starts_with("(set-info :status ") {
+			let rest = (line.strip_prefix("(set-info :status ") ?? "").replace(
+				")",
+				"",
+			).trim().clone()
+			if rest == "sat" || rest == "unsat" { return rest }
+		}
+	}
+	return ""
+}
+
+// The proof log's step budget of every run (`steps`, the budget of
+// `tests/compiler/tests/solver_regress.nika`): a pipeline cheap in cases can
+// still grow its proof log past it (a Fourier-Motzkin elimination), and a
+// file it runs out on counts as not solved, so the search scores both of the
+// engine's work units.
+fn search_steps() -> i64 {
+	return 300000
+}
+
+// The rod's engine for `pipeline`: the hand pick for `""`, with the table
+// off, so that a table already written is not its own baseline.
+fn search_engine(pipeline: String) -> String {
+	if pipeline == "" { return f"new:steps={search_steps()},table=false" }
+	return f"new:steps={search_steps()},stages={pipeline}"
+}
+
+// One file's score under `engine`: its work where solved, -1 where not,
+// -2 where the answer is against the file's status.
+fn search_one(rod: String, engine: String, file: SearchFile, timeout: i64) -> i64 throws {
+	// A file of the set is named below the working directory: `./` first,
+	// so the rod never reads it as an option (NK1308).
+	let out = process::run(rod, [engine, f"./{file.path}"]; within: timeout.seconds())
+	if out.timed_out || !out.ok { return -1 }
+	let line = out.stdout.trim()
+	let at = line.rfind(" ") ?? return -1
+	let answer = line.before(at.start)
+	let shown = line.after(at.end)
+	let slash = shown.find("/")?.start ?? shown.end()
+	let work = text::parse_i64(shown.before(slash)) ?? -1
+	if answer == "proved" {
+		if file.status == "sat" { return -2 }
+		return work
+	}
+	if answer == "refuted" {
+		if file.status == "unsat" { return -2 }
+		return work
+	}
+	return -1
+}
+
+// The scores of `pipeline` on `files`, the ones not yet in `seen` run
+// `jobs` at once.
+fn search_scores(
+	rod: String,
+	pipeline: String,
+	files: Vec[SearchFile],
+	mut seen: collections::BTreeMap[String, i64],
+	jobs: i64,
+	timeout: i64,
+) -> Vec[i64] throws {
+	let engine = search_engine(pipeline)
+	let mut missing: Vec[SearchFile] = []
+	for f in files {
+		if seen[f"{engine}\t{f.path}"] == null { missing.push(f.clone()) }
+	}
+	let ran: Vec[i64] = missing.par_iter(limit: jobs).map fn(f) {
+		search_one(rod, engine.clone(), f, timeout)
+	}.collect()
+	for k in 0..<missing.len() {
+		if k < ran.len() { seen.insert(f"{engine}\t{missing[k].path}", ran[k]) }
+	}
+	let mut out: Vec[i64] = []
+	for f in files { out.push(seen[f"{engine}\t{f.path}"] ?? -1) }
+	return out
+}
+
+// The solved count and PAR-2 sum of `scores`; PAR-2 -1 where one is wrong.
+fn search_par2(scores: Vec[i64]) -> (i64, i64) {
+	let mut solved = 0
+	let mut sum = 0
+	for s in scores {
+		if s == -2 { return (0, -1) }
+		if s >= 0 {
+			solved += 1
+			sum += s
+		} else {
+			sum += 2 * search_budget()
+		}
+	}
+	return (solved, sum)
+}
+
+// `pipeline` without the stages after its last that answers: a change of
+// representation there changes nothing.
+fn search_trimmed(pipeline: String) -> String {
+	let mut stages: Vec[String] = []
+	for s in pipeline.split(">") { stages.push(f"{s}") }
+	while stages.len() > 0 && !search_runs(stages[stages.len() - 1]) { stages.pop() }
+	return stages.join(">")
+}
+
+// A row that solves no more files than the hand pick is kept only where it
+// saves at least 1/`search_gain()` of the hand pick's PAR-2.
+fn search_gain() -> i64 {
+	return 20
+}
+
+// The rank of `scores`, least best: the files not solved first, at 2^40
+// each, then the PAR-2 sum (a solved file may take more work than twice the
+// budget, so PAR-2 alone could prefer solving nothing); -1 where one is
+// wrong.
+fn search_rank(scores: Vec[i64]) -> i64 {
+	let (solved, sum) = search_par2(scores)
+	if sum < 0 { return -1 }
+	return (scores.len() - solved) * 1099511627776 + sum
+}
+
+// `sum`, a PAR-2 sum over `n` files, as the mean in tenths: `a.b`.
+fn search_mean(sum: i64, n: i64) -> String {
+	let tenths = if n > 0 { sum * 10 / n } else { 0 }
+	return f"{tenths / 10}.{tenths % 10}"
+}
+
+// The child of `node` that the UCT rule picks: unvisited first.
+fn search_select(nodes: Vec[SearchNode], node: i64) -> i64 {
+	if node < 0 || node >= nodes.len() { return -1 }
+	let parent = nodes[node].visits
+	let mut best = -1
+	let mut best_score = 0
+	for c in nodes[node].children {
+		let child = nodes[c]
+		if child.visits == 0 { return c }
+		// In per mille: the mean reward and 1.4 sqrt(ln(parent) / visits).
+		let mean = child.reward / child.visits
+		let explore = 14 * search_sqrt(search_ln(parent + 1) * 1000 / child.visits) / 10
+		let score = mean + explore
+		if best < 0 || score > best_score {
+			best = c
+			best_score = score
+		}
+	}
+	return best
+}
+
+// The integer square root of `x` (0 for none below 1).
+fn search_sqrt(x: i64) -> i64 {
+	if x < 1 { return 0 }
+	let mut r = x
+	let mut next = (r + 1) / 2
+	while next < r {
+		r = next
+		next = (r + x / r) / 2
+	}
+	return r
+}
+
+// The natural logarithm of `n` in per mille, from its bits: within 70 per
+// mille, which is all the exploration term needs.
+fn search_ln(n: i64) -> i64 {
+	let mut bits = 0
+	let mut m = n
+	while m > 1 {
+		m = m / 2
+		bits += 1
+	}
+	return bits * 693
+}
+
+// The stages that may follow `stages`: each of the menu while there is
+// room, and `end` where one of them answers.
+fn search_moves(stages: Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut runs = false
+	for s in stages {
+		if search_runs(s) { runs = true }
+	}
+	if runs { out.push("end") }
+	if stages.len() < search_depth() {
+		for m in search_menu() { out.push(m) }
+	}
+	return out
+}
+
+// The class's tree searched for `rounds` rounds; the pipeline of least
+// PAR-2 that beats the hand pick, and its sum (`""` and the hand pick's
+// where none does).
+fn search_class(
+	rod: String,
+	files: Vec[SearchFile],
+	rounds: i64,
+	mut random: SearchRandom,
+	mut seen: collections::BTreeMap[String, i64],
+	jobs: i64,
+	timeout: i64,
+) -> (String, i64) throws {
+	let hand = search_rank(search_scores(rod, "", files, seen, jobs, timeout))
+	let worst = 2 * search_budget() * files.len()
+	let mut best = String()
+	let mut best_rank = hand
+	let mut nodes: Vec[SearchNode] = [SearchNode {
+		stages: [],
+		children: [],
+		added: [],
+		visits: 0,
+		reward: 0,
+	}]
+	for _ in 0..<rounds {
+		// Selection: down the fully expanded nodes.
+		let mut path: Vec[i64] = [0]
+		let mut at = 0
+		let mut ended = false
+		while true {
+			let moves = search_moves(nodes[at].stages)
+			if moves.len() == 0 { break }
+			if at < 0 || at >= nodes.len() { break }
+			let tried = nodes[at].added.len()
+			if tried >= 0 && tried < moves.len() {
+				// Expansion: the first move not yet tried.
+				let next = moves[tried].clone()
+				if next == "end" {
+					ended = true
+					nodes[at].added.push(next)
+					nodes[at].children.push(at)
+					break
+				}
+				let mut stages = nodes[at].stages.clone()
+				stages.push(next.clone())
+				nodes.push(SearchNode {
+					stages: stages,
+					children: [],
+					added: [],
+					visits: 0,
+					reward: 0,
+				})
+				let child = nodes.len() - 1
+				nodes[at].added.push(next)
+				nodes[at].children.push(child)
+				path.push(child)
+				at = child
+				break
+			}
+			let c = search_select(nodes, at)
+			if c == at || c < 0 {
+				ended = true
+				break
+			}
+			path.push(c)
+			at = c
+		}
+		// Playout: random stages until `end` or the depth.
+		if at < 0 || at >= nodes.len() { break }
+		let mut stages = nodes[at].stages.clone()
+		if !ended {
+			while true {
+				let moves = search_moves(stages)
+				if moves.len() == 0 { break }
+				let k = random.below(moves.len())
+				if k < 0 || k >= moves.len() { break }
+				let m = moves[k].clone()
+				if m == "end" { break }
+				stages.push(m)
+			}
+		}
+		let mut runs = false
+		for s in stages {
+			if search_runs(s) { runs = true }
+		}
+		let pipeline = stages.join(">")
+		let mut reward = 0
+		if runs {
+			let scores = search_scores(rod, pipeline, files, seen, jobs, timeout)
+			let rank = search_rank(scores)
+			if rank >= 0 {
+				// Per mille: nine tenths for the files solved, one tenth for
+				// the PAR-2 sum.
+				let (solved, sum) = search_par2(scores)
+				reward = solved * 900 / files.len() + 100 - (sum * 100 / worst).min(100)
+				if rank < best_rank {
+					best = pipeline
+					best_rank = rank
+				}
+			}
+		}
+		// Backpropagation.
+		for n in path {
+			if n < 0 || n >= nodes.len() { continue }
+			nodes[n].visits += 1
+			nodes[n].reward += reward
+		}
+	}
+	return (best, best_rank)
+}
+
+// The answers kept from an earlier run with the rod of `key`:
+// `target/strategy-search/KEY.tsv` of the repository, lines `ENGINE TAB
+// PATH TAB SCORE`, so a run again (another seed, more rounds) runs only
+// what is new.
+fn search_load(repo: String, key: String) -> collections::BTreeMap[String, i64] throws {
+	let mut seen: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let root = fs::Root::Dir(f"{repo}/target")
+	if !path::is_component(key) || !fs::exists(f"strategy-search/{key}.tsv", root) { return seen }
+	for line in fs::read_to_string(f"strategy-search/{key}.tsv", root).lines() {
+		let (head, score) = line.rsplit_once("\t") ?? continue
+		seen.insert(f"{head}", text::parse_i64(score) ?? continue)
+	}
+	return seen
+}
+
+// `seen` written for `search_load`.
+fn search_save(repo: String, key: String, seen: collections::BTreeMap[String, i64]) throws {
+	if !path::is_component(key) { return }
+	let mut out = String()
+	for (head, score) in seen { out.push_str(f"{head}\t{score}\n") }
+	process::run("mkdir", ["-p", f"{repo}/target/strategy-search"])
+	fs::write(f"strategy-search/{key}.tsv", fs::Root::Dir(f"{repo}/target"), out)
+}
+
+// The pipeline the table gives `file`: its class's row, else the hand pick.
+fn search_row(rows: Vec[(String, String)], file: SearchFile) -> String {
+	for (class, pipeline) in rows {
+		if class == file.class { return pipeline.clone() }
+	}
+	return ""
+}
+
+// The table's file, its rows `CLASS PIPELINE`.
+fn search_table_file(rows: Vec[(String, String)]) -> String {
+	let mut body = String()
+	for (class, pipeline) in rows { body.push_str(f"{class} {pipeline}\\n") }
+	return f"// packages/logic/src/sv_strategy_table.nika
+//
+// **The strategy table** (ADR-solver-reformulation-v1 D2, #4021): for a
+// query's class (`sv_features_class`), the pipeline the offline search found
+// (`tools/strategy-search.nika`, run by `scripts/solver.nika search`). A
+// table, not code: the search writes this file whole, and `sv_strategy_pick`
+// reads its rows (`CLASS PIPELINE`); a class without a row keeps the pick's
+// rules.
+
+/// The table's rows.
+fn sv_strategy_table() -> String {{
+	return \"{body}\"
+}}
+"
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	let mut first = true
+	for a in cli::args() {
+		if !first { args.push(a) }
+		first = false
+	}
+	if args.len() < 2 {
+		println("usage: strategy-search KEY DIR [--rounds N] [--seed S] [--jobs J] [--timeout T] [--write]")
+		process::exit(2)
+	}
+	// The rod is the one `scripts/solver.nika` built and keeps under
+	// `target/solver-rod/KEY/` of the repository this program stands in
+	// (`env::current_main`, which the compiler trusts, ADR-program-path-1
+	// D3): KEY, one component, is all the command line chooses
+	// (ADR-raw-sinks-1 D14).
+	let key = args[0].clone()
+	if !process::is_operand(key) || !path::is_component(key) {
+		println("KEY is the rod's key, one component of a path")
+		process::exit(2)
+	}
+	let main = env::current_main()?.display() ?? ""
+	let repo = main.strip_suffix("/tools/strategy-search.nika") ?? "."
+	let rod = f"{repo}/target/solver-rod/{key}/solver_rod"
+	let dir = args[1].trim_end_matches("/").clone()
+	let mut rounds = 32
+	let mut seed = 4021
+	let mut jobs = 4
+	let mut timeout = 20
+	let mut write = false
+	let mut i = 2
+	while i < args.len() {
+		let a = args[i].clone()
+		if a == "--write" {
+			write = true
+			i += 1
+			continue
+		}
+		let value = if i + 1 < args.len() { text::parse_i64(args[i + 1]) ?? -1 } else { -1 }
+		if value <= 0 {
+			println(f"{a} takes a positive number")
+			process::exit(2)
+		}
+		if a == "--rounds" {
+			rounds = value
+		} else if a == "--seed" {
+			seed = value
+		} else if a == "--jobs" {
+			jobs = value
+		} else if a == "--timeout" {
+			timeout = value
+		} else {
+			println(f"unknown option {a}")
+			process::exit(2)
+		}
+		i += 2
+	}
+	// The rod and the set are named relative to the working directory, below
+	// it (ADR-raw-sinks-1 D12, D14, D18).
+	if !path::is_below(dir) {
+		println("DIR is a relative path below the working directory")
+		process::exit(2)
+	}
+	let mut rels: Vec[String] = []
+	for p in fs::walk(dir, fs::Root::Dir(".")) {
+		let rel = p.to_text()
+		if rel.ends_with(".smt2") && path::is_below(rel) { rels.push(rel) }
+	}
+	rels.sort()
+	let mut paths: Vec[String] = []
+	for rel in rels { paths.push(f"{dir}/{rel}") }
+	if paths.len() < 2 {
+		println("the set holds fewer than two .smt2 files")
+		process::exit(2)
+	}
+	// The classes, from the rod in one run over every file.
+	let mut class_args: Vec[String] = ["class"]
+	for p in paths { class_args.push(f"./{p}") }
+	let classed = process::run(rod, class_args)
+	let lines: Vec[String] = classed.stdout.trim().lines().map fn(l) { f"{l.trim()}" }.collect()
+	if !classed.ok || lines.len() != paths.len() {
+		println("the rod did not give each file its class")
+		process::exit(1)
+	}
+	let mut train: Vec[SearchFile] = []
+	let mut held: Vec[SearchFile] = []
+	for k in 0..<paths.len() {
+		let p = paths[k].clone()
+		let name = match p.rfind("/") {
+			null => f"{p}",
+			at => f"{p.after(at.end)}",
+		}
+		let digest = hash::sha256_hex(name.bytes().collect())
+		let mut even = false
+		for c in ["0", "2", "4", "6", "8", "a", "c", "e"] {
+			if digest.starts_with(c) { even = true }
+		}
+		let class = (lines[k].strip_prefix("class ") ?? "none").clone()
+		let file = SearchFile {
+			path: p.clone(),
+			status: search_status(fs::read_to_string(p, fs::Root::Dir("."))),
+			class: class,
+		}
+		if even { train.push(file) } else { held.push(file) }
+	}
+	println(f"{paths.len()} files: {train.len()} train, {held.len()} held out")
+	let mut classes: Vec[String] = []
+	for f in train {
+		if f.class != "none" && f.class != "real" && !classes.contains(f.class.clone()) {
+			classes.push(f.class.clone())
+		}
+	}
+	classes.sort()
+	let mut seen = search_load(repo, key)
+	let mut random = SearchRandom { state: seed }
+	let mut rows: Vec[(String, String)] = []
+	for class in classes {
+		let mut part: Vec[SearchFile] = []
+		for f in train {
+			if f.class == class { part.push(f.clone()) }
+		}
+		if part.len() < 4 {
+			println(f"{class}: {part.len()} files, left to the pick's rules")
+			continue
+		}
+		let (hand_solved, hand) = search_par2(search_scores(rod, "", part, seen, jobs, timeout))
+		let (found, _) = search_class(rod, part, rounds, random, seen, jobs, timeout)
+		let best = search_trimmed(found)
+		search_save(repo, key, seen)
+		if best == "" {
+			println(f"{class}: {part.len()} files, solved {hand_solved}, PAR-2 {search_mean(hand, part.len())}, none better than the pick")
+			continue
+		}
+		let (solved, sum) = search_par2(search_scores(rod, best, part, seen, jobs, timeout))
+		let shown = f"{class}: {part.len()} files, solved {hand_solved} -> {solved}, PAR-2 {search_mean(hand, part.len())} -> {search_mean(sum, part.len())} with {best}"
+		// A row solves more files than the hand pick, or saves a twentieth
+		// of its PAR-2 (`search_gain`): a smaller gain on the training
+		// files is noise the held-out half does not repeat.
+		if solved == hand_solved && sum * search_gain() > hand * (search_gain() - 1) {
+			println(f"{shown}: less than 1/{search_gain()} better, left to the pick")
+			continue
+		}
+		println(shown)
+		rows.push((class.clone(), best))
+	}
+	// The best single pipeline on the training half.
+	let mut single = String()
+	let mut single_rank = search_rank(search_scores(rod, "", train, seen, jobs, timeout))
+	for (_, pipeline) in rows {
+		let rank = search_rank(search_scores(rod, pipeline, train, seen, jobs, timeout))
+		if rank >= 0 && rank < single_rank {
+			single = pipeline.clone()
+			single_rank = rank
+		}
+	}
+	let shown_single = if single == "" { f"the hand pick" } else { single.clone() }
+	println(f"best single pipeline on the training half: {shown_single}")
+	// The held-out half.
+	let (hand_solved, hand_sum) = search_par2(search_scores(rod, "", held, seen, jobs, timeout))
+	let (single_solved, single_sum_held) = search_par2(search_scores(
+		rod,
+		single,
+		held,
+		seen,
+		jobs,
+		timeout,
+	))
+	// Each row's pipeline on its class's files, all of a row at once.
+	for (class, pipeline) in rows {
+		let mut part: Vec[SearchFile] = []
+		for f in held {
+			if f.class == class { part.push(f.clone()) }
+		}
+		search_scores(rod, pipeline, part, seen, jobs, timeout)
+	}
+	let mut table_scores: Vec[i64] = []
+	for f in held {
+		table_scores.push(seen[f"{search_engine(search_row(rows, f))}\t{f.path}"] ?? -1)
+	}
+	let (table_solved, table_sum) = search_par2(table_scores)
+	search_save(repo, key, seen)
+	let n = held.len()
+	println(f"held out, {n} files:")
+	println(f"| hand pick (`new`) | {hand_solved} | {search_mean(hand_sum, n)} |")
+	println(f"| best single pipeline (`{shown_single}`) | {single_solved} | {search_mean(single_sum_held, n)} |")
+	println(f"| table ({rows.len()} rows) | {table_solved} | {search_mean(table_sum, n)} |")
+	if write {
+		fs::write(
+			"packages/logic/src/sv_strategy_table.nika",
+			fs::Root::Dir(repo.clone()),
+			search_table_file(rows),
+		)
+		println("wrote packages/logic/src/sv_strategy_table.nika")
+	}
+}

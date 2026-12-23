@@ -1,0 +1,27 @@
+// Known defect: A text literal handed to a parameter whose type is read off a trait bound is an internal compiler error (NK1343) (#4726)
+trait Store[T] {
+	fn put(mut self, item: T) sync
+	fn newest(self) -> T sync
+}
+
+struct Shelf[T] {
+	items: Vec[T],
+}
+
+impl Store[T] for Shelf[T: Clone] {
+	fn put(mut self, item: T) sync {
+		self.items.push(item)
+	}
+
+	fn newest(self) -> T sync {
+		return self.items[self.items.len() - 1].clone()
+	}
+}
+
+fn add_one[S: Store[T], T: Clone](mut store: S, item: T) { store.put(item.clone()) }
+
+fn main() throws {
+	let mut shelf: Shelf[String] = Shelf { items: [] }
+	add_one(shelf, "a")
+	println(shelf.newest())
+}

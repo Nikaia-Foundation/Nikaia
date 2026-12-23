@@ -2177,13 +2177,13 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // (owner, 2026-12-06): the prover's files (drive_prover_touched) run every
 // compiler test with a `.bounds` file, guide/ the page examples, and the
 // compiler, std's runtime or a Cargo manifest or lock (drive_perf_touched)
-// count `brc.nikaia`, `check.gate` and `check.chain` with
-// scripts/perfgate.nika (the rows that went red on the ARM runner;
-// `check.drive` takes some 15 minutes under callgrind and is CI's alone to
-// count). Every batch, whatever its paths, compares the output digests of
+// count `brc.nikaia` and the small compile rows (`check.gate`,
+// `check.chain`, `check.json`, `check.text`, `check.loops`, `check.forms`:
+// about 3 minutes) with scripts/perfgate.nika (`check.drive` takes some 15
+// minutes under callgrind and is CI's alone to count). Every batch, whatever its paths, compares the output digests of
 // the perf gate's compile rows (`perfgate.nika -- --digests`, some 7
-// seconds): a changed warning of scripts/drive.nika changed `check.drive`'s
-// output, and only the ARM runner saw it (f878ad13).
+// seconds): a change of what the compiler says changes a row's output, and
+// only the ARM runner saw it (f878ad13).
 // **Every step runs, whatever an earlier one said** (2026-12-23: a round
 // ended at its first red step, so the defects of one batch came out one per
 // round; at least nine red rounds held 168 commits for 17 hours). Returned:
@@ -2276,15 +2276,15 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	let digests = process::run("sh", ["-c", f"'{exe}' run scripts/perfgate.nika -- --digests 2>&1"])
 	if !digests.ok { reds.push(("nikaia run scripts/perfgate.nika -- --digests", drive_tail(digests.stdout + digests.stderr, 60))) }
 	if drive_perf_touched(paths) {
-		drive_log("LOCAL perfgate brc.nikaia,check.gate,check.chain")
+		drive_log("LOCAL perfgate brc.nikaia and the small check rows")
 		let perf = process::run(
 			"sh",
-			["-c", f"'{exe}' run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain 2>&1"],
+			["-c", f"'{exe}' run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.json,check.text,check.loops,check.forms 2>&1"],
 		)
 		// The suite and the merges build into target/fast and the tree target,
 		// never target/release (#3668).
 		drive_drop_incremental("target/release", "the perf gate")
-		if !perf.ok { reds.push(("nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain", drive_tail(perf.stdout + perf.stderr, 60))) }
+		if !perf.ok { reds.push(("nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.json,check.text,check.loops,check.forms", drive_tail(perf.stdout + perf.stderr, 60))) }
 	}
 	return reds
 }

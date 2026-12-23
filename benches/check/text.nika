@@ -1,0 +1,688 @@
+// Which parts of the specification tests cover (#3659): for each numbered
+// section of Parts I-III and each normative rule in it, the evidence that a
+// test checks it.
+//
+//     nikaia run tools/spec-coverage.nika                the whole table
+//     nikaia run tools/spec-coverage.nika -- --summary   the summary per Part and the gaps
+//
+// It runs in the checkout's root and reads the test programs with the
+// compiler `target/fast/nikaia`. `--gaps N` says how many gaps (default 10).
+//
+// A section is a `###` heading of `docs/specification/10-nikaia-light.md`
+// (Part I), `20-nikaia-advance.md` (II) or `30-nikaia-tooling.md` (III); a
+// `####` belongs to the section above it, and the text between a chapter's
+// heading and its first section is a section numbered by the chapter. A
+// rule is a sentence of the prose (a table row is one sentence) that says
+// "must", "is refused", "are refused", "is an error" or "are an error", and
+// each error code `NKnnnn` the section names, in its prose or its examples,
+// once. The test programs are `tests/compiler/tests/*.nika`. The evidence:
+//
+// * `cites`: a test program whose text cites the section as `Part I 8.1.2`
+//   (or `Part I, 8.1.2`, `Part III C.3`); a number below the section's
+//   (`2.2.3`) counts for the section it is in (`2.2`). For a sentence rule.
+// * `code`: a test whose expected output (`.stderr`, `.stdout`, `.stops`)
+//   holds an error code the rule names. For a code rule, and a sentence
+//   that names a code.
+// * `construct`: a test whose program uses a syntax construct the section
+//   defines (the table `defined_by` below), as the parser reads it
+//   (`nikaia check --constructs`, #3666). For a sentence rule.
+// * `rust`: a Rust test `crates/nikaia/tests/it/*.rs` that cites the
+//   section (for a sentence rule) or names the rule's code. The older tests
+//   are Rust; new ones are programs (CLAUDE.md).
+// * `example`: the section's `nika` blocks in
+//   `tests/specification/EXPECTED.txt`, with their result; for a code rule,
+//   only a block refused with that code.
+//
+// A gap is a rule no test program checks (any verdict but `checked`).
+// The verdict of a row: `checked` with a `cites` or a `code` evidence,
+// else `rust` with a `rust`, else `used` with a `construct`, else
+// `example`, else `none`.
+use std::cli
+use std::collections
+use std::fs
+use std::process
+use std::text
+
+struct Section {
+	part: String,
+	number: String,
+	title: String,
+	codes: Vec[String],
+	examples: Vec[String],
+}
+
+struct Rule {
+	section: i64,
+	text: String,
+	codes: Vec[String],
+	is_code: bool,
+}
+
+// What one pass over the specification finds.
+struct Spec {
+	sections: Vec[Section],
+	rules: Vec[Rule],
+	// `FILE #N` of a `nika` block, as `EXPECTED.txt` names it, to its section.
+	blocks: collections::BTreeMap[String, i64],
+}
+
+// The tests, indexed by what they show.
+struct Tests {
+	count: i64,
+	cites: collections::BTreeMap[String, Vec[String]],
+	codes: collections::BTreeMap[String, Vec[String]],
+	kinds: collections::BTreeMap[String, Vec[String]],
+	// What the Rust tests `crates/nikaia/tests/it/*.rs` cite and name.
+	rust_cites: collections::BTreeMap[String, Vec[String]],
+	rust_codes: collections::BTreeMap[String, Vec[String]],
+}
+
+fn fail(said: String) throws {
+	eprintln(f"spec-coverage: {said}")
+	process::exit(2)
+}
+
+// The value of `--name` in `words`, else `fallback`.
+fn flag(words: Vec[String], name: String, fallback: String) -> String {
+	let mut i = 0
+	while i + 1 < words.len() {
+		if words[i] == name {
+			return words[i + 1].clone()
+		}
+		i += 1
+	}
+	return fallback
+}
+
+fn has(words: Vec[String], name: String) -> bool {
+	return words.iter().any(fn(w) { w == name })
+}
+
+// `value` added to the list `key` holds in `m`.
+fn add(mut m: collections::BTreeMap[String, Vec[String]], key: String, value: String) {
+	if !m.contains_key(key) {
+		m.insert(key.clone(), [])
+	}
+	let mut list = m[key] ?? return
+	if !list.contains(value) {
+		list.push(value.clone())
+	}
+}
+
+// `value` added to `list` unless it is there.
+fn add_once(mut list: Vec[String], value: String) {
+	if !list.contains(value) {
+		list.push(value.clone())
+	}
+}
+
+// The error codes `NKnnnn` in `body`, each once, in the order they stand.
+fn codes_in(body: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut first = true
+	for piece in body.split("NK") {
+		if first {
+			first = false
+			continue
+		}
+		let digits: String = piece.scalars.take_while(fn(c) { c.is_ascii_digit() }).collect()
+		if digits.bytes.len() == 4 {
+			add_once(out, f"NK{digits}")
+		}
+	}
+	return out
+}
+
+// The section numbers `body` cites as `Part I 8.1.2`, `Part I, 8.3` or
+// `Part III C.3`.
+fn cited_in(body: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut first = true
+	for piece in body.split("Part ") {
+		if first {
+			first = false
+			continue
+		}
+		let roman: String = piece.scalars.take_while(fn(c) { c == 'I' }).collect()
+		if roman.is_empty() || roman.bytes.len() > 3 {
+			continue
+		}
+		let after = piece.strip_prefix(roman) ?? continue
+		let spaced = after.strip_prefix(", ") ?? after.strip_prefix(" ") ?? continue
+		let bare = spaced.strip_prefix("§") ?? spaced
+		let word: String = bare.scalars.take_while(fn(c) {
+			c.is_alphanumeric() || c == '.'
+		}).collect()
+		let number = word.trim_end_matches(".")
+		if !number.contains(".") {
+			continue
+		}
+		add_once(out, number.clone())
+	}
+	return out
+}
+
+// Whether a sentence states a rule.
+fn normative(sentence: String) -> bool {
+	let l = f" {sentence.to_lowercase().replace("*", "")} "
+	return l.contains(" must ") || l.contains(" must,") || l.contains("is refused")
+		|| l.contains("are refused") || l.contains("is an error") || l.contains("are an error")
+}
+
+// The first 90 characters of `sentence`, fit for a table cell.
+fn shortened(sentence: String) -> String {
+	let cut: String = sentence.scalars.take(90).collect()
+	let mut out = cut.replace("|", "\\|")
+	if out.bytes.len() < sentence.replace("|", "\\|").bytes.len() {
+		out.push_str("…")
+	}
+	return out
+}
+
+// The number and title of a `###` heading: `8.1.2` and `Running ...` of
+// `### 8.1.2. Running ...`.
+fn heading(line: String) -> (String, String) {
+	let rest = (line.strip_prefix("### ") ?? line).trim()
+	let (word, title) = rest.split_once(" ") ?? (rest, "")
+	return (word.trim_end_matches(".").clone(), title.clone())
+}
+
+// The number of a chapter or appendix heading (`## Chapter 2: ...` is
+// `2`, `# Appendix A: ...` is `A`), else empty.
+fn chapter(line: String) -> String {
+	let rest = line.trim_start_matches("#").trim()
+	let named = rest.strip_prefix("Chapter ") ?? rest.strip_prefix("Appendix ") ?? return String()
+	let (number, _) = named.split_once(":") ?? return String()
+	return number.trim().clone()
+}
+
+// The rules of one paragraph of section `at`.
+fn paragraph(said: String, at: i64, mut spec: Spec) {
+	if said.trim().is_empty() {
+		return
+	}
+	for code in codes_in(said) {
+		add_once(spec.sections[at].codes, code)
+	}
+	for sentence in said.split(". ") {
+		let bare = sentence.trim()
+		if normative(bare) {
+			spec.rules.push(Rule {
+				section: at,
+				text: shortened(bare),
+				codes: codes_in(bare),
+				is_code: false,
+			})
+		}
+	}
+}
+
+// The sections, rules and example blocks of one Part.
+fn read_part(root: fs::Root, file: String, part: String, mut spec: Spec) throws {
+	let body = fs::read_to_string(f"docs/specification/{file}", root)
+	let mut fence = false
+	let mut block = 0
+	let mut at = 0 - 1
+	let mut said = String()
+	for line in body.split("\n") {
+		let bare = line.trim()
+		if fence {
+			if bare == "```" {
+				fence = false
+			} else if at >= 0 {
+				for code in codes_in(line) {
+					add_once(spec.sections[at].codes, code)
+				}
+			}
+			continue
+		}
+		let starts_section = line.starts_with("### ")
+		let starts_chapter = line.starts_with("#") && !line.starts_with("####") && !starts_section
+		let starts_item = bare.starts_with("* ") || bare.starts_with("- ") || bare.starts_with("|")
+		if bare.starts_with("```")
+			|| bare.is_empty()
+			|| starts_section
+			|| starts_chapter
+			|| starts_item
+			|| line.starts_with("####") {
+				if at >= 0 {
+					paragraph(said, at, spec)
+				}
+				said = String()
+			}
+		if bare.starts_with("```") {
+			fence = true
+			if bare == "```nika" {
+				block += 1
+				if at >= 0 {
+					spec.blocks.insert(f"{file} #{block}", at)
+				}
+			}
+			continue
+		}
+		if starts_section {
+			let (number, title) = heading(line)
+			spec.sections.push(Section {
+				part: part.clone(),
+				number: number,
+				title: title,
+				codes: [],
+				examples: [],
+			})
+			at = spec.sections.len() - 1
+			continue
+		}
+		if starts_chapter {
+			let number = chapter(line)
+			if !number.is_empty() {
+				let title = line.trim_start_matches("#").trim()
+				spec.sections.push(Section {
+					part: part.clone(),
+					number: number,
+					title: title.clone(),
+					codes: [],
+					examples: [],
+				})
+				at = spec.sections.len() - 1
+			}
+			continue
+		}
+		if line.starts_with("####") {
+			continue
+		}
+		if bare.starts_with("| :") || bare.starts_with("|--") || bare.starts_with("| -") {
+			continue
+		}
+		if !said.is_empty() {
+			said.push(' ')
+		}
+		said.push_str(bare)
+		if bare.starts_with("|") {
+			if at >= 0 {
+				paragraph(said, at, spec)
+			}
+			said = String()
+		}
+	}
+	if at >= 0 {
+		paragraph(said, at, spec)
+	}
+}
+
+// The syntax constructs a section defines, as `nikaia check --constructs`
+// names them. A section not here defines none the parser tells apart (a
+// type, a library, a command, a rule about what the checker accepts).
+fn defined_by(number: String) -> Vec[String] {
+	return match number {
+		"2.1" => ["Stmt::Let", "Stmt::Assign"],
+		"2.2" => ["Expr::LitInt", "Expr::LitFloat", "Expr::LitBool", "Expr::LitChar", "Expr::Cast"],
+		"2.3" => ["Expr::LitNull"],
+		"2.5" => ["Expr::LitStr", "Expr::LitInterpolated"],
+		"3.1" => ["Expr::Block"],
+		"3.2" => ["Expr::If"],
+		"3.3" => [
+			"Stmt::For",
+			"Stmt::While",
+			"Expr::Range",
+			"Stmt::Break",
+			"Stmt::Continue",
+			"Expr::Break",
+			"Expr::Continue",
+		],
+		"3.4" => [
+			"Expr::Match", "MatchPattern::List", "MatchPattern::Literal", "MatchPattern::Named",
+			"MatchPattern::Or",
+			"MatchPattern::Otherwise",
+			"MatchPattern::Path",
+			"MatchPattern::Range",
+			"MatchPattern::Rest", "MatchPattern::RestNamed", "MatchPattern::Tuple",
+		],
+
+		"3.5" => ["Expr::SafeField", "Expr::SafeMethod", "Expr::Coalesce"],
+		"4.1" => ["Item::Struct", "Expr::Field"],
+		"4.2" => ["Expr::StructLit"],
+		"4.4" => ["Item::Enum"],
+		"4.5" => ["Expr::ListLit", "Expr::ListRepeat", "Expr::Index"],
+		"4.6" => ["Expr::TypeArgument"],
+		"4.7" => ["Item::Trait", "Item::Impl"],
+		"5.3" => ["Expr::Closure"],
+		"7.1" => ["Expr::Throw", "Expr::Try", "Expr::TryCatch"],
+		"8.1.2" => ["Expr::Async", "Expr::AsyncGroup"],
+		"8.2" => ["Expr::Spawn"],
+		"9.1" => ["Item::Import"],
+		"10.1" => ["Item::Grammar"],
+		"10.3" => ["Item::Comptime", "Stmt::Comptime", "Stmt::Emit"],
+		"10.5" => ["Expr::Dsl", "Expr::With"],
+		"11.2" => ["Expr::Async", "Expr::AsyncGroup"],
+		"12.4" => ["Expr::Select"],
+		"12.7" => ["Expr::Async", "Expr::AsyncGroup"],
+		"14.1" => ["Item::Test"],
+		"14.4" => ["Item::Bench"],
+		"15.1" => ["Item::Extern", "Expr::Unsafe"],
+		"16.2" => ["Expr::Asm"],
+		else => [],
+	}
+}
+
+// The text of `path` under `root`, empty when it is not there or is not
+// text (a test that prints bytes).
+fn text_of(path: String, root: fs::Root) -> String throws {
+	if !fs::exists(path, root) {
+		return String()
+	}
+	return fs::read_to_string(path, root) catch { String() }
+}
+
+// The construct kinds `nikaia check --constructs` reads in `path`, the
+// file's own unit only.
+fn kinds_of(nikaia: String, path: String, dir: String) -> Vec[String] throws {
+	let out = process::run(nikaia, ["check", "--constructs", path.clone()]; dir: dir)
+	let mut kinds: Vec[String] = []
+	let mut mine = true
+	for line in out.stdout.lines() {
+		if line.starts_with("--- ") {
+			mine = line.ends_with(path)
+			continue
+		}
+		if !mine {
+			continue
+		}
+		let (kind, _) = line.split_once(" ") ?? continue
+		if kind.contains("::") {
+			add_once(kinds, kind.clone())
+		}
+	}
+	return kinds
+}
+
+// Every test program, read and indexed.
+fn read_tests(root: fs::Root, dir: String, nikaia: String) -> Tests throws {
+	let mut tests = Tests {
+		count: 0,
+		cites: collections::BTreeMap(),
+		codes: collections::BTreeMap(),
+		kinds: collections::BTreeMap(),
+		rust_cites: collections::BTreeMap(),
+		rust_codes: collections::BTreeMap(),
+	}
+	let it = "crates/nikaia/tests/it"
+	if fs::exists(it, root) {
+		for entry in fs::read_dir(it, root) {
+			let parts: Vec[String] = entry.to_text().split("/").collect()
+			let file = parts[parts.len() - 1]
+			if !file.ends_with(".rs") {
+				continue
+			}
+			let source = text_of(f"{it}/{file}", root)
+			for number in cited_in(source) {
+				add(tests.rust_cites, number, f"it/{file}")
+			}
+			for code in codes_in(source) {
+				add(tests.rust_codes, code, f"it/{file}")
+			}
+		}
+	}
+	let base = "tests/compiler/tests"
+	let mut files: Vec[String] = []
+	for entry in fs::read_dir(base, root) {
+		let parts: Vec[String] = entry.to_text().split("/").collect()
+		let file = parts[parts.len() - 1]
+		if file.ends_with(".nika") {
+			files.push(file.clone())
+		}
+	}
+	// One `nikaia check --constructs` per program, eight at once.
+	let read: Vec[Vec[String]] = files.par_iter(limit: 8).map(fn(file) {
+		kinds_of(nikaia, f"{base}/{file}", dir)
+	}).collect()
+	for (file, kinds) in files.iter().zip(read.iter()) {
+		let name = file.strip_suffix(".nika") ?? continue
+		tests.count += 1
+		let program = fs::read_to_string(f"{base}/{file}", root)
+		for number in cited_in(program) {
+			add(tests.cites, number, name.clone())
+		}
+		let expected = f"{text_of(f"{base}/{name}.stderr", root)}{text_of(f"{base}/{name}.stdout", root)}{text_of(f"{base}/{name}.stops", root)}"
+		for code in codes_in(expected) {
+			add(tests.codes, code, name.clone())
+		}
+		for kind in kinds {
+			add(tests.kinds, kind, name.clone())
+		}
+	}
+	return tests
+}
+
+// The examples of `EXPECTED.txt`, each on its section as `#N verdict` and,
+// refused, its codes.
+fn read_examples(root: fs::Root, mut spec: Spec) throws {
+	for line in text_of("tests/specification/EXPECTED.txt", root).lines() {
+		let (file, rest) = line.split_once(" ") ?? continue
+		let (number, more) = rest.split_once(" ") ?? continue
+		let (verdict, tail) = more.split_once(" ") ?? (more, "")
+		let at = spec.blocks[f"{file} {number}"] ?? continue
+		if at < 0 || at >= spec.sections.len() {
+			continue
+		}
+		let mut said = f"{number} {verdict}"
+		if verdict == "refused" {
+			let (_, bracketed) = tail.split_once("[") ?? (tail, "")
+			let (inside, _) = bracketed.split_once("]") ?? (bracketed, "")
+			for code in codes_in(inside) {
+				said.push_str(f" {code}")
+			}
+		}
+		spec.sections[at].examples.push(said)
+	}
+}
+
+// Up to three names of `names`, and how many more.
+fn named(names: Vec[String]) -> String {
+	let mut out = String()
+	let mut i = 0
+	for n in names {
+		if i == 3 {
+			break
+		}
+		if i > 0 {
+			out.push_str(", ")
+		}
+		out.push_str(n)
+		i += 1
+	}
+	if names.len() > 3 {
+		out.push_str(f" (+{names.len() - 3})")
+	}
+	return out
+}
+
+// One row's evidence: the cell, the kinds and the verdict.
+fn evidence(rule: Rule, section: Section, tests: Tests) -> (String, String, String) {
+	let mut cells: Vec[String] = []
+	let mut kinds: Vec[String] = []
+	if !rule.is_code {
+		let mut citing: Vec[String] = []
+		for (number, names) in tests.cites {
+			if number == section.number || number.starts_with(f"{section.number}.") {
+				for n in names {
+					add_once(citing, n.clone())
+				}
+			}
+		}
+		if citing.len() > 0 {
+			cells.push(f"cites: {named(citing)}")
+			kinds.push("cites")
+		}
+	}
+	let mut rust: Vec[String] = []
+	if !rule.is_code {
+		for (number, names) in tests.rust_cites {
+			if number == section.number || number.starts_with(f"{section.number}.") {
+				for n in names {
+					add_once(rust, n.clone())
+				}
+			}
+		}
+	}
+	for code in rule.codes {
+		let names = tests.rust_codes[code] ?? continue
+		for n in names {
+			add_once(rust, n.clone())
+		}
+	}
+	let mut coded: Vec[String] = []
+	for code in rule.codes {
+		let names = tests.codes[code] ?? continue
+		for n in names {
+			add_once(coded, n.clone())
+		}
+	}
+	if coded.len() > 0 {
+		cells.push(f"code: {named(coded)}")
+		kinds.push("code")
+	}
+	if rust.len() > 0 {
+		cells.push(f"rust: {named(rust)}")
+		kinds.push("rust")
+	}
+	if !rule.is_code {
+		let mut using: Vec[String] = []
+		for kind in defined_by(section.number) {
+			let names = tests.kinds[kind] ?? continue
+			for n in names {
+				add_once(using, n.clone())
+			}
+		}
+		if using.len() > 0 {
+			cells.push(f"construct: {using.len()} ({named(using)})")
+			kinds.push("construct")
+		}
+	}
+	let mut shown: Vec[String] = []
+	for e in section.examples {
+		if !rule.is_code || e.contains(rule.text) {
+			shown.push(e.clone())
+		}
+	}
+	if shown.len() > 0 {
+		cells.push(f"example: {shown.join(", ")}")
+		kinds.push("example")
+	}
+	let verdict = if kinds.contains("cites") || kinds.contains("code") {
+		"checked"
+	} else if kinds.contains("rust") {
+		"rust"
+	} else if kinds.contains("construct") {
+		"used"
+	} else if kinds.contains("example") {
+		"example"
+	} else {
+		"none"
+	}
+	if kinds.len() == 0 {
+		return ("none", "none", verdict)
+	}
+	return (cells.join("; "), kinds.join(", "), verdict)
+}
+
+fn main() throws {
+	let mut words: Vec[String] = []
+	for a in cli::args() {
+		words.push(a)
+	}
+	let dir = "."
+	let root = fs::Root::Dir(".")
+	let nikaia = "target/fast/nikaia"
+	let gaps = text::parse_i64(flag(words, "--gaps", "10")) ?? 10
+	let summary = has(words, "--summary")
+	let mut spec = Spec { sections: [], rules: [], blocks: collections::BTreeMap() }
+	read_part(root, "10-nikaia-light.md", "I", spec)
+	read_part(root, "20-nikaia-advance.md", "II", spec)
+	read_part(root, "30-nikaia-tooling.md", "III", spec)
+	if spec.sections.len() == 0 {
+		fail("no section under docs/specification")
+	}
+	for at in 0..<spec.sections.len() {
+		for code in spec.sections[at].codes.clone() {
+			spec.rules.push(Rule {
+				section: at,
+				text: code.clone(),
+				codes: [code.clone()],
+				is_code: true,
+			})
+		}
+	}
+	read_examples(root, spec)
+	let tests = read_tests(root, dir, nikaia)
+	// Per Part: rules, checked, used, example, none.
+	let parts = ["I", "II", "III"]
+	let mut counts: Vec[Vec[i64]] = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]
+	// Per section: rules, not checked.
+	let mut open: Vec[(i64, i64)] = []
+	for _ in spec.sections {
+		open.push((0, 0))
+	}
+	// The rules section by section, a section's codes after its sentences.
+	let mut ordered: Vec[Rule] = []
+	if !summary {
+		println("| Section | Rule | Evidence | Kind | Verdict |")
+		println("| :--- | :--- | :--- | :--- | :--- |")
+	}
+	for at in 0..<spec.sections.len() {
+		for rule in spec.rules {
+			if rule.section == at {
+				ordered.push(rule.clone())
+			}
+		}
+	}
+	for rule in ordered {
+		let section = spec.sections[rule.section]
+		let (cell, kinds, verdict) = evidence(rule, section, tests)
+		if !summary {
+			println(f"| {section.part} {section.number} | {rule.text} | {cell} | {kinds} | {verdict} |")
+		}
+		let p = if section.part == "I" { 0 } else if section.part == "II" { 1 } else { 2 }
+		let column = if verdict == "checked" {
+			1
+		} else if verdict == "rust" {
+			2
+		} else if verdict == "used" { 3 } else if verdict == "example" { 4 } else {
+			5
+		}
+		counts[p][0] += 1
+		counts[p][column] += 1
+		let (all, unchecked) = open[rule.section]
+		open[rule.section] = (all + 1, if verdict == "checked" { unchecked } else { unchecked + 1 })
+	}
+	println("")
+	println(f"{spec.sections.len()} sections, {spec.rules.len()} rules, {tests.count} test programs.")
+	println("")
+	println("| Part | Rules | Checked by a test program | Only by a Rust test | Construct only used | Example only | No evidence |")
+	println("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+	for p in 0..<3 {
+		let c = counts[p]
+		println(f"| {parts[p]} | {c[0]} | {c[1]} | {c[2]} | {c[3]} | {c[4]} | {c[5]} |")
+	}
+	let mut ranked: Vec[(i64, i64, i64)] = []
+	for at in 0..<open.len() {
+		let (all, unchecked) = open[at]
+		if unchecked > 0 {
+			ranked.push((0 - unchecked, at, all))
+		}
+	}
+	ranked.sort()
+	println("")
+	println(f"The {gaps} largest gaps (rules no test program checks, by section):")
+	println("")
+	println("| Section | Title | Rules | Not checked |")
+	println("| :--- | :--- | ---: | ---: |")
+	let mut shown = 0
+	for (minus, at, all) in ranked {
+		if shown == gaps {
+			break
+		}
+		let s = spec.sections[at]
+		println(f"| {s.part} {s.number} | {s.title.replace("|", "\\|")} | {all} | {0 - minus} |")
+		shown += 1
+	}
+}

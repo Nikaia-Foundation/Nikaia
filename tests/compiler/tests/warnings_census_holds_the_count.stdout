@@ -8,6 +8,9 @@ warnings red: 1 more than the census in 1 file counted
     b.nika:5  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
 fix each new warning; never add it to the census
 exit 1
+the same file as a fixed program of the perf gate:
+warnings green: 0 in 0 files counted, none above the census
+exit 0
 its warnings removed:
 warnings green: 0 in 1 file counted, none above the census
   b.nika NK1261: 0, the census says 1
