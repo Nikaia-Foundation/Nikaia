@@ -517,6 +517,15 @@ impl CheckState {
 		for node in self.choice_nodes(world, value) {
 			self.arm_disagreements.remove(node)
 		}
+		// **The choice stays a view**, so a lent parameter that copies is not
+		// copied out of it (the rule for an arm beside a value of its own,
+		// #4393, is for a choice that is a value).
+		for leaf in self.value_leaves(world, value) {
+			let named = check_peeled(leaf)
+			if self.flow.lent_copy_reads.contains(node_key(named)) {
+				self.facts.copied_views.remove(id_of(named) as i64)
+			}
+		}
 		self.facts.lent_reads.extend(made)
 		return true
 	}

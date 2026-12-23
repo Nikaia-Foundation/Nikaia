@@ -293,6 +293,10 @@ impl CheckState {
         }
         if views == 0 || made.is_empty() { return false; }
         for node in self.choice_nodes(world, value) { self.arm_disagreements.remove(&node); }
+        for leaf in self.value_leaves(world, value) {
+            let named = check_peeled(leaf);
+            if self.flow.lent_copy_reads.contains(&node_key(named)) { self.facts.copied_views.remove(&(id_of(named) as i64)); }
+        }
         self.facts.lent_reads.extend(made);
         true
     }
