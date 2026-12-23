@@ -553,7 +553,7 @@ pub(crate) fn check_core_call_rust_owner(state: &mut CheckState, world: &CheckWo
         let root: String = nikaia_std::block::Text::from(nikaia_std::index::or(written.split('.').next(), || "").to_string());
         let what = if owner == "Vec" { "list" } else { "text" };
         let mut whence = format!("`{}` holds what `{}` was handed, so it was built by a caller the compiler does not see.", root, origin);
-        if ::core::convert::identity(match (AsRef::<str>::as_ref(&(origin)), AsRef::<str>::as_ref(&(current)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "pub fn ".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix("pub fn ").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }) {
+        if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(origin)), ::core::convert::AsRef::<str>::as_ref(&(current)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "pub fn ".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix("pub fn ").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }) {
             let mut parameter = false;
             let local = state.binding(&root);
             if local.is_some() {
@@ -587,7 +587,7 @@ pub(crate) fn check_core_call_a_method_by_its_path(state: &mut CheckState, world
     let mut help: String = format!("Call it on a `{}`: `value.{}()`.", owner, method); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if !args.is_empty() {
         #[allow(unused_mut)] let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
             let arg = __nikaia_item; 
             rest.push_in(check_walked_written(arg, world.words), nikaia_std::block::place::Block);
         } } } }
@@ -737,8 +737,8 @@ pub(crate) fn check_core_call_built(state: &CheckState, world: &CheckWorld<'_, '
         Expr::Variable(..) => state.check_arguments_a_comptime(world, Some(given)),
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_call_a_part_of_a_comptime(state, world, base) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); check_core_call_a_part_of_a_comptime(state, world, base) && check_core_call_built(state, world, index) },
-        Expr::ListLit { items, .. } => !items.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { check_core_call_built(state, world, item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-        Expr::Tuple(parts, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_call_built(state, world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::ListLit { items, .. } => !items.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { check_core_call_built(state, world, item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::Tuple(parts, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_call_built(state, world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => false,
     }
 }
@@ -761,11 +761,11 @@ pub(crate) fn check_core_call_built_written(world: &CheckWorld<'_, '_, '_, '_, '
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; format!("{}.{}", check_core_call_built_written(world, base), world.words.resolve(name)) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); format!("{}[{}]", check_core_call_built_written(world, base), check_core_call_built_written(world, index)) },
         Expr::ListLit { items, .. } => {
-            let parts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |item| { check_core_call_built_written(world, item) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let parts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |item| { check_core_call_built_written(world, item) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             format!("[{}]", nikaia_std::block::Text::from(parts.join(", ")))
         },
         Expr::Tuple(items, _) => {
-            let parts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |item| { check_core_call_built_written(world, item) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let parts: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |item| { check_core_call_built_written(world, item) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             format!("({})", nikaia_std::block::Text::from(parts.join(", ")))
         },
         _ => check_walked_written(given, world.words),
@@ -872,7 +872,7 @@ pub(crate) fn check_core_call_options_handed_over(state: &mut CheckState, world:
     let moved = check_core_call_moving_options(&state, contract, written, passed);
     for option in config.iter() {
         let name = world.words.resolve(option.name);
-        let found = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match moved.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |m| { m.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let found = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match moved.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |m| { m.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         state.hands_over(world, &option.value, &found.1, &format!("passed as the option `{}` of `{}`, which keeps it", name, written), span);
     }
 }
@@ -885,7 +885,7 @@ pub(crate) fn check_core_call_moving_options(state: &CheckState, contract: &FnCo
     let options = lowered_options(contract);
     let mut out: Vec<(String, Ty)> = vec![];
     out.reserve(passed.iter().size_hint().0); for (name, ty) in passed.iter() {
-        let declared = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match options.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&o| { o.name == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let declared = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match options.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&o| { o.name == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if declared.ty.is_a_view() || nikaia_std::list::contains(&signature.mutable, &name) { continue; }
         out.push((nikaia_std::block::Text::from(name.to_string()), ty.clone()));
     }

@@ -389,7 +389,7 @@ pub(crate) fn sv_theory_test_calls() -> String {
     let x: i64 = nikaia_std::index::or(theory.model().get("x"), || -1);
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("check: {}, model x = {}\n", sv_theory_test_said_by(&first), x)));
     theory.push_level();
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("assert x >= 3 at level {}: {}\n", ToOwned::to_owned(&(theory.level())), sv_theory_test_said_by(&theory.assert(4u32, &mut book)))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("assert x >= 3 at level {}: {}\n", ::std::borrow::ToOwned::to_owned(&(theory.level())), sv_theory_test_said_by(&theory.assert(4u32, &mut book)))));
     let conflict = theory.check(true, &budget, &mut book);
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("check: {}\n", sv_theory_test_said_by(&conflict))));
     theory.backtrack(1);

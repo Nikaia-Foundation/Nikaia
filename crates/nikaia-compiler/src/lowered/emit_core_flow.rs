@@ -125,7 +125,7 @@ pub(crate) fn emit_flow_split_fallback(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
     };
     if !a_split { return 0; }
     match fallback {
-        Expr::Tuple(parts, _) => if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { emit_flow_a_lit_str(part) || emit_flow_a_place(emit_flow_cloned_place(world, part)) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { 1 } else { 2 },
+        Expr::Tuple(parts, _) => if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { emit_flow_a_lit_str(part) || emit_flow_a_place(emit_flow_cloned_place(world, part)) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { 1 } else { 2 },
         _ => 0,
     }
 }
@@ -369,7 +369,7 @@ impl EmitState {
             }
             let mut crossing: &'static str = ""; #[allow(unused_mut, clippy::redundant_locals)] let mut each = each;
             if host.overlaps_user_code() { crossing = " + std::marker::Send + std::marker::Sync"; }
-            out.push(&format!(") as std::sync::Arc<dyn Fn({}) -> _{}>)", nikaia_std::block::Text::from(each.join(", ")), crossing));
+            out.push(&format!(") as std::sync::Arc<dyn ::core::ops::Fn({}) -> _{}>)", nikaia_std::block::Text::from(each.join(", ")), crossing));
         } else { out.push("))"); }
         if block { out.push(" }"); }
         Ok(())
@@ -449,9 +449,9 @@ impl EmitState {
         let kept_side = self.emit_stmt_a_kept_name(world, &walk, lhs) || self.emit_stmt_a_kept_name(world, &walk, rhs);
         if self.facts.ordered_texts.contains(&site) || (op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(&site) {
             let symbol = binary_op(&op);
-            out.push("AsRef::<str>::as_ref(&(");
+            out.push("::core::convert::AsRef::<str>::as_ref(&(");
             self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
-            out.push(&format!(")) {} AsRef::<str>::as_ref(&(", symbol));
+            out.push(&format!(")) {} ::core::convert::AsRef::<str>::as_ref(&(", symbol));
             self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)?;
             out.push("))");
             return Ok(());
@@ -716,7 +716,7 @@ impl EmitState {
             if !wrote { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; }
             if opened_jump == "" && emit_flow_a_field_of_an_index(value) { out.push(".clone()"); }
             out.push(&opened_jump);
-            if self.facts.copied_jump_reads.contains(&node_key(node)) { out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => "); } else if fails && !jumps_at_the_end(fallback) { out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => "); } else { out.push(" { Some(__nikaia_value) => __nikaia_value, None => "); }
+            if self.facts.copied_jump_reads.contains(&node_key(node)) && !self.facts.copied_walks.contains(&node_key(value)) { out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => "); } else if fails && !jumps_at_the_end(fallback) { out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => "); } else { out.push(" { Some(__nikaia_value) => __nikaia_value, None => "); }
             self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
             out.push(" }");
             return Ok(());
@@ -1296,7 +1296,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_task_handles(&self, task: i64) -> Vec<String> {
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.facts.task_handles.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |handle| { handle.0 == task }) { continue; } 
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.task_handles.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |handle| { handle.0 == task }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |handle| { nikaia_std::block::Text::from(handle.1.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1361,7 +1361,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |handle| { nikaia_std::block::
             walk.async_fell = String::from("");
             walk.async_hold = String::from("");
             failing = inner.buf.contains('?') || inner.buf.contains("return") || bound_outside;
-            if !::core::convert::identity(match (AsRef::<str>::as_ref(&(inner.buf)), AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
+            if !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(inner.buf)), ::core::convert::AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
         }
         let mut kind: &'static str = "TaskHandle";
         if failing {

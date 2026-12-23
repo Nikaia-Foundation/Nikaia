@@ -86,8 +86,11 @@ fn an_impl_ord_is_a_bridge_to_the_standard_librarys() {
     let source = format!("{POINT}fn main() throws {{ println(1) }}\n");
     assert!(codes(&source).is_empty(), "{:#?}", findings(&source));
     let rust = lowered(&source);
-    assert!(rust.contains("impl Ord for P"), "{rust}");
-    assert!(rust.contains("impl PartialOrd for P"), "{rust}");
+    assert!(rust.contains("impl ::core::cmp::Ord for P"), "{rust}");
+    assert!(
+        rust.contains("impl ::core::cmp::PartialOrd for P"),
+        "{rust}"
+    );
     assert!(!rust.contains("async fn compare"), "{rust}");
 }
 
@@ -100,7 +103,7 @@ fn an_impl_eq_replaces_the_derived_equality() {
          fn main() throws { println(1) }\n";
     assert!(codes(source).is_empty(), "{:#?}", findings(source));
     let rust = lowered(source);
-    assert!(rust.contains("impl PartialEq for P"), "{rust}");
+    assert!(rust.contains("impl ::core::cmp::PartialEq for P"), "{rust}");
     assert!(!rust.contains("derive(Debug, Clone, PartialEq"), "{rust}");
 }
 

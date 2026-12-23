@@ -701,7 +701,7 @@ impl CheckState {
         if broken.is_empty() { return; }
         let mut kept: Vec<CheckLanesPending> = vec![];
         for pending in self.flow.lanes_pending.iter() {
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match pending.bindings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |id| { broken.contains(&id) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match pending.bindings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |id| { broken.contains(&id) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 kept.push(pending.clone());
                 continue;
             }
@@ -710,7 +710,7 @@ impl CheckState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |said| { said.code == refusal.code && said.span == refusal.span }) { __nikaia_found = true; break; } } __nikaia_found } } }) { self.findings.push(refusal); }
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |said| { said.code == refusal.code && said.span == refusal.span }) { __nikaia_found = true; break; } } __nikaia_found } } }) { self.findings.push(refusal); }
         }
         self.flow.lanes_pending = kept;
     }

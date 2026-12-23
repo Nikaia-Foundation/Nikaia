@@ -1938,7 +1938,11 @@ fn check_core_call_on_names_fit(
 		if args.len() == 0 || wanted_args.len() == 0 {
 			return true
 		}
-		return check_core_call_on_may_fit(args[0], wanted_args[0])
+		return check_core_call_on_part_fits(args[0], wanted_args[0])
+	}
+	// **A file's name is not text** (ADR-319 D5): it goes the other way only.
+	if name == "fs::Path" && wanted == "String" {
+		return false
 	}
 	// A type the program or a library declares (`Bytes`, `Mapped`) may be
 	// handed where its owner is wanted: only the built-in names clash.
@@ -1961,11 +1965,27 @@ fn check_core_call_on_names_fit(
 		return false
 	}
 	for (one, other) in args.iter().zip(wanted_args.iter()) {
-		if !check_core_call_on_may_fit(one, other) {
+		if !check_core_call_on_part_fits(one, other) {
 			return false
 		}
 	}
 	return true
+}
+
+/// **A part of a tuple, a list or a map already made** (#1116): text becomes
+/// an `fs::Path` where the slot itself asks for one (ADR-319 D2), and nothing
+/// makes one of a part inside, so `("a", 1)` is no `(fs::Path, i64)` here, as
+/// it is none in a `let`.
+fn check_core_call_on_part_fits(have: ref Ty, want: ref Ty) -> bool sync {
+	let given: ref Ty = match have {
+		Ty::Nullable(held) => held,
+		else => have,
+	}
+	let asked: ref Ty = match want {
+		Ty::Nullable(inner) => inner,
+		else => want,
+	}
+	return text_as_a_path(given, asked) < 0 && check_core_call_on_may_fit(have, want)
 }
 
 fn check_core_call_on_tuple_fits(parts: ref Vec[Ty], want: ref Ty) -> bool sync {
@@ -1975,7 +1995,7 @@ fn check_core_call_on_tuple_fits(parts: ref Vec[Ty], want: ref Ty) -> bool sync 
 				return false
 			}
 			for (one, other) in parts.iter().zip(wanted.iter()) {
-				if !check_core_call_on_may_fit(one, other) {
+				if !check_core_call_on_part_fits(one, other) {
 					return false
 				}
 			}
@@ -2893,7 +2913,9 @@ fn check_core_call_on_described[H: CheckHost](
 		}
 		state.flow.method_moved.insert(id_of(receiver) as i64, told)
 	}
-	state.a_lookup_key_lent(world, key, on, args, found)
+	if !state.a_path_key_from_text(world, key, on, args, found) {
+		state.a_lookup_key_lent(world, key, on, args, found)
+	}
 	// **Bytes handed to a slot the receiver says is a view stay a view**
 	// (#1345): `m.insert(b[0..<1], 1)` on a map keyed by `ref Bytes` copies
 	// nothing; the arguments were checked against the unbound signature.

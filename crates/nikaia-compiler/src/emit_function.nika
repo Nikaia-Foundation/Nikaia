@@ -1411,7 +1411,7 @@ impl EmitState {
 							&& runs
 							&& reference.starts_with("&")
 							&& !reference.starts_with("&mut")
-							&& (spelled.starts_with("impl Fn(") || spelled.starts_with("impl for<")) {
+							&& (spelled.starts_with("impl ::core::ops::Fn(") || spelled.starts_with("impl for<")) {
 							let bound = (spelled.strip_prefix("impl ") ?? "").clone()
 							spelled = f"dyn {bound}"
 						}
@@ -1610,9 +1610,9 @@ impl EmitState {
 								body,
 							) {
 								if bounded.contains(": ") {
-									bounded = f"{bounded} + ?Sized"
+									bounded = f"{bounded} + ?::core::marker::Sized"
 								} else {
-									bounded = f"{bounded}: ?Sized"
+									bounded = f"{bounded}: ?::core::marker::Sized"
 								}
 							}
 						declared.push(bounded)

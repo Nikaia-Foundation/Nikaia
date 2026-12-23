@@ -849,16 +849,17 @@ pub fn project_check_keeps_that_moved(
 	return out
 }
 
-/// **The reports `--explain` asks of one program**, which stay Rust: the
-/// unrolling of the whole program, and per unit the overlap, sharing, tether,
-/// assert, bounds and trust reports. Units are named by index.
+/// **The reports `--explain` asks of one program**, which stay Rust: per unit
+/// the overlap, sharing, tether, assert, bounds and trust reports, and the
+/// facts the unrolling report is made of. Units are named by index.
 pub trait ProjectCheckExplainHost {
 	/// How many units the program has.
 	fn units(ref self) -> i64 sync
 	/// The path of unit `at`, as shown.
 	fn unit_path(ref self, at: i64) -> String sync
-	/// What each `T::fields` loop was unrolled to (ADR-304 D9).
-	fn unrolling_report(ref self) -> String sync
+	/// The walk's facts of unit `at` for the unrolling report (ADR-304 D9),
+	/// with no file read at build time.
+	fn unrolling_facts(ref self, at: i64) -> CheckFacts sync
 	/// The report `kind` (`overlaps`, `sharing`, `tethers`, `asserts`,
 	/// `bounds`, `trust`, `order-free`, `constructs`, `races`) of unit `at`; `races` is
 	/// the rows of `CheckFacts::races_rows`.
@@ -883,7 +884,7 @@ pub fn project_check_explain[H: ProjectCheckExplainHost](
 		return
 	}
 	if comptime_asked {
-		print(host.unrolling_report())
+		print(check_walked_unrolling_report(host.units(), fn(at) { host.unrolling_facts(at) }))
 	}
 	let mut races: String? = null
 	let mut each: Vec[String] = []

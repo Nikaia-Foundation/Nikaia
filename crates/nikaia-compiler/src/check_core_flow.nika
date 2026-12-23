@@ -324,7 +324,15 @@ fn check_core_flow_meet(
 	if at_null != null {
 		return at_null ?? Ty::Unknown
 	}
-	let with_holes = arms_meet_with_holes(arms)
+	// **Tuples with a `null` in one meet at a `T?` there** (#1164).
+	let met_tuples = state.tuples_meet_at_null(world, arms)
+	let mut met: Vec[CheckArm] = []
+	if met_tuples != null {
+		for (arm, ty) in arms.iter().zip((met_tuples ?? []).iter()) {
+			met.push(CheckArm { tail: arm.tail, ty: ty.clone() })
+		}
+	}
+	let with_holes = arms_meet_with_holes(if met.len() > 0 { met } else { arms })
 	if with_holes != null {
 		return with_holes ?? Ty::Unknown
 	}
