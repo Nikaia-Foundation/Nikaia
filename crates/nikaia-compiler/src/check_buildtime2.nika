@@ -7,7 +7,7 @@
 impl CheckState {
 	/// `NK1152`: a call at build time that the build may not make, said with
 	/// what the build gave as the reason. What the way out is depends on whether
-	/// the option's default is being computed (ADR-318 D7).
+	/// the option's default is being computed (ADR-option-default-v1 D7).
 	fn a_body_that_may_not_run_at_build_time(
 		ref mut self,
 		callee: String,

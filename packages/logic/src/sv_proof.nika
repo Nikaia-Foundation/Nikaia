@@ -106,7 +106,7 @@ pub struct SvQuery {
 	/// The XOR constraints, each over atoms (ADR-solver-xor-v1).
 	pub xors: Vec[SvXor],
 	/// The function applications, each once (ADR-solver-euf-v1 D1).
-	apps: Vec[SvApp],
+	pub apps: Vec[SvApp],
 }
 
 /// A function application (ADR-solver-euf-v1 D1): the column `col` stands
@@ -1101,7 +1101,7 @@ impl SvBook {
 	/// else the literal's own bound.
 	fn asserted(ref self, l: u32) -> SvAsserted? {
 		if self.pre.contains_key(l) {
-			let id = (self.pre.get(l) ?? return null).clone()
+			let id = self.pre.get(l) ?? return null
 			let b = self.bounds.get(id) ?? return null
 			return SvAsserted { bound: b.clone(), src: SvSrc::Fact(id) }
 		}
@@ -1234,7 +1234,7 @@ impl SvBook {
 		while i < n {
 			let b = self.lit_bound(lits[i]) ?? return null
 			let need = sv_row_reduced(sv_row_sum(1, b.row, 1, sv_row_constant(-1)) ?? return null)
-			let g = self.sum([guards[i].clone()], [multipliers[i]]) ?? return null
+			let g = self.sum([guards[i]], [multipliers[i]]) ?? return null
 			if !sv_row_same(g.row, need) {
 				return null
 			}

@@ -395,11 +395,21 @@ impl EmitState {
 		return name.clone()
 	}
 
+	/// As `map_name`, for a name written without a module: a program's own
+	/// `HashMap` or `HashSet` is its type, not `std`'s (#1119, ADR-313 D1:
+	/// neither name is in the prelude).
+	fn bare_map_name(ref self, trusting: bool, name: String) -> String {
+		if self.prelude_taken.contains(name) {
+			return name.clone()
+		}
+		return self.map_name(trusting, name)
+	}
+
 	/// As `map_name`, for a path: the last segment is mapped.
 	fn mapped_path(ref self, trusting: bool, name: String) -> String {
 		let parts: Vec[String] = name.split("::").collect()
 		if parts.len() < 2 {
-			return self.map_name(trusting, name)
+			return self.bare_map_name(trusting, name)
 		}
 		let last = parts[parts.len() - 1].clone()
 		let mut module: Vec[String] = []

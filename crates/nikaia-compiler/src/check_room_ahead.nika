@@ -77,6 +77,14 @@ impl CheckState {
 		if source.name == out {
 			return
 		}
+		// **The room is counted in the bytes of a text** (#4360): a list of
+		// `scalar`s, walked by index, has no `bytes` to ask.
+		match self.binding(source.name) {
+			null => {},
+			local => if !room_a_text(local.ty) {
+				return
+			},
+		}
 		let body = room_loop_body(block.stmts[loop_at].node) ?? return
 		if room_pushes(world, block, loop_at, body, out, source) <= 0 {
 			return
@@ -97,6 +105,14 @@ impl CheckState {
 		warned.severity = CheckSeverity::Warning
 		warned.edit = room_edit(world, stmt_value(block.stmts[at].node), room)
 		self.findings.push(warned)
+	}
+}
+
+// Text, its own or a view.
+fn room_a_text(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, .. } => name == "String" || name == "str",
+		else => false,
 	}
 }
 

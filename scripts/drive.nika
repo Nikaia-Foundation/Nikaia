@@ -52,7 +52,11 @@
 // each skipped issue's comment after its line), `--report-aside DIR NAME [HELD...]`
 // (drive_report_aside), `--queued-diff DIR [FLAGGED...] [-- WIP...]`
 // (drive_queued_diff on DIR/batch.txt's pending issues),
-// `--wip-after RESULT FIXES N`, `--found-issue NAME N FOUND NEEDS`,
+// `--wip-after RESULT FIXES N`, `--found-issue DIR NAME N FOUND NEEDS`,
+// `--found-issues DIR NAME N` (REPORT on stdin), `--found-alike FOUND` (the open
+// Founds on stdin, drive_found_alike), `--found-moved DIR` (labels and body on
+// stdin, drive_found_moved), `--queue-first NUMBERS FOUNDS PENDING` (each
+// comma-separated, BATCH on stdin, drive_queue_first),
 // `--improve-issue NAME N [DIR]` (REPORT on stdin), `--improve-plan NAME N REPORT EXISTING`, `--time-up` (drive_time_up: `up` or `not up`), `--time-up DIR` (drive_time_check: `up`, `starts` or why not), `--pickup DIR` (drive_pickup).
 //
 // Loops on `cycle.nika -- DIR` and acts on its lines, one agent at a time;
@@ -75,9 +79,12 @@
 //                                 a report's `Found:` appended to
 //                                 DIR/found.txt and printed as `FOUND
 //                                 <brief>: Found: ...`, then filed as an
-//                                 issue (`ready` or `decision`, the area,
-//                                 `bugs`; `FILED #N <brief>`,
-//                                 drive_found_file); the report's
+//                                 issue (`ready` or `decision`, and this
+//                                 lane's label; `FILED #N <brief>`, or `DUP
+//                                 #N <brief>` when open issue #N holds the
+//                                 same Found; drive_found_file), which runs
+//                                 before the lane's other issues
+//                                 (drive_queue_first); the report's
 //                                 `Issue:`, `Needs:` and `Friction:` points
 //                                 are not filed (owner, 2026-11-20: too
 //                                 many improvement issues); the supervisor
@@ -829,13 +836,33 @@ fn drive_unlock() throws {
 	if owner.split(" ").collect()[0].trim()
 		== drive_pid() { process::command("rm", ["-rf", drive_lock_dir()]).run() }
 }
-fn drive_silence_stop_hook() throws {
+// Empties the cloud environment's stop hook, which asks for a commit of work
+// that is an agent's or this driver's (owner's leave). Each find is a line in
+// drive.log, `STOP-HOOK <BY> <time>: <state>`, BY `start` (a driver's start,
+// whatever the state) or `watch` (drive_watch, only where it was written
+// anew): sessions with a driver still heard the hook, and the lines are to
+// show why (owner, 2026-12-23).
+fn drive_silence_stop_hook(by: String) throws {
 	let home = env::var("HOME") ?? ""
-	if home == "" { return }
-	// Under the home directory the operator chose (D11), not the checkout.
-	let at = fs::Root::Dir(home)
 	let hook = ".claude/stop-hook-git-check.sh"
-	if fs::exists(hook, at) && fs::read_to_string(hook, at) != "" { fs::write(hook, at, "") }
+	let mut state = "no HOME"
+	if home != "" {
+		// Under the home directory the operator chose (D11), not the checkout.
+		let at = fs::Root::Dir(home.clone())
+		if !fs::exists(hook, at) {
+			state = f"none in {home}"
+		} else if fs::read_to_string(hook, at) == "" {
+			state = f"already empty in {home}"
+		} else {
+			let written = text::parse_i64(process::command("stat", ["-c", "%Y", f"{home}/{hook}"]).run().stdout.trim()) ?? 0
+			let up = process::command("cat", ["/proc/uptime"]).run().stdout.trim().split(".").collect()[0].clone()
+			fs::write(hook, at, "")
+			state = f"emptied in {home}, written {drive_now() - written} s ago, container up {up} s"
+		}
+	}
+	if by == "watch" && !state.starts_with("emptied") { return }
+	let time = process::command("date", ["-u", "+%Y-%m-%dT%H:%M:%SZ"]).run().stdout.trim().clone()
+	drive_log(f"STOP-HOOK {by} {time}: {state}")
 }
 // Takes the suite lock: waits in 60 s steps while another live driver holds
 // it, takes over a dead one's. An owner file not yet written counts as live
@@ -1686,7 +1713,7 @@ fn drive_queue_regenerate(base: String, lanes: Vec[String], tips: Vec[String], l
 		let mut at = drive_now()
 		if k > 0 {
 			// The lane's compiler goes into the tree target, where LOWER finds it.
-			let lane_tree = drive_operand(process::command("git", ["rev-parse", tips[k - 1].clone() + "^{tree}"]).run().stdout.trim().clone())
+			let lane_tree = drive_operand(process::command("git", ["rev-parse", tips[k - 1].clone() + f"^{{tree}}"]).run().stdout.trim().clone())
 			let exe = drive_tree_exe(lane_tree)
 			times.push(f"{start}'s build {drive_now() - at}s")
 			if exe == "" {
@@ -2409,7 +2436,9 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // (owner, 2026-12-06): the prover's files (drive_prover_touched) run every
 // compiler test with a `.bounds` file (drive_round_filters), guide/ the page examples, and the
 // compiler, std's runtime or a Cargo manifest or lock (drive_perf_touched)
-// count `brc.nikaia`, `check.gate` and `check.chain` with
+// count `brc.nikaia`, `check.gate`, `check.chain` and the two x86-64-v3 rows
+// `fannkuch-redux-v3.nikaia` and `reverse-complement-v3.nikaia` (no other run
+// counts those, #4758) with
 // scripts/perfgate.nika (the rows that went red on the ARM runner;
 // `check.drive` takes some 15 minutes under callgrind and is CI's alone to
 // count). Every batch, whatever its paths, compares the output digests of
@@ -2436,22 +2465,29 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	drive_log(f"LOCAL tests {filters.join(" ")}")
 	said = drive_tests_run(tests)
 	drive_judged(reds, "nikaia test of the changed tests, scripts and areas", said == "", said, drive_tail(said, 400), began)
+	// The tests of `it` that read every file of the checkout: run each round,
+	// apart, so the verdict of the others can be kept (drive_step).
+	let walkers = drive_tree_tests()
+	began = drive_now()
+	drive_log(f"LOCAL tests of it that walk the tree ({walkers.len()})")
+	let walked = process::command(
+		"sh",
+		["-c", f"cargo test -q --profile fast -p nikaia --test it -- --exact {walkers.join(" ")} 2>&1"],
+	).run()
+	said = walked.stdout + walked.stderr
+	drive_judged(reds, "cargo test --test it (the tests that walk the tree)", walked.ok, said, drive_tail(said, 60), began)
 	let mut skips: String = ""
 	let heavy = drive_heavy_tests()
 	for name in heavy { skips = skips + f" --skip '{name}'" }
+	for name in walkers { skips = skips + f" --skip '{name}'" }
 	began = drive_now()
 	drive_log(f"LOCAL tests of it (all but {heavy.len()} heavy)")
-	let out = process::command(
-		"sh",
-		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact" + skips + " 2>&1"],
-	).run()
-	said = out.stdout + out.stderr
-	drive_judged(reds, "cargo test --test it", out.ok, said, drive_tail(said, 60), began)
+	let (it_ok, it_said) = drive_step("it", "cargo test -q --profile fast -p nikaia --test it -- --exact" + skips, "")
+	drive_judged(reds, "cargo test --test it", it_ok, it_said, drive_tail(it_said, 60), began)
 	began = drive_now()
 	drive_log("LOCAL unit tests of nikaia")
-	let unit = process::command("sh", ["-c", "cargo test -q --profile fast -p nikaia --lib 2>&1"]).run()
-	said = unit.stdout + unit.stderr
-	drive_judged(reds, "cargo test -p nikaia --lib", unit.ok, said, drive_tail(said, 60), began)
+	let (unit_ok, unit_said) = drive_step("lib", "cargo test -q --profile fast -p nikaia --lib", "")
+	drive_judged(reds, "cargo test -p nikaia --lib", unit_ok, unit_said, drive_tail(unit_said, 60), began)
 	began = drive_now()
 	drive_log("LOCAL nikaia test --std")
 	let std = process::command("sh", ["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std 2>&1"]).run()
@@ -2523,11 +2559,14 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 		// `benches/work.baseline`.
 		began = drive_now()
 		drive_log("LOCAL ledgers --check (the work gate's log)")
-		process::command("rm", ["-f", drive_work_log()]).run()
 		let log = drive_abs(drive_work_log())
+		// The files are named here: the check itself then never opens `.git`.
+		let names = "target/drive-ledgers.names"
+		process::command("sh", ["-c", f"'{exe}' run scripts/ledgers.nika -- --names > {names}"]).run()
 		let mut check = drive_step_start(
 			"ledgers",
-			f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}'",
+			f"rm -f '{log}'; env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --names-from {names} --exe '{drive_abs(exe)}'",
+			drive_work_log(),
 		)
 		while check.try_wait() == null {
 			drive_beside_judged(late, beside)
@@ -2606,17 +2645,46 @@ fn drive_red_lines(said: String) -> String throws {
 	return f"{out.join("\n")}\n  and {more} more"
 }
 
+// The tests of `it` that walk the whole checkout, whatever its parts. One
+// this list lacks costs time, not soundness: scripts/kept.nika sees the walk,
+// so `it` runs a second time without links there (`kept: it runs again`).
+fn drive_tree_tests() -> Vec[String] {
+	return [
+		"ignore_pattern::nothing_in_the_tree_used_the_underscore_as_a_name",
+		"range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning",
+		"std_imports::no_nika_source_in_the_tree_brings_a_name_in",
+	]
+}
+
 // The rows of the perf gate a round counts.
-fn drive_perf_rows() -> String { return "brc.nikaia,check.gate,check.chain" }
+fn drive_perf_rows() -> String { return "brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia" }
 
 // The file a step run beside others writes its output to.
 fn drive_step_out(name: String) -> String throws { return f"target/drive-{drive_pid()}-{name}.out" }
 
 // Starts COMMAND, the step NAME of a round, beside what runs next;
 // drive_step_end waits for it. Its output goes to a file, so it never waits on
-// a full pipe.
-fn drive_step_start(name: String, command: String) -> process::Child throws {
-	return process::command("sh", ["-c", f"{{ {command}; }} > {drive_step_out(name)} 2>&1"]).spawn()
+// a full pipe. It runs under scripts/kept.nika: green before, with everything
+// it may have read unchanged, it does not run again, so a round after a fix to
+// a test, or after a run that was killed, takes only the steps the fix
+// reaches. OUTPUT, when not "", is a file below target/ it writes for a later
+// step. A checkout without that script runs it as it is.
+fn drive_step_start(name: String, command: String, output: String) -> process::Child throws {
+	let out = drive_step_out(name)
+	if !fs::exists("scripts/kept.nika", drive_here()) {
+		return process::command("sh", ["-c", f"{{ {command}; }} > {out} 2>&1"]).spawn()
+	}
+	let more = if output == "" { "" } else { f" --output '{output}'" }
+	return process::command(
+		"sh",
+		["-c", f"'{drive_exe()}' run scripts/kept.nika -- {name} \"$DRIVE_STEP\"{more} > {out} 2>&1"],
+	).env("DRIVE_STEP", command).spawn()
+}
+
+// The step NAME run to its end (drive_step_start, drive_step_end).
+fn drive_step(name: String, command: String, output: String) -> (bool, String) throws {
+	let mut child = drive_step_start(name, command, output)
+	return drive_step_end(name, child)
 }
 
 // Waits for the step NAME that drive_step_start started as STEP: whether it
@@ -2625,6 +2693,9 @@ fn drive_step_end(name: String, mut step: process::Child) -> (bool, String) thro
 	let ended = step.wait()
 	let said = drive_read(drive_step_out(name))
 	process::command("rm", ["-f", drive_step_out(name)]).run()
+	for line in said.split("\n") {
+		if line.starts_with("KEPT ") || line.starts_with("kept: ") { drive_log(line.clone()) }
+	}
 	return (ended.ok, said + ended.stderr)
 }
 
@@ -2642,7 +2713,7 @@ fn drive_beside_start(name: String, title: String, command: String) -> DriveBesi
 		name: name.clone(),
 		title: title,
 		began: drive_now(),
-		step: drive_step_start(name, command),
+		step: drive_step_start(name, command, ""),
 	}
 }
 
@@ -2715,11 +2786,12 @@ fn drive_perf_touched(paths: Vec[String]) -> bool throws {
 
 // The tests of packages/logic-sound with the compiler EXE, in a copy: the run
 // writes the ledgers of packages/logic, which it builds with it, and in place
-// that would leave the checkout changed.
+// that would leave the checkout changed. The step makes the copy itself and
+// asks no git for the files: scripts/kept.nika sees the packages read, and
+// keeps no verdict of a step that opened `.git`.
 fn drive_sound_command(exe: String) -> String throws {
 	let copy = "target/drive-sound"
-	let files = "git ls-files -z packages/logic packages/logic-sound"
-	return f"rm -rf {copy} && mkdir -p {copy} && {files} | tar -c --null -T - | tar -x -C {copy} && NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --project {copy}/packages/logic-sound"
+	return f"rm -rf {copy} && mkdir -p {copy} && tar -c --exclude=target packages/logic packages/logic-sound | tar -x -C {copy} && NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --project {copy}/packages/logic-sound"
 }
 
 // Whether PATHS touch what packages/logic-sound is built from: itself, the
@@ -4767,7 +4839,6 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 		[
 			"-f",
 			drive_ledgers_failed(),
-			drive_work_log(),
 			drive_ledgers_stamp(),
 			drive_ledgers_ran(),
 		],
@@ -6664,20 +6735,126 @@ fn drive_wip_end(dry: bool, brief: String) throws {
 	drive_label_add(issue, if what == "block" { "blocked" } else { "ready" })
 }
 
-// The labels of an issue filed from a report's `Found:`: `ready` and `bugs`
-// (the bug lane takes it, owner 2026-11-15; the improvement lane relabels
-// what is no compiler defect), `decision` instead of `ready` when `Needs:`
-// asks for something or the Found itself says `no decision yet` (the words
-// docs/issues.md I6 asks of an issue without its governing decision; #1745:
-// #1731 was filed `ready` from a Found that asked for a decision beside a
-// `Needs: none`). Never a second lane label: one lane label per issue says
-// which lane builds it (owner, 2026-11-15); the body names the run it came
-// from.
-fn drive_found_labels(found: String, needs: String) -> Vec[String] {
+// The label of the lane that made a Found in DIR (owner, 2026-12-23): the
+// lane's own name (drive_queue_lane), `bugs` for docs/briefs itself, which has
+// no label.
+fn drive_found_lane(dir: String) -> String {
+	let lane = drive_queue_lane(dir)
+	if lane == "main" { return "bugs" }
+	return lane
+}
+
+// The labels of an issue filed from a report's `Found:`: `ready` and LANE, the
+// lane whose run found it (drive_found_lane; owner, 2026-12-23: that lane's
+// session judges it and relabels what is another lane's; before, every Found
+// went to `bugs`, which got more than it could build), `decision` instead of
+// `ready` when `Needs:` asks for something or the Found itself says `no
+// decision yet` (the words docs/issues.md I6 asks of an issue without its
+// governing decision; #1745: #1731 was filed `ready` from a Found that asked
+// for a decision beside a `Needs: none`). Never a second lane label: one lane
+// label per issue says which lane builds it (owner, 2026-11-15); the body
+// names the run it came from.
+fn drive_found_labels(lane: String, found: String, needs: String) -> Vec[String] {
 	let mut status: String = "decision"
 	if (needs == "" || drive_word(needs) == "none")
 		&& !found.to_lowercase().contains("no decision yet") { status = "ready" }
-	return [status, "bugs"]
+	return [status, lane]
+}
+
+// How the body of every issue filed from a `Found:` starts.
+fn drive_found_prefix() -> String {
+	return "Filed by the driver from the `Found:` of "
+}
+
+// The Found of an issue BODY drive_found_body wrote; "" for any other body.
+fn drive_found_of(body: String) -> String {
+	let text = body.replace("\r\n", "\n")
+	if !text.starts_with(drive_found_prefix()) { return "" }
+	let parts: Vec[String] = text.split("\n## Found\n\n").collect()
+	if parts.len() < 2 { return "" }
+	let found: Vec[String] = parts[1].split("\n\n## ").collect()
+	return found[0].trim().clone()
+}
+
+// TEXT in lower case with each run of blanks as one, as two Founds are
+// compared for being the same.
+fn drive_found_plain(text: String) -> String {
+	let words: Vec[String] = text.to_lowercase().split_whitespace().collect()
+	return words.join(" ")
+}
+
+// The issues of OPEN (numbers and Founds, drive_open_founds) that FOUND
+// repeats: the issue with the same text and true, else up to three with the
+// most words in common and false. Only the same text counts as a duplicate:
+// over the 1337 Founds filed until 2026-12-23, common words did not tell a
+// duplicate from another defect of the same family, so skipping on them would
+// lose findings. A quarter of the words in common is worth a look.
+fn drive_found_alike(found: String, open: Vec[(String, String)]) -> (Vec[String], bool) {
+	let plain = drive_found_plain(found)
+	let words = drive_improve_words(found)
+	let mut best: Vec[(int, String)] = []
+	for (n, other) in open {
+		if drive_found_plain(other) == plain { return ([n.clone()], true) }
+		let theirs = drive_improve_words(other)
+		let mut shared = 0
+		for w in words {
+			if theirs.contains(w.clone()) { shared += 1 }
+		}
+		let all = words.len() + theirs.len() - shared
+		if all == 0 || shared * 100 < all * 25 { continue }
+		best.push((shared * 100 / all, n.clone()))
+	}
+	let mut out: Vec[String] = []
+	while out.len() < 3 && out.len() < best.len() {
+		let mut top = -1
+		let mut pick = String()
+		for (score, n) in best {
+			if score > top && !out.contains(n.clone()) {
+				top = score
+				pick = n.clone()
+			}
+		}
+		out.push(pick)
+	}
+	return (out, false)
+}
+
+// The open issues filed from a `Found:` by someone with write access
+// (drive_trusted_association), as pairs of the number and the Found; what was
+// read when a call fails, so a Found is filed rather than lost.
+fn drive_open_founds() -> Vec[(String, String)] throws {
+	let mut out: Vec[(String, String)] = []
+	for page in 1..<50 {
+		let got = process::command(
+			"gh",
+			[
+				"api",
+				f"repos/{drive_repo()}/issues?state=open&per_page=100&page={page}",
+				"--jq",
+				"(.[] | select(.pull_request == null and ((.body // \"\") | startswith(\"Filed by the driver from the `Found:` of \")) and (.author_association | IN(\"OWNER\", \"MEMBER\", \"COLLABORATOR\"))) | \"=== #\\(.number) by \\(.user.login) \\(.author_association) ===\\n\\(.body)\"), \"=== #0 of \\(length) ===\"",
+			],
+		).run()
+		if !got.ok { return out }
+		for (n, body) in drive_queue_records(got.stdout) {
+			let found = drive_found_of(body)
+			if found != "" { out.push((n, found)) }
+		}
+		if !got.stdout.trim().ends_with("=== #0 of 100 ===") { return out }
+	}
+	return out
+}
+
+// Whether a Found's issue was moved out of lane DIR by its session: BODY says
+// it was filed for that lane (drive_found_body) and LABELS (comma-separated)
+// no longer hold the lane's label. An issue another lane's Found became and a
+// supervisor queued here by hand is not moved.
+fn drive_found_moved(dir: String, labels: String, body: String) -> bool {
+	let lane = drive_queue_lane(dir)
+	if !body.starts_with(drive_found_prefix()) { return false }
+	let lines: Vec[String] = body.split("\n").collect()
+	if !lines[0].contains(f" for the lane `{lane}` ") { return false }
+	let names: Vec[String] = labels.trim().split(",").collect()
+	return !names.contains(lane)
 }
 
 // The title of an issue filed from FOUND: its first 80 characters, cut at a
@@ -6700,7 +6877,9 @@ fn drive_found_title(found: String) -> String {
 }
 
 // The body of an issue filed from a report's `Found:`: where it came from (the
-// brief, its issue), the Found, `Needs:` when it asks for something, a *To
+// brief, its issue) and the LANE it is filed for (drive_found_moved reads it),
+// the Found, `Needs:` when it asks for something, the open issues ALIKE it
+// (drive_found_alike) for the lane's session and the builder to compare, a *To
 // build* and a *Done when* for the builder that takes it (docs/issues.md),
 // then the footer. The fix item names where a non-compiler Found is fixed
 // (#1769: a stale guide example read as a compiler defect to fix). Its first
@@ -6722,11 +6901,17 @@ fn drive_cause_marking(text: String) -> String {
 	return "unchecked"
 }
 
-fn drive_found_body(name: String, issue: String, found: String, needs: String) -> String {
+fn drive_found_body(lane: String, name: String, issue: String, found: String, needs: String, alike: Vec[String]) -> String {
 	let from = if issue == "" { f"the run of `{name}`" } else { f"the run of `{name}` (#{issue})" }
-	let mut body = f"Filed by the driver from the `Found:` of {from} (owner, 2026-11-06).\n\n## Found\n\n{found.trim()}\n"
+	let mut body = f"{drive_found_prefix()}{from} for the lane `{lane}` (owner, 2026-12-23).\n\n## Found\n\n{found.trim()}\n"
 	if needs != ""
 		&& drive_word(needs) != "none" { body = body + f"\n## Needs\n\n{needs.trim()}\n" }
+	if alike.len() > 0 {
+		let mut tags: Vec[String] = []
+		for m in alike { tags.push(f"#{m}") }
+		body = body
+			+ f"\n## Possibly the same\n\nThese open issues share words with the Found: {tags.join(", ")}. The lane's session compares them first and closes this issue when one already holds the defect, its probe added there as a comment.\n"
+	}
 	// A probe named by a path in the run's scratchpad is gone when the
 	// issue is built (#1824: #1751's Found named one): the issue says so,
 	// so its builder takes it from the commit or writes it again.
@@ -6763,7 +6948,9 @@ fn drive_found_needs(count: int, needs: String) -> String {
 // Files a report's `Found:` as an issue (owner, 2026-11-06): labels
 // drive_found_labels, title drive_found_title,
 // body drive_found_body; `<brief>: filed #N` goes into DIR/found.txt and
-// `FILED #N <brief>` is printed. A failed call is logged (`file failed for
+// `FILED #N <brief>` is printed. A Found an open issue holds word for word is
+// not filed again (drive_found_alike; owner, 2026-12-23): that issue gets a
+// comment, its number goes into found.txt and `DUP #N <brief>` is printed. A failed call is logged (`file failed for
 // <brief>`), the Found stays in found.txt for the supervisor.
 fn drive_found_file(dir: String, brief: String) throws {
 	let report = drive_report_of(brief)
@@ -6773,18 +6960,29 @@ fn drive_found_file(dir: String, brief: String) throws {
 	let needs = drive_found_needs(founds.len(), drive_field(text, "Needs"))
 	let name = drive_stem(brief)
 	let issue = drive_issue(brief)
+	let lane = drive_found_lane(dir)
+	if founds.len() == 0 { return }
+	let mut open = drive_open_founds()
 	for found in founds {
-		let body = drive_found_body(name, issue, found, needs)
+		let (alike, same) = drive_found_alike(found, open)
+		if same {
+			drive_comment(alike[0], f"Found again by the run of `{name}` in the lane `{lane}`, word for word; not filed a second time." + drive_footer())
+			drive_append(f"{dir}/found.txt", f"{name}: filed #{alike[0]}")
+			drive_log(f"DUP #{alike[0]} {name}")
+			continue
+		}
+		let body = drive_found_body(lane, name, issue, found, needs, alike)
 		let number = drive_issue_new(
 			drive_found_title(found),
 			body,
-			drive_found_labels(found, needs),
+			drive_found_labels(lane, found, needs),
 		)
 		if number == "" {
 			drive_log(f"file failed for {name}")
 		} else {
 			drive_append(f"{dir}/found.txt", f"{name}: filed #{number}")
 			drive_log(f"FILED #{number} {name}")
+			open.push((number, found.clone()))
 		}
 	}
 }
@@ -7224,7 +7422,7 @@ fn drive_filed_numbers(dir: String, name: String, count: int) -> Vec[String] thr
 fn drive_improve_founds(text: String, numbers: Vec[String]) -> String {
 	let founds = drive_founds(text)
 	if founds.len() == 0 { return "" }
-	let mut out = "\n## The run's Found lines\n\nEach is filed as its own issue for the bug lane; an item above that points at a Found means one of these.\n\n"
+	let mut out = "\n## The run's Found lines\n\nEach is filed as its own issue for the lane of the run; an item above that points at a Found means one of these.\n\n"
 	let mut i = 0
 	for f in founds {
 		let filed = if numbers.len() == founds.len() { f" (filed #{numbers[i]})" } else { "" }
@@ -7290,7 +7488,12 @@ fn drive_found(dir: String, brief: String) -> String throws {
 		let line = f"{drive_stem(brief)}: Found: {found}"
 		drive_append(f"{dir}/found.txt", line)
 		let out = f"FOUND {line}"
-		if out.bytes.len() <= 160 { lines.push(out) } else { lines.push(out.bytes[0..157].text() + "...") }
+		if out.scalars.count() <= 160 {
+			lines.push(out)
+		} else {
+			let head: String = out.scalars.take(157).collect()
+			lines.push(head + "...")
+		}
 	}
 	return lines.join("\n")
 }
@@ -7692,6 +7895,31 @@ fn drive_queue_add(batch: String, numbers: Vec[String]) -> String {
 	return f"{text}\n"
 }
 
+// BATCH with each of NUMBERS not yet in it added: those in FOUNDS (issues
+// filed from a `Found:`) before the first `#N` line of PENDING (the issues
+// still waiting for their run) that is no Found, so a lane builds what its
+// runs found before its other issues (owner, 2026-12-23), the others at the
+// end (drive_queue_add).
+fn drive_queue_first(batch: String, numbers: Vec[String], founds: Vec[String], pending: Vec[String]) -> String {
+	let mut ahead: Vec[String] = []
+	let mut head: Vec[String] = []
+	let mut tail: Vec[String] = []
+	let mut have: Vec[String] = []
+	for l in batch.split("\n") {
+		let w = l.trim().clone()
+		if w == "" { continue }
+		let words: Vec[String] = w.split(" ").collect()
+		have.push(words[0].clone())
+		let n = (words[0].strip_prefix("#") ?? "").clone()
+		if tail.len() > 0 || (pending.contains(n.clone()) && !founds.contains(n)) { tail.push(l.clone()) } else { head.push(l.clone()) }
+	}
+	for n in numbers {
+		if founds.contains(n.clone()) && !have.contains(f"#{n}") { ahead.push(n.clone()) }
+	}
+	let first = drive_queue_add(head.join("\n"), ahead)
+	return drive_queue_add(first + tail.join("\n"), numbers)
+}
+
 // Moves the report of brief NAME in DIR aside, to the first free
 // `NAME.run<k>.report.md` (the name drive_last_report reads), so the brief
 // runs again once queued again, and its waits still hold it until then: the
@@ -7741,12 +7969,14 @@ fn drive_queue_drop(batch: String, closed: Vec[String]) -> String {
 // whose report ended `Result: blocked` on an open issue it names or the
 // driver filed from its Founds (drive_report_waits), its report moved aside
 // (drive_report_aside), instead of a CUT a Supervisor line cannot clear
-// (#1857).
+// (#1857). So does a Found of this lane its session gave to another lane
+// since (`DROPPED #N relabelled`, drive_found_moved; owner, 2026-12-23).
 fn drive_queue_prune(dir: String) throws {
 	let repo = drive_repo()
 	let path = f"{dir}/batch.txt"
 	let old = drive_read(path)
 	let mut closed: Vec[String] = []
+	let mut moved: Vec[String] = []
 	let mut waiting: Vec[String] = []
 	let mut waiting_tags: Vec[String] = []
 	let mut blocked: Vec[String] = []
@@ -7789,10 +8019,14 @@ fn drive_queue_prune(dir: String) throws {
 			}
 			continue
 		}
-		let got = process::command("gh", ["api", f"repos/{repo}/issues/{n}", "--jq", ".state + \"\\n\" + (.body // \"\")"]).run()
+		let got = process::command("gh", ["api", f"repos/{repo}/issues/{n}", "--jq", ".state + \"\\n\" + ([.labels[].name] | join(\",\")) + \"\\n\" + (.body // \"\")"]).run()
 		let first: Vec[String] = got.stdout.split("\n").collect()
 		if got.ok && first[0].trim() == "closed" {
 			closed.push(tag)
+			continue
+		}
+		if got.ok && first.len() > 2 && drive_found_moved(dir, first[1].clone(), first[2].clone()) {
+			moved.push(tag)
 			continue
 		}
 		let mut open: Vec[String] = []
@@ -7814,12 +8048,14 @@ fn drive_queue_prune(dir: String) throws {
 	let fixed = drive_fixed_on_develop(waiting)
 	let mut gone: Vec[String] = closed.clone()
 	for tag in blocked.clone() { gone.push(tag) }
+	for tag in moved.clone() { gone.push(tag) }
 	for (n, tag) in waiting.iter().zip(waiting_tags.iter()) {
 		if fixed.contains(n.clone()) { gone.push(tag.clone()) }
 	}
 	if gone.len() == 0 { return }
 	fs::write(path, drive_here(), drive_queue_drop(old, gone))
 	for tag in closed { drive_log(f"DROPPED {tag} closed") }
+	for tag in moved { drive_log(f"DROPPED {tag} relabelled") }
 	for line in blocked_lines {
 		drive_log(line.replace("SKIPPED", "DROPPED"))
 		let words: Vec[String] = line.split(" ").collect()
@@ -8534,8 +8770,39 @@ fn drive_queued_sync(dir: String, area: String) throws {
 	}
 }
 
-// drive_queue without the flags: prunes DIR/batch.txt and appends AREA's
-// ready issues.
+// The newest ready issues of AREA filed from a `Found:` that LIST (its 100
+// oldest ready issues) does not hold, as further records of LIST: a lane with
+// more ready issues than one page would never see its new Founds, which run
+// first (drive_queue_first).
+fn drive_queue_new_founds(area: String, list: String) -> String throws {
+	let got = process::command(
+		"gh",
+		[
+			"api",
+			f"repos/{drive_repo()}/issues?state=open&labels=ready,{area}&per_page=50&sort=created&direction=desc",
+			"--jq",
+			"[.[] | select(.pull_request == null and ([.labels[].name] | index(\"wip\") | not) and ((.body // \"\") | startswith(\"Filed by the driver from the `Found:` of \")))] | reverse | .[] | \"=== #\\(.number) by \\(.user.login) \\(.author_association) ===\\n\\(.body)\"",
+		],
+	).run()
+	if !got.ok { return "" }
+	let mut have: Vec[String] = []
+	for (n, _) in drive_queue_records(list) { have.push(n) }
+	// The records keep their heads, which name the author drive_queue_issues
+	// checks.
+	let mut out: Vec[String] = []
+	let mut keep = false
+	for l in got.stdout.split("\n") {
+		if l.starts_with("=== #") && l.ends_with(" ===") {
+			let head: Vec[String] = l.split(" ").collect()
+			keep = !have.contains((head[1].strip_prefix("#") ?? "").clone())
+		}
+		if keep { out.push(l.clone()) }
+	}
+	return out.join("\n")
+}
+
+// drive_queue without the flags: prunes DIR/batch.txt and adds AREA's ready
+// issues, those filed from a `Found:` first (drive_queue_first).
 fn drive_queue_issues(dir: String, area: String) throws {
 	drive_queue_prune(dir)
 	let repo = drive_repo()
@@ -8550,6 +8817,8 @@ fn drive_queue_issues(dir: String, area: String) throws {
 	).run()
 	if !got.ok { return }
 	let mut list = got.stdout
+	let newest = drive_queue_new_founds(area, list)
+	if newest != "" { list = f"{list}\n{newest}" }
 	let untrusted = drive_untrusted_lines(list)
 	if untrusted.len() > 0 {
 		let mut barred: Vec[String] = []
@@ -8601,7 +8870,11 @@ fn drive_queue_issues(dir: String, area: String) throws {
 	if numbers.len() == 0 { return }
 	let path = f"{dir}/batch.txt"
 	let old = drive_read(path)
-	let new = drive_queue_add(old, numbers)
+	let mut founds: Vec[String] = []
+	for (n, body) in bodies {
+		if body.starts_with(drive_found_prefix()) { founds.push(n.clone()) }
+	}
+	let new = drive_queue_first(old, numbers, founds, drive_queued_pending(dir))
 	if new == old || new == "" { return }
 	fs::write(path, drive_here(), new.clone())
 	let before = drive_queue_add(old, [])
@@ -8777,7 +9050,7 @@ fn drive_watch_why(dir: String) -> String throws {
 // The number of whole lines of DIR/driver.out (the last one ends with a
 // newline once it is whole).
 fn drive_watch_count(dir: String) -> i64 throws {
-	return drive_read(f"{dir}/driver.out").split("\n").collect().len() - 1
+	return drive_read(f"{dir}/driver.out").split("\n").count() - 1
 }
 
 // Starts the driver of DIR detached (#3965): its own session (`setsid`),
@@ -8873,6 +9146,8 @@ fn drive_watch_end(line: String) throws {
 // minutes, or the STOP came within 10 minutes of the start: a crash loop
 // reaches the session. Each restart is a line in
 // DIR/drive.log. The file is read every 5 s, the process checked once a minute.
+// With each read the stop hook is emptied again where it was written anew
+// (drive_silence_stop_hook), except for a dry run.
 fn drive_watch(dir: String, args: Vec[String]) throws {
 	let exe = drive_exe()
 	if exe == "" {
@@ -8889,7 +9164,9 @@ fn drive_watch(dir: String, args: Vec[String]) throws {
 	let mut checked = drive_now()
 	let mut started = drive_now()
 	let mut gone_at: i64 = 0
+	let dry = args.contains("--dry-run")
 	while true {
+		if !dry { drive_silence_stop_hook("watch") }
 		let mut scan = drive_watch_scan(dir, seen)
 		seen = text::parse_i64(scan[0]) ?? seen
 		if scan[1] == "" && drive_now() - checked >= every {
@@ -9330,21 +9607,56 @@ fn main() throws {
 		println(drive_wip_after(args[2].clone(), args[3].clone(), args[4].clone()))
 		return
 	}
-	if args.len() == 6 && args[1] == "--found-issue" {
-		println(drive_found_title(args[4]))
-		println(drive_found_labels(args[4].clone(), args[5].clone()).join(","))
-		print(drive_found_body(args[2].clone(), args[3].clone(), args[4].clone(), args[5].clone()))
+	if args.len() == 7 && args[1] == "--found-issue" {
+		let lane = drive_found_lane(args[2])
+		println(drive_found_title(args[5]))
+		println(drive_found_labels(lane, args[5].clone(), args[6].clone()).join(","))
+		print(drive_found_body(lane, args[3].clone(), args[4].clone(), args[5].clone(), args[6].clone(), []))
+		return
+	}
+	// What drive_found_file does with FOUND beside the open issues on stdin
+	// (`=== #N ===` records): `DUP #N`, or `FILED` and its body.
+	if args.len() == 3 && args[1] == "--found-alike" {
+		let mut open: Vec[(String, String)] = []
+		for (n, body) in drive_queue_records(drive_stdin()) {
+			let found = drive_found_of(body)
+			if found != "" { open.push((n, found)) }
+		}
+		let (alike, same) = drive_found_alike(args[2], open)
+		if same { println(f"DUP #{alike[0]}") } else {
+			println("FILED")
+			print(drive_found_body("bugs", "issue-1", "1", args[2], "none", alike))
+		}
+		return
+	}
+	// Whether the issue on stdin (its labels, comma-separated, on the first
+	// line, then its body) was moved out of lane DIR (drive_found_moved).
+	if args.len() == 3 && args[1] == "--found-moved" {
+		let lines: Vec[String] = drive_stdin().split("\n").collect()
+		let moved = lines.len() > 1 && drive_found_moved(args[2], lines[0].clone(), lines[1].clone())
+		println(if moved { "relabelled" } else { "stays" })
+		return
+	}
+	if args.len() == 5 && args[1] == "--queue-first" {
+		let mut lists: Vec[Vec[String]] = []
+		for i in 2..<5 {
+			let mut list: Vec[String] = []
+			for n in args[i].split(",") { list.push(n.clone()) }
+			lists.push(list)
+		}
+		print(drive_queue_first(drive_stdin(), lists[0].clone(), lists[1].clone(), lists[2].clone()))
 		return
 	}
 	// Each issue drive_found_file would file from the report (on stdin) of run
-	// NAME (issue ISSUE): labels, then body (#1769).
-	if args.len() == 4 && args[1] == "--found-issues" {
+	// NAME (issue ISSUE) in lane DIR: labels, then body (#1769).
+	if args.len() == 5 && args[1] == "--found-issues" {
+		let lane = drive_found_lane(args[2])
 		let text = drive_stdin()
 		let founds = drive_founds(text)
 		let needs = drive_found_needs(founds.len(), drive_field(text, "Needs"))
 		for found in founds {
-			println(drive_found_labels(found, needs).join(","))
-			print(drive_found_body(args[2].clone(), args[3].clone(), found, needs))
+			println(drive_found_labels(lane, found, needs).join(","))
+			print(drive_found_body(lane, args[3].clone(), args[4].clone(), found, needs, []))
 		}
 		return
 	}
@@ -9472,7 +9784,7 @@ fn main() throws {
 	}
 	if focus {
 		// Only a real run silences the hook, not a dry run or a helper.
-		if !dry { drive_silence_stop_hook() }
+		if !dry { drive_silence_stop_hook("start") }
 		drive_attached_note(dry)
 		let exe = drive_exe()
 		if exe == "" {
@@ -9663,7 +9975,7 @@ fn main() throws {
 		println(f"refused: the lane directory {dir} is not a relative path below the working directory, or reads as an option")
 		process::exit(2)
 	}
-	if !dry { drive_silence_stop_hook() }
+	if !dry { drive_silence_stop_hook("start") }
 	drive_attached_note(dry)
 	let exe = drive_exe()
 	if exe == "" {

@@ -68,7 +68,7 @@ description: >-
   <div class="nik-status" role="status" hidden>
     <span></span>
     <progress max="1" value="0" aria-label="Loading progress" hidden></progress>
-    <button type="button" hidden>Load the 3D model (3 MB)</button>
+    <button type="button" hidden>Load the 3D model (1.3 MB)</button>
   </div>
 </section>
 
@@ -265,7 +265,7 @@ println(f"{a + b} words")           // waits for both</code></pre></div>
       </div>
       <div class="safe-tile safe-tile-a">
         <span class="safe-chip safe-chip-part">Current status</span>
-        <h3><a href="{{ "/good/#prealpha" | relative_url }}">Pre-alpha: what to expect</a></h3>
+        <h3><a href="{{ "/good/#prealpha" | relative_url }}">Experimental: what to expect</a></h3>
         <p>The compiler builds real programs today. A formatter (<code>nikaia fmt</code>) is there; a language server (<code>nikaia lsp</code>) shows the checker&rsquo;s messages in the editor; a dependency is named by version and found through crates.io, and no Nikaia package is published there yet.</p>
 <p class="safe-note">A calculator, a JSON parser, a log analyser, a small HTTP server and the One Billion Row Challenge build today.</p>
         <a class="safe-more" href="{{ "/good/#prealpha" | relative_url }}">Read more →</a>
@@ -351,14 +351,14 @@ println(f"{a + b} words")           // waits for both</code></pre></div>
       <a class="next-card" href="{{ "/good/large-programs.html" | relative_url }}">
         <p class="fit-tag">Self-hosting</p>
         <h3>The compiler, in Nikaia</h3>
-        <p>87&nbsp;% of the toolchain, about 123,000 lines, is Nikaia code, and the compiler's
-        own package of 295 files is checked as one program. How often a check flags correct
-        code there is being measured now.</p></a>
+        <p>92&nbsp;% of the toolchain, about 247,000 lines, is Nikaia code, and the compiler's
+        own package of 289 files is checked as one program. How often a check flags correct
+        code there is measured on that package.</p></a>
       <a class="next-card" href="{{ "/good/large-programs.html" | relative_url }}#prover">
         <p class="fit-tag">Prover and solver</p>
         <h3>The prover, in Nikaia</h3>
         <p>The prover that drops a bounds check it can show never fails, and the solvers it
-        asks, are about 27,000 lines of Nikaia. Each answer comes with a certificate a small
+        asks, are more than 60,000 lines of Nikaia. Each answer comes with a certificate a small
         checker replays.</p></a>
       <a class="next-card" href="{{ "/good/large-programs.html" | relative_url }}#case-study">
         <p class="fit-tag">Case study</p>

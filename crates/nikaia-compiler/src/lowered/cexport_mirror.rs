@@ -36,7 +36,7 @@ pub(crate) fn cx_field_mirror(part: &CxPart, records: &[CxRecord], plains: &[CxP
         CxPart::Array(element, count) => {
             let element = nikaia_std::boxed::open(element); let count = *count;
             let (lowered, inward, outward) = cx_converted(element, records, plains, "e");
-            (format!("[{}; {}]", lowered, count), format!("{}.iter().map(|&e| {}).collect::<Option<Vec<_>>>()?.try_into().ok()?", read, inward), format!("{}.map(|e| {})", made_from, outward))
+            (format!("[{}; {}]", lowered, count), format!("{}.iter().map(|&e| {}).collect::<::core::option::Option<Vec<_>>>()?.try_into().ok()?", read, inward), format!("{}.map(|e| {})", made_from, outward))
         },
         _ => {
             let (lowered, inward, _) = cx_converted(part, records, plains, read);
@@ -58,7 +58,7 @@ pub(crate) fn cx_mirror(record: &CxRecord, records: &[CxRecord], plains: &[CxPla
         into.push_in(format!("{}: {}", local, inward), nikaia_std::block::place::Block);
         from.push_in(format!("{}: {}", local, outward), nikaia_std::block::place::Block);
     }
-    format!("\n/// `{}` as C lays it out and hands it over (ADR-284 D14).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{} {{\n{}}}\n\n#[allow(dead_code)]\nimpl __nikaia_c_{} {{\n    fn into_nikaia(self) -> Option<{}> {{\n        Some({} {{ {} }})\n    }}\n    fn from_nikaia(value: {}) -> Self {{\n        Self {{ {} }}\n    }}\n}}\n", ty, ty, fields, ty, ty, ty, nikaia_std::block::Text::from(into.join(", ")), ty, nikaia_std::block::Text::from(from.join(", ")))
+    format!("\n/// `{}` as C lays it out and hands it over (ADR-284 D14).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{} {{\n{}}}\n\n#[allow(dead_code)]\nimpl __nikaia_c_{} {{\n    fn into_nikaia(self) -> ::core::option::Option<{}> {{\n        Some({} {{ {} }})\n    }}\n    fn from_nikaia(value: {}) -> Self {{\n        Self {{ {} }}\n    }}\n}}\n", ty, ty, fields, ty, ty, ty, nikaia_std::block::Text::from(into.join(", ")), ty, nikaia_std::block::Text::from(from.join(", ")))
 }
 
 pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: &[CxPlain]) -> String {
@@ -113,6 +113,6 @@ pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: 
     }
     let into_text = nikaia_std::block::Text::from(into.join("\n        "));
     let from_text = nikaia_std::block::Text::from(from.join("\n        "));
-    format!("{}{}\n/// `{}` as C lays it out and hands it over: a tag and a union (ADR-284 D32).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{} {{\n    tag: std::ffi::c_int,\n{}}}\n\n#[allow(dead_code, unreachable_patterns)]\nimpl __nikaia_c_{} {{\n    /// All zero: every member of the union is numbers, for which zero is a value.\n    fn zeroed() -> Self {{\n        // SAFETY: a C int and a union of `#[repr(C)]` structs of numbers and `bool`; all-zero bytes are a value of each.\n        unsafe {{ std::mem::zeroed() }}\n    }}\n    fn into_nikaia(self) -> Option<{}> {{\n        match self.tag {{\n        {}\n        _ => None,\n        }}\n    }}\n    fn from_nikaia(value: {}) -> Self {{\n        match value {{\n        {}\n        }}\n    }}\n}}\n", out, union, ty, ty, held, ty, ty, into_text, ty, from_text)
+    format!("{}{}\n/// `{}` as C lays it out and hands it over: a tag and a union (ADR-284 D32).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{} {{\n    tag: std::ffi::c_int,\n{}}}\n\n#[allow(dead_code, unreachable_patterns)]\nimpl __nikaia_c_{} {{\n    /// All zero: every member of the union is numbers, for which zero is a value.\n    fn zeroed() -> Self {{\n        // SAFETY: a C int and a union of `#[repr(C)]` structs of numbers and `bool`; all-zero bytes are a value of each.\n        unsafe {{ std::mem::zeroed() }}\n    }}\n    fn into_nikaia(self) -> ::core::option::Option<{}> {{\n        match self.tag {{\n        {}\n        _ => None,\n        }}\n    }}\n    fn from_nikaia(value: {}) -> Self {{\n        match value {{\n        {}\n        }}\n    }}\n}}\n", out, union, ty, ty, held, ty, ty, into_text, ty, from_text)
 }
 

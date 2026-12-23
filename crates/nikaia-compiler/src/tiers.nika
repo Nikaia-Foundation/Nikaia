@@ -192,9 +192,11 @@ fn plain_string(names: ref winnow_grammar::InternerContext, ty: ref Type) -> boo
 }
 
 /// The container a written type is, by its last segment, or nothing: a view,
-/// a nullable, a tuple and code are none.
+/// a tuple and code are none. `Vec[String]?` holds the same `Vec[String]`, and
+/// `null` puts no text into it, so it is followed as the plain one is
+/// (ADR-text-representation-v2 D12, #2623).
 fn container_of(names: ref winnow_grammar::InternerContext, ty: ref Type) -> String? {
-	if ty.is_view || ty.is_nullable || ty.is_tuple || ty.code != null {
+	if ty.is_view || ty.is_tuple || ty.code != null {
 		return null
 	}
 	let name = last_segment(names.resolve(ty.name))

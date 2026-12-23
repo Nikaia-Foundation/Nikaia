@@ -1,0 +1,24 @@
+// The copy of `make` that is handed the running block is the compiler's own,
+// so its name draws no warning (#4640, ADR-327 D17).
+enum Tree { Leaf, Node(Tree, Tree) }
+
+fn make(d: i64) -> Tree sync {
+	if d == 0 { return Tree::Leaf }
+	return Tree::Node(make(d - 1), make(d - 1))
+}
+
+fn check(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return check(left) + check(right) + 1 }
+	}
+}
+
+fn main() throws {
+	let mut total = 0
+	for _ in 0..<4 {
+		let a = make(3)
+		total = total + check(a)
+	}
+	println(f"{total}")
+}

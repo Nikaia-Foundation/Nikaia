@@ -75,11 +75,11 @@ pub fn net_address_text(at: net::IpAddr, port: i64) -> String {
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let (host, port) = host_and_port("127.0.0.1:8080")?;
-    if !(AsRef::<str>::as_ref(&(host)) == AsRef::<str>::as_ref(&("127.0.0.1")) && port == 8080) { nikaia_std::abort::assertion_failed("assert(host == \"127.0.0.1\" && port == 8080)", None, &[]) };
+    if !(::core::convert::AsRef::<str>::as_ref(&(host)) == ::core::convert::AsRef::<str>::as_ref(&("127.0.0.1")) && port == 8080) { nikaia_std::abort::assertion_failed("assert(host == \"127.0.0.1\" && port == 8080)", None, &[]) };
     let (six, at) = host_and_port("[::1]:0")?;
-    if !(AsRef::<str>::as_ref(&(six)) == AsRef::<str>::as_ref(&("::1")) && at == 0) { nikaia_std::abort::assertion_failed("assert(six == \"::1\" && at == 0)", None, &[]) };
+    if !(::core::convert::AsRef::<str>::as_ref(&(six)) == ::core::convert::AsRef::<str>::as_ref(&("::1")) && at == 0) { nikaia_std::abort::assertion_failed("assert(six == \"::1\" && at == 0)", None, &[]) };
     let (name, p) = host_and_port("localhost:9")?;
-    if !(AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&("localhost")) && p == 9) { nikaia_std::abort::assertion_failed("assert(name == \"localhost\" && p == 9)", None, &[]) };
+    if !(::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("localhost")) && p == 9) { nikaia_std::abort::assertion_failed("assert(name == \"localhost\" && p == 9)", None, &[]) };
     Ok(())
 }
 

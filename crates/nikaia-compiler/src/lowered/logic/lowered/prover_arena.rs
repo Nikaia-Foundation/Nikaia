@@ -133,7 +133,7 @@ impl TermArena {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn kept_lists(&self) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.reads.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&r| { r.peek().is_some() }) as i64; } __nikaia_count } } }) }
+    pub fn kept_lists(&self) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.reads.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&r| { r.peek().is_some() }) as i64; } __nikaia_count } } }) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn variable_numbers(&self, id: i64) -> Vec<i64> {
@@ -153,7 +153,7 @@ impl TermArena {
         while ((i) as usize) < numbers.len() {
             let n = *unsafe { nikaia_std::proven::read(&numbers, (i) as usize) };
             let mut at: i64 = i;
-            while at > 0 && AsRef::<str>::as_ref(&(self.variable_name(n))) < AsRef::<str>::as_ref(&(self.variable_name(*unsafe { nikaia_std::proven::read(&numbers, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }))) {
+            while at > 0 && ::core::convert::AsRef::<str>::as_ref(&(self.variable_name(n))) < ::core::convert::AsRef::<str>::as_ref(&(self.variable_name(*unsafe { nikaia_std::proven::read(&numbers, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }))) {
                 { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&numbers, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }; unsafe { nikaia_std::proven::write(&mut *numbers, (at) as usize, __nikaia_stored) }; }
                 at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             }

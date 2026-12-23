@@ -1,0 +1,39 @@
+// A list that shrank, a number moved on or set anew, a `?? 7` that gives another
+// number, and a name shadowed by what it made: nothing more is proved of them
+// than of the number itself.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write(
+		"bounds.nika",
+		tmp,
+		"fn popped(mut xs: Vec[i64], k: i64) -> i64 {\n\tif k < 0 || k >= xs.len() {\n\t\treturn 0\n\t}\n\tlet at = k.checked_u32() ?? return 0\n\txs.pop()\n\treturn xs[at]\n}\nfn pushed(mut xs: Vec[i64]) -> i64 {\n\tlet n = xs.len().checked_u32() ?? return 0\n\txs.push(4)\n\tlet got = xs[n]\n\txs.pop()\n\treturn got + xs[n]\n}\nfn stepped(xs: ref Vec[i64], n: i64) -> i64 {\n\tif n < 0 || n >= xs.len() {\n\t\treturn 0\n\t}\n\tlet n = n.checked_add(1) ?? return 0\n\treturn xs[n]\n}\nfn replaced(xs: ref Vec[i64], n: i64) -> i64 {\n\tif n < 0 || n >= xs.len() {\n\t\treturn 0\n\t}\n\tlet n = n.checked_u32() ?? 5\n\treturn xs[n]\n}\nfn written(xs: ref Vec[i64], n: i64) -> i64 {\n\tif n < 0 || n >= xs.len() {\n\t\treturn 0\n\t}\n\tlet mut m = n.checked_u32() ?? return 0\n\tlet got = xs[m]\n\tm = 9\n\treturn got ^ xs[m]\n}\nfn main() {\n}\n",
+	)
+	fs::write(
+		"claims.nika",
+		tmp,
+		"fn shadowed(a: i64, n: i64) {\n\tlet n = a.checked_add(n) ?? return\n\tassert(n >= a)\n}\nfn instead(k: i64) {\n\tlet at = k.checked_u32() ?? 7\n\tassert(at == k || at == 7)\n\tassert(at == k)\n}\nfn moved(k: i64, d: i64) -> i64 {\n\tlet mut at = k.checked_sub(d) ?? return 0\n\tassert(at == k - d)\n\tat += 1\n\tassert(at == k - d)\n\treturn at\n}\nfn absent(k: i64) {\n\tlet o = k.checked_u32()\n\tif o == null {\n\t\tassert(k < 0)\n\t}\n\tassert(k >= 0)\n}\nfn negated(k: i64) {\n\tlet at = k.checked_neg() ?? return\n\tassert(at == 0 - k)\n}\nfn renamed(k: i64) {\n\tlet k = k.checked_u32() ?? return\n\tassert(k >= 0)\n}\nfn main() {\n}\n",
+	)
+	let bounds = process::command(toolchain(), ["check", "--bounds", "bounds.nika"]).dir(tmp.path().to_text()).run()
+	for line in bounds.stdout.lines() {
+		if line.contains("]  ") {
+			println(line.split("checked:").next()?.trim() ?? "")
+		}
+	}
+	let out = process::command(toolchain(), ["check", "--asserts", "claims.nika"]).dir(tmp.path().to_text()).run()
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.contains("  assert(") {
+			println(line.trim())
+		}
+	}
+}

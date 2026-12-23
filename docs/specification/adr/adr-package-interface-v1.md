@@ -9,7 +9,7 @@ build, and no second dependency system grows beside the package one (the
 owner's decisions of December 7, 2026, on "Decision: TLS provider after rustls
 deprecates ring", #3150)
 **Supersedes / Related:**
-[ADR-289](adr-289.md) D6: the socket is `std`'s and the protocol is the package's; D34 (TLS) is changed by D7 here.
+[ADR-net-serve-v1](adr-net-serve-v1.md) D1: the socket is `std`'s and the protocol is the package's; D34 (TLS) is changed by D7 here.
 [ADR-trust-v1](adr-trust-v1.md): a property of the whole program is written in its own manifest; a dependency's trust is ignored.
 [ADR-registry-1](adr-registry-1.md): the resolver, semver checked from the API and the ledger, two majors side by side where no public edge joins them.
 [ADR-rust-boundary-1](adr-rust-boundary-1.md): a package reaches its own Rust through a description; how `tls-aws-lc` reaches `aws-lc-rs`.
@@ -115,7 +115,7 @@ Versions of the interface are resolved by the one resolver.
 
 | | D1 the special case pays, not the common one | D2 the compiler works, not the developer | D3 no cost for the common case | D4 consistent with itself | If it is wrong |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **A** | every program carries TLS | nothing to check | the C or Rust crypto is built into every program with `async-io` | `std` holds a protocol, against ADR-289 D6 | a provider change is a `std` release for everyone |
+| **A** | every program carries TLS | nothing to check | the C or Rust crypto is built into every program with `async-io` | `std` holds a protocol, against ADR-net-serve-v1 D1 | a provider change is a `std` release for everyone |
 | **B** | every program carries every provider | a key to check | as A, times the providers | a TLS-only mechanism; `std` holds a protocol | each new provider is a `std` change |
 | **C** | only TLS users pay | a second resolver for slots | none without TLS | two relations with two versioning rules | an interface change breaks providers with no version to say so |
 | **D** | only TLS users pay | the compiler checks the implementation against the resolved interface | none without TLS | one relation, one resolver; `implementation` is the only addition | an interface major is a new package version, resolved as any other |
@@ -125,7 +125,7 @@ Versions of the interface are resolved by the one resolver.
 Option D. It is the only option in which the swap, the safety against a
 dependency's choice and the versioning of the interface come from one
 mechanism the language already has, the package and its version. A, B and C
-each lose on D4: A and B put a protocol into `std` (ADR-289 D6 says the socket
+each lose on D4: A and B put a protocol into `std` (ADR-net-serve-v1 D1 says the socket
 is `std`'s and the protocol the package's), and C answers the swap with a
 second dependency system whose slot has no version.
 
@@ -187,7 +187,7 @@ older major forwards to the newer so that one implementation serves both.
 `std::net` lends the socket and its readiness waits; the `tls` package's value
 given to `tls:` wraps the lent socket into a connection that reads and writes
 plaintext. Past the handshake a connection is a `net::Connection` as before
-(ADR-289 D34). `aws-lc-rs` is the recommended implementation: `rustls`
+(ADR-net-serve-v1 D7). `aws-lc-rs` is the recommended implementation: `rustls`
 recommends it, it carries the post-quantum key exchange (X25519MLKEM768), and
 the one tool it needs beyond Rust is the C compiler Rust already uses as its
 linker on the host. `tls-libcrux` builds where no C compiler is wanted or

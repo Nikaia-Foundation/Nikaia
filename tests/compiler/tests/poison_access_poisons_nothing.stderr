@@ -1,0 +1,20 @@
+warning[NK2127]: This task isn't checked against what runs beside it: what `look` touches isn't known.
+   --> tests/poison_access_poisons_nothing.nika:28:10
+    |
+ 28 | 	let a = async look(list) catch { 0 }
+    |          ^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `look`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+warning[NK2127]: This task isn't checked against what runs beside it: what `look_both` touches isn't known.
+   --> tests/poison_access_poisons_nothing.nika:35:10
+    |
+ 35 | 	let c = async look_both(list, count) catch { 0 }
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `look_both`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+tests/poison_access_poisons_nothing.nika:5: a task stopped: while reading
+tests/poison_access_poisons_nothing.nika:13: a task stopped: while reading both

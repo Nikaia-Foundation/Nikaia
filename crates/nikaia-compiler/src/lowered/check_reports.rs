@@ -258,7 +258,7 @@ impl CheckState {
         if known { return; }
         let suffix = format!("::{}", name);
         let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for (key, contract) in world.library.functions.iter() { if contract.public && key.ends_with(AsRef::<str>::as_ref(&suffix)) { keys.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
+        for (key, contract) in world.library.functions.iter() { if contract.public && key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { keys.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
         if keys.len() != 1 { return; }
         let key = unsafe { nikaia_std::proven::read(&keys, (0) as usize) };
         let parts: Vec<&str> = key.split("::").collect::<Vec<_>>();

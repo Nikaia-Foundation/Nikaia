@@ -348,14 +348,14 @@ fn fmt_joined(lines: ref Vec[FmtLine]) -> Vec[FmtLine] sync {
 }
 
 fn fmt_joins(before: ref Vec[FmtToken], line: ref Vec[FmtToken]) -> bool sync {
-	let last = before[before.len() - 1].clone()
+	let last = before[before.len() - 1]
 	if last.kind == FmtKind::Comment || last.multi {
 		return false
 	}
 	if line.len() == 0 {
 		return false
 	}
-	let first = line[0].clone()
+	let first = line[0]
 	if first.kind == FmtKind::Open && first.text == "{" {
 		// A head ends before its body's `{`: after a `{` or a lone `}`, the
 		// `{` opens a block statement and keeps its line.
@@ -477,7 +477,7 @@ fn fmt_shape(toks: ref Vec[FmtToken]) -> FmtShape sync {
 	let mut depth: Vec[i64] = []
 	let mut barred: Vec[bool] = []
 	for k in 0..<toks.len() {
-		let t = toks[k].clone()
+		let t = toks[k]
 		let bar = t.kind == FmtKind::Punct && t.text == "|"
 		let top = (stack.last() ?? "").clone()
 		if t.kind == FmtKind::Close {
@@ -519,7 +519,7 @@ fn fmt_bar_opens(toks: ref Vec[FmtToken], k: i64) -> bool sync {
 	if k == 0 {
 		return true
 	}
-	let before = toks[k - 1].clone()
+	let before = toks[k - 1]
 	if before.kind == FmtKind::Open {
 		return true
 	}
@@ -570,7 +570,7 @@ fn fmt_operator_starts(text: String) -> bool sync {
 // How loosely the binary operator at `k` binds, the loosest first; 0 if the
 // token is not one. A method call in a chain binds tightest of all.
 fn fmt_looseness(toks: ref Vec[FmtToken], k: i64) -> i64 sync {
-	let t = toks[k].clone()
+	let t = toks[k]
 	if t.kind != FmtKind::Punct || k == 0 {
 		return 0
 	}
@@ -583,7 +583,7 @@ fn fmt_looseness(toks: ref Vec[FmtToken], k: i64) -> i64 sync {
 		}
 		return 0
 	}
-	let before = toks[k - 1].clone()
+	let before = toks[k - 1]
 	let operand = before.kind == FmtKind::Text
 		|| before.kind == FmtKind::Close
 		|| before.kind == FmtKind::Word
@@ -705,7 +705,7 @@ impl FmtPrinter {
 		if line.toks.len() == 0 {
 			return inner
 		}
-		let first = line.toks[0].clone()
+		let first = line.toks[0]
 		if first.kind == FmtKind::Close {
 			if inner > 0 {
 				return inner - 1
@@ -763,7 +763,7 @@ impl FmtPrinter {
 		let continues = indent > base && line.toks.len() > 0 && line.toks[0].kind != FmtKind::Close
 		let mut head = false
 		for k in 0..<line.toks.len() {
-			let t = line.toks[k].clone()
+			let t = line.toks[k]
 			if shape.depth[k] == 0
 				&& t.kind == FmtKind::Word
 				&& (t.text == "if" || t.text == "while" || t.text == "for" || t.text == "match") {
@@ -788,7 +788,7 @@ impl FmtPrinter {
 					&& !self.in_grammar() {
 					inner = base + 1
 				}
-				self.frames.push(FmtFrame { open: t.text, inner, commas: 0, rules })
+				self.frames.push(FmtFrame { open: t.text.clone(), inner, commas: 0, rules })
 			} else if t.kind == FmtKind::Close {
 				self.frames.pop()
 			} else if t.kind == FmtKind::Punct && t.text == "," && !shape.barred[k] && self.frames.len() > 0 {
@@ -797,7 +797,7 @@ impl FmtPrinter {
 			}
 		}
 		let last = fmt_last_code(line.toks)
-		let end = line.toks[last].clone()
+		let end = line.toks[last]
 		let mut toks = line.toks.clone()
 		let n = self.frames.len()
 		if n > 0 && self.frames[n - 1].commas > 0 && self.next_closes() {
@@ -811,7 +811,7 @@ impl FmtPrinter {
 			}
 		}
 		let glob = end.text == "*" && last > 0 && line.toks[last - 1].text == "::"
-		self.hanging = end.kind == FmtKind::Punct && fmt_operator_ends(end.text.clone()) && !glob
+		self.hanging = end.kind == FmtKind::Punct && fmt_operator_ends(end.text) && !glob
 		self.tail = end.text.clone()
 		self.tail_kind = end.kind
 		self.write(FmtLine { toks, blank: line.blank }, indent)
@@ -963,7 +963,7 @@ fn fmt_closed_head(toks: ref Vec[FmtToken], shape: ref FmtShape, last: i64) -> i
 	let mut head = -1
 	for k in 0..<last + 1 {
 		if shape.depth[k] == 0 {
-			let t = toks[k].clone()
+			let t = toks[k]
 			let word = t.kind == FmtKind::Word
 				&& (t.text == "if" || t.text == "while" || t.text == "for" || t.text == "match")
 			if word && head < 0 {

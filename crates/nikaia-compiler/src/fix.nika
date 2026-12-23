@@ -376,7 +376,7 @@ fn fix_cut(source: String, a: i64, b: i64) -> String? sync {
 /// is left alone, since its help asks the author to choose (#1388), and so is
 /// a place holding no `ref String` or more than one: the edit must be
 /// unambiguous.
-fn fix_text_by_ref(shown: ref Shown, source: ref String) -> CheckEdit? sync {
+fn fix_text_by_ref(shown: ref Shown, source: String) -> CheckEdit? sync {
 	if shown.code != "NK1261" || shown.message.contains("`let`") {
 		return null
 	}

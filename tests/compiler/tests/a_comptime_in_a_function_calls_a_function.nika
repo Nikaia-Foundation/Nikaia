@@ -1,0 +1,12 @@
+fn shout(s: String) -> String {
+	return f"{s}!"
+}
+
+fn g() -> String {
+	comptime T = shout("x")
+	return T.clone()
+}
+
+fn main() throws {
+	println(g())
+}
