@@ -408,7 +408,23 @@ pub(crate) fn check_core_stmt_a_call(value: &Expr) -> bool { matches!(value, Exp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_an_element(value: &Expr) -> bool { matches!(value, Expr::Index { .. } | Expr::Coalesce { .. }) }
+pub(crate) fn check_core_stmt_counted(words: &winnow_grammar::InternerContext, iter: &Expr) -> bool {
+    match iter {
+        Expr::MethodCall { method, args, .. } => {
+            let method = *method;
+            args.is_empty() && words.resolve(method) == "enumerate"
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_element(value: &Expr) -> bool { matches!(value, Expr::Index { .. } | Expr::Field { .. } | Expr::Coalesce { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_copy(value: &Expr) -> bool { matches!(value, Expr::With { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1176,7 +1192,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         match found {
             Ty::Named { ref name, ref args, view } => {
                 let whole = args.is_empty() && !view && is_whole_number(name);
-                let fields = args.is_empty() && (check_core_stmt_a_call(value) || check_core_stmt_an_element(value));
+                let fields = args.is_empty() && (check_core_stmt_a_call(value) || check_core_stmt_an_element(value) || check_core_stmt_a_copy(value));
                 let worded = args.is_empty() && !view && (name == "bool" || name == "f64" || name == "f32" || state.enums.contains_key(nikaia_std::index::as_text(&name)));
                 if whole || has_a_length(name) || a_map_type(name) || fields || worded { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); }
             },
@@ -2707,6 +2723,12 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     if bindings.len() == 1 && elements.len() == 1 {
         match unsafe { nikaia_std::proven::read(&elements, (0) as usize) } {
             Ty::Named { name, args, .. } => { if has_a_length(name) || args.is_empty() { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); } },
+            _ => { },
+        }
+    }
+    if bindings.len() == 2 && elements.len() == 2 && check_core_stmt_counted(world.words, iter) {
+        match unsafe { nikaia_std::proven::read(&elements, (1) as usize) } {
+            Ty::Named { name, args, .. } => { if args.is_empty() && !has_a_length(name) && !is_whole_number(name) { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); } },
             _ => { },
         }
     }
@@ -4526,7 +4548,7 @@ pub(crate) fn check_core_ty_holds_a_list_of_text(state: &CheckState, ty: &Ty, de
             for field in nikaia_std::index::or(match state.structs.get(nikaia_std::index::as_text(&name)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || vec![].into()) { if check_core_ty_holds_a_list_of_text(state, &field.ty, depth - 1) { return true; } }
+            }, || vec![].into()) { if check_core_ty_holds_a_list_of_text(state, &field.ty, unsafe { nikaia_std::proven::sub::<i64>(depth, 1) }) { return true; } }
             return false;
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return check_core_ty_holds_a_list_of_text(state, inner, depth) },

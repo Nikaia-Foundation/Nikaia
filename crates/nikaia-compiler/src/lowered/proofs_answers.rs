@@ -592,12 +592,6 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
             proofs_remember(t, key, asked.as_ref().unwrap(), Option::as_ref(&recorded));
             return asked.unwrap();
         }
-        if locked {
-            match held {
-                ProofsEntry::Unknown(_) => { return ProofsAsked::Unknown; },
-                _ => { },
-            }
-        }
     }
     {
         let cheap = proofs_cheap(t, normal, key);
@@ -607,6 +601,15 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
             return nikaia_std::index::or(cheap, || ProofsAsked::Unknown);
         }
     };
+    if recorded.is_some() && locked {
+        match nikaia_std::index::or(match recorded.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || ProofsEntry::Unknown(String::from(""))) {
+            ProofsEntry::Unknown(_) => { return ProofsAsked::Unknown; },
+            _ => { },
+        }
+    }
     if recorded.is_none() {
         if (t.unrecorded.len() as i64) >= PROOFS_UNRECORDED { t.unrecorded.clear(); }
         t.unrecorded.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string()));

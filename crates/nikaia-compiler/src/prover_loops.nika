@@ -420,9 +420,9 @@ fn loop_record_of(
 				Expr::If { cond, then_branch, else_branch, .. } => {
 					let only_break = then_branch.stmts.len() == 1
 						&& match then_branch.stmts[0].node {
-							Stmt::Break => true,
-							else => false,
-						}
+						Stmt::Break => true,
+						else => false,
+					}
 					if else_branch == null && only_break {
 						let at_head = LoopPath {
 							constraints: [],
@@ -519,8 +519,8 @@ fn loop_record_of(
 					unsteady.insert(name.clone())
 					if loop_steps_by_a_pick(arena, name, value)
 						|| loop_steps_to_a_made_up(arena, value, end.path.constraints) {
-							ranged.insert(name.clone())
-						}
+						ranged.insert(name.clone())
+					}
 				} else {
 					let mut seen = steps.remove(name) ?? []
 					seen.push(delta ?? 0)
@@ -585,8 +585,8 @@ fn loop_record_of(
 			for n in read {
 				if !state.contains(n)
 					&& (end.path.values.contains_key(n) || end.path.unread.contains(n)) {
-						local = true
-					}
+					local = true
+				}
 			}
 		}
 		if !local {
@@ -795,15 +795,15 @@ fn loop_value(
 		Expr::LitBool(b, _) => arena.int(if b { 1 } else { 0 }),
 		Expr::MethodCall { receiver, method, args, .. } if args.len() == 1
 			&& (words.resolve(method) == "min" || words.resolve(method) == "max") => {
-				let a = loop_read(arena, receiver, path, ints, pinned, words, false) ?? return null
-				let b = loop_read(arena, args[0], path, ints, pinned, words, false) ?? return null
-				let picked = words.resolve(method)
-				let result = arena.var(f"{picked}~{arena.nodes.len()}")
-				for fact in min_max_facts(arena, picked, result, a, b) {
-					path.constraints.push(fact)
-				}
-				result
-			},
+			let a = loop_read(arena, receiver, path, ints, pinned, words, false) ?? return null
+			let b = loop_read(arena, args[0], path, ints, pinned, words, false) ?? return null
+			let picked = words.resolve(method)
+			let result = arena.var(f"{picked}~{arena.nodes.len()}")
+			for fact in min_max_facts(arena, picked, result, a, b) {
+				path.constraints.push(fact)
+			}
+			result
+		},
 		else => {
 			// **A mask or a shift inside it is a name of its own** (#3105),
 			// fresh on the path, with what `mask_facts` or `shift_facts` says
@@ -1041,6 +1041,20 @@ fn loop_forget(mut arena: logic::TermArena, mut path: LoopPath, name: String) {
 	path.caps.remove(name)
 }
 
+/// The names the expressions of a statement assign before it is done, which
+/// a way out in the middle of it may find changed: a `let` and an assignment
+/// have not bound theirs yet.
+fn loop_changed_inside(
+	stmt: ref Stmt,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	return match stmt {
+		Stmt::Let { value, .. } => assigned_in_expr(value, words),
+		Stmt::Assign { value, .. } => assigned_in_expr(value, words),
+		else => assigned_in_statement(stmt, words),
+	}
+}
+
 /// **The statements of a block, on each live path** (ADR-prover-loops-v1 D1): the paths
 /// still running after it; each that left is in `ends`. Nothing where a
 /// statement leaves in a way this does not follow.
@@ -1102,12 +1116,32 @@ fn loop_block(
 			lengths = moved
 			moved = []
 		}
+		// **A way out inside an expression** (`a.push(f(x) ?? return null)`): what
+		// leaves the function never reaches past the loop, so the turn goes on
+		// where it does not; a `break` or a `continue` there is an end of its own.
+		let breaks = leaves_the_turn(stmt.node, throwing, holes_of, LeaveWays::Breaks)
+		let continues = leaves_the_turn(stmt.node, throwing, holes_of, LeaveWays::Continues)
+		let changing = loop_changed_inside(stmt.node, words)
 		for path in live {
 			let mut p = path.clone()
 			let mut ended: String = ""
 			let mut keep = true
 			for name in moved {
 				loop_forget(arena, p, name)
+			}
+			if breaks || continues {
+				let mut left = p.clone()
+				for name in changing {
+					if left.values.contains_key(name) {
+						loop_forget(arena, left, name)
+					}
+				}
+				if breaks {
+					ends.push(LoopEnd { kind: "break", path: left.clone() })
+				}
+				if continues {
+					ends.push(LoopEnd { kind: "turn", path: left })
+				}
 			}
 			let from = next.len()
 			match stmt.node {
@@ -1121,9 +1155,6 @@ fn loop_block(
 					ended = "return"
 				},
 				Stmt::Let { names, ty, value, .. } => {
-					if leaves_stmt(stmt.node, throwing, holes_of, true) {
-						return null
-					}
 					for n in assigned_in_statement(stmt.node, words) {
 						if p.values.contains_key(n) {
 							loop_forget(arena, p, n)
@@ -1145,19 +1176,19 @@ fn loop_block(
 					if term == null
 						&& names.len() == 1
 						&& loop_whole_let(ty, value, inferred, words) {
-							// A whole number nothing here reads is a name of
-							// its own, fresh on each path, so what tests it
-							// constrains it (`let d: i64 = ds[k]`, then
-							// `return 0 if d > 15`).
-							let n = words.resolve(names[0]).clone()
-							let fresh = arena.var(f"{n}~{arena.nodes.len()}")
-							// An unsigned one is not negative, by its type.
-							if loop_unsigned_let(ty, value, inferred, words) {
-								let zero = arena.int(0)
-								p.constraints.push(arena.ge(fresh, zero))
-							}
-							term = fresh
+						// A whole number nothing here reads is a name of
+						// its own, fresh on each path, so what tests it
+						// constrains it (`let d: i64 = ds[k]`, then
+						// `return 0 if d > 15`).
+						let n = words.resolve(names[0]).clone()
+						let fresh = arena.var(f"{n}~{arena.nodes.len()}")
+						// An unsigned one is not negative, by its type.
+						if loop_unsigned_let(ty, value, inferred, words) {
+							let zero = arena.int(0)
+							p.constraints.push(arena.ge(fresh, zero))
 						}
+						term = fresh
+					}
 					if term != null && names.len() == 1 {
 						let n = words.resolve(names[0]).clone()
 						p.unread.remove(n)
@@ -1165,14 +1196,20 @@ fn loop_block(
 					}
 				},
 				Stmt::Assign { target, op, value } => {
-					if leaves_stmt(stmt.node, throwing, holes_of, true) {
-						return null
-					}
+					// **A followed field is written by its path** (`p.hi += 1`,
+					// `self.at = i`), as a name is.
 					let name = match target {
 						Expr::Variable(s, _) => words.resolve(s).clone(),
+						Expr::Field { .. } => path_of(target, words) ?? "",
 						else => "",
 					}
-					if name != "" && p.values.contains_key(name) {
+					if !p.values.contains_key(name) {
+						for n in assigned_in_statement(stmt.node, words) {
+							if p.values.contains_key(n) {
+								loop_forget(arena, p, n)
+							}
+						}
+					} else {
 						let read = loop_value(arena, value, p, ints, pinned, words)
 						let old = p.values[name] ?? arena.var(name)
 						let mut updated: i64? = null
@@ -1241,9 +1278,6 @@ fn loop_block(
 					if handled {
 						keep = false
 					} else {
-						if leaves_stmt(stmt.node, throwing, holes_of, true) {
-							return null
-						}
 						for n in assigned_in_statement(stmt.node, words) {
 							if p.values.contains_key(n) {
 								loop_forget(arena, p, n)
@@ -1252,13 +1286,8 @@ fn loop_block(
 					}
 				},
 				Stmt::While { cond, body } => {
-					// The condition leaves the outer turn; the body's own
-					// ends are followed by the inner walk, its `return`s
-					// pushed to `ends` (#3690), and checked only where it is
-					// not followed.
-					if leaves_within(cond, throwing, holes_of, true, false) {
-						return null
-					}
+					// The body's own ends are followed by the inner walk, its
+					// `return`s pushed to `ends` (#3690).
 					let none: Vec[winnow_grammar::Symbol] = []
 					if loop_inner_while(
 						arena,
@@ -1284,9 +1313,6 @@ fn loop_block(
 					) {
 						keep = false
 					} else {
-						if leaves_stmt(stmt.node, throwing, holes_of, true) {
-							return null
-						}
 						for n in assigned_in_statement(stmt.node, words) {
 							if p.values.contains_key(n) {
 								loop_forget(arena, p, n)
@@ -1298,9 +1324,6 @@ fn loop_block(
 					}
 				},
 				Stmt::For { bindings, iter, body, handler, .. } => {
-					if leaves_within(iter, throwing, holes_of, true, false) {
-						return null
-					}
 					if handler == null
 						&& loop_inner_while(
 							arena,
@@ -1326,9 +1349,6 @@ fn loop_block(
 						) {
 							keep = false
 						} else {
-							if leaves_stmt(stmt.node, throwing, holes_of, true) {
-								return null
-							}
 							for n in assigned_in_statement(stmt.node, words) {
 								if p.values.contains_key(n) {
 									loop_forget(arena, p, n)
@@ -1340,9 +1360,6 @@ fn loop_block(
 						}
 				},
 				else => {
-					if leaves_stmt(stmt.node, throwing, holes_of, true) {
-						return null
-					}
 					for n in assigned_in_statement(stmt.node, words) {
 						if p.values.contains_key(n) {
 							loop_forget(arena, p, n)
@@ -1760,6 +1777,13 @@ fn loop_expr_stmt(
 ) -> bool? {
 	match expr {
 		Expr::If { cond, then_branch, else_branch, .. } => {
+			// What the condition itself changes is no value of before it.
+			let mut path = path.clone()
+			for name in assigned_in_expr(cond, words) {
+				if path.values.contains_key(name) {
+					loop_forget(arena, path, name)
+				}
+			}
 			let c = loop_read(arena, cond, path, ints, pinned, words, true)
 			let mut yes = path.clone()
 			let mut no = path.clone()
@@ -2074,6 +2098,7 @@ fn loop_candidates(
 		found.push((guess, "tail test"))
 	}
 	found.extend(loop_octagons(arena, record))
+	found.extend(loop_affine(arena, record))
 	found.extend(loop_alike(arena, record))
 	found.extend(loop_flagged(arena, record))
 	found.extend(loop_unrolled(arena, record, steady, proved, asked))
@@ -2366,6 +2391,185 @@ fn loop_octagons(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i6
 			if at_least {
 				found.push((arena.ge(left, right), origin.clone()))
 			}
+		}
+	}
+	return found
+}
+
+/// How many names, and how many different turns, [`loop_affine`] solves for.
+fn loop_affine_most() -> i64 {
+	return 24
+}
+
+/// The greatest whole number that divides both, `0` for two zeros.
+fn loop_gcd(a: i64, b: i64) -> i64 {
+	let mut x = a.abs()
+	let mut y = b.abs()
+	while y != 0 {
+		let by = y
+		// `by` is not 0, and `x` and `by` are never negative.
+		let rest = x.checked_rem(by) ?? break
+		x = by
+		y = rest
+	}
+	return x
+}
+
+/// **Every equality the steps keep** (ADR-prover-loops-v1 D5 method 1): each
+/// path of a turn is a row of what it adds to each name, and `c · (x - x@)`
+/// summed to `0` holds past every turn where `c` is orthogonal to every row.
+/// So two lists pushed under one `if` are as long as each other (`a == b`),
+/// one that gets two items for the other's one is twice as long (`b == 2 ·
+/// a`), and what two branches count apart is the turns (`a + b == i`). One
+/// guess for each name the others say, by elimination over whole numbers;
+/// the pairs that step by one constant are the closed forms' own.
+fn loop_affine(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64, String)] sync {
+	let mut found: Vec[(i64, String)] = []
+	let origin: String = "closed forms"
+	let mut names: Vec[String] = []
+	let mut steady: Vec[bool] = []
+	let mut turns = 0
+	let mut varies = false
+	// The steady names first, so that the others are said over them.
+	for pass in 0..<2 {
+		for (name, deltas) in record.steps {
+			let first = deltas.first() ?? continue
+			let one = deltas.iter().all(fn(d) { d == first })
+			if one != (pass == 0) {
+				continue
+			}
+			names.push(name.clone())
+			steady.push(one)
+			turns = deltas.len()
+			if !one {
+				varies = true
+			}
+		}
+	}
+	if !varies || names.len() < 2 || names.len() > loop_affine_most() {
+		return found
+	}
+	let mut rows: Vec[Vec[i64]] = []
+	for k in 0..<turns {
+		let mut row: Vec[i64] = []
+		for name in names {
+			let deltas = record.steps[name] ?? return found
+			let step = deltas.get(k) ?? return found
+			if step.abs() > 1000 {
+				return found
+			}
+			row.push(step)
+		}
+		if !rows.contains(row) {
+			rows.push(row)
+		}
+	}
+	if rows.len() > loop_affine_most() {
+		return found
+	}
+	// Reduced rows: each has a name of its own, which no other row reads.
+	let mut pivots: Vec[i64] = []
+	for col in 0..<names.len() {
+		let rank = pivots.len()
+		let mut at = rank
+		while at < rows.len() && (rows[at].get(col) ?? 0) == 0 {
+			at += 1
+		}
+		if at >= rows.len() {
+			continue
+		}
+		rows.swap(rank, at)
+		let pivot = rows[rank].clone()
+		for r in 0..<rows.len() {
+			let f = rows[r].get(col) ?? 0
+			if r == rank || f == 0 {
+				continue
+			}
+			let mut shared = 0
+			let mut reduced: Vec[i64] = []
+			for c in 0..<names.len() {
+				let here = rows[r].get(c) ?? 0
+				let head = pivot.get(col) ?? 0
+				let other = pivot.get(c) ?? 0
+				// Every entry is a step or a row reduced below the limit.
+				if here > 1000000 || here < -1000000
+					|| head > 1000000 || head < -1000000
+					|| other > 1000000 || other < -1000000
+					|| f > 1000000 || f < -1000000 {
+					return found
+				}
+				let v = here * head - other * f
+				shared = loop_gcd(shared, v)
+				reduced.push(v)
+			}
+			for c in 0..<reduced.len() {
+				if shared > 1 {
+					reduced[c] = reduced[c] / shared
+				}
+				if reduced[c].abs() > 1000000 {
+					return found
+				}
+			}
+			rows[r] = reduced
+		}
+		pivots.push(col)
+	}
+	for free in 0..<names.len() {
+		if (free < steady.len() && steady[free]) || pivots.contains(free) {
+			continue
+		}
+		// `scale · free` is what the pivots' names say of it.
+		let mut scale = 1
+		for r in 0..<pivots.len() {
+			let row = rows.get(r) ?? return found
+			let own = (row.get(pivots[r]) ?? 0).abs()
+			if own > 1000000 || own < 0 || scale > 64 || scale < -64 {
+				break
+			}
+			if (row.get(free) ?? 0) != 0 {
+				let cut = scale / loop_gcd(scale, own)
+				if cut > 64 || cut < -64 {
+					return found
+				}
+				scale = cut * own
+			}
+			if scale > 64 {
+				break
+			}
+		}
+		if scale > 64 || scale < -64 {
+			continue
+		}
+		let mut left = loop_scaled_offset(arena, record, names[free], scale)
+		let mut right: i64? = null
+		let mut small = true
+		for r in 0..<pivots.len() {
+			let row = rows.get(r) ?? return found
+			let said = row.get(free) ?? 0
+			let divisor = row.get(pivots[r]) ?? 0
+			if said > 1000000 || said < -1000000 {
+				return found
+			}
+			let part = (said * scale).checked_div(divisor) ?? return found
+			if part == 0 {
+				continue
+			}
+			if part.abs() > 64 {
+				small = false
+				break
+			}
+			let term = loop_scaled_offset(arena, record, names[pivots[r]], part.abs())
+			if part < 0 {
+				left = arena.add(left, term)
+			} else if right == null {
+				right = term
+			} else {
+				right = arena.add(right ?? term, term)
+			}
+		}
+		if small {
+			let sum = right ?? arena.int(0)
+			found.push((arena.equal(left, sum), origin.clone()))
 		}
 	}
 	return found

@@ -1519,7 +1519,7 @@ pub(crate) fn check_core_flow_parts_at(pattern: &MatchPattern, at: i64, count: i
         MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { check_core_flow_parts_at(alternative, at, count, out); } },
         _ => {
             let parts: Vec<MatchPattern> = match check_core_flow_tuple_parts(pattern, count) { Some(__nikaia_value) => __nikaia_value, None => return };
-            out.push((*(&parts[nikaia_std::index::at(at)])).clone());
+            out.push((*(&parts[(at) as usize])).clone());
         },
     }
 }

@@ -816,13 +816,13 @@ fn declare_items(
 					let key = view.text(name)
 					let mut contract = TypeContract::empty()
 					contract.public = is_public
-					// **A `pub` struct's written rules are its contract**
-					// (ADR-369 D2, ADR-269 D18): published as written.
-					if is_public {
-						contract.rules = rules.iter().map(fn(r) {
-							written_expression(view.words, r.node)
-						}).collect()
-					}
+					// **A struct's written rules are its contract** (ADR-369 D2,
+					// ADR-269 D18), as written: a `pub` one's is published
+					// (`ledger_text`), a private one's is kept by the package's
+					// other files.
+					contract.rules = rules.iter().map(fn(r) {
+						written_expression(view.words, r.node)
+					}).collect()
 					contract.tethered = tethered_fields(view.words, fields, borrowing_names)
 					contract.mixed = mixed_fields(view.words, fields)
 					contract.fields = declared_fields(

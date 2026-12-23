@@ -638,13 +638,36 @@ fn check_core_stmt_a_call(value: ref Expr) -> bool sync {
 	}
 }
 
-/// An element taken from a list, `xs[i]`, or a `??`'s value
+/// Whether a `for` walks `xs.iter().enumerate()`, whose second name is the
+/// element.
+fn check_core_stmt_counted(
+	words: ref winnow_grammar::InternerContext,
+	iter: ref Expr,
+) -> bool sync {
+	return match iter {
+		Expr::MethodCall { method, args, .. } => {
+			args.is_empty() && words.resolve(method) == "enumerate"
+		},
+		else => false,
+	}
+}
+
+/// An element taken from a list, `xs[i]`, a field of one, or a `??`'s value
 /// (`xs.first() ?? return 0`): a value of a type of fields read through them
 /// as a call's result is (ADR-369 D3, #3063).
 fn check_core_stmt_an_element(value: ref Expr) -> bool sync {
 	return match value {
 		Expr::Index { .. } => true,
+		Expr::Field { .. } => true,
 		Expr::Coalesce { .. } => true,
+		else => false,
+	}
+}
+
+/// `s with { … }`.
+fn check_core_stmt_a_copy(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::With { .. } => true,
 		else => false,
 	}
 }
@@ -1820,7 +1843,9 @@ fn check_core_stmt_let[H: CheckHost](
 				// names of the prover, as a parameter's are.
 				let whole = args.is_empty() && !view && is_whole_number(name)
 				let fields = args.is_empty()
-					&& (check_core_stmt_a_call(value) || check_core_stmt_an_element(value))
+					&& (check_core_stmt_a_call(value)
+							|| check_core_stmt_an_element(value)
+							|| check_core_stmt_a_copy(value))
 				// **A `bool` or an `enum` shows as a few words** (#2633): a
 				// raw sink's part of one is proved (ADR-raw-sinks-1 D2), as a
 				// float's, which shows as a number (#2634).
@@ -4832,6 +4857,18 @@ fn check_core_stmt_for[H: CheckHost](
 				// a whole-number element is a whole number of the prover
 				// (ADR-prover-refusals-v1 D7, #2393).
 				if has_a_length(name) || args.is_empty() {
+					state.facts.whole_lets.insert(span.start as i64, name.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	// So is the element of `for (i, h) in hs.iter().enumerate()`, where it is a
+	// struct's.
+	if bindings.len() == 2 && elements.len() == 2 && check_core_stmt_counted(world.words, iter) {
+		match elements[1] {
+			Ty::Named { name, args, .. } => {
+				if args.is_empty() && !has_a_length(name) && !is_whole_number(name) {
 					state.facts.whole_lets.insert(span.start as i64, name.clone())
 				}
 			},
