@@ -1109,3 +1109,114 @@ Times are beyond the compile of the program (9 to 11 s), measured by
 and 653,936 log steps, in 3 min 27 s. Not measured: a Booth multiplier and
 the QF_BV multiplier files, since the bit-blaster (#4249) is not on this
 lane, and the engine is not yet routed from the strategy layer.
+
+## 8. What the AI-written solvers of 2026 do better, and what we take from it
+
+Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
+(400 main-track files, 5000 s; the page `results.html` there still shows an
+older year). Read as well: the submitted archives and the papers
+arXiv 2609.14836 (LymphoSAT), 2509.07367 (SATLUTION), 2610.24369 (Tactix),
+2609.16706 (primo) and 2612.34628 (SMAT). What a paper reports is its authors'
+measurement, not ours.
+
+| solver | written by | solved | PAR-2 |
+| :--- | :--- | ---: | ---: |
+| satsuma-iter-kissat (winner) | people | 276 | 3647 |
+| satsuma-iter-ae-kissat-mab | people, one part AI-tuned | 269 | 3697 |
+| kissat-mab-hypre | people | 255 | 3996 |
+| kissat-mab-hypre-evolve (best AI entry) | AI changes to the row above | 255 | 4010 |
+| kissat-mab-hypre-satlution | AI changes to kissat-mab-hypre | 253 | 4067 |
+| LymphoSAT | AI: 126 special solvers before kissat | 251 | 4177 |
+| mergesat-l | AI changes to mergesat (4528, 238) | 245 | 4386 |
+| kissat (baseline) | people | 238 | 4612 |
+
+**No AI entry won the main track.** The entries people wrote solve 324 files
+together, the AI entries 321, both 344. LymphoSAT was first on the satisfiable
+files (146).
+
+* **Tuning heuristics by AI gained little.** The two changed versions of
+  kissat-mab-hypre are behind their base (4010 and 4067 against 3996), and
+  the tuned kissats (`kissat-evolve*`, `kissat-mab-eae*`: 4710 to 4891) are
+  behind plain kissat. SATLUTION's paper reports the opposite on the files of
+  2024 it evolved on and of 2025; it did not carry over to 2026.
+* **Special solvers gained a lot where they fit.** LymphoSAT measures 95
+  features of a file, tries a matching special solver, and falls back to
+  kissat. It solves 16 files no entry of people solves, 12 of them linear
+  equation systems in 0.04 s each, and 38 files under one second (kissat: 13).
+  Its paper builds one solver for each of 189 families, about 1.5 hours and 37
+  dollars each: faster than the best of four winners on 121 of them on files
+  held out, by 5 times on average with the proof's check counted. Its authors
+  had the most success with VeriPB proofs.
+* **The largest single lever is symmetry**, and people built it. Satsuma in
+  front of kissat gains 51 files and loses 13: graph colouring 22 of 25 against
+  10, exam scheduling 12 against 1, `chnl` and `count` 6 against 0 each.
+
+### 8.1 Tactix: the one to beat in 2027
+
+Published in October 2026, after the competition, written with AI agents and
+under the MIT licence. On the files of 2024 to 2026 (1166, 5000 s), by its
+authors' measurement:
+
+| solver | solved | PAR-2 |
+| :--- | ---: | ---: |
+| Tactix | 1006 | 1810 |
+| Satsuma + kissat (winner of 2026) | 965 | 2260 |
+| LymphoSAT | 947 | 3003 |
+| kissat 4.0.4 | 881 | 2892 |
+
+It is not a new search but **everything known in one solver**, and its history
+says what each part was worth:
+
+| version | day | solved | what came in |
+| ---: | ---: | ---: | :--- |
+| 1 | 5 | 625 | clause learning, restarts, clause reduction |
+| 2 | 11 | 735 | variable elimination, vivification, subsumption, congruence |
+| 3 | 34 | 818 | local search, sweeping, blocked and covered clauses |
+| 4 | 71 | 977 | better elimination and congruence, **symmetry**, substitution proofs |
+| 5 | 80 | 979 | special reasoning after LymphoSAT |
+| now | 93 | 1006 | **GF(2) algebra**, more special reasoning |
+
+Three habits of its development are worth as much as the techniques: a
+milestone is a set of files that must all be solved in a time, and is kept as
+a regression test; the sets are chosen from files exactly one rival solves;
+and random orders of the inprocessing steps are fuzzed, which failed far more
+often than the default order.
+
+### 8.2 SMT
+
+* **primo** (QF_LRA, 35 000 lines, written from the literature without reading
+  other solvers' code) passes OpenSMT, the winner of 2026, by 13 % of PAR-2 at
+  1200 s. Before its parameters were tuned it was behind. Its named gains: a
+  pivot rule for sparse rows, slack variables shared between bounds of one
+  term, small rationals in machine words, the phase of a bound taken from the
+  simplex's current values, one-sided variables eliminated.
+* **SMAT** (up to 147 agents, three hours, about 4600 dollars) reports more
+  than the track winners' scores in all five tracks at **10 s a file**, not the
+  competition's 1200 s; the code was announced, not published.
+
+### 8.3 Licences
+
+kissat and the entries built on it, Satsuma and Tactix are MIT (Satsuma's
+optional part `cliquer` is GPL, so the winner's package is GPLv3).
+LymphoSAT's archive holds no licence of its own: its ideas may be described,
+its code not taken. We take ideas, and no code, from any of them.
+
+### 8.4 What we take
+
+1. **The basics first**: variable elimination (#4435), subsumption (#4437),
+   vivification (#4438), probing (#4439), and congruence of gates ("The SAT solver merges gates with
+   equal inputs (congruence closure)", #4730). They took Tactix from 625 to 818 files.
+2. **Symmetry breaking where the file has symmetries.** Ours exists (§7.3) and
+   its steps are now accepted by VeriPB. The competition's `run.sh` switches it
+   on: at 5000 s its search costs little, at the 60 s of §7.3 it cost a file.
+3. **Our own algebra, chosen by the file's structure** ("The SAT solver chooses
+   symmetry breaking and its algebraic engines from the file's structure",
+   #4731). GF(2) is the part
+   Tactix added last and LymphoSAT has in part; ours is checked and refutes a
+   Tseitin file of 120 nodes in 0.01 s (`solver-competitions.md` §2).
+   Multipliers (§7.7) and counting (#4445) are not reached from a plain CNF
+   yet, and linear systems modulo 3 in one-hot form are missing.
+4. **Gates by milestones and fuzzed orders**, from the first inprocessing step
+   on ("The SAT search is fuzzed with random orders of its inprocessing steps",
+   #4732). A tuned value is judged on families it never saw (§3.8 holds out files,
+   not families).
