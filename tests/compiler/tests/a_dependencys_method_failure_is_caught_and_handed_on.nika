@@ -16,10 +16,7 @@ fn toolchain() -> String throws {
 
 fn main() throws {
 	let tmp = fs::scratch()
-	process::run(
-		"mkdir",
-		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
-	)
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
 	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"lib/src/main.nika",
@@ -36,7 +33,7 @@ fn main() throws {
 		tmp,
 		"use lib\nuse std::io\n\nstruct Mine { at: i64 }\nimpl Error for Mine {\n\tfn message(ref self) -> String { f\"mine at {self.at}\" }\n}\n\nfn two(r: ref lib::Runner) throws { r.two() }\nfn one(r: ref lib::Runner) throws { r.one() }\nfn step(r: ref lib::Runner) throws { r.step() }\nfn free() throws { lib::pass(fn { throw Mine { at: 7 } }) }\nfn pass(r: ref lib::Runner) throws { r.pass(fn { throw Mine { at: 8 } }) }\n\nfn main() throws {\n\tlet r = lib::Runner { n: 1 }\n\tr.two() catch {\n\t\tlib::Late { at } => println(f\"two: late {at}\"),\n\t\telse => println(\"two: other\"),\n\t}\n\tr.one() catch {\n\t\tlib::Late { at } => println(f\"one: late {at}\"),\n\t}\n\tr.step() catch {\n\t\tlib::Late { at } => println(f\"step: late {at}\"),\n\t\telse => println(\"step: other\"),\n\t}\n\ttwo(r) catch { println(f\"two: {error}\") }\n\tone(r) catch { println(f\"one: {error}\") }\n\tstep(r) catch { println(f\"step: {error}\") }\n\tfree() catch { println(f\"free: {error}\") }\n\tlib::pass(fn { throw Mine { at: 4 } }) catch {\n\t\tMine { at } => println(f\"free: mine {at}\"),\n\t\telse => println(\"free: other\"),\n\t}\n\tpass(r) catch { println(f\"pass: {error}\") }\n\tr.pass(fn { throw Mine { at: 5 } }) catch {\n\t\tMine { at } => println(f\"pass: mine {at}\"),\n\t\telse => println(\"pass: other\"),\n\t}\n}\n",
 	)
-	let out = process::run(toolchain(), ["run"]; dir: f"{tmp.path().to_text()}/app")
+	let out = process::command(toolchain(), ["run"]).dir(f"{tmp.path().to_text()}/app").run()
 	let mut shown: Vec[String] = []
 	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
 		if !line.trim().starts_with("Compiling") {

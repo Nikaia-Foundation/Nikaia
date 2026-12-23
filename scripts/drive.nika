@@ -822,14 +822,14 @@ fn drive_silence_stop_hook(by: String) throws {
 		} else if fs::read_to_string(hook, at) == "" {
 			state = f"already empty in {home}"
 		} else {
-			let written = text::parse_i64(process::run("stat", ["-c", "%Y", f"{home}/{hook}"]).stdout.trim()) ?? 0
-			let up = process::run("cat", ["/proc/uptime"]).stdout.trim().split(".").collect()[0].clone()
+			let written = text::parse_i64(process::command("stat", ["-c", "%Y", f"{home}/{hook}"]).run().stdout.trim()) ?? 0
+			let up = process::command("cat", ["/proc/uptime"]).run().stdout.trim().split(".").collect()[0].clone()
 			fs::write(hook, at, "")
 			state = f"emptied in {home}, written {drive_now() - written} s ago, container up {up} s"
 		}
 	}
 	if by == "watch" && !state.starts_with("emptied") { return }
-	let time = process::run("date", ["-u", "+%Y-%m-%dT%H:%M:%SZ"]).stdout.trim().clone()
+	let time = process::command("date", ["-u", "+%Y-%m-%dT%H:%M:%SZ"]).run().stdout.trim().clone()
 	drive_log(f"STOP-HOOK {by} {time}: {state}")
 }
 // Takes the suite lock: waits in 60 s steps while another live driver holds
