@@ -1297,7 +1297,8 @@ fn drive_queue_list() throws {
 // `queue-<lane>-<name>` for the release. Then, once for the whole batch and
 // only where it brought a generator input (drive_merge_generates), the
 // generated files are made again from HEAD's tree (drive_queue_regenerate)
-// and committed. Then HEAD is published as `red/next` (drive_red_next), the
+// and committed. Then, unless their ledgers were not refreshed green
+// (drive_ledgers_not_green), HEAD is published as `red/next` (drive_red_next), the
 // integrator's newest state the lanes rebase or merge their queue onto;
 // develop itself is pushed only by the land (`--land DIR`).
 fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: String, badges: String) throws {
@@ -1357,12 +1358,18 @@ fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: Stri
 	}
 	let mut brought: Vec[String] = []
 	for line in process::run("git", ["diff", "--name-only", base.clone(), "HEAD"]).stdout.split("\n") { brought.push(line.trim().clone()) }
+	let mut stale = false
 	if merged.len() > 0 && drive_merge_generates(brought) {
 		drive_queue_regenerate(base, merged, tips, lower, build, badges)
+		stale = drive_ledgers_not_green()
 	}
 	drive_merge_unlock()
 	let head = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
-	if merged.len() > 0 { drive_red_next(head.clone()) }
+	if stale {
+		println(f"RED-NEXT not published: the ledgers of {drive_short(head)} were not refreshed green ({drive_ledgers_failed()}); repair them, or take the batch back with `git reset --keep {drive_short(base)}`, then push red/next")
+	} else {
+		if merged.len() > 0 { drive_red_next(head.clone()) }
+	}
 	println(f"QUEUE HEAD {drive_short(head)}")
 }
 
@@ -4071,6 +4078,15 @@ fn drive_ledgers_settle(name: String) throws {
 		return
 	}
 	fs::write(drive_ledgers_stamp(), drive_here(), drive_ledgers_inputs(name) + "\n")
+}
+
+// Whether the last refresh left ledgers nobody may build on: it failed, or it
+// stopped before `ledgers.nika` ran. `--queue-merge` then does not publish
+// `red/next`: every lane would take a book that lacks answers into its queue
+// (2026-12-23: 11 of packages/logic, refused under --locked).
+fn drive_ledgers_not_green() -> bool throws {
+	if fs::exists(drive_ledgers_failed(), drive_here()) { return true }
+	return fs::exists("scripts/ledgers.nika", drive_here()) && !fs::exists(drive_ledgers_ran(), drive_here())
 }
 
 // There once `ledgers.nika -- --refresh` itself ran green: a refresh that

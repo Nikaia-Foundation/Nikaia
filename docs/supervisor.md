@@ -261,7 +261,9 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
 * **`red/next` holds the integrator's newest state** (owner, 2026-12-22).
   `--queue-merge` force-pushes HEAD to `red/next` once the batch is merged
   and regenerated, and `--land` sets it to `develop`'s head after the push
-  and the release (`RED-NEXT <sha>` in the output). A lane rebases or merges
+  and the release (`RED-NEXT <sha>` in the output). A batch whose ledger
+  refresh failed is not published (`RED-NEXT not published`): the red session
+  repairs the ledgers or takes the batch back first. A lane rebases or merges
   its queue onto `origin/red/next`, not onto `develop`, so the next batch
   starts from the state the integrator already regenerated and its merge
   makes the generated files again in fewer rounds. When a queue is dropped
