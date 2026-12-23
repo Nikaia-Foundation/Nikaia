@@ -16,7 +16,7 @@ fn toolchain(repo: String) -> String throws {
 }
 
 fn git(tmp: ref fs::Root, args: Vec[String]) -> String throws {
-    return process::run("git", args; dir: tmp.path().to_text()).stdout
+    return process::command("git", args).dir(tmp.path().to_text()).run().stdout
 }
 
 fn main() throws {
@@ -24,7 +24,7 @@ fn main() throws {
     let nikaia = toolchain(repo.clone())
     let tmp = fs::scratch()
     let part = "docs/specification/30-nikaia-tooling.md"
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/docs/specification"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/docs/specification"]).run()
     git(tmp, ["init", "-q"])
     git(tmp, ["config", "user.email", "t@t"])
     git(tmp, ["config", "user.name", "t"])
@@ -33,7 +33,7 @@ fn main() throws {
     git(tmp, ["commit", "-q", "-m", "base"])
     // The other lane's paragraph and the release's bump, both in the working file.
     fs::write(f"{part}", tmp, "# Tooling\n\n**Version:** 0.0.2 (Draft)\n**Date:** 2026-11-16\n\n## D14\n\nOld text.\n\n## D15\n\nUnfinished paragraph.\n")
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/release.nika", "--", "--stage-version", part.clone()]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/release.nika", "--", "--stage-version", part.clone()]).dir(tmp.path().to_text()).run()
     println(f"staged: {out.stdout.trim()}")
     println("index:")
     print(git(tmp, ["show", f":{part}"]))

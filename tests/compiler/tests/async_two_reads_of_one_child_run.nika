@@ -10,8 +10,8 @@ fn pid(c: ref process::Child) -> bool {
 }
 
 fn main() throws {
-	let one = process::spawn("true", [])
-	let two = process::spawn("true", [])
+	let one = process::command("true", []).spawn()
+	let two = process::command("true", []).spawn()
 	let (a, b) = async {
 		(async pid(one), async pid(one))
 	}

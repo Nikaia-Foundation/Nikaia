@@ -23,11 +23,11 @@ fn named() -> String {
 
 fn main() throws {
 	let b = first()
-	let o = process::run("echo", [b])
+	let o = process::command("echo", [b]).run()
 	print(o.stdout)
-	print(process::run("echo", [label()]).stdout)
+	print(process::command("echo", [label()]).run().stdout)
 	let c = "c"
-	print(process::run("echo", [c, "d"]).stdout)
+	print(process::command("echo", [c, "d"]).run().stdout)
 	let mut e = named()
 	e.push_str("!")
 	println(e)

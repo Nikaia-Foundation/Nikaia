@@ -18,7 +18,7 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let at = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{at}/rs/src", f"{at}/app/src"])
+	process::command("mkdir", ["-p", f"{at}/rs/src", f"{at}/app/src"]).run()
 	fs::write(
 		"rs/Cargo.toml",
 		tmp,
@@ -39,10 +39,10 @@ fn main() throws {
 		tmp,
 		"use shapes\n\nstruct Square {\n\tside: f64,\n}\n\nimpl shapes::Named for Square {\n\tfn name(ref self) -> String {\n\t\treturn \"square\"\n\t}\n}\n\nimpl shapes::Area for Square {\n\tfn area(ref self) -> f64 {\n\t\treturn self.side * self.side\n\t}\n}\n\nfn measured[T: shapes::Area](shape: ref T) -> i64 {\n\treturn 1\n}\n\nfn main() {\n}\n",
 	)
-	let out = process::run(toolchain(), ["describe", "shapes"]; dir: f"{at}/app")
+	let out = process::command(toolchain(), ["describe", "shapes"]).dir(f"{at}/app").run()
 	println(f"--- describe: exit {out.code}")
-	print(process::run("cat", [f"{at}/app/contracts/shapes.contracts"]).stdout)
-	let checked = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{at}/app")
+	print(process::command("cat", [f"{at}/app/contracts/shapes.contracts"]).run().stdout)
+	let checked = process::command(toolchain(), ["check", "src/main.nika"]).dir(f"{at}/app").run()
 	println(f"--- check: exit {checked.code}")
 	print(f"{checked.stdout}{checked.stderr}".replace(at, "TMP"))
 }

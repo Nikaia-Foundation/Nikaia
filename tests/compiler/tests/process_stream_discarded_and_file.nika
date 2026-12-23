@@ -12,16 +12,16 @@ fn main() throws {
 	let dir = tmp.path().to_text()
 	let out = f"{dir}/out.txt"
 
-	let gone = process::run("sh", ["-c", "echo gone; echo gone too >&2"]; stdout: process::Stream::Discarded, stderr: process::Stream::Discarded)
+	let gone = process::command("sh", ["-c", "echo gone; echo gone too >&2"]).stdout(process::Stream::Discarded).stderr(process::Stream::Discarded).run()
 	println(f"discarded: ok={gone.ok} [{gone.stdout}] [{gone.stderr}]")
 
-	let first = process::run("sh", ["-c", "echo first run, longer; echo kept >&2"]; stdout: process::Stream::File(out.clone()))
+	let first = process::command("sh", ["-c", "echo first run, longer; echo kept >&2"]).stdout(process::Stream::File(out.clone())).run()
 	println(f"file: [{first.stdout}] stderr={first.stderr.trim()}")
 	println(f"written: {fs::read_to_string("out.txt", tmp).trim()}")
-	process::run("sh", ["-c", "echo second"]; stdout: process::Stream::File(out))
+	process::command("sh", ["-c", "echo second"]).stdout(process::Stream::File(out)).run()
 	println(f"truncated: [{fs::read_to_string("out.txt", tmp)}]")
 
-	let mut spawned = process::spawn("sh", ["-c", "echo to stderr >&2"]; stdout: process::Stream::Discarded, stderr: process::Stream::File(f"{dir}/err.txt"))
+	let mut spawned = process::command("sh", ["-c", "echo to stderr >&2"]).stdout(process::Stream::Discarded).stderr(process::Stream::File(f"{dir}/err.txt")).spawn()
 	let ended = spawned.wait()
 	println(f"spawn: ok={ended.ok} [{ended.stdout}] [{ended.stderr}] {fs::read_to_string("err.txt", tmp).trim()}")
 
@@ -37,14 +37,14 @@ fn shown(e: io::IoError, dir: String) -> String {
 }
 
 fn ran(path: String, dir: String) -> String throws {
-	let out = process::run("true", []; stdout: process::Stream::File(path)) catch {
+	let out = process::command("true", []).stdout(process::Stream::File(path)).run() catch {
 		return shown(error, dir)
 	}
 	return f"ran {out.code}"
 }
 
 fn spawned_into(path: String, dir: String) -> String throws {
-	let mut child = process::spawn("true", []; stderr: process::Stream::File(path)) catch {
+	let mut child = process::command("true", []).stderr(process::Stream::File(path)).spawn() catch {
 		return shown(error, dir)
 	}
 	return f"ran {child.wait().code}"

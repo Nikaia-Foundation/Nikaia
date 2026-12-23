@@ -1,6 +1,6 @@
 use std::process
 fn work(s: String) -> bool throws {
-	let out = process::run("true", [s])
+	let out = process::command("true", [s]).run()
 	return out.code == 0
 }
 fn main() throws {

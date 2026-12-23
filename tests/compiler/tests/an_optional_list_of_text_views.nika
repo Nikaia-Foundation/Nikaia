@@ -79,5 +79,5 @@ fn main() throws {
 	}
 
 	let o = Opts { args: ["hi"] }
-	print(process::run("echo", o.args ?? []).stdout)
+	print(process::command("echo", o.args ?? []).run().stdout)
 }

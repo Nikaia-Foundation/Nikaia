@@ -19,28 +19,27 @@ fn toolchain() -> String throws {
 }
 
 fn sh(dir: ref String, script: String) -> String throws {
-	return process::run("sh", ["-c", script.clone()]; dir: dir.clone()).stdout.trim().clone()
+	return process::command("sh", ["-c", script.clone()]).dir(dir).run().stdout.trim().clone()
 }
 
 fn main() throws {
-	let repo = process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let p = f"{tmp.path().to_text()}/language"
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
-	process::run("mkdir", ["-p", p.clone()])
+	process::command("mkdir", ["-p", p.clone()]).run()
 	sh(
 		p,
 		f"cd {repo}/tests/language && tar --exclude=./target --exclude=./nikaia.proofs -cf - . | tar -xf - -C {p}",
 	)
-	let first = process::run(nikaia, ["build"]; dir: p.clone(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(p).envs(env.clone()).run()
 	println(f"built from no book: {first.code}")
-	process::run("cp", ["nikaia.proofs", "first.proofs"]; dir: p.clone())
-	let locked = process::run(
+	process::command("cp", ["nikaia.proofs", "first.proofs"]).dir(p).run()
+	let locked = process::command(
 		nikaia,
-		["build", "--no-cache", "--locked"]; dir: p.clone(),
-		env: env.clone(),
-	)
+		["build", "--no-cache", "--locked"],
+	).dir(p).envs(env.clone()).run()
 	println(f"--locked: {locked.code}")
 	if locked.code != 0 {
 		for line in locked.stderr.lines() {
@@ -49,6 +48,6 @@ fn main() throws {
 			}
 		}
 	}
-	let second = process::run(nikaia, ["build", "--no-cache"]; dir: p.clone(), env: env)
+	let second = process::command(nikaia, ["build", "--no-cache"]).dir(p).envs(env).run()
 	println(f"rebuilt from the book: {second.code}, same book: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes || echo no")}")
 }

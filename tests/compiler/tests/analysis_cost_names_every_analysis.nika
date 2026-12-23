@@ -42,7 +42,7 @@ fn main() throws {
     }
     text = f"{text}fn={state}::a_clone_seen\n3 400\ncfn={state}::needless_clones_said\ncalls=2 0\n4 300\nfn=nikaia_compiler::check_walked_lowered::check_walked_outside_of\n5 7\ntotals: 10000\n"
     fs::write("walk.callgrind", tmp, text)
-    let out = process::run(nikaia.clone(), ["run", f"{repo}/scripts/analysis_cost.nika", "--", "--read", "walk.callgrind", "--lines", "1000"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia.clone(), ["run", f"{repo}/scripts/analysis_cost.nika", "--", "--read", "walk.callgrind", "--lines", "1000"]).dir(tmp.path().to_text()).run()
     println(f"exit {out.code}")
     print(out.stdout)
 }

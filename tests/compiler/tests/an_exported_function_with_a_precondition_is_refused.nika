@@ -14,10 +14,10 @@ fn toolchain() -> String throws {
 fn built(nikaia: String, body: String) -> String throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"halves\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"c-library\"\n")
 	fs::write("src/main.nika", tmp, body)
-	let ran = process::run(nikaia, ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	let ran = process::command(nikaia, ["build"]).dir(dir).env("RUST_BACKTRACE", "0").run()
 	let mut said: Vec[String] = [f"exit {ran.code}"]
 	for line in ran.stderr.lines() {
 		if line.starts_with("error") || line.contains("= help") {

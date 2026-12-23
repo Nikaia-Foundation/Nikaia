@@ -25,10 +25,10 @@ fn main() throws {
 	program = program + "pub fn any(xs: Vec[i64], n: i64) -> i64 {\n    return xs[n]\n}\n\n"
 	program = program + "fn main() throws {\n    println(first([1, 2, 3, 4]))\n}\n"
 	fs::write("main.nika", tmp, program)
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["check", "--bounds", "--bounds-trace", "all", "main.nika"]; dir: tmp.path().to_text(),
-	).stdout.clone()
+		["check", "--bounds", "--bounds-trace", "all", "main.nika"],
+	).dir(tmp.path().to_text()).run().stdout.clone()
 	for line in out.lines() {
 		if line.starts_with("bounds trace")
 			|| line.starts_with("  goal")

@@ -22,7 +22,7 @@ fn said(nikaia: String, tmp: ref fs::Root, label: String, manifest: String, sour
     fs::write("p.nika", tmp, source)
     let mut args = verb.clone()
     args.push("p.nika")
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
     println(f"-- {label}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         let kept = line.starts_with("error") || line.starts_with("Checked") || line.starts_with("input provenance") || line.starts_with("    ") && line.contains(" is ") || line.contains("= help: Write `") || line.contains("[trust]") || line.starts_with("    files")
@@ -66,7 +66,7 @@ fn main() throws {
     fs::write("lib/src/lib.nika", tmp, "pub fn one() -> i64 {\n    return 1\n}\n")
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
     fs::write("app/src/main.nika", tmp, "use std::io\nuse std::text\nuse lib\n\nfn main() throws {\n    let n: i64 = text::parse_i64(io::read_to_string().trim()) ?? lib::one()\n    assert(n > 0)\n    println(n)\n}\n")
-    let out = process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(nikaia, ["check", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     println("-- a dependency's [trust]")
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.starts_with("error") || line.starts_with("Checked") {

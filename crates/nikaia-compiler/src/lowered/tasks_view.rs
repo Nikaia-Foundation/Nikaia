@@ -10,7 +10,7 @@ pub async fn tasks_view_show(pid: i64) -> Result<String, nikaia_std::error::Thro
         Ok(_) => {},
         Err(_error) => { },
     };
-    let sent = match process::run("kill", vec![String::from("-QUIT"), format!("{}", pid)], ".", vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    let sent = match process::command("kill", vec![String::from("-QUIT"), format!("{}", pid)]).run().await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("`kill` could not be run to ask process {} for its tasks: {}", pid, error)), &"tasks_view_show")) },
     };

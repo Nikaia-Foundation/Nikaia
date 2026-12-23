@@ -61,7 +61,7 @@ fn main() throws {
 
 // The inner run's output; a failed one names its cause in the diff (#1305).
 fn shown(nikaia: String, all: Vec[String], repo: String) throws {
-	let out = process::run(nikaia, all.clone(); dir: repo.clone())
+	let out = process::command(nikaia, all.clone()).dir(repo.clone()).run()
 	println(out.stdout.trim())
 	if !out.ok || !out.stderr.trim().is_empty() {
 		println(f"inner run `nikaia {all.join(" ")}` exited {out.code}, stderr:")

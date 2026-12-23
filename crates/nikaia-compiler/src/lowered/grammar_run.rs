@@ -62,7 +62,7 @@ pub async fn grammar_run_compile_and_run<H: GrammarRunHost>(host: &H, at: &std::
             Err(_error) => { return Err(nikaia_std::error::throwing(CheckWall::Unwritable { dir: nikaia_std::fs::path::display(&(at)) }, &"grammar_run_compile_and_run")); },
         };
     }
-    let built = match process::run(&cargo, vec![String::from("build"), String::from("--quiet"), String::from("--manifest-path"), nikaia_std::fs::path::display(&(manifest_path)), String::from("--target-dir"), nikaia_std::fs::path::display(&(target)), String::from("--target"), nikaia_std::block::Text::from(triple.to_string())], &nikaia_std::fs::path::display(&(host.where_tools_start())), vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    let built = match process::command(&cargo, vec![String::from("build"), String::from("--quiet"), String::from("--manifest-path"), nikaia_std::fs::path::display(&(manifest_path)), String::from("--target-dir"), nikaia_std::fs::path::display(&(target)), String::from("--target"), nikaia_std::block::Text::from(triple.to_string())]).dir(&nikaia_std::fs::path::display(&(host.where_tools_start()))).run().await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("running cargo: {}", error) }, &"grammar_run_compile_and_run")) },
     };
@@ -73,7 +73,7 @@ pub async fn grammar_run_compile_and_run<H: GrammarRunHost>(host: &H, at: &std::
         Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("writing {}: {}", nikaia_std::fs::path::display(&(input_path)), error) }, &"grammar_run_compile_and_run")); },
     };
     let binary = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(target), std::path::Path::new(&(triple)))), std::path::Path::new(&("debug")))), std::path::Path::new(&(format!("p{}", key))));
-    let ran = match process::run(&nikaia_std::fs::path::display(&(binary)), vec![nikaia_std::fs::path::display(&(input_path))], ".", vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    let ran = match process::command(&nikaia_std::fs::path::display(&(binary)), vec![nikaia_std::fs::path::display(&(input_path))]).run().await {
         Ok(value) => value,
         Err(error) => {
             match fs::remove(&input_path, &fs::Root::Anywhere, false) {
@@ -203,8 +203,8 @@ pub fn grammar_run_shapes_qualified(shapes: &Shapes, package: &str, into: &mut S
 }
 
 pub fn grammar_run_shapes(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger) -> Shapes {
-    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple13866| {
-        let (name, entry) = __nikaia_tuple13866;
+    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple13885| {
+        let (name, entry) = __nikaia_tuple13885;
         grammar_run_constant(name, &entry.constant)
     }).collect() };
     grammar_run_shapes_add(names, aliases, program, &mut shapes);

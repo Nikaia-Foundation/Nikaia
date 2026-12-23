@@ -29,7 +29,7 @@ fn main() throws {
     let name = "target/proved-reasons-fixture.txt"
     let report = "bounds in a.nika: 2 indexes, 1 proved; 1 operations, 0 proved - proven checks: indexes keep, operations keep\n     3  xs[i]  checked\n     4  a + b  checked: no bound on b\n     5  xs[0]  proved\nasserts in a.nika: 2 - not proved 2 (refused 0); proved 0 (proved 0, through a loop 0, preconditions proved at every call 0)\n  a.nika:7  i < n  checked when the test runs\n  a.nika:8  j < n  checked at run time: no fact about j\n"
     fs::write(name, fs::Root::Dir(repo.clone()), report)
-    let out = process::run(nikaia, ["run", "scripts/proved.nika", "--", name.clone()]; dir: repo.clone())
+    let out = process::command(nikaia, ["run", "scripts/proved.nika", "--", name.clone()]).dir(repo).run()
     fs::remove(name, fs::Root::Dir(repo))
     println(f"exit {out.code}")
     let mut shown = false

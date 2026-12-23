@@ -424,10 +424,12 @@ fn keep_infer(
 	library: ref compiler::Ledger,
 ) {
 	let package: compiler::KeepContext? = keep_beside(units)
+	let library_methods = compiler::method_index(library)
 	for _ in 0..<32 {
 		let mut changed = false
+		let own_methods = compiler::method_index(ledger)
 		for parsed in units {
-			let found = keep_buffer_plans(parsed, package, ledger, library)
+			let found = keep_buffer_plans_indexed(parsed, package, ledger, library, own_methods, library_methods)
 			for plan in found {
 				let mut contract = ledger.functions.get(plan.key) ?? continue
 				for position in keeping_positions(plan) {

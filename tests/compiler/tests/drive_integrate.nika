@@ -22,7 +22,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -48,7 +48,7 @@ fn named(work: String, said: String) -> String throws {
 fn drive(nikaia: String, repo: String, dir: String, args: Vec[String]) -> String throws {
     let mut all: Vec[String] = ["run", f"{repo}/scripts/drive.nika", "--"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: dir, env: [("NIKAIA_DRIVE_MERGE_WAIT", "0")])
+    let out = process::command(nikaia, all).dir(dir).env("NIKAIA_DRIVE_MERGE_WAIT", "0").run()
     return out.stdout.trim().clone()
 }
 
@@ -98,4 +98,24 @@ fn main() throws {
     let red2 = f"{base}/red2"
     let failed = drive(nikaia, repo, red2, ["--queue-merge-using", "true", "false", "true", "briefs/red", "solver"])
     println(named(lane, named(red2, failed)))
+    // A batch whose ledger refresh fails stays in HEAD, and red/next where it
+    // was; the same batch refreshed green is published.
+    for fails in [true, false] {
+        println(if fails { "== a batch whose ledgers fail" } else { "== the same batch, its ledgers green" })
+        let name = if fails { "red3" } else { "red4" }
+        sh(base, f"git clone -q -b develop origin.git {name}; cd {name}; {id}; echo target/ >> .git/info/exclude; git reset -q --hard HEAD~2; mkdir -p scripts; echo stub > scripts/ledgers.nika; git add -A; git commit -q -m 'a ledgers script'; git push -q --force origin HEAD:refs/heads/red/next")
+        let at = f"{base}/{name}"
+        // The stub `cargo build`: a compiler whose every run ends as asked.
+        let code = if fails { "1" } else { "0" }
+        sh(base, f"mkdir -p {name}-bin; printf '#!/bin/sh\\nmkdir -p \"$CARGO_TARGET_DIR/fast\"\\nprintf \"#!/bin/sh\\\\nexit {code}\\\\n\" > \"$CARGO_TARGET_DIR/fast/nikaia\"\\nchmod +x \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > {name}-bin/cargo; chmod +x {name}-bin/cargo")
+        let path = sh(base, "echo $PATH")
+        let real = env::var("CARGO") ?? sh(base, "command -v cargo")
+        let run = process::command(
+            nikaia,
+            ["run", f"{repo}/scripts/drive.nika", "--", "--queue-merge-using", "true", "true", "true", "briefs/red", "solver"],
+        ).dir(at).env("NIKAIA_DRIVE_MERGE_WAIT", "0").env("PATH", f"{base}/{name}-bin:{path}").env("CARGO", real).run()
+        let merged = run.stdout.trim().clone()
+        println(named(lane, named(at, merged)))
+        println(named(at, sh(at, "git ls-remote origin refs/heads/red/next | cut -f1")))
+    }
 }

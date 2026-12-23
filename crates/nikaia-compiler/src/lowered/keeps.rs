@@ -54,6 +54,7 @@ pub(crate) fn keeps_block(block: &Block, interner: &winnow_grammar::InternerCont
 pub(crate) fn keeps_block_from(block: &Block, from: i64, hands_back: bool, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     if from < 0 { return; }
     for at in from..block.stmts.len() as i64 {
+        if at < 0 { continue; }
         let stmt = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) };
         keeps_a_taking_walk(stmt, interner, context, walk);
         keeps_statement(&stmt.node, interner, &mut &mut *holes_of, context, own, library, walk);

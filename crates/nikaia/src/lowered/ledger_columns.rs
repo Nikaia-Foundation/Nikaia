@@ -210,11 +210,13 @@ pub fn tether_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
 
 pub(crate) fn keep_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger) {
     let package: Option<compiler::KeepContext> = Some(keep_beside(units));
+    let library_methods = compiler::method_index(library);
     for _ in 0..32 {
         let mut changed = false;
+        let own_methods = compiler::method_index(&ledger);
         for parsed in units.iter() {
             let parsed = *parsed;
-            let found = keep_buffer_plans(parsed, (package).as_ref(), &ledger, library);
+            let found = keep_buffer_plans_indexed(parsed, (package).as_ref(), &ledger, library, &own_methods, &library_methods);
             for plan in found.iter() {
                 let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&plan.key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 for position in keeping_positions(plan) {

@@ -39,13 +39,13 @@ fn without_digits(text: String) -> String {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/clock/src", f"{tmp.path().to_text()}/clock/tests"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/clock/src", f"{tmp.path().to_text()}/clock/tests"]).run()
     let clock = tmp.join("clock")
     fs::write("nikaia.toml", clock, "[package]\nname = \"clock\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", clock, "// The entry of the package.\n")
     fs::write("tests/now.nika", clock, "use std::time\n\nfn main() throws {\n    println(\"the same at each setting\")\n    println(f\"{time::since_epoch().in_nanos()}\")\n}\n")
     fs::write("tests/now.stdout", clock, "the same at each setting\n")
-    let ran = process::run(nikaia, ["test", "--both-settings"]; dir: clock.path().to_text(), env: [("CARGO_TERM_COLOR", "never")])
+    let ran = process::command(nikaia, ["test", "--both-settings"]).dir(clock.path().to_text()).env("CARGO_TERM_COLOR", "never").run()
     println(f"exit {ran.code}")
     let mut shown = false
     for line in ran.stdout.lines() {

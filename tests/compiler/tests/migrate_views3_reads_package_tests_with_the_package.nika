@@ -18,7 +18,7 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/words/src", f"{tmp.path().to_text()}/words/tests"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/words/src", f"{tmp.path().to_text()}/words/tests"]).run()
 	fs::write(
 		"words/nikaia.toml",
 		tmp,
@@ -34,12 +34,12 @@ fn main() throws {
 		tmp,
 		"use words\n\nfn line(text: String) throws {\n    println(words::count(text))\n}\n\nfn main() throws {\n    line(\"a b\")\n}\n",
 	)
-	let out = process::run(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/words/tests"])
+	let out = process::command(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/words/tests"]).run()
 	println(f"exit: {out.code}")
 	print(out.stderr.replace(tmp.path().to_text(), "TMP"))
-	let kept = process::run(
+	let kept = process::command(
 		"sh",
 		["-c", f"cd {tmp.path().to_text()}/words/tests && grep -n '\\bkeep\\b' *.nika"],
-	).stdout
+	).run().stdout
 	print(kept)
 }

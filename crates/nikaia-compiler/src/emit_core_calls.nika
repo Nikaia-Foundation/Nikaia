@@ -1022,7 +1022,7 @@ fn emit_paused_consumers(item: String) -> String {
 	// (ADR-async-v7 D29, `xs.par_iter().map(fn(u) { http::get(u) }).fold(…)`):
 	// one accumulator, the items in order as they come, `merge` never
 	// called; the options are checked and do nothing else.
-	let fold = f"#[track_caller] fn fold_merged<A, M: Fn() -> A, G: FnMut(A, {item}) -> A, J: Fn(A, A) -> A>(mut self, init: M, mut step: G, merge: J, order: nikaia_std::par::Order, limit: i64) -> impl ::core::future::Future<Output = A> {{ nikaia_std::par::FoldOptions::new(order, Some(limit), None); drop(merge); async move {{ let mut acc = init(); while let Some(item) = self.next().await {{ acc = step(acc, item); }} acc }} }} "
+	let fold = f"#[track_caller] fn fold_merged<A, M: Fn() -> A, G: FnMut(A, {item}) -> A, J: Fn(A, A) -> A>(mut self, init: M, mut step: G, merge: J, order: nikaia_std::par::Order, limit: ::core::option::Option<i64>) -> impl ::core::future::Future<Output = A> {{ nikaia_std::par::FoldOptions::new(order, limit, None); drop(merge); async move {{ let mut acc = init(); while let Some(item) = self.next().await {{ acc = step(acc, item); }} acc }} }} "
 	return f"{collect}{count}{nth}{join}{sum}{results}{fold}"
 }
 
@@ -1840,6 +1840,52 @@ impl EmitState {
 			return
 		}
 		let raw_call = self.facts.raw_calls[node_key(func)] ?? ""
+		// **An element's address is the run's, moved to it** (ADR-pointers-v1
+		// D2, D11): `raw::address_mut(buf[0])` is `std`'s
+		// `element_address_mut(&mut buf, 0)`, a pointer with the provenance of
+		// the whole run, so `p.offset(1)` reaches `buf[1]`; a borrow of the
+		// one element would end at it, and Miri refuses the write past it.
+		if (raw_call == "raw::address" || raw_call == "raw::address_mut") && args.len() == 1 {
+			match args[0] {
+				Expr::Index { base, index, .. } => {
+					if !self.facts.sequence_indices.contains(node_key(base)) || self.slices(index) {
+						self.emit_core_call_unwrapped(
+							world,
+							walk,
+							out,
+							host,
+							func,
+							args,
+							config,
+							depth,
+							flow,
+							scope,
+						)
+						return
+					}
+					let writes = raw_call == "raw::address_mut"
+					if writes {
+						out.push("nikaia_std::raw::element_address_mut(&mut ")
+						match base {
+							Expr::Variable(name, _) => {
+								if self.changes_in_place(scope.function, emit_text(world, name)) {
+									out.push("*")
+								}
+							},
+							else => {},
+						}
+					} else {
+						out.push("nikaia_std::raw::element_address(&")
+					}
+					self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+					out.push(", (")
+					self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+					out.push(") as usize)")
+					return
+				},
+				else => {},
+			}
+		}
 		// `raw::alloc_in[T, P]` allocates in its place `P`, the room's type,
 		// and `raw::alloc` outside (D18); `raw::free` gives back by the
 		// address, whatever the place.
@@ -4469,12 +4515,20 @@ impl EmitState {
 		walk.hold_args = null
 		walk.hold_places = null
 		// **And a method that takes a keep is given one** (D2).
+		// The checker's callee names the receiver's type (#4262).
+		let resolved = self.facts.method_callees[on_node]?.clone() ?? ""
+		let tail = f"::{name}"
+		let owner: String? = match resolved.strip_suffix(tail) {
+			null => null,
+			prefix => (prefix?.rsplit("::").next() ?? "").clone(),
+		}
 		let keeping = keeping_method_key(
 			self.own_contracts,
-			self.own_methods,
+			world.own_methods,
 			emit_call_owner(scope.function),
 			emit_call_on_self(world, receiver),
 			name,
+			owner,
 		)
 		if keeping != null {
 			let key = keeping ?? ""

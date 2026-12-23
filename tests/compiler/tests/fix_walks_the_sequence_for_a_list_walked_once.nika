@@ -16,13 +16,13 @@ fn main() throws {
     let nikaia = toolchain()
     let source = "fn spaced(s: String) -> String {\n    let cs: Vec[scalar] = s.scalars.collect()\n    let mut out = String(capacity: 2 * s.bytes.len())\n    for c in cs {\n        out.push(c)\n        out.push(' ')\n    }\n    return out\n}\n\nfn main() throws {\n    println(spaced(\"abc\"))\n}\n"
     fs::write("main.nika", tmp, source)
-    let before = process::run(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"])
-    let fixed = process::run(nikaia, ["fix", "--only", "NK1372", f"{tmp.path().to_text()}/main.nika"])
+    let before = process::command(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"]).run()
+    let fixed = process::command(nikaia, ["fix", "--only", "NK1372", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("main.nika", tmp))
-    let checked = process::run(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"])
+    let checked = process::command(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
-    let after = process::run(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"])
+    let after = process::command(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"]).run()
     println(f"same output: {after.stdout == before.stdout}")
     print(after.stdout)
 }

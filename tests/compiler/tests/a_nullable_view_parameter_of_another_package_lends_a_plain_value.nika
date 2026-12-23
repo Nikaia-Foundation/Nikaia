@@ -15,12 +15,12 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
     fs::write("lib/src/main.nika", tmp, "pub struct H {\n\tpub n: i64,\n\tpub s: String,\n}\n\npub fn f(h: ref H?, e: i64) -> i64 {\n\tmatch h {\n\t\tx => return x.n + e,\n\t\tnull => return e,\n\t}\n}\n\npub fn k(h: H?, e: i64) -> i64 {\n\tmatch h {\n\t\tx => return x.n * e,\n\t\tnull => return 0,\n\t}\n}\n")
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
     fs::write("app/src/main.nika", tmp, "use lib\n\nfn main() throws {\n\tlet held = lib::H { n: 4, s: \"kept\" }\n\tprintln(lib::f(held, 2))\n\tprintln(lib::f(null, 2))\n\tprintln(lib::k(held, 3))\n\tprintln(held.s)\n}\n")
-    let out = process::run(toolchain(), ["run", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["run", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     let mut shown: Vec[String] = []
     for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
         let t = line.trim()

@@ -25,9 +25,9 @@ grammar Events {
 fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkfifo", [f"{dir}/fifo"])
+	process::command("mkfifo", [f"{dir}/fifo"]).run()
 	let writer = "( exec > fifo; printf '[one];['; i=0; while [ ! -e took ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; touch second; printf 'two];' ) </dev/null >/dev/null 2>&1 &"
-	process::run("sh", ["-c", writer]; dir: dir)
+	process::command("sh", ["-c", writer]).dir(dir).run()
 	let (tx, rx) = channel::bounded(2)
 	async(detached) fn {
 		while true {

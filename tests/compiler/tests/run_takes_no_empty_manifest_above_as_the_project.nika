@@ -14,7 +14,7 @@ fn toolchain() -> String throws {
 
 fn ran(nikaia: String, tmp: ref fs::Root, manifest: String) throws {
     fs::write("nikaia.toml", tmp, manifest)
-    let out = process::run(nikaia, ["run", "scripts/hello.nika"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["run", "scripts/hello.nika"]).dir(tmp.path().to_text()).run()
     println(f"exit {out.code}")
     print(out.stdout)
     for line in out.stderr.lines() {

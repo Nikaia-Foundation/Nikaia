@@ -131,7 +131,7 @@ fn commit_message(report: String) -> String throws {
 }
 
 fn commit_git(args: Vec[String]) -> String throws {
-    let out = process::run("git", args)
+    let out = process::command("git", args).run()
     if !out.ok { return "" }
     return out.stdout.trim().clone()
 }
@@ -142,23 +142,23 @@ fn commit_git(args: Vec[String]) -> String throws {
 fn commit_git_lossy(args: Vec[String]) -> String throws {
     let scratch = fs::scratch()
     let file = f"{scratch.path().to_text()}/out"
-    let out = process::run("git", args; stdout: process::Stream::File(file))
+    let out = process::command("git", args).stdout(process::Stream::File(file)).run()
     let text = if out.ok { fs::read("out", scratch).text_lossy() } else { String() }
-    process::run("rm", ["-rf", scratch.path().to_text()])
+    process::command("rm", ["-rf", scratch.path().to_text()]).run()
     return text.trim().clone()
 }
 
 // `git` on the private index INDEX (#1792): "" on failure, else its stdout.
 fn commit_git_in(index: String, args: Vec[String]) -> String throws {
-    let out = process::run("git", args; env: [("GIT_INDEX_FILE", index)])
+    let out = process::command("git", args).env("GIT_INDEX_FILE", index).run()
     if !out.ok { return "" }
     return out.stdout.trim().clone()
 }
 
 // `git ARGS` on INDEX, the shared index when INDEX is "" (#1792).
 fn commit_git_ok(index: String, args: Vec[String]) -> bool throws {
-    if index == "" { return process::run("git", args).ok }
-    return process::run("git", args; env: [("GIT_INDEX_FILE", index)]).ok
+    if index == "" { return process::command("git", args).run().ok }
+    return process::command("git", args).env("GIT_INDEX_FILE", index).run().ok
 }
 
 // Sets PATH in INDEX (the shared index when "") to its entry in the shared
@@ -184,8 +184,8 @@ fn commit_follow_head(paths: Vec[String]) -> bool throws {
     let mut args: Vec[String] = ["restore", "--staged", "--source=HEAD", "--"]
     for p in paths { args.push(p.clone()) }
     for _ in 0..<10 {
-        if process::run("git", args.clone()).ok { return true }
-        process::run("sleep", ["0.2"])
+        if process::command("git", args.clone()).run().ok { return true }
+        process::command("sleep", ["0.2"]).run()
     }
     return false
 }
@@ -272,14 +272,14 @@ fn commit_staged_digest(private: String, dir: String, index: String) -> String t
     all.push_str(commit_sha(index))
     all.push_str("\n")
     let mut paths: Vec[String] = []
-    for line in process::run("git", ["ls-files", "--", f"{dir}/lowered/"]; env: [("GIT_INDEX_FILE", private.clone())]).stdout.split("\n") {
+    for line in process::command("git", ["ls-files", "--", f"{dir}/lowered/"]).env("GIT_INDEX_FILE", private).run().stdout.split("\n") {
         if line.trim() != "" { paths.push(line.trim().clone()) }
     }
     paths.sort()
     for p in paths {
         all.push_str(p.strip_prefix(f"{dir}/") ?? p)
         all.push_str("\n")
-        all.push_str(commit_sha(process::run("git", ["show", f":{p}"]; env: [("GIT_INDEX_FILE", private.clone())]).stdout))
+        all.push_str(commit_sha(process::command("git", ["show", f":{p}"]).env("GIT_INDEX_FILE", private).run().stdout))
         all.push_str("\n")
     }
     return commit_sha(all)
@@ -291,13 +291,13 @@ fn commit_lowered(private: String, listed: Vec[String]) -> String throws {
     let marker = "\n/// **The digest of this lowered set**"
     for dir in ["crates/nikaia-compiler/src", "crates/nikaia-std/src/runtime"] {
         let index_path = f"{dir}/lowered.rs"
-        if commit_git_in(private.clone(), ["diff", "--cached", "--name-only", "--", index_path.clone(), f"{dir}/lowered/"]) == "" { continue }
+        if commit_git_in(private, ["diff", "--cached", "--name-only", "--", index_path.clone(), f"{dir}/lowered/"]) == "" { continue }
         if !listed.contains(index_path.clone()) { return f"REFUSED: the staged change touches {dir}/lowered/ but {index_path} is not listed (its LOWERED_DIGEST names the set)" }
-        let text = process::run("git", ["show", f":{index_path}"]; env: [("GIT_INDEX_FILE", private.clone())]).stdout
+        let text = process::command("git", ["show", f":{index_path}"]).env("GIT_INDEX_FILE", private).run().stdout
         for line in text.split("\n") {
             let (_, rest) = line.split_once("include!(\"lowered/") ?? continue
             let (file, _) = rest.split_once("\"") ?? continue
-            if !process::run("git", ["cat-file", "-e", f":{dir}/lowered/{file}"]; env: [("GIT_INDEX_FILE", private.clone())]).ok { return f"REFUSED: the staged {index_path} includes lowered/{file}, which the commit does not hold: list it under Partial: and stage only your lines" }
+            if !process::command("git", ["cat-file", "-e", f":{dir}/lowered/{file}"]).env("GIT_INDEX_FILE", private).run().ok { return f"REFUSED: the staged {index_path} includes lowered/{file}, which the commit does not hold: list it under Partial: and stage only your lines" }
         }
         let (index, block) = text.split_once(marker) ?? return f"REFUSED: the staged {index_path} has no LOWERED_DIGEST"
         let (_, after) = block.split_once("LOWERED_DIGEST: &str = \"") ?? return f"REFUSED: the staged {index_path} has no LOWERED_DIGEST"
@@ -307,8 +307,8 @@ fn commit_lowered(private: String, listed: Vec[String]) -> String throws {
         let scratch = fs::scratch()
         fs::write("lowered.rs", scratch, index + marker + block.replace(f"LOWERED_DIGEST: &str = \"{old}\"", f"LOWERED_DIGEST: &str = \"{digest}\""))
         let blob = commit_git(["hash-object", "-w", f"{scratch.path().to_text()}/lowered.rs"])
-        process::run("rm", ["-rf", scratch.path().to_text()])
-        if blob == "" || !process::run("git", ["update-index", "--cacheinfo", f"100644,{blob},{index_path}"]; env: [("GIT_INDEX_FILE", private.clone())]).ok { return f"REFUSED: could not stage the digest of {index_path}" }
+        process::command("rm", ["-rf", scratch.path().to_text()]).run()
+        if blob == "" || !process::command("git", ["update-index", "--cacheinfo", f"100644,{blob},{index_path}"]).env("GIT_INDEX_FILE", private).run().ok { return f"REFUSED: could not stage the digest of {index_path}" }
         println(f"staged LOWERED_DIGEST {digest} in {index_path}, the digest of the set as committed")
     }
     return ""
@@ -371,7 +371,7 @@ fn commit_hunks(files: Vec[String], partial: Vec[String]) -> Vec[String] throws 
     for f in partial { all.push((f.clone(), true)) }
     for (f, staged) in all {
         if commit_generated(f) { continue }
-        if !process::run("git", ["cat-file", "-e", f"HEAD:{f}"]).ok {
+        if !process::command("git", ["cat-file", "-e", f"HEAD:{f}"]).run().ok {
             out.push(f"  {f} new file")
             continue
         }
@@ -394,7 +394,7 @@ fn commit_hunks(files: Vec[String], partial: Vec[String]) -> Vec[String] throws 
 // or "" when there is none.
 fn commit_merging() -> String throws {
     for r in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"] {
-        if process::run("git", ["rev-parse", "-q", "--verify", r.clone()]).ok { return r.clone() }
+        if process::command("git", ["rev-parse", "-q", "--verify", r.clone()]).run().ok { return r.clone() }
     }
     return ""
 }
@@ -526,16 +526,16 @@ fn main() throws {
     // the Partial: files (#1792).
     let tmp = fs::scratch().path().to_text()
     let private = f"{tmp}/index"
-    let base = if process::run("git", ["rev-parse", "--verify", "-q", "HEAD"]).ok { "HEAD" } else { "--empty" }
-    let mut ready = process::run("git", ["read-tree", base]; env: [("GIT_INDEX_FILE", private.clone())]).ok
+    let base = if process::command("git", ["rev-parse", "--verify", "-q", "HEAD"]).run().ok { "HEAD" } else { "--empty" }
+    let mut ready = process::command("git", ["read-tree", base]).env("GIT_INDEX_FILE", private).run().ok
     for f in partial {
-        if ready { ready = commit_copy_entry(private.clone(), f.clone(), true) }
+        if ready { ready = commit_copy_entry(private, f.clone(), true) }
     }
     let mut add: Vec[String] = ["add", "--"]
     for f in files { add.push(f.clone()) }
-    if ready && files.len() > 0 { ready = process::run("git", add; env: [("GIT_INDEX_FILE", private.clone())]).ok }
+    if ready && files.len() > 0 { ready = process::command("git", add).env("GIT_INDEX_FILE", private).run().ok }
     if !ready {
-        process::run("rm", ["-rf", tmp.clone()])
+        process::command("rm", ["-rf", tmp.clone()]).run()
         println("REFUSED: git add failed")
         process::exit(1)
     }
@@ -543,12 +543,12 @@ fn main() throws {
     listed.extend(partial)
     let lowered = commit_lowered(private, listed)
     if lowered != "" {
-        process::run("rm", ["-rf", tmp.clone()])
+        process::command("rm", ["-rf", tmp.clone()]).run()
         println(lowered)
         process::exit(1)
     }
-    let committed = process::run("git", ["commit", "-q", f"--message={msg}"]; env: [("GIT_INDEX_FILE", private.clone())]).ok
-    process::run("rm", ["-rf", tmp])
+    let committed = process::command("git", ["commit", "-q", f"--message={msg}"]).env("GIT_INDEX_FILE", private).run().ok
+    process::command("rm", ["-rf", tmp]).run()
     if !committed {
         println("REFUSED: git commit failed")
         process::exit(1)
@@ -569,7 +569,7 @@ fn main() throws {
         println(f"committed {short} local")
         return
     }
-    let pushed = process::run("git", ["push", "origin", "HEAD:develop"]).ok
+    let pushed = process::command("git", ["push", "origin", "HEAD:develop"]).run().ok
     commit_put_pushed(place, path, report, if pushed { sha.clone() } else { "rejected" })
     if !pushed { println(f"PUSH REJECTED {sha}") }
     println(f"committed {short} {if pushed { "pushed" } else { "rejected" }}")

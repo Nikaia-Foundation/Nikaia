@@ -268,6 +268,10 @@ pub(crate) fn check_simd_made(wanted: Option<&Ty>, name: &str, args: &[Expr]) ->
     Ty::Unknown
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_most_in(frame: &mut Vec<CheckLocal>, slot: i64, most: Option<i64>) { if slot >= 0 && slot < frame.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut *frame, (slot) as usize) }).lanes_at_most = most; } }
+
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -510,7 +514,8 @@ impl CheckState {
             None => { },
             Some(rests) => { resting.extend(rests.iter().cloned()); },
         }
-        Some(if unsafe { nikaia_std::proven::sub::<i64>(at, 1) } < split.0 { unsafe { nikaia_std::proven::sub::<i64>(at, 1) } } else { split.0 })
+        let below = if at > 0 { unsafe { nikaia_std::proven::sub::<i64>(at, 1) } } else { -1 };
+        Some(if below < split.0 { below } else { split.0 })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -669,7 +674,8 @@ impl CheckState {
         let mut at = self.flow.changes_bound.len() as i64;
         while at > from && at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            if unsafe { nikaia_std::proven::read(&self.flow.changes_bound, (at) as usize) }.1 == local.id {
+            let change = &match self.flow.changes_bound.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if change.1 == local.id {
                 self.flow.lanes_kept.insert(at);
                 return;
             }
