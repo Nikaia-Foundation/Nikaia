@@ -133,7 +133,7 @@ several runs: take as much of its *To build* as the run holds, in order.
   refuses (a fail-closed check's false refusal) is a defect too: one
   `Found:` line per shape, with its probe, never a `Deviation:`, which
   stays in the report without a probe (#1680, #1701). The
-  driver files each `Found:` line as an issue for the bug lane;
+  driver files each `Found:` line as an issue for your own lane;
   `Issue:`, `Deviation:`, `Needs:` and `Friction:` (what cost you turns for
   nothing: a tool, a rule, a red check that was not yours) the supervisor
   reads, and files what recurs. Say friction there, not in `Body:`. Each line
