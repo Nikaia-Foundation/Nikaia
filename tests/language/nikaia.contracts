@@ -1955,7 +1955,7 @@ signature = "(user: ref NullablePerson?, who: ref String) -> i64"
 sync = "inferred"
 panics = false
 touches = []
-signature = "(n: i64) -> Vec[String]?"
+signature = "(n: i64) -> Vec[ref String]?"
 
 [fn."nullable_resolve"]
 sync = "inferred"
