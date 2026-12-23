@@ -2644,6 +2644,12 @@ fn check_core_method_walked[H: CheckHost](
 	}
 	if bare {
 		if name == "into_either" {
+			// **Text read off a lent parameter is wrapped as a view of it**
+			// (ADR-text-representation-v2 D14, ADR-views-v5 D16, #3784):
+			// `Tok::Word((&n.raw).into_either())`.
+			if on == a_string_type() && state.a_place_of_a_lent_parameter(world, receiver) {
+				state.facts.lent_reads.insert(node_key(receiver))
+			}
 			return check_core_method_own(on)
 		}
 		if name == "into_either_maybe" {

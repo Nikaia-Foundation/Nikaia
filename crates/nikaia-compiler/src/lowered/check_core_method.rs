@@ -1506,7 +1506,10 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     let bare = args.is_empty() && config.is_empty();
     if (name == "into_either" || name == "into_either_maybe") && on.is_unknown() && bare { on = nikaia_std::index::or(state.views_meet_owned_text(world, check_peeled(receiver)), || Ty::Unknown); }
     if bare {
-        if name == "into_either" { return check_core_method_own(on); }
+        if name == "into_either" {
+            if on == a_string_type() && state.a_place_of_a_lent_parameter(world, receiver) { state.facts.lent_reads.insert(node_key(receiver)); }
+            return check_core_method_own(on);
+        }
         if name == "into_either_maybe" {
             let owned = check_core_method_own(on);
             let nullable = matches!(owned, Ty::Nullable(_));

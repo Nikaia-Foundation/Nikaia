@@ -4408,6 +4408,12 @@ impl EmitState {
 				lent_read = self.emit_read_nested(world, walk, scope.function, on_read)
 				if lent_read {
 					self.emit_read_inner(world, walk, out, host, on_read, depth, flow, scope)
+				} else if self.facts.lent_reads.contains(node_key(on_read)) {
+					// So is a field of a lent struct (#3784).
+					lent_read = true
+					out.push("(")
+					self.emit_expr(world, walk, out, host, on_read, depth, flow, scope)
+					out.push(")")
 				}
 			}
 			if !lent_read {
