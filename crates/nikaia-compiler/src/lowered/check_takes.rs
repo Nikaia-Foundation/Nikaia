@@ -941,14 +941,14 @@ impl CheckState {
     pub(crate) fn a_pending_coalesce_is_taken(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &CheckPendingCoalesce) {
         let found = *nikaia_std::index::get(&self.flow.read_index, &((one.left, one.span.start as i64)));
         if found.is_some() {
-            let at: i64 = match found { Some(__nikaia_value) => __nikaia_value, None => return }.clone();
+            let at: i64 = match found { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return }.clone();
             let read = (*(&self.reads_on_paths[nikaia_std::index::at(at)])).clone();
             self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.ty, read.seq, "given to `??`", &one.span);
         }
         if one.fallback < 0 { return; }
         let given = *nikaia_std::index::get(&self.flow.read_index, &((one.fallback, one.span.start as i64)));
         if given.is_some() {
-            let at: i64 = match given { Some(__nikaia_value) => __nikaia_value, None => return }.clone();
+            let at: i64 = match given { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return }.clone();
             let read = (*(&self.reads_on_paths[nikaia_std::index::at(at)])).clone();
             self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.fallback_ty, read.seq, "given to `??` as its fallback", &one.span);
         }

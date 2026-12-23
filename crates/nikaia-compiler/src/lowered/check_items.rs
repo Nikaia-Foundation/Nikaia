@@ -110,11 +110,17 @@ pub(crate) fn item_impl_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
     false
 }
 
-pub(crate) fn either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, field: &str) -> bool {
-    let owner = item_last_segment(owner);
+pub(crate) fn either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, written: &str, field: &str) -> bool {
+    let owner = item_last_segment(written);
     for item in view.items.iter() {
         let found = match &item.node {
             Item::Struct { name, fields, .. } => { let name = *name; view.text(name) == owner && item_has_either_field(view, fields, field) },
+            Item::Enum { name, variants, .. } => { let name = *name; ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |variant| {
+                ::core::convert::identity(match (AsRef::<str>::as_ref(&(view.text(name))), AsRef::<str>::as_ref(&(view.text(variant.name))), AsRef::<str>::as_ref(&(written)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) && match &variant.fields {
+                    VariantFields::Named(named) => item_has_either_field(view, named, field),
+                    _ => false,
+                }
+            }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
             _ => false,
         };
         if found { return true; }

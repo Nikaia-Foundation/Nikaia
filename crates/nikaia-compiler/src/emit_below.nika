@@ -595,8 +595,8 @@ impl EmitState {
 		return false
 	}
 
-	/// Whether a struct's field is text both kinds of which flow into
-	/// (ADR-text-representation-v2 D14).
+	/// Whether a field of a struct, or of a named variant (`Tok::Named`), is
+	/// text both kinds of which flow into (ADR-text-representation-v2 D14).
 	fn either_field(
 		ref self,
 		world: ref EmitWorld,
@@ -623,6 +623,21 @@ impl EmitState {
 							if each.ty.either && world.words.resolve(each.name) == wanted {
 								return true
 							}
+						}
+					}
+				},
+				Item::Enum { name, variants, .. } => {
+					for variant in variants {
+						let of = f"{world.words.resolve(name)}::{world.words.resolve(variant.name)}"
+						let named = match variant.fields {
+							VariantFields::Named(named) => of == owner
+								&& named.iter().any(fn(each) {
+									each.ty.either && world.words.resolve(each.name) == wanted
+								}),
+							else => false,
+						}
+						if named {
+							return true
 						}
 					}
 				},
