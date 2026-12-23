@@ -1161,7 +1161,7 @@ fn walk_block(
 				// **A struct that never leaves keeps nothing past the call**
 				// (#585): its fields are no store where the name is read only
 				// through them; where those reads go is asked on their own.
-				let handed = local_vec_handed_back(asked, block, i, tail, names, value)
+				let handed = local_vec_handed_back(unit, asked, here, block, i, tail, names, value)
 				if handed == 0 && names.len() > 0 {
 					let kept = asked.names.resolve(names[0]).clone()
 					here.locals.insert(kept.clone())
@@ -1241,13 +1241,15 @@ fn walk_block(
 
 // Whether `let name = [..]` at statement `at` binds a `Vec` that the rest of
 // the block only pushes to, extends, measures, indexes or loops over (#655,
-// #1071), and how
+// #1071) or hands to a parameter that does not keep it, and how
 // often a `return name` of this block, or the name as its tail where the
 // block's value is the result (#1085), hands it back (#1000); -1 where the
 // name goes anywhere else. 0: it never leaves, so what is pushed into it is
 // no store past the call.
 fn local_vec_handed_back(
+	unit: ref Unit,
 	asked: ref Asked,
+	here: ref Here,
 	block: ref Block,
 	at: i64,
 	tail: bool,
@@ -1293,11 +1295,39 @@ fn local_vec_handed_back(
 						allowed += 1
 					}
 				},
-				Expr::MethodCall { receiver, method, .. } => {
+				Expr::MethodCall { receiver, method, args, config, .. } => {
 					if a_variable_named(asked.names, receiver, name)
 						&& a_reading_method(asked.names.resolve(method)) {
 							allowed += 1
 						}
+					if config.len() == 0 {
+						allowed += read_by_a_method_call(
+							unit,
+							asked,
+							here,
+							receiver,
+							method,
+							args,
+							name,
+						)
+					}
+				},
+				// **An argument of a function that does not keep it** is read
+				// there, as a local struct's is (#1152).
+				Expr::Call { func, args, config, .. } => {
+					let callee = match func {
+						Expr::Variable(n, _) => asked.names.resolve(n).clone(),
+						else => "",
+					}
+					if config.len() == 0 && hands_no_view_on(asked, callee) {
+						allowed += read_by_a_free_call(
+							asked.names,
+							func,
+							args,
+							name,
+							unit.read_by_free,
+						)
+					}
 				},
 				else => {},
 			}
@@ -1517,6 +1547,56 @@ fn read_by_a_free_call(
 				return 0
 			}
 			read += 1
+		}
+	}
+	return read
+}
+
+// Whether what the function `callee` is lent ends with the call: it takes no
+// `mut` argument to put a view into, and its result can hold none.
+fn hands_no_view_on(asked: ref Asked, callee: String) -> bool {
+	let contract = asked.own.functions[callee] ?? asked.library.functions[callee] ?? return false
+	let signature = contract.signature?.clone() ?? return false
+	for name in signature.mutable {
+		if name != "self" {
+			return false
+		}
+	}
+	let result = signature.result?.clone() ?? return true
+	return match result {
+		Ty::Fn { .. } => false,
+		else => !rsrc_ty_holds_view(asked, result),
+	}
+}
+
+// The same of a method called on `self` or on a parameter, whose type says
+// which method it is: 0 where that is not known, or the method keeps the name.
+fn read_by_a_method_call(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+	args: ref Vec[Expr],
+	name: String,
+) -> i64 {
+	let mut read = 0
+	for i in 0..<args.len() {
+		if a_variable_named(asked.names, args[i], name) {
+			read += 1
+		}
+	}
+	if read == 0 {
+		return 0
+	}
+	let owner = text_of(asked, type_of(unit, asked, here, receiver)) ?? return 0
+	let callee = f"{owner}::{asked.names.resolve(method)}"
+	if !hands_no_view_on(asked, callee) {
+		return 0
+	}
+	for i in 0..<args.len() {
+		if a_variable_named(asked.names, args[i], name) && kept_by_callee(unit, asked, callee, i) {
+			return 0
 		}
 	}
 	return read
