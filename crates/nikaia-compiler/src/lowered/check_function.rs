@@ -999,6 +999,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                 if !tail_view { state.narrowed_reads_given_back(value); }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
                 if result.is_none() { result = state.tuple_literal(world, &shown, expected, value); }
+                if result.is_none() { result = state.collect_by_use(world, &shown, expected, value); }
                 if result.is_none() { result = number_where_no_number_is(expected, value); }
                 shown = nikaia_std::index::or(result, || shown.into());
             }
