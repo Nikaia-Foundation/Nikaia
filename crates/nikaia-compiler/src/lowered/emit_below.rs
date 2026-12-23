@@ -393,7 +393,7 @@ impl EmitState {
                     for variant in variants.iter() {
                         let of = format!("{}::{}", world.words.resolve(name), world.words.resolve(variant.name));
                         let named = match &variant.fields {
-                            VariantFields::Named(named) => of == owner && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { each.ty.either && world.words.resolve(each.name) == wanted }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+                            VariantFields::Named(named) => of == owner && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { each.ty.either && world.words.resolve(each.name) == wanted }) { __nikaia_found = true; break; } } __nikaia_found } } }),
                             _ => false,
                         };
                         if named { return true; }

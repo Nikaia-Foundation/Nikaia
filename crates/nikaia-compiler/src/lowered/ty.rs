@@ -20,10 +20,11 @@ pub enum Ty {
 pub struct CodeNames {
     pub params: Vec<String>,
     pub from: Vec<String>,
+    pub keeps: Vec<bool>,
 }
 
 impl CodeNames {
-    pub fn none() -> CodeNames { CodeNames { params: vec![], from: vec![] } }
+    pub fn none() -> CodeNames { CodeNames { params: vec![], from: vec![], keeps: vec![] } }
 }
 
 impl CodeNames {
@@ -305,7 +306,9 @@ pub(crate) fn shown_code(params: &[Ty], result: Option<&Ty>, is_sync: bool, can_
     let mut at: i64 = 0;
     for part in params.iter() {
         if !listed.is_empty() { listed.push_str(", "); }
-        let (mark, written) = shown_param(part);
+        let (shown_mark, written) = shown_param(part);
+        let mut mark = shown_mark;
+        if mark.is_empty() && (spelled.keeps.len() as i64) == params.len() as i64 && *unsafe { nikaia_std::proven::read(&spelled.keeps, (at) as usize) } && a_code_part(part) { mark = String::from("keep "); }
         listed.push_str(&mark);
         if named { listed.push_str(&format!("{}: ", *unsafe { nikaia_std::proven::read(&spelled.params, (at) as usize) })); }
         listed.push_str(&written);
@@ -489,6 +492,8 @@ pub(crate) fn spoken_in(message: &str, first: &Ty, second: Option<&Ty>) -> Strin
     let parts: Vec<&str> = message.split('`').collect::<Vec<_>>();
     let mut out: String = String::from(""); #[allow(clippy::redundant_locals)] let parts = parts;
     let mut at: i64 = 0;
+    let alike = second.is_some() && first_text == second_text;
+    let mut met_first = false;
     while at < parts.len() as i64 {
         let part = *unsafe { nikaia_std::proven::read(&parts, (at) as usize) };
         if at % 2 == 1 {
@@ -496,7 +501,17 @@ pub(crate) fn spoken_in(message: &str, first: &Ty, second: Option<&Ty>) -> Strin
                 out.push_str("`");
                 out.push_str(part);
             } else {
-                let said = said_for(part, first, &first_text, second, &second_text);
+                let mut said = said_for(part, first, &first_text, second, &second_text);
+                if alike && part == first_text {
+                    let which = if met_first {
+                        nikaia_std::index::or(match second {
+                            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                            None => None,
+                        }, || Ty::Unknown)
+                    } else { first.clone() };
+                    said = Some(format!("`{}`", ty_shown(&which)));
+                    met_first = true;
+                }
                 if said.is_some() { out.push_str(nikaia_std::index::or(&said, || "")); } else { out.push_str(&format!("`{}`", part)); }
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -1315,9 +1330,9 @@ impl Ty {
             _ => { },
         }
         match self {
-            Ty::Fn { params, result, is_sync, can_throw, .. } => {
+            Ty::Fn { params, result, is_sync, can_throw, spelled } => {
                 let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
-                if a_function_type(expected) { return function_fits(params, (result).as_ref(), is_sync, can_throw, expected); }
+                if a_function_type(expected) { return function_fits(params, (result).as_ref(), is_sync, can_throw, expected) && code_keeps_fit(params, spelled, expected); }
             },
             Ty::Seq { item, is_sync, pauses, fails, parallel, shape, .. } => {
                 let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses;
@@ -1463,6 +1478,30 @@ pub(crate) fn a_run_named(name: &str, args: &[Ty], item: &Ty) -> bool {
 pub(crate) fn function_fits(found: &[Ty], found_result: Option<&Ty>, never_pauses: bool, fails: bool, expected: &Ty) -> bool {
     match expected {
         Ty::Fn { params, result, is_sync, can_throw, .. } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; all_fit(found, params) && results_fit(found_result, (result).as_ref()) && (never_pauses || !is_sync) && (!fails || can_throw) },
+        _ => false,
+    }
+}
+
+#[inline(always)]
+pub(crate) fn code_keeps_fit(found: &[Ty], found_spelled: &CodeNames, expected: &Ty) -> bool {
+    match expected {
+        Ty::Fn { params, spelled, .. } => {
+            if (found_spelled.keeps.len() as i64) != found.len() as i64 || (spelled.keeps.len() as i64) != params.len() as i64 { return true; }
+            let mut at: i64 = 0;
+            for part in params.iter() {
+                if ((at) as usize) < found.len() && *unsafe { nikaia_std::proven::read(&found_spelled.keeps, (at) as usize) } && !*unsafe { nikaia_std::proven::read(&spelled.keeps, (at) as usize) } && a_code_part(part) { return false; }
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            }
+            true
+        },
+        _ => true,
+    }
+}
+
+pub(crate) fn a_code_part(part: &Ty) -> bool {
+    match part {
+        Ty::Fn { .. } => true,
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_code_part(inner) },
         _ => false,
     }
 }
@@ -1769,6 +1808,8 @@ pub(crate) fn renamed_result(result: Option<&Ty>, renames: &collections::BTreeMa
     }
 }
 
+pub fn after_last_path(name: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(name.rsplit("::").next(), || "").to_string()) }
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MethodIndex {
     pub keys: collections::BTreeMap<String, Vec<String>>,
@@ -1777,7 +1818,7 @@ pub struct MethodIndex {
 pub fn method_index(ledger: &Ledger) -> MethodIndex {
     let mut keys: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (key, _) in ledger.functions.iter() {
-        let last = nikaia_std::index::or(key.rsplit(':').next(), || "");
+        let last = after_last_path(key);
         if keys.contains_key(nikaia_std::index::as_text(&last)) {
             let held = match keys.get_mut(nikaia_std::index::as_text(&last)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             held.push(nikaia_std::block::Text::from(key.to_string()));
@@ -1787,8 +1828,8 @@ pub fn method_index(ledger: &Ledger) -> MethodIndex {
 }
 
 pub(crate) fn method_keys(index: &MethodIndex, method: &str) -> Vec<String> {
-    let last = nikaia_std::index::or(method.rsplit(':').next(), || "");
-    let bucket = match *nikaia_std::index::get(&index.keys, last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let last = after_last_path(method);
+    let bucket = match *nikaia_std::index::get(&index.keys, &last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let suffix = format!("::{}", method);
     let mut out: Vec<String> = vec![];
     for key in bucket.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { out.push(nikaia_std::block::Text::from(key.to_string())); } }

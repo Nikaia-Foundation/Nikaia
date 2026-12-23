@@ -971,7 +971,7 @@ impl SvSimplex {
         for c in self.lattice.iter() {
             let c = *c;
             let known: Option<i64> = self.col_var.get(&c).copied();
-            let v = match known { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+            let v = match known { Some(__nikaia_value) => __nikaia_value, None => continue };
             let value = *(&self.values[nikaia_std::index::at(v)]);
             if value.c.den != 1 || value.k.num != 0 { return v; }
         }
@@ -2155,8 +2155,8 @@ impl SvSimplex {
 
 impl SvSimplex {
     pub(crate) fn big_value(&self, u: i64) -> SvBigDelta {
-        if self.big_on { return (*(&self.big_values[(u) as usize])).clone(); }
-        sv_big_delta_of((&self.values[(u) as usize]))
+        if self.big_on { return (*(&self.big_values[nikaia_std::index::at(u)])).clone(); }
+        sv_big_delta_of((&self.values[nikaia_std::index::at(u)]))
     }
     pub(crate) fn on_side(&self, u: i64) -> bool {
         let lo = *unsafe { nikaia_std::proven::read(&self.lower, (u) as usize) };
@@ -2222,7 +2222,7 @@ impl SvSimplex {
         at.reserve_in(cols.iter().size_hint().0, nikaia_std::block::place::Block); for c in cols.iter() {
             let c = *c;
             let known: Option<i64> = self.col_var.get(&c).copied();
-            at.push_in(self.big_value(match known { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None }), nikaia_std::block::place::Block);
+            at.push_in(self.big_value(match known { Some(__nikaia_value) => __nikaia_value, None => return None }), nikaia_std::block::place::Block);
         }
         let one = sv_big(1);
         let mut k: i64 = 0;
@@ -2567,7 +2567,7 @@ impl SvSimplex {
                     let mut i: i64 = 0;
                     while ((i) as usize) < form.cols.len() {
                         let found: Option<i64> = self.col_var.get(unsafe { nikaia_std::proven::read(&form.cols, (i) as usize) }).copied();
-                        let x = *(&at[nikaia_std::index::at(match found { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false })]);
+                        let x = *(&at[nikaia_std::index::at(match found { Some(__nikaia_value) => __nikaia_value, None => return false })]);
                         sum = match sum.checked_add(match (*(&form.ks[(i) as usize])).checked_mul(x) { Some(__nikaia_value) => __nikaia_value, None => return false }) { Some(__nikaia_value) => __nikaia_value, None => return false };
                         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                     }

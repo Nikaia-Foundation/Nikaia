@@ -889,9 +889,10 @@ impl<T: Clone> MapTable<T> {
             }
         };
         {
+            let mapTable = MapTable { end: into, mask: self.mask, items: self.items, growth_left: self.growth_left };
             ();
             ();
-            MapTable { end: into, mask: self.mask, items: self.items, growth_left: self.growth_left }
+            mapTable
         }
     }
 }

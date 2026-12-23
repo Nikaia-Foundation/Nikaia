@@ -118,7 +118,7 @@ pub(crate) fn check_core_leaves_an_owned_element_handed_back<H: CheckHost>(state
     let unbounded: Option<String> = match held {
         Ty::Named { ref name, ref args, .. } => {
             let bounds = state.type_parameters.get(nikaia_std::index::as_text(&name));
-            if !args.is_empty() || bounds.is_none() { None } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match match bounds { Some(__nikaia_value) => __nikaia_value, None => return }.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |b| { AsRef::<str>::as_ref(&(b)) == AsRef::<str>::as_ref(&("Clone")) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { None } else { Some(nikaia_std::block::Text::from(name.to_string())) }
+            if !args.is_empty() || bounds.is_none() { None } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match match bounds { Some(__nikaia_value) => __nikaia_value, None => return }.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |b| { ::core::convert::AsRef::<str>::as_ref(&(b)) == ::core::convert::AsRef::<str>::as_ref(&("Clone")) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { None } else { Some(nikaia_std::block::Text::from(name.to_string())) }
         },
         _ => None,
     };

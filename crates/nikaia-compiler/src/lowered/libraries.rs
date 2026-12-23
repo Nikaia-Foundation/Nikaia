@@ -77,7 +77,7 @@ pub async fn libraries_static_flags(package: &str, entries: &collections::BTreeM
                 None => None,
             }, || "".into())
         }).chain(dirs.iter().map(|d| { nikaia_std::block::Text::from(d.to_string()) })).collect::<Vec<_>>();
-        let mut why: Option<String> = None;
+        let mut why: Option<String> = None; #[allow(clippy::redundant_locals)] let searched = searched;
         if told.is_none() { why = Some(format!("`pkg-config --static --libs {}` gives no flags the build can link it with", found_by)); }
         for flag in taken.iter() {
             let linked = match flag.strip_prefix("-l") { Some(__nikaia_value) => __nikaia_value, None => continue };

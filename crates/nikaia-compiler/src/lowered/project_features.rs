@@ -631,10 +631,10 @@ pub(crate) fn features_reach(rust: &str, features: &[ManifestFeature], package: 
         }
         (*unsafe { nikaia_std::proven::slot(&mut items, (at) as usize) }).owners = owners;
     }
-    let mut declared: Vec<String> = vec![];
+    #[allow(unused_mut)] let mut declared: Vec<String> = vec![];
     declared.reserve(features.iter().size_hint().0); for feature in features.iter() { declared.push(nikaia_std::block::Text::from(feature.name.to_string())); }
     let mut resolved: Vec<FeatureRoots> = vec![];
-    let mut default: Vec<String> = vec![];
+    let mut default: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
     resolved.reserve(features.iter().size_hint().0); for feature in features.iter() {
         if feature.name == "default" {
             default.reserve(feature.entries.iter().size_hint().0); for entry in feature.entries.iter() { default.push(nikaia_std::block::Text::from(entry.to_string())); }

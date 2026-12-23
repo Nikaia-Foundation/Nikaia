@@ -51,7 +51,7 @@ impl SvSymGraph {
                     h = sv_sym_mix(*(&cur[nikaia_std::index::at(v ^ 1)]) + total);
                     for c in (*(&self.occurs[(v) as usize])).iter() {
                         let c = *c;
-                        h = (unsafe { nikaia_std::proven::add::<i64>(h, sv_sym_mix(*(&cur[nikaia_std::index::at(self.lits + c)]))) }) % SV_SYM_P;
+                        h = (h + sv_sym_mix(*(&cur[nikaia_std::index::at(self.lits + c)]))) % SV_SYM_P;
                     }
                 } else {
                     for l in (*(&self.clauses[nikaia_std::index::at(v - self.lits)])).iter() {

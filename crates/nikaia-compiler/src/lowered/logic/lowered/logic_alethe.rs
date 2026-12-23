@@ -444,7 +444,7 @@ pub(crate) fn lg_closed(w: &LgWalked, held: &collections::BTreeSet<i64>, open: &
                 lg_refuse(ex, "a split with another number of cases");
                 return None;
             }
-            let mut pivots: Vec<String> = vec![];
+            #[allow(unused_mut)] let mut pivots: Vec<String> = vec![];
             pivots.reserve((*(&w.or_parts[nikaia_std::index::at(which)])).iter().size_hint().0); for part in (*(&w.or_parts[nikaia_std::index::at(which)])).iter() { pivots.push(lg_negation(part)); }
             let mut found: Vec<LgProved> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut at: i64 = 0;
@@ -462,10 +462,10 @@ pub(crate) fn lg_closed(w: &LgWalked, held: &collections::BTreeSet<i64>, open: &
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             let own = (&w.or_held[nikaia_std::index::at(which)]);
-            #[allow(unused_mut)] let mut premises: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            #[allow(unused_mut)] let mut premises: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut pivots = pivots;
             if own.step != "" { premises.push_in(nikaia_std::block::Text::from(own.step.to_string()), nikaia_std::block::place::Block); }
             premises.push_in(ex.proof.step(&format!("(cl (not {}){}) :rule or_pos", *(&w.or_term[nikaia_std::index::at(which)]), lg_spaced(unsafe { nikaia_std::proven::read(&w.or_parts, (which) as usize) }))), nikaia_std::block::place::Block);
-            let mut lits = own.lits.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
+            let mut lits = own.lits.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut pivots = pivots; #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
             premises.reserve_in(found.iter().size_hint().0, nikaia_std::block::place::Block); for case in found.iter() {
                 premises.push_in(nikaia_std::block::Text::from(case.step.to_string()), nikaia_std::block::place::Block);
                 for lit in case.lits.iter() { if !lg_has(&pivots, lit) && !lg_has(&lits, lit) { lits.push(nikaia_std::block::Text::from(lit.to_string())); } }
@@ -502,14 +502,14 @@ pub(crate) fn lg_refutation_closed(w: &LgWalked, held: &collections::BTreeSet<i6
                 }
                 let before = (*unsafe { nikaia_std::proven::read(&made_lin, (from) as usize) }).clone();
                 let after = lg_tightened(&before);
-                if lg_same_lin(&before, &after) { made_atom.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&made_atom, (from) as usize) }).to_string()), nikaia_std::block::place::Block); } else {
+                if lg_same_lin(&before, &after) { made_atom.push_in(nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(from)])).to_string()), nikaia_std::block::place::Block); } else {
                     let mut factor: i64 = 0;
                     for (_, k) in before.terms.iter() {
                         let k = *k;
                         factor = lg_gcd(factor, k.abs());
                     }
                     let atom = lg_atom(&after);
-                    lemmas.push(ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args (1 {})", *unsafe { nikaia_std::proven::read(&made_atom, (from) as usize) }, atom, factor)));
+                    lemmas.push(ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args (1 {})", *(&made_atom[nikaia_std::index::at(from)]), atom, factor)));
                     made_atom.push_in(atom, nikaia_std::block::place::Block);
                 }
                 made_lin.push_in(after, nikaia_std::block::place::Block);
@@ -532,7 +532,7 @@ pub(crate) fn lg_refutation_closed(w: &LgWalked, held: &collections::BTreeSet<i6
                     return None;
                 } };
                 let atom = lg_atom(&sum);
-                lemmas.push(ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} {} 1)", *unsafe { nikaia_std::proven::read(&made_atom, (left) as usize) }, *unsafe { nikaia_std::proven::read(&made_atom, (right) as usize) }, atom, by_left, by_right)));
+                lemmas.push(ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} {} 1)", *(&made_atom[nikaia_std::index::at(left)]), *(&made_atom[nikaia_std::index::at(right)]), atom, by_left, by_right)));
                 made_atom.push_in(atom, nikaia_std::block::place::Block);
                 made_lin.push_in(sum, nikaia_std::block::place::Block);
             },
@@ -547,7 +547,7 @@ pub(crate) fn lg_refutation_closed(w: &LgWalked, held: &collections::BTreeSet<i6
         lg_refuse(ex, "a refutation that ends in no contradiction");
         return None;
     }
-    let last_atom = unsafe { nikaia_std::proven::read(&made_atom, (nikaia_std::proven::sub::<i64>(made_atom.len() as i64, 1)) as usize) }; #[allow(unused_mut, clippy::redundant_locals)] let mut lemmas = lemmas;
+    let last_atom = (&made_atom[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(made_atom.len() as i64, 1) })]); #[allow(unused_mut, clippy::redundant_locals)] let mut lemmas = lemmas;
     lemmas.push(ex.proof.step(&format!("(cl (not {})) :rule la_generic :args (1)", last_atom)));
     #[allow(unused_mut)] let mut lits: Vec<String> = vec![];
     let mut premises: Vec<String> = lemmas; #[allow(unused_mut, clippy::redundant_locals)] let mut lits = lits;

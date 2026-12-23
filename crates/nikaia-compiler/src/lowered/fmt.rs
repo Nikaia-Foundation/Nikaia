@@ -979,7 +979,6 @@ pub async fn fmt_run<H: FmtHost>(host: &H, start: &std::path::Path, named: &[fs:
         let formatted = match host.formatted(&source) {
             Ok(value) => value,
             Err(error) => {
-                let error: std::boxed::Box<dyn std::error::Error> = error.into();
                 nikaia_std::io::eprintln(format_args!("{}: not formatted: {}", nikaia_std::text::escape_control(&format!("{}", nikaia_std::fs::path::display(&(file)))), nikaia_std::text::escape_control(&format!("{}", error))))?;
                 code = 1;
                 continue;

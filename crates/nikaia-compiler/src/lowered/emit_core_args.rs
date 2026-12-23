@@ -384,7 +384,7 @@ impl EmitState {
             }
         }
         if !text_first { self.emit_format_compared_text(world, walk, out, host, text, as_receiver, depth, flow, scope)?; }
-        let bound = if text_first { format!("__nikaia_t, {}", names) } else { format!("{}__nikaia_t, ", names) };
+        let bound = if text_first { format!("__nikaia_t, {}", names) } else { format!("{}__nikaia_t, ", names) }; #[allow(unused_mut, clippy::redundant_locals)] let mut pieces = pieces;
         out.push(&format!(") {{ ({}) => {} }})", bound, format_compared_check(kind, &pieces)));
         Ok(true)
     }

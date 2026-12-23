@@ -140,7 +140,7 @@ pub async fn cr_std_tree(manifest: &std::path::Path, base: &str, triple: &str, c
         Ok(value) => value,
         Err(_error) => { String::from("") },
     };
-    if ::core::convert::identity(match (AsRef::<str>::as_ref(&(held)), AsRef::<str>::as_ref(&(key)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("\n")).is_some() }) { return cr_std_tree_held(&dir).await; }
+    if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(held)), ::core::convert::AsRef::<str>::as_ref(&(key)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("\n")).is_some() }) { return cr_std_tree_held(&dir).await; }
     let mut args: Vec<String> = vec![String::from("tree"), format!("--manifest-path={}", nikaia_std::fs::path::display(&(manifest)))];
     args.reserve(config.iter().size_hint().0); for value in config.iter() { args.push(format!("--config={}", value)); }
     if locked { args.push(String::from("--locked")); }
