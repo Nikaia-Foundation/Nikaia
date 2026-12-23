@@ -62,7 +62,7 @@ pub fn written_ty(
 			mutable: true,
 		}
 	}
-	// **What the C boundary lends** (ADR-c-boundary-v1 D5). A `?` on one of these is the
+	// **What the C boundary lends** (ADR-c-boundary-v2 D5). A `?` on one of these is the
 	// pointee's (D14): `&mut sqlite3?` is the out-parameter.
 	if ty.is_slice || ty.is_mut {
 		let item = lent_item(names, aliases, ty)
@@ -401,6 +401,7 @@ fn declared_function(
 		mutates = subject.is_mut && subject.is_ref
 	}
 	let mut mutable: Vec[String] = []
+	let mut reads: Vec[String] = []
 	for arg in args {
 		let arg_name = names.resolve(arg.name).clone()
 		let mut ty = written_ty(names, aliases, arg.ty).parameterise(parameters)
@@ -416,6 +417,9 @@ fn declared_function(
 		// `mut out: Vec[i64]` is the claim that the caller's value changes.
 		if arg.mutable {
 			mutable.push(arg_name)
+		} else if arg.is_ref {
+			// `ref stmt: sqlite3_stmt`: the call only reads the handle (ADR-c-boundary-v2 D20).
+			reads.push(arg_name)
 		}
 	}
 	// **The bounds, where the declaration writes them** (ADR-295 D18): only a
@@ -473,6 +477,7 @@ fn declared_function(
 		bounds: bounds,
 		params: params,
 		mutable: mutable,
+		reads: reads,
 		config: options,
 		result: result,
 		pos_from: pos_from,
@@ -562,11 +567,15 @@ fn declared_trait_method(
 		params.push((self_name, Ty::Named { name: owner, args: [], view: subject.is_ref }))
 	}
 	let mut mutable: Vec[String] = []
+	let mut reads: Vec[String] = []
 	for arg in method.args {
 		let arg_name = names.resolve(arg.name).clone()
 		params.push((arg_name.clone(), written_ty(names, aliases, arg.ty)))
 		if arg.mutable {
 			mutable.push(arg_name)
+		} else if arg.is_ref {
+			// `ref stmt: sqlite3_stmt`: the call only reads the handle (ADR-c-boundary-v2 D20).
+			reads.push(arg_name)
 		}
 	}
 	let mut options: Vec[ConfigContract] = []
@@ -598,6 +607,7 @@ fn declared_trait_method(
 		bounds: [],
 		params: params,
 		mutable: mutable,
+		reads: reads,
 		config: options,
 		result: result,
 		pos_from: pos_from,

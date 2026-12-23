@@ -302,7 +302,7 @@ pub struct EmitWalk {
 	/// there owns what it captures (`emit_arg_future`).
 	pub in_a_pausing_kept_lambda: i64,
 	/// **How many of the program's own `unsafe` blocks the walk is inside**
-	/// (ADR-c-boundary-v1 D3, #3628): a proved operation there opens no
+	/// (ADR-c-boundary-v2 D3, #3628): a proved operation there opens no
 	/// second `unsafe`, which `rustc` would call unnecessary. It is the walk's,
 	/// not a buffer's, since the emitter writes a block's parts into buffers
 	/// of their own.

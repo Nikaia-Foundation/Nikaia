@@ -783,7 +783,7 @@ pub struct Spelling {
 pub(crate) enum Piece<'a> {
     Owner { view: bool, mutates: bool, kept: bool },
     Typed { ty: &'a str, mutates: bool, kept: bool },
-    Named { name: &'a str, ty: &'a str, mutable: bool, kept: bool, known: bool },
+    Named { name: &'a str, ty: &'a str, mutable: bool, kept: bool, known: bool, reads: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -856,13 +856,15 @@ grammar! {
           | SELF
             -> { Piece::Owner { view: false, mutates: false, kept: false } }
           | MUT n:raw_ident COLON t:TYPE
-            -> { Piece::Named { name: n, ty: t, mutable: true, kept: false, known: false } }
+            -> { Piece::Named { name: n, ty: t, mutable: true, kept: false, known: false, reads: false } }
           | KEEP n:raw_ident COLON t:TYPE
-            -> { Piece::Named { name: n, ty: t, mutable: false, kept: true, known: false } }
+            -> { Piece::Named { name: n, ty: t, mutable: false, kept: true, known: false, reads: false } }
+          | REF n:raw_ident COLON t:TYPE
+            -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false, reads: true } }
           | COMPTIME n:raw_ident COLON t:TYPE
-            -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: true } }
+            -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: true, reads: false } }
           | n:raw_ident COLON t:TYPE
-            -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false } }
+            -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false, reads: false } }
           | t:TYPE
             -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
@@ -1079,11 +1081,12 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
     }
     #[allow(unused_mut)] let mut params: Vec<(String, Ty)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
     #[allow(unused_mut)] let mut changed: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
-    #[allow(unused_mut)] let mut order: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed;
+    #[allow(unused_mut)] let mut read: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed;
+    #[allow(unused_mut)] let mut order: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read;
     let mut receiver_changes = false;
-    #[allow(unused_mut)] let mut keeps: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
-    #[allow(unused_mut)] let mut sourced: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
-    #[allow(unused_mut)] let mut known: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut sourced = sourced;
+    #[allow(unused_mut)] let mut keeps: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
+    #[allow(unused_mut)] let mut sourced: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
+    #[allow(unused_mut)] let mut known: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut sourced = sourced;
     let mut first = true;
     for part in parts.parts.iter() {
         match part {
@@ -1103,8 +1106,8 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
                 if mutates { receiver_changes = true; }
                 if first { order.push(a_receiver()); }
             },
-            Piece::Named { name, ty, mutable, kept, known: at_build } => {
-                let at_build = *at_build; let kept = *kept; let mutable = *mutable; let name = *name; let ty = *ty;
+            Piece::Named { name, ty, mutable, kept, known: at_build, reads } => {
+                let at_build = *at_build; let kept = *kept; let mutable = *mutable; let name = *name; let reads = *reads; let ty = *ty;
                 if kept { keeps.push(nikaia_std::block::Text::from(name.to_string())); }
                 if at_build { known.push(nikaia_std::block::Text::from(name.to_string())); }
                 let mut param_ty = typed(ty, &variables);
@@ -1118,6 +1121,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
                 }
                 params.push(a_param(name, param_ty));
                 if mutable { changed.push(nikaia_std::block::Text::from(name.to_string())); }
+                if reads { read.push(nikaia_std::block::Text::from(name.to_string())); }
                 order.push(nikaia_std::block::Text::from(name.to_string()));
             },
         }
@@ -1126,7 +1130,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
     let mut config: Vec<ConfigContract> = vec![];
     config.reserve(parts.settings.iter().size_hint().0); for setting in parts.settings.iter() { config.push(ConfigContract { name: nikaia_std::block::Text::from(setting.name.to_string()), ty: typed(setting.ty, &variables), default: nikaia_std::block::Text::from(setting.default.to_string()) }); }
     let mut result: Option<Ty> = None;
-    let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut sourced = sourced; #[allow(unused_mut, clippy::redundant_locals)] let mut known = known;
+    let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut sourced = sourced; #[allow(unused_mut, clippy::redundant_locals)] let mut known = known;
     if parts.result.is_some() {
         let result_text = from_as_pointed(nikaia_std::index::or(parts.result, || ""));
         result = Some(typed(&result_text, &variables));
@@ -1138,7 +1142,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
         for param in params.iter() { named = named || a_variable_in(&param.1, declared.name); }
         if !named { bounds.push(a_bound(declared.name, vec![])); }
     }
-    Ok(Spelling { signature: Signature { bounds, params, mutable: changed, config, result, pos_from: sourced, comptime_params: known }, borrows, mutates: receiver_changes, keeps })
+    Ok(Spelling { signature: Signature { bounds, params, mutable: changed, reads: read, config, result, pos_from: sourced, comptime_params: known }, borrows, mutates: receiver_changes, keeps })
 }
 
 pub(crate) fn a_variable_in(ty: &Ty, name: &str) -> bool {
@@ -1362,7 +1366,7 @@ pub(crate) fn top_level_from(text: &str) -> i64 {
 #[inline(always)]
 pub(crate) fn parameter_name(part: &str) -> String {
     let mut rest = trimmed(part);
-    while rest.starts_with("mut ") { rest = from_char(&rest, 4); }
+    while rest.starts_with("mut ") || rest.starts_with("ref ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let mut end: i64 = 0;
     while ((end) as usize) < c.len() && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
@@ -1387,7 +1391,7 @@ pub(crate) fn receiver(written: &str, key: &str, mutates: bool) -> String {
 #[inline(always)]
 pub(crate) fn is_named(part: &str) -> bool {
     let mut rest = trimmed(part);
-    while rest.starts_with("mut ") { rest = from_char(&rest, 4); }
+    while rest.starts_with("mut ") || rest.starts_with("ref ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let mut end: i64 = 0;
     while ((end) as usize) < c.len() && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
