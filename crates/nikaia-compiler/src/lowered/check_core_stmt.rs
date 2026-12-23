@@ -175,12 +175,12 @@ pub(crate) fn check_core_stmt_got(state: &CheckState, world: &CheckWorld<'_, '_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_got_compared(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool {
-    if ty.is_open() || ty.is_a_view() || check_owned_text(ty) || !state.takes_away(world, ty) { return false; }
+    if ty.is_open() || ty.is_a_view() || !state.takes_away(world, ty) { return false; }
     match side {
         Expr::Variable(name, _) => {
             let name = *name;
             let local = match state.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            local.view_of != ""
+            local.view_of != "" || state.flow.got_texts.contains(&local.id)
         },
         Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); state.flow.std_gets.contains(&(id_of(read) as i64)) && state.leaves(world, fallback) },
         _ => false,
@@ -1698,6 +1698,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && state.an_element_of_a_made_list(world, value) { state.flow.made_elements.insert(local.id); }
     if ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_shares_a_number(&state, world, &local.ty, value) { state.flow.shared_numbers.insert(local.id); }
     if ty.is_none() && names.len() == 1 && shape.is_empty() && local.ty.is_open() && check_core_stmt_a_lambda(value) { state.flow.untyped_lambdas.insert(local.id); }
+    if !mutable && ty.is_none() && (got || got_by_a_match) && names.len() == 1 && shape.is_empty() && check_owned_text(&local.ty) { state.flow.got_texts.insert(local.id); }
     local.constant = constant;
     let lent_option = !mutable && names.len() == 1 && shape.is_empty() && check_reference_nullable(&local.ty) && state.leaves_hand_on_lent_names(world, value, -1);
     local.lent = read_through_a_jump || lent_option;

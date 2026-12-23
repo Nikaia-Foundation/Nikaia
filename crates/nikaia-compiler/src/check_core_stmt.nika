@@ -245,21 +245,22 @@ fn check_core_stmt_got(state: ref CheckState, world: ref CheckWorld, value: ref 
 /// of it** (#1112): `let found = m.get(k) ?? return` binds the reference a
 /// `std` list's or map's read hands back (the binding's `view_of`, #1044),
 /// and so does that `??` of a `std` `get` itself; a `get` the program
-/// declares hands back what it says. Only where the element neither copies
-/// nor is text: those are #947's (`copied_jump_reads`). `ty` is the side's type.
+/// declares hands back what it says. Only where the element doesn't copy:
+/// those are #947's (`copied_jump_reads`). A `String` is the `&Text` as any
+/// other element is. `ty` is the side's type.
 fn check_core_stmt_got_compared(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	side: ref Expr,
 	ty: ref Ty,
 ) -> bool sync {
-	if ty.is_open() || ty.is_a_view() || check_owned_text(ty) || !state.takes_away(world, ty) {
+	if ty.is_open() || ty.is_a_view() || !state.takes_away(world, ty) {
 		return false
 	}
 	return match side {
 		Expr::Variable(name, _) => {
 			let local = state.binding(world.words.resolve(name)) ?? return false
-			local.view_of != ""
+			local.view_of != "" || state.flow.got_texts.contains(local.id)
 		}
 		Expr::Coalesce { value: read, fallback, .. } => state.flow.std_gets.contains(id_of(read) as i64)
 			&& state.leaves(world, fallback),
@@ -2974,6 +2975,16 @@ fn check_core_stmt_let[H: CheckHost](
 		&& local.ty.is_open()
 		&& check_core_stmt_a_lambda(value) {
 		state.flow.untyped_lambdas.insert(local.id)
+	}
+	// **A text got past a jump is the `&Text` below** (#4654), though its type
+	// here is the `String`: compared with one, it is read through `*`.
+	if !mutable
+		&& ty == null
+		&& (got || got_by_a_match)
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_owned_text(local.ty) {
+		state.flow.got_texts.insert(local.id)
 	}
 	local.constant = constant
 	// **An option a `let` binds from names bound lent is lent too** (Part I
