@@ -412,6 +412,10 @@ pub(crate) fn check_core_stmt_an_element(value: &Expr) -> bool { matches!(value,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_copy(value: &Expr) -> bool { matches!(value, Expr::With { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_choice(value: &Expr) -> bool { matches!(value, Expr::Coalesce { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1176,7 +1180,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         match found {
             Ty::Named { ref name, ref args, view } => {
                 let whole = args.is_empty() && !view && is_whole_number(name);
-                let fields = args.is_empty() && (check_core_stmt_a_call(value) || check_core_stmt_an_element(value));
+                let fields = args.is_empty() && (check_core_stmt_a_call(value) || check_core_stmt_an_element(value) || check_core_stmt_a_copy(value));
                 let worded = args.is_empty() && !view && (name == "bool" || name == "f64" || name == "f32" || state.enums.contains_key(nikaia_std::index::as_text(&name)));
                 if whole || has_a_length(name) || a_map_type(name) || fields || worded { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); }
             },

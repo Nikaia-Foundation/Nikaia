@@ -2121,12 +2121,19 @@ fn prover_mutable_literal(
 	if names.len() != 1 {
 		return
 	}
-	let built = prover_built_literal(value, words) ?? return
+	let name = words.resolve(names[0]).clone()
+	let built = match value {
+		Expr::With { .. } => value,
+		else => prover_built_literal(value, words) ?? return,
+	}
 	let fields = match built {
 		Expr::StructLit { fields, .. } => fields,
+		Expr::With { base, fields, .. } => {
+			prover_copied_fields(walk, scope, name, base, fields, words)
+			fields
+		},
 		else => return,
 	}
-	let name = words.resolve(names[0]).clone()
 	let mut staying: Vec[FieldInit] = []
 	for field in fields {
 		let path = f"{name}.{words.resolve(field.name)}"
@@ -2224,6 +2231,45 @@ fn prover_reads_shadowed(
 		null => return words.resolve(field.name) == name,
 	}
 	return read.contains(name)
+}
+
+/// **A `with` copy's fields are its base's** (#3674) where the copy does not
+/// write them: `t.mask == s.mask` of `let t = s with { items: 1 }`, for the
+/// paths of `t` the walk reads.
+fn prover_copied_fields(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	name: String,
+	base: ref Expr,
+	fields: ref Vec[FieldInit],
+	words: ref winnow_grammar::InternerContext,
+) {
+	let from = path_of(base, words) ?? return
+	// A base read under the name bound here is the old binding.
+	if from == name || from.starts_with(f"{name}.") {
+		return
+	}
+	let mut written: collections::BTreeSet[String] = collections::BTreeSet()
+	for field in fields {
+		let field_name = words.resolve(field.name)
+		written.insert(field_name.clone())
+		written.insert(length_of(field_name))
+	}
+	let under = f"{from}."
+	let mut pairs: Vec[(String, String)] = []
+	for known in scope.ints {
+		let part = known.strip_prefix(under) ?? continue
+		let own = f"{name}.{part}"
+		if !written.contains(part) && scope.ints.contains(own) {
+			pairs.push((own, known.clone()))
+		}
+	}
+	for (own, known) in pairs {
+		let named = walk.arena.var(own)
+		let value = walk.arena.var(known)
+		let fact = walk.arena.equal(named, value)
+		scope.facts.push(fact)
+	}
 }
 
 /// **A literal's fields are names of the binding** (ADR-prover-walk-v1 D3): `let p =
@@ -2598,6 +2644,13 @@ fn prover_let(
 	prover_bind_condition(walk, name, value, scope, words)
 	match value {
 		Expr::StructLit { fields, .. } => prover_literal_fields(walk, scope, name, fields, words),
+		// **A `with` copy has its type's fields** (#3674): the ones written
+		// are what is written, the others the base's.
+		Expr::With { base, fields, .. } => {
+			prover_result_fields(walk, scope, name, ty, span, program, words)
+			prover_copied_fields(walk, scope, name, base, fields, words)
+			prover_literal_fields(walk, scope, name, fields, words)
+		},
 		// So is one a type's rule checks where it is built
 		// (`prover_built_literal`, #4054), as a `let mut`'s is.
 		Expr::Block(..) => match prover_built_literal(value, words) {
@@ -15677,6 +15730,8 @@ fn prover_follow_mutables(
 				let of_a_call = match value {
 					Expr::Call { .. } => true,
 					Expr::MethodCall { .. } => true,
+					// So is a `with` copy's (#3674).
+					Expr::With { .. } => true,
 					else => false,
 				}
 				// **So is a struct literal's** (#3428): its fields start at

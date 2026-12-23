@@ -926,12 +926,20 @@ pub(crate) fn prover_mutable_literal(walk: &mut ProverWalk, scope: &mut ProverSc
         _ => return,
     };
     if names.len() != 1 { return; }
-    let built = match prover_built_literal(value, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+    let built = match value {
+        Expr::With { .. } => value,
+        _ => match prover_built_literal(value, words) { Some(__nikaia_value) => __nikaia_value, None => return },
+    };
     let fields = match built {
         Expr::StructLit { fields, .. } => fields,
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            prover_copied_fields(walk, scope, &name, base, fields, words);
+            fields
+        },
         _ => return,
     };
-    let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
     let mut staying: Vec<FieldInit> = vec![];
     for field in fields.iter() {
         let path = format!("{}.{}", name, words.resolve(field.name));
@@ -1004,6 +1012,31 @@ pub(crate) fn prover_reads_shadowed(field: &FieldInit, name: &str, words: &winno
         None => { return words.resolve(field.name) == name; },
     }
     read.contains(nikaia_std::index::as_text(&name))
+}
+
+#[inline(always)]
+pub(crate) fn prover_copied_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, base: &Expr, fields: &[FieldInit], words: &winnow_grammar::InternerContext) {
+    let from = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if from == name || ::core::convert::identity(match (AsRef::<str>::as_ref(&(from)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) { return; }
+    let mut written: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for field in fields.iter() {
+        let field_name = words.resolve(field.name);
+        written.insert(nikaia_std::block::Text::from(field_name.to_string()));
+        written.insert(length_of(field_name));
+    }
+    let under = format!("{}.", from);
+    let mut pairs: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for known in scope.ints.iter() {
+        let part = match known.strip_prefix(&*under) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let own = format!("{}.{}", name, part);
+        if !written.contains(nikaia_std::index::as_text(&part)) && scope.ints.contains(nikaia_std::index::as_text(&own)) { pairs.push_in((own, nikaia_std::block::Text::from(known.to_string())), nikaia_std::block::place::Block); }
+    }
+    for (own, known) in pairs.iter() {
+        let named = walk.arena.var(own);
+        let value = walk.arena.var(known);
+        let fact = walk.arena.equal(named, value);
+        scope.facts.push(fact);
+    }
 }
 
 pub(crate) fn prover_literal_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, fields: &[FieldInit], words: &winnow_grammar::InternerContext) {
@@ -1174,6 +1207,12 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
     prover_bind_condition(walk, &name, value, scope, words);
     match value {
         Expr::StructLit { fields, .. } => { prover_literal_fields(walk, scope, &name, fields, words); },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            prover_result_fields(walk, scope, &name, ty, &span, program, words);
+            prover_copied_fields(walk, scope, &name, base, fields, words);
+            prover_literal_fields(walk, scope, &name, fields, words);
+        },
         Expr::Block(..) => { match prover_built_literal(value, words) {
             None => { },
             Some(built) => { match built {
@@ -6353,7 +6392,7 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
             if mutable && names.len() == 1 {
                 let n = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 if !pinned.contains(nikaia_std::index::as_text(&n)) { prover_mutable_list(walk, &n, (ty).as_ref(), value, scope, words); }
-                let of_a_call = matches!(value, Expr::Call { .. } | Expr::MethodCall { .. });
+                let of_a_call = matches!(value, Expr::Call { .. } | Expr::MethodCall { .. } | Expr::With { .. });
                 let literal: Option<String> = match prover_built_literal(value, words) {
                     None => None,
                     Some(built) => match built {
