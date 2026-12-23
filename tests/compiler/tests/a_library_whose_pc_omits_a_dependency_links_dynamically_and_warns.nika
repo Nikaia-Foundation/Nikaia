@@ -33,7 +33,10 @@ fn built(dir: String, what: String) throws {
 		}
 	}
 	if build.ok {
-		let ran = process::command(f"{dir}/target/nikaia/bin/app", []).dir(dir).env("LD_LIBRARY_PATH", f"{dir}/c").run()
+		let ran = process::command(f"{dir}/target/nikaia/bin/app", [])
+			.dir(dir)
+			.env("LD_LIBRARY_PATH", f"{dir}/c")
+			.run()
 		print(ran.stdout)
 	}
 }
