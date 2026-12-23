@@ -29,12 +29,12 @@ description: >-
   <div class="home-inner">
     <h2 id="compiler">The compiler, written in Nikaia</h2>
     <p>
-      The compiler is moving from Rust into Nikaia part by part. On November 15, 2026,
-      123,337 lines of the toolchain were Nikaia, 87.2&nbsp;% of it, counted by
+      The compiler is moving from Rust into Nikaia part by part. On December 23, 2026,
+      247,335 lines of the toolchain were Nikaia, 92.3&nbsp;% of it, counted by
       <code>scripts/self_hosting.py</code>. The compiler's own package,
-      <code>crates/nikaia-compiler/src/</code>, holds 295 files and about 197,000 lines.
-      The largest files are the text tiers (9,259 lines), the bounds walk (8,874) and the
-      prover's walk (3,944).
+      <code>crates/nikaia-compiler/src/</code>, holds 289 files and about 370,000 lines.
+      The largest files are the bounds walk (20,541 lines), the prover's walk (17,187) and
+      the text tiers (14,603).
     </p>
     <p>
       The package is checked as one program, each file with the rest beside it, and is
@@ -47,11 +47,12 @@ description: >-
     <p>
       The compiler drops a bounds or overflow check when it can prove the check never
       fails. The prover that decides this and the reference solver it asks, which decides
-      linear integer arithmetic, are Nikaia code, about 13,300 lines together. A second solver engine, a
-      CDCL(T) loop with simplex, fast paths and a strategy layer, is another 14,000 lines of
-      Nikaia, measured against standard SMT-LIB problem sets by
+      linear integer arithmetic, are Nikaia code. The solver package <code>logic</code>, a
+      CDCL(T) loop with simplex, bit-vectors, a SAT core and a strategy layer, is about
+      46,000 lines of Nikaia with its tests, measured against standard SMT-LIB problem sets by
       <code>scripts/solver.nika</code>. No solver is trusted: each answer comes with a
-      certificate that a small checker replays before the compiler uses it.
+      certificate that a small checker replays before the compiler uses it, and the SAT
+      core's proofs are also checked by an outside checker.
       <a href="{{ "/research/prover/architecture.html" | relative_url }}">The prover's architecture →</a>
     </p>
     <p>
@@ -62,7 +63,7 @@ description: >-
 
     <h2 id="reach">What the checks reach on that code</h2>
     <p>
-      Over the 247 files of the package at that commit, <code>nikaia lower-std --bounds --asserts</code>
+      Over the 247 files of the package in November 2026, <code>nikaia lower-std --bounds --asserts</code>
       found 2,677 indexes and proved 1,544 of them in bounds (57.7&nbsp;%), and proved
       923 of 1,633 arithmetic steps free of overflow (56.5&nbsp;%). No file was refused. The
       1,846 checks that are not proved stay in the program and run.
@@ -70,13 +71,11 @@ description: >-
       section 2.)
     </p>
     <p>
-      Two figures are still missing: how many of the warnings across this code flag code that
-      is in fact correct, and how the time spent checking grows with the size of the package.
-      Both are measured in
-      <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/1625">#1625</a>, and every
-      false alarm it finds becomes its own fix. One is known already: the outside-data check
-      flags an index in one of our scripts that is safe
-      (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/1624">#1624</a>).
+      How often a warning across this code flags code that is in fact correct was measured
+      on the 271 files of the package: no file was refused, and in a reviewed sample every
+      warning but those of one migration notice said something true about the code
+      (<a href="{{ "/docs/analysis-at-scale.html" | relative_url }}">the checks at scale</a>).
+      Each false alarm found on the way became its own fix in the compiler.
     </p>
   </div>
 </div>
@@ -128,7 +127,7 @@ description: >-
 
     <div class="safe-reading">
       <h2>Go deeper</h2>
-      <ul><li><a href="{{ "/research/prover/architecture.html" | relative_url }}">The prover's architecture</a></li><li><a href="{{ "/docs/formal-verification.html" | relative_url }}">What the language proves today</a></li><li><a href="{{ "/docs/solver-workload.html" | relative_url }}">The solver's workload</a></li><li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/1625">#1625: measuring the checks across our own code</a></li></ul>
+      <ul><li><a href="{{ "/research/prover/architecture.html" | relative_url }}">The prover's architecture</a></li><li><a href="{{ "/docs/formal-verification.html" | relative_url }}">What the language proves today</a></li><li><a href="{{ "/docs/solver-workload.html" | relative_url }}">The solver's workload</a></li><li><a href="{{ "/docs/analysis-at-scale.html" | relative_url }}">The checks at scale: the compiler's own package</a></li></ul>
     </div>
     <p class="safe-others">More under Made for good: <a href="{{ "/good/built-in-the-open.html" | relative_url }}">Built in the open</a><a href="{{ "/good/pre-alpha.html" | relative_url }}">Pre-alpha: what to expect</a><a href="{{ "/manifesto.html" | relative_url }}">Why Nikaia exists</a></p>
   </div>

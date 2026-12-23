@@ -42,7 +42,7 @@ description: >-
       <span class="safe-chip safe-chip-build">Our own code first</span>
       <h2>Large programs in Nikaia</h2>
       <p><strong>Checks that work on a page of code have to keep working on a program of a hundred thousand lines.</strong></p>
-      <p>The compiler is 87&nbsp;% Nikaia today, about 123,000 lines, and its prover and solvers are Nikaia code too. The same checks run over that code on every build, and a defect they show is fixed in the compiler. On the compiler's own package, 57.7&nbsp;% of the indexes are proved in bounds; the rest stay checked when the program runs.</p>
+      <p>The toolchain is 92&nbsp;% Nikaia today, about 247,000 lines, and its prover and solvers are Nikaia code too. The same checks run over that code on every build, and a defect they show is fixed in the compiler. On the compiler's own package, 57.7&nbsp;% of the indexes were proved in bounds in a count of November 2026; the rest stay checked when the program runs.</p>
       <p>How often a check flags correct code across these programs is being measured now (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/1625">#1625</a>). And we are looking for a few large projects by others, written in Nikaia, to help build.</p>
     </div>
     <div class="home-code-side">
@@ -60,7 +60,7 @@ description: >-
       <p><strong>A new language is easy to promise and hard to use. You should know where it stands before you start.</strong></p>
       <p>The compiler builds real programs today, such as a calculator, a JSON parser, a log analyser, a
         small HTTP server and the One Billion Row Challenge. There is a formatter (<code>nikaia fmt</code>). The language server,
-        <code>nikaia lsp</code>, shows the checker&rsquo;s messages in the editor and goes to a definition; completion is still to come (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/103">#103</a>), a dependency is named by version and found through crates.io, and no Nikaia package is published there yet. The roadmap lists what works, the walls you will hit,
+        <code>nikaia lsp</code>, shows the checker&rsquo;s messages in the editor and goes to a definition; completion is still to come (LSP server: completion, go-to-definition, diagnostics, <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/103">#103</a>), a dependency is named by version and found through crates.io, and no Nikaia package is published there yet. The roadmap lists what works, the walls you will hit,
         and where a bug report helps most.</p>
       <p>Pre-alpha means walls, namely things that do not work yet and rules that will still change. The roadmap lists them.</p>
     </div>
