@@ -14,6 +14,19 @@ pub fn bounds_walk_record_ours(recorded: &str) -> Option<String> {
     Some(nikaia_std::block::Text::from(rest.to_string()))
 }
 
+pub const RUN_WALKS: &str = "NIKAIA_RUN_WALKS";
+
+pub(crate) fn bounds_walks_set(name: &str) -> bool { env::var(name).is_some() }
+
+pub fn bounds_walks_read(afresh: bool, kani: bool, locked: bool, unproved: bool) -> bool {
+    if afresh || kani || unproved { return false; }
+    if bounds_walks_set("NIKAIA_FRESH_WALKS") || bounds_walks_set("NIKAIA_PROVER_COUNTS") { return false; }
+    if bounds_walks_set(RUN_WALKS) { return true; }
+    !locked && !bounds_walks_set("CI") && !bounds_walks_set(WORK_LOG)
+}
+
+pub fn bounds_walk_record_read(book_written: bool) -> bool { book_written || bounds_walks_set(RUN_WALKS) }
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsAllProven {
     pub indices: collections::BTreeSet<i64>,
@@ -30,6 +43,7 @@ pub struct BoundsAllProven {
     pub rules: Vec<String>,
     pub opened: collections::BTreeMap<i64, String>,
     pub kani_loops: collections::BTreeMap<i64, String>,
+    pub work: String,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -42,7 +56,8 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
         run = bp_proven_run(program, words, beside, foreign, taken, handed, found, returned, facts, ledgers, nonnegative, through_loops, kani, trace, rules_asked, opened, file, &more, &mut *read, &mut *ask, &mut *ask_in, &mut *keep, &mut *counted, &mut *folded);
     }
     if !run.seen.is_empty() { keep("", 0, &run.seen, BP_RULES_KEEP); }
-    bp_work_log(file, &run.work, opened);
+    run.out.work = bp_work_line(file, &run.work, opened);
+    bounds_work_again(&run.out.work);
     run.out
 }
 
@@ -632,12 +647,17 @@ pub(crate) fn bp_work_add(work: &mut BpWork, name: &str, walked: &BoundsProven) 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bp_work_log(file: &str, work: &BpWork, opened: bool) { nikaia_std::cleanup::settle_with_sync::<nikaia_std::cleanup::Sent, _, _>(async {
-    let log = match env::var(WORK_LOG) { Some(__nikaia_value) => __nikaia_value, None => return };
-    if log.is_empty() || file.is_empty() { return; }
-    if opened && work.walks == 0 { return; }
+pub(crate) fn bp_work_line(file: &str, work: &BpWork, opened: bool) -> String {
+    if file.is_empty() || opened && work.walks == 0 { return String::from(""); }
     let marked = if opened { format!("{} opened", file) } else { nikaia_std::block::Text::from(file.to_string()) };
-    let line = format!("WORK {} walks {} asks {} worst {} {}\n", marked, work.walks, work.asks, work.worst, work.most);
+    format!("WORK {} walks {} asks {} worst {} {}", marked, work.walks, work.asks, work.worst, work.most)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn bounds_work_again(line: &str) { nikaia_std::cleanup::settle_with_sync::<nikaia_std::cleanup::Sent, _, _>(async {
+    let log = match env::var(WORK_LOG) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if log.is_empty() || line.is_empty() { return; }
     let mut out = match fs::open(std::path::Path::new(&(log)), &fs::Root::Anywhere, true, true, true, false) {
         Ok(value) => value,
         Err(error) => {
@@ -648,7 +668,7 @@ pub(crate) fn bp_work_log(file: &str, work: &BpWork, opened: bool) { nikaia_std:
             return;
         },
     };
-    match out.write(line) {
+    match out.write(format!("{}\n", line)) {
         Ok(_) => {},
         Err(error) => {
             match nikaia_std::io::eprintln(format_args!("{}: {}: {}", nikaia_std::text::escape_control(&format!("{}", WORK_LOG)), nikaia_std::text::escape_control(&format!("{}", log)), nikaia_std::text::escape_control(&format!("{}", error)))) {

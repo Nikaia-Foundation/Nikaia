@@ -35,7 +35,12 @@
 // tree TREE (`git archive`) or, without `--tree`, from the working tree's
 // tracked and unignored files, with no `target/` and its own
 // `NIKAIA_CACHE_DIR`: a warm cache hides the questions a new bounds walk asks
-// (docs/builder-facts.md). `crates` there links to this checkout's, so a path
+// (docs/builder-facts.md). As every walk in that cache is this run's own, the
+// builds are told so (`NIKAIA_RUN_WALKS`, ADR-prover-loops-v1 D19 as amended
+// on 2026-12-22): a file proved in one directory is not walked again in each
+// that depends on it, where the book there holds all the walk asked; its
+// `WORK` line is logged again, so the work gate sums what it did.
+// `crates` there links to this checkout's, so a path
 // dependency on `../../crates/unsafe/...` resolves as it does here. Every
 // directory is built with `build`: a library names its `artifact` in the
 // manifest (Part III 13.3); one with neither `fn main` nor `artifact` is
@@ -164,7 +169,7 @@ fn ledgers_build(
 	dir: String,
 	args: Vec[String],
 ) -> (String, bool) throws {
-	let mut line = f"cd '{tmp}/{dir}' && env -u CARGO_TARGET_DIR RUST_BACKTRACE=0 NIKAIA_CACHE_DIR='{tmp}/cache' '{nikaia}'"
+	let mut line = f"cd '{tmp}/{dir}' && env -u CARGO_TARGET_DIR RUST_BACKTRACE=0 NIKAIA_CACHE_DIR='{tmp}/cache' NIKAIA_RUN_WALKS=1 '{nikaia}'"
 	for a in args { line = line + f" '{a}'" }
 	let out = process::command("sh", ["-c", line + " 2>&1"]).run()
 	return (out.stdout, out.ok)

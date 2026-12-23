@@ -264,12 +264,32 @@ fn copy_tests(copy: String, filters: ref Vec[String]) -> process::Output throws 
         true => exe,
         false => built,
     }
+    solver_program_built(copy, run, filters)
     let mut args: Vec[String] = ["test", "--project", dir]
     for name in filters {
         args.push("--filter")
         args.push(name.clone())
     }
     return process::command(run, args).env("NIKAIA_CACHE_LIMIT", "2G").run()
+}
+
+// **The solver program built before the tests that run it**, as CI's build
+// job does (#2087), where a filter names one of them (`solver_`): each such
+// test found it missing and built it inside its own 300 s, the others waiting
+// on its lock inside theirs, and the test that built it was ended before it
+// was done, so none ever was. `scripts/solver.nika -- build` keeps it in
+// `target/solver-rod/` by its sources and the compiler's bytes; the copy uses
+// the repository's, so the next run with the same two builds nothing. A
+// program that does not build fails its tests, which say why.
+fn solver_program_built(copy: String, exe: String, filters: ref Vec[String]) throws {
+    let mut asked = false
+    for name in filters { if name.starts_with("solver_") { asked = true } }
+    if !asked { return }
+    process::command("mkdir", ["-p", "target/solver-rod", f"{copy}/target"]).run()
+    let kept = fs::canonical("target/solver-rod", fs::Root::Dir(".")).display()
+    process::command("ln", ["-sfn", kept, f"{copy}/target/solver-rod"]).run()
+    let named = fs::canonical(exe, fs::Root::Dir(".")).display()
+    process::command(named, ["run", "scripts/solver.nika", "--", "build"]).dir(copy).envs([("NIKAIA_CACHE_LIMIT", "2G")]).run()
 }
 
 // The `nikaia test --filter`s of the areas a staged path lies in, by the
