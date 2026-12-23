@@ -640,7 +640,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                         here.carriers.insert(nikaia_std::block::Text::from(asked.names.resolve(name).to_string()));
                     }
                 }
-                let handed = local_vec_handed_back(asked, block, i, tail, names, value);
+                let handed = local_vec_handed_back(unit, asked, &here, block, i, tail, names, value);
                 if handed == 0 && !names.is_empty() {
                     let kept = nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                     here.locals.insert(nikaia_std::block::Text::from(kept.to_string()));
@@ -698,7 +698,8 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
     }
 }
 
-pub(crate) fn local_vec_handed_back(asked: &Asked<'_, '_, '_>, block: &Block, at: i64, tail: bool, names: &[winnow_grammar::Symbol], value: &Expr) -> i64 {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn local_vec_handed_back(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, block: &Block, at: i64, tail: bool, names: &[winnow_grammar::Symbol], value: &Expr) -> i64 {
     if !list_shaped(value) { return -1; }
     if names.len() != 1 { return -1; }
     let name = asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) });
@@ -721,9 +722,18 @@ pub(crate) fn local_vec_handed_back(asked: &Asked<'_, '_, '_>, block: &Block, at
                     let base = nikaia_std::boxed::open(base);
                     if a_variable_named(asked.names, base, name) { allowed += 1; }
                 },
-                Expr::MethodCall { receiver, method, .. } => {
+                Expr::MethodCall { receiver, method, args, config, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                     if a_variable_named(asked.names, receiver, name) && a_reading_method(asked.names.resolve(method)) { allowed += 1; }
+                    if config.is_empty() { allowed += read_by_a_method_call(unit, asked, here, receiver, method, args, name); }
+                },
+                Expr::Call { func, args, config, .. } => {
+                    let func = nikaia_std::boxed::open(func);
+                    let callee = match func {
+                        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(asked.names.resolve(n).to_string()) },
+                        _ => String::from(""),
+                    };
+                    if config.is_empty() && hands_no_view_on(asked, &callee) { allowed += read_by_a_free_call(asked.names, func, args, name, &unit.read_by_free); }
                 },
                 _ => { },
             }
@@ -845,6 +855,36 @@ pub(crate) fn read_by_a_free_call(names: &winnow_grammar::InternerContext, func:
             read = unsafe { nikaia_std::proven::add::<i64>(read, 1) };
         }
     }
+    read
+}
+
+#[inline(always)]
+pub(crate) fn hands_no_view_on(asked: &Asked<'_, '_, '_>, callee: &str) -> bool {
+    let contract = match *nikaia_std::index::get(&asked.own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+    let signature = match match contract.signature.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for name in signature.mutable.iter() { if name != "self" { return false; } }
+    let result = match match signature.result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return true };
+    match result {
+        Ty::Fn { .. } => false,
+        _ => !rsrc_ty_holds_view(asked, &result),
+    }
+}
+
+#[inline(always)]
+pub(crate) fn read_by_a_method_call(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], name: &str) -> i64 {
+    let mut read: i64 = 0;
+    for i in 0..args.len() as i64 { if a_variable_named(asked.names, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, name) { read = unsafe { nikaia_std::proven::add::<i64>(read, 1) }; } }
+    if read == 0 { return 0; }
+    let owner = match text_of(asked, (type_of(unit, asked, here, receiver)).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+    let callee = format!("{}::{}", owner, asked.names.resolve(method));
+    if !hands_no_view_on(asked, &callee) { return 0; }
+    for i in 0..args.len() as i64 { if a_variable_named(asked.names, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, name) && kept_by_callee(unit, asked, &callee, i) { return 0; } }
     read
 }
 
