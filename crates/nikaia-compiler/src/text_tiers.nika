@@ -4421,6 +4421,15 @@ fn tier_let(
 		if declared == null {
 			inner = read_list(value, ask, walk)
 		}
+		let mut lent_walk: Type? = null
+		if !written && declared == null {
+			let read = lent_struct_read(value, ask, walk)
+			if read != null {
+				let (held, element) = read ?? return
+				of = held
+				lent_walk = element
+			}
+		}
 		let local = TierLocal {
 			kinds: bound,
 			of: of,
@@ -4440,7 +4449,7 @@ fn tier_let(
 			text_items: text_items,
 			called: !written && a_function_call(value),
 			inner: inner,
-			lent_walk: null,
+			lent_walk: lent_walk,
 			walked_list: null,
 		}
 		bind_tier_local(ask.names.resolve(names[0]).clone(), local, walk)
@@ -5608,6 +5617,57 @@ fn made_element(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 		},
 		else => false,
 	}
+}
+
+/// **The list a call reads one element off as it stands**: `xs` of
+/// `xs.first()`, `xs.last()`, `xs.iter().next()` and `xs.iter().find(…)`.
+/// The element is a place of the list, as `xs[0]` is; null for any other call.
+pub fn list_read_for_one(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> ref Expr? {
+	return match value {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let called = words.resolve(method)
+			if (called == "first" || called == "last") && args.is_empty() {
+				return receiver
+			}
+			if called != "find" && called != "next" {
+				return null
+			}
+			match receiver {
+				Expr::MethodCall { receiver: list, method: walk, args: none, .. } => if words.resolve(walk) == "iter" && none.is_empty() {
+					list
+				} else {
+					null
+				},
+				else => null,
+			}
+		},
+		else => null,
+	}
+}
+
+/// **A struct a `let` reads out of a lent list past a jump**: `h` of `let h
+/// = self.headers.iter().find(…) ?? return null` is a place of the list, as
+/// a `for`'s element is (`lent_walked_list`, ADR-views-v5 D5). The struct's
+/// name and the element's type; null for any other value.
+fn lent_struct_read(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> (String, Type)? {
+	let read = match value {
+		Expr::Coalesce { value: first, fallback, .. } => if tier_a_jump(fallback) {
+			first
+		} else {
+			return null
+		},
+		else => return null,
+	}
+	let list = list_read_for_one(read, ask.names) ?? return null
+	let element = lent_walked_list(list, ask, walk) ?? return null
+	if element.is_nullable {
+		return null
+	}
+	let held = walked_struct(list, ask, walk) ?? return null
+	return (held, element)
 }
 
 /// The list of a list the body made whose element `value` reads whole

@@ -548,6 +548,9 @@ pub struct CheckFlow {
 	/// binding: a part of one handed to a keeper or to `??` is taken out of
 	/// a value the body does not own (`NK2106`).
 	pub walk_lent_tuples: collections::BTreeSet[i64],
+	/// The `for` names over a list a field of a loan holds, by binding:
+	/// `h` of `for h in self.headers`, whose fields are places of `self`.
+	pub lent_elements: collections::BTreeSet[i64],
 	/// The parameters of a lambda the call being walked hands a lent item
 	/// to, by name, for `lambda_parameter` to bind as lent.
 	pub lent_params: collections::BTreeSet[String],
@@ -936,6 +939,7 @@ impl CheckFlow {
 			walk_item: null,
 			lent_walks: collections::BTreeSet(),
 			walk_lent_tuples: collections::BTreeSet(),
+			lent_elements: collections::BTreeSet(),
 			lent_params: collections::BTreeSet(),
 			lent_text_params: collections::BTreeSet(),
 			stream_lines: collections::BTreeSet(),

@@ -714,6 +714,10 @@ pub(crate) fn check_core_lambda_held(ty: &Ty) -> Ty {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_return_lent(state: &mut CheckState, given: &Expr, span: &Span, in_an_expression: bool) { if in_an_expression { state.facts.lent_reads.insert(node_key(given)); } else { state.facts.lent_returns.insert(span.start as i64); } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: Option<&Expr>, span: &Span, in_an_expression: bool) {
     if state.flow.async_depth > 0 { state.a_return_out_of_an_async_form(span); }
     let mut lending = false;
@@ -727,7 +731,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             let ty = check_core_expr(state, world, host, given, span);
             lending = ty == a_string_type();
         }
-        if lending { state.facts.lent_returns.insert(span.start as i64); }
+        if lending { check_core_a_return_lent(state, given, span, in_an_expression); }
         match given {
             Expr::Unary { op, expr, .. } => {
                 let expr = nikaia_std::boxed::open(expr);
@@ -765,13 +769,13 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             None => None,
         }, || Ty::Unknown)) {
             lending = true;
-            state.facts.lent_returns.insert(span.start as i64);
+            check_core_a_return_lent(state, given, span, in_an_expression);
         }
         if lending && check_core_a_part_read(&state, given) && check_core_a_nullable(&found) && !found.is_a_view() && check_core_a_nullable(&nikaia_std::index::or(match state.expected.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || Ty::Unknown)) {
-            if !check_core_an_element_read(&state, given) { state.facts.lent_returns.remove(&(span.start as i64)); }
+            if !check_core_an_element_read(&state, given) { if in_an_expression { state.facts.lent_reads.remove(&node_key(given)); } else { state.facts.lent_returns.remove(&(span.start as i64)); } }
             state.facts.lent_option_results.insert(node_key(given));
         }
         if !state.flow.expected_either && check_core_a_text_option_into_a_view(&found, &nikaia_std::index::or(match state.expected.as_ref() {

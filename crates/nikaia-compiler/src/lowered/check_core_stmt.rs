@@ -240,6 +240,21 @@ pub(crate) fn check_core_stmt_a_lent_list_read(state: &CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_struct_read_off_a_loan(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::Coalesce { value: read, fallback, .. } => {
+            let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
+            if !state.leaves(world, fallback) { return false; }
+            let list = match list_read_for_one(read, world.words) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            let path = match dotted_path(world, list) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            state.a_lent_list_parameter(&path) || state.a_list_inside_a_loan(&path)
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_field_jump(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     match value {
         Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); check_core_stmt_a_field(read) && state.leaves(world, fallback) },
@@ -1673,6 +1688,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if bound.is_open() || state.a_drivers_row(world, value) { state.flow.unknown_bound.insert(id); }
     let mut literal: Option<String> = None;
     if ty.is_none() { literal = check_core_stmt_literal(value); }
+    if !mutable && ty.is_none() && check_core_stmt_a_struct_read_off_a_loan(&state, world, value) { state.flow.lent_elements.insert(id); }
     let mut without_mut: Option<CheckImmutable> = None;
     if !mutable {
         let mut kind = CheckKind::Let;
@@ -2856,6 +2872,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         local.lent = lent && !mut_view && !copied && !a_view || option_lent;
         if lent_by_the_walk { state.flow.walk_lent_tuples.insert(id); }
         if !name_mut { local.without_mut = Some(CheckImmutable { at: Span { start: span.start, end: span.end }, kind: CheckKind::Loop, over: nikaia_std::block::Text::from(walked_list.to_string()) }); }
+        if state.a_list_inside_a_loan(&walked_list) { state.flow.lent_elements.insert(id); }
         if walked_empty.0 >= 0 {
             local.empty_list = Some(walked_empty.0);
             if bindings.len() == 1 {

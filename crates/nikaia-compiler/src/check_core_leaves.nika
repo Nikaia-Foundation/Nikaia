@@ -1270,6 +1270,23 @@ fn check_core_lambda_held(ty: ref Ty) -> Ty {
 	}
 }
 
+/// **What a `return` lends is marked where its `&` is written**: a statement
+/// at its own position; a `return` inside an expression (`?? return
+/// self.name`, #4656) by its value, since `span` there is the statement around
+/// it, which is no `return` or another one.
+fn check_core_a_return_lent(
+	mut state: CheckState,
+	given: ref Expr,
+	span: ref Span,
+	in_an_expression: bool,
+) sync {
+	if in_an_expression {
+		state.facts.lent_reads.insert(node_key(given))
+	} else {
+		state.facts.lent_returns.insert(span.start as i64)
+	}
+}
+
 /// **A `return`**: what it hands back is checked against what the function
 /// declares, after the refusals of giving away what is only borrowed
 /// (ADR-083), and a view of the subject is lent rather than given (D1).
@@ -1303,7 +1320,7 @@ fn check_core_returns[H: CheckHost](
 				lending = ty == a_string_type()
 			}
 		if lending {
-			state.facts.lent_returns.insert(span.start as i64)
+			check_core_a_return_lent(state, given, span, in_an_expression)
 		}
 		match given {
 			Expr::Unary { op, expr, .. } => {
@@ -1362,7 +1379,7 @@ fn check_core_returns[H: CheckHost](
 		if !lending
 			&& state.a_made_element_lent(world, given, state.expected?.clone() ?? Ty::Unknown) {
 				lending = true
-				state.facts.lent_returns.insert(span.start as i64)
+				check_core_a_return_lent(state, given, span, in_an_expression)
 			}
 		// **A `T?` lent into a `ref T?` result is the option of a view**
 		// (ADR-views-v5 D7, D8, #1486): `self.o.as_ref()`, not `&self.o`. A
@@ -1373,7 +1390,11 @@ fn check_core_returns[H: CheckHost](
 			&& !found.is_a_view()
 			&& check_core_a_nullable(state.expected?.clone() ?? Ty::Unknown) {
 				if !check_core_an_element_read(state, given) {
-					state.facts.lent_returns.remove(span.start as i64)
+					if in_an_expression {
+						state.facts.lent_reads.remove(node_key(given))
+					} else {
+						state.facts.lent_returns.remove(span.start as i64)
+					}
 				}
 				state.facts.lent_option_results.insert(node_key(given))
 			}

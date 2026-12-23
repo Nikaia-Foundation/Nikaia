@@ -349,6 +349,26 @@ fn check_core_stmt_a_lent_list_read(
 	}
 }
 
+/// An element read out of a list something lent holds, past a jump: `let h =
+/// self.headers.iter().find(…) ?? return null` (ADR-views-v5 D5).
+fn check_core_stmt_a_struct_read_off_a_loan(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Coalesce { value: read, fallback, .. } => {
+			if !state.leaves(world, fallback) {
+				return false
+			}
+			let list = list_read_for_one(read, world.words) ?? return false
+			let path = dotted_path(world, list) ?? return false
+			state.a_lent_list_parameter(path) || state.a_list_inside_a_loan(path)
+		},
+		else => false,
+	}
+}
+
 /// An option field read whose fallback jumps: `c.field ?? return`.
 fn check_core_stmt_a_field_jump(
 	state: ref CheckState,
@@ -2907,6 +2927,10 @@ fn check_core_stmt_let[H: CheckHost](
 	if ty == null {
 		literal = check_core_stmt_literal(value)
 	}
+	// An element read out of a loan's list past a jump is a place of the loan.
+	if !mutable && ty == null && check_core_stmt_a_struct_read_off_a_loan(state, world, value) {
+		state.flow.lent_elements.insert(id)
+	}
 	let mut without_mut: CheckImmutable? = null
 	if !mutable {
 		let mut kind = CheckKind::Let
@@ -5219,6 +5243,10 @@ fn check_core_stmt_for[H: CheckHost](
 				kind: CheckKind::Loop,
 				over: walked_list.clone(),
 			}
+		}
+		// An element of a list a field of a loan holds is a place of the loan.
+		if state.a_list_inside_a_loan(walked_list) {
+			state.flow.lent_elements.insert(id)
 		}
 		if walked_empty.0 >= 0 {
 			local.empty_list = walked_empty.0

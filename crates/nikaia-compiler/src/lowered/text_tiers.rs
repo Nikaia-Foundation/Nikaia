@@ -2681,7 +2681,16 @@ pub(crate) fn tier_let(names: &[winnow_grammar::Symbol], value: &Expr, ty: Optio
         let unkept = bound.view && (unkept_root(value, ask, walk) || views_a_temporary(value, ask, walk));
         let mut inner: Option<InnerList> = None;
         if declared.is_none() { inner = read_list(value, ask, walk); }
-        let local = TierLocal { kinds: bound, of, literal, declared, from, empty, listed, through, lent: false, made: !a_read(value), unkept, items_of, walked: false, cut: a_cut(value, ask), element_of, text_items, called: !written && a_function_call(value), inner, lent_walk: None, walked_list: None };
+        let mut lent_walk: Option<Type> = None;
+        if !written && declared.is_none() {
+            let read = lent_struct_read(value, ask, walk);
+            if read.is_some() {
+                let (held, element) = match read { Some(__nikaia_value) => __nikaia_value, None => return };
+                of = Some(held);
+                lent_walk = Some(element);
+            }
+        }
+        let local = TierLocal { kinds: bound, of, literal, declared, from, empty, listed, through, lent: false, made: !a_read(value), unkept, items_of, walked: false, cut: a_cut(value, ask), element_of, text_items, called: !written && a_function_call(value), inner, lent_walk, walked_list: None };
         bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), local, walk);
         return;
     }
@@ -3452,6 +3461,34 @@ pub(crate) fn made_element(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
         },
         _ => false,
     }
+}
+
+pub fn list_read_for_one<'r>(value: &'r Expr, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
+    match value {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let called = words.resolve(method);
+            if (called == "first" || called == "last") && args.is_empty() { return Some(receiver); }
+            if called != "find" && called != "next" { return None; }
+            match receiver {
+                Expr::MethodCall { receiver: list, method: walk, args: none, .. } => { let list = nikaia_std::boxed::open(list); let walk = *walk; if words.resolve(walk) == "iter" && none.is_empty() { Some(list) } else { None } },
+                _ => None,
+            }
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn lent_struct_read(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<(String, Type)> {
+    let read = match value {
+        Expr::Coalesce { value: first, fallback, .. } => { let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback); if tier_a_jump(fallback) { first } else { return None; } },
+        _ => return None,
+    };
+    let list = match list_read_for_one(read, ask.names) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let element = match lent_walked_list(list, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if element.is_nullable { return None; }
+    let held = match walked_struct(list, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some((held, element))
 }
 
 pub(crate) fn made_element_read(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<String> {
@@ -8794,7 +8831,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_466211 = nikaia_std::tether::Keep::new();
+    let __keep_468097 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
