@@ -4541,7 +4541,7 @@ pub(crate) fn check_core_ty_holds_a_list_of_text(state: &CheckState, ty: &Ty, de
             for field in nikaia_std::index::or(match state.structs.get(nikaia_std::index::as_text(&name)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || vec![].into()) { if check_core_ty_holds_a_list_of_text(state, &field.ty, unsafe { nikaia_std::proven::sub::<i64>(depth, 1) }) { return true; } }
+            }, || vec![].into()) { if check_core_ty_holds_a_list_of_text(state, &field.ty, depth - 1) { return true; } }
             return false;
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return check_core_ty_holds_a_list_of_text(state, inner, depth) },

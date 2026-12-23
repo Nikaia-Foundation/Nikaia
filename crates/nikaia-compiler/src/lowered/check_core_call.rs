@@ -779,7 +779,7 @@ pub(crate) fn check_core_call_crosses(state: &CheckState, world: &CheckWorld<'_,
         Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); check_core_call_crosses(state, world, held, depth) },
         Ty::Named { name, args, .. } => {
             if args.is_empty() && (name == "String" || name == "str") { return true; }
-            if (name == "Vec" || name == "Array") && !args.is_empty() { return check_core_call_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) || check_core_call_owns_nothing(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }); }
+            if (name == "Vec" || name == "Array") && !args.is_empty() { return check_core_call_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) || check_core_call_owns_nothing(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth + 1); }
             check_core_call_owns_nothing(state, world, ty, depth)
         },
         _ => check_core_call_owns_nothing(state, world, ty, depth),

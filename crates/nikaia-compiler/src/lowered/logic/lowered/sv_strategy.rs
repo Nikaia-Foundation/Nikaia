@@ -441,8 +441,8 @@ pub(crate) fn sv_lineality(rows: &[SvRow], columns: i64) -> Option<SvRow> {
     let mut pos: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(columns), nikaia_std::block::place::Block);
     let mut c: i64 = 0;
     while c < columns {
-        if *unsafe { nikaia_std::proven::read(&fixed, (c) as usize) } { { let __nikaia_pushed = -1; unsafe { nikaia_std::proven::push(&mut pos, __nikaia_pushed) } }; } else {
-            { let __nikaia_pushed = free.len() as i64; unsafe { nikaia_std::proven::push(&mut pos, __nikaia_pushed) } };
+        if *unsafe { nikaia_std::proven::read(&fixed, (c) as usize) } { pos.push_in(-1, nikaia_std::block::place::Block); } else {
+            pos.push_in(free.len() as i64, nikaia_std::block::place::Block);
             free.push_in(match u32::try_from(c).ok() { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::place::Block);
         }
         c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
@@ -458,8 +458,8 @@ pub(crate) fn sv_lineality(rows: &[SvRow], columns: i64) -> Option<SvRow> {
         let mut i: i64 = 0;
         while ((i) as usize) < r.cols.len() {
             let col = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64;
-            if col < columns && *unsafe { nikaia_std::proven::read(&pos, (col) as usize) } >= 0 {
-                { let __nikaia_stored = *(&r.ks[(i) as usize]); (v)[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&pos, (col) as usize) })] = __nikaia_stored; }
+            if col < columns && *(&pos[nikaia_std::index::at(col)]) >= 0 {
+                { let __nikaia_stored = *(&r.ks[(i) as usize]); (v)[nikaia_std::index::at(*(&pos[nikaia_std::index::at(col)]))] = __nikaia_stored; }
                 any = true;
             }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };

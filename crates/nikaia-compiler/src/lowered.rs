@@ -3259,7 +3259,7 @@ pub mod bounds_derived {
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
-    pub use super::{FieldsSeen, BoundsBeside, bounds_beside, bounds_tests_changed};
+    pub use super::{FieldsSeen, BoundsBeside, bounds_beside};
 }
 pub mod bounds_interval {
     #[allow(unused_imports)]
@@ -4115,7 +4115,7 @@ pub mod ty {
 }
 pub mod type_rules {
     #[allow(unused_imports)]
-    pub use super::{TrRule, TrRuled, TrRefusal, TrFound, TrMethods, TrDeclared, tr_binding_of, tr_a_rule, tr_changed_outside, tr_built_elsewhere, tr_declared_rules, tr_expand, tr_check_literals_in, tr_drop_given, TrSizedFound, TrSizedExit};
+    pub use super::{TrRule, TrRuled, TrRefusal, TrFound, TrMethods, TrDeclared, tr_binding_of, tr_a_rule, tr_package_reads, tr_changed_outside, tr_built_elsewhere, tr_declared_rules, tr_expand, TrPackage, tr_package, tr_package_adds, tr_give_across, tr_check_literals_in, tr_drop_given, TrSizedFound, TrSizedExit};
 }
 pub mod types {
     #[allow(unused_imports)]
@@ -4211,4 +4211,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "2785ef73604c468097669936f6cc27842788fb66779953652ef5563fc58603b2";
+pub const LOWERED_DIGEST: &str = "cc915e3c239834af4b9432245db652333c508931229c4561c0c5dede7437b993";
