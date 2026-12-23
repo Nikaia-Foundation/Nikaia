@@ -237,9 +237,9 @@ impl CheckState {
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
         if !nikaia_std::list::contains(&signature.mutable, &name) { return false; }
-        let mut first: i64 = 0;
-        while first < self.scope.len() as i64 && !check_fields_holds(unsafe { nikaia_std::proven::read(&self.scope, (first) as usize) }, name) { first = unsafe { nikaia_std::proven::add::<i64>(first, 1) }; }
-        self.frame_holding(name) == first
+        let bound = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        for frame in self.scope.iter() { for local in frame.iter() { if local.name == name { return local.id == bound.id; } } }
+        false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

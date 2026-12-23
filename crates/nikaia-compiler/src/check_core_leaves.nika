@@ -87,12 +87,16 @@ fn check_core_a_field_of_a_borrowed_subject_given[H: CheckHost](
 /// #576): a field of a `ref` parameter, of a `for` binding over a list or of a
 /// `let` over a place, handed back by value, where the function does not
 /// declare a view.
+///
+/// `known` is the value's type where it was asked already: the last value of
+/// a body is asked here once the body's null tests are gone (#1113).
 fn check_core_a_field_of_a_lent_place_handed_back[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
 	value: ref Expr,
 	span: ref Span,
+	known: ref Ty?,
 ) sync {
 	let expected: Ty? = state.expected?.clone()
 	if expected != null {
@@ -101,7 +105,7 @@ fn check_core_a_field_of_a_lent_place_handed_back[H: CheckHost](
 			return
 		}
 	}
-	check_core_a_lent_place_given_away(state, world, host, value, span, true, true)
+	check_core_a_lent_place_given_away(state, world, host, value, span, true, true, known)
 }
 
 /// **Each arm of a choice handed back is asked as `return arm` is** (#1425):
@@ -128,7 +132,7 @@ fn check_core_lent_places_in_arms_handed_back[H: CheckHost](
 		if state.a_place_of_a_lent_parameter(world, leaf) {
 			let at = check_span_at(world, leaf, span)
 			check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, at, "handed back")
-			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at)
+			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at, null)
 		}
 	}
 }
@@ -144,7 +148,7 @@ fn check_core_a_lent_place_passed[H: CheckHost](
 	keeps: bool,
 	span: ref Span,
 ) sync {
-	check_core_a_lent_place_given_away(state, world, host, value, span, false, keeps)
+	check_core_a_lent_place_given_away(state, world, host, value, span, false, keeps, null)
 }
 
 /// **A value that does not copy** (#1044): handing it away whole takes it
@@ -218,6 +222,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	span: ref Span,
 	handed_back: bool,
 	keeps: bool,
+	known: ref Ty?,
 ) sync {
 	// **An element read out of a lent list is a place of it too** (#738):
 	// `return v[0]` out of `v: ref Vec[String]`.
@@ -409,7 +414,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 		|| !(state.lent_here(root) || (handed_back && state.a_mut_parameter(world, root))) {
 			return
 		}
-	let ty = check_core_expr(state, world, host, value, span)
+	let ty: Ty = known?.clone() ?? check_core_expr(state, world, host, value, span)
 	if ty.is_unknown() || copies_plainly(ty) {
 		return
 	}
@@ -976,7 +981,7 @@ fn check_core_lambda_parts_handed_back[H: CheckHost](
 				continue
 			}
 			check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, at, "handed back")
-			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at)
+			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at, null)
 		}
 	}
 }
@@ -1339,7 +1344,7 @@ fn check_core_returns[H: CheckHost](
 			// An element read bound past a jump is a view (#1107): its
 			// `NK1131` is the reason, not a second fault of its type.
 			let before = state.findings.len() as i64
-			check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span)
+			check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span, null)
 			check_core_a_mut_parameter_given_away(state, world, host, given, span, "handed back")
 			refused = state.findings.len() as i64 > before
 		}
@@ -1416,6 +1421,9 @@ fn check_core_returns[H: CheckHost](
 			"Leave the function another way - `throw`, `panic(…)` or a call of another `never` function - or declare the type it hands back.",
 		))
 		return
+	}
+	if !lending && !refused && !expected.is_a_view() && value != null {
+		state.a_proved_base_given_back(world, value ?? return, found)
 	}
 	if !lending && !refused && value != null {
 		let given = value ?? return

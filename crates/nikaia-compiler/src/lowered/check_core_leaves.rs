@@ -37,7 +37,7 @@ pub(crate) fn check_core_a_field_of_a_borrowed_subject_given<H: CheckHost>(state
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_field_of_a_lent_place_handed_back<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span) {
+pub(crate) fn check_core_a_field_of_a_lent_place_handed_back<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, known: Option<&Ty>) {
     let expected: Option<Ty> = match state.expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -46,7 +46,7 @@ pub(crate) fn check_core_a_field_of_a_lent_place_handed_back<H: CheckHost>(state
         let declared = match expected { Some(__nikaia_value) => __nikaia_value, None => return };
         if declared.is_a_view() { return; }
     }
-    check_core_a_lent_place_given_away(state, world, host, value, span, true, true);
+    check_core_a_lent_place_given_away(state, world, host, value, span, true, true, known);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -57,14 +57,14 @@ pub(crate) fn check_core_lent_places_in_arms_handed_back<H: CheckHost>(state: &m
         if state.a_place_of_a_lent_parameter(world, leaf) {
             let at = check_span_at(world, leaf, span);
             check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, &at, "handed back");
-            check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, &at);
+            check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, &at, None);
         }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_lent_place_passed<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, keeps: bool, span: &Span) { check_core_a_lent_place_given_away(state, world, host, value, span, false, keeps); }
+pub(crate) fn check_core_a_lent_place_passed<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, keeps: bool, span: &Span) { check_core_a_lent_place_given_away(state, world, host, value, span, false, keeps, None); }
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -105,7 +105,8 @@ pub(crate) fn check_core_leaves_an_element_read_given_away(state: &mut CheckStat
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, handed_back: bool, keeps: bool) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, handed_back: bool, keeps: bool, known: Option<&Ty>) {
     let mut element = false;
     let mut in_an_element = false;
     let mut path: String = String::from("");
@@ -215,7 +216,10 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
         _ => { return; },
     }
     if root == "self" || !(state.lent_here(&root) || handed_back && state.a_mut_parameter(world, &root)) { return; }
-    let ty = check_core_expr(state, world, host, value, span);
+    let ty: Ty = nikaia_std::index::or(match known {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, || check_core_expr(state, world, host, value, span).into());
     if ty.is_unknown() || copies_plainly(&ty) { return; }
     match ty {
         Ty::Fn { .. } => { return; },
@@ -554,7 +558,7 @@ pub(crate) fn check_core_lambda_parts_handed_back<H: CheckHost>(state: &mut Chec
                 continue;
             }
             check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, &at, "handed back");
-            check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, &at);
+            check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, &at, None);
         }
     }
 }
@@ -744,7 +748,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         if !lending && !refused && !lambda_view {
             check_core_a_field_of_a_borrowed_subject(state, world, host, given, span, "handed back");
             let before = state.findings.len() as i64;
-            check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span);
+            check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span, None);
             check_core_a_mut_parameter_given_away(state, world, host, given, span, "handed back");
             refused = (state.findings.len() as i64) > before;
         }
@@ -800,6 +804,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         state.findings.push(check_refusal("NK1392", span, String::from("This function is declared `-> never`, so it can't `return`."), vec![String::from("A function that says `-> never` never comes back to its caller; a `return` would (ADR-never-v1).")], Some(String::from("Leave the function another way - `throw`, `panic(…)` or a call of another `never` function - or declare the type it hands back."))));
         return;
     }
+    if !lending && !refused && !expected.is_a_view() && value.is_some() { state.a_proved_base_given_back(world, match value { Some(__nikaia_value) => __nikaia_value, None => return }, &found); }
     if !lending && !refused && value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
         if check_core_a_lent_tuple_handed_back(state, world, given, &found, &expected, span) { return; }

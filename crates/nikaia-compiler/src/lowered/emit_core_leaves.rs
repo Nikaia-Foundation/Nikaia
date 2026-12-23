@@ -137,6 +137,19 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_dotted_base<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if !self.facts.narrowed_reads.contains_key(&node_key(node)) {
+            self.emit_core_postfix_base(world, walk, out, host, node, depth, flow, scope)?;
+            return Ok(());
+        }
+        let mut base = EmitOut::empty();
+        self.emit_core_postfix_base(world, walk, &mut base, host, node, depth, flow, scope)?;
+        out.append(&base);
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_nested<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, needs: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let parenthesise = match node {
             Expr::Binary { op, .. } => precedence(op) < needs || needs == precedence(&BinaryOp::Lt) && (precedence(op) == needs || self.ends_in_a_cast(world, node)),

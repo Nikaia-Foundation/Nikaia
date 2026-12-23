@@ -236,6 +236,31 @@ impl EmitState {
 		}
 	}
 
+	/// **The base a `.` follows, a proved `T?` among them** (ADR-382, #1113):
+	/// `held` of `held.asked` and of `held.clone()`. A `Some(` or a `&`
+	/// written before it is around the whole of what follows and not around
+	/// the proved read, which would take either for its own
+	/// (`emit_expr_narrowed`), so the read is written apart from them.
+	fn emit_core_dotted_base[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		if !self.facts.narrowed_reads.contains_key(node_key(node)) {
+			self.emit_core_postfix_base(world, walk, out, host, node, depth, flow, scope)
+			return
+		}
+		let mut base = EmitOut::empty()
+		self.emit_core_postfix_base(world, walk, base, host, node, depth, flow, scope)
+		out.append(base)
+	}
+
 	/// An operand of an operator, parenthesised only where it binds looser than
 	/// the position it stands in (`needs` is the precedence it must keep, `255`
 	/// for a unary operator's).

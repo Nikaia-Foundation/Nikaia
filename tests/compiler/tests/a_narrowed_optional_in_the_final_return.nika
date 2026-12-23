@@ -1,0 +1,107 @@
+// **A value a null test proved, read for a field in the last `return` of an
+// optional result** (#1113, ADR-382): `held.asked` was written on the option
+// itself (rustc: no field `asked` on `Option<&Known>`), because the read stood
+// right after the `Some(` of the result.
+
+struct Asked { yes: bool }
+
+struct Known { key: String, asked: Asked, count: i64, pair: (i64, String) }
+
+fn sample(count: i64) -> Known? {
+	if count > 5 {
+		return null
+	}
+	return Known { key: "k", asked: Asked { yes: true }, count: count, pair: (4, "p") }
+}
+
+fn tail(held: Known?) -> String? {
+	if held == null {
+		return null
+	}
+	return held.key.clone()
+}
+
+fn known(held: Known?) -> Asked? {
+	if held == null {
+		return null
+	}
+	let _k = held.key.clone()
+	return held.asked.clone()
+}
+
+fn last_value(held: Known?) -> Asked? {
+	if held == null {
+		return null
+	}
+	held.asked.clone()
+}
+
+fn number(held: Known?) -> i64? {
+	if held == null {
+		return null
+	}
+	return held.count
+}
+
+fn deeper(held: Known?) -> bool? {
+	if held == null {
+		return null
+	}
+	return held.asked.yes
+}
+
+fn part(held: Known?) -> i64? {
+	if held == null {
+		return null
+	}
+	return held.pair.0
+}
+
+fn bound(held: Known?) -> Asked? {
+	if held == null {
+		return null
+	}
+	let copy: Asked? = held.asked.clone()
+	return copy
+}
+
+fn arms(held: Known?) -> Asked? {
+	if held == null {
+		return null
+	}
+	return match held.count {
+		3 => held.asked.clone(),
+		else => null,
+	}
+}
+
+fn in_a_tuple(held: Known?) -> (i64?, bool) {
+	if held == null {
+		return (null, false)
+	}
+	return (held.count, true)
+}
+
+fn local(count: i64) -> Asked? {
+	let held = sample(count)
+	if held == null {
+		return null
+	}
+	return held.asked
+}
+
+fn main() throws {
+	println(tail(sample(3)) ?? "none")
+	println(tail(sample(9)) ?? "none")
+	println(known(sample(3))?.yes ?? false)
+	println(known(sample(9))?.yes ?? false)
+	println(last_value(sample(3))?.yes ?? false)
+	println(number(sample(3)) ?? 0)
+	println(deeper(sample(3)) ?? false)
+	println(part(sample(3)) ?? 0)
+	println(bound(sample(3))?.yes ?? false)
+	println(arms(sample(3))?.yes ?? false)
+	println(arms(sample(2)) == null)
+	println(in_a_tuple(sample(3)).0 ?? 0)
+	println(local(3)?.yes ?? false)
+}

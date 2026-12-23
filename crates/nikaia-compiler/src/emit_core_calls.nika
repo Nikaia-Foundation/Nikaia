@@ -4295,7 +4295,7 @@ impl EmitState {
 				at: flow.statement,
 			}
 		} else if kind == 3 {
-			self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
+			self.emit_core_dotted_receiver(world, walk, out, host, receiver, depth, flow, scope)
 			out.push(f".{entry}(")
 		} else {
 			// **A lambda a step fails through, and a walk of the failing
@@ -4352,7 +4352,7 @@ impl EmitState {
 				}
 			}
 			if !lent_read {
-				self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
+				self.emit_core_dotted_receiver(world, walk, out, host, receiver, depth, flow, scope)
 			}
 			if shunt {
 				if name == "next" || name == "nth" {

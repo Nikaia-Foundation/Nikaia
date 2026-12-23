@@ -1,0 +1,103 @@
+// **A field of a value a null test proved, lent to a call or handed back
+// whole** (#1113, ADR-382). Lent, it lost its `&` (`look(held…unwrap().asked)`)
+// where `held` is a `let`, and so did a value a method made there; handed back, it was
+// moved out of `held.as_ref()` (E0507), where the return gives `held` up.
+
+struct Asked { yes: bool, text: String }
+
+struct Known { asked: Asked, all: Vec[Asked], count: i64 }
+
+impl Asked {
+	fn again(ref self) -> Asked {
+		return ask(self.text)
+	}
+}
+
+impl Known {
+	fn fewer(ref self) -> Known {
+		return Known { asked: ask("b"), all: [], count: self.count - 1 }
+	}
+}
+
+fn ask(text: String) -> Asked {
+	return Asked { yes: true, text: text.clone() }
+}
+
+fn sample(count: i64) -> Known? {
+	if count > 5 {
+		return null
+	}
+	return Known { asked: ask("a"), all: [ask("x"), ask("y")], count: count }
+}
+
+fn look(asked: ref Asked) -> bool {
+	return asked.yes
+}
+
+fn look_at(known: ref Known) -> i64 {
+	return known.count
+}
+
+fn size(all: ref Vec[Asked]) -> i64 {
+	return all.len()
+}
+
+fn lent(count: i64) -> i64 {
+	let held = sample(count)
+	if held == null || !look(held.asked) || !look(held.asked.again()) {
+		return 0
+	}
+	return size(held.all) + look_at(held.fewer()) + look_at(held)
+}
+
+fn handed_back(count: i64) -> Asked? {
+	let held = sample(count)
+	if held == null {
+		return null
+	}
+	return held.asked
+}
+
+fn of_a_parameter(held: Known?) -> Asked {
+	if held == null {
+		return ask("none")
+	}
+	return held.asked
+}
+
+fn as_the_last_value(held: Known?) -> Asked? {
+	if held == null {
+		return null
+	}
+	held.asked
+}
+
+fn inside_the_test(count: i64) -> Asked {
+	let held = sample(count)
+	if held != null {
+		return held.asked
+	}
+	return ask("none")
+}
+
+fn in_an_arm(held: Known?) -> Asked? {
+	if held == null {
+		return null
+	}
+	return match held.count {
+		3 => held.asked,
+		else => null,
+	}
+}
+
+fn main() throws {
+	println(lent(3))
+	println(handed_back(3)?.text ?? "null")
+	println(handed_back(9)?.text ?? "null")
+	println(of_a_parameter(sample(3)).text)
+	println(of_a_parameter(sample(9)).text)
+	println(as_the_last_value(sample(3))?.text ?? "null")
+	println(inside_the_test(3).text)
+	println(in_an_arm(sample(3))?.text ?? "null")
+	println(in_an_arm(sample(2))?.text ?? "null")
+}

@@ -2134,7 +2134,7 @@ impl EmitState {
             self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)?;
             out.push(", ");
         } else if kind == 1 || kind == 2 { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda pauses, and the compiler has no loop for `{}` with it here. Write a `for x in … {{ … }}` loop instead, and do the work inside it.", name), at: Some(flow.statement) }, &"emit_core_method_call_body")); } else if kind == 3 {
-            self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)?;
+            self.emit_core_dotted_receiver(world, walk, out, host, receiver, depth, flow, scope)?;
             out.push(&format!(".{}(", entry));
         } else {
             let (through_written, through_open, through_close) = self.emit_call_failing_through(on_node, &name, &flow)?;
@@ -2158,7 +2158,7 @@ impl EmitState {
                 lent_read = self.emit_read_nested(world, &walk, &scope.function, on_read);
                 if lent_read { self.emit_read_inner(world, walk, out, host, on_read, depth, flow, scope)?; }
             }
-            if !lent_read { self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)?; }
+            if !lent_read { self.emit_core_dotted_receiver(world, walk, out, host, receiver, depth, flow, scope)?; }
             if shunt {
                 if name == "next" || name == "nth" { out.push(".by_ref()"); }
                 out.push(".map_while(|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => Some(__nikaia_kept), Err(__nikaia_error) => { __nikaia_failed = Some(__nikaia_error); None } })");

@@ -718,7 +718,7 @@ impl EmitState {
 			else => {},
 		}
 		if !through {
-			self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+			self.emit_core_dotted_base(world, walk, out, host, base, depth, flow, scope)
 		}
 		out.push(f".{escaped_name(emit_text(world, name))}")
 		if boxed {

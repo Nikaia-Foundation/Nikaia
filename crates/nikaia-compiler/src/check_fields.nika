@@ -403,11 +403,18 @@ impl CheckState {
 		if !signature.mutable.contains(name) {
 			return false
 		}
-		let mut first = 0
-		while first < self.scope.len() && !check_fields_holds(self.scope[first], name) {
-			first = first + 1
+		// A null test's marker is the parameter's own binding, pushed again
+		// under its id (`check_narrow_proofs_for`, #1113), so the ids are
+		// compared and not the frames.
+		let bound = self.binding(name) ?? return false
+		for frame in self.scope {
+			for local in frame {
+				if local.name == name {
+					return local.id == bound.id
+				}
+			}
 		}
-		return self.frame_holding(name) == first
+		return false
 	}
 
 	/// **A name that is a parameter this function owns** (#665): one the

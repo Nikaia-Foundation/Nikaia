@@ -691,6 +691,35 @@ impl CheckState {
 		}
 	}
 
+	/// **A field handed back out of a value a test proved not `null` leaves
+	/// it** (ADR-382, #1113): `return held.asked` gives `held` up
+	/// (`held.unwrap().asked`), since nothing reads it once the function is
+	/// left. `ty` is the type handed back; one that copies is read in place.
+	fn a_proved_base_given_back(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+	) sync {
+		if !self.takes_away(world, ty.unseen()) || ty.is_a_view() {
+			return
+		}
+		for leaf in self.value_leaves(world, value) {
+			self.a_proved_base_given_up(leaf)
+		}
+	}
+
+	/// The proved read a path of fields starts from, given up.
+	fn a_proved_base_given_up(ref mut self, value: ref Expr) sync {
+		match value {
+			Expr::Field { base, .. } => {
+				self.a_narrowed_read_given_up(base)
+				self.a_proved_base_given_up(base)
+			},
+			else => {},
+		}
+	}
+
 	/// The tail of a block, given back.
 	fn narrowed_reads_given_back_in(ref mut self, block: ref Block) sync {
 		if block.stmts.len() == 0 {
