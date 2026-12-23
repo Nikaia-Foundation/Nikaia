@@ -1,0 +1,47 @@
+// **A comparison whose constant leaves `i64` is a weaker bound, not the end of
+// the query** (`lg_at_most`): whether `x + 1` stays in range asks for
+// `i64::MIN - 1`. What follows from the weaker bound is proved, a model is
+// checked against the query as written, and what neither settles stays unknown:
+// the last three have answers no `i64` holds, or that lie past the bound kept.
+use logic
+
+fn ask(name: String, facts: String) throws {
+    let source = f"(set-logic QF_LIA)\n(declare-const x Int)\n{facts}(check-sat)\n"
+    let script = match logic::lg_smtlib_read(source) {
+        logic::LgRead::Script(script) => script,
+        logic::LgRead::Failed(_) => {
+            println("not read")
+            return
+        }
+    }
+    let mut arena = script.arena.clone()
+    let goal = arena.boolean(false)
+    let answer = match logic::sv_ask(arena, script.assertions, goal, logic::lg_budget()) {
+        logic::SvDriven::Proved(_, _) => "unsat",
+        logic::SvDriven::RealModel(_) => "real",
+        logic::SvDriven::Answer(answer) => match answer {
+            logic::LgAnswer::Proved { .. } => "unsat",
+            logic::LgAnswer::Refuted { .. } => "sat",
+            logic::LgAnswer::Unknown { why } => f"unknown {why:?}",
+        },
+    }
+    println(f"{name}: {answer}")
+}
+
+fn main() throws {
+    let min = "(- 9223372036854775808)"
+    let max = "9223372036854775807"
+    ask("x = 0, x + 1 < min", f"(assert (= x 0))\n(assert (< (+ x 1) {min}))\n")
+    ask("x = 0, 8 * x < min", f"(assert (= x 0))\n(assert (< (* 8 x) {min}))\n")
+    ask("x = 0, x + 1 > max", f"(assert (= x 0))\n(assert (> (+ x 1) {max}))\n")
+    ask("x = 0, x - 1 < min", f"(assert (= x 0))\n(assert (< (- x 1) {min}))\n")
+    ask("x = 0, x + 1 out of range", f"(assert (= x 0))\n(assert (not (and (<= {min} (+ x 1)) (<= (+ x 1) {max}))))\n")
+    ask("min <= x", f"(assert (<= {min} x))\n")
+    ask("min <= x + 1", f"(assert (<= {min} (+ x 1)))\n")
+    ask("x + 1 in range", f"(assert (and (<= {min} (+ x 1)) (<= (+ x 1) {max})))\n")
+    ask("x <= min", f"(assert (<= x {min}))\n")
+    ask("x + 1 = min", f"(assert (= (+ x 1) {min}))\n")
+    ask("x + 1 < min", f"(assert (< (+ x 1) {min}))\n")
+    ask("x <= -2^62, x + 1 < min", f"(assert (<= x (- 4611686018427387904)))\n(assert (< (+ x 1) {min}))\n")
+    ask("min <= x + 1, x + 5 < min", f"(assert (<= {min} (+ x 1)))\n(assert (< (+ x 5) {min}))\n")
+}

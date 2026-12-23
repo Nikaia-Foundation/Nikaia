@@ -1,9 +1,10 @@
 // scripts/drive.nika and the pin of a lane (#4192): a lane with `DIR/pin.txt`
 // keeps its compiler before an issue (no merge of origin/develop) and
-// short-checks a change that lies only in its package with `nikaia test`
-// inside the package, run by the pinned compiler alone (no compiler build);
-// a lane without pin.txt, or a change outside the package, gets the checks
-// of today. The pinned compiler here is a stub script in a temp repo.
+// short-checks a change that leaves the compiler alone (#4278) with
+// `nikaia test` inside the package and the compiler tests `solver_` and
+// `prover_`, run by the pinned compiler alone (no compiler build); a lane
+// without pin.txt, or a change to `crates/`, `std/` or a Cargo manifest or
+// lock, gets the full checks. The pinned compiler here is a stub script in a temp repo.
 use std::env
 use std::fs
 use std::process
@@ -34,7 +35,7 @@ fn choice(nikaia: String, repo: String, name: String, pinned: bool, paths: Strin
 fn tests(nikaia: String, repo: String, name: String, mode: String) throws {
     let tmp = fs::scratch()
     let at = tmp.path().to_text()
-    process::run("mkdir", ["-p", f"{at}/lane", f"{at}/target/pin/lane", f"{at}/packages/logic"])
+    process::run("mkdir", ["-p", f"{at}/lane", f"{at}/target/pin/lane", f"{at}/packages/logic", f"{at}/tests/compiler"])
     fs::write("lane/pin.txt", tmp, "binary: target/pin/lane/nikaia\ncommit: 0123456789abcdef\npackage: packages/logic\n")
     let stub = "#!/bin/sh\n"
         + f"echo \"$* in $(basename $(pwd))\" >> {at}/ran\n"
@@ -56,11 +57,14 @@ fn tests(nikaia: String, repo: String, name: String, mode: String) throws {
 fn main() throws {
     let repo = root()
     let nikaia = toolchain()
-    choice(nikaia.clone(), repo.clone(), "pinned, package only", true, "packages/logic/src/solve.nika\ndocs/solver.md\n")
-    choice(nikaia.clone(), repo.clone(), "pinned, compiler too", true, "packages/logic/src/solve.nika\ncrates/nikaia-compiler/src/x.nika\n")
-    choice(nikaia.clone(), repo.clone(), "pinned, documentation only", true, "docs/solver.md\n")
-    choice(nikaia.clone(), repo.clone(), "unpinned, package only", false, "packages/logic/src/solve.nika\n")
-    choice(nikaia.clone(), repo.clone(), "unpinned, documentation only", false, "docs/solver.md\n")
-    tests(nikaia.clone(), repo.clone(), "pinned tests green", "green")
-    tests(nikaia.clone(), repo.clone(), "pinned tests red", "red")
+    choice(nikaia, repo, "pinned, package only", true, "packages/logic/src/solve.nika\ndocs/solver.md\n")
+    choice(nikaia, repo, "pinned, compiler too", true, "packages/logic/src/solve.nika\ncrates/nikaia-compiler/src/x.nika\n")
+    choice(nikaia, repo, "pinned, solver tests and a brief", true, "packages/logic/src/solve.nika\ntests/compiler/tests/solver_x.nika\ndocs/briefs/solver/issue-1.md\n")
+    choice(nikaia, repo, "pinned, std too", true, "packages/logic/src/solve.nika\nstd/x.nika\n")
+    choice(nikaia, repo, "pinned, a Cargo lock too", true, "packages/logic/src/solve.nika\ntools/x/Cargo.lock\n")
+    choice(nikaia, repo, "pinned, documentation only", true, "docs/solver.md\n")
+    choice(nikaia, repo, "unpinned, package only", false, "packages/logic/src/solve.nika\n")
+    choice(nikaia, repo, "unpinned, documentation only", false, "docs/solver.md\n")
+    tests(nikaia, repo, "pinned tests green", "green")
+    tests(nikaia, repo, "pinned tests red", "red")
 }

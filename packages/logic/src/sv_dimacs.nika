@@ -160,12 +160,33 @@ pub fn sv_dimacs_line_limited(
 	steps: i64,
 	stats: bool,
 ) -> String sync {
+	return sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, stats)
+}
+
+/// `sv_dimacs_line_limited` with learned-clause minimization on or off
+/// (`minimize`, #4436) and symmetries broken within `sym` work (`0`: none,
+/// #4448) and products of clauses replaced by fresh atoms within `bva`
+/// work (`0`: none, #4447).
+pub fn sv_dimacs_line_set(
+	source: String,
+	budget: i64,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	steps: i64,
+	minimize: bool,
+	sym: i64,
+	bva: i64,
+	stats: bool,
+) -> String sync {
 	let query = match sv_dimacs_read(source) {
 		SvDimacsRead::Query(q) => q,
 		SvDimacsRead::Failed(why) => return f"malformed ({why})",
 	}
-	let mut s = sv_sat_xor_tuned(query, max_rows, gather, concat) ?? return "unknown (overflow)"
+	let mut s = sv_sat_xor_bva(query, max_rows, gather, concat, sym, bva)
+		?? return "unknown (overflow)"
 	s.book.log.limit = steps
+	s.minimize = minimize
 	let answer = s.solve(budget)
 	let mut out = match answer {
 		SvSatAnswer::Sat => {
@@ -183,9 +204,36 @@ pub fn sv_dimacs_line_limited(
 		let a = s.stats
 		let g = s.gauss.stats
 		out = out
-			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.steps.len()}"
+			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, mode switches {a.mode_switches}, stable restarts {a.stable_restarts}, rephases {a.rephases}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.steps.len()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}"
+		if a.breaks > 0 {
+			out = out + f"; symmetry breaks {a.breaks}"
+		}
+		if a.defined > 0 {
+			out = out
+				+ f"; bva definitions {a.defined}, clauses replaced {a.replaced}, clauses added {a.added}"
+		}
+		if g.switched_off > 0 {
+			out = out
+				+ f"; xor switched off: {g.switched_off} of {s.xor_dense_components()} dense components, {g.checks} checks, {g.hits} propagated or conflicted"
+		}
 	}
 	return out
+}
+
+/// The checker's verdict on the proof log `log` (its text, `sv_log_of`)
+/// for the DIMACS query `source`: `accepted`, or the step it rejects and
+/// why (#4448).
+pub fn sv_dimacs_check(source: String, log: String) -> String sync {
+	let query = match sv_dimacs_read(source) {
+		SvDimacsRead::Query(q) => q,
+		SvDimacsRead::Failed(why) => return f"malformed ({why})",
+	}
+	let steps = sv_log_of(log) ?? return "malformed (log)"
+	let v = sv_check(query, sv_steps_of(steps))
+	if v.ok {
+		return "accepted"
+	}
+	return f"rejected at step {v.step}: {v.reason}"
 }
 
 /// Whether the model of `s` holds every clause and XOR of `query`.

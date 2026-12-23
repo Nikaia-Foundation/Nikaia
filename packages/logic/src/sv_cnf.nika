@@ -62,6 +62,12 @@ struct SvTseitin {
 	known: collections::BTreeMap[String, u32],
 	/// The literal each junction node of the arena was given.
 	defined: collections::BTreeMap[i64, i64],
+	/// Each definition by what it defines (ADR-solver-bv-v1 D3): a
+	/// disjunction by its clause, an XOR by its two inputs, so two nodes
+	/// of one gate over the same literals share their literal, as the
+	/// comparators of `bvslt a b` and `bvsle b a` do (#4501).
+	gates: collections::BTreeMap[Vec[u32], i64],
+	xors: collections::BTreeMap[Vec[u32], i64],
 	definitions: i64,
 	/// The names of the real variables (ADR-270 D27).
 	real_names: collections::BTreeSet[String],
@@ -134,6 +140,8 @@ fn sv_cnf_euf(
 		vars: sv_vars(),
 		known: collections::BTreeMap(),
 		defined: collections::BTreeMap(),
+		gates: collections::BTreeMap(),
+		xors: collections::BTreeMap(),
 		definitions: 0,
 		real_names: reals.clone(),
 		euf_names: euf_names,
@@ -378,6 +386,15 @@ impl SvTseitin {
 		if !(r == np && s == nq) && !(r == nq && s == np) {
 			return -1
 		}
+		// `p ⇔ q` by its inputs unnegated, a negation flipping the result.
+		let flip = (p + q) % 2
+		let up = (p / 2 * 2) as u32
+		let uq = (q / 2 * 2) as u32
+		let key = if up < uq { [up, uq] } else { [uq, up] }
+		let shared: i64 = self.xors.get(key) ?? -1
+		if shared >= 0 {
+			return shared ^ flip
+		}
 		let col = self.vars.column(f"def#{self.definitions}") ?? return null
 		self.definitions += 1
 		let a = self.atoms.len().checked_u32() ?? return null
@@ -391,6 +408,7 @@ impl SvTseitin {
 			clause.sort()
 			self.clauses.push(clause)
 		}
+		self.xors.insert(key, (d as i64) ^ flip)
 		return d as i64
 	}
 
@@ -456,21 +474,132 @@ impl SvTseitin {
 		return out
 	}
 
-	/// The literal of the Boolean term `id` where it holds.
+	/// The literal of the Boolean term `id` where it holds. The terms below
+	/// it are encoded first, on a stack of its own, in the order the calls of
+	/// `lit_here` ask for them, so the atoms and definitions come out as they
+	/// would by recursion, and a chain of gates tens of thousands deep (a wide
+	/// ripple adder, #4502) takes no frame per gate.
 	fn lit(ref mut self, arena: ref TermArena, id: i64, mut why: LgWhy) -> i64? {
-		let node = arena.at(id)
-		match node {
-			SolverTerm::Bool(b) => return if b { -1 } else { -2 },
-			SolverTerm::Not(a) => {
-				let inner = self.lit(arena, a, why) ?? return null
-				return sv_cnf_not(inner)
+		let ready = self.known(arena, id)
+		if ready != -3 {
+			return ready
+		}
+		let mut stack: Vec[i64] = [sv_cnf_unnegated(arena, id)]
+		while stack.len() > 0 {
+			let top = stack[stack.len() - 1]
+			let next = self.pending(arena, top)
+			if next >= 0 {
+				stack.push(sv_cnf_unnegated(arena, next))
+			} else {
+				stack.pop()
+				if self.known(arena, top) == -3 {
+					self.lit_here(arena, top, why) ?? return null
+				}
+			}
+		}
+		return self.known(arena, id)
+	}
+
+	/// The literal of `id` where it needs no encoding: a constant or a term
+	/// already given one, through its negations; `-3` where it is neither.
+	fn known(ref self, arena: ref TermArena, id: i64) -> i64 {
+		let mut at = id
+		let mut negated = false
+		while true {
+			match arena.at(at) {
+				SolverTerm::Bool(b) => {
+					let l = if b { -1 } else { -2 }
+					return if negated { sv_cnf_not(l) } else { l }
+				},
+				SolverTerm::Not(a) => {
+					at = a
+					negated = !negated
+				},
+				else => {
+					let made: i64 = self.defined.get(at) ?? -3
+					if made == -3 {
+						return -3
+					}
+					return if negated { sv_cnf_not(made) } else { made }
+				},
+			}
+		}
+		return -3
+	}
+
+	/// The first term `lit_here(id)` asks the literal of and is not
+	/// `known`, in the order it asks: the items of a junction, and for the
+	/// shape `equivalence` reads the four terms it reads first; `-1` where
+	/// none is left.
+	fn pending(ref self, arena: ref TermArena, id: i64) -> i64 {
+		let items: Vec[i64] = match arena.at(id) {
+			SolverTerm::And(xs) => xs,
+			SolverTerm::Or(xs) => {
+				let inside = self.equivalence_pending(arena, xs)
+				if inside != -2 {
+					return inside
+				}
+				xs
 			},
-			else => {},
+			else => return -1,
 		}
-		let made: i64 = self.defined.get(id) ?? -3
-		if made != -3 {
-			return made
+		for item in items {
+			if self.known(arena, item) == -3 {
+				return item
+			}
 		}
+		return -1
+	}
+
+	/// The first of the four terms `equivalence` reads in `items` that is not
+	/// `known`, in its order; `-1` where it finds the shape with all four
+	/// known, `-2` where it gives up before or after them and the items are
+	/// read instead.
+	fn equivalence_pending(ref self, arena: ref TermArena, items: ref Vec[i64]) -> i64 {
+		if items.len() != 2 {
+			return -2
+		}
+		let first = match arena.at(items[0]) {
+			SolverTerm::And(xs) => xs,
+			else => return -2,
+		}
+		let second = match arena.at(items[1]) {
+			SolverTerm::And(ys) => ys,
+			else => return -2,
+		}
+		if first.len() != 2 || second.len() != 2 {
+			return -2
+		}
+		let p = self.known(arena, first[0])
+		if p == -3 {
+			return first[0]
+		}
+		let q = self.known(arena, first[1])
+		if q == -3 {
+			return first[1]
+		}
+		if p < 0 || q < 0 || p / 2 == q / 2 {
+			return -2
+		}
+		let r = self.known(arena, second[0])
+		if r == -3 {
+			return second[0]
+		}
+		let s = self.known(arena, second[1])
+		if s == -3 {
+			return second[1]
+		}
+		let np = sv_cnf_not(p)
+		let nq = sv_cnf_not(q)
+		if !(r == np && s == nq) && !(r == nq && s == np) {
+			return -2
+		}
+		return -1
+	}
+
+	/// The literal of the junction or comparison `id`, made where it is new:
+	/// the terms it reads are `known` already when `lit` calls it.
+	fn lit_here(ref mut self, arena: ref TermArena, id: i64, mut why: LgWhy) -> i64? {
 		let parts = self.parts(arena, id, why) ?? return null
 		let l = self.junction(parts) ?? return sv_cnf_overflow_lit(why)
 		self.defined.insert(id, l)
@@ -494,6 +623,10 @@ impl SvTseitin {
 			let l = either[0] as i64
 			return if parts.conjunction { sv_cnf_not(l) } else { l }
 		}
+		let shared: i64 = self.gates.get(either) ?? -1
+		if shared >= 0 {
+			return if parts.conjunction { sv_cnf_not(shared) } else { shared }
+		}
 		// `d ↔ ∨ either`: `¬d ∨ either`, and `d ∨ ¬e` for each `e`.
 		let col = self.vars.column(f"def#{self.definitions}") ?? return null
 		self.definitions += 1
@@ -501,6 +634,7 @@ impl SvTseitin {
 		self.atoms.push(SvAtom { row: SvRow { cols: [col], ks: [1], constant: 0 }, rel: SvRel::Le })
 		self.definition.push(true)
 		let d = sv_lit(a, false)
+		self.gates.insert(either.clone(), d as i64)
 		let mut long = either.clone()
 		long.push(d ^ 1)
 		long.sort()
@@ -515,37 +649,55 @@ impl SvTseitin {
 	}
 
 	/// Adds the clauses saying the Boolean term `id` holds (or, where
-	/// `holds` is false, does not).
+	/// `holds` is false, does not): a conjunction that holds, a disjunction
+	/// that does not and a negation are split on a stack of its own, its
+	/// parts taken in order (#4502).
 	fn assert(ref mut self, arena: ref TermArena, id: i64, holds: bool, mut why: LgWhy) -> bool? {
-		match arena.at(id) {
-			SolverTerm::Bool(b) => {
-				if b != holds {
-					self.clauses.push([])
-				}
-				return true
-			},
-			SolverTerm::Not(a) => return self.assert(arena, a, !holds, why),
-			SolverTerm::And(items) => {
-				if holds {
-					for item in items {
-						self.assert(arena, item, true, why) ?? return null
+		let mut ids: Vec[i64] = [id]
+		let mut wanted: Vec[bool] = [holds]
+		while ids.len() > 0 {
+			let at = ids.pop() ?? return null
+			let want = wanted.pop() ?? return null
+			let split: Vec[i64] = match arena.at(at) {
+				SolverTerm::Bool(b) => {
+					if b != want {
+						self.clauses.push([])
 					}
-					return true
-				}
-			},
-			SolverTerm::Or(items) => {
-				if !holds {
-					for item in items {
-						self.assert(arena, item, false, why) ?? return null
-					}
-					return true
-				}
-			},
-			else => {},
+					[]
+				},
+				SolverTerm::Not(a) => [a],
+				SolverTerm::And(items) => if want { items } else {
+					self.assert_parts(arena, at, want, why) ?? return null
+				},
+				SolverTerm::Or(items) => if !want { items } else {
+					self.assert_parts(arena, at, want, why) ?? return null
+				},
+				else => self.assert_parts(arena, at, want, why) ?? return null,
+			}
+			let inner = match arena.at(at) {
+				SolverTerm::Not(_) => !want,
+				else => want,
+			}
+			for item in split.iter().rev() {
+				ids.push(item)
+				wanted.push(inner)
+			}
 		}
+		return true
+	}
+
+	/// Adds the clauses of the junction or comparison `id` where it holds
+	/// (or does not), split no further; no terms left to split.
+	fn assert_parts(
+		ref mut self,
+		arena: ref TermArena,
+		id: i64,
+		holds: bool,
+		mut why: LgWhy,
+	) -> Vec[i64]? {
 		let parts = self.parts(arena, id, why) ?? return null
 		self.add(parts, holds)
-		return true
+		return []
 	}
 
 	/// Adds the clauses of a junction that holds (or, where `holds` is
@@ -619,6 +771,18 @@ impl SvTseitin {
 			},
 		}
 	}
+}
+
+/// The term under the negations of `id`.
+fn sv_cnf_unnegated(arena: ref TermArena, id: i64) -> i64 {
+	let mut at = id
+	while true {
+		match arena.at(at) {
+			SolverTerm::Not(a) => at = a,
+			else => return at,
+		}
+	}
+	return at
 }
 
 /// The clause of the literals `lits`, ascending and each once; `null` where
@@ -1050,6 +1214,45 @@ test "a query refuted by its clauses alone is unsat and its log checks" {
 	assert(answer == SvSatAnswer::Unsat)
 	let v = sv_check(cnf.query, s.book.log.steps)
 	assert(v.ok)
+}
+
+/// One gate built twice shares its definition (ADR-solver-bv-v1 D3, #4501):
+/// `b0 ∧ b1`, `b1 ∧ b0` and `¬(¬b0 ∨ ¬b1)` are one definition, and
+/// `b0 ⇔ b2` with `¬b0 ⇔ b2` one XOR, its negation; the three bit atoms
+/// and these two are the query's five atoms. Two comparators of one pair of
+/// words (`bvslt a b`, `bvsle b a`) are then one.
+test "a gate built twice over the same literals shares its definition" {
+	let mut t = TermArena::empty()
+	let one = t.int(1)
+	let mut bits: Vec[i64] = []
+	for name in ["|sv!|p:x#0", "|sv!|p:x#1", "|sv!|p:x#2"] {
+		let v = t.var(name)
+		bits.push(t.ge(v, one))
+	}
+	let b0 = bits[0]
+	let b1 = bits[1]
+	let b2 = bits[2]
+	let n0 = t.not(b0)
+	let n1 = t.not(b1)
+	let n2 = t.not(b2)
+	let g1 = t.and([b0, b1])
+	let g2 = t.and([b1, b0])
+	let g3_or = t.or([n0, n1])
+	let g3 = t.not(g3_or)
+	let same = t.and([b0, b2])
+	let neither = t.and([n0, n2])
+	let e1 = t.or([same, neither])
+	let first = t.and([n0, b2])
+	let second = t.and([b0, n2])
+	let e2 = t.or([first, second])
+	let any = t.or([g1, g2, g3, e1, e2])
+	let no = t.boolean(false)
+	let mut why = lg_why()
+	let cnf = sv_cnf(t, [any], no, why) ?? {
+		assert(false)
+		return
+	}
+	assert(cnf.definition.len() == 5)
 }
 
 /// A bit of a bit-vector (ADR-solver-bv-v1 D2): `p0 >= 1 ∨ p1 >= 1` with

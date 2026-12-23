@@ -1,0 +1,38 @@
+// **The cheap tier stops where the search goes on** (ADR-prover-graph-v1 D6):
+// seven variables of 0 or 2 never sum to 7, which takes 128 branches. The
+// search's budget proves it; the cheap tier's leaves it open.
+use logic
+
+fn answered(
+    arena: ref logic::TermArena,
+    facts: ref Vec[i64],
+    goal: i64,
+    budget: ref logic::LgBudget,
+) -> String {
+    return match logic::lg_check(arena, facts, goal, budget) {
+        logic::LgAnswer::Proved { .. } => "proved",
+        logic::LgAnswer::Refuted { .. } => "refuted",
+        logic::LgAnswer::Unknown { .. } => "unknown",
+    }
+}
+
+fn main() throws {
+    let mut source = "(set-logic QF_LIA)\n"
+    let mut sum = ""
+    for i in 0..<7 {
+        source.push_str(f"(declare-const x{i} Int)\n(assert (or (= x{i} 0) (= x{i} 2)))\n")
+        sum.push_str(f" x{i}")
+    }
+    source.push_str(f"(assert (= (+{sum}) 7))\n(check-sat)\n")
+    let script = match logic::lg_smtlib_read(source) {
+        logic::LgRead::Script(script) => script,
+        logic::LgRead::Failed(_) => {
+            println("not read")
+            return
+        }
+    }
+    let mut arena = script.arena.clone()
+    let goal = arena.boolean(false)
+    println(f"search {answered(arena, script.assertions, goal, logic::lg_budget())}")
+    println(f"cheap {answered(arena, script.assertions, goal, logic::lg_cheap_budget())}")
+}

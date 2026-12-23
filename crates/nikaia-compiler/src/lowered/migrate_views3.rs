@@ -508,7 +508,7 @@ pub(crate) fn migrate_unwritten_from(code: &str, before: i64) -> Vec<String> {
                     if c == '\n' { line += 1; }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
-                let name = nikaia_std::block::Text::from((&tokens[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 1) })]).text.to_string());
+                let name = nikaia_std::block::Text::from((&tokens[(unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize]).text.to_string());
                 let help = if choices.is_empty() { String::from("or drop `ref` to hand back text of its own") } else { format!("write one of {} after its result type, or drop `ref` to hand back text of its own", nikaia_std::block::Text::from(choices.join(", "))) };
                 out.push(format!("{}: `{}` hands back a view but says of no parameter whose data it points into: {} (ADR-views-v5 D14)", line, name, help));
             }
@@ -593,14 +593,14 @@ pub fn migrate_views3_code(code: &str, keep_at: &[i64], by_value: &[bool], lent:
             let next = migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(k, 1) });
             let after = migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(k, 2) });
             let named = k >= 3 && migrate_text_at(tokens, unsafe { nikaia_std::proven::sub::<i64>(k, 1) }) == ":" && unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::sub::<i64>(k, 2)) as usize) }.kind == MigrateKind::Word && (migrate_text_at(tokens, unsafe { nikaia_std::proven::sub::<i64>(k, 3) }) == "(" || migrate_text_at(tokens, unsafe { nikaia_std::proven::sub::<i64>(k, 3) }) == ",");
-            if next == "(" && (&tokens[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 1) })]).gap == "" { } else if next == "mut" && after == "self" {
+            if next == "(" && (&tokens[(unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize]).gap == "" { } else if next == "mut" && after == "self" {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut dropped, (k) as usize, __nikaia_stored) }; }
-                { let __nikaia_stored = migrate_blank(&(&tokens[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 1) })]).gap); unsafe { nikaia_std::proven::write(&mut gapless, (nikaia_std::proven::add::<i64>(k, 1)) as usize, __nikaia_stored) }; }
+                { let __nikaia_stored = migrate_blank(&(&tokens[(unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize]).gap); unsafe { nikaia_std::proven::write(&mut gapless, (nikaia_std::proven::add::<i64>(k, 1)) as usize, __nikaia_stored) }; }
             } else if next == "mut" && *unsafe { nikaia_std::proven::read(&in_params, (k) as usize) } && named {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut dropped, (k) as usize, __nikaia_stored) }; }
-                { let __nikaia_stored = true; (dropped)[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 1) })] = __nikaia_stored; }
-                { let __nikaia_stored = true; (gapless)[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 1) })] = __nikaia_stored; }
-                { let __nikaia_stored = migrate_blank(&(&tokens[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 2) })]).gap); unsafe { nikaia_std::proven::write(&mut gapless, (nikaia_std::proven::add::<i64>(k, 2)) as usize, __nikaia_stored) }; }
+                { let __nikaia_stored = true; (dropped)[(unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize] = __nikaia_stored; }
+                { let __nikaia_stored = true; (gapless)[(unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize] = __nikaia_stored; }
+                { let __nikaia_stored = migrate_blank(&(&tokens[(unsafe { nikaia_std::proven::add::<i64>(k, 2) }) as usize]).gap); unsafe { nikaia_std::proven::write(&mut gapless, (nikaia_std::proven::add::<i64>(k, 2)) as usize, __nikaia_stored) }; }
                 { let __nikaia_stored = String::from("mut "); unsafe { nikaia_std::proven::write(&mut prefix, (nikaia_std::proven::sub::<i64>(k, 2)) as usize, __nikaia_stored) }; }
             } else if next == "mut" { } else if unsafe { nikaia_std::proven::add::<i64>(k, 1) } < n && unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }.kind != MigrateKind::Punct {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut dropped, (k) as usize, __nikaia_stored) }; }

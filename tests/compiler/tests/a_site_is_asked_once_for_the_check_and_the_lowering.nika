@@ -1,0 +1,82 @@
+// #4044, ADR-prover-graph-v1 D5a: a body whose trace the book does not
+// hold is walked once with the book alone, and what the book leaves open is
+// then searched once (`book.left`); where no search proved one
+// (`book.left.proved`) and no miss lost its normal form (`book.left.lost`),
+// that walk is the path a searching walk takes and the body is not walked
+// again. `pick` is changed after the first build: its `a + b` gets a new
+// key, the book holds no entry for it, and its search refutes it (`a` may
+// be 2^62). The check from the first build's book searches it once and keeps
+// the walk; its report is the one the check from the book the changed
+// program's build writes, which adopts every walk (both with what that
+// build derived). Before, `pick` was walked a second time, searching.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn program(extra: String) -> String {
+	return f"fn pick(a: i64, b: i64) -> i64 sync {{\n\tif (a == 4611686018427387904 || a == 1) && b >= 0 && b <= 10 {{\n{extra}\t\treturn a + b\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(0)\n}}\n"
+}
+
+/// The report of `check --bounds` and how often each counter of
+/// `NIKAIA_BOUNDS_COUNT` in `names` passed.
+fn counted(
+	nikaia: String,
+	p: ref fs::Root,
+	env: ref Vec[(String, String)],
+	names: ref Vec[String],
+) -> (String, Vec[i64]) throws {
+	let mut with_count = env.clone()
+	with_count.push(("NIKAIA_BOUNDS_COUNT", "1"))
+	let checked = process::run(
+		nikaia,
+		["check", "--bounds", "src/main.nika"]; dir: p.path().to_text(),
+		env: with_count,
+	)
+	let mut counts: Vec[i64] = []
+	for name in names {
+		let mut n = 0
+		for line in checked.stderr.lines() {
+			if line == f"nikaia-count {name}" {
+				n += 1
+			}
+		}
+		counts.push(n)
+	}
+	return (checked.stdout.clone(), counts)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	let p = tmp.join("p")
+	let dir = p.path().to_text()
+	fs::write("nikaia.toml", p, "[package]\nname = \"once\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, program(""))
+	let first = process::run(nikaia, ["build"]; dir: dir.clone(), env: env.clone())
+	println(f"built: {first.code}")
+	process::run("cp", ["nikaia.proofs", "first.proofs"]; dir: dir.clone())
+	fs::write("src/main.nika", p, program("\t\tlet y = b + 1\n"))
+	let again = process::run(nikaia, ["build", "--no-cache"]; dir: dir.clone(), env: env.clone())
+	println(f"built again: {again.code}")
+	// Both checks read what the second build derived; only the book differs.
+	process::run("cp", ["nikaia.proofs", "again.proofs"]; dir: dir.clone())
+	process::run("cp", ["first.proofs", "nikaia.proofs"]; dir: dir.clone())
+	let names = ["book.left", "book.left.proved", "book.left.lost"]
+	let (stale, left) = counted(nikaia, p, env, names)
+	process::run("cp", ["again.proofs", "nikaia.proofs"]; dir: dir)
+	let (adopted, _) = counted(nikaia, p, env, names)
+	print(stale)
+	println(f"the report of the adopted walks: {stale == adopted}")
+	println(f"what the book left, searched once: {left[0]}, proved: {left[1]}, normal forms lost: {left[2]}")
+}

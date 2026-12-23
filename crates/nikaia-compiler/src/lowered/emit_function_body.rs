@@ -90,7 +90,7 @@ impl EmitState {
         let mut locals: collections::BTreeSet<String> = collections::BTreeSet::new();
         let known = host.known_nonnegative(body);
         match known {
-            None => { for symbol in nonnegative_locals(body) { locals.insert(emit_text(world, symbol)); } },
+            None => { for symbol in nonnegative_locals(body, Some(&handed_mut(&self.facts))) { locals.insert(emit_text(world, symbol)); } },
             Some(ref names) => { locals.extend(names.iter().cloned()); },
         }
         walk.nonnegative.insert(nikaia_std::block::Text::from(key.to_string()), locals);

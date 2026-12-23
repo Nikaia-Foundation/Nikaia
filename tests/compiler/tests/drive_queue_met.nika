@@ -1,0 +1,51 @@
+// scripts/drive.nika --queue-met DIR N...: the waits of lane DIR on issues N
+// that the lane's own line already meets (#4277; owner, 2026-12-20, option
+// A): a `Fixes #N` in a commit on HEAD or on `origin/queue/<lane>` that
+// `origin/develop` lacks. A fix only on another lane's `queue/<other>`, or a
+// `Fixes` a newer `Reopens` takes back, holds the wait; one already on
+// `origin/develop` is drive_fixed_on_develop's, not met on the queue.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    if !out.ok { println(f"setup failed: {out.stderr.trim()}") }
+    return out.stdout.trim().clone()
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    let base = tmp.path().to_text()
+    let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
+    sh(base, "git init -q --bare origin.git; git init -q -b develop work")
+    let work = f"{base}/work"
+    sh(work, f"{id}; git commit -q --allow-empty -m base -m 'Fixes #10'; git remote add origin ../origin.git; git push -q origin develop")
+    // Lane bv's queue: a fix of #13, another lane's.
+    sh(work, f"{id}; git checkout -q -b bv; git commit -q --allow-empty -m bv -m 'Fixes #13'; git push -q origin bv:refs/heads/queue/bv; git checkout -q develop")
+    // Lane solver's queue: #12 fixed, #15 fixed and reopened.
+    sh(work, f"{id}; git checkout -q -b solver; git commit -q --allow-empty -m one -m 'Fixes #12, #15'; git commit -q --allow-empty -m two -m 'Reopens #15'; git push -q origin solver:refs/heads/queue/solver")
+    // HEAD (the lane's checkout) has one more, not yet queued: #11.
+    sh(work, f"{id}; git commit -q --allow-empty -m three -m 'Fixes #11' -m 'Part of #14'; git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'")
+    let one = sh(work, "git log -1 --format=%h --abbrev=8 HEAD~2")
+    let three = sh(work, "git log -1 --format=%h --abbrev=8 HEAD")
+    let bv = sh(work, "git log -1 --format=%h --abbrev=8 bv")
+    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--queue-met", "docs/briefs/solver", "10", "11", "12", "13", "14", "15"]; dir: work)
+    println("== lane solver")
+    println(out.stdout.trim().replace(one, "<one>").replace(three, "<three>"))
+    let other = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--queue-met", "docs/briefs/bv", "13"]; dir: work)
+    println("== lane bv: its own queue meets #13")
+    println(other.stdout.trim().replace(bv, "<bv>"))
+}

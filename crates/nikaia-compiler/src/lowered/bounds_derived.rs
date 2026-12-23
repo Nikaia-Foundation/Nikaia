@@ -163,13 +163,13 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], foreign: &
         for item in program.items.iter() {
             match &item.node {
                 Item::Fn { .. } => {
-                    if derived_again(&mut derived, &item.node, at, false, (&handed[nikaia_std::index::at(at)]), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
+                    if derived_again(&mut derived, &item.node, at, false, (&handed[(at) as usize]), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 },
                 Item::Impl { trait_name, methods, .. } => {
                     let trait_name = *trait_name;
                     for method in methods.iter() {
-                        if trait_name.is_none() && derived_again(&mut derived, &method.node, at, true, (&handed[nikaia_std::index::at(at)]), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
+                        if trait_name.is_none() && derived_again(&mut derived, &method.node, at, true, (&handed[(at) as usize]), &mut was, &defined, &everywhere, &steps, &counts, words) { changed = true; }
                         at += 1;
                     }
                 },

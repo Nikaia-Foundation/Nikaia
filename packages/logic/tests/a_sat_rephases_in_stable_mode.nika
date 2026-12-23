@@ -1,0 +1,34 @@
+// #4434 step 3: in the stable mode the search resets its saved phases at a
+// restart every `rephase_int` (1000) conflicts times the rephasings so far
+// plus one, cycling original (all false), inverted, best, flipped, best
+// (kissat's local walk left out). The stats line counts the rephasings;
+// the package's test "rephasing cycles original, inverted, best, flipped,
+// best" (`sv_sat.nika`) shows the phases each kind sets.
+use logic
+
+// `m` clauses of three distinct variables of `n`, from `seed`.
+fn random3(n: i64, m: i64, seed: i64) -> String {
+    let mut state = seed
+    let mut clauses: Vec[String] = []
+    for _ in 0..<m {
+        let mut vars: Vec[i64] = []
+        let mut line = ""
+        while vars.len() < 3 {
+            state = (state * 1103515245 + 12345) % 2147483648
+            let v = (state / 65536) % n + 1
+            if vars.contains(v) {
+                continue
+            }
+            vars.push(v)
+            state = (state * 1103515245 + 12345) % 2147483648
+            line = line + if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " }
+        }
+        clauses.push(line + "0")
+    }
+    return f"p cnf {n} {m}\n" + clauses.join("\n") + "\n"
+}
+
+fn main() throws {
+    println("random 3-SAT 170/724 seed 5: " + logic::sv_dimacs_line_limited(random3(170, 724, 5), 100000, 300, 5, 12, 0, true))
+    println("random 3-SAT 250/1065 seed 3: " + logic::sv_dimacs_line_limited(random3(250, 1065, 3), 200000, 300, 5, 12, 0, true))
+}

@@ -1,17 +1,17 @@
-bounds in tests/prove_a_field_list_of_lists_bounds_its_values.nika: 18 indexes, 14 proved; 2 operations, 0 proved
+bounds in tests/prove_a_field_list_of_lists_bounds_its_values.nika: 18 indexes, 16 proved; 2 operations, 0 proved
     15  col[0]              proved
     16  col[0]              proved
     18  col[0]              proved
     19  atoms[a]            proved
     29  self.col[c]         proved
     33  self.col[c]         proved
-    36  self.col[c][i]      checked: a list of lists, whose inner lengths the walk does not know (#385)
+    36  self.col[c][i]      proved
     36  self.col[c]         proved
     49  self.col[c]         proved
     50  s += self.atoms[a]  checked: a counter the loop on line 49 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
     50  self.atoms[a]       proved
     56  self.col[c]         proved
-    59  self.col[c][i]      checked: a list of lists, whose inner lengths the walk does not know (#385)
+    59  self.col[c][i]      proved
     59  self.col[c]         proved
     60  self.atoms[a]       proved
     65  self.atoms[0]       checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

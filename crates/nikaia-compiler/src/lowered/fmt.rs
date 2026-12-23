@@ -801,7 +801,7 @@ impl FmtPrinter {
 pub(crate) fn fmt_closed_head(toks: &[FmtToken], shape: &FmtShape, last: i64) -> i64 {
     let mut head: i64 = -1;
     for k in 0..unsafe { nikaia_std::proven::add::<i64>(last, 1) } {
-        if *(&shape.depth[nikaia_std::index::at(k)]) == 0 {
+        if *(&shape.depth[(k) as usize]) == 0 {
             let t = (*unsafe { nikaia_std::proven::read(&toks, (k) as usize) }).clone();
             let word = t.kind == FmtKind::Word && (t.text == "if" || t.text == "while" || t.text == "for" || t.text == "match");
             if word && head < 0 { head = k; } else if head >= 0 && t.kind == FmtKind::Open && t.text == "{" {
@@ -819,7 +819,7 @@ pub(crate) fn fmt_loosest(toks: &[FmtToken], shape: &FmtShape, last: i64) -> i64
     let mut loosest: i64 = 0;
     for k in 1..last + 1 {
         let level = fmt_looseness(toks, k);
-        if *(&shape.depth[nikaia_std::index::at(k)]) == 0 && level > 0 && (loosest == 0 || level < loosest) { loosest = level; }
+        if *(&shape.depth[(k) as usize]) == 0 && level > 0 && (loosest == 0 || level < loosest) { loosest = level; }
     }
     loosest
 }
@@ -828,7 +828,7 @@ pub(crate) fn fmt_loosest(toks: &[FmtToken], shape: &FmtShape, last: i64) -> i64
 // this was written - see `contracts::sync`.
 pub(crate) fn fmt_operators(toks: &[FmtToken], shape: &FmtShape, last: i64, level: i64) -> Vec<i64> {
     let mut cuts: Vec<i64> = vec![];
-    for k in 1..last + 1 { if *(&shape.depth[nikaia_std::index::at(k)]) == 0 && fmt_looseness(toks, k) == level { if (&toks[nikaia_std::index::at(k)]).text == "-" { cuts.push(unsafe { nikaia_std::proven::add::<i64>(k, 1) }); } else { cuts.push(k); } } }
+    for k in 1..last + 1 { if *(&shape.depth[(k) as usize]) == 0 && fmt_looseness(toks, k) == level { if (&toks[(k) as usize]).text == "-" { cuts.push(unsafe { nikaia_std::proven::add::<i64>(k, 1) }); } else { cuts.push(k); } } }
     cuts
 }
 
