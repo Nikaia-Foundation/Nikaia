@@ -515,7 +515,7 @@ impl EmitState {
         match node {
             Stmt::Let { names, shape, mutable, mut_names, ty, value, .. } => {
                 let mutable = *mutable;
-                if self.facts.walked_stream_lets.contains(&(span.start as i64)) { walk.deferred_streams.insert(span.start as i64, value.clone()); } else { self.emit_stmt_let(world, walk, out, host, names, shape, mutable, mut_names, (ty).as_ref(), value, span, depth, here, scope)?; }
+                if self.facts.walked_stream_lets.contains(&(span.start as i64)) { walk.deferred_streams.insert(span.start as i64, value.clone()); } else if !self.facts.unbuilt_lets.contains_key(&(span.start as i64)) { self.emit_stmt_let(world, walk, out, host, names, shape, mutable, mut_names, (ty).as_ref(), value, span, depth, here, scope)?; }
             },
             Stmt::Comptime { name, .. } => {
                 let name = *name;
@@ -1671,6 +1671,13 @@ impl EmitState {
             None => { },
             Some(ref call) => {
                 self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, call, body, handler, caught, at, id_of(iter) as i64, depth, flow, scope)?;
+                return Ok(());
+            },
+        }
+        match self.facts.unbuilt_loops.get(&at) {
+            None => { },
+            Some(given) => {
+                self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, given, body, handler, caught, at, id_of(given) as i64, depth, flow, scope)?;
                 return Ok(());
             },
         }

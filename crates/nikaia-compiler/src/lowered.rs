@@ -1026,6 +1026,17 @@ mod check_name_in_text_lowered {
 pub use check_name_in_text_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_named_walk_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/check_named_walk.rs");
+}
+#[allow(unused_imports)]
+pub use check_named_walk_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_names_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3488,6 +3499,7 @@ pub mod check_main {}
 pub mod check_may_fail {}
 pub mod check_members {}
 pub mod check_name_in_text {}
+pub mod check_named_walk {}
 pub mod check_names {}
 pub mod check_narrow {
     #[allow(unused_imports)]

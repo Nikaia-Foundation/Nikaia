@@ -3643,6 +3643,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
     check_core_place_boxes(state, world, block);
     state.a_text_without_room(world, block);
     state.copies_of_a_run(world, block);
+    state.a_named_list_walked_once(world, host, block);
     state.a_collect_only_reread(world, block);
     state.lent_lets_end();
     state.lanes_settled();

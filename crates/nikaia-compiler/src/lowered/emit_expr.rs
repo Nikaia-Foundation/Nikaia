@@ -62,6 +62,16 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&at), || "").to_string()));
             return Ok(());
         }
+        if walk.unbuilt != at && self.facts.unbuilt_chains.contains_key(&at) {
+            let around = walk.unbuilt;
+            walk.unbuilt = at;
+            match self.facts.unbuilt_chains.get(&at) {
+                None => { },
+                Some(whole) => { self.emit_expr(world, walk, out, host, whole, depth, flow, scope)?; },
+            }
+            walk.unbuilt = around;
+            return Ok(());
+        }
         let variant: Option<String> = walk.plain_variants.remove(&at);
         if variant.is_some() {
             out.push(nikaia_std::index::or(variant.as_deref(), || ""));

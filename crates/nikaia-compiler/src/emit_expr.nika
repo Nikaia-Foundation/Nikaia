@@ -98,6 +98,18 @@ impl EmitState {
 			out.push((walk.held.get(at) ?? "").clone())
 			return
 		}
+		// **A chain over a named list that is not built starts from the list's
+		// own chain** (ADR-chain-loop-v2 D1, #4770): the same call, on it.
+		if walk.unbuilt != at && self.facts.unbuilt_chains.contains_key(at) {
+			let around = walk.unbuilt
+			walk.unbuilt = at
+			match self.facts.unbuilt_chains.get(at) {
+				null => {},
+				whole => self.emit_expr(world, walk, out, host, whole, depth, flow, scope),
+			}
+			walk.unbuilt = around
+			return
+		}
 		// **A chain over a plain sequence joined by an `if`, a `match` or a
 		// list is its variant of their enum** (ADR-chain-loop-v2 D7, #2996).
 		let variant: String? = walk.plain_variants.remove(at)

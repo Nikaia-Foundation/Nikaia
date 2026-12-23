@@ -965,7 +965,9 @@ impl EmitState {
 				// the parser's `each` there.
 				if self.facts.walked_stream_lets.contains(span.start as i64) {
 					walk.deferred_streams.insert(span.start as i64, value.clone())
-				} else {
+				} else if !self.facts.unbuilt_lets.contains_key(span.start as i64) {
+					// **A named list walked once is not built** (#4770): its
+					// chain stands in the walk.
 					self.emit_stmt_let(
 						world,
 						walk,
@@ -3289,6 +3291,33 @@ impl EmitState {
 					caught,
 					at,
 					id_of(iter) as i64,
+					depth,
+					flow,
+					scope,
+				)
+				return
+			},
+		}
+		// **A `for` over a named list that is not built walks its chain**
+		// (ADR-chain-loop-v2 D1, #4770), as one over the chain itself.
+		match self.facts.unbuilt_loops.get(at) {
+			null => {},
+			given => {
+				self.emit_stmt_for_walked(
+					world,
+					walk,
+					out,
+					host,
+					bindings,
+					shape,
+					mutable,
+					mut_names,
+					given,
+					body,
+					handler,
+					caught,
+					at,
+					id_of(given) as i64,
 					depth,
 					flow,
 					scope,

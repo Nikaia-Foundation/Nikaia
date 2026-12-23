@@ -292,6 +292,13 @@ pub struct CheckFacts {
 	pub stream_lets: collections::BTreeMap[i64, i64],
 	pub stream_let_loops: collections::BTreeMap[i64, i64],
 	pub walked_stream_lets: collections::BTreeSet[i64],
+	/// **A named list that is not built** (ADR-chain-loop-v2 D1, #4770,
+	/// `check_named_walk`): the `let`'s start to its one walk, which is a
+	/// `for`, by its start, or a chain's end, by its node. The chain is
+	/// written there, as the walk's own.
+	pub unbuilt_lets: collections::BTreeMap[i64, i64],
+	pub unbuilt_loops: collections::BTreeMap[i64, Expr],
+	pub unbuilt_chains: collections::BTreeMap[i64, Expr],
 	pub copied_loop_bindings: collections::BTreeSet[(i64, String)],
 	pub copied_view_bindings: collections::BTreeSet[(i64, String)],
 	pub unsigned_literals: collections::BTreeMap[i64, String],
@@ -1696,6 +1703,9 @@ impl CheckFacts {
 			stream_lets: collections::BTreeMap(),
 			stream_let_loops: collections::BTreeMap(),
 			walked_stream_lets: collections::BTreeSet(),
+			unbuilt_lets: collections::BTreeMap(),
+			unbuilt_loops: collections::BTreeMap(),
+			unbuilt_chains: collections::BTreeMap(),
 			owned_loops: collections::BTreeSet(),
 			replayed_loops: collections::BTreeSet(),
 			copied_loop_bindings: collections::BTreeSet(),
