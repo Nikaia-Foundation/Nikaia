@@ -1,0 +1,4 @@
+docs/briefs/prover-2/issue-4665.md
+docs/briefs/prover-2/issue-4565.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md
