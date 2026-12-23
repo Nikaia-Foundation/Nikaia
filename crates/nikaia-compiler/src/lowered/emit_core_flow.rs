@@ -1469,7 +1469,7 @@ impl EmitState {
             _ => false,
         }
     }
-    pub(crate) fn emit_std_sum_caught(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, guarded: &Expr) -> Vec<String> {
+    pub(crate) fn emit_std_sum_caught(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> Vec<String> {
         let key: String = match guarded {
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

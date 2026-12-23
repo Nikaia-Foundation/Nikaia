@@ -451,7 +451,7 @@ impl EmitState {
             _ => None,
         }
     }
-    pub(crate) fn caught_callee(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
+    pub(crate) fn caught_callee(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
         match expr {
             Expr::MethodCall { receiver, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
@@ -463,7 +463,7 @@ impl EmitState {
             _ => return call_callee_name(world.words, world.aliases, expr),
         }
     }
-    pub(crate) fn caught_channel_is_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn caught_channel_is_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         let joined = self.emit_joined_set(world, expr);
         if joined.is_some() { return self.named_error_of(world, &match joined { Some(__nikaia_value) => __nikaia_value, None => return false }) != 0; }
         let name = match self.caught_callee(world, expr) { Some(__nikaia_value) => __nikaia_value, None => return false };
