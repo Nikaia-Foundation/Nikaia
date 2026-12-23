@@ -600,7 +600,7 @@ pub(crate) fn ledger_step_errors(entry: &mut FnContract) {
 }
 
 pub(crate) fn ledger_sum_member(entry: &FnContract, theirs: &str) -> Option<String> {
-    match entry.fails_with.iter().chain(entry.step_throws.iter()).find(|&ours| { AsRef::<str>::as_ref(&(ours)) == AsRef::<str>::as_ref(&(theirs)) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(ours)), AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) }) {
+    match entry.fails_with.iter().chain(entry.step_throws.iter()).find(|&ours| { ::core::convert::AsRef::<str>::as_ref(&(ours)) == ::core::convert::AsRef::<str>::as_ref(&(theirs)) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(ours)), ::core::convert::AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) }) {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     }

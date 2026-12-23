@@ -30,7 +30,7 @@ fn main() throws {
 	for line in lowered.lines() {
 		if line.contains("pub fn size<") {
 			println("size: unsized")
-			println(f"{line.contains("pub fn size<K: ?Sized>(")}")
+			println(f"{line.contains("pub fn size<K: ?::core::marker::Sized>(")}")
 		}
 		if line.contains("pub fn twice<") {
 			println(f"twice: {line.contains("pub fn twice<K>(")}")

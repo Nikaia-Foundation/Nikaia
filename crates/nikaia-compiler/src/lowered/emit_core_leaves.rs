@@ -68,6 +68,18 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_key<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, form: &FactKeyForm, index: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let (named, closed) = match form {
+            FactKeyForm::PathView => ("std::path::Path::new(&(", "))"),
+            FactKeyForm::PathLent => ("&std::path::Path::new(&(", ")).to_path_buf()"),
+            FactKeyForm::PathKept => ("std::path::PathBuf::from(", ")"),
+            _ => ("", ""),
+        };
+        if !named.is_empty() {
+            out.push(named);
+            self.emit_expr(world, walk, out, host, index, depth, flow, scope)?;
+            out.push(closed);
+            return Ok(());
+        }
         let kind = match form {
             FactKeyForm::Lent => 2,
             FactKeyForm::Viewed => 3,

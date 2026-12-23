@@ -210,7 +210,11 @@ impl CheckState {
             let mut starts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut r: i64 = 0;
             starts.reserve_in(arms.iter().size_hint().0, nikaia_std::block::place::Block); for arm in arms.iter() {
-                let ty = (*(&(&rows[(r) as usize])[(p) as usize])).clone();
+                let row = match rows.get(nikaia_std::count::of(r)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let ty = match match row.get(nikaia_std::count::of(p)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return None };
                 r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
                 starts.push_in(column.len() as i64, nikaia_std::block::place::Block);
                 let mut written = false;
@@ -233,12 +237,16 @@ impl CheckState {
             if met.is_some() {
                 any = true;
                 let part = nikaia_std::index::or(met, || Ty::Unknown);
-                for i in 0..rows.len() as i64 { { let __nikaia_stored = part.clone(); ((*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }))[(p) as usize] = __nikaia_stored; } }
+                for i in 0..rows.len() as i64 { tuple_part_set(&mut (*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }), p, &part); }
                 continue;
             }
             let deeper = match self.tuples_meet_at_null(world, &column) { Some(__nikaia_value) => __nikaia_value, None => continue };
             any = true;
-            for i in 0..rows.len() as i64 { { let __nikaia_stored = (*(&deeper[nikaia_std::index::at(*(&starts[(i) as usize]))])).clone(); ((*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }))[(p) as usize] = __nikaia_stored; } }
+            for i in 0..rows.len() as i64 {
+                let start = match starts.get(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let part = match deeper.get(nikaia_std::count::of(start)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                tuple_part_set(&mut (*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }), p, &part);
+            }
         }
         if !any { return None; }
         let mut out: Vec<Ty> = vec![];
@@ -355,4 +363,8 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
     }
     Some(check_refusal("NK1245", span, format!("The arms of this {} are {}, so the compiler can't tell what type its value is.", article, listed), vec![format!("What is not known is not checked, so the value of a `{}` whose arms disagree is refused rather than left to the language below.", word)], Some(format!("Make the arms of the {} the same type.", article))))
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tuple_part_set(row: &mut Vec<Ty>, p: i64, part: &Ty) { if p >= 0 && ((p) as usize) < row.len() { { let __nikaia_stored = part.clone(); unsafe { nikaia_std::proven::write(&mut *row, (p) as usize, __nikaia_stored) }; } } }
 
