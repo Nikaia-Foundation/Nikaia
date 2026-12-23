@@ -70,8 +70,7 @@ pub fn recursion_measured(
 		units[at],
 		units,
 		facts,
-		published,
-		library,
+		[ref published, library],
 		compiler::recursion_asked(graph, own, at, loops),
 	)
 	return RecursionMeasured { levels: found.measures, ended: found.ended }

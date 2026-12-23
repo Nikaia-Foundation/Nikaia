@@ -50,7 +50,8 @@ struct BoundsOpened {
 	found: collections::BTreeMap[i64, String],
 }
 
-/// A proof on its way in or out of a file's state, moved and not copied.
+/// A proof on its way into a file's state, moved and not copied: a block that
+/// may run again gives no captured name away, but hands on a part of one.
 struct BoundsSlot {
 	kept: BoundsKept?,
 }
@@ -58,12 +59,15 @@ struct BoundsSlot {
 /// What a parsed file holds of its proofs ([`BoundsHeld`]).
 struct BoundsState {
 	across: Across,
-	slot: BoundsSlot,
+	kept: BoundsKept?,
 	opened: BoundsOpened,
 }
 
 /// **What a parsed file holds of its proofs**: what its package handed it,
 /// its ledger's proof until the lowering takes it, and its opened walk.
+/// Written by parts in an `update`, never with `set`: a proof grows with its
+/// file, and `set` ends the program where the value is larger than a shared
+/// value's block (ADR-327 D6).
 pub struct BoundsHeld {
 	state: Locked[BoundsState],
 }
@@ -73,11 +77,7 @@ impl BoundsHeld {
 	pub fn none() -> BoundsHeld sync {
 		let opened = BoundsOpened { question: [], found: collections::BTreeMap() }
 		return BoundsHeld {
-			state: Locked(BoundsState {
-				across: Across::none(),
-				slot: BoundsSlot { kept: null },
-				opened: opened,
-			}),
+			state: Locked(BoundsState { across: Across::none(), kept: null, opened: opened }),
 		}
 	}
 }
@@ -255,8 +255,7 @@ pub fn bounds_measured(
 	parsed: ref Parsed,
 	beside: ref Vec[ref Parsed],
 	facts: ref compiler::CheckFacts,
-	published: ref compiler::Ledger,
-	library: ref compiler::Ledger,
+	ledgers: ref Vec[ref compiler::Ledger],
 	measures: ref compiler::MeasuresAsked,
 ) -> compiler::BoundsAllProven sync {
 	return proofs::apart(fn() {
@@ -264,7 +263,7 @@ pub fn bounds_measured(
 			parsed,
 			beside,
 			facts,
-			[published, library],
+			ledgers,
 			collections::BTreeSet(),
 			measures,
 			BoundsAsking { trace: [] },
@@ -313,7 +312,7 @@ fn bounds_keep(
 /// `kept` held by `parsed` in place of what it held.
 fn bounds_hold(parsed: ref Parsed, kept: BoundsKept) sync {
 	let mut slot = BoundsSlot { kept: kept }
-	parsed.bounds.state.update(fn(mut state) { state.slot.kept = bounds_take(slot) })
+	parsed.bounds.state.update(fn(mut state) { state.kept = bounds_take(slot) })
 }
 
 /// The proof `slot` holds, taken out of it.
@@ -325,9 +324,12 @@ fn bounds_take(mut slot: BoundsSlot) -> BoundsKept? sync {
 
 /// The proof `parsed` holds, taken out of it.
 fn bounds_taken_out(parsed: ref Parsed) -> BoundsKept? sync {
-	let mut kept: BoundsKept? = null
-	parsed.bounds.state.update(fn(mut state) { kept = bounds_take(state.slot) })
-	return kept
+	let mut taken: BoundsKept? = null
+	parsed.bounds.state.update(fn(mut state) {
+		taken = state.kept
+		state.kept = null
+	})
+	return taken
 }
 
 /// A walk through loops, or the ledger's answer to the same question.
@@ -337,11 +339,13 @@ pub fn bounds_taken(
 	facts: ref compiler::CheckFacts,
 	ledgers: ref Vec[ref compiler::Ledger],
 ) -> compiler::BoundsAllProven sync {
-	let kept = bounds_taken_out(parsed) ?? {
-		return bounds_walked(parsed, beside, facts, ledgers, collections::BTreeSet(), true)
-	}
-	if kept.any || kept.question == bounds_question_of(parsed, beside, facts, ledgers) {
-		return kept.proven
+	match bounds_taken_out(parsed) {
+		null => {},
+		kept if kept.any
+			|| kept.question == bounds_question_of(parsed, beside, facts, ledgers) => {
+			return kept.proven
+		},
+		else => {},
 	}
 	return bounds_walked(parsed, beside, facts, ledgers, collections::BTreeSet(), true)
 }
@@ -360,7 +364,7 @@ pub fn bounds_kept_or_walked(
 	ledgers: ref Vec[ref compiler::Ledger],
 ) -> compiler::BoundsAllProven sync {
 	let question = bounds_question_of(parsed, beside, facts, ledgers)
-	return parsed.bounds.state.access(fn(state) { bounds_answered(state.slot.kept, question) }) ?? {
+	return parsed.bounds.state.access(fn(state) { bounds_answered(state.kept, question) }) ?? {
 		let walked = bounds_walked(parsed, beside, facts, ledgers, collections::BTreeSet(), true)
 		bounds_keep(parsed, question, walked)
 		walked
@@ -545,7 +549,8 @@ fn bounds_walk_key(parsed: ref Parsed, asked: ref BoundsAsked) -> String? sync {
 	}
 	// With no book open every question is searched, and the walk can
 	// prove more than one that reads a book.
-	let mut text = f"{compiler::bounds_walk_line()}{here}\n{parsed.program.items.len()} {parsed.program.set_aside.len()} {proofs::book_open()}\n"
+	let (major, _) = compiler::WALK_VERSION.split_once(".") ?? (compiler::WALK_VERSION, "")
+	let mut text = f"walk {major}\n{here}\n{parsed.program.items.len()} {parsed.program.set_aside.len()} {proofs::book_open()}\n"
 	for (path, digest) in units {
 		text.push_str(f"{path.display()} {digest}\n")
 	}

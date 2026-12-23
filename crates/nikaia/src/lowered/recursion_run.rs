@@ -38,7 +38,7 @@ pub fn recursion_order(units: &[&Parsed]) -> Vec<i64> {
 // this was written - see `contracts::sync`.
 pub fn recursion_measured(units: &[&Parsed], at: i64, facts: &compiler::CheckFacts, graph: &compiler::RecGraph, own: &compiler::Ledger, library: &compiler::Ledger, loops: bool) -> RecursionMeasured {
     let published = compiler::prove_with_published(own, &facts.published);
-    let found = bounds_measured(*(&units[nikaia_std::index::at(at)]), units, facts, &published, library, &compiler::recursion_asked(graph, own, at, loops));
+    let found = bounds_measured(*(&units[nikaia_std::index::at(at)]), units, facts, &vec![&published, library], &compiler::recursion_asked(graph, own, at, loops));
     RecursionMeasured { levels: found.measures, ended: found.ended }
 }
 

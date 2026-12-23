@@ -40,7 +40,7 @@ pub(crate) struct BoundsSlot {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct BoundsState {
     pub(crate) across: Across,
-    pub(crate) slot: BoundsSlot,
+    pub(crate) kept: Option<BoundsKept>,
     pub(crate) opened: BoundsOpened,
 }
 
@@ -54,7 +54,7 @@ impl BoundsHeld {
     // this was written - see `contracts::sync`.
     pub fn none() -> BoundsHeld {
         let opened = BoundsOpened { question: vec![], found: collections::BTreeMap::new() };
-        BoundsHeld { state: nikaia_std::lock::Crossing::weighed(BoundsState { across: Across::none(), slot: BoundsSlot { kept: None }, opened }, |value| nikaia_std::__nikaia_deep_size!(*value)) }
+        BoundsHeld { state: nikaia_std::lock::Crossing::weighed(BoundsState { across: Across::none(), kept: None, opened }, |value| nikaia_std::__nikaia_deep_size!(*value)) }
     }
 }
 
@@ -118,7 +118,7 @@ pub fn bounds_shown(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn bounds_measured(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, published: &compiler::Ledger, library: &compiler::Ledger, measures: &compiler::MeasuresAsked) -> compiler::BoundsAllProven { proofs::apart(|| { bounds_run(parsed, beside, facts, &vec![published, library], &collections::BTreeSet::new(), measures, &BoundsAsking { trace: vec![], through_loops: true, rules: false, opened: false }) }) }
+pub fn bounds_measured(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], measures: &compiler::MeasuresAsked) -> compiler::BoundsAllProven { proofs::apart(|| { bounds_run(parsed, beside, facts, ledgers, &collections::BTreeSet::new(), measures, &BoundsAsking { trace: vec![], through_loops: true, rules: false, opened: false }) }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -142,7 +142,7 @@ pub(crate) fn bounds_keep(parsed: &Parsed, question: Vec<u64>, proven: &compiler
 // this was written - see `contracts::sync`.
 pub(crate) fn bounds_hold(parsed: &Parsed, kept: BoundsKept) {
     let mut slot = BoundsSlot { kept: Some(kept) };
-    parsed.bounds.state.update(|state| { (*state).slot.kept = bounds_take(&mut slot); });
+    parsed.bounds.state.update(|state| { (*state).kept = bounds_take(&mut slot); });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -156,16 +156,22 @@ pub(crate) fn bounds_take(slot: &mut BoundsSlot) -> Option<BoundsKept> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn bounds_taken_out(parsed: &Parsed) -> Option<BoundsKept> {
-    let mut kept: Option<BoundsKept> = None;
-    parsed.bounds.state.update(|state| { kept = bounds_take(&mut (*state).slot); });
-    kept
+    let mut taken: Option<BoundsKept> = None;
+    parsed.bounds.state.update(|state| {
+        taken = std::mem::take(&mut (*state).kept);
+        (*state).kept = None;
+    });
+    taken
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn bounds_taken(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> compiler::BoundsAllProven {
-    let kept = match bounds_taken_out(parsed) { Some(__nikaia_value) => __nikaia_value, None => { return bounds_walked(parsed, beside, facts, ledgers, &collections::BTreeSet::new(), true); } };
-    if kept.any || kept.question == bounds_question_of(parsed, beside, facts, ledgers) { return kept.proven; }
+    match bounds_taken_out(parsed) {
+        None => { },
+        Some(kept) if kept.any || kept.question == bounds_question_of(parsed, beside, facts, ledgers) => { return kept.proven; },
+        _ => { },
+    }
     bounds_walked(parsed, beside, facts, ledgers, &collections::BTreeSet::new(), true)
 }
 
@@ -173,7 +179,7 @@ pub fn bounds_taken(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::Check
 // this was written - see `contracts::sync`.
 pub fn bounds_kept_or_walked(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> compiler::BoundsAllProven {
     let question = bounds_question_of(parsed, beside, facts, ledgers);
-    nikaia_std::index::or(parsed.bounds.state.access(|state| { bounds_answered((state.slot.kept).as_ref(), &question) }), || {
+    nikaia_std::index::or(parsed.bounds.state.access(|state| { bounds_answered((state.kept).as_ref(), &question) }), || {
         let walked = bounds_walked(parsed, beside, facts, ledgers, &collections::BTreeSet::new(), true);
         bounds_keep(parsed, question, &walked);
         walked
@@ -265,7 +271,8 @@ pub(crate) fn bounds_walk_key(parsed: &Parsed, asked: &BoundsAsked) -> Option<St
     let units = nikaia_std::block::List::from((proofs::units_digests_here()).into_iter().map(|x0| { let (t1_0, t1_1) = x0; (t1_0, nikaia_std::block::Text::from(t1_1)) }).collect::<::std::vec::Vec<_>>());
     let here = nikaia_std::block::Text::from(proofs::file_here()); #[allow(clippy::redundant_locals)] let units = units;
     if units.is_empty() || here.is_empty() { return None; }
-    let mut text = format!("{}{}\n{} {} {}\n", compiler::bounds_walk_line(), here, parsed.program.items.len() as i64, parsed.program.set_aside.len() as i64, proofs::book_open());
+    let (major, _) = nikaia_std::index::or(compiler::WALK_VERSION.split_once('.'), || (compiler::WALK_VERSION, ""));
+    let mut text = format!("walk {}\n{}\n{} {} {}\n", major, here, parsed.program.items.len() as i64, parsed.program.set_aside.len() as i64, proofs::book_open());
     for (path, digest) in units.iter() { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{} {}\n", nikaia_std::fs::path::display(&(path)), digest)); }; }
     { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{} {}\n", asked.read.one, asked.read.two)); };
     for ledger in asked.ledgers.iter() {
