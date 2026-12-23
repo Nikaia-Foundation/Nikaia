@@ -1,0 +1,98 @@
+// scripts/spec_rows.nika: one line per entry in the code table and in the
+// index of the decision records. In a temp repository with both files in the
+// old form: two lanes each add a code to one range, a record and a topic, and
+// git cannot merge them; in the new form the same two additions merge, and
+// two that write one entry still clash. No word of an entry is lost, a second
+// `--write` changes nothing, and a lane that still has the old form is merged
+// with `--resolve`; one that changed the same entry keeps its markers.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+fn rows(dir: String, args: Vec[String]) throws {
+	println(f"== spec_rows {args.join(" ")}")
+	let mut all: Vec[String] = ["run", f"{root()}/scripts/spec_rows.nika", "--"]
+	all.extend(args)
+	let out = process::run(toolchain(), all; dir: dir)
+	print(out.stdout)
+	print(out.stderr)
+	println(f"exit {out.code}")
+}
+
+fn merges(dir: String, a: String, b: String) throws {
+	let out = process::run(
+		"git",
+		["merge-tree", "--write-tree", "--name-only", "--no-messages", a.clone(), b.clone()];
+		dir: dir,
+	)
+	let files = out.stdout.trim().split("\n").skip(1).collect()
+	println(f"{a} with {b}: {if out.ok { "merges" } else { f"clash in {files.join(" ")}" }}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = f"{tmp.path().to_text()}/repo"
+	fs::create_dir("repo/docs/specification/adr", tmp; recursive: true)
+	let codes = "docs/specification/30-nikaia-tooling.md"
+	let index = "docs/specification/adr/README.md"
+	fs::write(
+		f"repo/{codes}",
+		tmp,
+		"### C.3. Codes\n\n| Range | Domain | Examples defined so far |\n| :--- | :--- | :--- |\n| `NK1xxx` | Types | `NK1101` a count. `NK1103` a `let`, as in `NK1101`. `NK1107` a field: `a | b`. (Part I, 2.) `NK1105` a target. `NK1101` also says so. |\n| `NK25xx` | Suspension | Built so far. `NK2501` a wait. |\n\nAfter the table.\n",
+	)
+	fs::write(
+		f"repo/{index}",
+		tmp,
+		"## Records\n\n| ADR | Decides | Status | Built |\n| :--- | :--- | :--- | :--- |\n| [wire-v1](adr-wire-v1.md) | wires | Accepted | yes |\n| [cli-v1](adr-cli-v1.md) | options | Accepted | yes |\n| [maps-v1](adr-maps-v1.md) | maps | Accepted | no |\n\n## Topics in use\n\n`cli`, `maps`,\n`wire`\n\n## Reserved numbers\n",
+	)
+	sh(
+		repo,
+		"git init -q -b develop .; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git add -A; git commit -q -m base",
+	)
+	// Two independent additions in the old form.
+	sh(
+		repo,
+		f"git checkout -q -b old-1; sed -i 's/also says so. |/also says so. `NK1102` an argument. |/' {codes}; sed -i '/maps-v1/a | [async-v1](adr-async-v1.md) | tasks | Accepted | no |' {index}; sed -i 's/^`cli`/`async`, `cli`/' {index}; git commit -q -a -m one; git checkout -q -b old-2 develop; sed -i 's/also says so. |/also says so. `NK1106` a struct. |/' {codes}; sed -i '/maps-v1/a | [net-v1](adr-net-v1.md) | sockets | Accepted | no |' {index}; sed -i 's/`maps`,/`maps`, `net`,/' {index}; git commit -q -a -m two; git checkout -q -b old-3 develop; sed -i 's/a target/an old target/' {codes}; git commit -q -a -m three; git checkout -q develop",
+	)
+	merges(repo, "old-1", "old-2")
+	rows(repo, [])
+	rows(repo, ["--write"])
+	print(fs::read_to_string(f"repo/{codes}", tmp))
+	print(fs::read_to_string(f"repo/{index}", tmp))
+	rows(repo, ["--write"])
+	rows(repo, [])
+	// The same two additions in the new form, and two that write one entry.
+	sh(
+		repo,
+		f"git commit -q -a -m form; git checkout -q -b new-1; sed -i '/^| `NK1101`/a | `NK1102` | an argument. |' {codes}; sed -i '/^| .cli-v1/i | [async-v1](adr-async-v1.md) | tasks | Accepted | no |' {index}; sed -i '/^\\* `cli`/i * `async`' {index}; git commit -q -a -m one; git checkout -q -b new-2 develop; sed -i '/^| `NK1105`/a | `NK1106` | a struct. |' {codes}; sed -i '/^| .maps-v1/a | [net-v1](adr-net-v1.md) | sockets | Accepted | no |' {index}; sed -i '/^\\* `maps`/a * `net`' {index}; git commit -q -a -m two; git checkout -q -b new-3 develop; sed -i 's/a target/a new target/' {codes}; git commit -q -a -m three; git checkout -q -b new-4 develop; sed -i 's/a target/no target/' {codes}; git commit -q -a -m four",
+	)
+	merges(repo, "new-1", "new-2")
+	merges(repo, "new-3", "new-4")
+	// Lanes in the old form, merged into the new one.
+	sh(repo, "git checkout -q new-1; git merge -q old-2 >/dev/null 2>&1 || true")
+	println(sh(repo, "git status --short"))
+	rows(repo, ["--resolve"])
+	println(sh(repo, "git status --short"))
+	sh(repo, "git commit -q -m merged")
+	println(sh(repo, "git diff develop HEAD | grep '^[-+][|*]'"))
+	sh(repo, "git checkout -q new-3; git merge -q old-3 >/dev/null 2>&1 || true")
+	rows(repo, ["--resolve"])
+	println(sh(repo, f"git status --short; grep -A4 '^<<<' {codes}"))
+	rows(repo, ["--sideways"])
+}
