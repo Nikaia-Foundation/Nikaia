@@ -5,6 +5,9 @@
 // was taken, not made. Without the variable the file is walked again. A
 // `--locked` build whose book lost its entries is refused, and so is every build
 // after it that finds its walks in the cache.
+// The question is the engine's (three numbers, each 1 or -1, never sum to 0):
+// what the cheap tier decides writes no entry the book could lose
+// (ADR-prover-graph-v1 D6).
 use std::env
 use std::fs
 use std::process
@@ -60,7 +63,7 @@ fn main() throws {
 	fs::write(
 		"lib/src/main.nika",
 		tmp,
-		"fn step(a: i64) -> i64 sync {\n\tif a > 0 && a < 100 {\n\t\tassert(a + 1 > 1)\n\t\treturn a + 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\npub fn pick(x: i64) -> i64 sync {\n\tlet v = [1, 2, 3]\n\treturn step(x) + total(v)\n}\n",
+		"fn odd(a: i64, b: i64, c: i64) -> i64 sync {\n\tif (a == 1 || a == -1) && (b == 1 || b == -1) && (c == 1 || c == -1) {\n\t\tassert(a + b + c != 0)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\npub fn pick(x: i64) -> i64 sync {\n\tlet v = [1, 2, 3]\n\treturn odd(x, 1, -1) + total(v)\n}\n",
 	)
 	fs::write(
 		"app/nikaia.toml",
