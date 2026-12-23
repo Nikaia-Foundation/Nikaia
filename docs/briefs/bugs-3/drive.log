@@ -1,0 +1,96 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 3f9e7c064)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 3f9e7c064)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4600/comments -F body=@<Brief queued: issue-4600, the brief, the footer>; write /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4600/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md --dir docs/briefs/bugs-3
+would run: append <date> issue-4600 <seconds from /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md.posted to its run.json, else duration_ms> to docs/briefs/bugs-3/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4600>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4600
+would run: append /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md to docs/briefs/bugs-3/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+STARTED 29204
+BACKUP 4e89ca3f and docs/briefs/bugs-3 pushed to drive-backup/bugs-3
+QUEUED #4033 bugs-3
+QUEUED #4157 bugs-3
+QUEUED #4641 bugs-3
+QUEUED-FLAG +#4600
+QUEUED-FLAG +#2623
+QUEUED-FLAG +#980
+QUEUED-FLAG +#3120
+QUEUED-FLAG +#1167
+QUEUED-FLAG +#1215
+QUEUED-FLAG +#4497
+QUEUED-FLAG +#1113
+QUEUED-FLAG +#4204
+QUEUED-FLAG +#1258
+QUEUED-FLAG +#3017
+QUEUED-FLAG +#1206
+QUEUED-FLAG +#1207
+QUEUED-FLAG +#1138
+QUEUED-FLAG +#1136
+QUEUED-FLAG +#1204
+QUEUED-FLAG +#3263
+QUEUED-FLAG +#1241
+QUEUED-FLAG +#1159
+QUEUED-FLAG +#896
+QUEUED-FLAG +#4088
+QUEUED-FLAG +#4169
+QUEUED-FLAG +#4037
+QUEUED-FLAG +#1067
+QUEUED-FLAG +#1038
+QUEUED-FLAG +#925
+QUEUED-FLAG +#1016
+QUEUED-FLAG +#3522
+QUEUED-FLAG +#2622
+QUEUED-FLAG +#2193
+QUEUED-FLAG +#1075
+QUEUED-FLAG +#1066
+QUEUED-FLAG +#2195
+QUEUED-FLAG +#2194
+QUEUED-FLAG +#2191
+QUEUED-FLAG +#1118
+QUEUED-FLAG +#1122
+QUEUED-FLAG +#3355
+QUEUED-FLAG +#1109
+QUEUED-FLAG +#1083
+QUEUED-FLAG +#3314
+QUEUED-FLAG +#2785
+QUEUED-FLAG +#1042
+QUEUED-FLAG +#2627
+QUEUED-FLAG +#1058
+QUEUED-FLAG +#1255
+QUEUED-FLAG +#1585
+QUEUED-FLAG +#3023
+QUEUED-FLAG +#3024
+QUEUED-FLAG +#3099
+QUEUED-FLAG +#624
+QUEUED-FLAG +#973
+QUEUED-FLAG +#968
+QUEUED-FLAG +#3535
+QUEUED-FLAG +#3787
+QUEUED-FLAG +#3755
+QUEUED-FLAG +#3656
+QUEUED-FLAG +#3515
+QUEUED-FLAG +#4005
+QUEUED-FLAG +#4004
+QUEUED-FLAG +#3100
+QUEUED-FLAG +#1074
+QUEUED-FLAG +#3000
+QUEUED-FLAG +#1014
+QUEUED-FLAG +#1169
+QUEUED-FLAG +#3885
+QUEUED-FLAG +#627
+QUEUED-FLAG +#1057
+QUEUED-FLAG +#927
+QUEUED-FLAG +#4033
+QUEUED-FLAG +#4157
+QUEUED-FLAG +#4641
+MERGE skipped before the next issue: develop red at 89677583
+BINS 4e89ca3f2492 made
+WATCH the driver 29204 runs: watched
+builder done 33ecb6cf report /home/user/Nikaia/docs/briefs/bugs-3/issue-4600.md.report.md cost 3.329057600000001 turns 4
