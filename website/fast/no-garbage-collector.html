@@ -24,7 +24,7 @@ description: >-
           <dt>What is built</dt>
           <dd>A program writes no <code>free</code> and no lifetimes, and runs without a garbage collector. The compiler works out for every function which arguments it keeps, and releases a value with the frame that outlives it or, where no frame does, with a reference count. The count is atomic only where a value can reach another thread.</dd>
           <dt>The limit</dt>
-          <dd>Nikaia turns a program into a Rust crate, and Rust&rsquo;s compiler checks memory safety again. A value that is used again after it was handed on is copied today, and some programs pay for that (the measurements below).</dd>
+          <dd>Nikaia turns a program into a Rust crate, and Rust&rsquo;s compiler checks memory safety again. A program that uses a value again after handing it on is refused (NK2105) until it writes the copy with <code>.clone()</code>; Nikaia never copies behind the program&rsquo;s back, and a program with such a copy pays for it (the measurements below).</dd>
         </dl>
     </div>
 
@@ -95,7 +95,7 @@ description: >-
 
     <div class="study-card markdown-body">
       <h2>What the measurements show today</h2>
-      <p>Nine programs, each written in Nikaia, Rust, Koka and Lean, are counted with callgrind: instructions, allocations, and the peak memory the process held. Lower is better in every column. The figures and the programs are in <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/84228a7aaf6eb718fe2b50655ab311647165189e/benches/memory/README.md">benches/memory</a> (2026-12-23).</p>
+      <p>Nine programs, each written in Nikaia and Rust, six of them also in Koka and Lean, are counted with callgrind: instructions, allocations, and the peak memory the process held. Lower is better in every column. The figures and the programs are in <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/84228a7aaf6eb718fe2b50655ab311647165189e/benches/memory/README.md">benches/memory</a> (2026-12-23).</p>
       <div style="overflow-x:auto"><table>
         <thead><tr><th>Program (argument)</th><th>What it does</th><th>Nikaia</th><th>Rust</th><th>Koka</th><th>Lean</th></tr></thead>
         <tbody>
@@ -112,7 +112,7 @@ description: >-
       </table></div>
       <p>&sup1; The Lean ports were not verified to update in place, so they are left out. &sup2; Allocations in worker threads are not seen by the count, which watches the main thread.</p>
       <p>Where Nikaia is ahead: binarytrees takes 5.5 times fewer instructions than Rust&rsquo;s boxed trees, about as few as Lean and fewer than Koka. cfold takes fewer instructions than the other three; tasks takes fewer instructions and less peak memory than Rust. wordfreq is behind the Rust in the table, which reuses one buffer, and ahead of the plainer Rust version (1,048,410,686 instructions).</p>
-      <p>Where Nikaia is behind by design: nqueens, rbtree-ck and part of deriv keep a value and use it again. Nikaia copies such a value today (<a href="{{ "/docs/specification/adr/adr-005.html" | relative_url }}">ADR-005</a>, <a href="{{ "/docs/specification/adr/adr-037.html" | relative_url }}">ADR-037</a>, <a href="{{ "/docs/specification/adr/adr-tether-v1.html" | relative_url }}">ADR-tether-v1</a>); a program that wants it shared says <code>Shared</code> or <code>SharedMut</code> (<a href="{{ "/docs/specification/adr/adr-312.html" | relative_url }}">ADR-312</a>). The parts under <em>Pointed at, not copied</em> are meant to close this.</p>
+      <p>Where Nikaia is behind by design: nqueens, rbtree-ck and part of deriv keep a value and use it again. Such a program is refused until it writes the copy with <code>.clone()</code>, and then pays for the copy (<a href="{{ "/docs/specification/adr/adr-005.html" | relative_url }}">ADR-005</a>, <a href="{{ "/docs/specification/adr/adr-037.html" | relative_url }}">ADR-037</a>, <a href="{{ "/docs/specification/adr/adr-tether-v1.html" | relative_url }}">ADR-tether-v1</a>); a program that wants it shared says <code>Shared</code> or <code>SharedMut</code> (<a href="{{ "/docs/specification/adr/adr-312.html" | relative_url }}">ADR-312</a>). The parts under <em>Pointed at, not copied</em> are meant to close this.</p>
       <p>Where Nikaia is behind through defects: rbtree, cfold and deriv allocate a box that could be kept (#4763, #4768), and reuse of a rebuilt tree waits on #4760 (#577). buffers spends 24 % of its instructions copying a growing list (#4771). tasks, wordfreq and buffers grow every f-string once (#4772). cfold&rsquo;s peak memory, 640 MB against Rust&rsquo;s 182 MB, is not explained yet.</p>
       <p>How it was measured: instructions counted with callgrind, not time (<a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/docs/measuring.md">docs/measuring.md</a>). Nikaia and Rust at opt-level 3, one codegen unit, x86-64-v3, without LTO and without overflow checks; Nikaia with blocking I/O. Koka 3.1.2 at <code>-O2</code>, Lean 4.15.0 with <code>leanc -O3</code>. cfold and deriv run with an unlimited stack. Peak memory is the process&rsquo;s largest resident size, measured without valgrind.</p>
     </div>
