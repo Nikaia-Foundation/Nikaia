@@ -49,6 +49,6 @@ fn main() throws {
 		edges.push((5 + i, 10))
 	}
 	let file = colouring(11, edges)
-	println(f"picked: {logic::sv_line_stats(file.clone(), "new", true)}")
+	println(f"picked: {logic::sv_line_stats(file, "new", true)}")
 	println(f"cuts: {logic::sv_line_stats(file, "new:pb=cuts", true)}")
 }

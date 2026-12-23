@@ -2857,7 +2857,7 @@ pub(crate) fn bounding_unnamed_old<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
             continue;
         }
         let length = length_of(&format!("unnamed#{}", walk.codes));
-        walk.codes += 1;
+        walk.codes = walk.codes.wrapping_add(1);
         let u = walk.arena.var(&length);
         walk.typed.insert(nikaia_std::block::Text::from(length.to_string()), String::from("i64"));
         let zero = walk.arena.int(0);

@@ -41,18 +41,21 @@ const SOURCE: &str = "fn half(n: i64) -> i64 {\n\
 /// guess the walk rejects; with one of them gone, the walk with the book
 /// alone rejects the same guess one question earlier, keeps the same path
 /// and is adopted by its trace, so that entry is not asked again (ADR-270
-/// D19 as amended on 2026-11-30). Here every question is a check the build
-/// asks again when its entry is missing. The check is one the cheap tier
-/// leaves to the engine, which writes its entry (what the tier proves or
-/// settles has none, ADR-prover-graph-v1 D6, #4428): an overflow of two
-/// unbounded numbers. It is no `assert`, whose missing proof would change
-/// `panics` in the contracts, which `--locked` reports before the proofs.
-const NO_GUESS: &str = "fn add(a: i64, b: i64) -> i64 {\n\
-     \x20   return a + b\n\
+/// D19 as amended on 2026-11-30). Here the check is a parity argument over
+/// three numbers: the questions the solver gives up on are written as
+/// `unknown`, so a build asks each again when its entry is missing, and the
+/// contracts do not change with it (`n + 1` under a derived bound is now
+/// settled before the solver, ADR-prover-graph-v1 D6).
+const NO_GUESS: &str = "fn even(x0: i64, x1: i64, x2: i64) -> i64 sync {\n\
+     \x20   if (x0 == 1 || x0 == -1) && (x1 == 1 || x1 == -1) && (x2 == 1 || x2 == -1) {\n\
+     \x20       assert(x0 + x1 + x2 != 1)\n\
+     \x20       return 1\n\
+     \x20   }\n\
+     \x20   return 0\n\
      }\n\
      \n\
      fn main() throws {\n\
-     \x20   println(f\"{add(4, 5)}\")\n\
+     \x20   println(f\"{even(1, -1, -1)}\")\n\
      }\n";
 
 #[test]
