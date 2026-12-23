@@ -1,0 +1,603 @@
+Gate: red short-checks
+5 steps red: nikaia test of the changed scripts and areas; cargo test --test it; nikaia run scripts/workgate.nika; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain; nikaia test of the changed tests
+
+nikaia test of the changed scripts and areas
+program "boxed_part_too_deep_in_an_alternative" (tests/boxed_part_too_deep_in_an_alternative.nika) ... ok
+program "boxed_part_with_an_alternative_inside" (tests/boxed_part_with_an_alternative_inside.nika) ... ok
+program "check_constructs" (tests/check_constructs.nika) ... ok
+program "check_of_a_test_program_reports_that_program" (tests/check_of_a_test_program_reports_that_program.nika) ... ok
+program "check_rustc_without_main" (tests/check_rustc_without_main.nika) ... ok
+program "commit_already_committed" (tests/commit_already_committed.nika) ... ok
+program "commit_dry_run" (tests/commit_dry_run.nika) ... ok
+program "commit_dry_run_bytes" (tests/commit_dry_run_bytes.nika) ... ok
+program "commit_fixes_and_part" (tests/commit_fixes_and_part.nika) ... ok
+program "commit_index_locked" (tests/commit_index_locked.nika) ... ok
+program "commit_inside_a_merge" (tests/commit_inside_a_merge.nika) ... ok
+program "commit_local" (tests/commit_local.nika) ... ok
+program "commit_lowered_digest" (tests/commit_lowered_digest.nika) ... ok
+program "commit_others_staged" (tests/commit_others_staged.nika) ... ok
+program "commit_partial" (tests/commit_partial.nika) ... ok
+program "commit_reviewed" (tests/commit_reviewed.nika) ... ok
+program "commit_reviewed_before_attribution" (tests/commit_reviewed_before_attribution.nika) ... ok
+program "commit_rules_note" (tests/commit_rules_note.nika) ... ok
+program "comptime_simd_fixed" (tests/comptime_simd_fixed.nika) ... ok
+program "deny_warnings" (tests/deny_warnings.nika) ... ok
+program "derived_preconditions_in_a_cycle_of_two_files_both_stand" (tests/derived_preconditions_in_a_cycle_of_two_files_both_stand.nika) ... ok
+program "drive_actions" (tests/drive_actions.nika) ... ok
+program "drive_backup" (tests/drive_backup.nika) ... ok
+program "drive_badges_head" (tests/drive_badges_head.nika) ... ok
+program "drive_blocked_on" (tests/drive_blocked_on.nika) ... ok
+program "drive_changed" (tests/drive_changed.nika) ... ok
+program "drive_cleanup" (tests/drive_cleanup.nika) ... ok
+program "drive_close_fixed" (tests/drive_close_fixed.nika) ... ok
+program "drive_docs" (tests/drive_docs.nika) ... ok
+program "drive_improve_plan" (tests/drive_improve_plan.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... ok
+program "drive_issue" (tests/drive_issue.nika) ... ok
+program "drive_issue_check" (tests/drive_issue_check.nika) ... ok
+program "drive_known" (tests/drive_known.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "drive_local_tests" (tests/drive_local_tests.nika) ... ok
+program "drive_merge_check" (tests/drive_merge_check.nika) ... ok
+program "drive_merge_one_side" (tests/drive_merge_one_side.nika) ... ok
+program "drive_merge_shared_checkout" (tests/drive_merge_shared_checkout.nika) ... ok
+program "drive_named_filters" (tests/drive_named_filters.nika) ... ok
+program "drive_perf_lines" (tests/drive_perf_lines.nika) ... ok
+program "drive_pickup" (tests/drive_pickup.nika) ... ok
+program "drive_pin" (tests/drive_pin.nika) ... ok
+program "drive_post_body" (tests/drive_post_body.nika) ... ok
+program "drive_proved" (tests/drive_proved.nika) ... ok
+program "drive_pull" (tests/drive_pull.nika) ... ok
+program "drive_push_rounds" (tests/drive_push_rounds.nika) ... ok
+program "drive_queue_add" (tests/drive_queue_add.nika) ... ok
+program "drive_queue_fixed" (tests/drive_queue_fixed.nika) ... ok
+program "drive_queue_met" (tests/drive_queue_met.nika) ... ok
+program "drive_queue_trust" (tests/drive_queue_trust.nika) ... ok
+program "drive_queue_waits" (tests/drive_queue_waits.nika) ... ok
+program "drive_queued" (tests/drive_queued.nika) ... ok
+program "drive_rejected_push" (tests/drive_rejected_push.nika) ... ok
+program "drive_relower" (tests/drive_relower.nika) ... ok
+program "drive_run_body" (tests/drive_run_body.nika) ... ok
+program "drive_scripts_only" (tests/drive_scripts_only.nika) ... ok
+program "drive_slow_lines" (tests/drive_slow_lines.nika) ... ok
+program "drive_time_up" (tests/drive_time_up.nika) ... ok
+program "drive_waiter_state" (tests/drive_waiter_state.nika) ... ok
+program "drive_wake" (tests/drive_wake.nika) ... ok
+program "drive_watch" (tests/drive_watch.nika) ... ok
+program "drive_wip" (tests/drive_wip.nika) ... ok
+program "fix_writes_a_file_that_checks_with_its_sibling" (tests/fix_writes_a_file_that_checks_with_its_sibling.nika) ... ok
+program "format_compared_contains_is_checked_in_place" (tests/format_compared_contains_is_checked_in_place.nika) ... ok
+program "format_compared_ends_with_is_checked_in_place" (tests/format_compared_ends_with_is_checked_in_place.nika) ... ok
+program "format_compared_equal_is_checked_in_place" (tests/format_compared_equal_is_checked_in_place.nika) ... ok
+program "format_compared_starts_with_is_checked_in_place" (tests/format_compared_starts_with_is_checked_in_place.nika) ... ok
+program "fs_a_mapping_is_bytes_and_its_text_is_checked_once" (tests/fs_a_mapping_is_bytes_and_its_text_is_checked_once.nika) ... ok
+program "fs_a_name_is_checked_against_its_root" (tests/fs_a_name_is_checked_against_its_root.nika) ... ok
+program "gate_full_dry_run" (tests/gate_full_dry_run.nika) ... ok
+program "grammar_a_rule_bound_is_checked" (tests/grammar_a_rule_bound_is_checked.nika) ... ok
+program "grammar_action_unproved_precondition_is_refused" (tests/grammar_action_unproved_precondition_is_refused.nika) ... ok
+program "grammar_an_alternative_written_alike_after_a_failing_action_is_reached" (tests/grammar_an_alternative_written_alike_after_a_failing_action_is_reached.nika) ... ok
+program "grammar_emit_checked" (tests/grammar_emit_checked.nika) ... ok
+program "grammar_failing_action_in_alternative" (tests/grammar_failing_action_in_alternative.nika) ... ok
+program "grammar_text_literal_alternative" (tests/grammar_text_literal_alternative.nika) ... ok
+program "grammar_text_over_unlike_alternatives" (tests/grammar_text_over_unlike_alternatives.nika) ... ok
+program "grammar_values_are_checked_where_they_stand" (tests/grammar_values_are_checked_where_they_stand.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "json_cut_copies_text_without_checking_it_again" (tests/json_cut_copies_text_without_checking_it_again.nika) ... ok
+program "kani_compiler_runs_past_the_rustc_store" (tests/kani_compiler_runs_past_the_rustc_store.nika) ... ok
+program "kani_driver_names_a_refusal" (tests/kani_driver_names_a_refusal.nika) ... ok
+program "kani_driver_takes_an_absolute_project" (tests/kani_driver_takes_an_absolute_project.nika) ... ok
+program "kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec" (tests/kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec.nika) ... ok
+program "kani_mode_moves_a_kept_stream_into_the_chain_over_it" (tests/kani_mode_moves_a_kept_stream_into_the_chain_over_it.nika) ... ok
+program "kani_mode_off_writes_the_same_rust" (tests/kani_mode_off_writes_the_same_rust.nika) ... ok
+program "kani_mode_runs_a_contracted_loop_in_a_closure" (tests/kani_mode_runs_a_contracted_loop_in_a_closure.nika) ... ok
+program "kani_mode_spells_a_scaled_loop_by_its_turns" (tests/kani_mode_spells_a_scaled_loop_by_its_turns.nika) ... ok
+program "kani_mode_writes_a_harness_for_each_proved_function" (tests/kani_mode_writes_a_harness_for_each_proved_function.nika) ... ok
+program "kani_mode_writes_an_async_closure_as_a_closure_returning_an_async_block" (tests/kani_mode_writes_an_async_closure_as_a_closure_returning_an_async_block.nika) ... ok
+program "kani_mode_writes_requires_and_ensures" (tests/kani_mode_writes_requires_and_ensures.nika) ... ok
+program "kani_mode_writes_the_frame" (tests/kani_mode_writes_the_frame.nika) ... ok
+program "kani_mode_writes_the_loop_invariant" (tests/kani_mode_writes_the_loop_invariant.nika) ... ok
+program "lambda_result_checked" (tests/lambda_result_checked.nika) ... ok
+program "ledgers_lists_and_checks" (tests/ledgers_lists_and_checks.nika) ... ok
+program "lower_std_cache_count_leaves_dependencies_out" (tests/lower_std_cache_count_leaves_dependencies_out.nika) ... ok
+program "lower_std_doc_edit_relowers_one_file" (tests/lower_std_doc_edit_relowers_one_file.nika) ... ok
+program "lower_std_signature_change_relowers_namers" (tests/lower_std_signature_change_relowers_namers.nika) ... ok
+program "lower_std_test_block_grown_literal" (tests/lower_std_test_block_grown_literal.nika) ... ok
+program "lower_std_tested_file_proved_once" (tests/lower_std_tested_file_proved_once.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "lsp_lifecycle" (tests/lsp_lifecycle.nika) ... ok
+program "map_get_declared_returned_after_null_check" (tests/map_get_declared_returned_after_null_check.nika) ... ok
+program "map_get_returned_after_null_check" (tests/map_get_returned_after_null_check.nika) ... ok
+program "match_on_a_kind_arm_checked" (tests/match_on_a_kind_arm_checked.nika) ... ok
+program "memory_nobody_checks_touches_everything_and_may_lock" (tests/memory_nobody_checks_touches_everything_and_may_lock.nika) ... ok
+program "mutually_recursive_builders_are_placed_as_a_fixed_point" (tests/mutually_recursive_builders_are_placed_as_a_fixed_point.nika) ... ok
+program "nikaia_test_known_moves_the_fixed_defects" (tests/nikaia_test_known_moves_the_fixed_defects.nika) ... ok
+program "par_iter_gate_options" (tests/par_iter_gate_options.nika) ... ok
+program "pausing_cycle_across_files" (tests/pausing_cycle_across_files.nika) ... ok
+program "perfgate_baseline" (tests/perfgate_baseline.nika) ... ok
+program "perfgate_trust" (tests/perfgate_trust.nika) ... ok
+program "pre_push_area_tests" (tests/pre_push_area_tests.nika) ... ok
+program "pre_push_expectations" (tests/pre_push_expectations.nika) ... ok
+program "pre_push_generated" (tests/pre_push_generated.nika) ... ok
+program "pre_push_staged_only" (tests/pre_push_staged_only.nika) ... ok
+program "pre_push_walk_version" (tests/pre_push_walk_version.nika) ... ok
+program "precondition_carried_unproved" (tests/precondition_carried_unproved.nika) ... ok
+program "probe_names_a_stale_binary" (tests/probe_names_a_stale_binary.nika) ... ok
+program "prove_a_checked_read_bounds_its_position" (tests/prove_a_checked_read_bounds_its_position.nika) ... ok
+program "prove_a_checked_read_of_a_typed_list" (tests/prove_a_checked_read_of_a_typed_list.nika) ... ok
+program "prove_a_field_list_of_lists_bounds_its_values" (tests/prove_a_field_list_of_lists_bounds_its_values.nika) ... ok
+program "prove_a_flag_a_search_loop_sets_bounds_the_stretch_after" (tests/prove_a_flag_a_search_loop_sets_bounds_the_stretch_after.nika) ... ok
+program "prove_a_found_result_bounds_a_read" (tests/prove_a_found_result_bounds_a_read.nika) ... ok
+program "prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read" (tests/prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read.nika) ... ok
+program "prove_a_surrogate_pair_decodes_to_a_scalar" (tests/prove_a_surrogate_pair_decodes_to_a_scalar.nika) ... ok
+program "prove_a_test_of_a_tuple_part_bounds_its_read" (tests/prove_a_test_of_a_tuple_part_bounds_its_read.nika) ... ok
+program "prove_an_early_return_on_a_comparison_bounds_what_follows" (tests/prove_an_early_return_on_a_comparison_bounds_what_follows.nika) ... ok
+program "prove_check_after_loop" (tests/prove_check_after_loop.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "quiet_locks_skip_the_waiter_check" (tests/quiet_locks_skip_the_waiter_check.nika) ... ok
+program "races_report_filter_status" (tests/races_report_filter_status.nika) ... ok
+program "raw_sink_variants_one_test" (tests/raw_sink_variants_one_test.nika) ... ok
+program "release_builds_the_program_optimised" (tests/release_builds_the_program_optimised.nika) ... ok
+program "release_heading" (tests/release_heading.nika) ... ok
+program "release_released_list" (tests/release_released_list.nika) ... ok
+program "release_rows_added" (tests/release_rows_added.nika) ... ok
+program "release_rows_commit" (tests/release_rows_commit.nika) ... ok
+program "release_sha" (tests/release_sha.nika) ... ok
+program "release_stages_own_version_lines" (tests/release_stages_own_version_lines.nika) ... ok
+program "room_through_two_ifs_on_the_same_condition_is_checked" (tests/room_through_two_ifs_on_the_same_condition_is_checked.nika) ... ok
+program "scalar_from_an_unproved_code_point_is_refused" (tests/scalar_from_an_unproved_code_point_is_refused.nika) ... ok
+program "slot_fixed_dir" (tests/slot_fixed_dir.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... FAILED
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "some_lowercase_beside_none_is_refused" (tests/some_lowercase_beside_none_is_refused.nika) ... ok
+program "some_lowercase_beside_null_is_refused" (tests/some_lowercase_beside_null_is_refused.nika) ... ok
+program "spec_coverage_table" (tests/spec_coverage_table.nika) ... ok
+program "std_contracts_hand_entries_agree_with_rust" (tests/std_contracts_hand_entries_agree_with_rust.nika) ... ok
+program "text_pos_cut_at_proven_positions_has_no_boundary_check" (tests/text_pos_cut_at_proven_positions_has_no_boundary_check.nika) ... ok
+program "the_bounds_graph_fixes_a_place_another_package_publishes" (tests/the_bounds_graph_fixes_a_place_another_package_publishes.nika) ... ok
+program "the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another" (tests/the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another.nika) ... ok
+program "the_bounds_report_is_unchanged_by_the_query_key" (tests/the_bounds_report_is_unchanged_by_the_query_key.nika) ... ok
+program "the_bounds_report_takes_the_kept_proof" (tests/the_bounds_report_takes_the_kept_proof.nika) ... ok
+program "the_committed_lsp_uri_path_writes_its_proved_addition" (tests/the_committed_lsp_uri_path_writes_its_proved_addition.nika) ... ok
+program "the_default_strategy_shares_the_reported_memory" (tests/the_default_strategy_shares_the_reported_memory.nika) ... ok
+program "the_old_check_words_are_refused_naming_checks" (tests/the_old_check_words_are_refused_naming_checks.nika) ... ok
+program "the_scratch_root_tool_rewrites_a_temporary_directory" (tests/the_scratch_root_tool_rewrites_a_temporary_directory.nika) ... ok
+program "the_unproved_claims_flag_wins_over_the_manifest" (tests/the_unproved_claims_flag_wins_over_the_manifest.nika) ... ok
+program "tokenspeed_row_formatting" (tests/tokenspeed_row_formatting.nika) ... ok
+program "try_send_and_a_reply_slot" (tests/try_send_and_a_reply_slot.nika) ... ok
+program "twins_counts_the_checked_entries" (tests/twins_counts_the_checked_entries.nika) ... ok
+program "unproved_checks_error_refuses_what_is_not_proved" (tests/unproved_checks_error_refuses_what_is_not_proved.nika) ... ok
+program "unproved_checks_warn_names_the_pub_field_another_package_may_write" (tests/unproved_checks_warn_names_the_pub_field_another_package_may_write.nika) ... ok
+program "unproved_ratchet_fails_when_a_count_grows" (tests/unproved_ratchet_fails_when_a_count_grows.nika) ... ok
+program "warnings_census_holds_the_count" (tests/warnings_census_holds_the_count.nika) ... ok
+program "wide_narrowed_past_its_range_stays_checked" (tests/wide_narrowed_past_its_range_stays_checked.nika) ... ok
+program "wide_takes_only_a_fixed_width_integer" (tests/wide_takes_only_a_fixed_width_integer.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+program "yaml_and_lowering_from_no_book_give_the_committed_contracts" (tests/yaml_and_lowering_from_no_book_give_the_committed_contracts.nika) ... ok
+
+failures:
+
+--- program "solver_regress" (tests/solver_regress.nika)
+standard output (- expected, + printed):
+  …
+  regress/20220307-SMPT-SharedMemory-PT-000020-RF-00.smt2 proved 102/walk+pre:l1743f244
+  regress/20231117-c_inference-30_30_86_7_sat.smt2 refuted 76/walk
++ regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 unknown (cases) 358/walk+pre:l1114f128
+- regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 360/walk+pre:l1114f128+pre:l1114f128
+  regress/clock_synchro-clocksynchro_8clocks.main_invar.base.smt2 proved 79
+  regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 unknown (cases) 1024/pre:l36f0
+  regress/sal-carpark-Carpark2-ausgabe-6.smt2 proved 207
+  regress/spider_benchmarks-current_frame.base.smt2 proved 959
++ regress: 10 files, solved 7 (proved 5, refuted 2), unknown 3 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 767.0, certificates checked 5, models evaluated 2
+- regress: 10 files, solved 8 (proved 6, refuted 2), unknown 2 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 598.2, certificates checked 6, models evaluated 2
+  regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 23879/pre:l36f0
+  regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 23879.0, certificates checked 1, models evaluated 0
+
+test result: FAILED. 388 passed; 1 failed
+
+cargo test --test it
+
+---- prove::a_claim_outside_what_the_prover_reads_is_checked stdout ----
+
+thread 'prove::a_claim_outside_what_the_prover_reads_is_checked' (28925) panicked at crates/nikaia/tests/it/prove.rs:182:5:
+assertion `left == right` failed
+  left: [Proved]
+ right: [AtRunTime("it is not a comparison of whole numbers the prover reads")]
+
+---- type_rules::a_failure_passed_on_is_claimed_before_the_call stdout ----
+
+thread 'type_rules::a_failure_passed_on_is_claimed_before_the_call' (7255) panicked at crates/nikaia/tests/it/type_rules.rs:107:5:
+fails did not lower:
+warning[NK1300]: `assert(self.slots.len() == CAP; message: "the rule of `Ring`: a ring has CAP slots")` is not proved: nothing before it shows it.
+   --> rules.nika:32:9
+    |
+ 32 |         let m = checked(n)
+    |         ^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = note: `unproved-claims = "warn"` lets this build through: the claim is checked when the program runs, and a false one stops it there.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1207]: `self.slots.len() == CAP` is false every time it is reached.
+   --> rules.nika:34:5
+    |
+ 34 |     }
+    |     ^
+    |
+    = note: What is known before it rules the claim out: `self.slots.len()` is 5.
+    = note: The claim says: the rule of `Ring`: a ring has CAP slots.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false
+
+
+---- type_rules::the_rule_holds_again_after_a_call_of_an_own_method stdout ----
+
+thread 'type_rules::the_rule_holds_again_after_a_call_of_an_own_method' (7517) panicked at crates/nikaia/tests/it/type_rules.rs:107:5:
+own-call did not lower:
+error[NK1207]: `self.slots.len() == 16` is false every time it is reached.
+   --> rules.nika:29:5
+    |
+ 29 |     }
+    |     ^
+    |
+    = note: What is known before it rules the claim out: `self.slots.len()` is 17.
+    = note: The claim says: the rule of `Table`: sixteen slots.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false
+
+
+
+failures:
+    proofs_file::a_dependencys_questions_are_its_own
+    prove::a_claim_outside_what_the_prover_reads_is_checked
+    type_rules::a_failure_passed_on_is_claimed_before_the_call
+    type_rules::the_rule_holds_again_after_a_call_of_an_own_method
+
+test result: FAILED. 2779 passed; 4 failed; 12 ignored; 0 measured; 7 filtered out; finished in 446.22s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/workgate.nika
+WORK tests/language/src/file_paths.nika walks 12 6 asks 0 0 worst file_paths_owned 1
+WORK tests/language/src/fixed_size_array.nika walks 4 2 asks 12 6 worst fixed_size_array_scaled 1
+WORK tests/language/src/foreign_declarations.nika walks 4 0 asks 0 0 worst test 2
+WORK tests/language/src/four_words_freed.nika walks 2 0 asks 2 0 worst test 1
+WORK tests/language/src/from_is_a_name.nika walks 4 2 asks 4 4 worst from_is_a_name_step 1
+WORK tests/language/src/function_types.nika walks 65 36 asks 4 6 worst test 7
+WORK tests/language/src/handed_over.nika walks 162 72 asks 38 4 worst test 10
+WORK tests/language/src/indexing.nika walks 36 0 asks 42 0 worst test 3
+WORK tests/language/src/integer_widening.nika walks 186 54 asks 80 38 worst test 8
+WORK tests/language/src/joining.nika walks 52 36 asks 2 2 worst joining_match_on_the_block 5
+WORK tests/language/src/jump_guards.nika walks 41 20 asks 4 0 worst test 5
+WORK tests/language/src/jumps.nika walks 102 24 asks 73 20 worst test 8
+WORK tests/language/src/kept_copies.nika walks 14 8 asks 0 0 worst tail 1
+WORK tests/language/src/kept_functions.nika walks 32 14 asks 2 2 worst test 2
+WORK tests/language/src/lent_arguments.nika walks 64 48 asks 60 62 worst lent_arguments_add 6
+WORK tests/language/src/list_operators.nika walks 8 0 asks 14 0 worst test 3
+WORK tests/language/src/list_patterns.nika walks 46 20 asks 8 18 worst list_patterns_firsts 6
+WORK tests/language/src/literals.nika walks 6 0 asks 2 0 worst test 3
+WORK tests/language/src/lowering_costs.nika walks 44 8 asks 50 14 worst test 16
+WORK tests/language/src/map_reads.nika walks 114 18 asks 104 22 worst test 10
+WORK tests/language/src/match_views.nika walks 102 6 asks 26 0 worst test 24
+WORK tests/language/src/mixed_arms.nika walks 22 14 asks 32 8 worst mixed_arms_block_null 3
+WORK tests/language/src/mut_bindings.nika walks 10 4 asks 2 2 worst mut_bindings_fill 1
+WORK tests/language/src/nullable.nika walks 274 368 asks 108 104 worst test 17
+WORK tests/language/src/number_methods.nika walks 18 14 asks 2 4 worst number_methods_calc 3
+WORK tests/language/src/numbers_by_use.nika walks 53 16 asks 86 42 worst test 16
+WORK tests/language/src/overflow.nika walks 45 24 asks 8 2 worst test 4
+WORK tests/language/src/parallel_walks.nika walks 26 2 asks 20 0 worst test 10
+WORK tests/language/src/pausing_lambdas.nika walks 55 10 asks 18 2 worst test 7
+WORK tests/language/src/racing.nika walks 18 10 asks 0 0 worst RacingTimeout.message 2
+WORK tests/language/src/reader_shapes.nika walks 74 12 asks 18 6 worst test 13
+WORK tests/language/src/recursive_types.nika walks 62 32 asks 2 0 worst test 10
+WORK tests/language/src/reflection.nika walks 7 6 asks 0 0 worst reflection_describe 3
+WORK tests/language/src/reserved_below.nika walks 2 0 asks 0 0 worst test 1
+WORK tests/language/src/returns.nika walks 26 20 asks 6 0 worst returns_announce 3
+WORK tests/language/src/self_hosting.nika walks 126 66 asks 381 682 worst test 17
+WORK tests/language/src/sequence_shapes.nika walks 92 10 asks 30 4 worst test 15
+WORK tests/language/src/shadowed_callee.nika walks 6 4 asks 4 4 worst shadowed_callee_twice 1
+WORK tests/language/src/shape_bounds.nika walks 6 4 asks 0 0 worst shape_bounds_describe 1
+WORK tests/language/src/shared.nika walks 43 24 asks 10 8 worst shared_bump 3
+WORK tests/language/src/std_bounds.nika walks 28 20 asks 0 0 worst BoundsPoint.compare 5
+WORK tests/language/src/stored_views.nika walks 28 20 asks 0 0 worst StoredViewsLabel. 1
+WORK tests/language/src/supervision.nika walks 39 24 asks 0 0 worst supervision_flaky_after 3
+WORK tests/language/src/sync_of_a_lambda.nika walks 27 18 asks 0 0 worst sync_of_a_lambda_firsts 3
+WORK tests/language/src/task_panics.nika walks 12 4 asks 0 0 worst task_panics_checked 2
+WORK tests/language/src/tasks.nika walks 8 2 asks 2 2 worst tasks_work 1
+WORK tests/language/src/tether_keep.nika walks 48 44 asks 18 22 worst tether_keep_pieces 13
+WORK tests/language/src/text_literals.nika walks 50 30 asks 20 4 worst text_literals_branches 5
+WORK tests/language/src/text_tiers.nika walks 2 0 asks 0 0 worst test 1
+WORK tests/language/src/traits.nika walks 24 14 asks 0 0 worst test 2
+WORK tests/language/src/tuple_let.nika walks 30 2 asks 0 0 worst test 14
+WORK tests/language/src/update_doors.nika walks 12 2 asks 0 0 worst update_doors_button_of 1
+WORK tests/language/src/views_across_files.nika walks 6 4 asks 0 0 worst views_across_first 2
+WORK tests/language/src/views_handed_back.nika walks 30 16 asks 4 0 worst views_handed_back_first 2
+WORK tests/language/src/views_kept.nika walks 34 26 asks 14 42 worst ViewsKeptShape.missing 6
+WORK tests/language/src/with_copy.nika walks 6 0 asks 0 0 worst test 1
+WORK tests/language/src/witness_door.nika walks 24 0 asks 2 0 worst test 9
+WORK tests/language/src/word_locks.nika walks 6 4 asks 0 0 worst word_locks_bump 1
+WORK tests/page-examples/src/main.nika walks 316 174 asks 281 256 worst fenced 36
+Work: red packages/logic/src/logic_alethe.nika packages/logic/src/logic_lia.nika packages/logic/src/sv_check.nika packages/logic/src/sv_cnf.nika packages/logic/src/sv_proof.nika packages/logic/src/sv_sat.nika packages/logic/src/sv_simplex.nika packages/logic/src/sv_smt.nika packages/logic/src/sv_smtlib.nika packages/logic/src/sv_strategy.nika packages/logic/src/sv_walk.nika
+
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from a4487ff34d
+PERF check.gate 1076337922 1030274712 +4.47 per token 37331.36 36589.05 +2.03 over 2%
+PERF check.chain 496855473 505379362 -1.69 per token 19027.13 19803.26 -3.92
+PERF brc.nikaia 16106947 16120481 -0.08
+Perf: red check.gate
+
+nikaia test of the changed tests
+program "wasm_program_is_refused_naming_the_library_artifact" (tests/wasm_program_is_refused_naming_the_library_artifact.nika) ... ok
+program "where_outline" (tests/where_outline.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+program "yaml_and_lowering_from_no_book_give_the_committed_contracts" (tests/yaml_and_lowering_from_no_book_give_the_committed_contracts.nika) ... ok
+
+failures:
+
+--- program "a_raw_sink_help_names_a_root_apart_from_the_value" (tests/a_raw_sink_help_names_a_root_apart_from_the_value.nika)
+built
+warning[NK1308]: `root` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+   --> tests/a_raw_sink_help_names_a_root_apart_from_the_value.nika:10:5
+    |
+ 10 |     process::command("ls", [root]).run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `root` is a parameter of the `pub` function `list_root`: a caller the compiler cannot see chooses the value, so nothing here says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Check it where it arrives: `if !process::is_operand(root) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + root` or as the path of a root it is joined under (`base.join(root).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `root` reaches the arguments of `process::command`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_raw_sink_help_names_a_root_apart_from_the_value.nika:14:5
+    |
+ 14 |     process::command("ls", root).run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `root` is a parameter of the `pub` function `list_all`: a caller the compiler cannot see chooses the value, so nothing here says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `root` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`base.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+
+--- program "a_run_shares_its_own_walks_under_locked" (tests/a_run_shares_its_own_walks_under_locked.nika)
+standard output (- expected, + printed):
+  …
+  app --locked, not vouched: current
+  lib walked again: true
++ lib's book lost entries: false
++ lib --locked without its entries: current
++ app --locked after it: current
+- lib's book lost entries: true
+- lib --locked without its entries: refused
+- app --locked after it: refused
+
+--- program "agent_script" (tests/agent_script.nika)
+standard output (- expected, + printed):
+  …
+  tools: true Glob
+  plain: --agent builder --model sonnet --max-turns 120 --max-budget-usd 20
++ run: ok=false ESCALATE cost free turns MB)
+- run: ok=true done cost 1.5 turns 3
+- 100
+- debrief: held up by builds 2
+- no report: code=2 no report escalate=true
+- refused: code=2
+- cap: code=2 ESCALATE escalate=true
+- small: code=0 escalate=false
+- resume dry: true false true true
+- resumed: code=0 done record=false true
+- resumed once: false
+- brief changed: false
+- fallback: code=0 true done false
+- live session: code=2 true report=false
+warning[NK1350]: `repo` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:24:28
+    |
+ 24 |     let nikaia = toolchain(repo.clone())
+    |                            ^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:37:32
+    |
+ 37 |     let dry = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--dry-run"]).dir(tmp.path().to_text()).run()
+    |                                ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:43:34
+    |
+ 43 |     let plain = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "plain.md", "--dry-run"]).dir(tmp.path().to_text()).run()
+    |                                  ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:49:32
+    |
+ 49 |     let ran = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--claude", fake.path().to_text()]).dir(tmp.path().to_text()).run()
+    |                                ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:58:34
+    |
+ 58 |     let again = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--claude", silent.path().to_text()]).dir(tmp.path().to_text()).run()
+    |                                  ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:60:36
+    |
+ 60 |     let refused = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--claude", fake.path().to_text()]).dir(tmp.path().to_text()).run()
+    |                                    ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:65:35
+    |
+ 65 |     let capped = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--dir", "cap", "--claude", fake.path().to_text()]).dir(tmp.path().to_text()).run()
+    |                                   ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:69:34
+    |
+ 69 |     let small = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--dir", "small", "--claude", fake.path().to_text()]).dir(tmp.path().to_text()).run()
+    |                                  ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:82:33
+    |
+ 82 |     let rdry = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--dry-run"]).dir(tmp.path().to_text()).env("CLAUDE_CONFIG_DIR", conf.path().to_text()).run()
+    |                                 ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:87:32
+    |
+ 87 |     let res = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--dir", "res", "--claude", resumer.path().to_text()]).dir(tmp.path().to_text()).env("CLAUDE_CONFIG_DIR", conf.path().to_text()).run()
+    |                                ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:91:33
+    |
+ 91 |     let once = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--dry-run"]).dir(tmp.path().to_text()).env("CLAUDE_CONFIG_DIR", conf.path().to_text()).run()
+    |                                 ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/agent_script.nika:94:35
+    |
+ 94 |     let edited = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--dry-run"]).dir(tmp.path().to_text()).env("CLAUDE_CONFIG_DIR", conf.path().to_text()).run()
+    |                                   ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/agent_script.nika:100:34
+     |
+ 100 |     let fresh = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--dir", "res", "--claude", failing.path().to_text()]).dir(tmp.path().to_text()).env("CLAUDE_CONFIG_DIR", conf.path().to_text()).run()
+     |                                  ^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/agent_script.nika:109:33
+     |
+ 109 |     let busy = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "b.md", "--dir", "res", "--claude", fake.path().to_text()]).dir(tmp.path().to_text()).env("CLAUDE_CONFIG_DIR", conf.path().to_text()).run()
+     |                                 ^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+Error: NotFound("tokens.txt")
+
+--- program "release_builds_the_program_optimised" (tests/release_builds_the_program_optimised.nika)
+standard output (- expected, + printed):
+  …
+  release build: exit 0: opt-level = 3
+  release run: built
+- table, release build: exit 0: opt-level = "s"
+timed out after 300 s
+
+--- program "solver_regress" (tests/solver_regress.nika)
+standard output (- expected, + printed):
+  …
+  regress/20220307-SMPT-SharedMemory-PT-000020-RF-00.smt2 proved 102/walk+pre:l1743f244
+  regress/20231117-c_inference-30_30_86_7_sat.smt2 refuted 76/walk
++ regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 unknown (cases) 358/walk+pre:l1114f128
+- regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 360/walk+pre:l1114f128+pre:l1114f128
+  regress/clock_synchro-clocksynchro_8clocks.main_invar.base.smt2 proved 79
+  regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 unknown (cases) 1024/pre:l36f0
+  regress/sal-carpark-Carpark2-ausgabe-6.smt2 proved 207
+  regress/spider_benchmarks-current_frame.base.smt2 proved 959
++ regress: 10 files, solved 7 (proved 5, refuted 2), unknown 3 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 767.0, certificates checked 5, models evaluated 2
+- regress: 10 files, solved 8 (proved 6, refuted 2), unknown 2 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 598.2, certificates checked 6, models evaluated 2
+  regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 23879/pre:l36f0
+  regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 23879.0, certificates checked 1, models evaluated 0
+
+test result: FAILED. 777 passed; 5 failed
+
+5 steps red: nikaia test of the changed scripts and areas; cargo test --test it; nikaia run scripts/workgate.nika; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain; nikaia test of the changed tests
+
+
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+    packages/logic-sound/src/main.nika:78  NK1300  `assert(logic::sv_clause_holds(query.atoms, query.clauses[…], a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:79  NK1300  `assert(sv_sound_all_hold(query.atoms, ruled.got, a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:93  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:94  NK1300  `assert(sv_sound_cited_hold(atoms, entries, hints, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:95  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:107  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:108  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:125  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:126  NK1300  `assert(sv_sound_sources_hold(atoms, assumed, got, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:127  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:142  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:143  NK1300  `assert(sv_sound_sources_hold(atoms, assumed, got, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:144  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:156  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:158  NK1300  `assert(sv_sound_sum_holds(sum, a))` is not proved: `sum` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:160  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:174  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:175  NK1300  `assert(sv_sound_sum_holds(got, a))` is not proved: `got` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:176  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:193  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:194  NK1300  `assert(sv_sound_cited_hold(atoms, entries, [id], a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:196  NK1300  `assert(sv_sound_sum_holds(guard, a))` is not proved: `guard` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:200  NK1300  `assert(!logic::sv_lit_holds(atoms, lits[i], a) || sv_sound_sum_holds(lit_got[i], a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:203  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:218  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:222  NK1300  `assert(sv_sound_all_hold(after, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:238  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:241  NK1300  `assert(mq <= lv)` is not proved: `lv` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:243  NK1300  `assert(lv <= top)` is not proved: `lv` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:244  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:251  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:253  NK1300  `assert(logic::sv_xor_holds(query.atoms, x.vars, x.odd, a))` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:254  NK1300  `assert(sv_sound_all_hold(query.atoms, ruled.got, a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:267  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:268  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:269  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:285  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:286  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:287  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:302  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:303  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:304  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+  packages/logic/src/sv_meaning.nika NK1350: 1, the census says 0
+    packages/logic/src/sv_meaning.nika:125  NK1350  `p` is only lent to this call: `.clone()` copies it only to lend the copy.
+  scripts/gate.nika NK1308: 2, the census says 1
+    scripts/gate.nika:367  NK1308  `exe` reaches the program `process::command` names, and it comes from outside the program.
+    scripts/gate.nika:493  NK1308  `args` reaches `process::command` through the elements of it that start an argument, which the program may read as an option, through `gate_full`, and it comes from outside the program.
+  tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika NK1350: 5, the census says 0
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:67  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:69  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:71  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:74  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:75  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tests/compiler/tests/commit_fixes_and_part.nika NK1350: 1, the census says 0
+    tests/compiler/tests/commit_fixes_and_part.nika:39  NK1350  `at` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tests/compiler/tests/drive_merge_check.nika NK1350: 1, the census says 0
+    tests/compiler/tests/drive_merge_check.nika:48  NK1350  `cargo` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tools/kani.nika NK1350: 1, the census says 0
+    tools/kani.nika:332  NK1350  `project` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
