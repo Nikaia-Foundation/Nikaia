@@ -1,0 +1,196 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika b420e3aeb)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika b420e3aeb)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4637/comments -F body=@<Brief queued: issue-4637, the brief, the footer>; write /home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4637/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md --dir docs/briefs/turn-drop
+would run: append <date> issue-4637 <seconds from /home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md.posted to its run.json, else duration_ms> to docs/briefs/turn-drop/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4637>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4637
+would run: append /home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md to docs/briefs/turn-drop/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+STARTED 7657
+BACKUP 0f30b860 and docs/briefs/turn-drop pushed to drive-backup/turn-drop
+QUEUED-FLAG +#4637
+QUEUED-FLAG +#4639
+QUEUED-FLAG +#4640
+MERGE skipped before the next issue: develop red at 89677583
+BINS 0f30b8601224 made
+builder done d3299022 report /home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md.report.md cost 5.431326600000001 turns 75
+WATCH the driver 7657 has ended: started again
+STARTED 28087
+RESUME 0f30b860 from drive-backup/turn-drop: 0 commits, 0 lane files
+BACKUP 9a2d4992 and docs/briefs/turn-drop pushed to drive-backup/turn-drop
+PICKUP issue-4637: its run was cut off after its report, the follow-up runs now
+builder done issue-4637 (picked up)
+FOUND issue-4637: Found: A function that returns a list of views taken from two parameters, one of them itself a list of views, passes the check and rustc re...
+FOUND issue-4637: Found: Pushing an owned local into a `let mut` list whose written item type is a view passes the check and rustc refuses the push. Probe (⏎...
+FOUND issue-4637: Found: Every recursive function that builds boxes draws a false rustc warning about a name the compiler chose. Probe (⏎ is a line end; `nik...
+FILED #4646 issue-4637
+FILED #4647 issue-4637
+FILED #4648 issue-4637
+COMMENT #4637 issue-4637
+BACKUP 9a2d4992 and docs/briefs/turn-drop pushed to drive-backup/turn-drop
+MERGE skipped before the next issue: develop red at 89677583
+BINS 9a2d4992955c made
+builder done 00b238e9 report /home/user/Nikaia/docs/briefs/turn-drop/issue-4639.md.report.md cost 3.4863701999999983 turns 4
+FOUND issue-4639: Found: an `async e catch { .. }` whose binding is never read fails with NK1343 where the task fails only by task::OverBudget. Probe, `nikai...
+FOUND issue-4639: Found: a walk whose elements can fail, ended inside the lambda of another step, is not seen as that lambda's failure, NK1343. Probe, `nikai...
+FOUND issue-4639: Found: a par_iter walk whose elements build a list, ended inside the lambda of another par_iter walk that builds too, fails with NK1343. Pr...
+FILED #4673 issue-4639
+FILED #4674 issue-4639
+FILED #4675 issue-4639
+BACKUP 00b238e9 and docs/briefs/turn-drop pushed to drive-backup/turn-drop
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1182 MB, 50881 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 0 B in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 89677583
+WATCH the driver 28087 runs: watched
+CLEANUP after the ledgers freed 1369 MB, 49590 MB free: target/ledger-target/fast/incremental 1523 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 57a166cd short checks
+LOCAL tests check drive gate solver_ prover_
+LOCAL tests of it (all but 7 heavy)
+SUITE 57a166cd red in the short checks, not pushed
+BACKUP 57a166cd and docs/briefs/turn-drop pushed to drive-backup/turn-drop
+SKIPPED #4639 fixed on develop
+SUITE 57a166cd red short-checks
+BINS 57a166cd9cc5 made
+no issue for qa-task
+qa done 57a166cd report /home/user/Nikaia/docs/briefs/turn-drop/qa/qa-task.md.report.md cost 0.2789966 turns 11
+CLEANUP after the ledgers freed 0 MB, 44573 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 57a166cd short checks
+LOCAL tests check drive gate solver_ prover_
+LOCAL tests of it (all but 7 heavy)
+LOCAL unit tests of nikaia
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL ledgers --check (the work gate's log)
+LOCAL workgate
+LOCAL unproved checks
+SUITE 57a166cd red in the short checks, not pushed
+SUITE 57a166cd red short-checks
+no issue for qa-task
+qa done 0d9bbe82 report /home/user/Nikaia/docs/briefs/turn-drop/qa/qa-task.md.report.md cost 0.2209238 turns 16
+CLEANUP after the ledgers freed 1226 MB, 41659 MB free: target/ledger-target/fast/incremental 1372 MB, 1 stale sandboxes
+MERGE 0d9bbe82 short checks
+LOCAL tests check drive gate solver_ prover_
+WATCH the driver 28087 ended with the container (uptime 20 s, its pid file 12512 s old): started again
+STARTED 622
+RESUME 57a166cd from drive-backup/turn-drop: 0 commits, 0 lane files
+BLOCK 5 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 3957 MB, 45390 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.7 GiB in entries, limit 2.0 GiB, 1258 removed
+MERGE skipped before the suite: develop red at 89677583
+CLEANUP after the ledgers freed 0 MB, 45382 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 0d9bbe82 short checks
+LOCAL tests check drive gate solver_ prover_
+LOCAL tests of it (all but 7 heavy)
+LOCAL unit tests of nikaia
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL ledgers --check (the work gate's log)
+LOCAL workgate
+LOCAL unproved checks
+LOCAL page examples
+LOCAL perfgate --digests
+SUITE 0d9bbe82 red in the short checks, not pushed
+BACKUP 0d9bbe82 and docs/briefs/turn-drop pushed to drive-backup/turn-drop
+SKIPPED #4639 fixed on develop
+SUITE 0d9bbe82 red short-checks
+BINS 0d9bbe82f751 made
+no issue for qa-task
+qa done 3dce78dc report /home/user/Nikaia/docs/briefs/turn-drop/qa/qa-task.md.report.md cost 0.2452439 turns 11
+CLEANUP after the ledgers freed 0 MB, 43926 MB free: target/ledger-target/fast/incremental 0 MB, 1 stale sandboxes
+MERGE 3dce78dc short checks
+LOCAL tests check drive gate solver_ prover_
+LOCAL tests of it (all but 7 heavy)
+LOCAL unit tests of nikaia
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL ledgers --check (the work gate's log)
+LOCAL workgate
+LOCAL unproved checks
+LOCAL page examples
+LOCAL perfgate --digests
+LOCAL perfgate brc.nikaia,check.gate,check.chain
+CLEANUP after the perf gate freed 1377 MB, 40818 MB free: target/release/incremental 1530 MB, 1 stale sandboxes
+SUITE 3dce78dc red in the short checks, not pushed
+SUITE 3dce78dc red short-checks
+BINS 3dce78dc6536 made
+no issue for qa-task
+qa done 924bd748 report /home/user/Nikaia/docs/briefs/turn-drop/qa/qa-task.md.report.md cost 0.6722759 turns 35
+CLEANUP after the ledgers freed 0 MB, 40207 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 924bd748 short checks
+LOCAL tests check drive gate perfgate solver_ prover_
+LOCAL tests of it (all but 7 heavy)
+LOCAL unit tests of nikaia
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL ledgers --check (the work gate's log)
+LOCAL workgate
+LOCAL unproved checks
+LOCAL page examples
+LOCAL perfgate --digests
+LOCAL perfgate brc.nikaia,check.gate,check.chain
+CLEANUP after the perf gate freed 0 MB, 40299 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL tests a_parallel_walk_may_build_trees_in_a_main_that_throws a_parallel_walk_that_builds_adds_its_budget_to_the_throw_set a_throw_in_a_steps_lambda_fails_in_its_channel a_tree_bound_in_a_turn_and_only_lent_is_not_walked_at_its_end a_tree_of_a_turn_gives_its_place_back_after_its_last_use drive_found_cut many_trees_of_one_turn_fit_a_small_budget perfgate_run_environment segments_and_small_blocks_share_one_pool trees_one_after_the_other_in_a_turn_keep_their_counts
+LOCAL warnings (26 .nika files)
+KNOWN timing 8 s
+BLAME develop red at 89677583 run 51081561129 by (no commit of develop missing here)
+SUITE 924bd748 short checks green, develop red at 89677583: pushed
+QUEUED 924bd748 on queue/turn-drop, 6 reports
+RELEASE ROWS none
+SUITE 924bd748 queued for the integration
+BACKUP 924bd748 and docs/briefs/turn-drop pushed to drive-backup/turn-drop
+SKIPPED #4639 fixed on develop
+MERGE skipped before the next issue: develop red at 89677583
+BINS 924bd7484206 made
+WATCH the driver 622 runs: watched
+builder done 1aa40f80 report /home/user/Nikaia/docs/briefs/turn-drop/issue-4640.md.report.md cost 0.7786462000000001 turns 4
+FOUND issue-4640: Found: a binding or parameter that shadows a lowercase `comptime` is warned about under a name the program never wrote. Probe, `nikaia run ...
+FILED #4692 issue-4640
+BACKUP 1aa40f80 and docs/briefs/turn-drop pushed to drive-backup/turn-drop
+BACKUP 1aa40f80 and docs/briefs/turn-drop pushed to drive-backup/turn-drop
+SKIPPED #4639 fixed on develop
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 7091 MB, 46188 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 2.0 MiB in entries, limit 2.0 GiB, 1959 removed
+MERGE skipped before the suite: develop red at 89677583
+CLEANUP after the ledgers freed 1226 MB, 46180 MB free: target/ledger-target/fast/incremental 1372 MB, 0 stale sandboxes
+MERGE 1aa40f80 short checks
+LOCAL tests check drive gate perfgate solver_ prover_
+LOCAL tests of it (all but 7 heavy)
+LOCAL unit tests of nikaia
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL ledgers --check (the work gate's log)
+LOCAL workgate
+LOCAL unproved checks
+LOCAL page examples
+LOCAL perfgate --digests
+LOCAL perfgate brc.nikaia,check.gate,check.chain
+CLEANUP after the perf gate freed 1227 MB, 42355 MB free: target/release/incremental 1372 MB, 1 stale sandboxes
+LOCAL tests a_function_that_builds_a_tree_draws_no_name_warning a_parallel_walk_may_build_trees_in_a_main_that_throws a_parallel_walk_that_builds_adds_its_budget_to_the_throw_set a_throw_in_a_steps_lambda_fails_in_its_channel a_tree_bound_in_a_turn_and_only_lent_is_not_walked_at_its_end a_tree_of_a_turn_gives_its_place_back_after_its_last_use drive_found_cut many_trees_of_one_turn_fit_a_small_budget perfgate_run_environment segments_and_small_blocks_share_one_pool trees_one_after_the_other_in_a_turn_keep_their_counts
+LOCAL warnings (28 .nika files)
+KNOWN timing 8 s
+SUITE 1aa40f80 short checks green, develop red at 89677583: pushed
+QUEUED 1aa40f80 on queue/turn-drop, 7 reports
+RELEASE ROWS none
+SUITE 1aa40f80 queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 9a2d49929)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 9a2d49929)
+WATCH the driver 622 ended with the container (uptime 227 s, its pid file 19928 s old): started again
+STARTED 966
+RESUME 1aa40f80 from drive-backup/turn-drop: 0 commits, 0 lane files
+BACKUP 1aa40f80 and docs/briefs/turn-drop pushed to drive-backup/turn-drop
+SKIPPED #4638 issue-check: possible missing Needs #4637: #4637 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+QUEUED-FLAG +#4638
+MERGE skipped before the next issue: develop red at 89677583
+BINS 1aa40f807be1 made
+builder done 2db5d393 report /home/user/Nikaia/docs/briefs/turn-drop/issue-4638.md.report.md cost 5.0974819999999985 turns 20
+COMMENT #4638 issue-4638
+BACKUP 2db5d393 and docs/briefs/turn-drop pushed to drive-backup/turn-drop
