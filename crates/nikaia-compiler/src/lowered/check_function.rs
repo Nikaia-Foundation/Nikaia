@@ -723,6 +723,7 @@ pub(crate) fn check_function_changed_bindings(state: &mut CheckState, bound: &[C
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_function_action<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, action: &Block, expected: Option<&Ty>, frame: Vec<CheckLocal>) {
     let outer: Option<Ty> = match state.expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -749,10 +750,15 @@ pub(crate) fn check_function_action<H: CheckHost>(state: &mut CheckState, world:
             Stmt::Expr(value) => {
                 tail = nikaia_std::index::or(state.text_literal(world, &wanted, value, true), || tail.into());
                 tail = nikaia_std::index::or(state.array_literal(world, &tail, &wanted, value, &at), || tail.into());
+                if !wanted.is_a_view() { for leaf in state.value_leaves(world, value) { state.a_text_bytes_kept(world, leaf); } }
             },
             _ => { },
         }
-        if !(state.flow.expected_either && a_plain_str_view(&tail) && a_plain_string(&wanted)) { state.expect_type(world, &tail, &wanted, &Span { start: at.start, end: at.end }, "returns", &mut |found, want| { format!("This action builds `{}`, but its rule returns `{}`.", found, want) }); }
+        let into_text = match wanted {
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); a_plain_string(inner) },
+            _ => a_plain_string(&wanted),
+        };
+        if !(state.flow.expected_either && a_plain_str_view(&tail) && into_text) { state.expect_type(world, &tail, &wanted, &Span { start: at.start, end: at.end }, "returns", &mut |found, want| { format!("This action builds `{}`, but its rule returns `{}`.", found, want) }); }
         match &unsafe { nikaia_std::proven::read(&action.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
             Stmt::Expr(value) => { check_function_wrap_tail(state, world, host, &tail, &wanted, value, &Span { start: at.start, end: at.end }); },
             _ => { },

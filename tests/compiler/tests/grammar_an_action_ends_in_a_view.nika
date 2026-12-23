@@ -1,0 +1,25 @@
+// What a grammar's action ends in goes into the rule's result as the same
+// value at a `return` does (ADR-320 D11, ADR-text-representation-v2 D12,
+// #1040): the bytes of a text are kept, and a view of the input is what a
+// `String?` rule holds beside text of its own.
+grammar G {
+	rule WS = "" -> { }
+	entry rule data -> Bytes = h:until("x") "x" -> { h.bytes }
+	entry rule picked -> Bytes = h:until("x") "x" -> {
+		if h == "a" { return "one".bytes }
+		if h == "b" { h.bytes } else { "other".bytes }
+	}
+	entry rule maybe -> String? = "null" -> { null } | "!" h:until("x") "x" -> { h } | h:until(
+		"x",
+	) "x" -> { h.to_uppercase() }
+}
+
+fn main() throws {
+	println(G::data("abx").len())
+	for s in ["ax", "bx", "cx"] {
+		println(G::picked(s).len())
+	}
+	for s in ["null", "!ax", "ax"] {
+		println(G::maybe(s) ?? "none")
+	}
+}

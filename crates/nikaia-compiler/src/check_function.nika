@@ -1135,12 +1135,24 @@ fn check_function_action[H: CheckHost](
 				// **A list at the end is the rule's `Array[T, N]`** (#4097),
 				// as a function's tail is: `-> { [a, b, c, d] }`.
 				tail = state.array_literal(world, tail, wanted, value, at) ?? tail
+				// **`s.bytes` handed back is kept beyond the text** (ADR-320
+				// D11), as at a `return` (#1040).
+				if !wanted.is_a_view() {
+					for leaf in state.value_leaves(world, value) {
+						state.a_text_bytes_kept(world, leaf)
+					}
+				}
 			},
 			else => {},
 		}
 		// **A view into a rule's result both kinds flow into** goes in as
-		// it is (ADR-text-representation-v2 D14, D15, #2496), as into a function's.
-		if !(state.flow.expected_either && a_plain_str_view(tail) && a_plain_string(wanted)) {
+		// it is (ADR-text-representation-v2 D14, D15, #2496), as into a function's;
+		// into a `String?` it is what is there (D12, #1040).
+		let into_text = match wanted {
+			Ty::Nullable(inner) => a_plain_string(inner),
+			else => a_plain_string(wanted),
+		}
+		if !(state.flow.expected_either && a_plain_str_view(tail) && into_text) {
 			state.expect_type(
 				world,
 				tail,
