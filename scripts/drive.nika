@@ -2251,6 +2251,25 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	drive_log("LOCAL nikaia test --std")
 	let std = process::command("sh", ["-c", f"'{exe}' test --std 2>&1"]).run()
 	if !std.ok { reds.push(("nikaia test --std", drive_tail(std.stdout + std.stderr, 60))) }
+	if drive_guide_touched(paths) {
+		drive_log("LOCAL page examples")
+		let pages = process::command("sh", ["-c", f"PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1"]).run()
+		if !pages.ok { reds.push(("nikaia test --project tests/page-examples", drive_tail(pages.stdout + pages.stderr, 60))) }
+	}	// Beside the ledger check, which leaves a third of the processors idle: the
+	// unproved checks and the perf gate, a compiler build and instruction
+	// counts, which the machine's load does not change. Neither has a time
+	// limit a busy machine could trip; the tests and the page examples have,
+	// so they ran before.
+	let mut unproved: process::Child? = null
+	if drive_crates_touched(paths) {
+		drive_log("LOCAL unproved checks")
+		unproved = drive_step_start("unproved", f"'{exe}' run scripts/unproved.nika -- --check")
+	}
+	let mut perf: process::Child? = null
+	if drive_perf_touched(paths) {
+		drive_log(f"LOCAL perfgate {drive_perf_rows()}")
+		perf = drive_step_start("perfgate", f"'{exe}' run scripts/perfgate.nika -- --only {drive_perf_rows()}")
+	}
 	// `--check` answers nothing new for a directory whose refresh failed, and
 	// the work gate needs the log of a green check.
 	let refreshed = !fs::exists(drive_ledgers_failed(), drive_here())
@@ -2289,28 +2308,43 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 		// work to judge, not red.
 		if !work.ok && work.code != 2 { reds.push(("nikaia run scripts/workgate.nika", drive_tail(work.stdout + work.stderr, 60))) }
 	}
-	if drive_crates_touched(paths) {
-		drive_log("LOCAL unproved checks")
-		let unproved = process::command("sh", ["-c", f"'{exe}' run scripts/unproved.nika -- --check 2>&1"]).run()
-		if !unproved.ok { reds.push(("nikaia run scripts/unproved.nika -- --check", drive_tail(unproved.stdout + unproved.stderr, 60))) }
+
+
+	if unproved != null {
+		let (green, said) = drive_step_end("unproved", unproved)
+		if !green { reds.push(("nikaia run scripts/unproved.nika -- --check", drive_tail(said, 60))) }
 	}
-	if drive_guide_touched(paths) {
-		drive_log("LOCAL page examples")
-		let pages = process::command("sh", ["-c", f"PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1"]).run()
-		if !pages.ok { reds.push(("nikaia test --project tests/page-examples", drive_tail(pages.stdout + pages.stderr, 60))) }
-	}
-	if drive_perf_touched(paths) {
-		drive_log("LOCAL perfgate brc.nikaia,check.gate,check.chain")
-		let perf = process::command(
-			"sh",
-			["-c", f"'{exe}' run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain 2>&1"],
-		).run()
+	if perf != null {
+		let (green, said) = drive_step_end("perfgate", perf)
 		// The suite and the merges build into target/fast and the tree target,
 		// never target/release (#3668).
 		drive_drop_incremental("target/release", "the perf gate")
-		if !perf.ok { reds.push(("nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain", drive_tail(perf.stdout + perf.stderr, 60))) }
+		if !green { reds.push((f"nikaia run scripts/perfgate.nika -- --only {drive_perf_rows()}", drive_tail(said, 60))) }
 	}
+
 	return reds
+}
+
+// The rows of the perf gate a round counts.
+fn drive_perf_rows() -> String { return "brc.nikaia,check.gate,check.chain" }
+
+// The file a step run beside others writes its output to.
+fn drive_step_out(name: String) -> String throws { return f"target/drive-{drive_pid()}-{name}.out" }
+
+// Starts COMMAND, the step NAME of a round, beside what runs next;
+// drive_step_end waits for it. Its output goes to a file, so it never waits on
+// a full pipe.
+fn drive_step_start(name: String, command: String) -> process::Child throws {
+	return process::command("sh", ["-c", f"{{ {command}; }} > {drive_step_out(name)} 2>&1"]).spawn()
+}
+
+// Waits for the step NAME that drive_step_start started as STEP: whether it
+// was green, and its output.
+fn drive_step_end(name: String, mut step: process::Child) -> (bool, String) throws {
+	let ended = step.wait()
+	let said = drive_read(drive_step_out(name))
+	process::command("rm", ["-f", drive_step_out(name)]).run()
+	return (ended.ok, said + ended.stderr)
 }
 
 // Whether PATHS can change the bounds prover's work: the compiler, std or a
