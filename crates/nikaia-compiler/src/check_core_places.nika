@@ -810,7 +810,16 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			state.hands_over_name(world, field, to, span)
 		} else {
 			let v: ref Expr = value ?? return true
-			state.hands_over(world, v, given, to, span)
+			if given == a_string_type()
+				&& either_field(world.here, name, field)
+				&& state.a_place_of_a_lent_parameter(world, v) {
+				// **Text read off a lent parameter goes into a field both kinds
+				// flow into as a view** (ADR-text-representation-v2 D14,
+				// ADR-views-v5 D16, #3784): the lender keeps it.
+				state.facts.lent_reads.insert(node_key(v))
+			} else {
+				state.hands_over(world, v, given, to, span)
+			}
 		}
 	}
 	// **A handle on a shared value stored by value is duplicated**

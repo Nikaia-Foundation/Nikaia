@@ -1349,11 +1349,12 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// **A number read through brackets past a jump is the number, wherever
 	// the `??` stands** (#456): each arm of the `match` it lowers to hands back
 	// the number and not a view of it, as under a `let`, also as an index or
-	// an argument.
+	// an argument. **So is one read off a name a `let` bound to a map's read**
+	// (`let kind = m[k]`, then `kind ?? continue`), which holds a view of it.
 	if nullable
 		&& leaves
 		&& check_core_ops_a_word(inner)
-		&& (check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) {
+		&& (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) {
 			state.facts.copied_jump_reads.insert(id_of(expr) as i64)
 		}
 	// **A list element past a jump, bound by a `let`, is a view of it** (#819,
