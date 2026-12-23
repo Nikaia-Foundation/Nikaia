@@ -336,6 +336,7 @@ use std::cli
 use std::collections
 use std::env
 use std::fs
+use std::hash
 use std::io
 use std::path
 use std::process
@@ -1583,6 +1584,7 @@ fn drive_queue_regenerate(base: String, lanes: Vec[String], tips: Vec[String], l
 	}
 	println(f"QUEUE timing {times.join(", ")}, total {drive_now() - began}s")
 	if changed.len() == 0 {
+		drive_ledgers_settle("HEAD")
 		println("QUEUE regenerated: nothing changed")
 		return
 	}
@@ -1592,6 +1594,7 @@ fn drive_queue_regenerate(base: String, lanes: Vec[String], tips: Vec[String], l
 		println("QUEUE-REGENERATE failed: the commit of the generated files; they are staged")
 		process::exit(2)
 	}
+	drive_ledgers_settle("HEAD")
 	println(f"QUEUE regenerated {changed.len()} files")
 }
 
@@ -3980,10 +3983,15 @@ fn drive_ledgers(build: String) throws {
 		drive_log(drive_tail(built.stdout, 20))
 		return
 	}
+	if drive_ledgers_settled("HEAD") {
+		drive_log("LEDGERS as the last refresh left them, not built again")
+		return
+	}
 	// The tree worktree is shared with the merges (drive_merge_lock).
 	drive_merge_lock("refreshing the ledgers")
 	let paths = drive_ledgers_refresh("HEAD")
 	if paths.len() == 0 {
+		drive_ledgers_settle("HEAD")
 		drive_merge_unlock()
 		return
 	}
@@ -3996,9 +4004,79 @@ fn drive_ledgers(build: String) throws {
 	process::run("git", add)
 	let done = process::run("git", commit)
 	if !done.ok { drive_escalate(f"committing the ledgers failed: {done.stderr.trim()}") }
+	drive_ledgers_settle("HEAD")
 	drive_merge_unlock()
 	drive_log(f"LEDGERS regenerated and committed: {paths.join(" ")}")
 }
+
+// **What a ledger refresh of the git tree NAME reads**, as one digest: the
+// compiler's sources, the ledger directories with the ledgers in them, the
+// toolchain and the script itself; "" where git cannot say.
+fn drive_ledgers_inputs(name: String) -> String throws {
+	let listed = process::run(
+		"git",
+		[
+			"ls-tree",
+			"-r",
+			f"{name}^{{tree}}",
+			"--",
+			"Cargo.toml",
+			"Cargo.lock",
+			"rust-toolchain.toml",
+			".cargo",
+			"crates",
+			"examples",
+			"packages",
+			"benches/lowering",
+			"tests/page-examples",
+			"tests/language",
+			"tests/build-time",
+			"tests/compiler/nikaia.toml",
+			"tests/compiler/nikaia.lock",
+			"tests/compiler/nikaia.contracts",
+			"tests/compiler/nikaia.derived",
+			"tests/compiler/nikaia.proofs",
+			"tests/compiler/nikaia.proofs.d",
+			"tests/compiler/src",
+			"scripts/ledgers.nika",
+		],
+	)
+	if !listed.ok || listed.stdout == "" { return "" }
+	return hash::sha256_hex(listed.stdout.bytes().collect())
+}
+
+// Where the digest of the last tree a green refresh left is kept, so that a
+// landing does not build every ledger directory again for the tree
+// `--queue-merge` refreshed (16 minutes, 2026-12-22). A failed refresh
+// removes it. It says only that a refresh would write nothing: the short
+// checks' and CI's `ledgers.nika -- --check` run as before.
+fn drive_ledgers_stamp() -> String { return "target/drive-ledgers.settled" }
+
+// Whether the last refresh was green and left what NAME holds.
+fn drive_ledgers_settled(name: String) -> bool throws {
+	if fs::exists(drive_ledgers_failed(), drive_here())
+		|| !fs::exists(drive_ledgers_stamp(), drive_here()) {
+		return false
+	}
+	let held = fs::read_to_string(drive_ledgers_stamp(), drive_here()).trim().clone()
+	return held != "" && held == drive_ledgers_inputs(name)
+}
+
+// Keeps the digest of NAME, the commit with the ledgers the refresh just
+// wrote, where that refresh was green (drive_ledgers_refresh_on wrote no
+// failure and marked itself run).
+fn drive_ledgers_settle(name: String) throws {
+	if fs::exists(drive_ledgers_failed(), drive_here())
+		|| !fs::exists(drive_ledgers_ran(), drive_here()) {
+		return
+	}
+	fs::write(drive_ledgers_stamp(), drive_here(), drive_ledgers_inputs(name) + "\n")
+}
+
+// There once `ledgers.nika -- --refresh` itself ran green: a refresh that
+// stopped before it (no compiler, no worktree) wrote neither this nor a
+// failure, and settles nothing.
+fn drive_ledgers_ran() -> String { return "target/drive-ledgers.ran" }
 
 // The worktree and target directory the compiler of a git tree is built in
 // (#1665): the shared checkout holds the other lanes' uncommitted compiler
@@ -4094,7 +4172,16 @@ fn drive_ledgers_refresh(name: String) -> Vec[String] throws {
 // built.
 fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 	// The verdict and the work of the last refresh only (drive_watch_tests).
-	process::run("rm", ["-f", drive_ledgers_failed(), drive_work_log()])
+	process::run(
+		"rm",
+		[
+			"-f",
+			drive_ledgers_failed(),
+			drive_work_log(),
+			drive_ledgers_stamp(),
+			drive_ledgers_ran(),
+		],
+	)
 	if !fs::exists("scripts/ledgers.nika", drive_here()) { return [] }
 	// Resolved here: in the worktree `HEAD` names the worktree's own commit.
 	let tree = drive_operand(process::run("git", ["rev-parse", f"{name}^{{tree}}"]).stdout.trim().clone())
@@ -4128,6 +4215,8 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 		let tail = drive_tail(out.stdout + out.stderr, 30)
 		drive_log("LEDGERS failed\n" + tail)
 		fs::write(drive_ledgers_failed(), drive_here(), tail + "\n")
+	} else {
+		fs::write(drive_ledgers_ran(), drive_here(), "green\n")
 	}
 	// No step after the ledgers builds into the tree target before the next
 	// merge or ledger refresh (#3668).
