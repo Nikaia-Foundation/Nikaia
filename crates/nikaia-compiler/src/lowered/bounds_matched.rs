@@ -130,7 +130,7 @@ pub(crate) fn bm_most(rep: &Repeat) -> Option<i64> {
     }
 }
 
-pub(crate) fn bm_ensured(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
+pub(crate) fn bm_ensured(ledgers: &[&Ledger], read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
     for ledger in ledgers.iter() {
         let ledger = *ledger;
@@ -160,7 +160,7 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &colle
     out
 }
 
-pub(crate) fn bm_collected(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
+pub(crate) fn bm_collected(ledgers: &[&Ledger], read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
     let counted = length_of("result");
     for ledger in ledgers.iter() {
@@ -192,7 +192,7 @@ pub(crate) fn bm_collected(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &col
     out
 }
 
-pub(crate) fn bm_required(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
+pub(crate) fn bm_required(ledgers: &[&Ledger], read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     for ledger in ledgers.iter() {
@@ -227,7 +227,7 @@ pub(crate) fn bm_required(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &coll
     out
 }
 
-pub(crate) fn bm_each(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
+pub(crate) fn bm_each(ledgers: &[&Ledger], read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
     for ledger in ledgers.iter() {
         let ledger = *ledger;
@@ -273,7 +273,7 @@ pub(crate) fn bm_changing_params(ledgers: &[&Ledger]) -> collections::BTreeMap<S
             let mut method = false;
             let mut params: Vec<bool> = vec![];
             for (name, _) in signature.params.iter() { if name == "self" { method = true; } else { params.push(nikaia_std::list::contains(&signature.mutable, &name)); } }
-            if !method || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |m| { m }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            if !method || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |m| { m }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             changing_params_join(&mut out, nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string()), &params);
         }
     }
@@ -408,8 +408,8 @@ pub(crate) fn bm_held_before(entries: &[&FnContract], at: i64, each: bool) -> bo
         let earlier = *unsafe { nikaia_std::proven::read(&entries, (k) as usize) };
         if earlier.signature.is_none() || bm_read_params(earlier) != params { continue; }
         let held = match each {
-            true => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match mine.ensures_each.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures_each, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-            false => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match mine.ensures.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+            true => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mine.ensures_each.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures_each, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+            false => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mine.ensures.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         };
         if held { return true; }
     }

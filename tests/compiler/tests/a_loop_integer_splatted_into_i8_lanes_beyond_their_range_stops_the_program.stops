@@ -1,0 +1,1 @@
+tests/a_loop_integer_splatted_into_i8_lanes_beyond_their_range_stops_the_program.nika:9: the program stopped: the value does not fit in an `i8`

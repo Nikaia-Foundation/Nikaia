@@ -688,7 +688,7 @@ impl EmitState {
 			if host.overlaps_user_code() {
 				crossing = " + std::marker::Send + std::marker::Sync"
 			}
-			out.push(f") as std::sync::Arc<dyn Fn({each.join(", ")}) -> _{crossing}>)")
+			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({each.join(", ")}) -> _{crossing}>)")
 		} else {
 			out.push("))")
 		}
@@ -923,9 +923,9 @@ impl EmitState {
 		if self.facts.ordered_texts.contains(site)
 			|| ((op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(site)) {
 				let symbol = binary_op(op)
-				out.push("AsRef::<str>::as_ref(&(")
+				out.push("::core::convert::AsRef::<str>::as_ref(&(")
 				self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
-				out.push(f")) {symbol} AsRef::<str>::as_ref(&(")
+				out.push(f")) {symbol} ::core::convert::AsRef::<str>::as_ref(&(")
 				self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
 				out.push("))")
 				return
@@ -1385,8 +1385,12 @@ impl EmitState {
 					out.push(".clone()")
 				}
 				out.push(opened_jump)
-				// **A number read past a jump is read out of the view** (#456).
-				if self.facts.copied_jump_reads.contains(node_key(node)) {
+				// **A number read past a jump is read out of the view** (#456). A
+				// `get` that copies its element out hands the number itself
+				// (#947): read out again, one whose type nothing has settled
+				// yet has no type below.
+				if self.facts.copied_jump_reads.contains(node_key(node))
+					&& !self.facts.copied_walks.contains(node_key(value)) {
 					out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
 				} else if fails && !jumps_at_the_end(fallback) {
 					// **A value a failing fallback comes beside is read as
@@ -1928,7 +1932,7 @@ impl EmitState {
 		// (ADR-351 D4): its channel varies with the caller, so it is the box,
 		// opened by the type each arm names.
 		// **A call reaching an entry `X(within)` fails in two of `std`'s
-		// ways** (ADR-326 D8, ADR-external-waits-v1 D2): `io::ReadFailed`
+		// ways** (ADR-net-serve-v1 D13, ADR-external-waits-v1 D2): `io::ReadFailed`
 		// crosses in the box, opened by the type each arm names, as
 		// `join(within:)`'s `Late` does. Where the function's own sum holds
 		// both, it is opened as that sum, which `From<ReadFailed>` reaches,
@@ -2430,6 +2434,18 @@ impl EmitState {
 			}
 			return
 		}
+		// **A lambda a `std` step fails through names its channel** (#2736):
+		// a `throw` in its body goes into that one, a type's envelope or a sum
+		// that takes it, as in a function that fails so (ADR-280 D16). Its
+		// scope names no function, so the answers above are not its own.
+		if scope.function == ""
+			&& scope.channel != ""
+			&& scope.channel != "std::boxed::Box<dyn std::error::Error>" {
+			out.push("return Err(nikaia_std::error::throwing(")
+			self.emit_expr(world, walk, out, host, inner, depth, flow, scope)
+			out.push(f", &{rust_string(scope.origin)}).into())")
+			return
+		}
 		// **A `throw` has a site whoever declared the error** (ADR-280 D14): a
 		// library's error thrown by this program was raised here.
 		// **Into the box where the signature is the box**
@@ -2916,8 +2932,8 @@ impl EmitState {
 		return false
 	}
 
-	/// Whether a `catch` guards a call reaching an entry `X(within)` (ADR-326
-	/// D8, ADR-external-waits-v1 D4).
+	/// Whether a `catch` guards a call reaching an entry `X(within)` (ADR-net-serve-v1
+	/// D13, ADR-external-waits-v1 D4).
 	fn emit_catch_is_a_timed_read(ref self, guarded: ref Expr) -> bool {
 		return match guarded {
 			Expr::MethodCall { receiver, .. } => {

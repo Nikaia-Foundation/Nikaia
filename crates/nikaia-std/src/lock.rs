@@ -47,7 +47,7 @@ fn reentered() -> ! {
 
 /// **A door to a value a panicking task held** ([ADR-327](../../../docs/specification/adr/adr-327.md)
 /// D1, D2): what it holds may be changed half-way, so it is not read. The
-/// panic ends the task that opened the door (ADR-326 D4), as the first one's
+/// panic ends the task that opened the door (ADR-net-serve-v1 D12), as the first one's
 /// ended the task that held it.
 #[cold]
 #[inline(never)]

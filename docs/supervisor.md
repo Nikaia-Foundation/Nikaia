@@ -428,10 +428,16 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   `NIKAIA_CACHE_DIR=$PWD/target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G
   target/fast/nikaia cache prune`, and the same without `NIKAIA_CACHE_DIR` for
   `~/.cache/nikaia`.
-* **Stop hook:** while agents run, the tree is dirty and the stop hook
-  (`stop-hook-git-check.sh`) complains about uncommitted changes. Those files
-  are the agents' to commit. The supervisor answers the hook with a single `.`
-  and neither commits nor pushes them.
+* **Stop hook:** the cloud environment's stop hook (`stop-hook-git-check.sh`,
+  not the project's) speaks up when a turn ends with uncommitted, untracked or
+  unpushed work. It speaks to the session, never to the owner. Work of your own
+  that is finished: commit it, and push it where your role pushes. Files that
+  are an agent's to commit, or commits the driver pushes: leave them and answer
+  with a single `.`; no explanation, no list of files, no "on purpose". Only a
+  question to the owner that was open in the last message is asked again.
+  The container writes the hook anew at each start; `drive.nika -- --watch DIR`
+  empties it every 5 seconds while it runs (owner, 2026-12-23), so a session
+  under a watch hears nothing. A session without a driver still does.
 * **The supervisor pushes the agents' commits** (outside a driver, which
   pushes its own after the suite): after an agent's report it checks the
   commits, lands them on the latest `origin/develop` (cherry-pick in a
@@ -917,6 +923,16 @@ own driver run:
   and copying, and the lowering of text and lists stay the bug lane's. The
   label says whose an issue is; the driver files each `Found:` as `bugs`, so
   the session relabels its topics. No version raise (`--no-bump`).
+* **Library lane, `docs/briefs/library/`** (owner, 2026-12-22): the issues
+  labelled `library`: grammars and their scans (`until`, `recover`, typed
+  reads, `@stream`), the `json` package and `yaml`'s remaining parts, `std`
+  entries and official packages, `main`'s command line and call spreads, and
+  the C boundary (ADR-c-boundary-v2). Raw pointers and processes stay the
+  safety lane's. No version raise (`--no-bump`).
+* **Turn lane, `docs/briefs/turn-drop/`** (owner, 2026-12-22): the issues
+  labelled `turn-drop`: when the memory of a loop's turn is given back and used
+  again (ADR-327 D18, D20, D21), and the defects found on the way there. It
+  queues on `queue/turn-drop`. No version raise (`--no-bump`).
 * **Improvement lane, `docs/briefs/improve/`** (owner, 2026-11-15): the
   issues labelled `improve`, which the supervisor files by hand from the
   reports' `Issue:`, `Needs:` and `Friction:` when a point recurs or is worth
@@ -959,6 +975,11 @@ own driver run:
   labelled `prover`: the bounds walk behind `--bounds` and how its facts are
   gathered, kept and reach a site (the phase structure of #4012, its
   measurements and builds). The solver itself stays the solver lane's.
+* **Second prover lane, `docs/briefs/prover-2/`** (owner, 2026-12-23): the
+  issues labelled `prover-2`, which the prover lane hands over because they
+  can be built and landed without waiting for its own work: the cost of the
+  bounds walk, the proof book and the bounds report. What touches a file the
+  prover lane is changing stays there. No version raise (`--no-bump`).
 * **Lowering lane, `docs/briefs/lowering/`** (owner, 2026-12-19): the
   issues labelled `lowering`: how fast `lower`, `lower-std` and `check` run
   (the ledger's inference, the check's walks, the caches between runs),
@@ -994,6 +1015,12 @@ own driver run:
   concept, task" (#983) is closed; its steps are the lane). They run in the
   order of their dependencies; the session sets a `blocked` step to `ready`
   once what it waits for is closed.
+* **HTTP lane, `docs/briefs/http/`** (owner, 2026-12-22): the issues labelled
+  `http`: the build of ADR-service-v1, ADR-function-reflection-v1,
+  ADR-http-v1 with its layers, server and body records, and the reading and
+  changing statements of ADR-database-v2 D23-D26. They run in the order of
+  their dependencies; the session sets a `blocked` step to `ready` once what
+  it waits for is closed.
 * **Website lane, `docs/briefs/website/`** (owner, 2026-12-06): the issues
   labelled `website`: the pages of `website/` and `guide/`, the site build
   (`scripts/site-build.sh` and the generated files it fetches), and that a

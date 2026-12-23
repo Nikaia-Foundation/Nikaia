@@ -5,7 +5,7 @@ fifteenth is written at specification level — it shows what Nikaia 0.0.7 is me
 and what it needs is listed under *Gaps* below.
 
 Two of them are a **pair**: `http/` is a package and `hello-http/` is a program that reaches it
-by a path ([ADR-289](../docs/specification/adr/adr-289.md) D1). Everything else here is a program
+by a path ([ADR-http-v1](../docs/specification/adr/adr-http-v1.md) D1). Everything else here is a program
 on its own, so the pair is the only place in this directory where the dependency arm is written
 down rather than described.
 
@@ -483,7 +483,7 @@ in `crates/nikaia/tests/it/grammar_lowering.rs`.
 ### Open
 
 **G6 — the HTTP handler cannot see the request.** *Decided*
-([ADR-289](../docs/specification/adr/adr-289.md)), *not yet implemented* — it waits on the runtime
+([ADR-http-v1](../docs/specification/adr/adr-http-v1.md)), *not yet implemented* — it waits on the runtime
 binding. The request is the handler's **first argument**, under the rule Part I 5.3
 already has: a lambda's arguments are the ones it names, so `fn { "Hello World" }` is a handler
 that does not need the request and `fn (request) { request.query("name") }` is one that does.

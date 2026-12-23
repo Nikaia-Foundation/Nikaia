@@ -1635,7 +1635,7 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 // the Nikaia program over the fastest C and the fastest C++ entry (#3744),
 // the same in both rows, C and C++ having no safe subset.
 fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: String) -> String {
-	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.\n\n"
+	let mut out = f"{counted}: each program's instructions at `x86-64-v3`, divided by those of the Rust entry. Each side is built as its users build it, linked statically: Nikaia by default, which keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11), Rust by Cargo's release default, which has no overflow checks. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.\n\n"
 	out.push_str(
 		table_head(
 			[

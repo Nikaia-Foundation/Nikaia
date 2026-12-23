@@ -934,7 +934,7 @@ impl EmitState {
 				scope,
 				EmitTail::Value,
 			),
-			// **Rust's own `unsafe`** (ADR-c-boundary-v1 D3); **a block of nothing but
+			// **Rust's own `unsafe`** (ADR-c-boundary-v2 D3); **a block of nothing but
 			// `assume`s, checked** (ADR-376 D2), holds nothing Rust calls
 			// unsafe, so it is written as a plain block.
 			Expr::Unsafe(block, _) => {
@@ -1018,7 +1018,7 @@ impl EmitState {
 				// into Rust's `!`.
 				let never = self.facts.never_values.contains(node_key(node))
 				if copied {
-					out.push("Clone::clone(")
+					out.push("::core::clone::Clone::clone(")
 				}
 				self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)
 				if copied {

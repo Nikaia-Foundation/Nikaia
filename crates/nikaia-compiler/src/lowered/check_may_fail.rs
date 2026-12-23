@@ -120,7 +120,7 @@ impl CheckState {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_raw_sink_has_a_part<H: CheckHost>(host: &H, expr: &Expr) -> bool {
     match expr {
-        Expr::LitInterpolated { .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match host.holes_read(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |hole| { check_raw_sink_has_a_part(host, &hole.0) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Expr::LitInterpolated { .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match host.holes_read(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |hole| { check_raw_sink_has_a_part(host, &hole.0) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); if *op == BinaryOp::Add { check_raw_sink_has_a_part(host, lhs) || check_raw_sink_has_a_part(host, rhs) } else { true } },
         Expr::LitStr { .. } => false,
         Expr::LitInt { .. } => false,

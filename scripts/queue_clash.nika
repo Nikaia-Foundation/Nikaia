@@ -1,0 +1,521 @@
+// Which lanes' queues clash with each other, before the red lane merges them
+// (`scripts/drive.nika -- --queue-list` says only how each merges onto
+// develop). Seconds, no compiler build; it merges in git's object store and
+// touches no ref, no index and no file of the checkout.
+//
+//     nikaia run scripts/queue_clash.nika -- [--no-fetch] [--with REF]... [LANE...]
+//
+// It fetches develop, `queue/*` and `red/next` (not with `--no-fetch`) and
+// compares every pair of live queues, one ahead of `origin/develop`. With
+// LANE... it compares only the pairs one of them is in. `red/next` counts as
+// a queue while it is ahead of develop (the batch being landed), and so does
+// each `--with REF` (another batch, `origin/red/batchE`).
+//
+// Each queue is first merged onto develop (`git merge-tree`), and two of
+// these merges are then merged with each other: what conflicts is what the
+// second lane meets once the first has landed. So a queue that is only behind
+// develop clashes with nobody. A pair of which one holds the other whole is
+// left out, and commits two lanes share are their merge base. A file both lanes already
+// conflict on with develop holds conflict markers in both results; it counts
+// only where the two refs merged directly conflict on it as well.
+//
+// The output, one line each:
+//
+//     CLASH <lane> <lane>: <files>     both change these places in sources
+//     HOT <file>: <lanes>              a file in the clashes of 3 or more lanes
+//     WALK_VERSION <v> on develop; raised: <lane> <v>, ...
+//     SAME WALK_VERSION <v>: <lanes>   raised to one value by different
+//                                      commits: git merges it in silence
+//     SAME CODE NK<nnnn>: <lanes>      a new code two lanes add on their own
+//     BASELINE <file> <row>: <lanes>   two lanes write another value there
+//     DEVELOP <lane>: <n> sources      it conflicts with develop itself
+//                                      (`--queue-list` names the files)
+//     <n> queues, <n> pairs: <n> clash in sources, <n> only in generated files
+//
+// A new decision record of one name is a file both add, so a CLASH names it.
+// The exit code is 0 with or without clashes, 2 for a wrong call or a shallow
+// clone, whose merge bases are wrong.
+
+use std::cli
+use std::collections
+use std::process
+use std::text
+
+// The compiler's file with the version of the bounds walk.
+comptime CLASH_WALK: ref String = "crates/nikaia-compiler/src/bounds_proven.nika"
+
+// The files whose rows are compared one by one.
+comptime CLASH_BASELINES: ref String = "benches/perf.baseline benches/work.baseline docs/warnings.baseline"
+
+// One live queue: the lane's name, its ref, and the commit of its merge onto
+// develop, with the files that conflict there.
+struct ClashQueue {
+	lane: String,
+	tip: String,
+	onto: String,
+	conflicts: Vec[String],
+}
+
+// WORD, which a program or the command line gave, handed to git as an
+// argument: it reads as no option, or the check stops (ADR-raw-sinks-1 D18).
+fn clash_operand(word: String) -> String throws {
+	if !process::is_operand(word) {
+		eprintln(f"refused: {word} would reach git as an option") catch {}
+		process::exit(2)
+	}
+	return word
+}
+
+// Git's output for ARGS, trimmed; a failure stops the check, since every
+// later line would rest on it.
+fn clash_git(args: Vec[String]) -> String throws {
+	let said = args.join(" ")
+	let out = process::command("git", args).run()
+	if !out.ok {
+		eprintln(f"git {said}: {out.stderr.trim()}")
+		process::exit(2)
+	}
+	return out.stdout.trim().clone()
+}
+
+// Whether PATH is written by a tool from other files, as
+// `drive_is_generated` (scripts/drive.nika) has it.
+fn clash_generated(path: String) -> bool {
+	if path.starts_with("assets/badges/")
+		|| path.contains("/lowered/")
+		|| path.ends_with("/lowered.rs") {
+		return true
+	}
+	let name = path.split("/").last() ?? ""
+	return name == "nikaia.lock"
+		|| name == "nikaia.proofs"
+		|| name == "nikaia.contracts"
+		|| name == "nikaia.derived"
+}
+
+// The outputs of `git` run with each of CALLS, in their order, as many at
+// once as the machine has cores (`task::cores()` is the program's own pool, 1
+// under `nikaia run`).
+fn clash_all(calls: Vec[Vec[String]]) -> Vec[process::Output] throws {
+	let wide = text::parse_i64(process::command("nproc", []).run().stdout.trim()) ?? 4
+	let mut running: Vec[process::Child] = []
+	let mut out: Vec[process::Output] = []
+	for args in calls {
+		if running.len() >= wide {
+			let mut first = running.remove(0)
+			out.push(first.wait())
+		}
+		running.push(process::command("git", args.clone()).spawn())
+	}
+	for mut child in running { out.push(child.wait()) }
+	return out
+}
+
+// `git merge-tree`'s arguments for merging A and B.
+fn clash_merge(a: String, b: String) -> Vec[String] {
+	let mut args: Vec[String] = ["merge-tree", "--write-tree", "--name-only", "--no-messages"]
+	args.push(a)
+	args.push(b)
+	return args
+}
+
+// What a `clash_merge` said: the merged tree and the files in conflict.
+// Exit 1 is a conflict; anything above is git's own failure.
+fn clash_merged(out: process::Output) -> (String, Vec[String]) throws {
+	if out.code != 0 && out.code != 1 {
+		eprintln(f"git merge-tree: {out.stderr.trim()}")
+		process::exit(2)
+	}
+	let mut tree: String = ""
+	let mut files: Vec[String] = []
+	for line in out.stdout.lines() {
+		if line == "" { continue }
+		if tree == "" { tree = line.clone() } else { files.push(line.clone()) }
+	}
+	return (tree, files)
+}
+
+// The value of WALK_VERSION at REF, "" where it has none.
+fn clash_walk(at: String) -> String throws {
+	let out = process::command("git", ["show", f"{at}:{CLASH_WALK}"]).run()
+	for line in out.stdout.lines() {
+		if line.starts_with("pub comptime WALK_VERSION") {
+			let (_, rest) = line.split_once("\"") ?? return ""
+			return rest.trim_end().trim_end_matches("\"").clone()
+		}
+	}
+	return ""
+}
+
+// The commits of RANGE that change the number of WORD in PATHS, each as its
+// author time and subject: a cherry-pick or a rebase keeps both, so one
+// change is known again in another lane.
+fn clash_commits(range: String, word: String, paths: Vec[String]) -> Vec[String] throws {
+	let mut args: Vec[String] = ["log", "-m", "--format=%at %s", f"-S{word}", range, "--"]
+	args.extend(paths)
+	return clash_git(args).lines().map(fn(l) { l.clone() }).collect()
+}
+
+fn clash_share(a: ref Vec[String], b: ref Vec[String]) -> bool {
+	for one in a.iter() {
+		if b.contains(one) { return true }
+	}
+	return false
+}
+
+// The lines the merged commit ONTO adds to develop in PATHS, each with its
+// path; with PATTERN only in the files where a changed line matches it.
+fn clash_added(
+	develop: String,
+	onto: String,
+	pattern: String,
+	paths: Vec[String],
+) -> Vec[(String, String)] throws {
+	let mut args: Vec[String] = ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames"]
+	if pattern != "" { args.push(f"-G{pattern}") }
+	args.extend([develop.clone(), onto.clone(), "--"])
+	args.extend(paths)
+	let mut added: Vec[(String, String)] = []
+	let mut path: String = ""
+	let mut head = true
+	for line in clash_git(args).lines() {
+		if line.starts_with("diff --git ") {
+			head = true
+		} else if line.starts_with("@@") {
+			head = false
+		} else if head {
+			if line.starts_with("+++ b/") { path = (line.strip_prefix("+++ b/") ?? "").clone() }
+		} else if line.starts_with("+") {
+			added.push((path.clone(), (line.strip_prefix("+") ?? "").clone()))
+		}
+	}
+	return added
+}
+
+// The codes `NKnnnn` in TEXT.
+fn clash_codes(text: String) -> Vec[String] {
+	let mut codes: Vec[String] = []
+	let mut first = true
+	for part in text.split("NK") {
+		if first {
+			first = false
+			continue
+		}
+		let mut digits: String = ""
+		for c in part.scalars {
+			if !c.is_ascii_digit() { break }
+			digits.push(c)
+		}
+		if digits.bytes.len() == 4 { codes.push("NK" + digits) }
+	}
+	return codes
+}
+
+// The name of a baseline's row: its words before the first that starts with a
+// digit, its count.
+fn clash_row(line: String) -> String {
+	let mut words: Vec[String] = []
+	for w in line.split(" ") {
+		if w != "" && w.scalars.take(1).all(fn(c) { c.is_ascii_digit() }) { break }
+		words.push(w.clone())
+	}
+	return words.join(" ")
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	let mut fetch = true
+	let mut beside: Vec[String] = []
+	let mut only: Vec[String] = []
+	let mut k = 1
+	while k < args.len() {
+		let word = args[k].clone()
+		if word == "--no-fetch" {
+			fetch = false
+		} else if word == "--with" && k + 1 < args.len() && process::is_operand(args[k + 1]) {
+			beside.push(args[k + 1].clone())
+			k += 1
+		} else if word.starts_with("-") {
+			eprintln("usage: nikaia run scripts/queue_clash.nika -- [--no-fetch] [--with REF]... [LANE...]")
+			process::exit(2)
+		} else {
+			only.push(word)
+		}
+		k += 1
+	}
+	if clash_git(["rev-parse", "--is-shallow-repository"]) == "true" {
+		eprintln("this clone is shallow, so its merge bases are wrong: git fetch --unshallow origin develop")
+		process::exit(2)
+	}
+	if fetch {
+		clash_git([
+			"fetch",
+			"-q",
+			"--prune",
+			"origin",
+			"+refs/heads/develop:refs/remotes/origin/develop",
+			"+refs/heads/queue/*:refs/remotes/origin/queue/*",
+			"+refs/heads/red/next*:refs/remotes/origin/red/next*",
+		])
+	}
+	let develop = clash_operand(clash_git(["rev-parse", "origin/develop"]))
+
+	// The live queues: ahead of develop, `red/next` and `--with` among them.
+	let mut names: Vec[String] = []
+	for r in clash_git([
+		"for-each-ref",
+		"--format=%(refname:short)",
+		"refs/remotes/origin/queue/",
+		"refs/remotes/origin/red/next",
+	]).lines() {
+		names.push(r.clone())
+	}
+	for r in beside { names.push(r.clone()) }
+	let mut queues: Vec[ClashQueue] = []
+	let mut merges: Vec[Vec[String]] = []
+	for name in names {
+		if name == "" { continue }
+		let tip = clash_operand(clash_git([
+			"rev-parse",
+			"--verify",
+			clash_operand(name.clone()) + "^{commit}",
+		]))
+		if clash_git(["rev-list", "--count", f"{develop}..{tip}"]) == "0" { continue }
+		let lane = name.strip_prefix("origin/queue/") ?? name.strip_prefix("origin/") ?? name
+		merges.push(clash_merge(develop.clone(), tip.clone()))
+		queues.push(ClashQueue { lane: lane.clone(), tip: tip, onto: "", conflicts: [] })
+	}
+	for lane in only.iter() {
+		if !queues.iter().any(fn(q) { q.lane == lane }) {
+			println(f"{lane} has no queue ahead of develop")
+		}
+	}
+	let mut at = 0
+	for out in clash_all(merges) {
+		let (tree, files) = clash_merged(out)
+		// A commit no ref names: `git merge-tree` takes no bare tree before 2.45.
+		queues[at].onto = clash_operand(clash_git([
+			"commit-tree",
+			clash_operand(tree),
+			"-p", develop.clone(), "-p", clash_operand(queues[at].tip.clone()), "-m", "queue_clash",
+		]))
+		queues[at].conflicts = files
+		at += 1
+	}
+
+	// Every pair, the second merged onto the first.
+	let mut pairs: Vec[(ClashQueue, ClashQueue)] = []
+	let mut calls: Vec[Vec[String]] = []
+	let mut seen: Vec[ClashQueue] = []
+	for b in queues.iter() {
+		for a in seen.iter() {
+			let asked = only.is_empty() || only.contains(a.lane) || only.contains(b.lane)
+			if !asked || clash_holds(a.tip, b.tip) { continue }
+			calls.push(clash_merge(a.onto.clone(), b.onto.clone()))
+			pairs.push((a.clone(), b.clone()))
+		}
+		seen.push(b.clone())
+	}
+	let mut hot: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let mut sources = 0
+	let mut generated = 0
+	// What each pair conflicts on, and the direct merge of the refs for a
+	// source both conflict on with develop already.
+	let mut mets: Vec[Vec[String]] = []
+	let mut doubted: Vec[String] = []
+	let mut again: Vec[Vec[String]] = []
+	for ((a, b), out) in pairs.iter().zip(clash_all(calls).iter()) {
+		let (_, met) = clash_merged(out)
+		if met.iter().any(fn(f) { clash_twice(a, b, f) }) {
+			doubted.push(f"{a.lane} {b.lane}")
+			again.push(clash_merge(a.tip.clone(), b.tip.clone()))
+		}
+		mets.push(met)
+	}
+	let mut direct: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for (pair, out) in doubted.iter().zip(clash_all(again).iter()) {
+		let (_, files) = clash_merged(out)
+		direct.insert(pair.clone(), files)
+	}
+	for ((a, b), met) in pairs.iter().zip(mets.iter()) {
+		let both = direct.get(f"{a.lane} {b.lane}")?.clone() ?? []
+		let mut files: Vec[String] = []
+		let mut made = false
+		for file in met {
+			if clash_twice(a, b, file) && !both.contains(file) { continue }
+			if clash_generated(file) { made = true } else { files.push(file.clone()) }
+		}
+		if files.is_empty() {
+			if made { generated += 1 }
+			continue
+		}
+		sources += 1
+		println(f"CLASH {a.lane} {b.lane}: {files.join(" ")}")
+		for file in files {
+			let mut lanes = hot.get(file)?.clone() ?? []
+			for lane in [a.lane.clone(), b.lane.clone()] {
+				if !lanes.contains(lane) { lanes.push(lane) }
+			}
+			hot.insert(file.clone(), lanes)
+		}
+	}
+	for (file, lanes) in hot {
+		if lanes.len() >= 3 { println(f"HOT {file}: {lanes.join(" ")}") }
+	}
+	clash_walks(develop, queues, only)
+	clash_lines(develop, queues, only)
+	for q in queues.iter() {
+		let own = q.conflicts.iter().filter(fn(f) { !clash_generated(f) }).count()
+		if own > 0 && (only.is_empty() || only.contains(q.lane)) {
+			println(f"DEVELOP {q.lane}: {own} sources")
+		}
+	}
+	println(f"{queues.len()} queues, {pairs.len()} pairs: {sources} clash in sources, {generated} only in generated files")
+}
+
+// Whether one of the commits A and B holds the other.
+fn clash_holds(a: String, b: String) -> bool throws {
+	let base = process::command(
+		"git",
+		["merge-base", clash_operand(a.clone()), clash_operand(b.clone())],
+	).run().stdout
+	return base.trim() == a || base.trim() == b
+}
+
+// Whether FILE is a source both A and B conflict on with develop, so that
+// both merges hold conflict markers in it.
+fn clash_twice(a: ref ClashQueue, b: ref ClashQueue, file: String) -> bool {
+	return !clash_generated(file) && a.conflicts.contains(file) && b.conflicts.contains(file)
+}
+
+// The WALK_VERSION lines: every queue that raised it, and each value two of
+// them, or one and develop, raised it to by commits of their own.
+fn clash_walks(develop: String, queues: ref Vec[ClashQueue], only: ref Vec[String]) throws {
+	let now = clash_walk(develop)
+	let mut said: Vec[String] = []
+	// The lane, the value and the commits that set it.
+	let mut raised: Vec[(String, String, Vec[String])] = []
+	for q in queues.iter() {
+		let tip = clash_operand(q.tip.clone())
+		let value = clash_walk(tip)
+		let base = clash_operand(clash_git(["merge-base", develop.clone(), tip.clone()]))
+		if value == "" || value == clash_walk(base) { continue }
+		said.push(f"{q.lane} {value}")
+		let word = f"WALK_VERSION: ref String = \"{value}\""
+		let ours = clash_commits(f"{develop}..{tip}", word, [CLASH_WALK.clone()])
+		raised.push((q.lane.clone(), value.clone(), ours.clone()))
+		if value == now {
+			let theirs = clash_commits(f"{base}..{develop}", word, [CLASH_WALK.clone()])
+			if !clash_share(ours, theirs) && clash_asked(only, [q.lane.clone()]) {
+				println(f"SAME WALK_VERSION {value}: develop {q.lane}")
+			}
+		}
+	}
+	if !said.is_empty() { println(f"WALK_VERSION {now} on develop; raised: {said.join(", ")}") }
+	clash_same("WALK_VERSION", raised, only)
+}
+
+// `SAME <kind> <value>: <lanes>` for each value of HELD two lanes hold by
+// commits that are not the same change.
+fn clash_same(
+	kind: String,
+	held: ref Vec[(String, String, Vec[String])],
+	only: ref Vec[String],
+) throws {
+	let mut met: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let mut before: Vec[(String, String, Vec[String])] = []
+	for (lane, value, commits) in held.iter() {
+		for (other, theirs, made) in before.iter() {
+			if theirs != value || other == lane || clash_share(commits, made) { continue }
+			let mut lanes = met.get(value)?.clone() ?? []
+			for one in [other.clone(), lane.clone()] {
+				if !lanes.contains(one) { lanes.push(one) }
+			}
+			met.insert(value.clone(), lanes)
+		}
+		before.push((lane.clone(), value.clone(), commits.clone()))
+	}
+	for (value, lanes) in met {
+		if clash_asked(only, lanes) { println(f"SAME {kind} {value}: {lanes.join(" ")}") }
+	}
+}
+
+// Whether LANES hold one that was asked for; with none asked for, all are.
+fn clash_asked(only: ref Vec[String], lanes: ref Vec[String]) -> bool {
+	return only.is_empty() || only.iter().any(fn(o) { lanes.contains(o) })
+}
+
+// The SAME CODE and BASELINE lines, read from what each queue adds.
+fn clash_lines(develop: String, queues: ref Vec[ClashQueue], only: ref Vec[String]) throws {
+	let coded = [
+		"crates",
+		"docs/specification",
+		":(exclude,glob)**/lowered/**",
+		":(exclude,glob)**/lowered.rs",
+	]
+	let mut grep: Vec[String] = ["grep", "-ohE", "NK[0-9]{4}", develop.clone(), "--"]
+	grep.extend(coded.clone())
+	let mut known: collections::BTreeSet[String] = collections::BTreeSet()
+	for line in clash_git(grep).lines() { known.insert(line.clone()) }
+	// Each new code and the lanes that add it, each with its tip.
+	let mut codes: collections::BTreeMap[String, Vec[(String, String)]] = collections::BTreeMap()
+	// The file and row, and the lanes that write it with the line of each.
+	let mut rows: collections::BTreeMap[String, Vec[(String, String)]] = collections::BTreeMap()
+	for q in queues.iter() {
+		let mut fresh: collections::BTreeSet[String] = collections::BTreeSet()
+		for (_, line) in clash_added(develop, q.onto, "NK[0-9]{4}", coded.clone()) {
+			for code in clash_codes(line) {
+				if !known.contains(code) { fresh.insert(code) }
+			}
+		}
+		for code in fresh {
+			let mut lanes = codes.get(code)?.clone() ?? []
+			lanes.push((q.lane.clone(), q.tip.clone()))
+			codes.insert(code.clone(), lanes)
+		}
+		for (path, line) in clash_added(
+			develop,
+			q.onto,
+			"",
+			CLASH_BASELINES.split(" ").map(fn(f) { f.clone() }).collect(),
+		) {
+			let row = clash_row(line)
+			// A comment, or a marker of a conflict with develop.
+			if row == ""
+				|| row.starts_with("#")
+				|| row.starts_with("<<<<")
+				|| row.starts_with("====")
+				|| row.starts_with(">>>>") {
+				continue
+			}
+			let key = f"{path} {row}"
+			let mut lanes = rows.get(key)?.clone() ?? []
+			lanes.push((q.lane.clone(), line.clone()))
+			rows.insert(key, lanes)
+		}
+	}
+	let mut held: Vec[(String, String, Vec[String])] = []
+	for (code, lanes) in codes {
+		if lanes.len() < 2 { continue }
+		for (lane, tip) in lanes {
+			held.push((
+				lane.clone(),
+				code.clone(),
+				clash_commits(f"{develop}..{tip}", code, coded.clone()),
+			))
+		}
+	}
+	clash_same("CODE", held, only)
+	for (key, written) in rows {
+		let mut lanes: Vec[String] = []
+		let mut lines: Vec[String] = []
+		for (lane, line) in written {
+			if !lanes.contains(lane) { lanes.push(lane.clone()) }
+			if !lines.contains(line) { lines.push(line.clone()) }
+		}
+		if lanes.len() >= 2 && lines.len() >= 2 && clash_asked(only, lanes) {
+			println(f"BASELINE {key}: {lanes.join(" ")}")
+		}
+	}
+}

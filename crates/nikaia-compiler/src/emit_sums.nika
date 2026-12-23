@@ -53,7 +53,7 @@ fn std_sum_opened(
 	for (member, _) in pairs {
 		arms = f"{arms}            {from}::{sum_variant(member)}(e) => e.into(),\n"
 	}
-	return f"impl{decl} From<{from}> for {name}{params} {{\n    fn from(error: {from}) -> {name}{params} {{\n        match error {{\n{arms}        }}\n    }}\n}}\n"
+	return f"impl{decl} ::core::convert::From<{from}> for {name}{params} {{\n    fn from(error: {from}) -> {name}{params} {{\n        match error {{\n{arms}        }}\n    }}\n}}\n"
 }
 
 impl EmitState {
@@ -553,7 +553,7 @@ impl EmitState {
 					let why = self.sum_member_value(world, "task::Abandoned", "why.clone()")
 					taken = f"{taken}        if let Some(why) = error.abandoned_by() {{\n            return {name}::{SUM_ABANDONED}({why});\n        }}\n"
 				}
-				out.push(f"impl{decl} From<nikaia_std::task::Crashed> for {name}{params} {{\n    fn from(error: nikaia_std::task::Crashed) -> {name}{params} {{\n{taken}        {rest}\n    }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<nikaia_std::task::Crashed> for {name}{params} {{\n    fn from(error: nikaia_std::task::Crashed) -> {name}{params} {{\n{taken}        {rest}\n    }}\n}}\n")
 			}
 			for member in members {
 				let variant = sum_variant(member)
@@ -561,7 +561,7 @@ impl EmitState {
 				if parted && member == "task::Crashed" {
 					continue
 				}
-				out.push(f"impl{decl} From<{held}> for {name}{params} {{\n    fn from(error: {held}) -> {name}{params} {{ {name}::{variant}(error) }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<{held}> for {name}{params} {{\n    fn from(error: {held}) -> {name}{params} {{ {name}::{variant}(error) }}\n}}\n")
 				// A `?` straight from `std` hands a library's error bare, and
 				// the member is its envelope (ADR-280 D13): put on here, with no
 				// site, as `From<E> for Thrown<E>` puts it on.
@@ -569,7 +569,7 @@ impl EmitState {
 				// envelope is named (#1360).
 				if self.name_of_error(world, member) == 2 {
 					let bare = library_error_path(member, self.is_std)
-					out.push(f"impl{decl} From<{bare}> for {name}{params} {{\n    fn from(error: {bare}) -> {name}{params} {{ {name}::{variant}(nikaia_std::error::Thrown::from(error)) }}\n}}\n")
+					out.push(f"impl{decl} ::core::convert::From<{bare}> for {name}{params} {{\n    fn from(error: {bare}) -> {name}{params} {{ {name}::{variant}(nikaia_std::error::Thrown::from(error)) }}\n}}\n")
 				}
 			}
 			// **`join(within:)` fails in two of `std`'s ways at once** (ADR-346
@@ -596,9 +596,9 @@ impl EmitState {
 				}
 			}
 			if escalated && handed {
-				out.push(f"impl{decl} From<nikaia_std::supervisor::Stopped> for {name}{params} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {name}{params} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<nikaia_std::supervisor::Stopped> for {name}{params} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {name}{params} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n")
 			}
-			// A connection's `read(within:)` fails one of two ways (ADR-326 D8).
+			// A connection's `read(within:)` fails one of two ways (ADR-net-serve-v1 D13).
 			let mut io_failed = false
 			for member in members {
 				if member == "io::IoError" {
@@ -606,7 +606,7 @@ impl EmitState {
 				}
 			}
 			if io_failed && timed_out {
-				out.push(f"impl{decl} From<nikaia_std::io::ReadFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<nikaia_std::io::ReadFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
 			}
 			// **And a sum `std` declares in Nikaia is taken apart too**
 			// (#3828, #4313), by a sum holding its members. Never one this
@@ -629,13 +629,13 @@ impl EmitState {
 				}
 			}
 			if io_failed && too_long {
-				out.push(f"impl{decl} From<nikaia_std::io::LineFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::LineFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::LineFailed::Io(e) => e.into(),\n            nikaia_std::io::LineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<nikaia_std::io::LineFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::LineFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::LineFailed::Io(e) => e.into(),\n            nikaia_std::io::LineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n")
 				if timed_out {
-					out.push(f"impl{decl} From<nikaia_std::io::TimedLineFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::TimedLineFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::TimedLineFailed::Io(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TimedOut(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n")
+					out.push(f"impl{decl} ::core::convert::From<nikaia_std::io::TimedLineFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::TimedLineFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::TimedLineFailed::Io(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TimedOut(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n")
 				}
 			}
 			if crashed && timed_out {
-				out.push(f"impl{decl} From<nikaia_std::task::Late> for {name}{params} {{\n    fn from(error: nikaia_std::task::Late) -> {name}{params} {{\n        match error {{\n            nikaia_std::task::Late::Crashed(e) => e.into(),\n            nikaia_std::task::Late::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<nikaia_std::task::Late> for {name}{params} {{\n    fn from(error: nikaia_std::task::Late) -> {name}{params} {{\n        match error {{\n            nikaia_std::task::Late::Crashed(e) => e.into(),\n            nikaia_std::task::Late::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
 			}
 			out.push(f"impl{decl} std::fmt::Display for {name}{params} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        match self {{\n")
 			for member in members {
@@ -788,7 +788,7 @@ impl EmitState {
 							let variant = sum_variant(member)
 							cases = f"{cases}            {small}::{variant}(e) => {name}::{variant}(e),\n"
 						}
-						out.push(f"impl From<{small}> for {name} {{\n    fn from(error: {small}) -> {name} {{\n        match error {{\n{cases}        }}\n    }}\n}}\n\n")
+						out.push(f"impl ::core::convert::From<{small}> for {name} {{\n    fn from(error: {small}) -> {name} {{\n        match error {{\n{cases}        }}\n    }}\n}}\n\n")
 					}
 				}
 			}
@@ -1051,7 +1051,7 @@ test "a sum of std is opened by the names std spells" {
 	let ours: Vec[String] = pairs.iter().map(fn(pair) { pair.1.clone() }).collect()
 	assert(ours == ["process::ProcessError", "io::IoError"])
 	let opened = std_sum_opened("Ours", "", "", theirs, pairs)
-	assert(opened.contains(f"impl From<nikaia_std::runtime::{theirs}> for Ours"))
+	assert(opened.contains(f"impl ::core::convert::From<nikaia_std::runtime::{theirs}> for Ours"))
 	assert(opened.contains(f"nikaia_std::runtime::{theirs}::ProcessError(e) => e.into()"))
 	assert(opened.contains(f"nikaia_std::runtime::{theirs}::io_IoError(e) => e.into()"))
 }

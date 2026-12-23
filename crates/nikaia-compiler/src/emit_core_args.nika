@@ -663,7 +663,7 @@ impl EmitState {
 		for part in parts {
 			match part {
 				FPart::Hole { expr, at, .. } => {
-					out.push("AsRef::<str>::as_ref(&(")
+					out.push("::core::convert::AsRef::<str>::as_ref(&(")
 					self.emit_core_hole(world, walk, out, host, at as i64, expr, depth, flow, scope)
 					out.push(")), ")
 				},
@@ -701,7 +701,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		out.push("AsRef::<str>::as_ref(&(")
+		out.push("::core::convert::AsRef::<str>::as_ref(&(")
 		if as_receiver {
 			self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)
 		} else {
@@ -1185,7 +1185,7 @@ impl EmitState {
 		// the checker found it by the entry the call resolved to (`str::repeat`,
 		// never a function of the program's own that is called `repeat`), not
 		// where the argument is written only in literals, and a `usize` a C
-		// declaration names is one too (ADR-c-boundary-v1 D6). A literal Rust
+		// declaration names is one too (ADR-c-boundary-v2 D6). A literal Rust
 		// cannot read as a `usize` (a negative one, one above `i32`) is
 		// converted like any other count (#4084).
 		let wants_a_size = self.takes_a_size(world, callee, i)
@@ -1235,7 +1235,7 @@ impl EmitState {
 		let future = emit_arg_is_closure(arg)
 			&& self.facts.future_lambdas.contains(node)
 			&& !self.facts.kept_lambdas.contains_key(node)
-		// **The pointer a C declaration takes** (ADR-c-boundary-v1 D5).
+		// **The pointer a C declaration takes** (ADR-c-boundary-v2 D5).
 		let mut pointer = 0
 		if self.foreign_params.contains_key(callee) {
 			let params = self.foreign_params.get(callee) ?? return
@@ -1516,9 +1516,11 @@ impl EmitState {
 		} else if pointer == 2 {
 			out.push(".as_mut_ptr()")
 		}
-		// **A handle is lent unless this call is its cleanup** (D3).
+		// **A handle is lent unless this call is its cleanup** (D3): `&mut`
+		// where the parameter says `mut` (D20), so the caller's `let mut` is
+		// the `mut` the call needs, never rustc's `unused_mut`.
 		if pointer == 6 {
-			out.push(".lent()")
+			out.push(if change { ".lent_mut()" } else { ".lent()" })
 		}
 		if held {
 			out.push(")")
@@ -1851,7 +1853,7 @@ impl EmitState {
 				out.push(".await")
 			}
 			if fails {
-				out.push(" { Ok(__nikaia_never) => __nikaia_never.absurd(), Err(__nikaia_error) => Err(Into::into(__nikaia_error)) }")
+				out.push(" { Ok(__nikaia_never) => __nikaia_never.absurd(), Err(__nikaia_error) => Err(::core::convert::Into::into(__nikaia_error)) }")
 			} else {
 				out.push(".absurd()")
 			}
@@ -1901,7 +1903,7 @@ impl EmitState {
 			if pauses {
 				out.push(".await")
 			}
-			out.push(".map_err(Into::into)")
+			out.push(".map_err(::core::convert::Into::into)")
 			return
 		}
 		if arity < 0 && lent.len() > 0 {
@@ -2158,7 +2160,7 @@ fn emit_call_consuming_twin(world: ref EmitWorld, key: String) -> String {
 
 /// `std`'s entries that run a kept function in a task of their own and have a
 /// twin for a target with threads (ADR-threads-v3 D7), named `<name>_on_pool`: a function, or a
-/// method by its ledger key (`net::Listener::serve`, ADR-326 D10).
+/// method by its ledger key (`net::Listener::serve`, ADR-net-serve-v1 D11).
 fn emit_call_on_the_pool(key: String) -> bool {
 	return key == "net::serve"
 		|| key == "net::Listener::serve"
@@ -2631,7 +2633,7 @@ impl EmitState {
 			self.emit_expr(world, walk, out, host, func, depth, flow, scope)
 		}
 		// **What runs a kept function in a task of its own** - `net::serve`'s
-		// handler (ADR-326 D1), a supervisor's children (ADR-328) - has a twin
+		// handler (ADR-net-serve-v1 D8), a supervisor's children (ADR-328) - has a twin
 		// where tasks run on threads, whose functions cross one: the pool's, as
 		// `spawn` has, from one written call.
 		if host.overlaps_user_code() {
@@ -4948,7 +4950,7 @@ impl EmitState {
 					let written = emit_text(world, segments[0])
 					let module: String = (world.aliases[written] ?? written).clone()
 					let name = emit_text(world, segments[1]).clone()
-					f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name, "new"])}"
+					f"{module}::{self.module_constructor(world, walk.trusting, walk.unpinned, name)}"
 				},
 				else => "",
 			}
@@ -5612,7 +5614,7 @@ impl EmitState {
 				&& !self.escaped_wholes.contains(key) {
 				let to_err = text.starts_with("e")
 				let newline = text.ends_with("ln")
-				out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(")
+				out.push("nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(")
 				self.emit_expr(world, walk, out, host, given, depth, flow, scope)
 				out.push(f"))), {to_err}, {newline})")
 				return
@@ -5708,7 +5710,7 @@ impl EmitState {
 			let module: String = (world.aliases[written] ?? written).clone()
 			let key = f"{module}::{name}::new"
 			if world.library.functions.contains_key(key) {
-				let made = f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name, "new"])}"
+				let made = f"{module}::{self.module_constructor(world, walk.trusting, walk.unpinned, name)}"
 				if self.emit_call_room(world, walk, out, host, made, config, depth, flow, scope) {
 					return true
 				}

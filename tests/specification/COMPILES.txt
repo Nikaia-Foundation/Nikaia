@@ -74,10 +74,11 @@
 30-nikaia-tooling.md #10 compiles
 30-nikaia-tooling.md #11 compiles
 30-nikaia-tooling.md #12 compiles
-30-nikaia-tooling.md #13 refused
-30-nikaia-tooling.md #17 compiles
-30-nikaia-tooling.md #18 compiles
+30-nikaia-tooling.md #14 compiles
+30-nikaia-tooling.md #15 refused
 30-nikaia-tooling.md #19 compiles
-30-nikaia-tooling.md #22 compiles
-30-nikaia-tooling.md #23 refused
-30-nikaia-tooling.md #30 compiles
+30-nikaia-tooling.md #20 compiles
+30-nikaia-tooling.md #21 compiles
+30-nikaia-tooling.md #24 compiles
+30-nikaia-tooling.md #25 refused
+30-nikaia-tooling.md #32 compiles

@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** December 19, 2026 (owner)
 **Answers:** which type `std` offers for an IP address, and where it is built ([#4058](https://github.com/Nikaia-Foundation/Nikaia/issues/4058))
-**Supersedes / Related:** [ADR-platform-layer-v1](adr-platform-layer-v1.md) D2 (a primitive holds no decision; parsing is Nikaia), D5 (the host hands values through); [ADR-326](adr-326.md) (`net::serve` and the connection a protocol stands on); [ADR-views-v5](adr-views-v5.md) (`Array[u8]` reads a whole list or a view of a run)
+**Supersedes / Related:** [ADR-platform-layer-v1](adr-platform-layer-v1.md) D2 (a primitive holds no decision; parsing is Nikaia), D5 (the host hands values through); [ADR-net-serve-v1](adr-net-serve-v1.md) (`net::serve` and the connection a protocol stands on); [ADR-views-v5](adr-views-v5.md) (`Array[u8]` reads a whole list or a view of a run)
 
 ## 1. Question
 

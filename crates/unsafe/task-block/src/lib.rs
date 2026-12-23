@@ -46,7 +46,7 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
-use allocator_api2::alloc::{AllocError, Allocator, Global, Layout};
+use allocator_api2::alloc::{Global, Layout};
 use std::alloc::{GlobalAlloc, System};
 use std::cell::{Cell, UnsafeCell};
 use std::collections::{HashMap, HashSet};
@@ -141,8 +141,11 @@ pub struct Block {
     /// (not as a segment, which it would keep from being given back); null
     /// until then.
     turn_space: Cell<*mut u8>,
-    /// How many chunks the open turns hold (the spill): 0 on the hot path.
+    /// How many chunks the open turns hold in the region cuts go to (the
+    /// spill): 0 on the hot path.
     turn_chunks: Cell<usize>,
+    /// How many chunks they hold in every region (D21).
+    turn_held: Cell<usize>,
     /// The chunks themselves, where each starts and how many segments it
     /// is; reached only where a region is full or a chunk is asked for.
     chunks: UnsafeCell<Vec<(*mut u8, usize)>>,
@@ -153,6 +156,10 @@ pub struct Block {
     /// How many chunks are runs of more than one segment, for a value over
     /// a segment, which only a walk of the chunks finds.
     turn_runs: Cell<usize>,
+    /// **The turn's other regions** (ADR-327 D21), null until one is taken:
+    /// most blocks never do. The `turn_*` fields and `chunks` are always the
+    /// region cuts go to, so a cut reads nothing here.
+    regions: Cell<*mut Regions>,
     /// **Which segment numbers may be the block's** (#3596): a bit per hash
     /// of each number its memory covers - the current segment, the parked
     /// ones, the runs, the turn's space and its chunks - built again on
@@ -170,6 +177,39 @@ const TURN_LAYOUT: std::alloc::Layout = match std::alloc::Layout::from_size_alig
     Ok(layout) => layout,
     Err(_) => panic!("the turn space's layout"),
 };
+
+/// **How many regions a turn may have** (ADR-327 D21): its own, 0, and three
+/// for values whose lives cross.
+pub const REGIONS: usize = 4;
+
+const REGIONS_LAYOUT: std::alloc::Layout = std::alloc::Layout::new::<Regions>();
+
+/// **The regions cuts do not go to now** (ADR-327 D21).
+#[derive(Default)]
+struct Regions {
+    /// The region cuts go to, whose fields are the block's.
+    now: usize,
+    /// One bit per region that is taken and not emptied since.
+    taken: u8,
+    /// Of those, the ones an outer [`Lives`] took: an inner one neither
+    /// cuts into them nor empties them.
+    outer: u8,
+    /// Each region's fields while it is not `now`; `now`'s entry is empty.
+    parked: [Region; REGIONS],
+}
+
+/// A region's fields while cuts go to another ([`Block::region_to`]).
+#[derive(Default)]
+struct Region {
+    base: Cell<*mut u8>,
+    at: Cell<usize>,
+    end: Cell<usize>,
+    floor: Cell<usize>,
+    /// Its bytes, which the thread's tally holds already.
+    bytes: Cell<usize>,
+    count: Cell<usize>,
+    chunks: Vec<(*mut u8, usize)>,
+}
 
 /// **A block's other segments** (D15): reached only on the cold paths.
 struct Chain {
@@ -294,8 +334,9 @@ fn fit(free: u32, pages: usize) -> Option<usize> {
 
 /// **Segments taken from the system and not given back**, by every block and
 /// every thread's spares: what the tasks hold, for `task::Load` (D15). Counted
-/// only where a segment comes from the system or goes back to it, so a task
-/// served from a spare does not touch it.
+/// only where a segment comes from the pool or goes back to it, so a task
+/// served from a spare does not touch it. What lies in the pool is held by no
+/// task.
 static SEGMENTS: AtomicUsize = AtomicUsize::new(0);
 
 /// **The bytes the tasks' blocks hold** (D15), spares included.
@@ -303,8 +344,8 @@ pub fn held() -> usize {
     SEGMENTS.load(Ordering::Relaxed) * BLOCK
 }
 
-/// A segment from the thread's spares or the system; null where the system
-/// refuses.
+/// A segment from the thread's spares or the program's pool of pages
+/// (ADR-327 D20); null where the system refuses.
 fn segment() -> *mut u8 {
     let spare = SPARE.try_with(|spare| {
         let mut all = spare.0.get();
@@ -318,8 +359,7 @@ fn segment() -> *mut u8 {
     match spare.ok().flatten() {
         Some(memory) => memory,
         None => {
-            // SAFETY: `MEMORY` has a size.
-            let memory = unsafe { System.alloc(MEMORY) };
+            let memory = classes::segment_taken();
             if !memory.is_null() {
                 SEGMENTS.fetch_add(1, Ordering::Relaxed);
             }
@@ -328,7 +368,7 @@ fn segment() -> *mut u8 {
     }
 }
 
-/// Hand a segment back, to the thread's spares or the system.
+/// Hand a segment back, to the thread's spares or the program's pool.
 fn hand_back(memory: *mut u8) {
     let kept = SPARE.try_with(|spare| {
         let mut all = spare.0.get();
@@ -338,8 +378,8 @@ fn hand_back(memory: *mut u8) {
         kept
     });
     if kept != Ok(true) {
-        // SAFETY: `memory` was allocated with `MEMORY`.
-        unsafe { System.dealloc(memory, MEMORY) };
+        // SAFETY: `memory` is a segment, and nothing points into it.
+        unsafe { classes::segment_given(memory) };
         SEGMENTS.fetch_sub(1, Ordering::Relaxed);
     }
 }
@@ -396,9 +436,11 @@ impl Block {
             tallied_bytes: Cell::new(0),
             turn_space: Cell::new(std::ptr::null_mut()),
             turn_chunks: Cell::new(0),
+            turn_held: Cell::new(0),
             chunks: UnsafeCell::new(Vec::new()),
             turn_numbered: UnsafeCell::new(HashSet::default()),
             turn_runs: Cell::new(0),
+            regions: Cell::new(std::ptr::null_mut()),
             held_filter: Cell::new(0),
         }
     }
@@ -631,9 +673,8 @@ impl Drop for Spares {
     fn drop(&mut self) {
         for memory in self.0.get() {
             if !memory.is_null() {
-                // SAFETY: a spare was allocated with `MEMORY`, and nothing
-                // holds it.
-                unsafe { System.dealloc(memory, MEMORY) };
+                // SAFETY: a spare is a segment, and nothing holds it.
+                unsafe { classes::segment_given(memory) };
                 SEGMENTS.fetch_sub(1, Ordering::Relaxed);
             }
         }
@@ -952,6 +993,9 @@ impl Block {
         for &(start, segments) in unsafe { &*self.chunks.get() } {
             admit(&mut filter, start, segments * BLOCK);
         }
+        for &(start, segments) in self.parked_chunks() {
+            admit(&mut filter, start, segments * BLOCK);
+        }
         self.held_filter.set(filter);
         if std::ptr::eq(CURRENT.with(Cell::get), self) {
             quick_of(self);
@@ -1256,17 +1300,18 @@ impl Block {
             }
         }
         self.turn_chunks.set(self.turn_chunks.get() + 1);
+        self.turn_held.set(self.turn_held.get() + 1);
         self.refilter();
         Some(memory)
     }
 
-    /// **Whether `ptr` is a cut of the turn region**: its own space or a
-    /// chunk of an open turn.
+    /// **Whether `ptr` is a cut of a turn region**: the first one's own
+    /// space or a chunk of an open turn, in whichever region (D21).
     #[inline(always)]
     fn in_turn(&self, ptr: *mut u8) -> bool {
         let space = self.turn_space.get();
         (!space.is_null() && ptr.addr().wrapping_sub(space.addr()) < TURN)
-            || (self.turn_chunks.get() != 0 && self.in_chunk(ptr))
+            || (self.turn_held.get() != 0 && self.in_chunk(ptr))
     }
 
     #[cold]
@@ -1281,6 +1326,7 @@ impl Block {
         self.turn_runs.get() != 0
             && chunks
                 .iter()
+                .chain(self.parked_chunks())
                 .any(|&(start, n)| n > 1 && ptr >= start && ptr.addr() < start.addr() + n * BLOCK)
     }
 
@@ -1438,8 +1484,123 @@ impl Block {
             }
             give_chunk(start, segments);
         }
+        self.turn_held
+            .set(self.turn_held.get() - (self.turn_chunks.get() - keep));
         self.turn_chunks.set(keep);
         self.refilter();
+    }
+
+    /// The chunks of the regions cuts do not go to now (D21).
+    fn parked_chunks(&self) -> impl Iterator<Item = &(*mut u8, usize)> {
+        // SAFETY: null, or the block's own `Regions`, written once when it
+        // was allocated; only read, and no `&mut` to it lives here.
+        let regions = unsafe { self.regions.get().as_ref() };
+        regions
+            .into_iter()
+            .flat_map(|regions| &regions.parked)
+            .flat_map(|region| &region.chunks)
+    }
+
+    /// The block's [`Regions`], made at the first use; null where the system
+    /// has no memory. From the system, as the chunks are, so what the
+    /// program is told it holds does not count them.
+    fn regions_made(&self) -> *mut Regions {
+        if self.regions.get().is_null() {
+            // SAFETY: the layout has a size.
+            let memory = unsafe { System.alloc(REGIONS_LAYOUT) }.cast::<Regions>();
+            if !memory.is_null() {
+                // SAFETY: fresh memory of the layout, written before it is
+                // read.
+                unsafe { memory.write(Regions::default()) };
+                self.regions.set(memory);
+            }
+        }
+        self.regions.get()
+    }
+
+    /// **Cuts go to region `k` from here** (ADR-327 D21): the fields of the
+    /// region they went to are parked, `k`'s put in the block. The cuts so
+    /// far go to the thread's tally first, so `turn_bytes` is a region's own.
+    fn region_to(&self, regions: *mut Regions, k: usize) {
+        self.settle_tally();
+        // SAFETY: the block's own, not null, reached only by the thread that
+        // polls the task; the borrow ends in this function, which calls
+        // nothing that reaches the block again.
+        let regions = unsafe { &mut *regions };
+        for at in [regions.now, k] {
+            let parked = &mut regions.parked[at];
+            self.turn_base.swap(&parked.base);
+            self.turn_at.swap(&parked.at);
+            self.turn_end.swap(&parked.end);
+            self.turn_floor.swap(&parked.floor);
+            self.turn_bytes.swap(&parked.bytes);
+            self.turn_chunks.swap(&parked.count);
+            // SAFETY: as in `chunk`; the borrow ends on this line.
+            std::mem::swap(unsafe { &mut *self.chunks.get() }, &mut parked.chunks);
+        }
+        regions.now = k;
+        self.tallied_bytes.set(self.turn_bytes.get());
+    }
+
+    /// **Cuts go to region `k`** (ADR-327 D21), and which they went to
+    /// before; `None` where they stay: no turn is open, an outer [`Lives`]
+    /// holds `k`, or `k` is empty and the budget has no room for its first
+    /// chunk. The turn's end then gives them back, as it does without `k`.
+    fn region(&self, k: usize) -> Option<usize> {
+        if k == 0 || k >= REGIONS || self.turn_end.get() == 0 {
+            return None;
+        }
+        let regions = self.regions_made();
+        if regions.is_null() {
+            return None;
+        }
+        // SAFETY: as in `region_to`; each borrow ends on its line.
+        let (now, taken, outer) = unsafe { ((*regions).now, (*regions).taken, (*regions).outer) };
+        let bit = 1 << k;
+        if now == k || outer & bit != 0 {
+            return None;
+        }
+        self.region_to(regions, k);
+        if taken & bit == 0 {
+            let Some(chunk) = self.chunk(1) else {
+                self.region_to(regions, now);
+                return None;
+            };
+            self.turn_base.set(chunk);
+            self.turn_at.set(0);
+            self.turn_end.set(BLOCK);
+            self.turn_floor.set(0);
+            // SAFETY: as above.
+            unsafe { (*regions).taken |= bit };
+        }
+        Some(now)
+    }
+
+    /// **Empty the regions of `mask`** that are taken, by no outer
+    /// [`Lives`], and that cuts do not go to: their chunks are given back
+    /// and their bytes taken off the tally.
+    fn regions_reset(&self, mask: u8) {
+        let regions = self.regions.get();
+        if regions.is_null() {
+            return;
+        }
+        // SAFETY: as in `region`.
+        let (now, taken, outer) = unsafe { ((*regions).now, (*regions).taken, (*regions).outer) };
+        let empty = mask & taken & !outer & !(1 << now);
+        if empty == 0 {
+            return;
+        }
+        for k in 1..REGIONS {
+            if empty & (1 << k) != 0 {
+                self.region_to(regions, k);
+                self.give_chunks(0);
+                self.turn_bytes.set(0);
+            }
+        }
+        // Settles the last one's bytes, as each switch did the one before.
+        self.region_to(regions, now);
+        // SAFETY: as in `region`.
+        unsafe { (*regions).taken &= !empty };
     }
 
     /// Grow the region cut at `ptr` from `old` to `new` bytes: in place where
@@ -1507,6 +1668,75 @@ impl Drop for Turn {
     }
 }
 
+/// **Cuts go to region `k` of the turn until the guard is dropped**
+/// (ADR-327 D21), on every way out, an unwind too; then to the one they went
+/// to before. Where `k` cannot be had they stay where they go
+/// ([`Block::region`]).
+#[inline]
+#[must_use]
+pub fn region(k: usize) -> InRegion {
+    InRegion(current().and_then(|block| block.region(k)))
+}
+
+/// **Region `k` is emptied** (ADR-327 D21): the value cut into it is dead.
+/// Nothing where [`region`] did not cut into it.
+#[inline]
+pub fn region_reset(k: usize) {
+    if let Some(block) = current()
+        && k < REGIONS
+    {
+        block.regions_reset(1 << k);
+    }
+}
+
+/// What [`region`] goes back to when it is dropped. Only around a call that
+/// does not wait: the block is the same at its drop.
+pub struct InRegion(Option<usize>);
+
+impl Drop for InRegion {
+    #[inline]
+    fn drop(&mut self) {
+        if let Some(former) = self.0
+            && let Some(block) = current()
+        {
+            block.region_to(block.regions.get(), former);
+        }
+    }
+}
+
+/// **A part of a turn that cuts into regions of its own** (ADR-327 D21):
+/// where it ends, on every way out, the regions taken since it began are
+/// emptied, and those taken before are out of its reach. Declared before
+/// every value it cuts, as [`Turn`] is; a turn without one pays nothing. A
+/// number only, so it may be held across an `await`.
+pub struct Lives(u8);
+
+impl Lives {
+    /// The part begins.
+    #[inline]
+    #[must_use]
+    pub fn start() -> Lives {
+        // SAFETY: null, or the block's own; the borrow ends in this call.
+        let regions = current().and_then(|block| unsafe { block.regions.get().as_mut() });
+        Lives(regions.map_or(0, |regions| {
+            std::mem::replace(&mut regions.outer, regions.taken)
+        }))
+    }
+}
+
+impl Drop for Lives {
+    #[inline]
+    fn drop(&mut self) {
+        if let Some(block) = current() {
+            block.regions_reset(u8::MAX);
+            // SAFETY: as in `start`.
+            if let Some(regions) = unsafe { block.regions.get().as_mut() } {
+                regions.outer = self.0;
+            }
+        }
+    }
+}
+
 /// **A task's block hands its memory back whole** when the task is over, to
 /// the thread's spares or the system, every segment of the chain.
 impl Drop for Block {
@@ -1518,6 +1748,19 @@ impl Drop for Block {
         }
         for (start, segments) in self.chunks.get_mut().drain(..) {
             give_chunk(start, segments);
+        }
+        let regions = self.regions.get();
+        if !regions.is_null() {
+            for &(start, segments) in self.parked_chunks() {
+                give_chunk(start, segments);
+            }
+            // SAFETY: `regions_made` allocated it with this layout and wrote
+            // it; it is dropped once, with the block, and nothing reads it
+            // after.
+            unsafe {
+                regions.drop_in_place();
+                System.dealloc(regions.cast(), REGIONS_LAYOUT);
+            }
         }
         let memory = self.start.get();
         if memory.is_null() {
@@ -2483,6 +2726,10 @@ mod list;
 pub mod placed;
 pub mod text;
 
+/// **What a place of C's memory implements** (ADR-c-boundary-v2 D16, D18):
+/// the emitter writes one per `extern` declaration whose `Vec[T]` result says
+/// `released by`.
+pub use allocator_api2::alloc::{AllocError, Allocator};
 pub use boxed::Boxed;
 pub use classes::Classes;
 pub use list::{List, Zeroed, zeroed_field};

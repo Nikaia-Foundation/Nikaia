@@ -95,7 +95,7 @@ pub(crate) fn check_walked_settle(state: &mut CheckState) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> (Vec<winnow_grammar::Symbol>, Expr) {
+pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> (Vec<winnow_grammar::Symbol>, Expr) {
     let mut names: Vec<winnow_grammar::Symbol> = vec![];
     let mut args: Vec<Expr> = vec![];
     let mut at: i64 = 0;
@@ -121,7 +121,7 @@ pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(never)]
-pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut impl FnMut(&CheckFacts, &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>) {
+pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut impl ::core::ops::FnMut(&CheckFacts, &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>) {
     let mut slots: Vec<CheckUnsignedSlot> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (_, held) in state.flow.unsigned_slots.iter() { slots.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for slot in held.iter() { slots.push_in(slot.clone(), nikaia_std::block::place::Block); } }
     state.flow.unsigned_slots.clear();
@@ -132,7 +132,18 @@ pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut i
     for slot in slots.iter() { if !held.contains(&slot.node) { state.findings.push(check_unsigned_slot_refused(slot)); } }
 }
 
-pub fn check_walked_unrolling(walks_fields: &collections::BTreeMap<String, String>, unrolled: &collections::BTreeMap<(String, String), Vec<FieldContract>>) -> String {
+pub fn check_walked_unrolling_report(units: i64, facts_of: &mut impl ::core::ops::FnMut(i64) -> CheckFacts) -> String {
+    let mut walks_fields: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let mut unrolled: collections::BTreeMap<(String, String), Vec<FieldContract>> = collections::BTreeMap::new();
+    for at in 0..units {
+        let found = facts_of(at);
+        walks_fields.extend(found.walks_fields);
+        unrolled.extend(found.unrolled);
+    }
+    check_walked_unrolling(&walks_fields, &unrolled)
+}
+
+pub(crate) fn check_walked_unrolling(walks_fields: &collections::BTreeMap<String, String>, unrolled: &collections::BTreeMap<(String, String), Vec<FieldContract>>) -> String {
     let mut out: String = String::from("");
     for (function, parameter) in walks_fields.iter() {
         if function.starts_with('$') { continue; }

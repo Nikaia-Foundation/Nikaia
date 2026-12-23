@@ -152,26 +152,6 @@ pub fn optimizations(words: &str) -> Result<()> {
 
 pub use project_settings::{prove_through_loops, skip_free_at_exit};
 
-/// `[build] symbol-prefix` (ADR-284 D13): a C identifier, or the build refuses
-/// it, naming the character.
-fn symbol_prefix(word: &str) -> Result<String> {
-    let mut chars = word.chars();
-    let first_is_fine = chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
-    if let Some(bad) = word
-        .chars()
-        .find(|c| !(c.is_ascii_alphanumeric() || *c == '_'))
-        .or_else(|| (!first_is_fine).then(|| word.chars().next().unwrap_or(' ')))
-    {
-        return Err(anyhow!(
-            "`symbol-prefix` `{word}` is not a C identifier: `{bad}` cannot stand there. Write \
-             letters, digits and `_`, not beginning with a digit."
-        ));
-    }
-    Ok(word.to_text())
-}
-
 impl Settings {
     /// **The word `std`'s compiled cache keys on**: the re-entrancy check's,
     /// and `+task-view` where the program keeps a view of its tasks
@@ -229,7 +209,7 @@ impl Settings {
         crate::contracts::environment_untrusted(words.environment == "untrusted");
         crate::contracts::program_trust(&words.trust);
         crate::contracts::program_races(&words.races);
-        symbol_prefix(&words.symbol_prefix)?;
+        project_settings::symbol_prefix(&words.symbol_prefix).map_err(refusal)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
         // The build's target narrows the std ledger's `sync = true` where an
         // entry names it in `pauses-on` (ADR-blocking-calls-v1 D4).
@@ -3401,7 +3381,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
         self.program.units[at as usize].path.display().to_text()
     }
 
-    fn unrolling_report(&self) -> String {
+    fn unrolling_facts(&self, at: i64) -> crate::check::CheckFacts {
         let beside: Vec<&crate::parser::Parsed> =
             self.program.units.iter().map(|unit| &unit.parsed).collect();
         // **`Reads::none()`**, because what is reported is which types a
@@ -3409,9 +3389,11 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
         // Handing it a real allowlist would run a grammar to answer a question
         // about call sites
         // ([ADR-grammar-build-time-v1](../../../docs/specification/adr/adr-grammar-build-time-v1.md)).
-        crate::check::unrolling_report(
+        crate::check::propagation_against(
+            beside[at as usize],
             &beside,
             &self.program.contracts,
+            &crate::contracts::Ledger::empty(),
             &crate::assets::Reads::none(),
         )
     }
@@ -6142,6 +6124,20 @@ impl project_drive::ProjectDriveWrapperHost for WrapperHost {
         let status = self.held(child.wait().context("waiting for rustc"))?;
         let _ = std::fs::write(said, &kept);
         Ok(status.code().unwrap_or(1))
+    }
+
+    /// `rustc` with `args`, its standard error handed back and not passed on.
+    fn run_held(&self, args: &[String]) -> HostResult<(i32, String)> {
+        let rustc = self.invocation.borrow().rustc.clone();
+        let ran = self.held(
+            std::process::Command::new(&rustc)
+                .args(args.iter().map(|arg| arg.as_str()))
+                .stdout(std::process::Stdio::inherit())
+                .output()
+                .with_context(|| format!("running {}", rustc.to_string_lossy())),
+        )?;
+        let said = String::from_utf8_lossy(&ran.stderr).to_text();
+        Ok((ran.status.code().unwrap_or(1), said))
     }
 
     fn eprint(&self, text: &str) {

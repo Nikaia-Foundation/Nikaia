@@ -226,15 +226,15 @@ impl CheckState {
             Ty::Named { view: true, .. } => true,
             Ty::Pointed { .. } => true,
             Ty::Named { name, args, .. } => {
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { self.copy_holds_a_view(arg, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { self.copy_holds_a_view(arg, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
                 if self.enum_payloads.contains_key(nikaia_std::index::as_text(&name)) {
                     let payloads = match self.enum_payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return true };
-                    return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match payloads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { self.copy_holds_a_view(part, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                    return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match payloads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { self.copy_holds_a_view(part, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } });
                 }
                 let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { self.copy_holds_a_view(&field.ty, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+                ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { self.copy_holds_a_view(&field.ty, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } })
             },
-            Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { self.copy_holds_a_view(part, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { self.copy_holds_a_view(part, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.copy_holds_a_view(inner, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) },
             _ => false,
         }

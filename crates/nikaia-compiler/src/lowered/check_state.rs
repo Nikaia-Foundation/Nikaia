@@ -141,6 +141,7 @@ pub struct CheckPendingCoalesce {
     pub opened: String,
     pub fallback: i64,
     pub fallback_ty: Ty,
+    pub elements: Vec<CheckFinding>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -160,13 +161,13 @@ pub struct CheckPendingHandle {
 
 pub(crate) fn a_path_overlaps(read: &str, taken: &str) -> bool {
     if read == taken { return true; }
-    if read.starts_with(AsRef::<str>::as_ref(taken)) && nikaia_std::index::or(read.strip_prefix(AsRef::<str>::as_ref(taken)), || "").starts_with('.') { return true; }
-    taken.starts_with(AsRef::<str>::as_ref(read)) && nikaia_std::index::or(taken.strip_prefix(AsRef::<str>::as_ref(read)), || "").starts_with('.')
+    if read.starts_with(::core::convert::AsRef::<str>::as_ref(taken)) && nikaia_std::index::or(read.strip_prefix(::core::convert::AsRef::<str>::as_ref(taken)), || "").starts_with('.') { return true; }
+    taken.starts_with(::core::convert::AsRef::<str>::as_ref(read)) && nikaia_std::index::or(taken.strip_prefix(::core::convert::AsRef::<str>::as_ref(read)), || "").starts_with('.')
 }
 
 pub(crate) fn a_path_revives(written: &str, taken: &str) -> bool {
     if written == taken { return true; }
-    taken.starts_with(AsRef::<str>::as_ref(written)) && nikaia_std::index::or(taken.strip_prefix(AsRef::<str>::as_ref(written)), || "").starts_with('.')
+    taken.starts_with(::core::convert::AsRef::<str>::as_ref(written)) && nikaia_std::index::or(taken.strip_prefix(::core::convert::AsRef::<str>::as_ref(written)), || "").starts_with('.')
 }
 
 pub(crate) fn choices_apart(a: &[(i64, i64)], b: &[(i64, i64)]) -> bool {
@@ -213,7 +214,7 @@ impl CheckRepeats {
     pub(crate) fn takes_again(&self, path: &str) -> bool { !(self.leaves || self.revives(path)) }
     pub fn revives(&self, path: &str) -> bool {
         let root: String = nikaia_std::block::Text::from(nikaia_std::index::or(path.split('.').next(), || "").to_string());
-        self.revived.contains(nikaia_std::index::as_text(&root)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.revived_parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { AsRef::<str>::as_ref(&(path)) == AsRef::<str>::as_ref(&(part)) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(path)), AsRef::<str>::as_ref(&(part)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+        self.revived.contains(nikaia_std::index::as_text(&root)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.revived_parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { ::core::convert::AsRef::<str>::as_ref(&(path)) == ::core::convert::AsRef::<str>::as_ref(&(part)) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(path)), ::core::convert::AsRef::<str>::as_ref(&(part)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
 }
 

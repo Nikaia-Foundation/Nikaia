@@ -307,6 +307,8 @@ fn emit_tables_structs_beside(beside: ref Vec[ParsedView]) -> collections::BTree
 /// hides the prelude's in the Rust below, so the emitter spells those
 /// `::core::result::Result` and `::core::option::Option` there
 /// (`EmitState::rust_result`, `rust_option`). No ADR reserves the names.
+/// `HashMap` and `HashSet` are asked for too, which the emitter else writes
+/// as the prelude's `TrustedMap` and `TrustedSet` (`bare_map_name`, #1119).
 fn emit_tables_prelude_taken(units: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for unit in units {
@@ -317,7 +319,7 @@ fn emit_tables_prelude_taken(units: ref Vec[ParsedView]) -> collections::BTreeSe
 				Item::Trait { name, .. } => unit.text(name),
 				else => String(),
 			}
-			if declared == "Result" || declared == "Option" {
+			if ["Result", "Option", "HashMap", "HashSet"].contains(declared) {
 				out.insert(declared)
 			}
 		}

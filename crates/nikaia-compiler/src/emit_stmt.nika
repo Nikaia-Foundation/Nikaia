@@ -154,6 +154,12 @@ fn emit_stmt_kept_none() -> EmitStmtKept {
 	return EmitStmtKept { put: null, packed: false, holding: null, placed: false, replaced: false }
 }
 
+/// The name of the mark taken before the `let` of `value` (ADR-327 D21): a
+/// name in the language below, and none in this one, which refuses the `·`.
+fn emit_stmt_turn_mark(value: ref Expr) -> String {
+	return f"__nikaia_mark·{node_key(value)}"
+}
+
 /// The operator of an assignment: `+` for `+=`, nothing for `=`.
 fn emit_stmt_op_text(op: ref BinaryOp?) -> String {
 	let given = op ?? return ""
@@ -412,6 +418,14 @@ impl EmitState {
 		// that neither touch what it touches nor can stop the program
 		// (ADR-379), so the optimiser sees its read and its write in one block.
 		let order = emit_async_moved_order(walk, block, host.order_of(block))
+		let given_back = self.emit_stmt_given_back(block, order)
+		// **Values whose lives cross are cut into regions of their own**
+		// (ADR-327 D21), which the guard empties on every way out.
+		let lives = walk.turn_lives
+		walk.turn_lives = self.emit_stmt_takes_regions(block, order)
+		if walk.turn_lives {
+			out.push(f"{inner_pad}let _nikaia_lives = nikaia_std::block::Lives::start();\n")
+		}
 		let mut pos = 0
 		while pos < order.len() {
 			let i = order[pos]
@@ -582,10 +596,20 @@ impl EmitState {
 			))
 			self.emit_view_list_drops(out, block.stmts[i].span.start as i64)
 			self.emit_view_list_rebinds(out, block.stmts[i].span.start as i64)
+			// The mark taken last is gone back to first.
+			for (ends, mark) in given_back {
+				if ends == i {
+					out.push(f" nikaia_std::block::turn_reset({mark});")
+				}
+			}
+			if walk.turn_lives {
+				self.emit_stmt_region_resets(out, block, block.stmts[i].span.start as i64)
+			}
 			out.push("\n")
 			pos += 1
 		}
 		walk.async_keeps = keeps
+		walk.turn_lives = lives
 		let finished = emit_stmt_finish_rests(walk, rests, inner_pad)
 		if finished != "" {
 			out.push(finished)
@@ -595,6 +619,91 @@ impl EmitState {
 		}
 		out.push(pad)
 		out.push("}")
+	}
+
+	/// **The marks `block` goes back to, each with the statement it does so
+	/// after** (ADR-327 D21, `given_back_early`), the one taken last first.
+	/// Only where the statements of the life are written as they stand: one
+	/// moved in between (ADR-379) was not asked about, and the turn's end
+	/// gives the place back.
+	fn emit_stmt_given_back(
+		ref self,
+		block: ref Block,
+		order: ref Vec[i64],
+	) -> Vec[(i64, String)] {
+		let mut marks: Vec[(i64, String)] = []
+		if self.facts.given_back_early.len() == 0 {
+			return marks
+		}
+		let count = order.len()
+		for begun in 0..<count {
+			let at = order[begun]
+			if at < 0 || at >= block.stmts.len() as i64 {
+				continue
+			}
+			match block.stmts[at].node {
+				Stmt::Let { value, .. } => {
+					let ends = self.facts.given_back_early.get(node_key(value)) ?? continue
+					let mut pos = begun
+					while pos < count {
+						let here = order[pos]
+						if here != at + (pos - begun)
+							|| here < 0
+							|| here >= block.stmts.len() as i64 {
+							break
+						}
+						if block.stmts[here].span.start as i64 == ends {
+							marks.insert(0, (here, emit_stmt_turn_mark(value)))
+							break
+						}
+						pos += 1
+					}
+				},
+				else => {},
+			}
+		}
+		return marks
+	}
+
+	/// **Whether `block` cuts values into regions of their own** (ADR-327
+	/// D21, `turn_regions`). Only where every statement is written where it
+	/// stands: one moved (ADR-379) may read a value after its region is
+	/// emptied, and the turn's end gives the places back.
+	fn emit_stmt_takes_regions(ref self, block: ref Block, order: ref Vec[i64]) -> bool {
+		if self.facts.turn_regions.len() == 0 {
+			return false
+		}
+		let mut next = 0
+		for at in order {
+			if at != next {
+				return false
+			}
+			next += 1
+		}
+		return block.stmts.iter().any(
+			fn(stmt) {
+				match stmt.node {
+					Stmt::Let { value, .. } => self.facts.turn_regions.contains_key(node_key(value)),
+					else => false,
+				}
+			},
+		)
+	}
+
+	/// The regions of `block`'s values that are emptied after the statement
+	/// that starts at `ended` (ADR-327 D21).
+	fn emit_stmt_region_resets(ref self, mut out: EmitOut, block: ref Block, ended: i64) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { value, .. } => {
+					let (region, ends) = self.facts.turn_regions.get(node_key(value)) ?? continue
+					if ends == ended {
+						out.push(f" nikaia_std::block::region_reset({region});")
+					}
+				},
+				else => {},
+			}
+		}
 	}
 
 	/// A statement; a `let` of a task whose body cannot fail is remembered,
@@ -1546,7 +1655,7 @@ impl EmitState {
 				written => written.is_nullable,
 			}
 			let held = self.stream_held_type(walk, scope.function, bound)
-			annotation = if optional { f": Option<{held}>" } else { f": {held}" }
+			annotation = if optional { f": {self.rust_option()}<{held}>" } else { f": {held}" }
 			let local = self.emit_stmt_local(bound)
 			match value {
 				Expr::LitStr { text, .. } => {
@@ -1694,6 +1803,37 @@ impl EmitState {
 				inner,
 			)
 			out.push(";")
+			return
+		}
+		// **Built whole in the turn and only lent after** (ADR-327 D18): the
+		// name is a view of the value, which the turn's region frees at the
+		// turn's end, so no drop walks it.
+		if self.facts.unwalked_in_turn.contains(node_key(value)) {
+			// **Its place is given back after its last use** (ADR-327 D21):
+			// the region goes back to this mark there
+			// (`emit_stmt_given_back`).
+			if self.facts.given_back_early.contains_key(node_key(value)) {
+				out.push(f"let {emit_stmt_turn_mark(value)} = nikaia_std::block::turn_mark(); ")
+			}
+			out.push(f"let {local} = &*::core::mem::ManuallyDrop::new(")
+			// **Cut into a region of its own** (ADR-327 D21): only the call
+			// runs under it.
+			let region: i64? = if walk.turn_lives {
+				match self.facts.turn_regions.get(node_key(value)) {
+					null => null,
+					(k, _) => k,
+				}
+			} else {
+				null
+			}
+			if region != null {
+				out.push(f"{{ let _nikaia_region = nikaia_std::block::region({region ?? 0}); ")
+			}
+			self.emit_expr(world, walk, out, host, value, depth, flow, inner)
+			if region != null {
+				out.push(" }")
+			}
+			out.push(");")
 			return
 		}
 		// **The annotation is no longer the constructor** (ADR-281 D2).
