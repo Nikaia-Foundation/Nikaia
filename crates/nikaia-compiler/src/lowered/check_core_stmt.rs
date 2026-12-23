@@ -2104,7 +2104,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     }
     if op.is_none() && state.mixed_text_assigned(world, target, value, &found) { return check_core_stmt_unit(); }
     if op.is_none() {
-        let built = state.text_literal(world, &into, value, true);
+        let built = nikaia_std::index::or_maybe(state.text_literal(world, &into, value, true), || state.collect_by_use(world, &found, &into, value));
         if built.is_some() { found = nikaia_std::index::or(built, || found.clone().into()); }
     }
     if !check_core_stmt_a_shift(op) {

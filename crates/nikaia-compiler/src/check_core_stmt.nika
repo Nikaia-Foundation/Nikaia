@@ -3726,7 +3726,10 @@ fn check_core_stmt_assign[H: CheckHost](
 		return check_core_stmt_unit()
 	}
 	if op == null {
+		// **A `collect` assigned builds what the place holds**
+		// (ADR-collections-v4 D35, #1173), as a `let` that declares it does.
 		let built = state.text_literal(world, into, value, true)
+			?? state.collect_by_use(world, found, into, value)
 		if built != null {
 			found = built ?? found.clone()
 		}
