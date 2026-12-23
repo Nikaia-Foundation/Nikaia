@@ -1,0 +1,5 @@
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md
+docs/briefs/turn-drop/issue-4637.md
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4639.md
+docs/briefs/turn-drop/qa/qa-task.md
+docs/briefs/turn-drop/qa/qa-task.md

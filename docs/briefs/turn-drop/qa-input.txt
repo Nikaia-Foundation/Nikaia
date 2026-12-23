@@ -1,0 +1,34 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/turn-drop/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 1003 (ledger 999), overflow 1008 (ledger 1006)
+  check_core_stmt.nika index 26 (ledger 24)
+  emit_stmt.nika index 17 (ledger 15), overflow 12 (ledger 10)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+57a166cd9 ledgers: regenerate for the tree under test
+00b238e90 emit: a throw in the lambda of a std step goes into the lambda's own channel
+0c564a47d ledger: a par_iter element's task::OverBudget is in the throw set of the function that hands it on
+9a2d49929 drive: a long finding is cut at a whole character, not inside one
+d32990226 check, emit: a tree of a turn gives its place back after its last use
+0f30b8601 ADR-327 D21, the turn lane: a value of a turn gives its place back after its last use
+c86ae5785 task-block: a segment no block holds goes to the program's pool of pages, not to the system
+70b106996 check, emit: a tree a `let` binds in a turn and only lends is not dropped box by box
+
+Briefs and reports of this batch (docs/briefs/turn-drop/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md.report.md
+docs/briefs/turn-drop/issue-4637.md
+docs/briefs/turn-drop/issue-4637.md.report.md
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4639.md
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4639.md.report.md
+docs/briefs/turn-drop/qa/qa-task.md
+docs/briefs/turn-drop/qa/qa-task.md.report.md
