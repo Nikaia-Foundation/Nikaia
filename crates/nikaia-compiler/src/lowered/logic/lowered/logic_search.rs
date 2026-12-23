@@ -34,14 +34,11 @@ pub(crate) fn lg_pairs_broken(query: &LgDeferred, values: &collections::BTreeMap
         if at.is_some() { index.insert(*id, nikaia_std::index::or(at, || 0)); }
         read.insert(*id, nikaia_std::index::or(values.get(nikaia_std::index::as_text(&(lg_read_name(*id)))), || 0));
     }
-    let mut broken: i64 = 0;
-    for pair in query.pairs.iter() {
-        let pair = *pair;
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match query.pairs.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&pair| {
         let x = index.get(&pair.a);
         let y = index.get(&pair.b);
-        if x.is_none() || y.is_none() || x.unwrap() == y.unwrap() && read.get(&pair.a) != read.get(&pair.b) { broken = unsafe { nikaia_std::proven::add::<i64>(broken, 1) }; }
-    }
-    broken
+        x.is_none() || y.is_none() || x.unwrap() == y.unwrap() && read.get(&pair.a) != read.get(&pair.b)
+    }) as i64; } __nikaia_count } } })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -213,11 +210,8 @@ pub(crate) fn lg_search_deferred(query: &mut LgDeferred, budget: &LgBudget, work
     let closed = lg_contradictory_at(&query.indexed.atoms, &first.held_atoms, budget);
     match closed {
         LgClosed::Consistent { found: true, ref values } => {
-            let mut broken = lg_pairs_broken(&query, values);
-            for one in first.open_ors.iter() {
-                let one = *one;
-                if !lg_or_kept(&query.indexed, one, values) { broken = unsafe { nikaia_std::proven::add::<i64>(broken, 1) }; }
-            }
+            let split = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match first.open_ors.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, |&one| { !lg_or_kept(&query.indexed, one, values) }) as i64; } __nikaia_count } } });
+            let broken = split + lg_pairs_broken(&query, values);
             if broken == 0 { return LgSearched::Consistent { found: true, values: values.copy_owned() }; }
             if broken > budget.cases { return LgSearched::Unknown(LgUnknown::TooManyCases); }
         },
