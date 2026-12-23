@@ -7,6 +7,8 @@
 // read, each file is a search. Pinned after 5cf382667 ("nikaia.proofs
 // keeps only what the final bounds walk rests on"), which gave the book
 // its locked mode.
+// `step`'s check is a parity argument, which the cheap tier does not decide
+// (ADR-prover-graph-v1 D6), so the file holds an entry to lose.
 use std::env
 use std::fs
 use std::process
@@ -39,7 +41,7 @@ fn main() throws {
 	fs::write(
 		"src/main.nika",
 		p,
-		"fn step(a: i64) -> i64 sync {\n\tif a > 0 && a < 100 {\n\t\tassert(a + 1 > 1)\n\t\treturn a + 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn main() throws {\n\tlet v = [1, 2, 3]\n\tprintln(step(4) + total(v))\n}\n",
+		"fn step(step0: i64, step1: i64, step2: i64, step3: i64, step4: i64, step5: i64, step6: i64, step7: i64, step8: i64, step9: i64, step10: i64, step11: i64) -> i64 sync {\n\tif (step0 == 1 || step0 == -1) && (step1 == 1 || step1 == -1) && (step2 == 1 || step2 == -1) && (step3 == 1 || step3 == -1) && (step4 == 1 || step4 == -1) && (step5 == 1 || step5 == -1) && (step6 == 1 || step6 == -1) && (step7 == 1 || step7 == -1) && (step8 == 1 || step8 == -1) && (step9 == 1 || step9 == -1) && (step10 == 1 || step10 == -1) && (step11 == 1 || step11 == -1) {\n\t\tassert(step0 + step1 + step2 + step3 + step4 + step5 + step6 + step7 + step8 + step9 + step10 + step11 != 1)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn main() throws {\n\tlet v = [1, 2, 3]\n\tprintln(step(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1) + total(v))\n}\n",
 	)
 	let first = process::run(
 		nikaia,
