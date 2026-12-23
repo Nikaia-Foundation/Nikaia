@@ -861,7 +861,7 @@ fn fb_magnitude(range: ref Range) -> u64? {
 	let hi = range.hi ?? return null
 	let mut low: u64 = 0
 	if lo < 0 {
-		low = ((-(lo + 1)) as u64) + 1
+		low = (0 as u64).wrapping_sub(lo as u64)
 	}
 	let mut high: u64 = 0
 	if hi > 0 {
@@ -876,7 +876,7 @@ fn fb_holds(range: ref Range, ty: String) -> bool {
 	let room = fb_range(ty) ?? return false
 	let lo = range.lo ?? return false
 	let hi = range.hi ?? return false
-	if lo < 0 && ((-(lo + 1)) as u64) + 1 > room.below {
+	if lo < 0 && (0 as u64).wrapping_sub(lo as u64) > room.below {
 		return false
 	}
 	if hi > 0 && hi as u64 > room.above {
@@ -2289,9 +2289,9 @@ fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> u64? {
 		return null
 	}
 	// The most steps the counter has room for: `k * most + start <= room`.
-	let most = (room - start) / k
+	let most = room.wrapping_sub(start) / k
 	// `steps <= (L - 1) / w <= most` exactly while `L <= (most + 1) * w`.
-	return (most + 1).checked_mul(width.max(1))
+	return most.checked_add(1)?.checked_mul(width.max(1))
 }
 
 /// The counters of one fold that D3 proves, and those D4 proves below an input

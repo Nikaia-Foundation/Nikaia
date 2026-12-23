@@ -594,7 +594,7 @@ pub(crate) fn fb_magnitude(range: &Range) -> Option<u64> {
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut low: u64 = 0u64;
-    if lo < 0 { low = -(unsafe { nikaia_std::proven::add::<i64>(lo, 1) }) as u64 + 1u64; }
+    if lo < 0 { low = (0 as u64).wrapping_sub(u64::try_from(lo).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))); }
     let mut high: u64 = 0u64;
     if hi > 0 { high = hi as u64; }
     Some(low.max(high))
@@ -604,7 +604,7 @@ pub(crate) fn fb_holds(range: &Range, ty: &str) -> bool {
     let room = match fb_range(ty) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return false };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if lo < 0 && -(unsafe { nikaia_std::proven::add::<i64>(lo, 1) }) as u64 + 1u64 > room.below { return false; }
+    if lo < 0 && (0 as u64).wrapping_sub(u64::try_from(lo).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))) > room.below { return false; }
     if hi > 0 && (hi as u64) > room.above { return false; }
     true
 }
@@ -1550,8 +1550,11 @@ pub(crate) fn fb_nothing_proved() -> FbProved { FbProved { sites: vec![], below:
 
 pub(crate) fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> Option<u64> {
     if k == 0u64 || start > room { return None; }
-    let most = (room - start) / k;
-    (most + 1u64).checked_mul(width.max(1u64))
+    let most = room.wrapping_sub(start) / k;
+    match most.checked_add(1u64).as_ref() {
+        Some(__nikaia_it) => __nikaia_it.checked_mul(width.max(1u64)),
+        None => None,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
