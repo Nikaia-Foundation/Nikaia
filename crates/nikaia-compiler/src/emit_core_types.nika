@@ -76,7 +76,7 @@ impl EmitState {
 	}
 
 	/// Which shape a declared parameter takes at the C boundary, or `null`
-	/// where it is an ordinary value (ADR-c-boundary-v1 D5, D7).
+	/// where it is an ordinary value (ADR-c-boundary-v2 D5, D7).
 	fn pointer_for(
 		ref self,
 		world: ref EmitWorld,

@@ -46,7 +46,7 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
-use allocator_api2::alloc::{AllocError, Allocator, Global, Layout};
+use allocator_api2::alloc::{Global, Layout};
 use std::alloc::{GlobalAlloc, System};
 use std::cell::{Cell, UnsafeCell};
 use std::collections::{HashMap, HashSet};
@@ -2483,6 +2483,10 @@ mod list;
 pub mod placed;
 pub mod text;
 
+/// **What a place of C's memory implements** (ADR-c-boundary-v2 D16, D18):
+/// the emitter writes one per `extern` declaration whose `Vec[T]` result says
+/// `released by`.
+pub use allocator_api2::alloc::{AllocError, Allocator};
 pub use boxed::Boxed;
 pub use classes::Classes;
 pub use list::{List, Zeroed, zeroed_field};

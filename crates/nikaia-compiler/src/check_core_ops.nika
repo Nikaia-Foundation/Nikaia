@@ -156,6 +156,9 @@ fn check_core_ops_empty_list(value: ref Expr) -> bool sync {
 fn check_core_ops_view_of_a_list(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Named { name, view, .. } => view && type_last_segment(name) == "Vec",
+		// **And a run's** (`ref Array[T]`): `&[]` is either's
+		// (ADR-c-boundary-v2 D19: `sqlite3_column_blob(stmt, 0) ?? []`).
+		Ty::Pointed { slice, mutable, .. } => slice && !mutable,
 		else => false,
 	}
 }

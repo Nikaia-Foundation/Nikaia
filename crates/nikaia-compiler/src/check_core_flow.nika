@@ -340,7 +340,7 @@ fn check_core_flow_meet(
 	return Ty::Unknown
 }
 
-/// **`unsafe { … }`** (ADR-c-boundary-v1 D3): a block whose calls may name an `extern`.
+/// **`unsafe { … }`** (ADR-c-boundary-v2 D3): a block whose calls may name an `extern`.
 fn check_core_flow_unsafe[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,

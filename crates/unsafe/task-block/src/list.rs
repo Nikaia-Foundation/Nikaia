@@ -1216,6 +1216,27 @@ impl<T: Clone> List<T> {
     }
 }
 
+/// **Memory a C function hands the caller, as a list** (ADR-c-boundary-v2
+/// D16; a platform primitive, ADR-platform-layer-v1): the same memory, no
+/// copy, in a place of the declaration's own that the emitter writes. The
+/// list is never dropped as it is, nor grown through its address: the
+/// emitter's owner of it grows it through that place and gives it back with
+/// the declaration's release.
+impl<T> List<T> {
+    /// The list of `len` elements at `ptr`, with room for `capacity`.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` is non-null and holds `capacity` elements' memory, the first
+    /// `len` initialised; the list is freed and grown only through the place
+    /// that memory is from.
+    #[inline]
+    pub unsafe fn from_raw_parts(ptr: *mut T, len: usize, capacity: usize) -> List<T> {
+        // SAFETY: the caller's.
+        List::of(unsafe { PlacedVec::from_raw_parts_in(ptr, len, capacity, Address) })
+    }
+}
+
 /// **A Rust `Vec` is taken over as it is** (D8), outside every block: the
 /// same memory, no copy.
 impl<T> From<Vec<T>> for List<T> {

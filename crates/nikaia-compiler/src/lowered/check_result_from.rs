@@ -157,6 +157,7 @@ pub(crate) fn result_from_of_signature(view: &ParsedView<'_, '_, '_, '_, '_, '_,
         result_from_names(view, &function, &method.span, &method.node.ret_from, &parameters, out);
         return;
     }
+    if method.node.ret_of.is_some() { return; }
     let result = match method.node.ret_type.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
     if !holds_view(result) { return; }
     let of_subject = match method.node.receiver {

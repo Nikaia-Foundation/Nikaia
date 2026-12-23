@@ -732,6 +732,26 @@ Refused at the call, while building: two fields with one name in the input
 (`NK1312`). While running a failure is the entry's `ParseError`; the field
 names and list indices on its stack are the value's path (`$.contacts[3].email`).
 
+**An enum is read by three elements**, and the compiler owns the matching
+([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D13): `variant_name[E](name)` a variant without a
+payload by its name, `variant[E](key, value)` one with a payload under its
+name, and `variant_by_shape[E](value; unit:)` the variant whose payload's rule
+can begin with the input's next byte. An element whose `E` has no such variant
+never matches. An enum read by shape whose variants can begin with the same
+byte is refused at the call with `NK1412`. A payload is one part or named
+fields; a variant with several unnamed parts is `NK1250`.
+
+**A type may supply the rule that reads it** ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D16, D17). A
+trait declares a rule as it declares a function, `rule from_text -> Self`, and
+an `impl` defines it as a grammar's rule is written; its action is a function
+body. `text::FromText` reads decoded text and `text::FromNumber` a number's
+token; a package may declare more. The rule matches the whole content the
+format delimited. A type's name where a rule stands is that type's rule for
+the same trait, and a type without the `impl` is `NK1413`. `T::from_text(s)`
+runs the rule over the whole of `s` and throws `ParseError`. In a
+`match T::kind`, an arm `T: FromText => …` is taken where `T` implements the
+trait; the arms are tried in the order written. *Decided, not built yet.*
+
 **An entry marked `@stream`**, whose body repeats an item on a fixed path,
 hands its items over one at a time instead of a list (D7); a generic `@frame`
 rule may be folded in parallel (10.7). The call is a sequence:
@@ -812,6 +832,7 @@ and `rule WS = "" { }` skips nothing.
 | `fail("message")` | never; fails with the message | — |
 | `refuse("why")` | in an arm of a `match` on a kind: the type that takes this arm is refused at the call with `NK1250` and the reason | — |
 | `members[S](key, value, sep; name:, null:, unknown:)` | members of the struct `S` in any order, by the mapping rule above | an `S` |
+| `variant_name[E](name; name:)`, `variant[E](key, value; name:)`, `variant_by_shape[E](value; unit:)` | a variant of the enum `E` without a payload, with one, and told by its shape, as above; *decided, not built yet* | an `E` |
 | `recover(p, sync)` | `p`, and where `p` fails, skips to `sync` and reports the failure without stopping the parse | `p`'s value or the report |
 | `list(item, sep)` | `item`, separated by `sep`, zero or more | a list |
 | `fold(p, init, step)` | `p` repeated, each value folded into an accumulator started from `init`; nothing is collected | the accumulator |

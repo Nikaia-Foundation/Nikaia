@@ -98,7 +98,6 @@ pub(crate) fn published_constant(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 
 pub(crate) fn is_a_number(expr: &Expr) -> bool { matches!(expr, Expr::LitInt { .. } | Expr::LitFloat(_, _)) }
 
-#[inline(always)]
 pub(crate) fn declared_extern(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, declarations: &[Spanned<TraitMethod>]) -> Vec<DeclaredFn> {
     let mut out: Vec<DeclaredFn> = vec![];
     out.reserve(declarations.iter().size_hint().0); for declaration in declarations.iter() {
@@ -106,9 +105,40 @@ pub(crate) fn declared_extern(words: &winnow_grammar::InternerContext, aliases: 
         declared.contract.sync_claim = Sync::Asserted;
         declared.contract.fails_with = vec![];
         declared.contract.touches_a_lock = Lock::Undecided;
+        for source in extern_view_of(words, &declaration.node) { declared.contract.borrows.push(source); }
+        if declaration.node.ret_len.is_some() { declared.contract.signature = extern_run_result(declared.contract.signature); }
         out.push(DeclaredFn { key: nikaia_std::block::Text::from(words.resolve(declaration.node.name).to_string()), contract: declared.contract });
     }
     out
+}
+
+pub(crate) fn extern_view_of(words: &winnow_grammar::InternerContext, method: &TraitMethod) -> Vec<String> {
+    match method.ret_of {
+        None => vec![],
+        Some(given) => vec![nikaia_std::block::Text::from(words.resolve(given).to_string())],
+    }
+}
+
+pub(crate) fn extern_run_result(signature: Option<Signature>) -> Option<Signature> {
+    let mut written = match signature { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let result: Ty = match match written.result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return Some(written) };
+    match result {
+        Ty::Pointed { ref item, slice, mutable } => {
+            let item = nikaia_std::boxed::open(item);
+            match *item {
+                Ty::Nullable(ref element) => {
+                    let element = nikaia_std::boxed::open(element);
+                    written.result = Some(Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Pointed { item: nikaia_std::block::Boxed::new(element.clone()), slice, mutable })));
+                },
+                _ => { },
+            }
+        },
+        _ => { },
+    }
+    Some(written)
 }
 
 pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, definition: &GrammarDef) -> Vec<DeclaredFn> {
@@ -136,7 +166,7 @@ pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases:
         params.reserve(rule.args.iter().size_hint().0); for arg in rule.args.iter() { params.push((nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), written_ty(words, aliases, &arg.ty))); }
         let mut options: Vec<ConfigContract> = vec![];
         options.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { options.push(ConfigContract { name: nikaia_std::block::Text::from(words.resolve(option.name).to_string()), ty: written_ty(words, aliases, &option.ty), default: default_text(&option.default) }); }
-        contract.signature = Some(Signature { bounds: vec![], mutable: vec![], params, config: options, result, pos_from: vec![], comptime_params: vec![] });
+        contract.signature = Some(Signature { bounds: vec![], mutable: vec![], reads: vec![], params, config: options, result, pos_from: vec![], comptime_params: vec![] });
         contract.interns = grammar_entry_interns(words, definition, words.resolve(rule.name));
         out.push(DeclaredFn { key: format!("{}::{}", owner, words.resolve(rule.name)), contract });
     }
