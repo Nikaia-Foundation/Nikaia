@@ -1785,16 +1785,18 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 /// **A worker's book cut to what it found beyond the shelf beneath it**
 /// (#2931, #4173): an entry the shelf holds is the build's book's too, and
 /// [`proofs_book_merge`] adds none of them, so a part kept until every item
-/// is done holds only what is new. An invariant the worker wrote anew at a
+/// is done holds only what is new. An entry the worker searched anew
+/// because the shelf's does not check is new, and replaces the one read.
+/// An invariant the worker wrote anew at a
 /// place the shelf holds is new (the rules a type's searches kept, ADR-369
 /// D4 as amended on 2026-12-16), and replaces the one read. Only the
 /// part's own entries and invariants are walked, not the shelf.
 pub fn proofs_book_found(mut part: ProofsBook) {
 	let mut entries: collections::BTreeMap[String, ProofsEntry] = collections::BTreeMap()
 	for (key, entry) in part.entries.iter() {
-		if !part.beneath.entries.contains_key(key) {
-			entries.insert(key.clone(), entry.clone())
-		}
+		let held = part.beneath.entries.get(key)
+		if held != null && (held ?? continue) == entry { continue }
+		entries.insert(key.clone(), entry.clone())
 	}
 	part.entries = entries
 	let mut invariants: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -1809,13 +1811,14 @@ pub fn proofs_book_found(mut part: ProofsBook) {
 
 /// **What a worker's book adds to the book it was copied from**: the
 /// entries it found, the keys it asked, what it searched and where, the
-/// invariants it used. A parallel pass asks on threads of their own, and
+/// invariants it used. An entry of the part's was searched, so it replaces
+/// whatever the book holds for its key: one that does not check is
+/// searched again, and the file takes the new one. A parallel pass asks on threads of their own, and
 /// every question it asks belongs in the build's book all the same (D4).
 pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 	for (key, entry) in part.entries.iter() {
-		if !proofs_book_holds(into, key) {
-			into.entries.insert(key.clone(), entry.clone())
-		}
+		into.entries.insert(key.clone(), entry.clone())
+		into.dropped.remove(key)
 	}
 	for key in part.asked.iter() {
 		into.asked.insert(key.clone())
