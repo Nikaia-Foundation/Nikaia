@@ -1,0 +1,73 @@
+// Known defect: a pattern through a `use ... as` alias lowers the alias into Rust (#4034)
+// A pattern's path is read through the file's aliases (ADR-286 D12, ADR-140
+// D5), as a call's and a type's is: at the top, in a tuple, beside `|`, with
+// a guard, in a hole, and over a caught error, where the arms cover the
+// closed set the function fails with.
+use std::fs
+use std::io as i
+use std::process
+use std::process as proc
+use std::task as t
+use std::time
+
+struct Empty { name: String }
+
+impl Error for Empty {
+	fn message(ref self) -> String {
+		return f"empty {self.name}"
+	}
+}
+
+fn load(name: String) -> String throws {
+	if name == "" {
+		throw Empty { name: "x" }
+	}
+	return fs::read_to_string(name, fs::Root::Dir("."))
+}
+
+fn leave() -> i64 throws {
+	proc::exit(3)
+}
+
+fn slow() -> i64 throws {
+	async(within: 5.millis()) {
+		async time::sleep(2000.millis())
+		time::sleep(2000.millis())
+	}
+	return 1
+}
+
+fn main() throws {
+	let x = process::Exit::Code(4)
+	let n = match x { proc::Exit::Code(c) => c }
+	println(f"{n} {match x { proc::Exit(c) => c + 1 }}")
+	let pair = (proc::Exit::Code(5), 1)
+	let m = match pair {
+		(proc::Exit::Code(4), _) | (proc::Exit::Code(6), _) => 0,
+		(proc::Exit::Code(c), 1) if c > 4 => c,
+		else => 9,
+	}
+	println(f"{m}")
+	for name in ["", "no-such-file.txt"] {
+		let text = load(name) catch {
+			match error {
+				Empty { name } => f"empty {name}",
+				i::IoError::NotFound(_) => "not found",
+				i::IoError => "io",
+			}
+		}
+		println(text)
+	}
+	let left = leave() catch {
+		match error {
+			proc::Exit::Code(c) => c,
+		}
+	}
+	println(f"{left}")
+	let late = slow() catch {
+		match error {
+			t::TimedOut => -1,
+		}
+	}
+	println(f"{late}")
+}
