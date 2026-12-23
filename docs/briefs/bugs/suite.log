@@ -1,0 +1,71 @@
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from 70a290d4ee
+PERF check.gate 1080984403 1030274712 +4.92 per token 37492.52 36589.05 +2.47 over 2%
+PERF check.chain 497143709 505379362 -1.63 per token 19038.16 19803.26 -3.86
+PERF brc.nikaia 16105183 16120481 -0.09
+Perf: red check.gate
+
+
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+    packages/logic-sound/src/lg_sound.nika:46  NK1300  `assert(left != null)` is not proved: `left` is not a whole number the prover reads.
+    packages/logic-sound/src/lg_sound.nika:47  NK1300  `assert(right != null)` is not proved: `right` is not a whole number the prover reads.
+    packages/logic-sound/src/lg_sound.nika:49  NK1300  `assert(sum != null)` is not proved: `sum` is not a whole number the prover reads.
+    packages/logic-sound/src/lg_sound.nika:51  NK1300  `assert(logic::lg_lin_holds(made, a))` is not proved: nothing before it shows it.
+    packages/logic-sound/src/lg_sound.nika:61  NK1300  `assert(lin.terms.len() == 0)` is not proved: `lin.terms.len()` is not a whole number the prover reads.
+    packages/logic-sound/src/lg_sound.nika:62  NK1300  `assert(lin.constant > 0)`, the precondition of `lg_sound_contradiction`, is not proved: one call does not prove it.
+    packages/logic-sound/src/lg_sound.nika:63  NK1300  `assert(!logic::lg_lin_holds(lin, a))` is not proved: nothing before it shows it.
+    packages/logic-sound/src/lg_sound.nika:77  NK1300  `assert(logic::lg_replay(indexed, branch, refutation, 0) == null)` is not proved: `branch` is not a whole number the prover reads.
+    packages/logic-sound/src/lg_sound.nika:78  NK1300  `assert(!logic::lg_branch_holds(indexed, branch, a))` is not proved: nothing before it shows it.
+    packages/logic-sound/src/lg_sound.nika:113  NK1300  `assert(branch.open.contains(which))` is not proved: nothing before it shows it.
+    packages/logic-sound/src/lg_sound.nika:114  NK1300  `assert(logic::lg_branch_holds(indexed, branch, a))` is not proved: nothing before it shows it.
+    packages/logic-sound/src/lg_sound.nika:115  NK1300  `assert(lg_sound_some_case(indexed, branch, which, a))` is not proved: `a` is not a whole number the prover reads.
+    packages/logic-sound/src/lg_sound.nika:187  NK1300  `assert(lg_sound_tighten(made[from], a))` is not proved: `a` is not a whole number the prover reads.
+    packages/logic-sound/src/lg_sound.nika:197  NK1300  `assert(lg_sound_combine(made[left], by_left, made[right], by_right, a))` is not proved: `a` is not a whole number the prover reads.
+    packages/logic-sound/src/lg_sound.nika:209  NK1300  `assert(lg_sound_contradiction(last, lg_sound_test_a(indexed, x)))` is not proved: `indexed` is not a whole number the prover reads.
+  packages/logic-sound/src/main.nika NK1300: 43, the census says 0
+    packages/logic-sound/src/main.nika:77  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:78  NK1300  `assert(logic::sv_clause_holds(query.atoms, query.clauses[…], a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:79  NK1300  `assert(sv_sound_all_hold(query.atoms, ruled.got, a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:93  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:94  NK1300  `assert(sv_sound_cited_hold(atoms, entries, hints, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:95  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:107  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:108  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:125  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:126  NK1300  `assert(sv_sound_sources_hold(atoms, assumed, got, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:127  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:142  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:143  NK1300  `assert(sv_sound_sources_hold(atoms, assumed, got, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:144  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:156  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:158  NK1300  `assert(sv_sound_sum_holds(sum, a))` is not proved: `sum` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:160  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:174  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:175  NK1300  `assert(sv_sound_sum_holds(got, a))` is not proved: `got` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:176  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:193  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:194  NK1300  `assert(sv_sound_cited_hold(atoms, entries, [id], a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:196  NK1300  `assert(sv_sound_sum_holds(guard, a))` is not proved: `guard` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:200  NK1300  `assert(!logic::sv_lit_holds(atoms, lits[i], a) || sv_sound_sum_holds(lit_got[i], a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:203  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:218  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:222  NK1300  `assert(sv_sound_all_hold(after, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:238  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:241  NK1300  `assert(mq <= lv)` is not proved: `lv` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:243  NK1300  `assert(lv <= top)` is not proved: `lv` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:244  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:251  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:253  NK1300  `assert(logic::sv_xor_holds(query.atoms, x.vars, x.odd, a))` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:254  NK1300  `assert(sv_sound_all_hold(query.atoms, ruled.got, a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:267  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:268  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:269  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:285  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:286  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:287  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:302  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:303  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:304  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+fix each new warning; never add it to the census
