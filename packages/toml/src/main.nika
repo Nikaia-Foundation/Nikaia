@@ -1,0 +1,488 @@
+use std::collections
+
+// The official `toml` package (ADR-338 D2, D5): TOML text read into a struct
+// the caller declares, and a struct written as TOML.
+//
+//     use toml
+//     struct File { package: Package, }
+//     let f: File = toml::read[File](text) catch { ... }
+//
+// The struct says which keys there are, which a document must give and which
+// it may leave out, and the grammar reads each key by its field's type (Part
+// II 10.3, `T::kind`; ADR-grammar-typed-read-v2). A key the struct does not
+// name, a field given twice, a field missing and a value of the wrong type
+// are refused with the line and column, by `members`
+// (ADR-grammar-typed-read-v2 D3).
+//
+// **What it reads.** Comments, blank lines, bare and quoted keys, `[table]`
+// headers, a table also inline (`k = { a = 1 }`), text in double quotes with
+// TOML's escapes (`\"`, `\\`, `\b`, `\t`, `\n`, `\f`, `\r`, `\uXXXX`,
+// `\UXXXXXXXX`) or in single quotes with none, integers, `true`/`false`,
+// lists over several lines with a trailing comma, a field that is optional
+// (`T?`) or has a default, and a map field (`BTreeMap[String, V]`) read from a
+// table's keys: an inline table, a `[table]` of values, or a table of tables
+// (`[dependencies.json]`), and an **array of tables** (`[[package]]`, as
+// Cargo.lock is written) into a `Vec[S]` of a struct: each `[[path]]` header
+// appends one `S`, read from the keys up to the next header, and the headers
+// of one list follow each other (the element's own `[path.sub]` tables may
+// stand between them). **Dotted headers nest** (`[build.wasm]` inside
+// `[build]`, two levels down too): the key rule of `members` takes the open
+// table's path as a value (Part II 10.8), so a header is a key of the table it
+// names the parent of.
+// **What it refuses rather than misreads**: an escape TOML does not have, a
+// dotted header whose parent is not the open table (`[build.wasm]` before
+// `[build]`), a key given twice in a map, and, with the line and column of the
+// header's end, `[[path]]` on a field that is not a `Vec` of a struct,
+// `[path]` on a list of tables, and an array of tables nested in an element of
+// one (`[[a.b]]` inside `[[a]]`), which this reader does not read yet.
+//
+// **Each line owns its end.** A value is followed by its own `END` (spaces, a
+// comment, the line break and the blank lines after it), so the separator of
+// `members` is empty: a separator that consumed a line break would put the
+// parser's furthest failure past the key, and `members`' own refusals ("is
+// missing", "is given twice") would lose to it.
+
+/// **The struct a TOML text describes** (ADR-grammar-typed-read-v2 D10):
+/// `toml::read[File](text)`, or the first place where the text does not fit
+/// `File`, thrown with its line and column.
+pub fn read[T: Struct](text: String) -> T sync throws {
+	return Toml::read[T](text)
+}
+
+/// **A struct written as TOML** (ADR-338 D5), one spelling per value:
+/// `toml::read[File](toml::write(file))` gives `file` back.
+///
+/// The plain fields stand first, `key = value` each, then a `[key]` table for
+/// each field that is a struct or a map and a `[[key]]` table for each struct
+/// of a list; what stands deeper is written inline, `{ path = "p" }`. A field
+/// that is `null` is left out, a map's entries are sorted, and text is in
+/// double quotes. It writes the types `read` reads; a value of any other, a
+/// `f64` or a list of optional values, stops the program where it is written.
+pub fn write[T: Struct](value: T) -> String sync {
+	let mut out = String()
+	write_fields(T, value, false, out)
+	write_fields(T, value, true, out)
+	return out
+}
+
+/// The document's fields that are tables, or those that are not.
+fn write_fields[T](T, value: T, tables: bool, mut out: String) sync {
+	match T::kind {
+		Struct(s) => {
+			for f in s::fields {
+				write_field(f.ty, f.name, f.of(value), tables, out)
+			}
+		},
+		else => {},
+	}
+}
+
+/// One field of the document, where it belongs to the pass.
+fn write_field[T](T, name: String, value: T, tables: bool, mut out: String) sync {
+	match T::kind {
+		Maybe(A) => match value {
+			null => {},
+			given => write_field(A, name, given, tables, out),
+		},
+		Struct(_) => {
+			if tables {
+				write_header(f"[{name}]", out)
+				for line in entries(T, value) {
+					out.push_str(f"{line}\n")
+				}
+			}
+		},
+		Map(K, V) => {
+			if tables {
+				write_header(f"[{name}]", out)
+				for line in entries(T, value) {
+					out.push_str(f"{line}\n")
+				}
+			}
+		},
+		List(A) => match A::kind {
+			Struct(_) => {
+				if !tables && value.is_empty() {
+					out.push_str(f"{name} = []\n")
+				}
+				if tables {
+					for each in value {
+						write_header(f"[[{name}]]", out)
+						for line in entries(A, each) {
+							out.push_str(f"{line}\n")
+						}
+					}
+				}
+			},
+			else => {
+				if !tables {
+					out.push_str(f"{name} = {inline(T, value)}\n")
+				}
+			},
+		},
+		else => {
+			if !tables {
+				out.push_str(f"{name} = {inline(T, value)}\n")
+			}
+		},
+	}
+}
+
+/// A table's header, a blank line before it but at the start.
+fn write_header(header: String, mut out: String) sync {
+	if !out.is_empty() {
+		out.push('\n')
+	}
+	out.push_str(f"{header}\n")
+}
+
+/// What stands in a table, `key = value` each: a struct's fields but the
+/// `null` ones, in order, or a map's entries, sorted.
+fn entries[T](T, value: T) -> Vec[String] sync {
+	let mut out: Vec[String] = []
+	match T::kind {
+		Struct(s) => {
+			for f in s::fields {
+				write_entry(f.ty, f.name, f.of(value), out)
+			}
+		},
+		Map(K, V) => {
+			for (key, given) in value {
+				out.push(f"{written_key(K, key)} = {inline(V, given)}")
+			}
+			out.sort()
+		},
+		else => {},
+	}
+	return out
+}
+
+/// One field of a table, nothing where it is `null`.
+fn write_entry[T](T, name: String, value: T, mut out: Vec[String]) sync {
+	match T::kind {
+		Maybe(A) => match value {
+			null => {},
+			given => write_entry(A, name, given, out),
+		},
+		else => out.push(f"{name} = {inline(T, value)}"),
+	}
+}
+
+/// A value where it stands after its key or in a list.
+fn inline[T](T, value: T) -> String sync {
+	return match T::kind {
+		Text => quoted(value),
+		I64 => f"{value}",
+		Bool => f"{value}",
+		List(A) => {
+			let mut parts: Vec[String] = []
+			for each in value {
+				parts.push(inline(A, each))
+			}
+			f"[{parts.join(", ")}]"
+		},
+		Struct(_) => braced(entries(T, value)),
+		Map(K, V) => braced(entries(T, value)),
+	}
+}
+
+fn braced(entries: Vec[String]) -> String sync {
+	if entries.is_empty() {
+		return "{}"
+	}
+	return f"{{ {entries.join(", ")} }}"
+}
+
+/// A map's key, bare where TOML takes it so, else in double quotes.
+fn written_key[K](K, key: K) -> String sync {
+	return match K::kind {
+		Text => if bare(key) { key.clone() } else { quoted(key) },
+	}
+}
+
+/// Whether a key may stand without quotes: letters, digits, `_` and `-`.
+fn bare(key: String) -> bool sync {
+	return !key.is_empty()
+		&& key.scalars.all(fn(c) {
+			(c >= 'a' && c <= 'z')
+				|| (c >= 'A' && c <= 'Z')
+				|| (c >= '0' && c <= '9')
+				|| c == '_'
+				|| c == '-'
+		})
+}
+
+/// Text in double quotes, with TOML's escapes for what may not stand there:
+/// the quote, the backslash and the control characters.
+fn quoted(text: String) -> String sync {
+	let mut out = String()
+	out.push('"')
+	for c in text.scalars {
+		let code = c as i64
+		if c == '"' {
+			out.push_str("\\\"")
+		} else if c == '\\' {
+			out.push_str("\\\\")
+		} else if c == '\n' {
+			out.push_str("\\n")
+		} else if c == '\t' {
+			out.push_str("\\t")
+		} else if c == '\r' {
+			out.push_str("\\r")
+		} else if code < 32 || code == 127 {
+			out.push_str(f"\\u{code:04X}")
+		} else {
+			out.push(c)
+		}
+	}
+	out.push('"')
+	return out
+}
+
+/// **A TOML document read into a declared struct** (ADR-grammar-typed-read-v2,
+/// #2602): `Toml::read[T](text)` gives the `T` the document describes, or
+/// throws the first place it does not. TOML is text throughout (ADR-grammar-input-v1 D14).
+@text
+pub grammar Toml {
+	rule WS = "" -> { }
+	entry rule read[T: Struct] -> T = GAP m:members[T](SubKey(""), Line[_], empty) eof -> { m }
+	rule SP = (" " | "\t")* -> { }
+	rule COMMENT = "#" (x:any if(x != '\n'))* -> { }
+	rule GAP = (SP COMMENT? line_ending)* -> { }
+	rule END = SP COMMENT? (line_ending GAP | eof) -> { }
+	rule AS = (" " | "\t" | line_ending | COMMENT)* -> { }
+	rule BareCh -> i64 = x:any if((x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z') || (x >= '0' && x <= '9') || x == '_' || x == '-') -> {
+		1
+	}
+	rule StrCh -> i64 = x:any if(x != '"' && x != '\\' && x != '\n') -> { 1 }
+	rule LitCh -> i64 = x:any if(x != '\'' && x != '\n') -> { 1 }
+	rule Str -> String =
+		"\"" s:text(StrCh*) "\"" -> { s }
+		| "\"" ps:StrPart* "\"" -> { ps.join("") }
+		| "'" s:text(LitCh*) "'" -> { s }
+	rule StrPart -> String = s:text(StrCh+) -> { s } | "\\" => e:Escape -> { e }
+	rule Escape -> String =
+		"\"" -> { "\"" }
+		| "\\" -> { "\\" }
+		| "n" -> { "\n" }
+		| "t" -> { "\t" }
+		| "r" -> { "\r" }
+		| "b" -> { "\u{8}" }
+		| "f" -> { "\u{c}" }
+		| "u" => s:text(hex_digit{4}) -> { scalar_of(s) }
+		| "U" => s:text(hex_digit{8}) -> { scalar_of(s) }
+		| c:text(any) => -> { throw UnknownEscape { escape: c.clone() } }
+	rule KeyName -> String = s:text(BareCh+) -> { s } | s:Str -> { s }
+	rule Path -> Vec[String] = SP ks:list(KeyName, (SP "." SP)) SP "]" -> {
+		let mut o: Vec[String] = []
+		for k in ks {
+			o.push(k.clone())
+		}
+		o
+	}
+	rule Header -> Vec[String] = "[" h:Path -> { h }
+	rule Tables -> Vec[String] = "[[" h:Path "]" -> { h }
+	rule LineKey -> String = SP not("[") k:KeyName SP "=" SP -> { k }
+	rule SubKey(open: String) -> String =
+		SP h:peek(Header) if(parent(h) == open) -> { h[h.len() - 1].clone() }
+		| SP h:peek(Header) if(h.len() >= 2 && grand(h) == open) "[" -> {
+			h[h.len() - 2].clone()
+		}
+		| SP h:peek(Tables) if(parent(h) == open) -> { h[h.len() - 1].clone() }
+		| k:LineKey -> { k }
+	rule ElementKey(open: String) -> String =
+		SP h:Tables if(parent(h) == open) => -> {
+			throw TablesNested { path: dotted(h) }
+		}
+		| k:SubKey(open) -> { k }
+	rule InlineKey -> String = AS k:KeyName SP "=" SP -> { k }
+	rule Line[T] -> T = match T::kind {
+		Maybe(A) => v:Line[A] -> { v }
+		Struct(_) => v:Inline[T] END -> { v } | h:Header END m:members[T](
+			SubKey(path(h)),
+			Line[_],
+			empty,
+		) -> { m }
+			| h:Tables => -> { throw NotTables { path: dotted(h) } }
+		List(A) => v:Value[T] END -> { v } | es:TableList[A] -> {
+			let mut o: T = T()
+			for x in es {
+				o.push(x.clone())
+			}
+			o
+		}
+		Map(K, V) => v:Value[T] END -> { v }
+			| h:Header END es:MapLine[V](path(h))* -> {
+				let mut m: T = T()
+				for (k, x) in es {
+					if m.contains_key(k) {
+						throw KeyTwice { key: k.clone() }
+					}
+					m.insert(k.clone(), x.clone())
+				}
+				m
+			}
+			| h:peek(Path) first:MapFirst[V] es:MapLine[V](parent(h))* -> {
+				let mut m: T = T()
+				m.insert(first.0.clone(), first.1.clone())
+				for (k, x) in es {
+					if m.contains_key(k) {
+						throw KeyTwice { key: k.clone() }
+					}
+					m.insert(k.clone(), x.clone())
+				}
+				m
+			}
+			| h:Tables => -> { throw NotTables { path: dotted(h) } }
+		else => v:Value[T] END -> { v } | h:Tables => -> {
+			throw NotTables { path: dotted(h) }
+		}
+	}
+	rule TableList[A] -> Vec[A] = match A::kind {
+		Struct(_) => h:peek(Tables) es:TableItem[A](path(h))+ -> {
+			let mut o: Vec[A] = []
+			for x in es {
+				o.push(x.clone())
+			}
+			o
+		}
+			| h:Header => -> { throw TablesMixed { path: dotted(h) } }
+		else => h:Tables => -> { throw NotTables { path: dotted(h) } }
+	}
+	rule TableItem[S: Struct](at: String) -> S = SP h:Tables if(path(h) == at) END m:members[S](
+		ElementKey(at),
+		Line[_],
+		empty,
+	) -> { m }
+	rule MapLine[V](open: String) -> (String, V) = k:SubKey(open) v:Line[V] -> {
+		(k.clone(), v.clone())
+	}
+	rule MapFirst[V] -> (String, V) = h:peek(Path) v:TableAt[V] -> {
+		(h[h.len() - 1].clone(), v.clone())
+	}
+	rule TableAt[V] -> V = match V::kind {
+		Struct(_) => h:Path END m:members[V](SubKey(path(h)), Line[_], empty) -> { m }
+		else => v:Line[V] -> { v }
+	}
+	rule Value[T] -> T = match T::kind {
+		Text => s:Str -> { s }
+		I64 => n:dec[i64](text("-"? digit+)) -> { n }
+		Bool => "true" -> { true } | "false" -> { false }
+		List(A) => "[" AS xs:list(Item[A], ",") ","? AS "]" -> {
+			let mut o: T = T()
+			for x in xs {
+				o.push(x.clone())
+			}
+			o
+		}
+		Maybe(A) => v:Value[A] -> { v }
+		Struct(_) => v:Inline[T] -> { v }
+		Map(K, V) => "{" es:list(InlineEntry[V], (AS ",")) AS "}" -> {
+			let mut m: T = T()
+			for (k, x) in es {
+				if m.contains_key(k) {
+					throw KeyTwice { key: k.clone() }
+				}
+				m.insert(k.clone(), x.clone())
+			}
+			m
+		}
+	}
+	rule Item[A] -> A = AS v:Value[A] AS -> { v }
+	rule InlineEntry[V] -> (String, V) = k:InlineKey v:Value[V] -> { (k.clone(), v.clone()) }
+	rule Inline[S: Struct] -> S = "{" m:members[S](InlineKey, Value[_], AS ",") AS "}" -> { m }
+}
+
+pub struct KeyTwice {
+	pub key: String,
+}
+
+impl Error for KeyTwice {
+	fn message(ref self) -> String {
+		return f"the key `{self.key}` is given twice"
+	}
+}
+
+/// `[[path]]` names a field that is not a list of structs.
+pub struct NotTables {
+	pub path: String,
+}
+
+impl Error for NotTables {
+	fn message(ref self) -> String {
+		return f"`[[{self.path}]]` names a field that is not a list of tables"
+	}
+}
+
+/// `[path]` names a list of structs, which `[[path]]` gives.
+pub struct TablesMixed {
+	pub path: String,
+}
+
+impl Error for TablesMixed {
+	fn message(ref self) -> String {
+		return f"`[{self.path}]` names a list of tables: each element is a `[[{self.path}]]`"
+	}
+}
+
+/// `[[a.b]]` inside an element of `[[a]]`, which this reader does not read yet.
+pub struct TablesNested {
+	pub path: String,
+}
+
+impl Error for TablesNested {
+	fn message(ref self) -> String {
+		return f"`[[{self.path}]]` inside an element of an array of tables is not read yet"
+	}
+}
+
+fn dotted(ks: ref Vec[String]) -> String {
+	return ks.join(".")
+}
+
+fn path(ks: ref Vec[String]) -> String {
+	return ks.join("\n")
+}
+
+fn parent(ks: ref Vec[String]) -> String {
+	let mut p: Vec[String] = []
+	for k in ks.iter().take(ks.len() - 1) {
+		p.push(k.clone())
+	}
+	return p.join("\n")
+}
+
+fn grand(ks: ref Vec[String]) -> String {
+	let mut p: Vec[String] = []
+	for k in ks.iter().take(ks.len() - 2) {
+		p.push(k.clone())
+	}
+	return p.join("\n")
+}
+
+/// An escape in a double-quoted text that TOML does not have.
+pub struct UnknownEscape {
+	pub escape: String,
+}
+
+impl Error for UnknownEscape {
+	fn message(ref self) -> String {
+		return f"`\\{self.escape}` is no escape of TOML"
+	}
+}
+
+/// The character of `\uXXXX`, by its hexadecimal digits: a surrogate and a
+/// number past U+10FFFF name none.
+fn scalar_of(digits: String) -> String throws {
+	let mut code = 0
+	for d in digits.scalars {
+		let at = "0123456789abcdef".scalars.position(fn(c) { c == d.to_ascii_lowercase() })
+		code = code * 16 + (at ?? 0)
+	}
+	if code >= 0 && code <= 0x10FFFF && (code < 0xD800 || code > 0xDFFF) {
+		let mut out = String()
+		out.push(scalar::from(code))
+		return out
+	}
+	throw UnknownEscape { escape: f"u{digits}" }
+}

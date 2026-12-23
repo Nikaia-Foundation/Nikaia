@@ -1,0 +1,46 @@
+format = -1
+grid = [[1, 2], [], [3]]
+
+[package]
+name = "base85n"
+edition = 2026
+publish = true
+description = "both 'kinds' of \"quote\", a \\, a tab\t, a line\nbreak, \u001B and é😀"
+authors = ["a", "b"]
+
+[limits]
+
+[[version]]
+version = "0.1.0"
+dependencies = []
+
+[[version]]
+version = "0.2.0"
+subdir = "packages/x"
+dependencies = [{ name = "json", range = "^1", public = true }, { name = "toml", public = false }]
+
+[aliases]
+"" = "empty"
+"a key" = "quoted \"twice\""
+b = "bee"
+
+[sources]
+a-b = { path = "../a-b", features = ["x", "y"] }
+json = { path = "../json", features = ["x", "y"] }
+z = { path = "../z", features = ["x", "y"] }
+--- the same value: true, the same text: true
+title = ""
+format = 0
+version = []
+grid = []
+
+[package]
+name = ""
+edition = 0
+publish = false
+authors = []
+
+[aliases]
+
+[sources]
+--- the same value: true, the same text: true

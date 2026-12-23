@@ -1,0 +1,34 @@
+// `use toml` takes the official package in without a `[dependencies]` entry
+// (ADR-338 D3, #4619): `toml::read[File]` reads a text into a struct the program
+// declares, and `toml::write` gives a text that reads back as the same value,
+// from a `sync` function too.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::run(toolchain(), [command]; dir: f"{at}/app")
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 || out.stderr.contains("warning") { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{at}/app/src"])
+	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use toml\n\nstruct Head { name: String, }\n\nstruct File { package: Head, }\n\nfn again(f: File) -> File sync throws { return toml::read[File](toml::write(f)) }\n\nfn main() throws {\n\tlet f: File = toml::read[File](\"[package]\\nname = \\\"base85n\\\"\\n\")\n\tprintln(f.package.name)\n\tprint(toml::write(f))\n\tprintln(f\"{again(f) == f}\")\n}\n",
+	)
+	said(tmp, "run")
+}
