@@ -166,13 +166,133 @@ fn ov_item(
 	mut found: Vec[OvFound],
 ) sync {
 	match item {
-		Item::Fn { body, .. } => ov_block(body, words, intern, aliases, enums, found),
+		Item::Fn { config, body, .. } => {
+			ov_params(config, words, intern, aliases, enums, found)
+			ov_block(body, words, intern, aliases, enums, found)
+		},
+		Item::Struct { fields, rules, .. } => {
+			for mut field in fields {
+				if field.default != null {
+					ov_expr(field.default.value, words, intern, aliases, enums, found)
+				}
+			}
+			for mut rule in rules {
+				ov_expr(rule.node, words, intern, aliases, enums, found)
+			}
+		},
+		Item::Comptime { value, .. } => ov_expr(value, words, intern, aliases, enums, found),
+		Item::Grammar(def) => {
+			for mut rule in def.rules {
+				ov_params(rule.config, words, intern, aliases, enums, found)
+				ov_alts(rule.alts, words, intern, aliases, enums, found)
+			}
+		},
 		Item::Test { body, .. } => ov_block(body, words, intern, aliases, enums, found),
 		Item::Bench { body, .. } => ov_block(body, words, intern, aliases, enums, found),
 		Item::Impl { methods, .. } => {
 			for mut method in methods {
 				ov_item(method.node, words, intern, aliases, enums, found)
 			}
+		},
+		else => {},
+	}
+}
+
+/// The defaults of a function's or a rule's options.
+fn ov_params(
+	mut params: Vec[ConfigParam],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	for mut param in params {
+		ov_expr(param.default, words, intern, aliases, enums, found)
+	}
+}
+
+/// A rule's alternatives: the values its pattern holds, and the action.
+fn ov_alts(
+	mut alts: Vec[GrammarAlt],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	for mut alt in alts {
+		ov_rule_pattern(alt.pattern.node, words, intern, aliases, enums, found)
+		ov_else(alt.action, words, intern, aliases, enums, found)
+	}
+}
+
+fn ov_rule_patterns(
+	mut patterns: Vec[Spanned[Pattern]],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	for mut pattern in patterns {
+		ov_rule_pattern(pattern.node, words, intern, aliases, enums, found)
+	}
+}
+
+fn ov_rule_pattern(
+	mut pattern: Pattern,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	aliases: ref collections::BTreeMap[String, String],
+	enums: ref OvEnums,
+	mut found: Vec[OvFound],
+) sync {
+	match pattern {
+		Pattern::Seq(parts) => ov_rule_patterns(parts, words, intern, aliases, enums, found),
+		Pattern::Choice(parts) => ov_rule_patterns(parts, words, intern, aliases, enums, found),
+		Pattern::Bind { pat, .. } => ov_rule_pattern(
+			pat.node,
+			words,
+			intern,
+			aliases,
+			enums,
+			found,
+		),
+		Pattern::Repeat { pat, .. } => ov_rule_pattern(
+			pat.node,
+			words,
+			intern,
+			aliases,
+			enums,
+			found,
+		),
+		Pattern::Group(pat) => ov_rule_pattern(pat.node, words, intern, aliases, enums, found),
+		Pattern::Ref { args, config, .. } => {
+			ov_rule_patterns(args, words, intern, aliases, enums, found)
+			ov_config(config, words, intern, aliases, enums, found)
+		},
+		Pattern::Call { args, config, .. } => {
+			ov_all(args, words, intern, aliases, enums, found)
+			ov_config(config, words, intern, aliases, enums, found)
+		},
+		Pattern::Counted { pat, low, high, .. } => {
+			ov_rule_pattern(pat.node, words, intern, aliases, enums, found)
+			ov_expr(low, words, intern, aliases, enums, found)
+			ov_maybe(high, words, intern, aliases, enums, found)
+		},
+		Pattern::Guard { cond, .. } => ov_expr(cond, words, intern, aliases, enums, found),
+		Pattern::Members { key, sep, .. } => {
+			ov_rule_pattern(key.node, words, intern, aliases, enums, found)
+			ov_rule_pattern(sep.node, words, intern, aliases, enums, found)
+		},
+		Pattern::Fold(spec) => {
+			ov_all(spec.args, words, intern, aliases, enums, found)
+			ov_config(spec.options, words, intern, aliases, enums, found)
+			ov_expr(spec.init, words, intern, aliases, enums, found)
+			ov_expr(spec.step, words, intern, aliases, enums, found)
+			ov_maybe(spec.merge, words, intern, aliases, enums, found)
+			ov_config(spec.config, words, intern, aliases, enums, found)
 		},
 		else => {},
 	}
@@ -214,6 +334,8 @@ fn ov_stmt(
 			ov_expr(cond, words, intern, aliases, enums, found)
 			ov_block(body, words, intern, aliases, enums, found)
 		},
+		Stmt::Comptime { value, .. } => ov_expr(value, words, intern, aliases, enums, found),
+		Stmt::Emit(value) => ov_expr(value, words, intern, aliases, enums, found),
 		Stmt::Return(value) => ov_maybe(value, words, intern, aliases, enums, found),
 		Stmt::Expr(value) => ov_expr(value, words, intern, aliases, enums, found),
 		else => {},
@@ -315,7 +437,37 @@ fn ov_expr(
 		},
 		Expr::Unary { expr: inner, .. } => ov_expr(inner, words, intern, aliases, enums, found),
 		Expr::Try(inner, _) => ov_expr(inner, words, intern, aliases, enums, found),
-		Expr::Async(inner, _, _, _, _) => ov_expr(inner, words, intern, aliases, enums, found),
+		Expr::Async(inner, _, policy, within, limit) => {
+			ov_expr(inner, words, intern, aliases, enums, found)
+			ov_maybe(policy, words, intern, aliases, enums, found)
+			ov_maybe(within, words, intern, aliases, enums, found)
+			ov_maybe(limit, words, intern, aliases, enums, found)
+		},
+		Expr::LitInterpolated { parts, .. } => {
+			for mut part in parts {
+				match part {
+					FPart::Hole { expr: hole, .. } => ov_expr(
+						hole,
+						words,
+						intern,
+						aliases,
+						enums,
+						found,
+					),
+					else => {},
+				}
+			}
+		},
+		// `async(race)` and `select`: each arm's value and body.
+		Expr::Select(arms, _, policy, within, limit, _) => {
+			for mut arm in arms {
+				ov_expr(arm.value, words, intern, aliases, enums, found)
+				ov_block(arm.body, words, intern, aliases, enums, found)
+			}
+			ov_maybe(policy, words, intern, aliases, enums, found)
+			ov_maybe(within, words, intern, aliases, enums, found)
+			ov_maybe(limit, words, intern, aliases, enums, found)
+		},
 		Expr::Throw(inner, _) => ov_expr(inner, words, intern, aliases, enums, found),
 		Expr::Cast { expr: inner, .. } => ov_expr(inner, words, intern, aliases, enums, found),
 		Expr::Return(value, _) => ov_maybe(value, words, intern, aliases, enums, found),
@@ -361,17 +513,19 @@ fn ov_expr(
 			ov_fields(fields, words, intern, aliases, enums, found)
 		},
 		Expr::Block(block, _) => ov_block(block, words, intern, aliases, enums, found),
-		Expr::AsyncGroup(block, _, _, _, _) => ov_block(
-			block,
-			words,
-			intern,
-			aliases,
-			enums,
-			found,
-		),
+		Expr::AsyncGroup(block, _, policy, within, limit) => {
+			ov_block(block, words, intern, aliases, enums, found)
+			ov_maybe(policy, words, intern, aliases, enums, found)
+			ov_maybe(within, words, intern, aliases, enums, found)
+			ov_maybe(limit, words, intern, aliases, enums, found)
+		},
 		Expr::Unsafe(block, _) => ov_block(block, words, intern, aliases, enums, found),
 		Expr::Closure { body, .. } => ov_block(body, words, intern, aliases, enums, found),
-		Expr::Spawn { body, .. } => ov_expr(body, words, intern, aliases, enums, found),
+		Expr::Spawn { body, within, admission, .. } => {
+			ov_expr(body, words, intern, aliases, enums, found)
+			ov_maybe(within, words, intern, aliases, enums, found)
+			ov_maybe(admission, words, intern, aliases, enums, found)
+		},
 		else => {},
 	}
 	ov_rewrite(expr, words, intern, aliases, enums, found)

@@ -91,10 +91,84 @@ pub(crate) fn ov_refuse(found: &mut Vec<OvFound>, id: u32, head: String, help: S
 // this was written - see `contracts::sync`.
 pub(crate) fn ov_item(item: &mut Item, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
     match item {
-        Item::Fn { body, .. } => { ov_block(&mut *body, words, &mut &mut *intern, aliases, enums, found); },
+        Item::Fn { config, body, .. } => {
+            ov_params(&mut *config, words, &mut &mut *intern, aliases, enums, found);
+            ov_block(&mut *body, words, &mut &mut *intern, aliases, enums, found);
+        },
+        Item::Struct { fields, rules, .. } => {
+            for field in fields.iter_mut() { if (*field).default.is_some() { ov_expr(&mut (*field).default.as_mut().unwrap().value, words, &mut &mut *intern, aliases, enums, found); } }
+            for rule in rules.iter_mut() { ov_expr(&mut (*rule).node, words, &mut &mut *intern, aliases, enums, found); }
+        },
+        Item::Comptime { value, .. } => { ov_expr(&mut *value, words, &mut &mut *intern, aliases, enums, found); },
+        Item::Grammar(def) => {
+            for rule in def.rules.iter_mut() {
+                ov_params(&mut (*rule).config, words, &mut &mut *intern, aliases, enums, found);
+                ov_alts(&mut (*rule).alts, words, &mut &mut *intern, aliases, enums, found);
+            }
+        },
         Item::Test { body, .. } => { ov_block(&mut *body, words, &mut &mut *intern, aliases, enums, found); },
         Item::Bench { body, .. } => { ov_block(&mut *body, words, &mut &mut *intern, aliases, enums, found); },
         Item::Impl { methods, .. } => { for method in methods.iter_mut() { ov_item(&mut (*method).node, words, &mut &mut *intern, aliases, enums, found); } },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn ov_params(params: &mut Vec<ConfigParam>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { for param in params.iter_mut() { ov_expr(&mut (*param).default, words, &mut *intern, aliases, enums, found); } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn ov_alts(alts: &mut Vec<GrammarAlt>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
+    for alt in alts.iter_mut() {
+        ov_rule_pattern(&mut (*alt).pattern.node, words, &mut *intern, aliases, enums, found);
+        ov_else(&mut (*alt).action, words, &mut *intern, aliases, enums, found);
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn ov_rule_patterns(patterns: &mut Vec<Spanned<Pattern>>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { for pattern in patterns.iter_mut() { ov_rule_pattern(&mut (*pattern).node, words, &mut &mut *intern, aliases, enums, found); } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn ov_rule_pattern(pattern: &mut Pattern, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
+    match pattern {
+        Pattern::Seq(parts) => { ov_rule_patterns(&mut *parts, words, &mut &mut *intern, aliases, enums, found); },
+        Pattern::Choice(parts) => { ov_rule_patterns(&mut *parts, words, &mut &mut *intern, aliases, enums, found); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); ov_rule_pattern(&mut pat.node, words, &mut &mut *intern, aliases, enums, found); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); ov_rule_pattern(&mut pat.node, words, &mut &mut *intern, aliases, enums, found); },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); ov_rule_pattern(&mut pat.node, words, &mut &mut *intern, aliases, enums, found); },
+        Pattern::Ref { args, config, .. } => {
+            ov_rule_patterns(&mut *args, words, &mut &mut *intern, aliases, enums, found);
+            ov_config(&mut *config, words, &mut &mut *intern, aliases, enums, found);
+        },
+        Pattern::Call { args, config, .. } => {
+            ov_all(&mut *args, words, &mut &mut *intern, aliases, enums, found);
+            ov_config(&mut *config, words, &mut &mut *intern, aliases, enums, found);
+        },
+        Pattern::Counted { pat, low, high, .. } => {
+            let pat = nikaia_std::boxed::open(pat);
+            ov_rule_pattern(&mut pat.node, words, &mut &mut *intern, aliases, enums, found);
+            ov_expr(&mut *low, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *high, words, &mut &mut *intern, aliases, enums, found);
+        },
+        Pattern::Guard { cond, .. } => { ov_expr(&mut *cond, words, &mut &mut *intern, aliases, enums, found); },
+        Pattern::Members { key, sep, .. } => {
+            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
+            ov_rule_pattern(&mut key.node, words, &mut &mut *intern, aliases, enums, found);
+            ov_rule_pattern(&mut sep.node, words, &mut &mut *intern, aliases, enums, found);
+        },
+        Pattern::Fold(spec) => {
+            ov_all(&mut spec.args, words, &mut &mut *intern, aliases, enums, found);
+            ov_config(&mut spec.options, words, &mut &mut *intern, aliases, enums, found);
+            ov_expr(&mut spec.init, words, &mut &mut *intern, aliases, enums, found);
+            ov_expr(&mut spec.step, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut spec.merge, words, &mut &mut *intern, aliases, enums, found);
+            ov_config(&mut spec.config, words, &mut &mut *intern, aliases, enums, found);
+        },
         _ => { },
     }
 }
@@ -121,6 +195,8 @@ pub(crate) fn ov_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, 
             ov_expr(&mut *cond, words, &mut &mut *intern, aliases, enums, found);
             ov_block(&mut *body, words, &mut &mut *intern, aliases, enums, found);
         },
+        Stmt::Comptime { value, .. } => { ov_expr(&mut *value, words, &mut &mut *intern, aliases, enums, found); },
+        Stmt::Emit(value) => { ov_expr(&mut *value, words, &mut &mut *intern, aliases, enums, found); },
         Stmt::Return(value) => { ov_maybe(&mut *value, words, &mut &mut *intern, aliases, enums, found); },
         Stmt::Expr(value) => { ov_expr(&mut *value, words, &mut &mut *intern, aliases, enums, found); },
         _ => { },
@@ -176,7 +252,31 @@ pub(crate) fn ov_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, 
         },
         Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); ov_expr(&mut *inner, words, &mut &mut *intern, aliases, enums, found); },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); ov_expr(&mut *inner, words, &mut &mut *intern, aliases, enums, found); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); ov_expr(&mut *inner, words, &mut &mut *intern, aliases, enums, found); },
+        Expr::Async(inner, _, policy, within, limit) => {
+            let inner = nikaia_std::boxed::open(inner); let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit);
+            ov_expr(&mut *inner, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *policy, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *within, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *limit, words, &mut &mut *intern, aliases, enums, found);
+        },
+        Expr::LitInterpolated { parts, .. } => {
+            for part in parts.iter_mut() {
+                match &mut *part {
+                    FPart::Hole { expr: hole, .. } => { ov_expr(&mut *hole, words, &mut &mut *intern, aliases, enums, found); },
+                    _ => { },
+                }
+            }
+        },
+        Expr::Select(arms, _, policy, within, limit, _) => {
+            let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit);
+            for arm in arms.iter_mut() {
+                ov_expr(&mut (*arm).value, words, &mut &mut *intern, aliases, enums, found);
+                ov_block(&mut (*arm).body, words, &mut &mut *intern, aliases, enums, found);
+            }
+            ov_maybe(&mut *policy, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *within, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *limit, words, &mut &mut *intern, aliases, enums, found);
+        },
         Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); ov_expr(&mut *inner, words, &mut &mut *intern, aliases, enums, found); },
         Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); ov_expr(&mut *inner, words, &mut &mut *intern, aliases, enums, found); },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); ov_maybe(&mut *value, words, &mut &mut *intern, aliases, enums, found); },
@@ -230,10 +330,21 @@ pub(crate) fn ov_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, 
             ov_fields(&mut *fields, words, &mut &mut *intern, aliases, enums, found);
         },
         Expr::Block(block, _) => { ov_block(&mut *block, words, &mut &mut *intern, aliases, enums, found); },
-        Expr::AsyncGroup(block, _, _, _, _) => { ov_block(&mut *block, words, &mut &mut *intern, aliases, enums, found); },
+        Expr::AsyncGroup(block, _, policy, within, limit) => {
+            let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit);
+            ov_block(&mut *block, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *policy, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *within, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *limit, words, &mut &mut *intern, aliases, enums, found);
+        },
         Expr::Unsafe(block, _) => { ov_block(&mut *block, words, &mut &mut *intern, aliases, enums, found); },
         Expr::Closure { body, .. } => { ov_block(&mut *body, words, &mut &mut *intern, aliases, enums, found); },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); ov_expr(&mut *body, words, &mut &mut *intern, aliases, enums, found); },
+        Expr::Spawn { body, within, admission, .. } => {
+            let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
+            ov_expr(&mut *body, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *within, words, &mut &mut *intern, aliases, enums, found);
+            ov_maybe(&mut *admission, words, &mut &mut *intern, aliases, enums, found);
+        },
         _ => { },
     }
     ov_rewrite(expr, words, &mut &mut *intern, aliases, enums, found);
