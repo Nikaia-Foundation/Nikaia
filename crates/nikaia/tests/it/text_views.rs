@@ -302,7 +302,8 @@ fn ref_string_outside_the_c_boundary_is_a_warning() {
                   }\n\n\
                   fn first(a: ref String) -> ref String {\n\
                   \x20   let b: ref String = a\n\
-                  \x20   return b\n\
+                  \x20   if b == \"\" { return \"\" }\n\
+                  \x20   return a\n\
                   }\n\n\
                   fn main() throws {\n\
                   \x20   let n = Named { name: null }\n\
