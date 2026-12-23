@@ -417,7 +417,7 @@ fn emit_call_named(world: ref EmitWorld, receiver: ref Expr, wanted: String) -> 
 fn emit_arity_refused(name: String, count: i64, flow: EmitFlow) -> EmitRefused {
 	return EmitRefused {
 		message: f"The compiler met `{name}` with {count} arguments, which its checker does not let through: this is a defect of the compiler.",
-		at: flow.statement,
+		at: flow.refused_at(),
 	}
 }
 
@@ -2042,7 +2042,7 @@ impl EmitState {
 			let callee = pausing ?? ""
 			throw EmitRefused {
 				message: f"This lambda calls `{callee}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{callee}` outside the lambda and pass in the value.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// **A call to a code parameter whose type may pause** (ADR-277 D11). It
@@ -2441,7 +2441,7 @@ impl EmitState {
 								walk,
 								f"{package}{book}::{rule}",
 								stream_item,
-								flow.statement,
+								flow.refused_at(),
 							)
 						}
 						out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({package}{emit_stream_walk_name(book, rule)}({side}(::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
@@ -3233,7 +3233,7 @@ impl EmitState {
 					if self.grammars.contains_key(written) {
 						throw EmitRefused {
 							message: f"A grammar's rules are reached with `::`, not a dot. Write `{written}::{name}(…)`.",
-							at: flow.statement,
+							at: flow.refused_at(),
 						}
 					}
 				},
@@ -4309,7 +4309,7 @@ impl EmitState {
 			// `emit_kept_walk` write, and no program reaches here.
 			throw EmitRefused {
 				message: f"This lambda pauses, and the compiler has no loop for `{name}` with it here. Write a `for x in … {{ … }}` loop instead, and do the work inside it.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		} else if kind == 3 {
 			self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
@@ -4677,14 +4677,14 @@ impl EmitState {
 		if self.facts.pausing_walks.contains(on_node) {
 			throw EmitRefused {
 				message: f"`{name}` can't be used on a sequence whose steps pause. Write a `for x in … {{ … }}` loop instead, and do the work inside it.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		if self.method_pauses(on_node) {
 			if flow.in_lambda {
 				throw EmitRefused {
 					message: f"This lambda calls `{name}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{name}` outside the lambda and pass in the value.",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			}
 			if callee.starts_with("task::ChildHandle::join") {
@@ -4800,13 +4800,13 @@ impl EmitState {
 		if !first_ok && !emit_race_first_ends(world, policy) {
 			throw EmitRefused {
 				message: "`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		if flow.in_lambda {
 			throw EmitRefused {
 				message: f"This lambda runs a race (`par_iter(race:).{name}`), which pauses, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Run the race outside the lambda and pass in the value.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		let timed = emit_call_option_named(world, options, "within").len() > 0
@@ -4827,7 +4827,7 @@ impl EmitState {
 		if flow.caught && !breaks && layers > 1 {
 			throw EmitRefused {
 				message: "A `catch` right on a race over a walk that can fail in more than one way is not lowered yet. Run the race in a function of its own that `throws`, and handle its failure at that call.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		if breaks {
@@ -7880,7 +7880,7 @@ impl EmitState {
 			if through != 0 {
 				throw EmitRefused {
 					message: f"`{name}` is given a lambda that can fail, over a sequence whose elements can already fail; only one step of a chain can fail so far. Collect the sequence first, with `… .collect() catch {{ … }}`, and walk the list.",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			}
 			if name == "map" {
@@ -7927,7 +7927,7 @@ impl EmitState {
 			}
 			throw EmitRefused {
 				message: f"`{name}` can't be used yet on a sequence whose elements can fail. Walk it with `for x in … {{ … }}`, or collect it first with `… .collect() catch {{ … }}`.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		if through == 2 {

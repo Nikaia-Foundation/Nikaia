@@ -963,7 +963,7 @@ impl EmitState {
 			}
 			throw EmitRefused {
 				message: f"This lambda calls `{named}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{named}` outside the lambda and pass in the value.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		out.push("(")
@@ -1620,7 +1620,7 @@ impl EmitState {
 		if count < 2 {
 			throw EmitRefused {
 				message: "A `select` needs at least two arms to choose between.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// All or none (D1): one channel for every arm where any fails, handled
@@ -1765,7 +1765,7 @@ impl EmitState {
 		if count < 2 {
 			throw EmitRefused {
 				message: "An `async(race)` block needs at least two tasks to race.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		let id = id_of(expr) as i64
@@ -1774,7 +1774,7 @@ impl EmitState {
 			&& !emit_race_first_ends(world, policy) {
 				throw EmitRefused {
 					message: "`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`.",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			}
 		let gives = self.facts.race_values.contains(id)
@@ -1794,7 +1794,7 @@ impl EmitState {
 		if deadline != "" && !flow.can_throw && !flow.handled_here {
 			throw EmitRefused {
 				message: "`async(race, within: d)` ends with `task::TimedOut` on running out, which the function must be able to throw.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// **`limit: n`** (D15, D44): each task waits, unstarted, for a place

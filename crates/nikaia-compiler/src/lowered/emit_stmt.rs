@@ -628,7 +628,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_stmt_jump(&self, out: &mut EmitOut, word: &str, flow: &EmitFlow) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        if !flow.in_loop { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` only works inside a loop, and there's none here.", word), at: Some(flow.statement) }, &"emit_stmt_jump")); }
+        if !flow.in_loop { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` only works inside a loop, and there's none here.", word), at: flow.refused_at() }, &"emit_stmt_jump")); }
         out.push(&format!("{};", word));
         Ok(())
     }
@@ -2036,7 +2036,7 @@ impl EmitState {
         self.emit_expr(world, walk, out, host, iter, depth, flow, scope)?;
         if walk.each_body.is_some() {
             walk.each_body = None;
-            return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("A `for` over a `@stream` call found no walk to run its body in. This is a compiler bug."), at: Some(flow.statement) }, &"emit_stmt_for_each"));
+            return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("A `for` over a `@stream` call found no walk to run its body in. This is a compiler bug."), at: flow.refused_at() }, &"emit_stmt_for_each"));
         }
         let handed = if flow.returns_out { "Ok(::std::option::Option::Some(__nikaia_value))" } else { "Ok(__nikaia_value)" };
         out.push(&format!("; match __nikaia_each {{ ::std::option::Option::Some(Ok(::std::option::Option::Some(__nikaia_value))) => return {}, ::std::option::Option::Some(Err(__nikaia_error)) => return Err(__nikaia_error), _ => {{}} }} }}", handed));

@@ -1228,7 +1228,7 @@ impl EmitState {
 		if !flow.in_loop {
 			throw EmitRefused {
 				message: f"`{word}` only works inside a loop, and there's none here.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		out.push(f"{word};")
@@ -4199,7 +4199,7 @@ impl EmitState {
 			walk.each_body = null
 			throw EmitRefused {
 				message: "A `for` over a `@stream` call found no walk to run its body in. This is a compiler bug.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// A `return` of a body nested in another's hands its value out of

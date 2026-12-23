@@ -347,6 +347,16 @@ impl EmitFlow {
 		return self with { statement: statement }
 	}
 
+	/// **Where a refusal stands** (#1222): the statement's start, or nowhere
+	/// where the walk knows none (`-1`). An `EmitRefused` takes its place from
+	/// here, never from `statement` itself.
+	fn refused_at(ref self) -> i64? {
+		if self.statement < 0 {
+			return null
+		}
+		return self.statement
+	}
+
 	pub fn widened(keep self) -> EmitFlow {
 		return self with { widen: true }
 	}
