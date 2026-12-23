@@ -1832,7 +1832,7 @@ impl LowerHost<'_> {
 
     /// **The program's ledger inferred** over the files `read_program` read
     /// (#2395), once: with an option's computed default compiled where this
-    /// build compiles its `comptime`s (ADR-321 D1, ADR-318 D1), since the
+    /// build compiles its `comptime`s (ADR-321 D1, ADR-option-default-v1 D1), since the
     /// ledger records the value, and with the prover's recorded answers open
     /// ([ADR-270](../../docs/specification/adr/adr-270.md) D4): the
     /// inference asks the prover too, and those questions are the build's as

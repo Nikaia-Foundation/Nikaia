@@ -1271,7 +1271,7 @@ fn fields_round(
 }
 
 /// **The parameters a body is walked with** (#1828): the positional ones,
-/// then the settings after the `;` (ADR-318), which the body reads as
+/// then the settings after the `;` (ADR-option-default-v1), which the body reads as
 /// parameters as well. Without them a setting is a name the walk does not
 /// know, so no goal reads it and an `assert` on it at the top (ADR-269 D5)
 /// bounds nothing. Appended last, the positional ones keep their places.

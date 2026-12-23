@@ -7610,7 +7610,7 @@ pub = true
 # names, on either integer type.
 #
 # **A span computed while the program is built is written as its constructor
-# over its parts** (ADR-318 D5): a `comptime` or an option's default of this
+# over its parts** (ADR-option-default-v1 D5): a `comptime` or an option's default of this
 # type crosses as `time::Duration::new(30, 0)`.
 [type."time::Duration"]
 pub = true

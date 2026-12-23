@@ -1538,7 +1538,7 @@ grammar! {
                 ConfigParam { name, ty, default, default_span }
             }
 
-        // The default and where it is written (ADR-318 D7).
+        // The default and where it is written (ADR-option-default-v1 D7).
         rule option_default -> (Expr, Span) @= default:expr -> { (default, Span::from(_span)) }
 
         // The default is required, and that is what makes this an *option*: a
@@ -1564,7 +1564,7 @@ grammar! {
             }
 
         // A literal, as an option's default once had to be. The default is an
-        // expression now (ADR-318 D1): evaluated once where the function is
+        // expression now (ADR-option-default-v1 D1): evaluated once where the function is
         // declared, and recorded in the ledger as the literal of its value.
         rule literal_expr -> Expr =
             b:bool_lit -> { b }
@@ -1759,7 +1759,7 @@ grammar! {
             }
 
         // `size: i64 = 50` (ADR-331 D5): the default and where it is written,
-        // for the reason an option's has its span (ADR-318 D7).
+        // for the reason an option's has its span (ADR-option-default-v1 D7).
         rule field_default -> FieldDefault =
             "=" default:option_default -> { FieldDefault { value: default.0, span: default.1 } }
 

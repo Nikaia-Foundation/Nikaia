@@ -302,7 +302,7 @@ pub fn grammar_run_shapes_add(
 	}
 }
 
-/// **A dependency's shapes as the program names them** (#2255, ADR-318: an
+/// **A dependency's shapes as the program names them** (#2255, ADR-option-default-v1: an
 /// option's default is any build-time expression, `yaml::default_limits()`
 /// too): each declaration under `package::Name`, and each of its own types a
 /// field or variant names written the same way (`qualify`), so that
@@ -351,7 +351,7 @@ pub fn grammar_run_shapes(
 	let mut shapes = Shapes {
 		enums: collections::BTreeMap(),
 		structs: collections::BTreeMap(),
-		// **`std`'s types that cross through a constructor** (ADR-318 D5):
+		// **`std`'s types that cross through a constructor** (ADR-option-default-v1 D5):
 		// the column is `std`'s, so its ledger is the one read.
 		constants: ledger.types.iter().filter_map(fn((name, entry)) {
 			grammar_run_constant(name, entry.constant)

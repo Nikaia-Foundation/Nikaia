@@ -358,7 +358,7 @@ fn comptime_turn_call(
 }
 
 /// **An earlier `comptime` that holds a `std` type's value**, as a `let` at
-/// the head of the value function (ADR-318 D5, #519): `let A:
+/// the head of the value function (ADR-option-default-v1 D5, #519): `let A:
 /// time::Duration = time::Duration::new(90, 0)`. Its constructor is not a
 /// program's to write and an item cannot hold it, but this run is the
 /// compiler's own, and a later `comptime` reads `A` here.
@@ -1750,7 +1750,7 @@ fn comptime_literal_of(
 			fresh_id(),
 		),
 		// **A `std` type's constructor is not a program's to write**
-		// (ADR-318 D5): an item cannot hold one, and the value function
+		// (ADR-option-default-v1 D5): an item cannot hold one, and the value function
 		// gets it as a `let` instead (`comptime_constants_as_lets`, #519).
 		BuildValue::Constant { .. } => null,
 		BuildValue::Struct { name: ty, fields } => {
