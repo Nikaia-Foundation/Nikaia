@@ -2664,7 +2664,7 @@ fn check_core_call_on_described[H: CheckHost](
 		patterns,
 		bound,
 		expected,
-		world.own.functions.contains_key(key),
+		check_core_call_in_nikaia(world, key),
 		callee,
 		span,
 	)
@@ -2725,7 +2725,7 @@ fn check_core_call_on_described[H: CheckHost](
 			check_core_call_on_over_a_stream(world, receiver),
 		)
 	}
-	if world.own.functions.contains_key(key) {
+	if check_core_call_in_nikaia(world, key) {
 		check_core_call_code_args(state, world, callee, key, args, span)
 	} else {
 		check_core_call_std_code_args(state, world, callee, key, args, parallel, span)

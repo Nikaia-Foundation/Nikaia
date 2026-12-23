@@ -1445,7 +1445,18 @@ pub(crate) fn emit_join_receiver(world: &EmitWorld<'_, '_, '_, '_, '_>, guarded:
 
 impl EmitState {
     pub(crate) fn emit_catch_calls_given_code(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, guarded: &Expr) -> bool {
-        let name = match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let name: String = match guarded {
+            Expr::MethodCall { receiver, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                let key: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { return false; }
+                key
+            },
+            _ => nikaia_std::block::Text::from(match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return false }.to_string()),
+        };
         let mut set: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&name));
         if own.is_some() { set = match own { Some(__nikaia_value) => __nikaia_value, None => return false }.fails_with.copy_owned(); } else {
