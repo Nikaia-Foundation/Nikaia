@@ -1,0 +1,43 @@
+// The kind of a type is known in the file that declares the walk, whichever
+// file calls it and whichever declares the type (ADR-type-kinds-v1 D2, D4,
+// #4619): each copy took its `else` arm before, and printed `?`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::run(toolchain(), [command]; dir: f"{at}/app")
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 || out.stderr.contains("warning") { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{at}/app/src"])
+	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"app/src/walk.nika",
+		tmp,
+		"fn kind[T](_v: T) -> String {\n\treturn match T::kind {\n\t\tStruct(s) => {\n\t\t\tlet mut out = \"struct\"\n\t\t\tfor f in s::fields { out += f\" {f.name}:{part(f.ty)}\" }\n\t\t\tout\n\t\t},\n\t\tList(A) => f\"list of {A::name}\",\n\t\telse => \"?\",\n\t}\n}\n\nfn part[T](T) -> String {\n\treturn match T::kind {\n\t\tStruct(s) => \"struct\",\n\t\tMaybe(A) => f\"maybe {part(A)}\",\n\t\tText => \"text\",\n\t\telse => \"?\",\n\t}\n}\n",
+	)
+	fs::write(
+		"app/src/types.nika",
+		tmp,
+		"struct Dep { path: String, }\n\nstruct Doc { name: String?, d: Dep, }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"fn main() throws {\n\tlet d = Doc { name: null, d: Dep { path: \"p\" } }\n\tprintln(kind(d))\n\tprintln(kind([1, 2]))\n}\n",
+	)
+	said(tmp, "run")
+}

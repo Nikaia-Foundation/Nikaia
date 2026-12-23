@@ -2222,6 +2222,11 @@ fn keep_method_arguments(
 	// **What a field's code takes as a view or `mut` is lent to it**
 	// (ADR-views-v5 D2, D14), as the call lowers it; what it takes whole it
 	// keeps.
+	// **`field.of(v)` reads a field of `v`** and keeps nothing by it (Part II
+	// 10.3): what the field is handed to decides (`part_of_a_parameter`).
+	if keeps_reflected_of(receiver, method, args.len(), interner, context) {
+		return
+	}
 	let code = keeps_code_field(receiver, method, interner, context)
 	if code != null {
 		let params: Vec[Ty] = code ?? []
@@ -3050,9 +3055,47 @@ fn part_of_a_parameter(
 			}
 			return not_self(parameter)
 		}
+		// **`field.of(v)` is a field of `v`** (Part II 10.3), of a type this
+		// walk of the function as written cannot see.
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let read = keeps_reflected_of(
+				receiver,
+				interner.resolve(method),
+				args.len(),
+				interner,
+				context,
+			)
+			if args.len() != 1 || !read {
+				return null
+			}
+			return not_self(part_of_a_parameter(args[0], interner, context) ?? return null)
+		}
 		else => {
 			return parameter_named(expr, interner, context)
 		}
+	}
+}
+
+// **Whether a call is `field.of(v)`** (Part II 10.3), which reads a field of
+// `v`: on a name that is no parameter of another type, where no type of the
+// package has a method `of` of its own.
+fn keeps_reflected_of(
+	receiver: ref Expr,
+	method: String,
+	given: i64,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+) -> bool {
+	if method != "of" || given != 1 || !method_keys_of(context.own_methods, "of", null).is_empty() {
+		return false
+	}
+	return match receiver {
+		Expr::Variable(ident, _) => {
+			let name = interner.resolve(ident)
+			!context.every_parameter.contains(name)
+				|| (context.types.get(name) ?? "") == "meta::Field"
+		},
+		else => false,
 	}
 }
 

@@ -863,6 +863,8 @@ grammar! {
             -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: true } }
           | n:raw_ident COLON t:TYPE
             -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false } }
+          | COLON t:TYPE
+            -> { Piece::Named { name: "", ty: t, mutable: false, kept: false, known: false } }
           | t:TYPE
             -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
@@ -1387,6 +1389,7 @@ pub(crate) fn receiver(written: &str, key: &str, mutates: bool) -> String {
 #[inline(always)]
 pub(crate) fn is_named(part: &str) -> bool {
     let mut rest = trimmed(part);
+    if rest.starts_with(": ") { return true; }
     while rest.starts_with("mut ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let mut end: i64 = 0;

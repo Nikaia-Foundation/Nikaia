@@ -293,20 +293,56 @@ impl EmitState {
 
 impl EmitState {
     pub(crate) fn copy_type_spelled(&self, ty: &Ty) -> String {
+        let mut texts: Vec<String> = vec![];
+        self.copy_type_within(ty, false, &mut texts)
+    }
+    pub(crate) fn copy_type_lent(&self, ty: &Ty, texts: &mut Vec<String>) -> String {
+        let whole = match ty {
+            Ty::Named { args, .. } => args.is_empty(),
+            _ => false,
+        };
+        self.copy_type_within(ty, !whole && self.copies_view_text(), texts)
+    }
+    pub(crate) fn copies_view_text(&self) -> bool {
+        for (owner, fields) in self.facts.type_fields.iter() {
+            let mixed = nikaia_std::index::or(match self.own_contracts.types.get(nikaia_std::index::as_text(&owner)).map(|__nikaia_it| &__nikaia_it.mixed) {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                None => None,
+            }, || vec![].into());
+            for field in fields.iter() {
+                let inside = match &field.ty {
+                    Ty::Named { args, .. } => !args.is_empty(),
+                    Ty::Nullable(_) => true,
+                    Ty::Tuple(_) => true,
+                    _ => false,
+                };
+                if inside && (holds_a_view(&field.ty) || nikaia_std::list::contains(&mixed, &field.name)) { return true; }
+            }
+        }
+        false
+    }
+    pub(crate) fn copy_type_within(&self, ty: &Ty, open: bool, texts: &mut Vec<String>) -> String {
         match ty {
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("{}<{}>", self.rust_option(), self.copy_type_spelled(inner)) },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("{}<{}>", self.rust_option(), self.copy_type_within(inner, open, texts)) },
             Ty::Tuple(parts) => {
-                let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { self.copy_type_spelled(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                spelled.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() { spelled.push_in(self.copy_type_within(part, open, texts), nikaia_std::block::place::Block); }
                 if spelled.len() == 1 { format!("({},)", *unsafe { nikaia_std::proven::read(&spelled, (0) as usize) }) } else { format!("({})", nikaia_std::block::Text::from(spelled.join(", "))) }
             },
             Ty::Named { name, args, .. } => {
-                let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { self.copy_type_spelled(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                if open && args.is_empty() && (name == "String" || name == "str") {
+                    let text = format!("__Text{}", texts.len() as i64);
+                    texts.push(nikaia_std::block::Text::from(text.to_string()));
+                    return text;
+                }
+                #[allow(unused_mut)] let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                spelled.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for part in args.iter() { spelled.push_in(self.copy_type_within(part, open, texts), nikaia_std::block::place::Block); }
                 if name == ARRAY && spelled.len() == 2 { return format!("[{}; {}]", *unsafe { nikaia_std::proven::read(&spelled, (0) as usize) }, *unsafe { nikaia_std::proven::read(&spelled, (1) as usize) }); }
                 let mut head: String = match AsRef::<str>::as_ref(&name) {
                     "scalar" => String::from("char"),
                     "str" => String::from("String"),
                     _ => nikaia_std::block::Text::from(name.to_string()),
-                }; #[allow(clippy::redundant_locals)] let spelled = spelled;
+                }; #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
                 if nikaia_std::list::contains(&vec!["HashMap", "HashSet", "BTreeMap", "BTreeSet"], &name) { head = format!("collections::{}", self.map_name(false, name)); }
                 if spelled.is_empty() { return head; }
                 format!("{}<{}>", head, nikaia_std::block::Text::from(spelled.join(", ")))
