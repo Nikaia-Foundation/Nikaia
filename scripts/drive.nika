@@ -2255,7 +2255,10 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 		drive_log("LOCAL page examples")
 		let pages = process::command("sh", ["-c", f"PATH=\"$PWD/$(dirname '{exe}'):$PATH\" '{exe}' test --project tests/page-examples 2>&1"]).run()
 		if !pages.ok { reds.push(("nikaia test --project tests/page-examples", drive_tail(pages.stdout + pages.stderr, 60))) }
-	}	// Beside the ledger check, which leaves a third of the processors idle: the
+	}	// The gate counts with the driver's compiler first (`--running`) and builds
+	// the release one only where a row is over its limit or less than 1 %
+	// below: that build alone was six of the round's forty minutes (2026-12-23).
+	// Beside the ledger check, which leaves a third of the processors idle: the
 	// unproved checks and the perf gate, a compiler build and instruction
 	// counts, which the machine's load does not change. Neither has a time
 	// limit a busy machine could trip; the tests and the page examples have,
@@ -2268,7 +2271,7 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	let mut perf: process::Child? = null
 	if drive_perf_touched(paths) {
 		drive_log(f"LOCAL perfgate {drive_perf_rows()}")
-		perf = drive_step_start("perfgate", f"'{exe}' run scripts/perfgate.nika -- --only {drive_perf_rows()}")
+		perf = drive_step_start("perfgate", f"'{exe}' run scripts/perfgate.nika -- --running --only {drive_perf_rows()}")
 	}
 	// `--check` answers nothing new for a directory whose refresh failed, and
 	// the work gate needs the log of a green check.

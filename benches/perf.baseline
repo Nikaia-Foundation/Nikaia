@@ -24,7 +24,7 @@
 # #4580 won that back, and the row is lowered to its count.
 #
 # The compiler, the measured one.
-build CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia --manifest-path {repo}/Cargo.toml
+compiler CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia --manifest-path {repo}/Cargo.toml
 # The Rust references: brc's in the workspace, the
 # game's entries in a workspace of their own, the solver kernels by rustc.
 # The game and the kernels only on `callgrind-x86_64`: their x86 SIMD does

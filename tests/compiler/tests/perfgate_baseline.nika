@@ -206,4 +206,28 @@ exec \"$@\"
 	gate(nikaia, repo, work, "only c: its build runs", ["--only", "c"], false)
 	sh(f"cd {work}; sed -i 's/^for a /for z /' perf.baseline")
 	gate(nikaia, repo, work, "for a base without a row", ["--only", "b."], false)
+	// `--running` leaves the `compiler` line out, which fails here. A row more
+	// than 1 % below its limit is judged as it is; one nearer, over it, with
+	// another output or not recorded is counted again without the flag, and
+	// that run decides: here it fails at the `compiler` line, then, with one
+	// that sets a lower count, finds the row green.
+	fs::write(
+		f"{work}/perf.baseline",
+		fs::Root::Anywhere,
+		f"compiler false\nrow a run 1000 2 {digest_of("one")} echo one\nrow b.nikaia run 500 2 {digest_of("two")} echo two\n",
+	)
+	counts(work, "1010", "500", "400")
+	gate(nikaia, repo, work, "running: below the limit", ["--running"], false)
+	counts(work, "1011", "500", "400")
+	gate(nikaia, repo, work, "running: near the limit", ["--running"], false)
+	sh(f"cd {work}; sed -i 's|^compiler .*|compiler echo 1000 > {{work}}/counts/a|' perf.baseline")
+	counts(work, "1030", "500", "400")
+	gate(nikaia, repo, work, "running: over, the release build is not", ["--running"], false)
+	sh(f"cd {work}; sed -i 's|^compiler .*|compiler echo 1031 > {{work}}/counts/a|' perf.baseline")
+	counts(work, "1015", "500", "400")
+	gate(nikaia, repo, work, "running: near, the release build is over", ["--running"], false)
+	sh(f"cd {work}; sed -i 's|^compiler .*|compiler true|; s/echo one/echo uno/; s/^row b.nikaia run 500/row b.nikaia run 0/' perf.baseline")
+	counts(work, "1000", "500", "400")
+	gate(nikaia, repo, work, "running: another output, and one not recorded", ["--running"], false)
+	gate(nikaia, repo, work, "running: no bless", ["--running", "--bless"], false)
 }
