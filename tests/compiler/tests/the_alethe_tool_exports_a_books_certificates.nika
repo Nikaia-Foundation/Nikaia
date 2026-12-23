@@ -62,7 +62,7 @@ fn main() throws {
 	let dir = tmp.path().display()
 	let out = process::command(
 		nikaia,
-		["run", "--", f"{dir}/dump", f"{dir}/book"]).dir(dir).env("NIKAIA_CARCARA", "carcara-not-installed").env_remove(["NIKAIA_DUMP_QUERIES"]).run()
+		["run", "--", f"{dir}/dump", f"{dir}/book"]).dir(dir).env("NIKAIA_CARCARA", "carcara-not-installed").env_remove("NIKAIA_DUMP_QUERIES").run()
 	println(f"exit {out.code}")
 	print(out.stdout)
 	for name in ["aa", "bb", "cc", "dd"] {
