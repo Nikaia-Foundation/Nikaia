@@ -2972,15 +2972,7 @@ fn drive_pull_branch(cause: String, branch: String, lane: String, lower: String,
 		["rev-list", "--count", "HEAD..FETCH_HEAD"],
 	).run().stdout.trim().clone()
 	if count == "0" || count == "" { return "" }
-	let mut scripts: Vec[String] = []
-	let diff = process::command(
-		"git",
-		["diff", "--name-only", "HEAD...FETCH_HEAD", "--", "scripts/"],
-	).run().stdout
-	for line in diff.split("\n") {
-		let p = line.trim().clone()
-		if p.ends_with(".nika") { scripts.push(p) }
-	}
+	let before = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
 	let behind = process::command("git", ["merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"]).run().ok
 	if behind {
 		let forward = process::command("git", ["merge", "-q", "--ff-only", "--autostash", "FETCH_HEAD"]).run()
@@ -3006,6 +2998,19 @@ fn drive_pull_branch(cause: String, branch: String, lane: String, lower: String,
 	}
 	let head = process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone()
 	drive_log(f"MERGE {drive_short(head)} pulled {count} commits")
+	// HEAD before and after, not `HEAD...FETCH_HEAD`: where develop and
+	// `red/next` were merged both ways there are several merge bases, and git
+	// takes one by the commits' times, so a script HEAD had already could
+	// count as brought and restart the driver for nothing.
+	let mut scripts: Vec[String] = []
+	let diff = process::command(
+		"git",
+		["diff", "--name-only", before, "HEAD", "--", "scripts/"],
+	).run().stdout
+	for line in diff.split("\n") {
+		let p = line.trim().clone()
+		if p.ends_with(".nika") { scripts.push(p) }
+	}
 	return scripts.join(" ")
 }
 
