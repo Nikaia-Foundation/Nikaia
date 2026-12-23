@@ -2070,20 +2070,20 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
         }
     }
     let element_at: i64 = if bindings.len() == 2 { 1 } else { 0 };
-    if bindings.len() <= 2 && !bindings.is_empty() && !mutable {
+    if bindings.len() <= 2 && element_at < bindings.len() as i64 && !mutable {
         match walk.state.whole_lets.get(&(span.start as i64)) {
             None => { },
             Some(element) => {
-                if has_a_length(element) { inner.has_length(&mut walk.arena, words.resolve(*(&bindings[nikaia_std::index::at(element_at)])), None); } else if is_whole_number(element) {
+                if has_a_length(element) { inner.has_length(&mut walk.arena, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (element_at) as usize) }), None); } else if is_whole_number(element) {
                     let unsigned = element.starts_with('u');
                     match iter {
                         Expr::Range { .. } => { },
-                        _ => { prover_whole_element(walk, &mut inner, words.resolve(*(&bindings[nikaia_std::index::at(element_at)])), unsigned); },
+                        _ => { prover_whole_element(walk, &mut inner, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (element_at) as usize) }), unsigned); },
                     }
                 } else {
                     let kind = nikaia_std::block::Text::from(element.to_string());
                     let mut not_params: collections::BTreeSet<String> = collections::BTreeSet::new();
-                    prover_parameter_fields(walk, &mut inner, &mut not_params, words.resolve(*(&bindings[nikaia_std::index::at(element_at)])), &kind, false, None, program, words);
+                    prover_parameter_fields(walk, &mut inner, &mut not_params, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (element_at) as usize) }), &kind, false, None, program, words);
                     prover_dependency_fields(walk, &mut inner, &mut not_params, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (element_at) as usize) }), &kind, false, None, program, words, own, library);
                 }
             },

@@ -3509,9 +3509,11 @@ fn bounding_nearest(
 		way -= 1
 		for j in starts[way]..<starts[way + 1] {
 			let v = names[j]
-			reads[j] = way
-			next[j] = first[v]
-			first[v] = j + 1
+			if j >= 0 && j < reads.len() && j < next.len() && v >= 0 && v < first.len() {
+				reads[j] = way
+				next[j] = first[v]
+				first[v] = j + 1
+			}
 		}
 	}
 	// **A name many facts define is defined by none of them**: of the lists of
@@ -3521,8 +3523,11 @@ fn bounding_nearest(
 	// makes all of them one further.
 	let mut defined = [0; count_names]
 	for v in lone {
-		if v >= 0 {
-			defined[v] += 1
+		if v >= 0 && v < defined.len() {
+			let seen = defined[v]
+			if seen < 2147483647 {
+				defined[v] = seen + 1
+			}
 		}
 	}
 	let mut reached = [false; count_names]
@@ -3569,13 +3574,15 @@ fn bounding_nearest(
 			continue
 		}
 		reached[v] = true
-		let through = bounding_chain_length(next, first[v])
-		let mut place = first[v]
-		while place > 0 {
+		let head = first.get(v) ?? 0
+		let through = bounding_chain_length(next, head)
+		let mut place = head
+		while place > 0 && place <= next.len() && place <= reads.len() {
 			let k = reads[place - 1]
 			place = next[place - 1]
-			let step = if k < held && (lone[2 * k] == v || lone[2 * k + 1] == v) {
-				defined[v] - 1
+			let step = if k < held && bounding_is_lone(lone, k, v) {
+				let beside = defined.get(v) ?? 1
+				if beside > 0 { beside - 1 } else { 0 }
 			} else {
 				through
 			}
@@ -3597,21 +3604,26 @@ fn bounding_nearest(
 			count += 1
 		}
 		for j in starts[best]..<starts[best + 1] {
+			if j < 0 || j >= names.len() {
+				continue
+			}
 			let v = names[j]
 			if reached[v] {
 				continue
 			}
 			reached[v] = true
-			let through = near[best] + bounding_chain_length(next, first[v])
-			let mut place = first[v]
-			while place > 0 {
+			let head = first.get(v) ?? 0
+			let through = near[best].saturating_add(bounding_chain_length(next, head))
+			let mut place = head
+			while place > 0 && place <= next.len() && place <= reads.len() {
 				let k = reads[place - 1]
 				place = next[place - 1]
 				if taken[k] {
 					continue
 				}
-				let step = if k < held && (lone[2 * k] == v || lone[2 * k + 1] == v) {
-					near[best] + defined[v] - 1
+				let step = if k < held && bounding_is_lone(lone, k, v) {
+					let beside = defined.get(v) ?? 1
+					near[best].saturating_add(if beside > 0 { beside - 1 } else { 0 })
 				} else {
 					through
 				}
@@ -3634,11 +3646,20 @@ fn bounding_nearest(
 fn bounding_chain_length(next: ref Vec[i64], place: i64) -> i64 {
 	let mut length = 0
 	let mut at = place
-	while at > 0 {
+	while at > 0 && at <= next.len() && length < next.len() {
 		length += 1
 		at = next[at - 1]
 	}
 	return length
+}
+
+/// Whether the fact `k` is an equation with the name `v` alone on a side:
+/// `lone` holds two places for each fact (`bounding_nearest`).
+fn bounding_is_lone(lone: ref Vec[i64], k: i64, v: i64) -> bool {
+	if k < 0 || k >= lone.len() / 2 {
+		return false
+	}
+	return lone[2 * k] == v || lone[2 * k + 1] == v
 }
 
 /// The number of the variable `t` is, where it is a name alone; else -1.

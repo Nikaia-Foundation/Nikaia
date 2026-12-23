@@ -2406,7 +2406,11 @@ fn loop_gcd(a: i64, b: i64) -> i64 {
 	let mut x = a.abs()
 	let mut y = b.abs()
 	while y != 0 {
-		(x, y) = (y, x % y)
+		let by = y
+		// `by` is not 0, and `x` and `by` are never negative.
+		let rest = x.checked_rem(by) ?? break
+		x = by
+		y = rest
 	}
 	return x
 }
@@ -2468,7 +2472,7 @@ fn loop_affine(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64,
 	for col in 0..<names.len() {
 		let rank = pivots.len()
 		let mut at = rank
-		while at < rows.len() && rows[at][col] == 0 {
+		while at < rows.len() && (rows[at].get(col) ?? 0) == 0 {
 			at += 1
 		}
 		if at >= rows.len() {
@@ -2477,14 +2481,24 @@ fn loop_affine(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64,
 		rows.swap(rank, at)
 		let pivot = rows[rank].clone()
 		for r in 0..<rows.len() {
-			let f = rows[r][col]
+			let f = rows[r].get(col) ?? 0
 			if r == rank || f == 0 {
 				continue
 			}
 			let mut shared = 0
 			let mut reduced: Vec[i64] = []
 			for c in 0..<names.len() {
-				let v = rows[r][c] * pivot[col] - pivot[c] * f
+				let here = rows[r].get(c) ?? 0
+				let head = pivot.get(col) ?? 0
+				let other = pivot.get(c) ?? 0
+				// Every entry is a step or a row reduced below the limit.
+				if here > 1000000 || here < -1000000
+					|| head > 1000000 || head < -1000000
+					|| other > 1000000 || other < -1000000
+					|| f > 1000000 || f < -1000000 {
+					return found
+				}
+				let v = here * head - other * f
 				shared = loop_gcd(shared, v)
 				reduced.push(v)
 			}
@@ -2501,28 +2515,42 @@ fn loop_affine(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64,
 		pivots.push(col)
 	}
 	for free in 0..<names.len() {
-		if steady[free] || pivots.contains(free) {
+		if (free < steady.len() && steady[free]) || pivots.contains(free) {
 			continue
 		}
 		// `scale · free` is what the pivots' names say of it.
 		let mut scale = 1
 		for r in 0..<pivots.len() {
-			let own = rows[r][pivots[r]].abs()
-			if rows[r][free] != 0 {
-				scale = scale / loop_gcd(scale, own) * own
+			let row = rows.get(r) ?? return found
+			let own = (row.get(pivots[r]) ?? 0).abs()
+			if own > 1000000 || own < 0 || scale > 64 || scale < -64 {
+				break
+			}
+			if (row.get(free) ?? 0) != 0 {
+				let cut = scale / loop_gcd(scale, own)
+				if cut > 64 || cut < -64 {
+					return found
+				}
+				scale = cut * own
 			}
 			if scale > 64 {
 				break
 			}
 		}
-		if scale > 64 {
+		if scale > 64 || scale < -64 {
 			continue
 		}
 		let mut left = loop_scaled_offset(arena, record, names[free], scale)
 		let mut right: i64? = null
 		let mut small = true
 		for r in 0..<pivots.len() {
-			let part = rows[r][free] * scale / rows[r][pivots[r]]
+			let row = rows.get(r) ?? return found
+			let said = row.get(free) ?? 0
+			let divisor = row.get(pivots[r]) ?? 0
+			if said > 1000000 || said < -1000000 {
+				return found
+			}
+			let part = (said * scale).checked_div(divisor) ?? return found
 			if part == 0 {
 				continue
 			}
