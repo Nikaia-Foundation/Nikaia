@@ -106,7 +106,7 @@ pub struct SvQuery {
 	/// The XOR constraints, each over atoms (ADR-solver-xor-v1).
 	pub xors: Vec[SvXor],
 	/// The function applications, each once (ADR-solver-euf-v1 D1).
-	apps: Vec[SvApp],
+	pub apps: Vec[SvApp],
 }
 
 /// A function application (ADR-solver-euf-v1 D1): the column `col` stands
