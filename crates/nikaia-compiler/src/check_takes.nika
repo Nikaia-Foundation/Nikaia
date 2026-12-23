@@ -207,7 +207,10 @@ impl CheckState {
 				}
 			let left = held.leaves.iter().any(fn(at) { at < taken.from })
 				|| self.ways_out.iter().any(fn(way) {
-					way.how == "return" && way.at > held.from && way.at < taken.from
+					way.how == "return"
+						&& way.lambda < 0
+						&& way.at > held.from
+						&& way.at < taken.from
 				})
 			if !left {
 				return true
@@ -244,15 +247,38 @@ impl CheckState {
 		}
 	}
 
-	/// A way out of the function, or a call that can fail, where the walk stands
-	/// (`NK2108`). Not inside a lambda: its `return` leaves the lambda, and what
-	/// it calls is the lambda's.
-	fn a_way_out(ref mut self, how: String, word: String, span: ref Span) sync {
+	/// The innermost lambda the walk stands in, by where its names begin in
+	/// `scope`; -1 outside any.
+	fn lambda_around(ref self) -> i64 {
+		let mut found: i64 = -1
 		for around in self.repeats {
 			if around.what == "lambda" {
-				return
+				found = around.frame
 			}
 		}
+		return found
+	}
+
+	/// Whether a lambda around the walk captures `name`: it is bound outside
+	/// it, and the lambda may run again. A lambda's own parameter is not.
+	fn captured_by_a_lambda(ref self, name: String) -> bool sync {
+		return self.lambda_around() > self.frame_of(name)
+	}
+
+	/// **Where a lambda ends** (ADR-views-v5 D33): the parts taken out of its
+	/// own parameters must be back by `end`, as a function's by its end.
+	fn a_lambda_ends(ref mut self, lambda: i64, end: i64) sync {
+		for mut out in self.parts_out {
+			if out.lambda == lambda && out.ends < 0 {
+				out.ends = end
+			}
+		}
+	}
+
+	/// A way out of the function, or a call that can fail, where the walk stands
+	/// (`NK2108`). Inside a lambda its `return` leaves the lambda, and what it
+	/// calls is the lambda's: `lambda` says which.
+	fn a_way_out(ref mut self, how: String, word: String, span: ref Span) sync {
 		let mut loop_frame: i64 = -1
 		let mut in_loop: i64 = -1
 		let mut at = self.repeats.len()
@@ -274,6 +300,7 @@ impl CheckState {
 			span: span.clone(),
 			loop_frame: loop_frame,
 			in_loop: in_loop,
+			lambda: self.lambda_around(),
 		})
 	}
 
@@ -282,7 +309,8 @@ impl CheckState {
 	/// to something that keeps it. What stands in the place meanwhile: empty
 	/// where the type's empty value does, the stand-in otherwise; `null` where
 	/// `path` is no such part, or no stand-in exists, and the hand-over stays
-	/// what it was. Not inside a lambda, which is a function of its own; of
+	/// what it was. Not of a name a lambda around captures, which may run
+	/// again; a lambda's own `mut` parameter is a function's (#4697); of
 	/// `self` only where the method takes `mut self` (ADR-views-v5 D3, #1208).
 	fn a_part_taken_out(
 		ref self,
@@ -293,12 +321,10 @@ impl CheckState {
 		if !path.contains(".") && !path.contains("[") {
 			return null
 		}
-		for around in self.repeats {
-			if around.what == "lambda" {
-				return null
-			}
-		}
 		let root = a_root_segment(path)
+		if self.captured_by_a_lambda(root) {
+			return null
+		}
 		if root == "self" {
 			if !self.changing_self {
 				return null
@@ -899,6 +925,10 @@ impl CheckState {
 		while at < self.ways_out.len() as i64 {
 			let way = self.ways_out[at]
 			at = at + 1
+			// A lambda's own ways out leave the lambda.
+			if way.lambda >= 0 {
+				continue
+			}
 			if choices_apart(taking.choices, way.choices) {
 				continue
 			}
@@ -966,6 +996,7 @@ impl CheckState {
 			view: view,
 			frame: frame,
 			ends: -1,
+			lambda: self.lambda_around(),
 			from: -1,
 			choices: [],
 		})
@@ -1590,6 +1621,7 @@ impl CheckState {
 					|| (out.frame >= 0 && way.loop_frame >= 0 && way.loop_frame <= out.frame)
 				if after
 					&& leaves
+					&& way.lambda == out.lambda
 					&& !choices_apart(taking_choices, way.choices)
 					&& before_the_end {
 						ahead.push((way.at, way.seq, at))
@@ -1695,7 +1727,8 @@ impl CheckState {
 		// **A view is named with the place it stands for** (ADR-views-v5 D19).
 		let a_view = out.frame >= 0
 		let mut named: String = f"`{subject}`"
-		let mut left: String = "the function"
+		let whole = if out.lambda >= 0 { "the lambda" } else { "the function" }
+		let mut left: String = whole
 		if a_view {
 			named = f"`{subject}`, {out.view},"
 			left = "its block"
@@ -1763,6 +1796,9 @@ impl CheckState {
 			tail = " and move the call out from between"
 		}
 		let mut help: String = f"Assign `{subject}` (or the part) before the function is left{tail}, or build the value by value with `fn f({subject}: T) -> T`."
+		if out.lambda >= 0 {
+			help = f"Assign `{subject}` (or the part) before the lambda is left{tail}."
+		}
 		if of_self {
 			help = f"Assign {part} before the method is left{tail}, or take `keep self` and hand the value back."
 		}
@@ -2217,11 +2253,8 @@ impl CheckState {
 		}
 		// Not from outside a lambda around: the lambda captures it, and a
 		// capture cannot be given away (it may run again).
-		let bound = self.frame_of(name)
-		for around in self.repeats {
-			if around.what == "lambda" && around.frame > bound {
-				return false
-			}
+		if self.captured_by_a_lambda(name) {
+			return false
 		}
 		let local = self.binding(name) ?? return false
 		return clone_of_a_let(local)

@@ -725,7 +725,8 @@ fn check_core_stmt_a_part_of_an_owned_parameter(
 /// `mut self`, of a `mut` parameter or of a `let mut` view, bound to one name
 /// without a type. 1 where the name is only read (a view), 2 where the body
 /// keeps it (a taking: `flow.kept_names`), 0 where it is no such `let`. Not
-/// inside a lambda, which is a function of its own.
+/// over a name a lambda around captures; a lambda's own `mut` parameter is a
+/// function's (#4697).
 fn check_core_stmt_over_a_changing_part(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -743,12 +744,10 @@ fn check_core_stmt_over_a_changing_part(
 		else => return 0,
 	}
 	let path = dotted_path(world, value) ?? return 0
-	for around in state.repeats {
-		if around.what == "lambda" {
-			return 0
-		}
-	}
 	let root = a_root_segment(path)
+	if state.captured_by_a_lambda(root) {
+		return 0
+	}
 	if root == "self" {
 		if !state.changing_self {
 			return 0

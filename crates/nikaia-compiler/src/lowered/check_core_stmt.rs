@@ -470,8 +470,8 @@ pub(crate) fn check_core_stmt_over_a_changing_part(state: &CheckState, world: &C
         _ => { return 0; },
     }
     let path = match dotted_path(world, value) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
-    for around in state.repeats.iter() { if around.what == "lambda" { return 0; } }
     let root = a_root_segment(&path);
+    if state.captured_by_a_lambda(&root) { return 0; }
     if root == "self" { if !state.changing_self { return 0; } } else {
         let local = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
         if !local.changing && !state.a_changing_view(&root) { return 0; }

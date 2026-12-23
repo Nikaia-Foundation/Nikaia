@@ -608,7 +608,8 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
     };
     let returns: Vec<CheckLambdaReturn> = nikaia_std::index::or(state.flow.lambda_returns.pop(), || vec![].into());
     let asked: Ty = nikaia_std::index::or(state.flow.lambda_views.pop(), || Ty::Unknown);
-    let frame = state.flow.lambda_frames.pop();
+    let frame = nikaia_std::index::or(state.flow.lambda_frames.pop(), || -1);
+    if !body.stmts.is_empty() { state.a_lambda_ends(frame, unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.span.end as i64); }
     state.flow.views_wanted = None;
     if !asked.is_unknown() { state.flow.views_wanted = Some(asked.clone()); }
     let mut tail: Ty = walked.clone();

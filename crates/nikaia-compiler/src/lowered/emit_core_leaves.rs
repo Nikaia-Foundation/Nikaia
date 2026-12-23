@@ -392,7 +392,11 @@ impl EmitState {
         if read {
             let key = node_key(input);
             if self.facts.reborrowed_stream_entries.contains(&key) {
-                out.push("match &mut *");
+                let changed = match input {
+                    Expr::Variable(name, _) => { let name = *name; scope.changed.contains(&name) },
+                    _ => false,
+                };
+                out.push(&if changed { String::from("match &mut ") } else { String::from("match &mut *") });
                 self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
                 out.push(" { __wg_stream => { ");
             } else if self.facts.moved_stream_entries.contains(&key) {

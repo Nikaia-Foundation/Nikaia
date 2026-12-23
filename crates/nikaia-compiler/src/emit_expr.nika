@@ -1642,6 +1642,11 @@ impl EmitState {
 		// mention of it is dereferenced; a postfix base puts it in
 		// parentheses, and nothing else needs them (#970).
 		if scope.changed.contains(name) {
+			// Handed whole to a `mut` parameter it is lent on, `&mut *s`, as a
+			// named function's `mut` parameter is handed on as it stands.
+			if self.facts.relent_args.contains(at) {
+				out.push("&mut ")
+			}
 			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
 			return
 		}

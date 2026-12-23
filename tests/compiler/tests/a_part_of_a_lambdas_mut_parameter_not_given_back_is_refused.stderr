@@ -1,0 +1,38 @@
+error[NK2108]: `slot` is left without `slot.proof`: it was taken out and never given back.
+   --> tests/a_part_of_a_lambdas_mut_parameter_not_given_back_is_refused.nika:38:15
+    |
+ 38 | 		slot.kept = slot.proof
+    |               ^^^^^^^^^^ taken out here and not given back
+    |
+    = note: `slot` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `slot.proof` was assigned to another name, and nothing has put it back.
+    = help: Assign `slot` (or the part) before the lambda is left.
+error[NK2108]: This `return` leaves `slot` without `slot.proof`.
+   --> tests/a_part_of_a_lambdas_mut_parameter_not_given_back_is_refused.nika:43:4
+    |
+ 41 | 		slot.kept = slot.proof
+    |               ---------- taken out of `slot` here
+    ...
+ 43 | 			return
+    |    ^^^^^^ leaves the lambda with the part still out
+    |
+    = note: `slot` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `slot.proof` was assigned to another name, and nothing has put it back.
+    = help: Assign `slot` (or the part) before the lambda is left.
+error[NK2108]: `may_fail` can fail, and `slot.proof` is out of `slot` at that point.
+   --> tests/a_part_of_a_lambdas_mut_parameter_not_given_back_is_refused.nika:49:11
+    |
+ 48 | 		slot.kept = slot.proof
+    |               ---------- taken out of `slot` here
+ 49 | 		let n = may_fail(2)
+    |           ^^^^^^^^ can fail while the part is out
+    |
+    = note: Between taking `slot.proof` out of `slot` and giving it back, no call that can fail may stand: the caller would be left a `slot` with a part missing.
+    = help: Assign `slot` (or the part) before the lambda is left and move the call out from between.
+error[NK2108]: `slot` is left without `slot.proof`: it was taken out and never given back.
+   --> tests/a_part_of_a_lambdas_mut_parameter_not_given_back_is_refused.nika:54:15
+    |
+ 54 | 		slot.kept = slot.proof
+    |               ^^^^^^^^^^ taken out here and not given back
+    |
+    = note: `slot` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `slot.proof` was assigned to another name, and nothing has put it back.
+    = help: Assign `slot` (or the part) before the lambda is left.
+

@@ -595,6 +595,7 @@ impl EmitState {
             return Ok(());
         }
         if scope.changed.contains(&name) {
+            if self.facts.relent_args.contains(&at) { out.push("&mut "); }
             out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
             return Ok(());
         }

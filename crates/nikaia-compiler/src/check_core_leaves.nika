@@ -1061,7 +1061,10 @@ fn check_core_lambda_leave(
 	let returns: Vec[CheckLambdaReturn] = state.flow.lambda_returns.pop() ?? []
 	// **A last value lent as the view asked is that view** (#4365).
 	let asked: Ty = state.flow.lambda_views.pop() ?? Ty::Unknown
-	let frame = state.flow.lambda_frames.pop()
+	let frame = state.flow.lambda_frames.pop() ?? -1
+	if body.stmts.len() > 0 {
+		state.a_lambda_ends(frame, body.stmts[body.stmts.len() - 1].span.end as i64)
+	}
 	state.flow.views_wanted = null
 	if !asked.is_unknown() {
 		state.flow.views_wanted = asked.clone()

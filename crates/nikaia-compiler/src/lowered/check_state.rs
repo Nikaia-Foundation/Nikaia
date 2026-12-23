@@ -96,6 +96,7 @@ pub struct CheckPartOut {
     pub view: String,
     pub frame: i64,
     pub ends: i64,
+    pub lambda: i64,
     pub from: i64,
     pub choices: Vec<(i64, i64)>,
 }
@@ -130,6 +131,7 @@ pub struct CheckWayOut {
     pub span: Span,
     pub loop_frame: i64,
     pub in_loop: i64,
+    pub lambda: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
