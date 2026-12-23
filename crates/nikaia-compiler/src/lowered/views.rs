@@ -2854,7 +2854,7 @@ pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject:
                 declared.push((option.name, option.ty.clone()));
                 if (*option.ty.code).is_none() && brings_buffer(unit, asked, &option.ty) { sources.push(nikaia_std::block::Text::from(asked.names.resolve(option.name).to_string())); }
             }
-            #[allow(unused_mut)] let mut declared_views: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut sources = sources;
+            let mut declared_views: Vec<String> = vec![];
             for arg in args.iter() { if (*arg.ty.code).is_none() && brings_buffer(unit, asked, &arg.ty) { declared_views.push(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); } }
             let walked_here = Here { subject: match subject {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -2892,7 +2892,7 @@ pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject:
                 size = now;
                 rounds += 1;
             }
-            let mut reach = rsrc_none(); #[allow(clippy::redundant_locals)] let params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut sources = sources; #[allow(unused_mut, clippy::redundant_locals)] let mut declared_views = declared_views;
+            let mut reach = rsrc_none(); #[allow(clippy::redundant_locals)] let params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut sources = sources;
             for way in flow.ways.iter() { rsrc_join(&mut reach, &rsrc_unheld_all(&way.reach)); }
             if !settled { reach.extend(sources.iter().cloned()); }
             let before = nikaia_std::index::or(match *nikaia_std::index::get(&known, &key) {
@@ -2905,18 +2905,18 @@ pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject:
                 let of = of_what((owner).as_deref(), &function);
                 let mut plain_ways: Vec<ResultSrcWay> = vec![];
                 plain_ways.reserve(flow.ways.iter().size_hint().0); for way in flow.ways.iter() { plain_ways.push(ResultSrcWay { span: Span { start: way.span.start, end: way.span.end }, reach: rsrc_plain(&way.reach) }); }
-                #[allow(unused_mut)] let mut trait_from: Vec<String> = vec![];
+                let mut trait_from: Vec<String> = vec![];
                 for position in declared_result.from.iter() {
                     let position = *position;
                     if position < 0 { trait_from.push(nikaia_std::block::Text::from(self_name.to_string())); } else if position < args.len() as i64 { trait_from.push(nikaia_std::block::Text::from(asked.names.resolve(unsafe { nikaia_std::proven::read(&args, (position) as usize) }.name).to_string())); }
                 }
-                #[allow(unused_mut)] let mut texts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut trait_from = trait_from;
-                #[allow(unused_mut)] let mut written: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut trait_from = trait_from; #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts;
+                #[allow(unused_mut)] let mut texts: Vec<String> = vec![];
+                let mut written: Vec<String> = vec![];
                 written.reserve(ret_from.iter().size_hint().0); for named in ret_from.iter() {
                     let named = *named;
                     written.push(nikaia_std::block::Text::from(asked.names.resolve(named).to_string()));
                 }
-                let mut spans: collections::BTreeMap<String, Span> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut trait_from = trait_from; #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts; #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+                let mut spans: collections::BTreeMap<String, Span> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts;
                 for arg in args.iter() {
                     if rsrc_text_or_none(asked, &arg.ty) { texts.push(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); }
                     spans.insert(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string()), arg.span.clone());

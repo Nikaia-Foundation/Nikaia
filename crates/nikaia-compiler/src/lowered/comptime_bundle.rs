@@ -627,7 +627,7 @@ pub(crate) async fn comptime_bundle_bundle_of<H: ComptimeBundleHost>(flavour: &C
     let target = host.shared_target();
     let triple = host.build_target();
     let no_config: Vec<String> = vec![];
-    let no_env: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let no_config = no_config;
+    let no_env: Vec<(String, String)> = vec![];
     let names = cr_std_tree(&cargo_toml, &manifest, &triple, &cargo, &no_config, false, &nikaia_std::fs::path::display(&(host.where_tools_start())), &no_env, &no_config).await; #[allow(clippy::redundant_locals)] let held = held;
     if names != held { comptime_bundle_write_if_changed(&cargo_toml, &format!("{}{}", manifest, cr_std_tree_profile(&names)), &host.unique_beside(&cargo_toml)).await?; }
     let elf = triple.contains("-linux");
@@ -737,6 +737,7 @@ pub async fn comptime_bundle_run<H: ComptimeBundleHost>(at: &std::path::Path, bu
     let ran = match host.run_child(&binary, &named, &arch, &libraries, name) {
         Ok(value) => value,
         Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
             comptime_bundle_tidy(&binary, &dir, &scratch);
             return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("running {}: {}", nikaia_std::fs::path::display(&(binary)), error) }, &"comptime_bundle_run"))
         },

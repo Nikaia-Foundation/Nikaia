@@ -4403,7 +4403,7 @@ pub(crate) fn late_stmt(stmt: &Stmt, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
     match stmt {
         Stmt::Let { names, value, .. } => {
             let sources = late_sources(value, ask, &late);
-            let alias = late_alias(value, ask, &late); #[allow(clippy::redundant_locals)] let sources = sources;
+            let alias = late_alias(value, ask, &late);
             late_lendable(value, ask, late);
             late_expr(value, false, ask, late);
             for name in names.iter() {
@@ -7939,9 +7939,8 @@ pub(crate) fn sf_slice_fields(program: &mut Program, words: &winnow_grammar::Int
     sf_join(&mut pieces, &package.pieces);
     let owned_items = sf_owned_items(&program, words);
     for item in program.items.iter_mut() {
-        match &mut (*item).node {
-            Item::Struct { name, fields, is_extern, .. } => {
-                let is_extern = *is_extern; let name = *name;
+        match (*item).node {
+            Item::Struct { name, ref mut fields, is_extern, .. } => {
                 let of = nikaia_std::block::Text::from(words.resolve(name).to_string());
                 if !is_extern && !owned_items.contains(nikaia_std::index::as_text(&of)) {
                     for field in fields.iter_mut() {
@@ -7951,14 +7950,13 @@ pub(crate) fn sf_slice_fields(program: &mut Program, words: &winnow_grammar::Int
                     }
                 }
             },
-            Item::Enum { name, variants, is_public, is_extern } => {
-                let is_extern = *is_extern; let is_public = *is_public; let name = *name;
+            Item::Enum { name, ref mut variants, is_public, is_extern } => {
                 let of = nikaia_std::block::Text::from(words.resolve(name).to_string());
                 if !is_extern && !is_public && !owned_items.contains(nikaia_std::index::as_text(&of)) { for variant in variants.iter_mut() { sf_variant_views(&of, &mut *variant, words, &pieces); } }
             },
-            Item::Grammar(def) => {
+            Item::Grammar(ref mut def) => {
                 if !def.public {
-                    let viewed = sf_view_rules(def, words);
+                    let viewed = sf_view_rules(&def, words);
                     for rule in def.rules.iter_mut() {
                         if viewed.contains(nikaia_std::index::as_text(&(words.resolve((*rule).name)))) && (*rule).ret_type.is_some() {
                             let ty = match (*rule).ret_type.as_mut() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -8242,9 +8240,8 @@ pub(crate) fn sv_view_fields(program: &mut Program, words: &winnow_grammar::Inte
     let mut viewed: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() { sv_item(&item.node, words, opted, &mut filled); }
     for item in program.items.iter_mut() {
-        match &mut (*item).node {
-            Item::Struct { name, fields, is_extern, .. } => {
-                let is_extern = *is_extern; let name = *name;
+        match (*item).node {
+            Item::Struct { name, ref mut fields, is_extern, .. } => {
                 if !is_extern {
                     let of = nikaia_std::block::Text::from(words.resolve(name).to_string());
                     for field in fields.iter_mut() {
@@ -8407,8 +8404,8 @@ pub(crate) fn hb_item(item: &mut Item, words: &winnow_grammar::InternerContext, 
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
                 let of = nikaia_std::block::Text::from(words.resolve(match trait_name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string());
                 for method in methods.iter_mut() {
-                    let called = match &(*method).node {
-                        Item::Fn { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string()) },
+                    let called = match (*method).node {
+                        Item::Fn { name, .. } => nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string()),
                         _ => continue,
                     };
                     let sources = nikaia_std::index::or(match *nikaia_std::index::get(&fed, &(format!("{}::{}", of, called))) {
@@ -8700,7 +8697,7 @@ pub(crate) fn hb_stored_fields<'r>(args: &[FnArg], result: &str, body: &'r Block
                 for value in given.iter() {
                     let kind = *nikaia_std::index::get(&fields, &(format!("{}.{}", owner, at)));
                     at += 1;
-                    hb_stored_read(value, match kind { Some(__nikaia_value) => *__nikaia_value, None => continue }, walks, words, &mut texts, &mut copies);
+                    hb_stored_read(value, match kind { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue }, walks, words, &mut texts, &mut copies);
                 }
             },
             _ => { },

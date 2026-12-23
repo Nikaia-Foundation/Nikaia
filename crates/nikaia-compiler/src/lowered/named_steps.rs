@@ -16,8 +16,8 @@ pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut 
     if known.functions.is_empty() && known.methods.is_empty() { return; }
     for item in items.iter_mut() {
         let span = (*item).span.clone();
-        match &mut (*item).node {
-            Item::Impl { methods, .. } => {
+        match (*item).node {
+            Item::Impl { ref mut methods, .. } => {
                 for method in methods.iter_mut() {
                     let at = (*method).span.clone();
                     named_steps_item(words, &known, &mut (*method).node, &at);

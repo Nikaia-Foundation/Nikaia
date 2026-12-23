@@ -333,8 +333,8 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
             None => None,
         }, || vec![].into());
         let only_lists: Vec<String> = fields.iter().filter(|&f| { !maps.contains(nikaia_std::index::as_text(&(format!("{}.{}", owner, f)))) }).cloned().collect::<Vec<_>>();
-        let paired = rules_paired(program, owner, words); #[allow(clippy::redundant_locals)] let only_lists = only_lists;
-        let ends = rules_ends(program, owner, words); #[allow(clippy::redundant_locals)] let only_lists = only_lists;
+        let paired = rules_paired(program, owner, words);
+        let ends = rules_ends(program, owner, words);
         let literals = nikaia_std::index::or(match built.get(nikaia_std::index::as_text(&(format!("{}#lit", owner)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -663,7 +663,7 @@ pub(crate) fn rules_length_may(owner: &str, a: &str, b: &str, times: i64, fields
     let shapes_b = nikaia_std::index::or(match built.get(nikaia_std::index::as_text(&(format!("{}.{}#len", owner, b)))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()); #[allow(clippy::redundant_locals)] let shapes_a = shapes_a;
+    }, || vec![].into());
     if times == 1 { return rules_built_equal(&shapes_a, &shapes_b); }
     rules_built_times(&shapes_a, &shapes_b, times)
 }

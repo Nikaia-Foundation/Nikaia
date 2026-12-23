@@ -1808,7 +1808,11 @@ pub(crate) fn renamed_result(result: Option<&Ty>, renames: &collections::BTreeMa
     }
 }
 
-pub fn after_last_path(name: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(name.rsplit("::").next(), || "").to_string()) }
+pub fn after_last_path(name: &str) -> &str {
+    let (before, last) = match name.rsplit_once(':') { Some(__nikaia_value) => __nikaia_value, None => return name };
+    if before.ends_with(':') { return last; }
+    nikaia_std::index::or(name.rsplit("::").next(), || "")
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MethodIndex {
@@ -1828,8 +1832,8 @@ pub fn method_index(ledger: &Ledger) -> MethodIndex {
 }
 
 pub(crate) fn method_keys(index: &MethodIndex, method: &str) -> Vec<String> {
-    let last = after_last_path(method);
-    let bucket = match *nikaia_std::index::get(&index.keys, &last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let last = nikaia_std::index::or(method.rsplit(':').next(), || "");
+    let bucket = match *nikaia_std::index::get(&index.keys, last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let suffix = format!("::{}", method);
     let mut out: Vec<String> = vec![];
     for key in bucket.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { out.push(nikaia_std::block::Text::from(key.to_string())); } }

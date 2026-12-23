@@ -1083,8 +1083,8 @@ pub fn tr_package_adds(words: &winnow_grammar::InternerContext, ruled: &collecti
 pub fn tr_give_across(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, package: &TrPackage, spans: &collections::BTreeMap<u32, Span>, items: &mut Vec<Spanned<Item>>) {
     for item in items.iter_mut() {
         let span = tr_span(&(*item).span);
-        match &mut (*item).node {
-            Item::Impl { target, methods, .. } => {
+        match (*item).node {
+            Item::Impl { ref target, ref mut methods, .. } => {
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
                 for method in methods.iter_mut() {
                     let at = tr_span(&(*method).span);

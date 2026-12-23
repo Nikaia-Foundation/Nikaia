@@ -81,7 +81,7 @@ pub(crate) fn sv_walk_to_le(v: i64, k: i64) -> Option<i64> {
         return Some(-(up / k));
     }
     let m = match k.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let up = match v.checked_add(m - 1) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let up = match v.checked_add(unsafe { nikaia_std::proven::sub::<i64>(m, 1) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(up / m)
 }
 
