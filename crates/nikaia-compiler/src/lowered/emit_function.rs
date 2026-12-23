@@ -229,7 +229,8 @@ impl EmitState {
     }
     pub(crate) fn emit_fn_lowered_as_a_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str, receiver: i64, at: i64, arg: &FnArg) -> bool {
         if self.carries_a_view(world, &arg.ty) { return true; }
-        self.emit_fn_changes(key, &emit_text(world, arg.name)) || self.emit_fn_lends(world, key, at + receiver)
+        if at < 0 || at > 1000000 || receiver < 0 || receiver > 1000000 { return false; }
+        self.emit_fn_changes(key, &emit_text(world, arg.name)) || self.emit_fn_lends(world, key, unsafe { nikaia_std::proven::add::<i64>(at, receiver) })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

@@ -89,6 +89,13 @@ pub(crate) fn proofs_book_holds_entry(book: &ProofsBook, key: &str, entry: &Proo
     under == entry
 }
 
+pub(crate) fn proofs_book_entry_digest(book: &ProofsBook, key: &str) -> Option<String> {
+    let mut entry = book.entries.get(nikaia_std::index::as_text(&key));
+    if entry.is_none() && !book.dropped.contains(nikaia_std::index::as_text(&key)) { entry = book.beneath.entries.get(nikaia_std::index::as_text(&key)); }
+    let (kind, body) = proofs_entry_text(match entry { Some(__nikaia_value) => __nikaia_value, None => return None });
+    Some(nikaia_std::block::Text::from(hash::sha256_base85n(&format!("{} {}", kind, body).bytes().collect::<Vec<_>>())))
+}
+
 pub(crate) fn proofs_book_holds_invariant(book: &ProofsBook, place: &str) -> bool { book.invariants.contains_key(nikaia_std::index::as_text(&place)) || book.beneath.invariants.contains_key(nikaia_std::index::as_text(&place)) }
 
 pub(crate) fn proofs_book_holds_trace(book: &ProofsBook, trace: &str) -> bool { book.traces.contains(nikaia_std::index::as_text(&trace)) || book.beneath.traces.contains(nikaia_std::index::as_text(&trace)) }
@@ -1070,8 +1077,11 @@ pub fn proofs_ask_again_from(t: &mut ProofsThread, before: &ProofsSoFar) {
 pub fn proofs_recorded(t: &ProofsThread) -> String {
     let mut out: String = String::from("");
     let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
-    out.push_str("r 2\n");
-    for key in book.asked.iter() { if proofs_book_holds(book, key) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("a {}\n", key)); }; } }
+    out.push_str("r 3\n");
+    for key in book.asked.iter() {
+        let digest = match proofs_book_entry_digest(book, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("a {} {}\n", digest, key)); };
+    }
     for key in book.missed.iter() { if !proofs_book_holds(book, key) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("m {}\n", key)); }; } }
     for place in book.used.iter() { if proofs_book_holds_invariant(book, place) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("u {}\n", place)); }; } }
     for trace in book.traced.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("t {}\n", trace)); }; }
@@ -1085,7 +1095,7 @@ pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
     let mut traced: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked; #[allow(unused_mut, clippy::redundant_locals)] let mut used = used;
     let mut named = false;
     for line in nikaia_std::text::text_lines(&recorded) {
-        if AsRef::<str>::as_ref(&(line)) == AsRef::<str>::as_ref(&("r 2")) {
+        if AsRef::<str>::as_ref(&(line)) == AsRef::<str>::as_ref(&("r 3")) {
             named = true;
             continue;
         }
@@ -1103,8 +1113,8 @@ pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
         }
         let key = line.strip_prefix("a ");
         if key.is_some() {
-            let held = nikaia_std::index::or(key, || "");
-            if !proofs_book_holds(book, held) { return false; }
+            let (digest, held) = match nikaia_std::index::or(key, || "").split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if AsRef::<str>::as_ref(&(match proofs_book_entry_digest(book, held) { Some(__nikaia_value) => __nikaia_value, None => return false })) != AsRef::<str>::as_ref(&(digest)) { return false; }
             asked.push_in(nikaia_std::block::Text::from(held.to_string()), nikaia_std::block::place::Block);
             continue;
         }
@@ -1144,8 +1154,7 @@ pub fn proofs_book_found(part: &mut ProofsBook) {
     let mut entries: collections::BTreeMap<String, ProofsEntry> = collections::BTreeMap::new();
     for (key, entry) in part.entries.iter() {
         let held = part.beneath.entries.get(nikaia_std::index::as_text(&key));
-        if held.is_some() && (match held { Some(__nikaia_value) => __nikaia_value, None => continue }) == entry { continue; }
-        entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone());
+        if held.is_none() || (match held { Some(__nikaia_value) => __nikaia_value, None => continue }) != entry { entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone()); }
     }
     part.entries = entries;
     let mut invariants: collections::BTreeMap<String, String> = collections::BTreeMap::new();
@@ -1158,8 +1167,19 @@ pub fn proofs_book_found(part: &mut ProofsBook) {
 
 pub fn proofs_book_merge(into: &mut ProofsBook, part: &ProofsBook) {
     for (key, entry) in part.entries.iter() {
-        into.entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone());
-        into.dropped.remove(nikaia_std::index::as_text(&key));
+        let shelf = part.beneath.entries.get(nikaia_std::index::as_text(&key));
+        let stale = shelf.is_some() && proofs_book_holds_entry(&into, key, match shelf { Some(__nikaia_value) => __nikaia_value, None => continue });
+        if stale || !proofs_book_holds(&into, key) {
+            into.entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone());
+            into.dropped.remove(nikaia_std::index::as_text(&key));
+        }
+    }
+    for key in part.dropped.iter() {
+        let shelf = match part.beneath.entries.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if proofs_book_holds_entry(&into, key, &shelf) {
+            into.entries.remove(nikaia_std::index::as_text(&key));
+            if into.beneath.entries.contains_key(nikaia_std::index::as_text(&key)) { into.dropped.insert(nikaia_std::block::Text::from(key.to_string())); }
+        }
     }
     for key in part.asked.iter() { into.asked.insert(nikaia_std::block::Text::from(key.to_string())); }
     into.searched += part.searched;

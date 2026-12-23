@@ -54,7 +54,7 @@ fn counter(line: String, name: String) -> i64 {
     let rest = line.after(at.end)
     let digits = match rest.find(",") {
         null => rest,
-        cut => rest.before((cut ?? return -1).start),
+        cut => rest.before(cut.start),
     }
     return text::parse_i64(digits.trim()) ?? -1
 }
