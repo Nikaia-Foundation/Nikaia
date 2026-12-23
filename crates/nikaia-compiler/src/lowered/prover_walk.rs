@@ -997,9 +997,19 @@ pub(crate) fn prover_built_literal<'r>(value: &'r Expr, words: &winnow_grammar::
     }
 }
 
+pub(crate) fn prover_reads_shadowed(field: &FieldInit, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    match &field.value {
+        Some(value) => { names_in(value, words, &mut read); },
+        None => { return words.resolve(field.name) == name; },
+    }
+    read.contains(nikaia_std::index::as_text(&name))
+}
+
 pub(crate) fn prover_literal_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, fields: &[FieldInit], words: &winnow_grammar::InternerContext) {
     for field in fields.iter() {
         let field_name = words.resolve(field.name);
+        if prover_reads_shadowed(field, name, words) { continue; }
         let path = format!("{}.{}", name, field_name);
         let term = prover_field_value(walk, &scope, (field.value).as_ref(), field_name, words);
         if term.is_some() {

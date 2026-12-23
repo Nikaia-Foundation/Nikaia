@@ -2211,6 +2211,21 @@ fn prover_built_literal(value: ref Expr, words: ref winnow_grammar::InternerCont
 	}
 }
 
+/// Whether a field of the literal bound to `name` reads `name`: the binding
+/// it shadows.
+fn prover_reads_shadowed(
+	field: ref FieldInit,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	match field.value {
+		value => names_in(value, words, read),
+		null => return words.resolve(field.name) == name,
+	}
+	return read.contains(name)
+}
+
 /// **A literal's fields are names of the binding** (ADR-prover-walk-v1 D3): `let p =
 /// Piece { end: n }` knows `p.end == n`, and `p.items.len()` is the length
 /// of the list it was given by name.
@@ -2223,6 +2238,12 @@ fn prover_literal_fields(
 ) {
 	for field in fields {
 		let field_name = words.resolve(field.name)
+		// **A value that reads the name it shadows** - `let t = P { a: 1, b:
+		// t.a }` - is about the old binding, which the new one's facts name
+		// the same way: `t.b == t.a` would be read of the new `t`.
+		if prover_reads_shadowed(field, name, words) {
+			continue
+		}
 		let path = f"{name}.{field_name}"
 		let term = prover_field_value(walk, scope, field.value, field_name, words)
 		if term != null {
