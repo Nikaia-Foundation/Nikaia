@@ -1639,7 +1639,7 @@ use http
 
 fn main() throws {
     let page = fs::map("index.html", fs::Root::Dir("site"))
-    http::Server(; state: [page])
+    http::Server(state: [page])
         .get("/") fn(page: State[fs::Mapped]) { page.value }
         .listen("127.0.0.1:8080")
 }
