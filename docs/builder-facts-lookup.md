@@ -29,6 +29,7 @@ Paths: `parser`, `Expr::`, `AsyncGroup`, `syntax tree`
 
 Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, `cargo test`, `fails-before`
 
+* **A test that breaks a list's type rule to reach the run time check changes the list with `insert`**: `push`, `pop`, `clear`, `resize` and `truncate` are followed by the checker, so it is refused with NK1207 before it runs. (qa http)
 * After rewording a diagnostic, grep the `.stdout` tests that print the compiler's own help: pre-push's expectations step does not cover them. (qa http)
 * A `.nika` fix changes nothing until `lower-std` ran, so a fails-before run needs the old lowered set too. (qa http)
 * `cargo test --lib` with `ledger::` or `types::` matches 0 tests; the ledger tests run with `cargo test --test it -- ledger_spelling:: ledger_determinism:: map_ledger:: function_types::`. (issue-4654)
@@ -648,6 +649,7 @@ Paths: `sv_`, `logic_`, `prover`, `prove.rs`, `bounds_`, `--bounds`, `--asserts`
 
 Paths: `Partial:`, `autostash`, `MERGE_HEAD`, `sweep`, `two commits`
 
+* **A merge can start in the shared checkout while QA runs**: wait until `.git/MERGE_HEAD` is gone and commit nothing meanwhile. (qa http)
 * **An uncommitted edit of yours gone from the tree mid-cycle is in the driver's merge** (`git merge --no-commit --autostash`, by design, #1333): `.git/MERGE_HEAD` exists and `git stash list` shows the autostash. Never type the edit again (the autostash pop then conflicts); wait in one call for the merge to end (Monitor until `.git/MERGE_HEAD` is gone), check the edit is back, then run the cycle again (#1830). Meanwhile `commit.nika` refuses (`a merge is in progress`, #1901). An edit still missing after the merge ended is in an autostash git could not put back: `git stash list`, then `git stash show -p stash@{N}` (#1901). Where the merge also changed a lowered file of yours, the driver gives that file HEAD's copy and prints `MERGE autostash conflicted in ...`: run `lower-std` again; a conflict in a source escalates, and the stash keeps your side (#1862).
 * A build that shows none of your edits may have run during a driver rebase: check `git status` and your file, then rebuild; name others' `UU` files under `Needs:` (BT, b1043).
 * **A file another agent also edits** goes under the report's `Partial:`,
@@ -689,6 +691,7 @@ Paths: `Partial:`, `autostash`, `MERGE_HEAD`, `sweep`, `two commits`
 
 Paths: `callgrind`, `measure`, `instructions`, `cost`, `bench`, `valgrind`
 
+* **`target/bins/<sha>/nikaia` is a fast-profile build**: its callgrind counts are not comparable with the gate's figures, which come from a release build; compare two of the same kind. Loading std's ledger is about 30 M instructions of any `check`. (qa http)
 * **A Nikaia program that reads standard input hangs under callgrind, silently, unless it runs with `io-method = "blocking"`** (#1874's `io_uring_enter` wait, `docs/measuring.md`): a game-bench binary counted by hand, outside `benches/game/game.nika`, runs as `NIKAIA_RUNTIME_CONFIG=target/game-bench/io-blocking.toml valgrind --tool=callgrind BIN < target/game-bench/out/NAME.input` (the file `game.nika`'s `nikaia_env` writes; elsewhere a file holding that one line), and with `timeout -s KILL`, since a plain `timeout` does not end the hang. (#2072, #2361)
 * A whole `lower-std` under callgrind takes hours; an A/B of it is user time with the bash `time` keyword, two interleaved rounds, twin binaries built from the same source. Uncached: set `NIKAIA_LOWER_CACHE_SALT` and pass `--sysroot` a copy laid out as `X/crates` with `X/packages` beside it. To profile one phase, run it with `NIKAIA_LOWER_TIMES=1`: each phase and ledger pass prints a `lower-std~ NAME ended` line the moment it ends, so `callgrind_control -d` then dumps the phase so far (`--dump-after=` misses them, the phase functions are inlined). A criterion in instructions over a whole `lower-std` (ADR-prover-loops-v1 D15) is counted on its parts as `docs/measuring.md` says. (issue-1473, #1979, #1980)
 * **Who calls a function, and how often**: `valgrind --tool=callgrind --separate-callers3='*list::grown*' target/fast/nikaia check --bounds scripts/gate.nika`, then `callgrind_annotate --tree=caller` (one function split by its callers). For a whole picture, `callgrind_annotate --tree=both --inclusive=yes --threshold=100`: a function's block lists its callers on its `<` lines, with call counts. The default threshold cuts small blocks off. (issue-3324, issue-3323)
