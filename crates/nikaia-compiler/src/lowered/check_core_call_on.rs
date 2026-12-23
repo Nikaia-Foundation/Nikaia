@@ -2136,7 +2136,7 @@ pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, worl
         let have = unsafe { nikaia_std::proven::read(&found, (i) as usize) };
         let generic = matches!(unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.1, Ty::Var { .. });
         if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && check_core_call_on_holds_a_view(want) { check_core_call_on_part_outlived(state, world, receiver, written, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, have, want, span); }
-        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_text_view(want) && !have.is_unknown() && !have.fits(want) && have.fits(&check_core_call_on_its_own(want)) {
+        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_view(want) && !have.is_unknown() && !have.fits(want) && have.fits(&check_core_call_on_its_own(want)) {
             let said = spoken_in(&format!("This value is `{}`, but `{}` keeps it where `{}` is declared.", have.text(), written, want.text()), have, Some(want));
             state.findings.push(check_refusal("NK1102", &check_span_at(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span), said, vec![], Some(String::from("Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them."))));
         }
@@ -2191,14 +2191,6 @@ pub(crate) fn check_core_call_on_a_view_given(state: &CheckState, world: &CheckW
         Expr::Field { .. } => true,
         Expr::Index { .. } => true,
         Expr::Tuple(parts, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_core_call_on_a_view_given(state, world, part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        _ => false,
-    }
-}
-
-pub(crate) fn check_core_call_on_holds_a_text_view(ty: &Ty) -> bool {
-    match ty {
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_core_call_on_holds_a_text_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Named { name, args, view } => { let view = *view; view && args.is_empty() && (name == TEXT_VIEW || type_last_segment(name) == "String") },
         _ => false,
     }
 }
