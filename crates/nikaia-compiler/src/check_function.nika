@@ -981,6 +981,11 @@ fn check_function_grammar[H: CheckHost](
 		// function's result.
 		let outer_either = state.flow.expected_either
 		state.flow.expected_either = rule.ret_type?.either ?? false
+		let mut copied_for: collections::BTreeSet[String] = collections::BTreeSet()
+		for one in rule.copied_for {
+			clone_type_names(host.type_of(one), copied_for)
+		}
+		state.flow.copied_for = copied_for
 		// The rule's own key, so its answers land in its own entry.
 		let outer_current: String? = state.current?.clone()
 		state.current = f"{named}::{world.words.resolve(rule.name)}"
@@ -1064,6 +1069,7 @@ fn check_function_grammar[H: CheckHost](
 		state.emitting = outer_emitting
 		state.flow.expected_either = outer_either
 	}
+	state.flow.copied_for = collections::BTreeSet()
 	for refused in grammar_never_tried(world, gram, rules, acting) {
 		state.findings.push(refused)
 	}

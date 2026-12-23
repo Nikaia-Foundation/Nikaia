@@ -1549,6 +1549,11 @@ pub struct GrammarRule {
 	/// D1). Empty after parsing for every rule the program reaches: such a
 	/// rule is copied once per list of type arguments (`grammar_types.nika`).
 	pub generics: Vec[GenericParam],
+	/// **The types a copy of a rule that takes types was made for**, with
+	/// their parts and the fields of a struct among them; empty for a rule as
+	/// written. A value of one of them may be of another type in another copy
+	/// (`NK1350`, #4671).
+	pub copied_for: Vec[Type],
 }
 
 /// The keyed attribute of ADR-grammar-parallel-v1 D1: `@frame`, `@frame(boundary: "\n")`,

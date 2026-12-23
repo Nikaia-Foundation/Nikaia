@@ -171,6 +171,10 @@ pub struct CheckFlow {
 	pub value_copy: CheckValueCopy?,
 	/// This walk is one unit harvesting another's call sites (ADR-304 D2).
 	pub harvesting: bool,
+	/// **The names of the types the grammar rule's copy was made for**
+	/// (`GrammarRule.copied_for`), empty outside such a copy: a value of one
+	/// may be text in another copy, which needs the `.clone()` (`NK1350`).
+	pub copied_for: collections::BTreeSet[String],
 	/// Whether the walk is inside a `comptime` initialiser (ADR-310 D3).
 	pub inside_a_comptime: bool,
 	/// **The text a library's `comptime` parameter is handed** (ADR-333 D3,
@@ -806,6 +810,7 @@ impl CheckFlow {
 			unrolling: null,
 			value_copy: null,
 			harvesting: harvesting,
+			copied_for: collections::BTreeSet(),
 			inside_a_comptime: false,
 			wants_known_text: false,
 			known_text: null,
