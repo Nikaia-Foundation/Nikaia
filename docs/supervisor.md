@@ -436,7 +436,7 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   `NIKAIA_CACHE_DIR=$PWD/target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G
   target/fast/nikaia cache prune`, and the same without `NIKAIA_CACHE_DIR` for
   `~/.cache/nikaia`. The driver's own runs follow the free disk: 16G for
-  `~/.cache/nikaia` where 12 GB stay free with it that full, else 2G
+  `~/.cache/nikaia` where it and the free disk come to 40 GB, else 2G
   (`drive_cache_limit`).
 * **Stop hook:** the cloud environment's stop hook (`stop-hook-git-check.sh`,
   not the project's) speaks up when a turn ends with uncommitted, untracked or

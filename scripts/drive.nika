@@ -5773,13 +5773,14 @@ fn drive_cycle(exe: String, dir: String, lines_file: String) -> String throws {
 }
 
 // The limit the driver's compiler runs give the user's cache (its place: see
-// `nikaia cache`), which each run prunes to when it ends: 16G where at least
-// 12 GB stay free with the cache that full, else 2G. A round's compiler tests
+// `nikaia cache`), which each run prunes to when it ends: 16G where the free
+// disk and what the cache holds come to 40 GB, else 2G. A round's compiler tests
 // fill about 12 GB of builds of `std`; under 2G each build was removed two
-// minutes after it was made, and the next round made it again (2026-12-23:
-// 1223 s, against 819 s with nothing removed). FREE and HELD are MB.
+// minutes after it was made, and the next round made it again. The 40 GB:
+// while the tests run, their places beside those builds took the cache to
+// 32 GB (2026-12-23). FREE and HELD are MB.
 fn drive_cache_limit_for(free: i64, held: i64) -> String {
-	return if free + held >= 28 * 1024 { "16G" } else { "2G" }
+	return if free + held >= 40 * 1024 { "16G" } else { "2G" }
 }
 
 fn drive_cache_limit() -> String throws {
