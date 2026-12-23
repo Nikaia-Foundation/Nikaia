@@ -7133,7 +7133,11 @@ fn check_core_view_list_rebound(
 						viewed = true
 					}
 				}
-				if viewed {
+				if viewed && !check_core_a_part_is_out(
+					state,
+					name,
+					block.stmts[later].span.start as i64,
+				) {
 					let key = block.stmts[later].span.start as i64
 					let mut rebound = state.facts.view_list_rebinds.get(key)?.clone() ?? []
 					rebound.push((name.clone(), changing))
@@ -7145,6 +7149,24 @@ fn check_core_view_list_rebound(
 		}
 		later += 1
 	}
+}
+
+/// **Whether a part of `name` was taken before `at` and not given back**
+/// (ADR-collections-v4 D42): after `b.maybe ?? []`, `b` is no longer whole,
+/// so it cannot be moved into a new binding of its own name.
+fn check_core_a_part_is_out(state: ref CheckState, name: String, at: i64) -> bool sync {
+	let bound = state.binding(name)?.id
+	return state.handed.iter().any(fn(one) {
+		one.path.starts_with(f"{name}.")
+			&& one.binding == bound
+			&& one.at <= at
+			&& !state.gives.iter().any(fn(give) {
+				give.at >= one.from
+					&& give.at < at
+					&& give.choices == one.choices
+					&& (give.path == one.path || one.path.starts_with(f"{give.path}."))
+			})
+	})
 }
 
 /// **Whether the binding `holder`, bound by the `let` at `from`, keeps a
