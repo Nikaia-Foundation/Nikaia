@@ -2961,9 +2961,20 @@ fn emit_join_receiver(world: ref EmitWorld, guarded: ref Expr) -> String {
 }
 
 impl EmitState {
-	/// Whether a `catch` guards a call through a function field (ADR-351).
+	/// Whether a `catch` guards a call that fails as the code it is given does
+	/// (`from(body)`, ADR-351), which it hands on in the box: a free call, or a
+	/// method of `std`'s written in Nikaia (#3837).
 	fn emit_catch_calls_given_code(ref self, world: ref EmitWorld, guarded: ref Expr) -> bool {
-		let name = call_callee_name(world.words, world.aliases, guarded) ?? return false
+		let name: String = match guarded {
+			Expr::MethodCall { receiver, .. } => {
+				let key: String = self.facts.method_callees[node_key(receiver)]?.clone() ?? ""
+				if self.own_contracts.functions.contains_key(key) {
+					return false
+				}
+				key
+			},
+			else => (call_callee_name(world.words, world.aliases, guarded) ?? return false).clone(),
+		}
 		let mut set: Vec[String] = []
 		let own = self.own_contracts.functions.get(name)
 		if own != null {

@@ -2074,6 +2074,14 @@ pub struct FnContract {
 	/// time, takes a lambda that changes what it captures; one of these
 	/// refuses it (`NK2104`), whichever file or package calls.
 	pub at_once: Vec[String],
+	/// **A function of `std` written in Nikaia** (`in_nikaia = true`, Part
+	/// III 13.5, #3837): what it is handed is lent as in a call of another
+	/// package's function, a method's plain parameter too (ADR-views-v5 D1),
+	/// and code goes `&mut` and may fail (D17), where `std`'s Rust takes a
+	/// lambda as it stands. Written by hand in `std.contracts` on an entry
+	/// where that differs. `false` for every other function: a package's own
+	/// ledger holds nothing else.
+	pub in_nikaia: bool,
 	/// **How each `par_iter` call of its body runs** (ADR-async-v7 D25, D32;
 	/// Part III 13.5 `par_iter`): `"pieces"` on the cores, or `"tasks"`, one
 	/// task per element, in the order the calls stand. The build reads the
@@ -2211,6 +2219,7 @@ impl FnContract {
 			copies_run: [],
 			held_whole: [],
 			at_once: [],
+			in_nikaia: false,
 			par_iter: [],
 			os_text: [],
 			mixed: [],

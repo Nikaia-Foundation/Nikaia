@@ -423,7 +423,10 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         let said = value.trim();
         if said != "true" && said != "false" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `default` is `true` or `false`, not `{}`", n, said)), &"function_key")); }
         entry.default_body = said == "true";
-    } else if key == "twin_of" { entry.twin_of = unquoted(value, n)?; } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "pauses-on" { entry.pauses_on = entries(value, n)?; } else if key == "throws" {
+    } else if key == "twin_of" { entry.twin_of = unquoted(value, n)?; } else if key == "in_nikaia" {
+        if value != "true" && value != "false" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `in_nikaia` is `true` or `false`, not `{}`", n, value)), &"function_key")); }
+        entry.in_nikaia = value == "true";
+    } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "pauses-on" { entry.pauses_on = entries(value, n)?; } else if key == "throws" {
         let through = throws_through(value);
         if !through.is_empty() { entry.throws_from = through; } else { entry.fails_with = throws_of(value, n)?; }
     } else if key == "returns" {

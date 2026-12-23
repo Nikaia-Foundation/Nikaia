@@ -382,6 +382,18 @@ fn check_core_call_mut_args(
 	}
 }
 
+// **Whether the function `key` is written in Nikaia**: one of this package
+// or another one, or one of `std`'s its entry says so of (`in_nikaia`, #3837).
+// Its parameters of code are lowered as the program's own are, `&mut impl
+// FnMut` whose failure is a `Result`; `std`'s Rust takes a lambda as it stands.
+fn check_core_call_in_nikaia(world: ref CheckWorld, key: String) -> bool sync {
+	if world.own.functions.contains_key(key) {
+		return true
+	}
+	let contract = world.library.functions.get(key) ?? return false
+	return contract.in_nikaia
+}
+
 // **The arguments handed to parameters of code of a function of this
 // package or another one** (ADR-views-v5 D17), kept until the whole file is
 // walked: the callee's body alone decides whether it runs one from tasks at
@@ -1983,6 +1995,7 @@ fn check_core_call_named_call[H: CheckHost](
 		state.a_byte_set_written_empty(world, key, args, span)
 	}
 	let declared_here = have && world.own.functions.contains_key(key)
+	let in_nikaia = have && check_core_call_in_nikaia(world, key)
 	// **A reflected field handed to a function** (Part II 10.3): the copy
 	// for the turn's field.
 	if declared_here && !key.contains("::") {
@@ -2021,7 +2034,7 @@ fn check_core_call_named_call[H: CheckHost](
 			host,
 			args,
 			expected,
-			declared_here,
+			in_nikaia,
 			callee,
 			span,
 		)
@@ -2036,7 +2049,7 @@ fn check_core_call_named_call[H: CheckHost](
 	// **Code handed to a function of another package too** (`lib::each`):
 	// its parameter takes `&mut` code as one of this package's does.
 	let mut code_key: String = ""
-	if declared_here {
+	if in_nikaia {
 		code_key = key.clone()
 	}
 	check_core_call_code_args(state, world, callee, code_key, args, span)

@@ -1,0 +1,92 @@
+// #3837: a method of `std` written in Nikaia takes code as another package's
+// function does (ADR-views-v5 D17): `io::stdout().whole` (ADR-output-buffering-v1
+// D5.3, Part III 17) is handed a lambda that changes what it captures, prints,
+// throws or stands in another block, a named function, a parameter of code and
+// a field that holds one; what the code throws passes on. So is a trait's
+// method that `std` declares (`text::Decode::pieces`), whose impl is Nikaia; its
+// text is lent, a literal and a text made there.
+use std::io
+use std::text
+
+struct Bad { n: i64 }
+impl Error for Bad {
+	fn message(ref self) -> String { return f"bad {self.n}" }
+}
+
+struct Job { run: fn() sync throws }
+
+fn printed() sync throws { println("a named function") }
+fn quiet() sync { }
+
+fn twice(body: fn() sync throws) throws {
+	io::stdout().whole(body)
+	io::stdout().whole(body)
+}
+
+fn some(n: i64) throws {
+	io::stdout().whole fn {
+		println(f"some {n}")
+		if n == 2 { throw Bad { n: n } }
+	}
+}
+
+struct Halves {}
+impl text::Decode for Halves {
+	fn plain(ref self, raw: String) -> bool sync { return raw.is_empty() }
+	fn pieces(ref self, raw: String, each: fn(text::Piece) -> bool sync) sync {
+		if each(text::Piece::Raw(0, 1)) {
+			each(text::Piece::Raw(1, raw.bytes.len()))
+		}
+	}
+}
+
+fn count[R: text::Decode](rule: R) -> i64 sync {
+	let mut n = 0
+	rule.pieces("abc", fn(_) {
+		n += 1
+		return true
+	})
+	let made = "ab".repeat(2)
+	rule.pieces(made, fn(_) {
+		n += made.bytes.len()
+		return false
+	})
+	return n
+}
+
+fn told[R: text::Decode](rule: R) -> bool sync { return rule.plain("abc") }
+
+fn main() throws {
+	let rows = [1, 2, 3]
+	let mut sum = 0
+	io::stdout().whole fn {
+		print("[")
+		for r in rows {
+			sum += r
+			print(f"{r},")
+		}
+		io::stdout().whole fn { print("inner") }
+		println("]")
+	}
+	println(f"sum {sum}")
+
+	io::stdout().whole(printed)
+	io::stdout().whole(quiet)
+	let job = Job { run: fn { println("a field") } }
+	io::stdout().whole(job.run)
+	let mut n = 0
+	twice fn {
+		n += 1
+		println(f"handed on {n}")
+	}
+
+	some(1)
+	some(2) catch { println(f"caught {error.message()}") }
+	io::stdout().whole fn {
+		n += 1
+		println(f"thrown {n}")
+		if n == 3 { throw Bad { n: n } }
+	} catch { println(f"caught here {error.message()}") }
+
+	println(f"pieces {count(Halves {})}, plain {told(Halves {})}")
+}
