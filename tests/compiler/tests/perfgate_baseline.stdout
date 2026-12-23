@@ -146,3 +146,24 @@ exit 2
 Perf: basis callgrind-x86_64
 Perf: error build: false
 exit 2
+== only b: nothing built
+Perf: basis callgrind-x86_64
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+no for-a
+== only a, b: for a built
+Perf: basis callgrind-x86_64
+PERF a 1010 1010 +0.00
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+for-a
+== only c: its build runs
+Perf: basis callgrind-x86_64
+Perf: error build: false
+exit 2
+== for a base without a row
+Perf: basis callgrind-x86_64
+Perf: error for z: no row z
+exit 2

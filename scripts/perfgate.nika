@@ -43,7 +43,10 @@
 // change, a new row, or a toolchain (rustc, valgrind) update, in the same
 // commit. `--only TEXT` counts only the rows whose name contains TEXT, or
 // one of several TEXTs written with commas between (the driver's short
-// check, scripts/drive.nika), and still runs every build line.
+// check, scripts/drive.nika), and builds only what those rows run: a
+// `nikaia <name>` line runs where a counted row's command names
+// `{work}/bin/<name>`, a `build` line kept to other rows by `for` does not
+// run, and one without `for` always does.
 //
 // `--digests` counts nothing and builds nothing: it runs each `compile`
 // row's command once, natively, with the compiler that runs the gate as
@@ -81,6 +84,7 @@
 //     count <basis> <name> <instructions>[/<tokens>]
 //     reads <name> <file>...
 //     on <basis> <build, nikaia or row line>
+//     for <base>[,<base>...] <build line>
 //
 // `build` runs a shell command from the repository's root. `nikaia` builds
 // the program `source` (from the root) as a project of its own under
@@ -112,6 +116,9 @@
 // other than the first. `on <basis>` before a `build`, `nikaia` or `row`
 // line keeps that line to the one basis: the Rust references whose x86 SIMD
 // builds on x86 only are counted on `callgrind-x86_64` and skipped elsewhere.
+// `for <base>` before a `build` line (after an `on`) says that only the rows
+// `<base>` or `<base>.*` use what it builds; a base no row has is an error. A
+// line whose use is in doubt is written without it.
 //
 // In every command `{repo}` is the repository's root, `{work}` the work
 // directory (default `target/perfgate`), `{nikaia}` the compiler the gate
@@ -327,10 +334,10 @@ fn split_env(command: String) -> Vec[String] throws {
 			&& !w.starts_with("-")
 			&& !w.starts_with("{")
 			&& !w.starts_with("/") {
-				env_words.push(w.clone())
-			} else {
-				run.push(w.clone())
-			}
+			env_words.push(w.clone())
+		} else {
+			run.push(w.clone())
+		}
 	}
 	return [env_words.join(" "), run.join(" ")]
 }
@@ -472,6 +479,30 @@ fn on_basis(words: Vec[String], basis: String) -> Vec[String] throws {
 	return kept
 }
 
+// The words of a build line without its `for <base>,...` prefix; empty where
+// none of the counted rows CHOSEN is of a base it names. ALL are the names of
+// every row: a base none of them has is an error.
+fn for_rows(
+	words: ref Vec[String],
+	all: ref Vec[String],
+	chosen: ref Vec[String],
+) -> Vec[String] throws {
+	if words.len() < 3 || words[0] != "for" { return words.clone() }
+	let mut wanted = false
+	for base in words[1].split(",") {
+		let mut known = false
+		for name in all {
+			if name == base || name.starts_with(f"{base}.") { known = true }
+		}
+		if !known { error(f"for {words[1]}: no row {base}", "") }
+		for name in chosen {
+			if name == base || name.starts_with(f"{base}.") { wanted = true }
+		}
+	}
+	if !wanted { return [] }
+	return words.iter().skip(2).cloned().collect()
+}
+
 fn row_line(row: Row, figure: String, digest: String) -> String {
 	return f"row {row.name} {row.kind} {figure} {row.tolerance} {digest} {row.command}"
 }
@@ -488,7 +519,13 @@ fn named(name: String, only: String) -> bool throws {
 
 // `--digests`: each `compile` row run once, natively, its output's digest
 // compared with the recorded one, on whichever basis the row is kept to.
-fn check_digests(baseline: String, repo: String, work: String, nikaia: String, only: String) throws {
+fn check_digests(
+	baseline: String,
+	repo: String,
+	work: String,
+	nikaia: String,
+	only: String,
+) throws {
 	let text = fs::read_to_string(baseline, fs::Root::Dir("."))
 	let mut red: Vec[String] = []
 	for line in text.split("\n") {
@@ -599,16 +636,35 @@ fn main() throws {
 	let mut basis_counts: Vec[(i64, i64)] = []
 	// The `reads` lines: a compile row's name and its files.
 	let mut reads: Vec[(String, String)] = []
+	// Every row's name, and of the rows this run counts the names and commands:
+	// a build line runs where one of these uses what it builds. A name is known
+	// on every basis, so `for` can name a row another basis keeps.
+	let mut known: Vec[String] = []
+	let mut chosen: Vec[String] = []
+	let mut commands: String = " "
+	for line in text.split("\n") {
+		let all: Vec[String] = line.split_whitespace().collect()
+		let own = if all.len() >= 3 && all[0] == "on" { all[1].clone() } else { basis.clone() }
+		let words = on_basis(all, own)
+		if words.len() < 7 || words[0] != "row" { continue }
+		known.push(words[1].clone())
+		if own != basis || !named(words[1], only) { continue }
+		chosen.push(words[1].clone())
+		commands.push_str(f"{rest(words, 6)} ")
+	}
 	for line in text.split("\n") {
 		let all: Vec[String] = line.split_whitespace().collect()
 		if all.len() > 0 && all[0].starts_with("#") { continue }
-		let words = on_basis(all, basis)
+		let words = for_rows(on_basis(all, basis), known, chosen)
 		if words.len() == 0 { continue }
 		if words[0] == "build" {
 			let command = fill(rest(words, 1), repo, work, nikaia)
 			let built = sh(f"cd {repo} && {command}")
 			if built.code != 0 { error(f"build: {command}", f"{built.stdout}{built.stderr}") }
 		} else if words[0] == "nikaia" {
+			if words.len() > 1
+				&& !only.is_empty()
+				&& !commands.contains(f"{{work}}/bin/{words[1]} ") { continue }
 			build_nikaia(repo, work, at, nikaia, words)
 		} else if words[0] == "row" && words.len() >= 7 {
 			let tolerance = words[4].clone()
