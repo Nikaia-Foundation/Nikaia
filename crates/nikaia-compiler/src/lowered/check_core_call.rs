@@ -600,6 +600,28 @@ pub(crate) fn check_core_call_a_method_by_its_path(state: &mut CheckState, world
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_hulled_text(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty) -> Ty {
+    let want = check_core_call_own_texts(found);
+    if want == *found { return found.clone(); }
+    nikaia_std::index::or(state.text_literal(world, &want, value, true), || nikaia_std::index::or(state.tuple_literal(world, found, &want, value), || nikaia_std::index::or(state.tuple_list_literal(world, found, &want, value), || found.clone().into()).into()).into())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_own_texts(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; if view && args.is_empty() { if name == "str" || name == "String" { string_ty() } else { ty.clone() } } else if !view && name == "Vec" && args.len() == 1 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_call_own_texts(unsafe { nikaia_std::proven::read(&args, (0) as usize) })], view: false } } else { ty.clone() } },
+        Ty::Tuple(parts) => {
+            let mut own: Vec<Ty> = vec![];
+            own.reserve(parts.iter().size_hint().0); for part in parts.iter() { own.push(check_core_call_own_texts(part)); }
+            Ty::Tuple(own)
+        },
+        _ => ty.clone(),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, key: &str, contract: &FnContract, args: &[Expr], found: &[Ty], config: &[ConfigArg], passed: &[(String, Ty)], span: &Span) -> Ty {
     state.reachable(name, !world.own.functions.contains_key(nikaia_std::index::as_text(&key)), contract, span);
@@ -1121,6 +1143,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         return check_core_call_named(name);
     }
     if is_hull(name) {
+        if args.len() == 1 && found.len() == 1 { found = { let __nikaia_value = vec![check_core_call_hulled_text(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) })]; __nikaia_value }; }
         let built = state.hull(name, args.len() as i64, &found, span);
         check_core_call_on_weighs(state, &built, "new");
         return built;
