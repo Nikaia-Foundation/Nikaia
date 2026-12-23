@@ -1326,7 +1326,7 @@ fn local_vec_handed_back(
 							func,
 							args,
 							name,
-							unit.read_by_free,
+							unit.package.read_by_free,
 						)
 						allowed = allowed.checked_add(lent) ?? return -1
 					}
