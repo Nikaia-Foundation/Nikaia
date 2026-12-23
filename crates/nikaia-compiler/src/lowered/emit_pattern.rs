@@ -229,7 +229,10 @@ impl EmitState {
         for k in 0..parts.len() as i64 {
             if k > 0 { out.push(" "); }
             let at = if k == 0 { "from" } else if k == unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } { "to" } else { "" };
-            if at == "" || emit_text_nested(world, &walk, &unsafe { nikaia_std::proven::read(&parts, (k) as usize) }.node) { self.emit_pattern(world, walk, out, host, unsafe { nikaia_std::proven::read(&parts, (k) as usize) })?; } else {
+            if at == "" || emit_text_nested(world, &walk, &unsafe { nikaia_std::proven::read(&parts, (k) as usize) }.node) { self.emit_pattern(world, walk, out, host, unsafe { nikaia_std::proven::read(&parts, (k) as usize) })?; } else if emit_a_fail(world, unsafe { nikaia_std::proven::read(&parts, (k) as usize) }) {
+                self.emit_pattern(world, walk, out, host, unsafe { nikaia_std::proven::read(&parts, (k) as usize) })?;
+                out.push(&format!(" empty @ __nikaia_{}_{}", name, at));
+            } else {
                 out.push("(");
                 self.emit_pattern(world, walk, out, host, unsafe { nikaia_std::proven::read(&parts, (k) as usize) })?;
                 out.push(&format!(") @ __nikaia_{}_{}", name, at));
@@ -570,6 +573,13 @@ pub(crate) fn emit_text_nested(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &Emi
     match pattern {
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_is_a_binding_text(world, walk, &emit_ungrouped(pat).node) },
         _ => emit_is_a_binding_text(world, walk, pattern),
+    }
+}
+
+pub(crate) fn emit_a_fail(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &Spanned<Pattern>) -> bool {
+    match emit_ungrouped(pattern).node {
+        Pattern::Ref { name, .. } => emit_text(world, name) == "fail",
+        _ => false,
     }
 }
 

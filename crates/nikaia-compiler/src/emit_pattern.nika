@@ -310,8 +310,8 @@ impl EmitState {
 			|| !walk.grammar_lexical
 			|| walk.grammar_raw
 			|| walk.grammar_rules.contains("any") {
-				return false
-			}
+			return false
+		}
 		match pat.node {
 			Pattern::Group(inner) => match inner.node {
 				Pattern::Seq(parts) => {
@@ -409,6 +409,12 @@ impl EmitState {
 			let at = if k == 0 { "from" } else if k == parts.len() - 1 { "to" } else { "" }
 			if at == "" || emit_text_nested(world, walk, parts[k].node) {
 				self.emit_pattern(world, walk, out, host, parts[k])
+			} else if emit_a_fail(world, parts[k]) {
+				// **A `fail(..)` there has no value to take the edge from**
+				// (#4032): the engine could not type it. Nothing is read past
+				// it, so an `empty` after it carries the name.
+				self.emit_pattern(world, walk, out, host, parts[k])
+				out.push(f" empty @ __nikaia_{name}_{at}")
 			} else {
 				out.push("(")
 				self.emit_pattern(world, walk, out, host, parts[k])
@@ -543,38 +549,38 @@ impl EmitState {
 			&& generics.len() == 0
 			&& args.len() == 1
 			&& !walk.grammar_rules.contains(called) {
-				out.push(f"{emit_count_rule()}(p = (")
-				self.emit_pattern(world, walk, out, host, args[0])
-				out.push("))")
-				return
-			}
+			out.push(f"{emit_count_rule()}(p = (")
+			self.emit_pattern(world, walk, out, host, args[0])
+			out.push("))")
+			return
+		}
 		// `here`, and a `span(p)` no name binds directly, are the template
 		// rules the grammar is given beside its own (`emit_grammar_body`).
 		if called == "here"
 			&& generics.len() == 0
 			&& args.len() == 0
 			&& !walk.grammar_rules.contains(called) {
-				out.push(emit_here_rule())
-				return
-			}
+			out.push(emit_here_rule())
+			return
+		}
 		// `same_line` asks the record the grammar's `WS` keeps (ADR-grammar-syntax-v1 D17),
 		// through the `extern rule` the grammar is given.
 		if called == "same_line"
 			&& generics.len() == 0
 			&& args.len() == 0
 			&& !walk.grammar_rules.contains(called) {
-				out.push(emit_same_line_rule())
-				return
-			}
+			out.push(emit_same_line_rule())
+			return
+		}
 		if called == "span"
 			&& generics.len() == 0
 			&& args.len() == 1
 			&& !walk.grammar_rules.contains(called) {
-				out.push(f"{emit_span_rule()}(p = (")
-				self.emit_pattern(world, walk, out, host, args[0])
-				out.push("))")
-				return
-			}
+			out.push(f"{emit_span_rule()}(p = (")
+			self.emit_pattern(world, walk, out, host, args[0])
+			out.push("))")
+			return
+		}
 		let over_bytes = walk.grammar_bytes && (called == "until" || called == "text")
 		if generics.len() == 0 && args.len() > 0 && (called == "bytes" || over_bytes) {
 			// Over bytes `until(t)` is bytes to the backend and text to
@@ -680,7 +686,8 @@ impl EmitState {
 fn emit_any_name(world: ref EmitWorld, pattern: ref Pattern) -> String? {
 	return match pattern {
 		Pattern::Bind { name, pat } => match pat.node {
-			Pattern::Ref { name: called, generics, args, .. } => if emit_text(world, called) == "any"
+			Pattern::Ref { name: called, generics, args, .. } => if emit_text(world, called)
+				== "any"
 				&& generics.len() == 0
 				&& args.len() == 0 { emit_text(world, name) } else { null },
 			else => null,
@@ -987,6 +994,14 @@ fn emit_text_nested(world: ref EmitWorld, walk: ref EmitWalk, pattern: ref Patte
 	return match pattern {
 		Pattern::Bind { pat, .. } => emit_is_a_binding_text(world, walk, emit_ungrouped(pat).node),
 		else => emit_is_a_binding_text(world, walk, pattern),
+	}
+}
+
+/// A `fail("…")`, in parentheses or not.
+fn emit_a_fail(world: ref EmitWorld, pattern: ref Spanned[Pattern]) -> bool {
+	return match emit_ungrouped(pattern).node {
+		Pattern::Ref { name, .. } => emit_text(world, name) == "fail",
+		else => false,
 	}
 }
 

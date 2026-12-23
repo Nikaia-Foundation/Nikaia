@@ -1,0 +1,31 @@
+// A labelled `span(..)` that binds names and whose last element is
+// `fail("…")` (Part II 10.8, #4032): the range is bound for the action, which
+// is never reached, and the alternative refuses in its words. It was accepted
+// and stopped in rustc, NK1343, since `fail` has no value whose place ends
+// the range.
+grammar Setting {
+	rule WS = multispace0 -> { }
+	entry rule setting -> u32 =
+		at:span(name:text(alpha1) "=" fail("a setting takes no value here")) -> {
+			at.start + name.bytes.len() as u32
+		}
+		| text(alpha1) eof -> { 1 }
+		| at:span(name:text(digit+) fail("a setting's name begins with a letter")) -> {
+			at.end - name.bytes.len() as u32
+		}
+}
+
+fn shown(text: String) -> String {
+	let n = Setting::setting(Bytes(text.bytes().collect())) catch {
+		let said = f"{error}"
+		let line = said.find("\n") ?? return said
+		return said.before(line.start).clone()
+	}
+	return f"{n}"
+}
+
+fn main() throws {
+	println(shown("ab"))
+	println(shown("ab = 3"))
+	println(shown("12"))
+}
