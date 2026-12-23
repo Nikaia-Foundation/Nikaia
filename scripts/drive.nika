@@ -5038,6 +5038,16 @@ fn drive_tests_once(own: String, args: String) -> String throws {
 	if !copied.ok { return f"Error: running {bin}: copy failed\nNo such file or directory\n{copied.stderr}" }
 	process::run("mv", [own.clone() + "/nikaia.tmp", own.clone() + "/nikaia"])
 	let exe = process::run("realpath", [own + "/nikaia"]).stdout.trim().clone()
+	// The solver program is built before the tests that run it, as CI's build
+	// job does (#2087): the first of them built it inside its own 300 s, the
+	// others waiting on its lock inside theirs. One that does not build fails
+	// its tests, which say why.
+	if args.contains("'solver_") {
+		process::run(
+			"sh",
+			["-c", f"NIKAIA_CACHE_LIMIT=2G '{exe}' run scripts/solver.nika -- build 2>&1"],
+		)
+	}
 	let out = process::run(
 		"sh",
 		["-c", f"cd tests/compiler && NIKAIA_CACHE_LIMIT=2G '{exe}' test{args} 2>&1"],

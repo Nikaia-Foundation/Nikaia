@@ -236,8 +236,10 @@ fn solver_build_env() -> Vec[(String, String)] {
 }
 
 // The key of the kept binary: a hash of the program's files and manifest, as
-// `solver_program` writes them, and of the `nikaia` that builds it (its size
-// and age). "" where it cannot be taken.
+// `solver_program` writes them, and of the bytes of the `nikaia` that builds
+// it, not its path or age: the driver and `scripts/pre-push.nika` run the
+// tests with a fresh copy of the compiler, and a key of its place and age
+// built the program again for every copy. "" where it cannot be taken.
 fn solver_key(repo: String, nikaia: String) -> String throws {
 	let manifest = solver_manifest(repo)
 	// The files it is built from, listed by the shell under `repo`: the
@@ -247,7 +249,7 @@ fn solver_key(repo: String, nikaia: String) -> String throws {
 	// `ls` printed (ADR-raw-sinks-1 D18, #2722).
 	let args: Vec[String] = [
 		"-c",
-		"n=$1; m=$2; r=$3; export LC_ALL=C; set -- \"$r/packages/logic/nikaia.toml\" \"$r\"/packages/logic/src/*.nika \"$r/packages/logic/rod/src/main.nika\"; { for f in \"$@\"; do echo \"== ${f##*/}\"; cat \"$f\" || exit 1; done; echo '== nikaia.toml'; printf '%s' \"$m\"; stat -L -c '%s %Y %n' \"$n\" || exit 1; } | sha256sum | cut -c1-16",
+		"n=$1; m=$2; r=$3; export LC_ALL=C; set -- \"$r/packages/logic/nikaia.toml\" \"$r\"/packages/logic/src/*.nika \"$r/packages/logic/rod/src/main.nika\"; { for f in \"$@\"; do echo \"== ${f##*/}\"; cat \"$f\" || exit 1; done; echo '== nikaia.toml'; printf '%s' \"$m\"; sha256sum < \"$n\" || exit 1; } | sha256sum | cut -c1-16",
 		"sh",
 		nikaia,
 		manifest,
