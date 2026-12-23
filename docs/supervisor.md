@@ -959,6 +959,11 @@ own driver run:
   labelled `prover`: the bounds walk behind `--bounds` and how its facts are
   gathered, kept and reach a site (the phase structure of #4012, its
   measurements and builds). The solver itself stays the solver lane's.
+* **Second prover lane, `docs/briefs/prover-2/`** (owner, 2026-12-23): the
+  issues labelled `prover-2`, which the prover lane hands over because they
+  can be built and landed without waiting for its own work: the cost of the
+  bounds walk, the proof book and the bounds report. What touches a file the
+  prover lane is changing stays there. No version raise (`--no-bump`).
 * **Lowering lane, `docs/briefs/lowering/`** (owner, 2026-12-19): the
   issues labelled `lowering`: how fast `lower`, `lower-std` and `check` run
   (the ledger's inference, the check's walks, the caches between runs),
