@@ -322,8 +322,7 @@ fn release_bump(title: String, entries: Vec[String]) -> String throws {
     }
     let mut args: Vec[String] = ["scripts/bump.py", "new", "--title=" + title]
     for e in entries {
-        args.push("--entry")
-        args.push(e.clone())
+        args.push("--entry=" + e)
     }
     let bumped = process::command("python3", args).run()
     if !bumped.ok { return "NO BUMP: bump.py new failed" }
