@@ -292,7 +292,6 @@ impl SvReplay {
 			SvStep::PolyLemma(lits, id) => self.poly_lemma(lits, id),
 		}
 	}
-	}
 
 	/// Polynomial entry `id` and its modulus, `null` where it is none.
 	fn poly_of(ref self, id: u32) -> (SvPoly, bigint::BigInt)? {
