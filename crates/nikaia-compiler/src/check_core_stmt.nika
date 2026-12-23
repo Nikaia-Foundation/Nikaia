@@ -9834,13 +9834,785 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 			else => {},
 		}
 	}
+	// The arguments that name a `let` of `unwalked_in_turn`.
+	let mut lent_lets: collections::BTreeSet[i64] = collections::BTreeSet()
 	for (callee, dest) in calls {
-		let key = text::parse_i64(dest.strip_prefix("~") ?? continue) ?? continue
 		let made = results.get(callee) ?? continue
-		if bare.contains(made) {
-			state.facts.unwalked_in_turn.insert(key)
+		if !bare.contains(made) {
+			continue
+		}
+		match dest.strip_prefix("&") {
+			null => {
+				let key = text::parse_i64(dest.strip_prefix("~") ?? continue) ?? continue
+				state.facts.unwalked_in_turn.insert(key)
+			},
+			// The name such a `let` binds is a view already.
+			lent => {
+				let key = text::parse_i64(lent) ?? continue
+				state.facts.views_handed_on.insert(key)
+				lent_lets.insert(key)
+			},
 		}
 	}
+	let mut bound_in_turn = false
+	for (key, name, made) in sites {
+		let owner = made.strip_prefix("~") ?? continue
+		if state.facts.unwalked_in_turn.contains(key) {
+			state.facts.box_sites.insert(
+				key,
+				f"{owner}: `{name}` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)",
+			)
+			bound_in_turn = true
+		}
+	}
+	if bound_in_turn {
+		check_core_give_back_early(state, world, lent_lets)
+	}
+}
+
+/// **What the walk of a value's life may meet** (ADR-327 D21,
+/// `check_core_give_back_early`): every shape is allowed by name, since a
+/// value given back too early is read after its memory was cut again.
+struct CheckGivenBack {
+	/// The functions of this file a life may call: `sync`, so nothing else
+	/// of the task runs meanwhile, with no type parameter, no `mut`
+	/// parameter and no option.
+	callable: collections::BTreeSet[String],
+	/// Of those, the ones that return a number, a truth or a character.
+	scalar_results: collections::BTreeSet[String],
+	/// Of those, the ones that return nothing.
+	no_results: collections::BTreeSet[String],
+	/// The arguments that name a `let` of `unwalked_in_turn`.
+	lent_lets: collections::BTreeSet[i64],
+	/// The names the function binds that are a number, a truth or a
+	/// character at every binding of the name, and the file's constants.
+	scalars: collections::BTreeSet[String],
+	/// Every other name the function binds.
+	others: collections::BTreeSet[String],
+}
+
+/// **A value of a turn gives its place back after its last use** (ADR-327
+/// D21, *Lives that nest take a mark*): of the `let`s of `unwalked_in_turn`,
+/// those where every statement from the `let` to the last one of the same
+/// block that names it leaves nothing in the region that lives longer
+/// (`check_core_life_stmt`). Each is written down in `given_back_early` with
+/// that statement's start. Where the last use ends the block, the turn's end
+/// is as early.
+fn check_core_give_back_early(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	lent_lets: collections::BTreeSet[i64],
+) sync {
+	let mut life = CheckGivenBack {
+		callable: collections::BTreeSet(),
+		scalar_results: collections::BTreeSet(),
+		no_results: collections::BTreeSet(),
+		lent_lets: lent_lets,
+		scalars: collections::BTreeSet(),
+		others: collections::BTreeSet(),
+	}
+	let mut constants: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in world.here.items {
+		match item.node {
+			Item::Fn {
+				name,
+				generics,
+				args,
+				config,
+				spread,
+				ret_type,
+				is_sync,
+				is_extern,
+				..
+			} => {
+				let sym = name ?? continue
+				if !is_sync
+					|| is_extern
+					|| generics.len() > 0
+					|| config.len() > 0
+					|| spread != null
+					|| args.iter().any(fn(arg) { arg.mutable || arg.ty.is_mut }) {
+					continue
+				}
+				let named = f"{world.words.resolve(sym)}"
+				match ret_type {
+					null => {
+						life.no_results.insert(named.clone())
+					},
+					ty => {
+						if check_core_life_scalar_type(world, ty) {
+							life.scalar_results.insert(named.clone())
+						}
+					},
+				}
+				life.callable.insert(named)
+			},
+			Item::Comptime { name, value, .. } => {
+				let literal = match value {
+					Expr::LitInt { .. } => true,
+					Expr::LitBool(_, _) => true,
+					Expr::LitChar(_, _) => true,
+					Expr::LitFloat(_, _) => true,
+					else => false,
+				}
+				if literal {
+					constants.insert(f"{world.words.resolve(name)}")
+				}
+			},
+			else => {},
+		}
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name, generics, args, body, .. } => {
+				let sym = name ?? continue
+				// A copy per type argument types its names anew.
+				if generics.len() == 0 {
+					let owner = f"{world.words.resolve(sym)}"
+					check_core_lives_in(state, world, args, body, owner, constants, life)
+				}
+			},
+			Item::Impl { target, generics, methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, generics: own, args, body, .. } => {
+							let sym = name ?? continue
+							if generics.len() == 0 && target.generics.len() == 0 && own.len() == 0 {
+								let owner = f"{world.here.text(target.name)}::{world.words.resolve(sym)}"
+								check_core_lives_in(
+									state,
+									world,
+									args,
+									body,
+									owner,
+									constants,
+									life,
+								)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			Item::Test { name, body } => {
+				check_core_lives_in(state, world, [], body, name.clone(), constants, life)
+			},
+			Item::Bench { name, body } => {
+				check_core_lives_in(state, world, [], body, name.clone(), constants, life)
+			},
+			else => {},
+		}
+	}
+}
+
+/// The lives of one body (`check_core_give_back_early`): its names are sorted
+/// first, then each block is asked about each of its `let`s.
+fn check_core_lives_in(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	owner: String,
+	constants: ref collections::BTreeSet[String],
+	mut life: CheckGivenBack,
+) sync {
+	let exprs = visited_in_block(body)
+	let unwalked = exprs.iter().any(
+		fn(expr) { state.facts.unwalked_in_turn.contains(node_key(expr)) },
+	)
+	if !unwalked {
+		return
+	}
+	let blocks = check_core_life_blocks(body)
+	life.scalars.clear()
+	life.others.clear()
+	for arg in args {
+		let named = f"{world.words.resolve(arg.name)}"
+		if check_core_life_scalar_type(world, arg.ty) {
+			life.scalars.insert(named)
+		} else {
+			life.others.insert(named)
+		}
+	}
+	for expr in exprs {
+		match expr {
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					for named in pattern_names(world, arm.pattern) {
+						life.others.insert(named)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	for block in blocks {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, ty, value, .. } => {
+					let scalar = names.len() == 1 && match ty {
+						null => match state.facts.let_types.get(node_key(value)) {
+							null => false,
+							found => check_core_life_scalar(found),
+						},
+						written => check_core_life_scalar_type(world, written),
+					}
+					for name in names {
+						let named = f"{world.words.resolve(name)}"
+						if scalar { life.scalars.insert(named) } else { life.others.insert(named) }
+					}
+				},
+				Stmt::For { bindings, iter, .. } => {
+					let counts = match iter {
+						Expr::Range { .. } => bindings.len() == 1,
+						else => false,
+					}
+					for name in bindings {
+						let named = f"{world.words.resolve(name)}"
+						if counts { life.scalars.insert(named) } else { life.others.insert(named) }
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for named in constants {
+		if !life.others.contains(named) {
+			life.scalars.insert(named.clone())
+		}
+	}
+	for named in life.others {
+		life.scalars.remove(named)
+	}
+	let mut held: Vec[(i64, i64, i64)] = []
+	// A block stands before the ones inside it, so a value of an outer block
+	// has its region first.
+	for block in blocks {
+		check_core_lives_of(state, world, block, owner, life)
+		check_core_regions_of(state, world, block, owner, life, held)
+	}
+}
+
+/// Every block inside `body`, itself included: the ones its expressions
+/// hold, and the bodies of the loops that stand in one of those. A
+/// lambda's, a task's and a `catch`'s are left out: no life is asked there.
+fn check_core_life_blocks(body: ref Block) -> Vec[ref Block] sync {
+	let mut blocks: Vec[ref Block] = []
+	check_core_life_turns(body, blocks)
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Block(inner, _) => check_core_life_turns(inner, blocks),
+			Expr::If { then_branch, else_branch, .. } => {
+				check_core_life_turns(then_branch, blocks)
+				check_core_life_turns(else_branch ?? continue, blocks)
+			},
+			else => {},
+		}
+	}
+	return blocks
+}
+
+/// `block`, and the bodies of the loops among its statements.
+fn check_core_life_turns(block: ref Block, mut blocks: Vec[ref Block]) sync {
+	blocks.push(block)
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::For { body, .. } => check_core_life_turns(body, blocks),
+			Stmt::While { body, .. } => check_core_life_turns(body, blocks),
+			else => {},
+		}
+	}
+}
+
+/// The lives that begin in `block` (`check_core_give_back_early`).
+fn check_core_lives_of(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	owner: String,
+	life: ref CheckGivenBack,
+) sync {
+	let count = block.stmts.len() as i64
+	for at in 0..<count {
+		let (name, key) = check_core_life_begun(state, world, block.stmts[at].node) ?? continue
+		let last = check_core_life_end(world, block, at, name)
+		// The turn's end is as early.
+		if last == count - 1 {
+			continue
+		}
+		let mut nested = true
+		let mut inside = at
+		while inside <= last && inside < count && nested {
+			let stmt = block.stmts[inside].node
+			nested = check_core_life_stmt(state, world, stmt, life)
+			// **Another such `let` ends no later**: else its place, cut
+			// after this one's, would go back with it.
+			match check_core_life_begun(state, world, stmt) {
+				null => {},
+				(other, _) => {
+					nested = nested && check_core_life_end(world, block, inside, other) <= last
+				},
+			}
+			inside += 1
+		}
+		if nested && last >= 0 && last < count {
+			state.facts.given_back_early.insert(key, block.stmts[last].span.start as i64)
+			state.facts.box_sites.insert(
+				key,
+				f"{owner}: `{name}` is not dropped box by box: it is only lent, and its place is given back after its last use (ADR-327 D21)",
+			)
+		}
+	}
+}
+
+/// **A region for each value of `block` whose life crosses another's**
+/// (ADR-327 D21, *Lives that cross take separate regions*): the `let`s no
+/// mark covers (`given_back_early`) and whose life holds only what
+/// `check_core_life_stmt` allows. Another such value may live on, since each
+/// is cut into a region that nothing else is cut into. At each `let` the
+/// lowest region whose value is dead is taken; where none is, the value
+/// stays in the turn's own to its end. `held` is every region given out in
+/// the body, `(region, from, to)` in the source: a block inside one of those
+/// lives leaves its region alone. Only where one of the values dies before
+/// something else is cut: else the turn's end is as early for all.
+fn check_core_regions_of(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	owner: String,
+	life: ref CheckGivenBack,
+	mut held: Vec[(i64, i64, i64)],
+) sync {
+	let count = block.stmts.len() as i64
+	let mut lives: Vec[(i64, i64, i64, String)] = []
+	let mut spares = false
+	for at in 0..<count {
+		let (name, key) = check_core_life_begun(state, world, block.stmts[at].node) ?? continue
+		if state.facts.given_back_early.contains_key(key) {
+			continue
+		}
+		let last = check_core_life_end(world, block, at, name)
+		let mut allowed = true
+		for inside in at..<count {
+			if inside <= last {
+				allowed = allowed
+					&& check_core_life_stmt(state, world, block.stmts[inside].node, life)
+			}
+		}
+		if !allowed {
+			continue
+		}
+		for after in at..<count {
+			if after > last && !spares {
+				spares = visited_in_stmt(block.stmts[after].node).iter().any(
+					fn(expr) { state.facts.unwalked_in_turn.contains(node_key(expr)) },
+				)
+			}
+		}
+		lives.push((at, last, key, name))
+	}
+	if !spares {
+		return
+	}
+	for (at, last, key, name) in lives {
+		if at < 0 || at >= count || last < 0 || last >= count {
+			continue
+		}
+		let from = block.stmts[at].span.start as i64
+		let to = block.stmts[last].span.end as i64
+		let mut region = 1
+		while region < 4 && held.iter().any(
+			fn(given) { given.0 == region && given.1 <= from && from < given.2 },
+		) {
+			region += 1
+		}
+		if region == 4 {
+			continue
+		}
+		held.push((region, from, to))
+		let ends = if last == count - 1 { -1 } else { block.stmts[last].span.start as i64 }
+		state.facts.turn_regions.insert(key, (region, ends))
+		let until = if ends == -1 { "the turn's end gives it back" } else {
+			"it is given back after its last use"
+		}
+		state.facts.box_sites.insert(
+			key,
+			f"{owner}: `{name}` is not dropped box by box: it is only lent, and lies in region {region} of the turn: {until} (ADR-327 D21)",
+		)
+	}
+}
+
+/// The name and the value's key of a `let` of `unwalked_in_turn`.
+fn check_core_life_begun(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+) -> (String, i64)? sync {
+	return match stmt {
+		Stmt::Let { names, value, .. } => {
+			let key = node_key(value)
+			if state.facts.unwalked_in_turn.contains(key) && names.len() == 1 {
+				(f"{world.words.resolve(names[0])}", key)
+			} else {
+				null
+			}
+		},
+		else => null,
+	}
+}
+
+/// The last statement of `block` that names what the `let` at `at` binds, a
+/// compound one counted whole; the `let` itself where none does.
+fn check_core_life_end(world: ref CheckWorld, block: ref Block, at: i64, name: String) -> i64 sync {
+	let mut last = block.stmts.len() as i64 - 1
+	while last > at {
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		names_in_statement(block.stmts[last].node, world.words, read)
+		if read.contains(name) {
+			return last
+		}
+		last -= 1
+	}
+	return at
+}
+
+/// **Whether `stmt` leaves nothing in the turn's region that lives longer**
+/// (ADR-327 D21): a `let` of `unwalked_in_turn`, a `let` or an assignment of
+/// a scalar to a scalar name, a call used as a statement, an `if`, a `match`
+/// or a loop of only such statements, and a way out of them, which goes past
+/// the mark. A call takes scalars and lent `unwalked_in_turn` values
+/// (`check_core_life_call`). Anything else answers `false`.
+fn check_core_life_stmt(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	life: ref CheckGivenBack,
+) -> bool sync {
+	return match stmt {
+		Stmt::Let { names, value, .. } => {
+			if state.facts.unwalked_in_turn.contains(node_key(value)) {
+				check_core_life_call(state, world, value, life)
+			} else {
+				names.len() == 1
+					&& life.scalars.contains(f"{world.words.resolve(names[0])}")
+					&& check_core_life_value(state, world, value, life)
+			}
+		},
+		Stmt::Assign { target, value, .. } => match target {
+			Expr::Variable(name, _) => life.scalars.contains(f"{world.words.resolve(name)}")
+				&& check_core_life_value(state, world, value, life),
+			else => false,
+		},
+		Stmt::For { iter, body, handler, .. } => match iter {
+			Expr::Range { start, end, .. } => handler == null
+				&& check_core_life_value(state, world, start, life)
+				&& check_core_life_value(state, world, end, life)
+				&& check_core_life_block(state, world, body, life),
+			else => false,
+		},
+		Stmt::While { cond, body } => check_core_life_value(state, world, cond, life)
+			&& check_core_life_block(state, world, body, life),
+		Stmt::Return(value) => match value {
+			null => true,
+			given => check_core_life_leaving(state, world, given, life),
+		},
+		Stmt::Break => true,
+		Stmt::Continue => true,
+		Stmt::Expr(value) => check_core_life_done(state, world, value, life),
+		else => false,
+	}
+}
+
+fn check_core_life_block(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	life: ref CheckGivenBack,
+) -> bool sync {
+	for stmt in block.stmts {
+		if !check_core_life_stmt(state, world, stmt.node, life) {
+			return false
+		}
+	}
+	return true
+}
+
+/// An expression used as a statement (`check_core_life_stmt`).
+fn check_core_life_done(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	life: ref CheckGivenBack,
+) -> bool sync {
+	return match expr {
+		Expr::Call { func, .. } => {
+			let callee = check_core_returned_callee(world, func) ?? return false
+			(life.no_results.contains(callee) || life.scalar_results.contains(callee))
+				&& check_core_life_call(state, world, expr, life)
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => check_core_life_value(
+			state,
+			world,
+			cond,
+			life,
+		)
+			&& check_core_life_block(state, world, then_branch, life)
+			&& (match else_branch {
+				null => true,
+				other => check_core_life_block(state, world, other, life),
+			}),
+		Expr::Match { value, arms, .. } => {
+			if !check_core_life_value(state, world, value, life) {
+				return false
+			}
+			for arm in arms {
+				let guarded = match arm.guard {
+					null => true,
+					guard => check_core_life_value(state, world, guard, life),
+				}
+				if !guarded || !check_core_life_done(state, world, arm.body, life) {
+					return false
+				}
+			}
+			true
+		},
+		Expr::Block(inner, _) => check_core_life_block(state, world, inner, life),
+		Expr::Try(inner, _) => check_core_life_done(state, world, inner, life),
+		Expr::Throw(thrown, _) => check_core_life_leaving(state, world, thrown, life),
+		Expr::Return(value, _) => match value {
+			null => true,
+			given => check_core_life_leaving(state, world, given, life),
+		},
+		Expr::Break(_) => true,
+		Expr::Continue(_) => true,
+		else => check_core_life_value(state, world, expr, life),
+	}
+}
+
+/// **Whether `expr` is a number, a truth or a character made of nothing but
+/// such values and allowed calls** (`check_core_life_stmt`).
+fn check_core_life_value(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	life: ref CheckGivenBack,
+) -> bool sync {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::Variable(name, _) => life.scalars.contains(f"{world.words.resolve(name)}"),
+		Expr::Binary { lhs, rhs, .. } => check_core_life_value(state, world, lhs, life)
+			&& check_core_life_value(state, world, rhs, life),
+		Expr::Unary { op, expr: inner, .. } => {
+			let plain = match op {
+				UnaryOp::Neg => true,
+				UnaryOp::Not => true,
+				else => false,
+			}
+			plain && check_core_life_value(state, world, inner, life)
+		},
+		Expr::Cast { expr: inner, ty, .. } => check_core_life_scalar_type(world, ty)
+			&& check_core_life_value(state, world, inner, life),
+		Expr::Try(inner, _) => check_core_life_value(state, world, inner, life),
+		Expr::Call { func, .. } => {
+			let callee = check_core_returned_callee(world, func) ?? return false
+			life.scalar_results.contains(callee) && check_core_life_call(state, world, expr, life)
+		},
+		else => false,
+	}
+}
+
+/// **A call a life may hold**: of a function of `CheckGivenBack::callable`,
+/// not hidden by a name the body binds, whose every argument is a scalar, a
+/// `let` of `unwalked_in_turn` lent to it, or such a call's result lent.
+fn check_core_life_call(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	life: ref CheckGivenBack,
+) -> bool sync {
+	match expr {
+		Expr::Call { func, args, config, .. } => {
+			let callee = check_core_returned_callee(world, func) ?? return false
+			if !life.callable.contains(callee)
+				|| life.others.contains(callee)
+				|| life.scalars.contains(callee)
+				|| config.len() > 0 {
+				return false
+			}
+			for arg in args {
+				let key = node_key(arg)
+				let lent = life.lent_lets.contains(key) || (state.facts.unwalked_in_turn.contains(
+					key,
+				) && check_core_life_call(state, world, arg, life))
+				if !lent && !check_core_life_value(state, world, arg, life) {
+					return false
+				}
+			}
+			return true
+		},
+		else => return false,
+	}
+}
+
+/// **What a way out hands on** - a scalar, a text, or a struct of such
+/// parts: it leaves the turn, whose end empties the region past every mark,
+/// so nothing it holds is cut under the mark and read after it.
+fn check_core_life_leaving(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	life: ref CheckGivenBack,
+) -> bool sync {
+	match expr {
+		Expr::LitStr { .. } => return true,
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Hole { expr: hole, .. } => {
+						if !check_core_life_value(state, world, hole, life) {
+							return false
+						}
+					},
+					else => {},
+				}
+			}
+			return true
+		},
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				if !check_core_life_leaving(state, world, field.value ?? continue, life) {
+					return false
+				}
+			}
+			return true
+		},
+		else => return check_core_life_value(state, world, expr, life),
+	}
+}
+
+/// Whether a written type is a number, a truth or a character.
+fn check_core_life_scalar_type(world: ref CheckWorld, ty: ref Type) -> bool sync {
+	return !ty.is_view
+		&& !ty.is_tuple
+		&& !ty.is_nullable
+		&& ty.code == null
+		&& ty.generics.len() == 0
+		&& a_copied_scalar(world.here.text(ty.name))
+}
+
+/// Whether a found type is a number, a truth or a character.
+fn check_core_life_scalar(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::OpenInteger => true,
+		Ty::Named { name, args, view } => !view && args.len() == 0 && a_copied_scalar(name),
+		else => false,
+	}
+}
+
+/// **A call's result a `let` binds in a turn and that is only lent after**
+/// (ADR-327 D18, *Nothing is freed one by one*): written down as a lent
+/// argument is, `~<key>` of the call, with `&<key>` for each argument that
+/// names it and the site `(key, name, "~owner")` for `--sharing`. The
+/// caller asked that the name stays in the turn
+/// (`check_core_tree_stays_in_stmt`).
+fn check_core_bound_in_turn(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	bound_at: i64,
+	name: String,
+	value: ref Expr,
+	owner: String,
+	candidates: ref collections::BTreeSet[String],
+	mut calls: Vec[(String, String)],
+	mut sites: Vec[(i64, String, String)],
+) sync {
+	let callee: String = match value {
+		Expr::Call { func, .. } => check_core_returned_callee(world, func) ?? return,
+		else => return,
+	}
+	if !candidates.contains(callee) {
+		return
+	}
+	let mut lent: Vec[i64] = []
+	let mut later = bound_at + 1
+	while later < block.stmts.len() as i64 {
+		if !check_core_only_lent(state, world, block.stmts[later].node, name, lent) {
+			return
+		}
+		later += 1
+	}
+	calls.push((callee.clone(), f"~{node_key(value)}"))
+	for key in lent {
+		calls.push((callee.clone(), f"&{key}"))
+	}
+	sites.push((node_key(value), name.clone(), f"~{owner}"))
+}
+
+/// **Whether `stmt` names `name` only as an argument lent to a call**, each
+/// such argument's key pushed to `lent`. Any other mention, a guard or a
+/// `catch` that names it and a binding of the same name answer `false`.
+fn check_core_only_lent(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	name: String,
+	mut lent: Vec[i64],
+) -> bool sync {
+	if rebinds_in_statement(stmt, name, world.words) {
+		return false
+	}
+	let mut named = 0
+	let mut handed = 0
+	for expr in visited_in_stmt(stmt) {
+		match expr {
+			Expr::Variable(_, _) => {
+				if check_core_is_the_name(world, expr, name) {
+					named += 1
+				}
+			},
+			Expr::Call { args, .. } => {
+				for arg in args {
+					if check_core_is_the_name(world, arg, name)
+						&& state.facts.lent_args.contains(node_key(arg)) {
+						lent.push(node_key(arg))
+						handed += 1
+					}
+				}
+			},
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					if pattern_names(world, arm.pattern).contains(name) {
+						return false
+					}
+					match arm.guard {
+						null => {},
+						guard => {
+							let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+							names_in(guard, world.words, read)
+							if read.contains(name) {
+								return false
+							}
+						},
+					}
+				}
+			},
+			// A `catch` or a `select` arm may bind the name to its own value.
+			Expr::TryCatch { handler, .. } => {
+				let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+				names_in_block(handler, world.words, read)
+				if read.contains(name) {
+					return false
+				}
+			},
+			Expr::Select(..) => return false,
+			else => {},
+		}
+	}
+	return named == handed
 }
 
 /// **Where a call's result goes, with the turn it is made in** (ADR-327
@@ -10264,7 +11036,7 @@ fn check_core_returned_block(
 	let mut at = 0
 	while at < count {
 		match block.stmts[at].node {
-			Stmt::Let { names, value, .. } => {
+			Stmt::Let { names, mutable, ty, value, .. } => {
 				let mut kept = false
 				if names.len() == 1 {
 					let name = f"{world.words.resolve(names[0])}"
@@ -10278,6 +11050,24 @@ fn check_core_returned_block(
 							name,
 						).is_empty()
 						later += 1
+					}
+					let plain = match ty {
+						null => true,
+						written => !written.is_nullable && !written.is_view,
+					}
+					if kept && turn >= 0 && !mutable && plain {
+						check_core_bound_in_turn(
+							state,
+							world,
+							block,
+							at,
+							name,
+							value,
+							owner,
+							candidates,
+							calls,
+							sites,
+						)
 					}
 				}
 				check_core_returned_expr(

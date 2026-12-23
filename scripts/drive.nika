@@ -6917,7 +6917,12 @@ fn drive_found(dir: String, brief: String) -> String throws {
 		let line = f"{drive_stem(brief)}: Found: {found}"
 		drive_append(f"{dir}/found.txt", line)
 		let out = f"FOUND {line}"
-		if out.bytes.len() <= 160 { lines.push(out) } else { lines.push(out.bytes[0..157].text() + "...") }
+		if out.scalars.count() <= 160 {
+			lines.push(out)
+		} else {
+			let head: String = out.scalars.take(157).collect()
+			lines.push(head + "...")
+		}
 	}
 	return lines.join("\n")
 }

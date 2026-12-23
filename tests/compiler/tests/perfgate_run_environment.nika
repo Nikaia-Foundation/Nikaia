@@ -1,0 +1,67 @@
+// scripts/perfgate.nika: a `run` row's program sees none of the caller's
+// environment but `PATH`, whose size would be part of its count. The row
+// prints a variable the gate is called with: blessed with one value and run
+// with another, it is green, its output the same. The stand-in valgrind writes
+// 100 as the count and runs the rest.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(script: String) throws {
+	let out = process::run("sh", ["-c", f"set -e; {script}"])
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+}
+
+fn gate(nikaia: String, repo: String, work: String, leaked: String, extra: Vec[String]) throws {
+	let mut args: Vec[String] = [
+		"run",
+		f"{repo}/scripts/perfgate.nika",
+		"--",
+		"--baseline",
+		"perf.baseline",
+		"--work",
+		"w",
+	]
+	for a in extra {
+		args.push(a.clone())
+	}
+	let out = process::run(
+		nikaia,
+		args; dir: work.clone(),
+		env: [
+			("PERFGATE_VALGRIND", f"{work}/valgrind"),
+			("PERFGATE_METHOD", "callgrind"),
+			("PERFGATE_MACHINE", "x86_64"),
+			("LEAKED", leaked.clone()),
+		],
+	)
+	println(out.stdout.trim().replace(f"{work}/w", "WORK"))
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let work = f"{tmp.path().to_text()}/perf"
+	let repo = root()
+	let nikaia = toolchain()
+	sh(f"mkdir -p {work}")
+	fs::write(
+		f"{work}/valgrind",
+		fs::Root::Anywhere,
+		"#!/bin/sh\nout=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --callgrind-out-file=*) out=${1#*=} ;;\n    --*) ;;\n    *) break ;;\n  esac\n  shift\ndone\nfile=$(echo \"$out\" | sed \"s/%p/$$/\")\nprintf 'events: Ir\\nsummary: 100\\ntotals: 100\\n' > \"$file\"\nexec \"$@\"\n",
+	)
+	sh(f"chmod +x {work}/valgrind")
+	fs::write(f"{work}/perf.baseline", fs::Root::Anywhere, "row r run 0 1 - echo seen:$LEAKED\n")
+	gate(nikaia, repo, work, "one", ["--bless"])
+	gate(nikaia, repo, work, "two", [])
+}

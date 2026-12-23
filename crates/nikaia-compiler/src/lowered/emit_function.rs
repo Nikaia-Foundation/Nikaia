@@ -978,6 +978,8 @@ impl EmitState {
                     out.push(&format!("{{ nikaia_std::block::here(move |__here| {}__here({})) }}\n{}", emitted, nikaia_std::block::Text::from(forwarded.join(", ")), pad));
                     let mut handed = signed.copy_owned();
                     handed.push(String::from("__here: &nikaia_std::block::Block"));
+                    out.push("#[allow(non_snake_case)]\n");
+                    out.push(&pad);
                     if handed.len() > 7 {
                         out.push("#[allow(clippy::too_many_arguments)]\n");
                         out.push(&pad);
