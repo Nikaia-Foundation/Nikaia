@@ -1,0 +1,219 @@
+// One line per entry in the two lists every lane adds to, so that two lanes
+// adding something independent do not touch the same line:
+//
+// * the code table of Part III, C.3 (docs/specification/30-nikaia-tooling.md):
+//   a row per code, in the order of the numbers;
+// * the index of the decision records (docs/specification/adr/README.md): the
+//   rows of each group in the order of the names, and *Topics in use* a line
+//   per topic.
+//
+// A new entry then has a place of its own by its number or name. Two entries
+// meet in a merge only where nothing stands between them.
+//
+//     nikaia run scripts/spec_rows.nika -- [--write | --resolve]
+//
+// Without a flag it names each file that is not in this form (exit 1).
+// `--write` puts it into the form: no word of an entry changes, only where
+// its line stands. `--resolve` is for a merge that stopped on one of the two
+// files, above all of a lane that still has the old form (one line for all
+// codes of a range): the base and both sides are each put into the form and
+// merged again; a file without a conflict left is staged, one with is
+// written with its markers (exit 1).
+
+use std::cli
+use std::collections
+use std::fs
+use std::process
+
+// The two files.
+comptime ROWS_CODES: ref String = "docs/specification/30-nikaia-tooling.md"
+comptime ROWS_INDEX: ref String = "docs/specification/adr/README.md"
+
+comptime ROWS_OLD_HEAD: ref String = "| Range | Domain | Examples defined so far |"
+comptime ROWS_HEAD: ref String = "| Code | Meaning |"
+
+// The code `NKnnnn` TEXT opens with, in backticks; "" where it opens
+// otherwise.
+fn rows_code(text: String) -> String {
+	let rest = text.strip_prefix("`NK") ?? return ""
+	let digits = rest.split("`").collect()[0]
+	if digits.bytes.len() != 4 || !digits.scalars.all(fn(c) { c.is_ascii_digit() }) { return "" }
+	return "NK" + digits
+}
+
+// The entries of an old range's cell: one starts where a sentence opens with
+// a code that opened none before. What a cell says before its first code
+// comes first, under "".
+fn rows_entries(cell: String) -> Vec[(String, String)] {
+	let mut entries: Vec[(String, String)] = []
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut code: String = ""
+	let mut text: String = ""
+	let mut before: String = ""
+	for word in cell.split(" ") {
+		let opens = before == ""
+			|| before.ends_with(".")
+			|| before.ends_with(")")
+			|| before.ends_with("*")
+		let named = if opens { rows_code(word) } else { "" }
+		if named != "" && !seen.contains(named) && word == f"`{named}`" {
+			if text != "" { entries.push((code, text)) }
+			seen.insert(named.clone())
+			code = named
+			text = word.clone()
+		} else {
+			text = if text == "" { word.clone() } else { f"{text} {word}" }
+		}
+		before = word.clone()
+	}
+	if text != "" { entries.push((code, text)) }
+	return entries
+}
+
+// ROWS in the order of their keys; rows of one key stay as they stood.
+fn rows_sorted(rows: Vec[(String, String)]) -> Vec[String] {
+	let mut by: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for (key, row) in rows {
+		let mut of = by.get(key)?.clone() ?? []
+		of.push(row.clone())
+		by.insert(key.clone(), of)
+	}
+	let mut out: Vec[String] = []
+	for (_, of) in by {
+		for row in of { out.push(row.clone()) }
+	}
+	return out
+}
+
+// What a row of a table is sorted by: its code, or the name its first link
+// shows (`[http-v1](adr-http-v1.md)`).
+fn rows_key(line: String) -> String {
+	let cell = line.strip_prefix("| ") ?? return ""
+	let code = rows_code(cell)
+	if code != "" { return code }
+	let link = cell.strip_prefix("[") ?? return ""
+	return link.split("]").collect()[0].clone()
+}
+
+// An old range's row as a table of its own.
+fn rows_range(line: String) -> Vec[String] {
+	// Only the first two bars part cells: an entry's own text may hold one.
+	let (range, rest) = (line.strip_prefix("| ") ?? line).split_once(" | ") ?? return [line.clone()]
+	let (domain, cell) = rest.split_once(" | ") ?? return [line.clone()]
+	let mut out: Vec[String] = [f"**{range}: {domain}.**", ""]
+	let mut rows: Vec[(String, String)] = []
+	for (code, text) in rows_entries(cell.strip_suffix(" |") ?? cell) {
+		if code == "" {
+			out.push(text.clone())
+			out.push("")
+			continue
+		}
+		let said = text.strip_prefix(f"`{code}` ") ?? ""
+		rows.push((code.clone(), f"| `{code}` | {said} |"))
+	}
+	out.push(ROWS_HEAD.clone())
+	out.push("| :--- | :--- |")
+	out.extend(rows_sorted(rows))
+	return out
+}
+
+// TEXT, one of the two files, in the form.
+fn rows_form(text: String) -> String {
+	let mut out: Vec[String] = []
+	// The rows of the table being read, under a head that is sorted.
+	let mut held: Vec[(String, String)] = []
+	let mut sorting = false
+	let mut old = false
+	let mut topics = false
+	for line in text.split("\n") {
+		if line == ROWS_OLD_HEAD {
+			old = true
+			continue
+		}
+		if old {
+			if line.starts_with("| :---") { continue }
+			if line.starts_with("| `NK") {
+				if (out.last() ?? "") != "" { out.push("") }
+				out.extend(rows_range(line))
+				continue
+			}
+			old = false
+		}
+		if line == ROWS_HEAD || line == "| ADR | Decides | Status | Built |" { sorting = true }
+		if line.starts_with("#") { topics = line == "## Topics in use" }
+		if topics && line.starts_with("`") {
+			for word in line.split(" ") {
+				let name = (word.strip_suffix(",") ?? word).clone()
+				if name != "" { held.push((name.replace("`", ""), f"* {name}")) }
+			}
+			continue
+		}
+		if topics && line.starts_with("* `") {
+			held.push((line.replace("* ", "").replace("`", ""), line.clone()))
+			continue
+		}
+		if sorting && rows_key(line) != "" {
+			held.push((rows_key(line), line.clone()))
+			continue
+		}
+		if !held.is_empty() {
+			out.extend(rows_sorted(held))
+			held = []
+			sorting = false
+		}
+		out.push(line.clone())
+	}
+	out.extend(rows_sorted(held))
+	return out.join("\n")
+}
+
+// Merges PATH again from the three sides of the stopped merge, each in the
+// form: "" where no conflict is left, else what is wrong.
+fn rows_resolve(path: String) -> String throws {
+	let tmp = fs::scratch()
+	let mut args: Vec[String] = ["merge-file", "-p", "-L", "ours", "-L", "base", "-L", "theirs"]
+	for (stage, name) in [("2", "ours"), ("1", "base"), ("3", "theirs")] {
+		let side = process::run("git", ["show", f":{stage}:{path}"])
+		if !side.ok { return f"no side {name}: {side.stderr.trim()}" }
+		fs::write(name, tmp, rows_form(side.stdout))
+		args.push(f"{tmp.path().to_text()}/{name}")
+	}
+	let merged = process::run("git", args)
+	if merged.stdout == "" { return merged.stderr.trim().clone() }
+	fs::write(path, fs::Root::Dir("."), merged.stdout)
+	if merged.code != 0 { return f"{merged.code} conflicts left" }
+	process::run("git", ["add", "--", path.clone()])
+	return ""
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	let mode = if args.len() > 1 { args[1].clone() } else { "" }
+	if args.len() > 2 || (mode != "" && mode != "--write" && mode != "--resolve") {
+		eprintln("usage: nikaia run scripts/spec_rows.nika -- [--write | --resolve]")
+		process::exit(2)
+	}
+	let here = fs::Root::Dir(".")
+	let mut red = false
+	for path in [ROWS_CODES, ROWS_INDEX] {
+		if mode == "--resolve" {
+			if process::run("git", ["ls-files", "-u", "--", path.clone()]).stdout == "" { continue }
+			let wrong = rows_resolve(path)
+			println(if wrong == "" { f"{path}: merged" } else { f"{path}: {wrong}" })
+			red = red || wrong != ""
+			continue
+		}
+		let text = fs::read_to_string(path, here)
+		let formed = rows_form(text)
+		if formed == text { continue }
+		if mode == "--write" {
+			fs::write(path, here, formed)
+			println(f"{path}: written")
+		} else {
+			println(f"{path}: not one line per entry in order; nikaia run scripts/spec_rows.nika -- --write")
+			red = true
+		}
+	}
+	if red { process::exit(1) }
+}
