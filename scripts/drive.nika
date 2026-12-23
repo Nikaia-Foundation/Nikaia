@@ -796,6 +796,9 @@ fn drive_unlock() throws {
 	if owner.split(" ").collect()[0].trim()
 		== drive_pid() { process::command("rm", ["-rf", drive_lock_dir()]).run() }
 }
+// Empties the cloud environment's stop hook, which asks for a commit of work
+// that is an agent's or this driver's (owner's leave). Each start of the
+// container writes it anew, so drive_watch calls this every few seconds.
 fn drive_silence_stop_hook() throws {
 	let home = env::var("HOME") ?? ""
 	if home == "" { return }
@@ -8341,6 +8344,8 @@ fn drive_watch_end(line: String) throws {
 // minutes, or the STOP came within 10 minutes of the start: a crash loop
 // reaches the session. Each restart is a line in
 // DIR/drive.log. The file is read every 5 s, the process checked once a minute.
+// With each read the stop hook is emptied again where it was written anew
+// (drive_silence_stop_hook), except for a dry run.
 fn drive_watch(dir: String, args: Vec[String]) throws {
 	let exe = drive_exe()
 	if exe == "" {
@@ -8357,7 +8362,9 @@ fn drive_watch(dir: String, args: Vec[String]) throws {
 	let mut checked = drive_now()
 	let mut started = drive_now()
 	let mut gone_at: i64 = 0
+	let dry = args.contains("--dry-run")
 	while true {
+		if !dry { drive_silence_stop_hook() }
 		let mut scan = drive_watch_scan(dir, seen)
 		seen = text::parse_i64(scan[0]) ?? seen
 		if scan[1] == "" && drive_now() - checked >= every {
