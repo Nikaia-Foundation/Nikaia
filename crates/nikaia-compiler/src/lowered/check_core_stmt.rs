@@ -4015,13 +4015,13 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
             Stmt::For { iter, .. } => own_text && check_core_is_the_name(world, iter, name),
             _ => false,
         };
-        if walks || check_core_list_only_lent(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, name) {
+        if walks {
             later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
             continue;
         }
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, world.words, &mut read);
-        if read.contains(nikaia_std::index::as_text(&name)) { for one in read.iter() { together.insert(nikaia_std::block::Text::from(one.to_string())); } }
+        if read.contains(nikaia_std::index::as_text(&name)) && !check_core_list_only_lent(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, name) { for one in read.iter() { together.insert(nikaia_std::block::Text::from(one.to_string())); } }
         later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
     }
     let changing = nikaia_std::index::or(state.binding(name).as_ref().map(|__nikaia_it| __nikaia_it.written_mut), || false);

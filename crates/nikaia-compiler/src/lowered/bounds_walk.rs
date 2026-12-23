@@ -5247,19 +5247,13 @@ pub(crate) fn bounding_nullable_call(value: &Expr, ty: Option<&Type>, context: &
 }
 
 pub(crate) fn bounding_held_only<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, name: &str, before: &[i64]) {
+    if facts.facts == *before { return; }
     let flag_name = format!("{}.null#", name);
-    let flag = walk.arena.var(&flag_name);
-    let zero = walk.arena.int(0);
-    let absent = walk.arena.gt(flag, zero);
-    let mut stood: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    for fact in before.iter() {
-        let fact = *fact;
-        stood.insert(fact);
-    }
+    let mut absent: i64 = -1;
     let mut kept: Vec<i64> = vec![];
     for fact in facts.facts.iter() {
         let fact = *fact;
-        if stood.contains(&fact) || !walk.arena.mentions(fact, name) {
+        if !walk.arena.mentions(fact, name) || before.contains(&fact) {
             kept.push(fact);
             continue;
         }
@@ -5267,7 +5261,14 @@ pub(crate) fn bounding_held_only<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
         walk.arena.variables(fact, &mut read);
         let mut ties = false;
         for other in read.iter() { if other != name && *other != flag_name { ties = true; } }
-        if ties { kept.push(walk.arena.or(vec![absent, fact])); } else { kept.push(fact); }
+        if ties {
+            if absent < 0 {
+                let flag = walk.arena.var(&flag_name);
+                let zero = walk.arena.int(0);
+                absent = walk.arena.gt(flag, zero);
+            }
+            kept.push(walk.arena.or(vec![absent, fact]));
+        } else { kept.push(fact); }
     }
     facts.facts = kept;
 }
@@ -8001,7 +8002,8 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
         let fact = bounding_each_guarded(walk, each);
         bounding_push(&walk, facts, fact);
     }
-    let held_before = facts.facts.copy_owned();
+    let held_only = bounding_nullable_call(value, ty, context, words);
+    let held_before: Vec<i64> = if held_only { facts.facts.copy_owned() } else { vec![] };
     rules_result_facts(walk, facts, &name, value, context, words);
     bounding_returned_facts(walk, facts, &name, unwrapped, context, words);
     bounding_relations_push(walk, facts, &name, &relations);
@@ -8017,7 +8019,7 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
     }
     rules_element_facts(walk, facts, &name, value, words);
     rules_ascending_facts(walk, facts, &name, value, context, program, words, &mut &mut *ask);
-    if bounding_nullable_call(value, ty, context, words) { bounding_held_only(walk, facts, &name, &held_before); }
+    if held_only { bounding_held_only(walk, facts, &name, &held_before); }
     if whole {
         facts.ints.insert(nikaia_std::block::Text::from(name.to_string()));
         if value_lin.is_some() {
