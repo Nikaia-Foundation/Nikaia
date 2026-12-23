@@ -430,7 +430,9 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   environment's variables; until then, prune by hand:
   `NIKAIA_CACHE_DIR=$PWD/target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G
   target/fast/nikaia cache prune`, and the same without `NIKAIA_CACHE_DIR` for
-  `~/.cache/nikaia`.
+  `~/.cache/nikaia`. The driver's own runs follow the free disk: 16G for
+  `~/.cache/nikaia` where it and the free disk come to 40 GB, else 2G
+  (`drive_cache_limit`).
 * **Stop hook:** while agents run, the tree is dirty and the stop hook
   (`stop-hook-git-check.sh`) complains about uncommitted changes. Those files
   are the agents' to commit. The supervisor answers the hook with a single `.`
