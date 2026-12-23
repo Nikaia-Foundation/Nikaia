@@ -1,4 +1,4 @@
-Counted on 2026-12-22 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100.1 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
+Counted on 2026-12-23 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100.1 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
 
 <table class="bench">
 <thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">vs. fastest Rust</th></tr></thead>
@@ -16,7 +16,7 @@ Counted on 2026-12-22 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100
 <tr><td>scalars</td><td>unsafe-libyaml</td><td>yes</td><td class="num">38.1</td><td class="num">0.0</td><td class="num">2.34</td></tr>
 <tr><td>scalars</td><td>saphyr-parser</td><td>no</td><td class="num">16.3</td><td class="num">0.0</td><td class="num">1.00</td></tr>
 <tr><td>suite</td><td>yaml::events</td><td>no</td><td class="num">4.6</td><td class="num">0.1</td><td class="num bench-win">0.86</td></tr>
-<tr><td>suite</td><td>unsafe-libyaml</td><td>yes</td><td class="num">6.5</td><td class="num">0.1</td><td class="num">1.23</td></tr>
+<tr><td>suite</td><td>unsafe-libyaml</td><td>yes</td><td class="num">6.5</td><td class="num">0.1</td><td class="num">1.24</td></tr>
 <tr><td>suite</td><td>saphyr-parser</td><td>no</td><td class="num">5.3</td><td class="num">0.1</td><td class="num">1.00</td></tr>
 <tr><td>small</td><td>yaml::load</td><td>no</td><td class="num">0.6</td><td class="num">0.0</td><td class="num bench-win">0.92</td></tr>
 <tr><td>small</td><td>serde_yaml::Value</td><td>yes</td><td class="num">0.8</td><td class="num">0.0</td><td class="num">1.21</td></tr>

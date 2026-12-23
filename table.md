@@ -1,6 +1,6 @@
 ### Benchmarks Game and json: Nikaia vs. the fastest Rust, C and C++ entries
 
-Counted on 2026-12-22 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100.1: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.
+Counted on 2026-12-23 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100.1: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.
 
 <table class="bench">
 <thead><tr><th>problem</th><th>row</th><th>Nikaia program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Rust program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Nikaia vs. Rust</th><th class="num">Nikaia vs. C</th><th class="num">Nikaia vs. C++</th></tr></thead>
@@ -32,7 +32,7 @@ Counted on 2026-12-22 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100
 
 ### YAML: the yaml package vs. the fastest Rust YAML library
 
-Counted on 2026-12-22 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100.1 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
+Counted on 2026-12-23 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100.1 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
 
 <table class="bench">
 <thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">vs. fastest Rust</th></tr></thead>
@@ -50,7 +50,7 @@ Counted on 2026-12-22 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100
 <tr><td>scalars</td><td>unsafe-libyaml</td><td>yes</td><td class="num">38.1</td><td class="num">0.0</td><td class="num">2.34</td></tr>
 <tr><td>scalars</td><td>saphyr-parser</td><td>no</td><td class="num">16.3</td><td class="num">0.0</td><td class="num">1.00</td></tr>
 <tr><td>suite</td><td>yaml::events</td><td>no</td><td class="num">4.6</td><td class="num">0.1</td><td class="num bench-win">0.86</td></tr>
-<tr><td>suite</td><td>unsafe-libyaml</td><td>yes</td><td class="num">6.5</td><td class="num">0.1</td><td class="num">1.23</td></tr>
+<tr><td>suite</td><td>unsafe-libyaml</td><td>yes</td><td class="num">6.5</td><td class="num">0.1</td><td class="num">1.24</td></tr>
 <tr><td>suite</td><td>saphyr-parser</td><td>no</td><td class="num">5.3</td><td class="num">0.1</td><td class="num">1.00</td></tr>
 <tr><td>small</td><td>yaml::load</td><td>no</td><td class="num">0.6</td><td class="num">0.0</td><td class="num bench-win">0.92</td></tr>
 <tr><td>small</td><td>serde_yaml::Value</td><td>yes</td><td class="num">0.8</td><td class="num">0.0</td><td class="num">1.21</td></tr>
@@ -74,7 +74,7 @@ Counted on 2026-12-22 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100
 
 ### VCF: nikaia-vcf vs. bcftools stats and the same algorithm in Rust
 
-Counted on 2026-12-22 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100.1 (`benches/vcf/vcf.nika -- --tsv`): nikaia-vcf, a VCF reader written in Nikaia by Silicon Scaffolding, prints the nine summary counts of `bcftools stats` for a generated GIAB-like VCF of 100 000 records; the same algorithm in plain Rust and `bcftools stats` 1.16 (C, which computes every section of its report) read the same file, and all three print the same nine counts. Millions of instructions and of mispredicted branches of the whole run; nikaia-vcf and the Rust program at `opt-level = 3` with one codegen unit, bcftools with its own flags. Below 1× the program needs fewer instructions than the one of the column.
+Counted on 2026-12-23 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100.1 (`benches/vcf/vcf.nika -- --tsv`): nikaia-vcf, a VCF reader written in Nikaia by Silicon Scaffolding, prints the nine summary counts of `bcftools stats` for a generated GIAB-like VCF of 100 000 records; the same algorithm in plain Rust and `bcftools stats` 1.16 (C, which computes every section of its report) read the same file, and all three print the same nine counts. Millions of instructions and of mispredicted branches of the whole run; nikaia-vcf and the Rust program at `opt-level = 3` with one codegen unit, bcftools with its own flags. Below 1× the program needs fewer instructions than the one of the column.
 
 <table class="bench">
 <thead><tr><th>program</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">vs. Rust</th><th class="num">vs. bcftools</th></tr></thead>
@@ -87,7 +87,7 @@ Counted on 2026-12-22 at commit `557afb217` with Nikaia 0.0.1800 and rustc 1.100
 
 ### Solver: the Nikaia solver vs. z3 and cvc5
 
-Counted on 2026-12-22 at commit `557afb217` with Nikaia 0.0.1800 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
+Counted on 2026-12-23 at commit `557afb217` with Nikaia 0.0.1800 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
 
 <table class="bench">
 <thead><tr><th>logic</th><th class="num">Nikaia (M)</th><th class="num">z3 (M)</th><th class="num">cvc5 (M)</th><th class="num">Nikaia vs. z3</th><th class="num">Nikaia vs. cvc5</th></tr></thead>
