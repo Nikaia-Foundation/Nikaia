@@ -28,11 +28,10 @@ fn main() throws {
 	fs::write("inner/tests/seeded.stdout", tmp, "the outer seed: true\n")
 	let seed = env::var("NIKAIA_CACHE_SEED") ?? ""
 	println(f"handed a seed: {!seed.is_empty()}")
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["test"]; dir: dir,
-		env: [("NIKAIA_CACHE_DIR", f"{tmp.path().display()}/cache"), ("OUTER_SEED", seed)],
-	)
+		["test"],
+	).dir(dir).env("NIKAIA_CACHE_DIR", f"{tmp.path().display()}/cache").env("OUTER_SEED", seed).run()
 	println(f"test: exit {out.code}")
 	for line in f"{out.stdout}{out.stderr}".lines() {
 		if line.starts_with("the outer seed") || line.starts_with("test result") {

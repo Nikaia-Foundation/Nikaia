@@ -3495,13 +3495,26 @@ fn bounding_nearest(
 	}
 	let ways = starts.len()
 	starts.push(names.len())
-	let mut readers: Vec[Vec[i64]] = []
-	for _ in 0..<count_names {
-		readers.push([])
-	}
-	for k in 0..<ways {
-		for j in starts[k]..<starts[k + 1] {
-			readers[names[j]].push(k)
+	// The ways that read the name `v`, in order, are a chain through the
+	// places of `names`: it starts at `first[v]`, goes on at `next`, and the
+	// place's way is `reads`; a place is written one higher, 0 ends it. The
+	// arena has some thousand names and a question a few hundred places, so
+	// nothing here is done for each name (three million questions of
+	// `packages/logic`'s walk).
+	let mut first = [0; count_names]
+	let mut next = [0; names.len()]
+	let mut reads = [0; names.len()]
+	let mut way = ways
+	while way > 0 {
+		way -= 1
+		for j in starts[way]..<starts[way + 1] {
+			let v = names[j]
+			if v < 0 || v >= first.len() || j < 0 || j >= reads.len() || j >= next.len() {
+				continue
+			}
+			reads[j] = way
+			next[j] = first[v]
+			first[v] = j + 1
 		}
 	}
 	let mut reached = [false; count_names]
@@ -3548,8 +3561,12 @@ fn bounding_nearest(
 			continue
 		}
 		reached[v] = true
-		let through = readers[v].len()
-		for k in readers[v] {
+		let through = bounding_chain_length(next, first[v])
+		let mut place = first[v]
+		while place > 0 {
+			let at = place.wrapping_sub(1)
+			let k = reads.get(at) ?? break
+			place = next.get(at) ?? break
 			let step = if k < held && (lone[2 * k] == v || lone[2 * k + 1] == v) { 0 } else {
 				through
 			}
@@ -3576,8 +3593,12 @@ fn bounding_nearest(
 				continue
 			}
 			reached[v] = true
-			let through = near[best] + readers[v].len()
-			for k in readers[v] {
+			let through = near[best] + bounding_chain_length(next, first[v])
+			let mut place = first[v]
+			while place > 0 {
+				let at = place.wrapping_sub(1)
+				let k = reads.get(at) ?? break
+				place = next.get(at) ?? break
 				if taken[k] {
 					continue
 				}
@@ -3598,6 +3619,18 @@ fn bounding_nearest(
 		out.push(taken[k])
 	}
 	return out
+}
+
+/// How many places the chain through `next` from `place` has
+/// (`bounding_nearest`).
+fn bounding_chain_length(next: ref Vec[i64], place: i64) -> i64 {
+	let mut length = 0
+	let mut at = place
+	while at > 0 && at <= next.len() {
+		length = length.wrapping_add(1)
+		at = next[at - 1]
+	}
+	return length
 }
 
 /// The number of the variable `t` is, where it is a name alone; else -1.
@@ -18105,6 +18138,14 @@ fn changed_by_method(
 		bounding_extend(out, got)
 		return
 	}
+	// **A whole number is a value**: `r.ks[0].abs()` reads the element and
+	// changes nothing of the list, whichever of `std`'s methods it is; only
+	// one of the program's own may take its receiver `mut`.
+	let on = context.std_receivers.get(node_key(call)) ?? ""
+	if is_whole_number(on) && !context.around.changing_receivers.contains(method) {
+		changed_by_arguments(method, args, context, words, out)
+		return
+	}
 	let grown = bounding_grown_inner(receiver, method, context, words)
 	if grown != null {
 		out.elements.insert(grown ?? "")
@@ -18129,21 +18170,33 @@ fn changed_by_method(
 			out.elements.insert(f"{name}|*|")
 		}
 	}
-	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3).
-	if context.around.changing_methods.contains(method) {
-		for at in 0..<args.len() {
-			if !changes_argument(context.around, method, at) {
-				continue
-			}
-			let arg = args[at]
-			bounding_element_changed(arg, words, out)
-			let text = path_of(arg, words) ?? continue
-			out.values.insert(text.clone())
-			out.jumps.insert(text.clone())
-			out.drops.insert(text.clone())
-			changed_falls(out, text)
-			out.lengths.insert(text)
+	changed_by_arguments(method, args, context, words, out)
+}
+
+/// What a method changes of what it is handed: only a `mut` parameter
+/// changes it (ADR-views-v5 D3).
+fn changed_by_arguments(
+	method: String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+	mut out: BoundsChanged,
+) {
+	if !context.around.changing_methods.contains(method) {
+		return
+	}
+	for at in 0..<args.len() {
+		if !changes_argument(context.around, method, at) {
+			continue
 		}
+		let arg = args[at]
+		bounding_element_changed(arg, words, out)
+		let text = path_of(arg, words) ?? continue
+		out.values.insert(text.clone())
+		out.jumps.insert(text.clone())
+		out.drops.insert(text.clone())
+		changed_falls(out, text)
+		out.lengths.insert(text)
 	}
 }
 
@@ -18767,14 +18820,22 @@ fn bounding_returns_settle(
 /// `sized` those of them whose length is known (before the positions asked
 /// below are kept, which a round does after), `range` the interval it
 /// found, and `related` whether D31's relations `at_least`, `within` and
-/// `under` hold.
+/// `under` hold. `reads`
+/// holds only the found returns the walk read, as it read them
+/// (`rules_reads_kept` of `looked` and `entries_asked`), and `returning`
+/// the answers of `Around.returning` its shape took (#4306, as
+/// `RulesChecked`).
 struct ReturnsWalked {
 	goals: ReturnsGoals,
 	reads: collections::BTreeMap[String, BoundsReturns],
+	looked: collections::BTreeSet[String],
+	entries_asked: collections::BTreeSet[String],
+	returning: collections::BTreeMap[String, bool],
 	rules: Vec[BoundsRule],
 	returned: collections::BTreeSet[i64]?,
 	sized: collections::BTreeSet[i64],
-	range: Range?,
+	range_each: Range?,
+	range_plain: Range?,
 	related: bool,
 	at_least: collections::BTreeSet[i64],
 	within: collections::BTreeSet[i64],
@@ -18820,13 +18881,17 @@ fn bounding_returns_goals(walk: ref BoundsWalk, each: bool) -> ReturnsGoals {
 
 /// **What the walk that measures a body's lengths found** (#1756, #2464),
 /// with what it read: the lengths, likenesses and listed parameters asked,
-/// the callees' found returns and the rules held.
+/// the callees' found returns its walks read (#4306, as `ReturnsWalked`)
+/// and the rules held.
 struct ReturnsMeasured {
 	lengths_asked: collections::BTreeMap[String, collections::BTreeSet[i64]],
 	alike_asked: collections::BTreeSet[String],
 	filled_asked: collections::BTreeSet[String],
 	listed: collections::BTreeSet[i64],
 	reads: collections::BTreeMap[String, BoundsReturns],
+	looked: collections::BTreeSet[String],
+	entries_asked: collections::BTreeSet[String],
+	returning: collections::BTreeMap[String, bool],
 	rules: Vec[BoundsRule],
 	lengths: collections::BTreeMap[String, collections::BTreeSet[i64]],
 	reaches: collections::BTreeMap[String, collections::BTreeSet[i64]],
@@ -18836,15 +18901,29 @@ struct ReturnsMeasured {
 	guards: collections::BTreeSet[i64],
 }
 
+/// **Whether each function a walk asked about in `Around.returning`
+/// answers as it did then** (#3351, #4306), as `rules_checked_fresh`.
+fn bounding_returning_holds(
+	returning: ref collections::BTreeMap[String, bool],
+	context: ref BoundsContext,
+) -> bool {
+	for (name, answer) in returning {
+		if context.around.returning.contains(name) != answer {
+			return false
+		}
+	}
+	return true
+}
+
 /// **One round of [`bounds_returns`]**: each body walked for the bounds
 /// `assumed` asks, with `context.returns` assumed of its calls; of each, the
 /// list parameters every return was proved below, and the range D7 found
 /// on the values of every list returned, held within the assumed one where
-/// one was assumed. A body whose bounds asked, callees' returns and rules
-/// held are those of its last walk (`walked`, by the goals the bounds asked
-/// give it, #4332; `measured` for the walk that measures its lengths) is
-/// not walked again: that walk's findings are
-/// taken (#2464). Not under `--bounds-trace`, whose lines come from the
+/// one was assumed. A body whose bounds asked, callees' returns it read,
+/// answers of `Around.returning` and rules held are those of its last walk
+/// (`walked`, by the goals the bounds asked give it, #4332; `measured` for
+/// the walk that measures its lengths) is not walked again: that walk's
+/// findings are taken (#2464, #4306). Not under `--bounds-trace`, whose lines come from the
 /// walks (#1495).
 fn bounding_returns_round(
 	mut context: BoundsContext,
@@ -18981,7 +19060,10 @@ fn bounding_returns_round(
 				let mut seen: ReturnsWalked? = null
 				if fresh && walked.contains_key(key) {
 					let got = walked.get(key) ?? continue
-					if got.goals == goals && got.reads == reads && got.rules == rules {
+					if got.goals == goals
+						&& rules_reads_kept(reads, got.looked, got.entries_asked) == got.reads
+						&& got.rules == rules
+						&& bounding_returning_holds(got.returning, context) {
 						seen = got.clone()
 					}
 				}
@@ -19000,31 +19082,38 @@ fn bounding_returns_round(
 					)
 					context.questions.extend(proven.questions.clone())
 					let returned = proven.returned != null
+					// Of every position: the round keeps those asked below.
 					let mut sized_seen: collections::BTreeSet[i64] = collections::BTreeSet()
 					for k in proven.returned?.clone() ?? collections::BTreeSet() {
-						if walk.axioms.contains_key(length_of(walk.return_params[k])) {
+						if k >= 0
+							&& k < walk.return_params.len()
+							&& walk.axioms.contains_key(length_of(walk.return_params[k])) {
 							sized_seen.insert(k)
 						}
 					}
-					let mut range_seen: Range? = null
-					if wanted.each && returned {
-						range_seen = bounding_returned_range(walk)
+					let mut range_each: Range? = null
+					if returned {
+						range_each = bounding_returned_range(walk)
 					}
 					// **A whole number's interval** (D32): every value handed
 					// back, the body's last one among them, had one.
-					if !wanted.each && !walk.return_unranged && !walk.return_lost
-						&& !seek_block(body, Seek::Unvisited(walk.return_seen.clone()), words) {
-						range_seen = walk.return_range?.clone()
-					}
-					let related = !wanted.each && !walk.return_lost
+					let related = !walk.return_lost
 						&& !seek_block(body, Seek::Unvisited(walk.return_seen.clone()), words)
+					let mut range_plain: Range? = null
+					if related && !walk.return_unranged {
+						range_plain = walk.return_range?.clone()
+					}
 					let made = ReturnsWalked {
 						goals: goals,
-						reads: reads.clone(),
+						reads: rules_reads_kept(reads, walk.found_read, walk.found_asked),
+						looked: walk.found_read.clone(),
+						entries_asked: walk.found_asked.clone(),
+						returning: walk.shape.returning.clone(),
 						rules: rules.clone(),
 						returned: proven.returned?.clone(),
 						sized: sized_seen,
-						range: range_seen,
+						range_each: range_each,
+						range_plain: range_plain,
 						related: related,
 						at_least: walk.return_at_least?.clone() ?? collections::BTreeSet(),
 						within: walk.return_within?.clone() ?? collections::BTreeSet(),
@@ -19048,13 +19137,15 @@ fn bounding_returns_round(
 						}
 					}
 				}
-				let mut range = last.range?.clone()
+				let mut range = if wanted.each { last.range_each?.clone() } else {
+					last.range_plain?.clone()
+				}
 				let mut at_least: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut under: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut at_most: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut scaled: collections::BTreeSet[i64] = collections::BTreeSet()
-				if last.related {
+				if !wanted.each && last.related {
 					at_least = last.at_least.clone()
 					at_most = last.at_most.clone()
 					within = last.within.clone()
@@ -19090,7 +19181,9 @@ fn bounding_returns_round(
 							&& got.alike_asked == wanted.alike
 							&& got.filled_asked == wanted.filled
 							&& got.listed == wanted.listed
-							&& got.reads == reads && got.rules == rules {
+							&& rules_reads_kept(reads, got.looked, got.entries_asked) == got.reads
+							&& got.rules == rules
+							&& bounding_returning_holds(got.returning, context) {
 							kept = got.clone()
 						}
 					}
@@ -19134,7 +19227,10 @@ fn bounding_returns_round(
 							alike_asked: wanted.alike.clone(),
 							filled_asked: wanted.filled.clone(),
 							listed: wanted.listed.clone(),
-							reads: reads,
+							reads: collections::BTreeMap(),
+							looked: measuring.found_read.clone(),
+							entries_asked: measuring.found_asked.clone(),
+							returning: measuring.shape.returning.clone(),
 							rules: rules,
 							lengths: collections::BTreeMap(),
 							reaches: collections::BTreeMap(),
@@ -19176,6 +19272,11 @@ fn bounding_returns_round(
 								plain.return_wanted_filled.insert(m.clone())
 							}
 							bounds_rounds(plain, args, body, context, program, words, ask)
+							made.looked.extend(plain.found_read.clone())
+							made.entries_asked.extend(plain.found_asked.clone())
+							for (name, answer) in plain.shape.returning {
+								made.returning.insert(name.clone(), answer)
+							}
 							let was_filled = made.filled.clone()
 							let was_fixed = made.fixed.clone()
 							made.filled = collections::BTreeSet()
@@ -19198,6 +19299,7 @@ fn bounding_returns_round(
 								}
 							}
 						}
+						made.reads = rules_reads_kept(reads, made.looked, made.entries_asked)
 						if fresh {
 							measured.insert(key.clone(), made.clone())
 						}

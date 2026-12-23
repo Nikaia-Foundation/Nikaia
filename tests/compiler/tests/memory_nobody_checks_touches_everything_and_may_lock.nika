@@ -39,7 +39,7 @@ fn columns(ledger: String, names: ref Vec[String]) -> Vec[String] {
 fn main() throws {
 	let tmp = fs::scratch()
 	let root = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{root}/p/src"])
+	process::command("mkdir", ["-p", f"{root}/p/src"]).run()
 	fs::write("p/nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
 	fs::write("p/src/main.nika", tmp, "use std::raw
 
@@ -105,7 +105,7 @@ fn main() {
     println(through(p)) catch {}
 }
 ")
-	let lowered = process::run(toolchain(), ["lower", "src/main.nika"]; dir: f"{root}/p")
+	let lowered = process::command(toolchain(), ["lower", "src/main.nika"]).dir(f"{root}/p").run()
 	if !lowered.ok {
 		println(lowered.stderr.replace(root, "TMP"))
 	}

@@ -23,7 +23,7 @@ fn root() -> String throws {
 fn drive(repo: String, nikaia: String, args: Vec[String]) throws {
     let mut all: Vec[String] = ["run", "scripts/drive.nika", "--"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: repo)
+    let out = process::command(nikaia, all).dir(repo).run()
     if !out.ok { println(f"drive.nika failed, code {out.code}: {out.stderr.trim()}") }
     println(out.stdout.trim())
 }
@@ -32,7 +32,7 @@ fn drive(repo: String, nikaia: String, args: Vec[String]) throws {
 fn drive_in(repo: String, nikaia: String, args: Vec[String], text: String) throws {
     let mut all: Vec[String] = ["run", "scripts/drive.nika", "--"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: repo, stdin: process::Input::Text(text))
+    let out = process::command(nikaia, all).dir(repo).stdin(process::Input::Text(text)).run()
     if !out.ok { println(f"drive.nika failed, code {out.code}: {out.stderr.trim()}") }
     println(out.stdout.trim())
 }

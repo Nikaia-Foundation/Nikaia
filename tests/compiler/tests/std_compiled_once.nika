@@ -23,22 +23,22 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let real = process::run("sh", ["-c", "echo ${CARGO:-$(command -v cargo)}"]).stdout.trim().clone()
-	let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/bin"])
+	let real = process::command("sh", ["-c", "echo ${CARGO:-$(command -v cargo)}"]).run().stdout.trim().clone()
+	let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/bin"]).run()
 	let shim = tmp.join("bin/cargo")
 	fs::write("bin/cargo", tmp, SHIM)
-	process::run("chmod", ["+x", shim.path().to_text()])
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"once\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, PROGRAM)
 	let log = f"{tmp.path().to_text()}/cargo.log"
 	let env = [("RUST_BACKTRACE", "0"), ("CARGO_TERM_COLOR", "never"), ("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"), ("NIKAIA_CACHE_SEED", ""), ("CARGO", shim.path().to_text()), ("REAL_CARGO", real), ("SHIM_LOG", log.clone()), ("PATH", f"{tmp.path().to_text()}/bin:{path}")]
-	let built = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let built = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"build: {built.code}")
-	let ran = process::run(nikaia, ["run"]; dir: p.path().to_text(), env: env)
+	let ran = process::command(nikaia, ["run"]).dir(p.path().to_text()).envs(env).run()
 	println(f"run: {ran.code}, printed: {ran.stdout.trim()}")
-	let compiled = process::run("sh", ["-c", f"grep -c 'Compiling nikaia-std' {log}"]).stdout.trim().clone()
+	let compiled = process::command("sh", ["-c", f"grep -c 'Compiling nikaia-std' {log}"]).run().stdout.trim().clone()
 	println(f"nikaia-std compiled: {compiled}")
 }
 

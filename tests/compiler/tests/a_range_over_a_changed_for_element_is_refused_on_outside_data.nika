@@ -19,7 +19,7 @@ fn fields(mut files: Vec[F]) -> i64 {
 }
 
 fn main() throws {
-    let text = process::run("echo", ["ab cde"]).stdout
+    let text = process::command("echo", ["ab cde"]).run().stdout
     let mut files = [F { lines: text.split(" ").collect() }]
     println(fields(files))
 }

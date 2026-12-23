@@ -12,7 +12,7 @@ use std::path
 use std::process
 
 fn run_it(exe: String) -> String throws {
-    return process::run(exe, []).stdout
+    return process::command(exe, []).run().stdout
 }
 
 fn opened(name: String) -> bool throws {

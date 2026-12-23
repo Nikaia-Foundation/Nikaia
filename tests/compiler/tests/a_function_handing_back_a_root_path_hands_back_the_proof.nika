@@ -33,7 +33,7 @@ fn said(
 	)
 	let mut args = verb.clone()
 	args.push("src/main.nika")
-	let out = process::run(nikaia, args; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+	let out = process::command(nikaia, args).dir(tmp).env("RUST_BACKTRACE", "0").run()
 	println(f"-- {label}")
 	println(f"exit {out.code}")
 	let mut listing = false
@@ -56,7 +56,7 @@ fn main() throws {
 		nikaia,
 		"a Dir the program wrote, joined with a name from outside",
 		"",
-		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"    process::command(\"rm\", [\"-f\", place(name)]).run()\n",
 		"\nuse std::fs\n\nfn place(name: String) -> String throws {\n    return fs::Root::Dir(\"target\").join(name).path().to_text()\n}\n",
 		check,
 	)
@@ -64,7 +64,7 @@ fn main() throws {
 		nikaia,
 		"the scratch root, joined with a name from outside",
 		"",
-		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"    process::command(\"rm\", [\"-f\", place(name)]).run()\n",
 		"\nuse std::fs\n\nfn place(name: String) -> String throws {\n    return fs::scratch().join(name).path().to_text()\n}\n",
 		check,
 	)
@@ -72,7 +72,7 @@ fn main() throws {
 		nikaia,
 		"the canonical working directory, as a text",
 		"",
-		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"    process::command(\"rm\", [\"-f\", place(name)]).run()\n",
 		"\nuse std::fs\n\nfn place(name: String) -> String throws {\n    let cwd = fs::canonical(\".\", fs::Root::Dir(\".\")).display()\n    return fs::Root::Dir(cwd).join(name).path().to_text()\n}\n",
 		check,
 	)
@@ -80,7 +80,7 @@ fn main() throws {
 		nikaia,
 		"Anywhere, joined with a name from outside",
 		"",
-		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"    process::command(\"rm\", [\"-f\", place(name)]).run()\n",
 		"\nuse std::fs\n\nfn place(name: String) -> String throws {\n    return fs::Root::Anywhere.join(name).path().to_text()\n}\n",
 		check,
 	)
@@ -88,7 +88,7 @@ fn main() throws {
 		nikaia,
 		"a Dir made from outside",
 		"",
-		"    process::run(\"rm\", [\"-f\", place(name)])\n",
+		"    process::command(\"rm\", [\"-f\", place(name)]).run()\n",
 		"\nuse std::fs\n\nfn place(name: String) -> String throws {\n    return fs::Root::Dir(name).join(\"x\").path().to_text()\n}\n",
 		check,
 	)

@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 // A published package: its stub `Cargo.toml`, `nikaia.toml`, one source and
 // a ledger.
 fn published(dir: ref fs::Root, name: String, version: String, depends: String, source: String) throws {
-    process::run("mkdir", ["-p", f"{dir.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{dir.path().to_text()}/src"]).run()
     fs::write("Cargo.toml", dir, f"[package]\nname = \"nikaia_{name}\"\nversion = \"{version}\"\nedition = \"2024\"\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n{depends}")
     fs::write("lib.rs", dir, "")
     fs::write("nikaia.toml", dir, f"[package]\nname = \"{name}\"\nversion = \"{version}\"\n\n[dependencies]\n{depends.replace(f"package = \"nikaia_base\", ", "")}")
@@ -28,13 +28,13 @@ fn main() throws {
     let nikaia = toolchain()
     published(tmp.join("base"), "base", "0.2.4", "", "pub fn one() -> i64 {\n    return 1\n}\n")
     published(tmp.join("demo"), "demo", "0.1.3", "base = { package = \"nikaia_base\", version = \"0.2\" }\n", "use base\n\npub fn twice(x: i64) -> i64 {\n    return x * 2 + base::one() - 1\n}\n")
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/mid/src", f"{tmp.path().to_text()}/app/src", f"{tmp.path().to_text()}/app/.cargo"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/mid/src", f"{tmp.path().to_text()}/app/src", f"{tmp.path().to_text()}/app/.cargo"]).run()
     fs::write("mid/nikaia.toml", tmp, "[package]\nname = \"mid\"\nversion = \"0.1.0\"\n\n[dependencies]\nbase = \"0.2\"\n")
     fs::write("mid/src/lib.nika", tmp, "use base\n\npub fn more(x: i64) -> i64 {\n    return x + base::one()\n}\n")
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\ndemo = \"0.1\"\nmid = { path = \"../mid\" }\n")
     fs::write("app/.cargo/config.toml", tmp, f"[patch.crates-io]\nnikaia_demo = {{ path = \"{tmp.path().to_text()}/demo\" }}\nnikaia_base = {{ path = \"{tmp.path().to_text()}/base\" }}\n")
     fs::write("app/src/main.nika", tmp, "use demo\nuse mid\n\nfn main() throws {\n    println(mid::more(demo::twice(20)))\n}\n")
-    let out = process::run(nikaia, ["run"]; dir: f"{tmp.path().to_text()}/app", env: [("CARGO_NET_OFFLINE", "true")])
+    let out = process::command(nikaia, ["run"]).dir(f"{tmp.path().to_text()}/app").env("CARGO_NET_OFFLINE", "true").run()
     println(out.stdout.trim())
     if !out.ok {
         println(out.stderr)

@@ -1,0 +1,12 @@
+asserts in tests/value_names_compare_for_equality.nika: 11 - not proved 6 (refused 6, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 5 (proved 5, preconditions proved at every call 0)
+  tests/value_names_compare_for_equality.nika:17  assert(s == "")  refused, not proved: nothing before it shows it
+  tests/value_names_compare_for_equality.nika:22  assert(r.why == "")  refused, not proved: nothing before it shows it
+  tests/value_names_compare_for_equality.nika:27  assert(s < "x")  refused, not proved: it is not a comparison of whole numbers the prover reads
+  tests/value_names_compare_for_equality.nika:31  assert(k == Kind::A)  refused, not proved: nothing before it shows it
+  tests/value_names_compare_for_equality.nika:36  assert(b == true)  refused, not proved: nothing before it shows it
+  tests/value_names_compare_for_equality.nika:41  assert(s == t)  refused, not proved: nothing before it shows it
+  tests/value_names_compare_for_equality.nika:18  assert(s != "x")  proved
+  tests/value_names_compare_for_equality.nika:23  assert(!(r.why != ""))  proved
+  tests/value_names_compare_for_equality.nika:32  assert(k != Kind::B)  proved
+  tests/value_names_compare_for_equality.nika:37  assert(b != false)  proved
+  tests/value_names_compare_for_equality.nika:42  assert(t == s)  proved

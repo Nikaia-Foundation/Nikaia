@@ -36,6 +36,6 @@ fn main() throws {
 		println(got)
 	}
 	let word = "piped"
-	let out = process::run("cat", []; stdin: process::Input::Text(f"{word} in\n"))
+	let out = process::command("cat", []).stdin(process::Input::Text(f"{word} in\n")).run()
 	print(out.stdout)
 }

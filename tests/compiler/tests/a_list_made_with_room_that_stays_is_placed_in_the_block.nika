@@ -17,13 +17,13 @@ fn main() throws {
     let tmp = fs::scratch()
     let source = "fn roomy(n: i64) -> i64 sync {\n    let mut v: Vec[i64] = Vec(capacity: 8)\n    for i in 0..<n { v.push(i) }\n    return v.len()\n}\n\nfn plain(n: i64) -> i64 sync {\n    let mut v: Vec[i64] = Vec()\n    for i in 0..<n { v.push(i) }\n    return v.len()\n}\n\nfn handed(n: i64) -> Vec[i64] sync {\n    let mut v: Vec[i64] = Vec(capacity: 4)\n    for i in 0..<n { v.push(i) }\n    return v\n}\n\nfn main() throws {\n    println(f\"{roomy(20)} {plain(20)} {handed(3).len()}\")\n}\n"
     fs::write("p.nika", tmp, source)
-    let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+    let lowered = process::command(toolchain(), ["lower", "p.nika", "-o", "p.rs"]).dir(tmp.path().to_text()).run()
     if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
     let rust = fs::read_to_string("p.rs", tmp)
     println(f"room in the block: {rust.split("nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(8), nikaia_std::block::place::Block)").count() - 1}")
     println(f"no room, in the block: {rust.split("nikaia_std::block::list(nikaia_std::block::place::Block)").count() - 1}")
     println(f"returned, on the heap: {rust.split("Vec::with_capacity(nikaia_std::count::of(4))").count() - 1}")
-    let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
     println(ran.stdout.trim())
     println(ran.stderr.trim())
 }

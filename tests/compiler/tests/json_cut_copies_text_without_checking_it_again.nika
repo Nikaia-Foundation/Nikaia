@@ -7,10 +7,10 @@
 use std::process
 
 fn main() throws {
-	let lowered = process::run(
+	let lowered = process::command(
 		"sh",
 		["-c", "cat \"$(git rev-parse --show-toplevel)/crates/nikaia-compiler/src/lowered/json/lowered/main.rs\""],
-	).stdout
+	).run().stdout
 	let mut in_cut = false
 	let mut lossy = 0
 	let mut found = false

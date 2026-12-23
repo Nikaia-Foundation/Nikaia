@@ -2049,6 +2049,11 @@ The standard library provides types for groups of values.
     by the key `f` hands back for each element, and the search **requires
     `xs.is_sorted_by_key(f)`** with the same `f`, a named function: no
     closure can be shown to be the one that sorted the list.
+    `xs.all fn(x) { … }` says whether every element satisfies the rule and
+    `xs.any fn(x) { … }` whether one does; over a range of whole numbers,
+    `(lo..<hi).all fn(i) { … }` and `any` do the same for each `i`. In an
+    `assert` such a rule is a claim the compiler proves (Part III 14.2,
+    [ADR-prover-list-rules-v1](adr/adr-prover-list-rules-v1.md)).
     **A chain runs element by element** ([ADR-chain-loop-v2](adr/adr-chain-loop-v2.md)). A list's
     `map` hands back a list, but where its result goes straight into the next
     step - another `map`, `iter()`, a `for`, `len()` - no list is built between
@@ -4463,7 +4468,7 @@ async(detached) fn { println("I am running in the background!") }
 A free task does not end the program. An error that arrives in a task ends the task, `process::Exit` (7.1) included, and every such error has a receiver ([ADR-346](adr/adr-346.md)):
 
 * **An `async(detached)` whose result is not bound is detached:** nobody waits for it. If it ends with an error that its fallback (8.1.2) does not handle, the error is printed on standard error in the long form of an uncaught error; a fatal one (7.1) also replaces the exit status, at the end of `main` and not earlier, the first one counting (Part III A.2).
-* **A bound handle is used up before it leaves its scope.** `let h = async(detached) fn { … }` binds a `TaskHandle[T]`, and on every path out of the scope it is taken by `h.join()`, `h.join(within: d)` (below), `h.detach()` or `h.cancel()`, or handed on: returned, stored in a field or a container, or passed to a function. A handle taken in only one branch is not taken; otherwise `NK2109`.
+* **A bound handle is used up before it leaves its scope.** `let h = async(detached) fn { … }` binds a `TaskHandle[T]`, and on every path out of the scope it is taken by `h.join()`, `h.join(within: d)` (below), `h.detach()` or `h.cancel()`, or handed on: returned, stored in a field or a container, or passed to a function. A handle taken in only one branch is not taken; otherwise `NK2109`. A call that fails before the handle is taken is not refused: where its error leaves the scope, the task is detached.
 * **`h.join()` throws what the task's body throws**, beside `task::Crashed` for a task that panicked and `task::OverBudget` for one whose block was full, and takes the ordinary way: a `catch`, or `throws` on the joiner. A fatal error nobody catches reaches `main` and sets the exit status there.
 * **`h.join(within: d)` limits this wait to `d`, counted from the call.** When `d` runs out, `join` throws `task::TimedOut`, the task keeps running, and the handle stays live: it can be joined again, cancelled or detached. With **`on_timeout: task::OnTimeout::Cancel`** (`task::OnTimeout` is `Keep | Cancel`, `Keep` by default), the task is cancelled as `cancel()` cancels it, its cleanups run, the call throws `task::TimedOut`, and the handle is used up. The task's own `within:` (8.1.2) also ends in `task::TimedOut` at the join.
 * **A `join(within:)` without `on_timeout: task::OnTimeout::Cancel` takes the handle only where it does not time out.** On the path where it throws `task::TimedOut`, the handle is still live and must be taken on every path out of the handler: in a `match error` arm for `task::TimedOut`, in an `else` or binding arm that can match it, and in the whole handler where it does not match on the error; otherwise `NK2109`. With `on_timeout: task::OnTimeout::Cancel` it is taken on both paths. A child handle (8.1.2) left live is waited for at its group's end.

@@ -32,14 +32,10 @@ fn main() throws {
 	}
 	child += "\t\tsum\n\t}\n\tprintln(f\"{sum}\")\n}\n"
 	fs::write("child.nika", tmp, child)
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["run", "child.nika"]; dir: tmp.path().to_text(),
-		env: [
-			("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-1.toml"),
-			("NIKAIA_COUNT_TASK_RUNS", "1"),
-		],
-	)
+		["run", "child.nika"],
+	).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-1.toml").env("NIKAIA_COUNT_TASK_RUNS", "1").run()
 	println(f"exit {out.code}: {out.stdout.trim()}")
 	let mut tasks = 0
 	let mut bounded = true

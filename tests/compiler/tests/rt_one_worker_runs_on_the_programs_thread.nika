@@ -33,11 +33,10 @@ fn main() throws {
 		"use std::fs\nuse std::task\nuse std::time\n\nfn workers() -> i64 throws {\n\tlet mut n = 0\n\tlet tasks = fs::Root::Dir(\"/proc/self/task\")\n\tfor name in fs::read_dir(\".\", tasks) {\n\t\tlet comm = fs::read_to_string(f\"{name.display()}/comm\", tasks)\n\t\tif comm.starts_with(\"nikaia-task\") {\n\t\t\tn = n + 1\n\t\t}\n\t}\n\treturn n\n}\n\nstruct Step {\n\tlabel: i64,\n\tat: i64,\n}\n\nfn at(t0: time::Instant) -> i64 {\n\treturn time::now().since(t0).in_nanos()\n}\n\nfn work(t0: time::Instant, name: i64) -> Vec[Step] {\n\tlet first = Step { label: name * 10 + 1, at: at(t0) }\n\ttask::yield()\n\tlet second = Step { label: name * 10 + 2, at: at(t0) }\n\treturn [first, second]\n}\n\nfn square(n: i64) -> i64 {\n\treturn n * n\n}\n\nfn main() throws {\n\tprintln(f\"cores {task::cores()}\")\n\tprintln(f\"workers before a spawn {workers()}\")\n\tlet t0 = time::now()\n\tlet first = async(handle) fn { work(t0, 1) }\n\tlet second = async(handle) fn { work(t0, 2) }\n\tlet mut steps = first.join()\n\tsteps.extend(second.join())\n\tprintln(f\"workers after a group's tasks {workers()}\")\n\tlet alone = async(detached) fn { square(7) }\n\tlet squared = alone.join()\n\tprintln(f\"a worker after a detached task: {workers() > 0}, squared {squared}\")\n\tsteps.sort_by(fn(a, b) { a.at.compare(b.at) })\n\tif task::cores() == 1 {\n\t\tprintln(f\"order: {steps[0].label} {steps[1].label} {steps[2].label} {steps[3].label}\")\n\t}\n\tprintln(f\"steps: {steps.len()}\")\n}\n",
 	)
 	for pool in ["one", "four"] {
-		let out = process::run(
+		let out = process::command(
 			toolchain(),
-			["run", "child.nika"]; dir: tmp.path().to_text(),
-			env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml")],
-		)
+			["run", "child.nika"],
+		).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml").run()
 		println(f"user-pool {pool}, exit {out.code}:")
 		println(out.stdout.trim())
 		if out.code != 0 { eprintln(out.stderr) }

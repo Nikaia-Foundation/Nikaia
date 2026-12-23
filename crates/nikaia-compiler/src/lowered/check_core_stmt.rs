@@ -3950,7 +3950,7 @@ pub(crate) fn check_core_stmt_walks_by_value(state: &CheckState, world: &CheckWo
 pub(crate) fn check_core_expr_hands_on(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) -> bool {
     match expr {
         Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_core_is_the_name(world, arg, name) && !state.facts.lent_args.contains(&node_key(arg)) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Expr::MethodCall { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_core_is_the_name(world, arg, name) && !state.facts.lent_args.contains(&node_key(arg)) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Expr::MethodCall { receiver, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_core_is_the_name(world, arg, name) && !state.facts.lent_args.contains(&node_key(arg)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || check_core_expr_hands_on(state, world, receiver, name) },
         _ => false,
     }
 }

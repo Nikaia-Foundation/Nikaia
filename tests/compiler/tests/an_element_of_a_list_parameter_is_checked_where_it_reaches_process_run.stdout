@@ -1,6 +1,6 @@
 hi
 hi
-bound refused: an argument of process::run that the program may read as an option: -x
-outer refused: an argument of process::run that the program may read as an option: -x
+bound refused: an argument of process::command that the program may read as an option: -x
+outer refused: an argument of process::command that the program may read as an option: -x
 there
 there

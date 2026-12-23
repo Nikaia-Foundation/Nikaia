@@ -46,4 +46,12 @@ exit 0
   | file shelf.nika 0 1 0 1
 == refused: --check
 shelf/src: does not check: error[NK1117]: `nope` isn't declared anywhere.
+     --> shelf.nika:20:2
+      |
+   20 | 	return nope
+      |  ^^^^^^^^^^^
+      |
+      = note: A word the language doesn't know is read as a name, and a name has to be declared before it's used.
+      = help: If `nope` is meant to be a value, declare it with `let`. If you meant a keyword, Nikaia doesn't have one called `nope`.
+  3 type errors
 exit 1

@@ -1371,7 +1371,7 @@ impl ProverOutside {
 	/// (ADR-raw-sinks-1 D18 item 2, D14): every value the function `key`
 	/// hands back starts with a literal piece, or is a name a guard proved
 	/// `process::is_operand` of, so its result passes the start of an
-	/// argument of `process::run`.
+	/// argument of `process::command`.
 	pub fn operand_result(ref self, key: String) -> bool {
 		return self.returning.contains(key) && !self.operand_valued.contains(key)
 	}
@@ -1952,7 +1952,7 @@ fn prover_outside_result(
 
 /// **Where a value a function hands back starts** (ADR-raw-sinks-1 D18
 /// item 1, #2810), as the walk reads the start of an argument of
-/// `process::run`: -1 for a literal piece or a part that is not outside and
+/// `process::command`: -1 for a literal piece or a part that is not outside and
 /// reads no parameter (`clean`), the position of a parameter it starts
 /// with, the start of a root's own directory for a path under the root
 /// (D18 item 4), and through a call of the package by the callee's start;

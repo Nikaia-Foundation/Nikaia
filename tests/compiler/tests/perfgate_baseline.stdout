@@ -1,6 +1,6 @@
 == not recorded
 Perf: basis callgrind-x86_64
-PERF a 1010 1000 +1.00 not recorded
+PERF a 1010 1000 +1.00 per token 10.10 0.00 new not recorded
 PERF b.nikaia 500 0 new not recorded
 PERF b.rust 400 0 new not recorded
 RATIO b 1.25
@@ -8,7 +8,7 @@ Perf: red a b.nikaia b.rust
 exit 1
 == bless
 Perf: basis callgrind-x86_64
-PERF a 1010 1000 +1.00 not recorded
+PERF a 1010 1000 +1.00 per token 10.10 0.00 new not recorded
 PERF b.nikaia 500 0 new not recorded
 PERF b.rust 400 0 new not recorded
 RATIO b 1.25
@@ -17,12 +17,13 @@ exit 0
 # a stand-in baseline
 build touch {work}/built
 on nobasis build false
-row a compile 1010 2 2c8b08da5ce60398 echo one
+row a compile 1010/100 2 2c8b08da5ce60398 echo one$PERFGATE_STRAY
+reads a {work}/a.nika {work}/std.contracts
 row b.nikaia run 500 1 27dd8ed44a83ff94 echo two
 on callgrind-x86_64 row b.rust run 400 1.5 f6936912184481f5 echo three
 == within
 Perf: basis callgrind-x86_64
-PERF a 1010 1010 +0.00
+PERF a 1010 1010 +0.00 per token 10.10 10.10 +0.00
 PERF b.nikaia 500 500 +0.00
 PERF b.rust 400 400 +0.00
 RATIO b 1.25
@@ -34,7 +35,7 @@ Perf: digests green
 exit 0
 == under
 Perf: basis callgrind-x86_64
-PERF a 900 1010 -10.89 under 10%
+PERF a 900 1010 -10.89 per token 9.00 10.10 -10.89 under 10%
 PERF b.nikaia 460 500 -8.00
 PERF b.rust 359 400 -10.25 under 10%
 RATIO b 1.28
@@ -43,7 +44,7 @@ Perf: green
 exit 0
 == over
 Perf: basis callgrind-x86_64
-PERF a 1031 1010 +2.08 over 2%
+PERF a 1031 1010 +2.08 per token 10.31 10.10 +2.08 over 2%
 PERF b.nikaia 500 500 +0.00
 PERF b.rust 407 400 +1.75 over 1.5%
 RATIO b 1.23
@@ -56,45 +57,46 @@ Perf: red b.rust
 exit 1
 == counter: not recorded
 Perf: basis perf-aarch64
-PERF a 1010 0 new not recorded
+PERF a 1010 0 new per token 10.10 0.00 new not recorded
 PERF b.nikaia 500 0 new not recorded
 Perf: red a b.nikaia
 exit 1
 == counter: bless
 Perf: basis perf-aarch64
-PERF a 1010 0 new not recorded
+PERF a 1010 0 new per token 10.10 0.00 new not recorded
 PERF b.nikaia 500 0 new not recorded
 Perf: blessed 2 rows
 exit 0
 # a stand-in baseline
 build touch {work}/built
 on nobasis build false
-row a compile 1010 2 2c8b08da5ce60398 echo one
-count perf-aarch64 a 1010
+row a compile 1010/100 2 2c8b08da5ce60398 echo one$PERFGATE_STRAY
+count perf-aarch64 a 1010/100
+reads a {work}/a.nika {work}/std.contracts
 row b.nikaia run 500 1 27dd8ed44a83ff94 echo two
 count perf-aarch64 b.nikaia 500
 on callgrind-x86_64 row b.rust run 400 1.5 f6936912184481f5 echo three
 == counter: within
 Perf: basis perf-aarch64
-PERF a 1010 1010 +0.00
+PERF a 1010 1010 +0.00 per token 10.10 10.10 +0.00
 PERF b.nikaia 500 500 +0.00
 Perf: green
 exit 0
 == counter: over
 Perf: basis perf-aarch64
-PERF a 1031 1010 +2.08 over 2%
+PERF a 1031 1010 +2.08 per token 10.31 10.10 +2.08 over 2%
 PERF b.nikaia 500 500 +0.00
 Perf: red a
 exit 1
 == counter: higher row line
 Perf: basis perf-aarch64
-PERF a 1000 1010 -0.99
+PERF a 1000 1010 -0.99 per token 10.00 10.10 -0.99
 PERF b.nikaia 460 500 -8.00
 Perf: green
 exit 0
 == callgrind after the counter's bless
 Perf: basis callgrind-x86_64
-PERF a 1010 1010 +0.00
+PERF a 1010 1010 +0.00 per token 10.10 10.10 +0.00
 PERF b.nikaia 500 500 +0.00
 PERF b.rust 400 400 +0.00
 RATIO b 1.25
@@ -102,7 +104,7 @@ Perf: green
 exit 0
 == another output
 Perf: basis callgrind-x86_64
-PERF a 1000 1010 -0.99 output d9f86d34b0b0e31f, recorded 2c8b08da5ce60398
+PERF a 1000 1010 -0.99 per token 10.00 10.10 -0.99 output d9f86d34b0b0e31f, recorded 2c8b08da5ce60398
 PERF b.nikaia 500 500 +0.00
 PERF b.rust 400 400 +0.00
 RATIO b 1.25
@@ -112,7 +114,100 @@ exit 1
 DIGEST a output d9f86d34b0b0e31f, recorded 2c8b08da5ce60398
 Perf: red a
 exit 1
+== the source grew
+Perf: basis callgrind-x86_64
+PERF a 1111 1010 +10.00 per token 10.10 10.10 +0.00 count over 2%
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+== the source grew, slower per token
+Perf: basis callgrind-x86_64
+PERF a 1135 1010 +12.38 per token 10.31 10.10 +2.08 over 2%
+PERF b.nikaia 500 500 +0.00
+Perf: red a
+exit 1
+== the source shrank
+Perf: basis callgrind-x86_64
+PERF a 1010 1010 +0.00 per token 11.22 10.10 +11.09 rate over 2%
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+== the source shrank, slower
+Perf: basis callgrind-x86_64
+PERF a 1031 1010 +2.08 per token 11.45 10.10 +13.37 over 2%
+PERF b.nikaia 500 500 +0.00
+Perf: red a
+exit 1
+== no reads line
+Perf: basis callgrind-x86_64
+Perf: error compile row a: no reads line names the source its check reads
+exit 2
 == a build fails
 Perf: basis callgrind-x86_64
 Perf: error build: false
+exit 2
+== only b: nothing built
+Perf: basis callgrind-x86_64
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+no for-a
+== only a, b: for a built
+Perf: basis callgrind-x86_64
+PERF a 1010 1010 +0.00
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+for-a
+== only c: its build runs
+Perf: basis callgrind-x86_64
+Perf: error build: false
+exit 2
+== for a base without a row
+Perf: basis callgrind-x86_64
+Perf: error for z: no row z
+exit 2
+== running: below the limit
+Perf: basis callgrind-x86_64
+PERF a 1010 1000 +1.00
+PERF b.nikaia 500 500 +0.00
+Perf: green
+exit 0
+== running: near the limit
+Perf: basis callgrind-x86_64
+PERF a 1011 1000 +1.10 counted again with the release build
+PERF b.nikaia 500 500 +0.00
+Perf: basis callgrind-x86_64
+Perf: error build: false
+exit 2
+== running: over, the release build is not
+Perf: basis callgrind-x86_64
+PERF a 1030 1000 +3.00 counted again with the release build
+PERF b.nikaia 500 500 +0.00
+Perf: basis callgrind-x86_64
+PERF a 1000 1000 +0.00
+PERF b.nikaia 500 500 +0.00
+Perf: green
+Perf: green
+exit 0
+== running: near, the release build is over
+Perf: basis callgrind-x86_64
+PERF a 1015 1000 +1.50 counted again with the release build
+PERF b.nikaia 500 500 +0.00
+Perf: basis callgrind-x86_64
+PERF a 1031 1000 +3.10 over 2%
+PERF b.nikaia 500 500 +0.00
+Perf: red a
+exit 1
+== running: another output, and one not recorded
+Perf: basis callgrind-x86_64
+PERF a 1000 1000 +0.00 counted again with the release build
+PERF b.nikaia 500 0 new counted again with the release build
+Perf: basis callgrind-x86_64
+PERF a 1000 1000 +0.00 output d9f86d34b0b0e31f, recorded 2c8b08da5ce60398
+PERF b.nikaia 500 0 new not recorded
+Perf: red a b.nikaia
+exit 1
+== running: no bless
+perfgate: --bless records the release build's counts, not --running's
 exit 2

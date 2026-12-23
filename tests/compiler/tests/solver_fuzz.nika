@@ -49,7 +49,7 @@ fn main() throws {
 		stub_dir,
 		"#!/bin/sh\ncase \"$*\" in *rlimit=123*) ;; *) echo '(error \"no rlimit\")'; exit 0;; esac\ncase \"$*\" in *unsat-gcd*) echo unknown;; *unsat-fixed*) echo '(error \"stub\")'; echo unsat;; *) echo sat;; esac\n",
 	)
-	process::run("chmod", ["+x", stub.clone()])
+	process::command("chmod", ["+x", stub.clone()]).run()
 	let runs: Vec[Vec[String]] = [
 		["fuzz", "--self-test"],
 		["oracle", "--rlimit", "123", "tests/solver/smoke", "tests/solver/pre"],
@@ -64,7 +64,7 @@ fn main() throws {
 			"--",
 		]
 		for a in args { all.push(a.clone()) }
-		let out = process::run("env", all; dir: repo.clone())
+		let out = process::command("env", all).dir(repo).run()
 		println(f"$ solver.nika {args.join(" ")}")
 		println(out.stdout.trim())
 		println(f"exit {out.code}")

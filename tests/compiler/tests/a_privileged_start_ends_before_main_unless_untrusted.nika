@@ -27,7 +27,7 @@ fn lowered(dir: ref fs::Root, words: Vec[String], file: String) -> String throws
     args.push(file)
     args.push("-o")
     args.push(f"{dir.path().to_text()}/p.rs")
-    let done = process::run(toolchain(), args; dir: dir.path().to_text())
+    let done = process::command(toolchain(), args).dir(dir.path().to_text()).run()
     if !done.stdout.contains("Lowered") { println(done.stderr) }
     return fs::read_to_string("p.rs", dir)
 }
@@ -39,12 +39,12 @@ fn main() throws {
     println(f"the operator's, by default: {stops(lowered(tmp, [], "p.nika"))}")
     println(f"--environment=untrusted: {stops(lowered(tmp, ["--environment=untrusted"], "p.nika"))}")
     println(f"--environment=operator: {stops(lowered(tmp, ["--environment=operator"], "p.nika"))}")
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[build]\nenvironment = \"untrusted\"\n")
     fs::write("app/src/main.nika", tmp, program)
     println(f"[build] environment = \"untrusted\": {stops(lowered(tmp.join("app"), [], "src/main.nika"))}")
-    let plain = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    let plain = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
     println(f"a plain start, the operator's: {plain.stdout.trim()}")
-    let untrusted = process::run(toolchain(), ["--environment=untrusted", "run", "p.nika"]; dir: tmp.path().to_text())
+    let untrusted = process::command(toolchain(), ["--environment=untrusted", "run", "p.nika"]).dir(tmp.path().to_text()).run()
     println(f"a plain start, untrusted: {untrusted.stdout.trim()}")
 }

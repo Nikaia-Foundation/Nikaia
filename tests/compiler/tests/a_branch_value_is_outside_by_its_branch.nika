@@ -11,7 +11,7 @@ use std::fs
 use std::process
 
 fn found(name: String) -> String throws {
-    return if process::run("true", []).ok { name } else { "" }
+    return if process::command("true", []).run().ok { name } else { "" }
 }
 
 fn main() throws {

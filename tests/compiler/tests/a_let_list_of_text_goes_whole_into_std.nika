@@ -7,12 +7,12 @@ use std::process
 fn main() throws {
     let x = 3
     let mixed = [("A_1592", "0"), ("B_1592", f"{x}")]
-    let shown = process::run("sh", ["-c", "echo $A_1592 $B_1592"]; env: mixed)
+    let shown = process::command("sh", ["-c", "echo $A_1592 $B_1592"]).envs(mixed).run()
     print(shown.stdout)
     let literal = [("C_1592", "c")]
-    let plain = process::run("sh", ["-c", "echo $C_1592"]; env: literal)
+    let plain = process::command("sh", ["-c", "echo $C_1592"]).envs(literal).run()
     print(plain.stdout)
     let args = ["-c", "echo given"]
-    let given = process::run("sh", args)
+    let given = process::command("sh", args).run()
     print(given.stdout)
 }

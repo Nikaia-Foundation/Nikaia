@@ -463,7 +463,8 @@ fn binds_a_receiver_parameter(signature: ref Signature, name: String) -> bool sy
 	if !signature.takes_a_receiver() || signature.params.len() == 0 {
 		return false
 	}
-	return match signature.params[0].1 {
+	let receiver = signature.params.get(0) ?? return false
+	return match receiver.1 {
 		Ty::Named { args, .. } => args.iter().any(fn(arg) {
 			match arg {
 				Ty::Var { name: held, .. } => held == name,

@@ -21,7 +21,7 @@ fn toolchain() -> String throws {
 }
 
 fn sh(dir: fs::Root, script: String) -> String throws {
-	return process::run("sh", ["-c", script.clone()]; dir: dir.path().to_text()).stdout.trim().clone()
+	return process::command("sh", ["-c", script.clone()]).dir(dir.path().to_text()).run().stdout.trim().clone()
 }
 
 fn main() throws {
@@ -34,21 +34,21 @@ fn main() throws {
 	dumped_again.push(("NIKAIA_DUMP_QUERIES", tmp.join("q2").path().to_text()))
 	// The second build walks afresh: a kept walk (ADR-prover-loops-v1 D19) would ask nothing of the book.
 	dumped_again.push(("NIKAIA_FRESH_WALKS", "1"))
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/q1", f"{tmp.path().to_text()}/q2"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/q1", f"{tmp.path().to_text()}/q2"]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"search\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, "fn find(xs: ref Vec[i64], t: i64) -> i64 sync {\n\tlet mut lo: i64 = 0\n\tlet mut hi = xs.len()\n\twhile lo < hi {\n\t\tlet mid = lo + (hi - lo) / 2\n\t\tif xs[mid] < t {\n\t\t\tlo = mid + 1\n\t\t} else {\n\t\t\thi = mid\n\t\t}\n\t}\n\treturn lo\n}\n\nfn main() throws {\n\tlet xs: Vec[i64] = [1, 3, 4, 7, 9]\n\tprintln(f\"{find(xs, 5)}\")\n}\n")
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: dumped)
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(dumped).run()
 	println(f"built: {first.code}")
 	println(f"lines by a place: {sh(p, "grep -c ' invariant ' nikaia.proofs")}")
 	let kept = sh(p, "grep -cvE '^# |^trace ' nikaia.proofs")
 	let more = sh(tmp, f"[ $(ls q1 | wc -l) -gt {kept} ] && echo yes")
 	println(f"the first build asked more than the book keeps: {more}")
-	let second = process::run(nikaia, ["build", "--no-cache"]; dir: p.path().to_text(), env: dumped_again)
+	let second = process::command(nikaia, ["build", "--no-cache"]).dir(p.path().to_text()).envs(dumped_again).run()
 	println(f"second build: {second.code}, asked only what the book keeps: {sh(tmp, "ls q2 | wc -l") == kept}")
-	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env.clone())
+	let locked = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"--locked: {locked.code}")
 	sh(p, "sed -i \"$(grep -nvE '^# |^trace ' nikaia.proofs | tail -1 | cut -d: -f1)d\" nikaia.proofs")
-	let without = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env)
+	let without = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(p.path().to_text()).envs(env).run()
 	println(f"--locked without an entry: {without.code}, refused: {without.stderr.contains("--locked: ")}")
 }
