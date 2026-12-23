@@ -918,6 +918,13 @@ impl<T> FromIterator<T> for List<T> {
     }
 }
 
+/// Whether a loop writing elements of `T` can become a vector loop: a scalar's
+/// size and nothing to drop. Known when compiling, so for any other `T` the
+/// `std` path of `extend` is not compiled at all.
+const fn vectorizes<T>() -> bool {
+    size_of::<T>() <= 8 && !std::mem::needs_drop::<T>()
+}
+
 /// Room for the iterator's lower bound first, as `Vec` does. **An iterator
 /// that says its length exactly goes through `std`'s `Vec::extend`** where the
 /// list's memory is the global allocator's: on stable Rust only `std` can
@@ -929,6 +936,11 @@ impl<T> FromIterator<T> for List<T> {
 /// through the list's fallible growth. The room for the exact length is made
 /// first, so `std`'s `Vec` grows only for an iterator that yields more than it
 /// said, as `Vec::extend` would.
+///
+/// **Only for elements that can vectorize** ([`vectorizes`]): the second loop
+/// in every list's `extend` made the function large enough that brc's report
+/// no longer had its fallible `collect` inlined as before, 54,000
+/// instructions of 16.3 million.
 impl<T> Extend<T> for List<T> {
     #[inline]
     #[track_caller]
@@ -937,7 +949,7 @@ impl<T> Extend<T> for List<T> {
         let (lower, upper) = items.size_hint();
         self.reserve(lower);
         let vec = self.items_mut();
-        if upper == Some(lower) && vec.is_outside() {
+        if vectorizes::<T>() && upper == Some(lower) && vec.is_outside() {
             // SAFETY: `is_outside`: its memory is the global allocator's.
             unsafe { vec.with_std(|vec| vec.extend(items)) };
             return;

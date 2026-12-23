@@ -1,0 +1,52 @@
+// #4565 (ADR-prover-loops-v1 D10): the walks past loops in a row grow with
+// their number where no loop's invariant could prove what stays open after
+// them. The walk that stands goes on from where the trial walk stood past
+// each loop (`bounding_past_row`), and past `PAST_FREE_WALKS` walks a loop's
+// candidates are walked with only while they could prove an open goal
+// (`bounding_could_pay`). Six loops that each hold one walked 280 times
+// before the fix and twelve 904, after it 156 and 203.
+use std::env
+use std::fs
+use std::process
+use std::text
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn walks(nikaia: String, at: fs::Root, loops: i64) -> i64 throws {
+	let mut source = String()
+	source.push_str("fn sum(xs: ref Vec[i64], ys: ref Vec[i64]) -> i64 {\n\tlet mut s = 0\n")
+	for _ in 0..<loops {
+		source.push_str("\tfor x in xs {\n\t\tfor y in ys {\n\t\t\tif x > y { s += 1 }\n\t\t}\n\t}\n")
+	}
+	source.push_str("\treturn ys[s]\n}\n")
+	let name = f"loops{loops}.nika"
+	fs::write(name, at, source)
+	let dir = at.path().to_text()
+	let log = f"{dir}/work{loops}.log"
+	let out = process::run(nikaia, ["check", name]; dir: dir, env: [("NIKAIA_WORK_LOG", log)])
+	if out.code != 0 {
+		println(out.stderr.trim())
+	}
+	let text = fs::read_to_string(f"work{loops}.log", at)
+	let mut next = false
+	for word in text.split(" ") {
+		if next {
+			return text::parse_i64(word) ?? -1
+		}
+		next = word == "walks"
+	}
+	return -1
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let at = fs::scratch()
+	let six = walks(nikaia, at, 6)
+	let twelve = walks(nikaia, at, 12)
+	println(f"6 loops walked: {six > 0}")
+	println(f"12 loops walk at most 2.5 times what 6 walk: {twelve > 0 && 2 * twelve <= 5 * six}")
+}
