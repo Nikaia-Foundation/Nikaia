@@ -2198,7 +2198,9 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // `ledgers.nika -- --check` and the work gate on the work it logged (#2897,
 // `scripts/workgate.nika`) and, where the batch touched
 // `crates/`, the ratchet of std's unproved checks (#4102,
-// `scripts/unproved.nika -- --check`, about 4 minutes). More go by PATHS
+// `scripts/unproved.nika -- --check`, about 4 minutes); where it touched
+// `crates/`, packages/logic or packages/logic-sound, the tests of
+// packages/logic-sound (drive_sound_touched). More go by PATHS
 // (owner, 2026-12-06): the prover's files (drive_prover_touched) run every
 // compiler test with a `.bounds` file (drive_round_filters), guide/ the page examples, and the
 // compiler, std's runtime or a Cargo manifest or lock (drive_perf_touched)
@@ -2261,7 +2263,7 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	// unproved checks and the perf gate, a compiler build and instruction
 	// counts, which the machine's load does not change. Neither has a time
 	// limit a busy machine could trip; the tests and the page examples have,
-	// so they ran before.
+	// so they ran before (those of logic-sound go here, below).
 	// The gate counts with the driver's compiler first (`--running`) and builds
 	// the release one only where a row is over its limit or less than 1 %
 	// below: that build alone was six of the round's forty minutes (2026-12-23).
@@ -2274,6 +2276,15 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 			"unproved",
 			"nikaia run scripts/unproved.nika -- --check",
 			f"'{exe}' run scripts/unproved.nika -- --check",
+		))
+	}
+	// Its tests take seconds of the 300 each may, so a busy machine trips none.
+	if drive_sound_touched(paths) {
+		drive_log("LOCAL packages/logic-sound")
+		beside.push(drive_beside_start(
+			"logic-sound",
+			"nikaia test --project packages/logic-sound",
+			drive_sound_command(exe),
 		))
 	}
 	if drive_perf_touched(paths) {
@@ -2493,6 +2504,26 @@ fn drive_perf_touched(paths: Vec[String]) -> bool throws {
 	for p in paths {
 		if p == "Cargo.lock" || p.ends_with("Cargo.toml") { return true }
 		if p.starts_with("crates/nikaia-std/src/") || p.starts_with("crates/nikaia-compiler/src/") { return true }
+	}
+	return false
+}
+
+// The tests of packages/logic-sound with the compiler EXE, in a copy: the run
+// writes the ledgers of packages/logic, which it builds with it, and in place
+// that would leave the checkout changed.
+fn drive_sound_command(exe: String) -> String {
+	let copy = "target/drive-sound"
+	let files = "git ls-files -z packages/logic packages/logic-sound"
+	return f"rm -rf {copy} && mkdir -p {copy} && {files} | tar -c --null -T - | tar -x -C {copy} && NIKAIA_CACHE_LIMIT=2G '{exe}' test --project {copy}/packages/logic-sound"
+}
+
+// Whether PATHS touch what packages/logic-sound is built from: itself, the
+// logic package its claims are about, the compiler and std. Only CI ran its
+// tests, and a batch it did not compile with left develop red (2026-12-23).
+fn drive_sound_touched(paths: ref Vec[String]) -> bool {
+	for p in paths {
+		if p.starts_with("packages/logic/") || p.starts_with("packages/logic-sound/") { return true }
+		if p.starts_with("crates/") || p == "Cargo.lock" || p == "Cargo.toml" { return true }
 	}
 	return false
 }

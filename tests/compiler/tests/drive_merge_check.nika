@@ -38,7 +38,7 @@ fn main() throws {
 	)
 	let path = sh(work, "echo $PATH")
 	let cargo = env::var("CARGO") ?? sh(work, "command -v cargo")
-	for red in ["", "--lib", "--lib workgate unproved", "ledgers.nika unproved", "build --lib"] {
+	for red in ["", "--lib", "--lib workgate unproved", "ledgers.nika unproved", "logic-sound", "build --lib"] {
 		println(f"== red: {red}")
 		fs::write("red", tmp, red)
 		sh(work, "rm -f ran target/drive-work*")
@@ -65,4 +65,12 @@ fn main() throws {
 		println(report.join("\n"))
 		println(f"exit {out.code}, steps run: {sh(work, "wc -l < ran")}")
 	}
+	// Nothing logic-sound is built from changed: its tests do not run.
+	fs::write("red", tmp, "")
+	sh(work, "rm -f ran; echo a > notes.nika; git add notes.nika; git commit -q -m script")
+	process::command(
+		toolchain(),
+		["run", drive, "--", "--merge-check", "HEAD~1"],
+	).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
+	println(f"== a change beside it: logic-sound asked {sh(work, "grep -c logic-sound ran || true")} times")
 }

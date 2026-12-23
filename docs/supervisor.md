@@ -364,7 +364,9 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     the changed scripts and the changed tests, and the tests of the areas the
     change touches by `scripts/area-tests.txt` (#4112; `pre-push.nika`'s
     `area-tests` runs the same list before each commit). When a red run on
-    `develop` shows an area the list lacks, the red lane adds its line; A round
+    `develop` shows an area the list lacks, the red lane adds its line; a batch
+    that touches `crates/`, `packages/logic` or `packages/logic-sound` also
+    runs the tests of `packages/logic-sound`, in a copy. A round
     runs every step and names each red one (only a compiler that does not
     build ends it), so QA gets the defects of a batch together; the log has each
     step's verdict when it ends (`LOCAL GREEN`, `LOCAL RED` with the failing
