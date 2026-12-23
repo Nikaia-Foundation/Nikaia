@@ -1350,14 +1350,9 @@ fn lg_consistent(names: ref Vec[String], bounds: ref Vec[Vec[LgLin]]) -> LgClose
 			let mut rest = bound.constant
 			for (other, c) in bound.terms {
 				if other != name {
-					let value = values.get(other)
-					if value == null {
-						return LgClosed::Consistent {
-							found: false,
-							values: collections::BTreeMap(),
-						}
-					}
-					let product = c.checked_mul(value ?? 0)
+					// No value: no bound was left on it when its turn came,
+					// so any will do, and zero is what `lg_refuted` gives.
+					let product = c.checked_mul(values.get(other) ?? 0)
 					if product == null {
 						return LgClosed::Consistent {
 							found: false,

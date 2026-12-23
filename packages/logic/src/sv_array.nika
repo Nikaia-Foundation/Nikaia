@@ -604,7 +604,7 @@ test "integer arrays: indices and elements of the arithmetic" {
 	// functions (`sv_egraph_theory.nika`): never wrong.
 	let expected = [
 		"int new: proved 30",
-		"int new-fm: unknown (no contradiction) 2",
+		"int new-fm: proved 18",
 		"int new-simplex: proved 30",
 		"int hit new: proved 5",
 		"int hit new-fm: proved 1",
