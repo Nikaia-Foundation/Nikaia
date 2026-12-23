@@ -1128,6 +1128,11 @@ own driver run:
   sound by Nikaia's own prover (ADR-270 D30, owner 2026-12-20): each rule's
   soundness a claim, the unproved claims the language's work list (#798,
   #386), cross-checked by Carcara, Kani and a second verified kernel.
+* **Meta lane, `docs/briefs/meta/`** (owner, 2026-12-23): the issues
+  labelled `meta`: what a program asks about itself while it is built:
+  `meta::here()` and `meta::package()` (ADR-source-place-v1), reflection
+  (`T::fields`, `F::result`, `meta::Field`, attributes) and the `comptime`
+  defects around them. It closes more issues than it files.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose

@@ -485,7 +485,7 @@ pub fn literal_of(value: ref BuildValue, float_text: fn(f64) -> String sync) -> 
 			return "false"
 		},
 		BuildValue::Text(text) => return f"\"{as_a_literal(text)}\"",
-		// **A struct of literals is a literal too** (ADR-318 D3), spelled the
+		// **A struct of literals is a literal too** (ADR-option-default-v1 D3), spelled the
 		// same in both languages: `Point { x: 1, y: 2 }`.
 		BuildValue::Struct { name, fields } => {
 			let mut written: Vec[String] = []
@@ -495,7 +495,7 @@ pub fn literal_of(value: ref BuildValue, float_text: fn(f64) -> String sync) -> 
 			}
 			return f"{name} {{ {written.join(", ")} }}"
 		},
-		// **A list of numbers or `bool`s** (ADR-318 D4), written as the
+		// **A list of numbers or `bool`s** (ADR-option-default-v1 D4), written as the
 		// language writes it. A list of anything else has no form both sides
 		// read alike.
 		BuildValue::List(items) => {
@@ -522,7 +522,7 @@ pub fn literal_of(value: ref BuildValue, float_text: fn(f64) -> String sync) -> 
 			}
 			return f"{ty}::{variant}({written.join(", ")})"
 		},
-		// **A `std` type as its constructor over literal parts** (ADR-318 D3,
+		// **A `std` type as its constructor over literal parts** (ADR-option-default-v1 D3,
 		// D5): `time::Duration::new(30, 0)`.
 		BuildValue::Constant { constructor, parts } => {
 			let mut written: Vec[String] = []
@@ -617,7 +617,7 @@ fn expression_ensures(
 	return PublishedEnsures { key: key, condition: condition }
 }
 
-/// **An option's default that is not a literal** (ADR-318 D1), found by the
+/// **An option's default that is not a literal** (ADR-option-default-v1 D1), found by the
 /// item loop and evaluated once the entries exist. Where the default stands is
 /// a place in the units, not the expression: the unit, the item's position in
 /// it, the method's position in an `impl` (`null` for a free `fn` and a
@@ -638,7 +638,7 @@ pub struct ComputedAt {
 /// **The ledger's item loop**: the entries every declaration of the package
 /// makes, before any body is read. `borrowing[u]` is what holds a view in unit
 /// `u`, by name (#544). It hands back the defaults it could not write as a
-/// literal, to be computed once the entries exist (ADR-318 D1).
+/// literal, to be computed once the entries exist (ADR-option-default-v1 D1).
 fn declare_items(
 	units: ref Vec[ParsedView],
 	borrowing: ref Vec[collections::BTreeSet[String]],
@@ -835,7 +835,7 @@ fn declare_items(
 					for (at, f) in fields.iter().enumerate() {
 						// A literal is its own text; anything else is
 						// computed with the options' defaults (ADR-331 D5,
-						// ADR-318 D1-D3).
+						// ADR-option-default-v1 D1-D3).
 						let d = f.default ?? continue
 						if a_literal(d.value) {
 							contract.fields[at].default = default_text(d.value)
@@ -955,7 +955,7 @@ fn computed_defaults(
 
 /// The options of each `entry` rule of `definition` whose default is an
 /// expression to evaluate, as a function's are (ADR-grammar-syntax-v1 D12,
-/// ADR-318 D1, #3482): `method` is the rule's place in the grammar.
+/// ADR-option-default-v1 D1, #3482): `method` is the rule's place in the grammar.
 fn grammar_computed_defaults(
 	mut into: Vec[ComputedAt],
 	unit: i64,
@@ -1212,7 +1212,7 @@ pub trait LedgerInferHost {
 	fn known_default(ref self, unit: i64, key: ref String, at: i64) -> String? sync
 	/// `expr` of unit `unit`, computed as a `ty` and written as a literal:
 	/// folded where it is literals alone, else run in the build-time directory
-	/// (ADR-318 D1); `name` is what a compiled run calls it.
+	/// (ADR-option-default-v1 D1); `name` is what a compiled run calls it.
 	fn computed_literal(
 		ref self,
 		unit: i64,
@@ -1277,7 +1277,7 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	host: ref H,
 ) {
 	// **The item loop**: the entries every declaration makes, and the
-	// defaults it could not write as a literal (ADR-318 D1), evaluated once
+	// defaults it could not write as a literal (ADR-option-default-v1 D1), evaluated once
 	// the entries exist.
 	let defaults = declare_items(units, borrowing, ledger)
 	// **Every unit is checked against the whole package's declarations**,
@@ -1486,7 +1486,7 @@ fn ledger_expression_ensures[H: LedgerInferHost](
 }
 
 /// **The defaults the item loop could not write as a literal**, computed
-/// (ADR-318 D1): read where a run's sub-program already computed one (#468),
+/// (ADR-option-default-v1 D1): read where a run's sub-program already computed one (#468),
 /// else folded or run by the host.
 fn ledger_evaluate_defaults[H: LedgerInferHost](
 	mut ledger: Ledger,

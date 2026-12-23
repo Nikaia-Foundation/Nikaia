@@ -905,7 +905,7 @@ fn rows_of(lowered: crate::emit::Lowered) -> tree::ComptimeLowered {
 
 thread_local! {
     /// **Where an option's default is compiled** while a ledger is inferred
-    /// ([ADR-318](../../../docs/specification/adr/adr-318.md) D1, ADR-321 D1): the
+    /// ([ADR-option-default-v1](../../../docs/specification/adr/adr-option-default-v1.md) D1, ADR-321 D1): the
     /// build-time directory of the build that reads the program, for as long as it reads it.
     /// The inference has no `Reads` of its own; a build sets this around the read,
     /// and a caller that sets nothing gets the interpreter, as before.

@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/build_eval.nika
 //
 // **What a build-time initialiser of literals comes to** (ADR-287, ADR-311,
-// ADR-318, ADR-321 D1): the folder for what no run is needed for - a literal,
+// ADR-option-default-v1, ADR-321 D1): the folder for what no run is needed for - a literal,
 // a tuple, a list, a struct and a variant, `f"…"`, an operator, an `if` whose
 // branches are values, an index, a field, another `comptime`, a file the build
 // reads and a grammar run on a text. **Nothing here calls a function**: build-
