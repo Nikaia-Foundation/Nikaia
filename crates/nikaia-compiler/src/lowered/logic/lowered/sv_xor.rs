@@ -15,6 +15,12 @@ pub struct SvXorStats {
     pub hits: i64,
     pub switched_off: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvXorStats {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.dense) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.pivots) + nikaia_std::__nikaia_deep_size!(self.row_ops) + nikaia_std::__nikaia_deep_size!(self.propagations) + nikaia_std::__nikaia_deep_size!(self.conflicts) + nikaia_std::__nikaia_deep_size!(self.gathered) + nikaia_std::__nikaia_deep_size!(self.eliminated) + nikaia_std::__nikaia_deep_size!(self.checks) + nikaia_std::__nikaia_deep_size!(self.hits) + nikaia_std::__nikaia_deep_size!(self.switched_off)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvGauss {
@@ -72,6 +78,12 @@ pub struct SvGauss {
     pub(crate) later_xors: Vec<SvXor>,
     pub(crate) elim_var: Vec<u32>,
     pub(crate) elim: Vec<SvXor>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvGauss {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.max_rows) + nikaia_std::__nikaia_deep_size!(self.keep_reasons) + nikaia_std::__nikaia_deep_size!(self.concat) + nikaia_std::__nikaia_deep_size!(self.off_after) + nikaia_std::__nikaia_deep_size!(self.off_percent) + nikaia_std::__nikaia_deep_size!(self.spelled) + nikaia_std::__nikaia_deep_size!(self.stats) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.odd) + nikaia_std::__nikaia_deep_size!(self.comp) + nikaia_std::__nikaia_deep_size!(self.t1) + nikaia_std::__nikaia_deep_size!(self.t2) + nikaia_std::__nikaia_deep_size!(self.bits_at) + nikaia_std::__nikaia_deep_size!(self.comb_at) + nikaia_std::__nikaia_deep_size!(self.plain_at) + nikaia_std::__nikaia_deep_size!(self.plain_len) + nikaia_std::__nikaia_deep_size!(self.input_of) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.full_level) + nikaia_std::__nikaia_deep_size!(self.queued) + nikaia_std::__nikaia_deep_size!(self.mark) + nikaia_std::__nikaia_deep_size!(self.bits) + nikaia_std::__nikaia_deep_size!(self.comb) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.c_col0) + nikaia_std::__nikaia_deep_size!(self.c_cols) + nikaia_std::__nikaia_deep_size!(self.c_words) + nikaia_std::__nikaia_deep_size!(self.c_row0) + nikaia_std::__nikaia_deep_size!(self.c_rows) + nikaia_std::__nikaia_deep_size!(self.c_cwords) + nikaia_std::__nikaia_deep_size!(self.c_mask0) + nikaia_std::__nikaia_deep_size!(self.c_dense) + nikaia_std::__nikaia_deep_size!(self.c_spelled) + nikaia_std::__nikaia_deep_size!(self.c_checks) + nikaia_std::__nikaia_deep_size!(self.c_hits) + nikaia_std::__nikaia_deep_size!(self.c_off) + nikaia_std::__nikaia_deep_size!(self.comp_var) + nikaia_std::__nikaia_deep_size!(self.input_entry) + nikaia_std::__nikaia_deep_size!(self.unset) + nikaia_std::__nikaia_deep_size!(self.val) + nikaia_std::__nikaia_deep_size!(self.var_in) + nikaia_std::__nikaia_deep_size!(self.watch) + nikaia_std::__nikaia_deep_size!(self.col_tmp) + nikaia_std::__nikaia_deep_size!(self.queue) + nikaia_std::__nikaia_deep_size!(self.full) + nikaia_std::__nikaia_deep_size!(self.full_at) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.reasons) + nikaia_std::__nikaia_deep_size!(self.stamp) + nikaia_std::__nikaia_deep_size!(self.opens) + nikaia_std::__nikaia_deep_size!(self.later) + nikaia_std::__nikaia_deep_size!(self.later_xors) + nikaia_std::__nikaia_deep_size!(self.elim_var) + nikaia_std::__nikaia_deep_size!(self.elim)
+    }
 }
 
 pub(crate) fn sv_gauss() -> SvGauss { SvGauss { max_rows: 300, keep_reasons: 20000, concat: 0, off_after: 1000, off_percent: 1, spelled: vec![], stats: SvXorStats { dense: 0, plain: 0, pivots: 0, row_ops: 0, propagations: 0, conflicts: 0, gathered: 0, eliminated: 0, checks: 0, hits: 0, switched_off: 0 }, kind: vec![], odd: vec![], comp: vec![], t1: vec![], t2: vec![], bits_at: vec![], comb_at: vec![], plain_at: vec![], plain_len: vec![], input_of: vec![], entry: vec![], full_level: vec![], queued: vec![], mark: vec![], bits: vec![], comb: vec![], plain: vec![], c_col0: vec![], c_cols: vec![], c_words: vec![], c_row0: vec![], c_rows: vec![], c_cwords: vec![], c_mask0: vec![], c_dense: vec![], c_spelled: vec![], c_checks: vec![], c_hits: vec![], c_off: vec![], comp_var: vec![], input_entry: vec![], unset: vec![], val: vec![], var_in: vec![], col_tmp: vec![], watch: vec![], queue: vec![], full: vec![], full_at: vec![], head: 0, reasons: vec![], stamp: 0, opens: vec![], later: vec![], later_xors: vec![], elim_var: vec![], elim: vec![] } }
@@ -281,6 +293,12 @@ pub(crate) struct SvGathered {
     pub(crate) vars: Vec<u32>,
     pub(crate) odd: bool,
     pub(crate) clauses: Vec<u32>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvGathered {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.odd) + nikaia_std::__nikaia_deep_size!(self.clauses)
+    }
 }
 
 pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathered> {

@@ -6,6 +6,12 @@ pub(crate) struct SvRun {
     pub(crate) answer: LgAnswer,
     pub(crate) work: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvRun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.answer) + nikaia_std::__nikaia_deep_size!(self.work)
+    }
+}
 
 pub(crate) fn sv_fm_check(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvRun {
     let mut why = lg_why();

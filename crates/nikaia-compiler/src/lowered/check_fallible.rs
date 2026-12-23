@@ -7,6 +7,12 @@ pub struct CheckCleanup {
     pub fails: bool,
     pub pauses: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCleanup {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.pauses)
+    }
+}
 
 pub(crate) fn check_base(name: &str) -> String {
     let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();

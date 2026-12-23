@@ -335,6 +335,12 @@ pub(crate) struct Wanted {
     pub(crate) known: bool,
     pub(crate) receiver: Option<Receiver>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Wanted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.receiver)
+    }
+}
 
 #[inline(always)]
 pub(crate) fn receivers(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], trait_name: &str, methods: &[Spanned<Item>]) -> Vec<Finding> {

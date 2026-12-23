@@ -10,11 +10,23 @@ pub struct Range {
     pub lo: Option<i64>,
     pub hi: Option<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Range {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lo) + nikaia_std::__nikaia_deep_size!(self.hi)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Form {
     pub(crate) vars: collections::BTreeMap<String, i64>,
     pub(crate) k: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Form {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.k)
+    }
 }
 
 impl Range {

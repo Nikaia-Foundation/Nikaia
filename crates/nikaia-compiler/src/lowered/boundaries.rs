@@ -7,6 +7,12 @@ pub struct Boundary {
     pub described: bool,
     pub moved: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Boundary {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.moved)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Reported {
@@ -14,6 +20,12 @@ pub struct Reported {
     pub message: String,
     pub label: Option<String>,
     pub notes: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Reported {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.level) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.notes)
+    }
 }
 
 pub fn restated(reported: &Reported, on_the_line: Option<&str>, source: &str, boundaries: &[Boundary]) -> Option<Reported> {

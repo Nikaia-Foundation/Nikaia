@@ -8,6 +8,12 @@ pub(crate) struct LgBranch {
     pub(crate) open_ors: Vec<i64>,
     pub(crate) open_why: Vec<collections::BTreeSet<i64>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgBranch {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.held_atoms) + nikaia_std::__nikaia_deep_size!(self.held_why) + nikaia_std::__nikaia_deep_size!(self.open_ors) + nikaia_std::__nikaia_deep_size!(self.open_why)
+    }
+}
 
 impl LgBranch {
     pub(crate) fn absorb(&mut self, items: &[LgItem], why: &collections::BTreeSet<i64>) {
@@ -30,12 +36,24 @@ impl LgBranch {
 pub(crate) struct LgWork {
     pub(crate) n: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgWork {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.n)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum LgSearched {
     Done { certificate: LgCertificate, relies: collections::BTreeSet<i64> },
     Consistent { found: bool, values: collections::BTreeMap<String, i64> },
     Unknown(LgUnknown),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgSearched {
+    fn heap(&self) -> usize {
+        match self { Self::Done { certificate, relies } => nikaia_std::__nikaia_deep_size!(*certificate) + nikaia_std::__nikaia_deep_size!(*relies), Self::Consistent { found, values } => nikaia_std::__nikaia_deep_size!(*found) + nikaia_std::__nikaia_deep_size!(*values), Self::Unknown(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget, work: &mut LgWork) -> LgSearched {
@@ -292,6 +310,12 @@ pub(crate) struct LgChecking {
     pub(crate) held: collections::BTreeSet<i64>,
     pub(crate) open: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgChecking {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.open)
+    }
+}
 
 impl LgChecking {
     pub(crate) fn absorb(&mut self, items: &[LgItem]) {
@@ -306,6 +330,12 @@ impl LgChecking {
 pub(crate) struct LgVerdict {
     pub(crate) rejected: Option<LgRejected>,
     pub(crate) case: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgVerdict {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rejected) + nikaia_std::__nikaia_deep_size!(self.case)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -385,6 +415,12 @@ pub(crate) fn lg_replay(indexed: &LgIndexed, branch: &LgChecking, refutation: &L
 pub(crate) struct LgReplayed {
     pub(crate) lin: Option<LgLin>,
     pub(crate) rejected: Option<LgRejected>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgReplayed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lin) + nikaia_std::__nikaia_deep_size!(self.rejected)
+    }
 }
 
 pub(crate) fn lg_replayed(indexed: &LgIndexed, branch: &LgChecking, step: &LgStep, made: &[LgLin], at: i64, case: i64) -> LgReplayed {

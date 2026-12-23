@@ -456,6 +456,12 @@ pub(crate) struct KeepMarksCallee {
     pub(crate) item: Spanned<Item>,
     pub(crate) target: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeepMarksCallee {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.item) + nikaia_std::__nikaia_deep_size!(self.target)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

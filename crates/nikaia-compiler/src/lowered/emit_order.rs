@@ -10,11 +10,23 @@ pub struct EmitOrderProofs {
     pub negations: collections::BTreeSet<i64>,
     pub proved_negations: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitOrderProofs {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.indices) + nikaia_std::__nikaia_deep_size!(self.proved_indices) + nikaia_std::__nikaia_deep_size!(self.operations) + nikaia_std::__nikaia_deep_size!(self.proved_operations) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.proved_negations)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct EmitOrderTouch {
     pub(crate) reads: Vec<String>,
     pub(crate) writes: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitOrderTouch {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.writes)
+    }
 }
 
 pub fn emit_order(block: &Block, proofs: &EmitOrderProofs, words: &winnow_grammar::InternerContext) -> Vec<i64> {

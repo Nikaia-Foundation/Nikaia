@@ -7,6 +7,12 @@ pub enum SvDriven {
     Answer(LgAnswer),
     RealModel(collections::BTreeMap<String, SvRat>),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvDriven {
+    fn heap(&self) -> usize {
+        match self { Self::Proved(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Answer(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::RealModel(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvEngineRun {
@@ -16,6 +22,12 @@ pub struct SvEngineRun {
     pub(crate) carried: Vec<Vec<u32>>,
     pub(crate) stats: SvSmtStats,
     pub(crate) hints: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvEngineRun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.driven) + nikaia_std::__nikaia_deep_size!(self.work) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.carried) + nikaia_std::__nikaia_deep_size!(self.stats) + nikaia_std::__nikaia_deep_size!(self.hints)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -43,6 +55,12 @@ pub struct SvSmtStats {
     pub(crate) hints: i64,
     pub(crate) eliminations: i64,
     pub(crate) pivots: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSmtStats {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.conflicts) + nikaia_std::__nikaia_deep_size!(self.theory_conflicts) + nikaia_std::__nikaia_deep_size!(self.lemmas) + nikaia_std::__nikaia_deep_size!(self.repeated) + nikaia_std::__nikaia_deep_size!(self.decisions) + nikaia_std::__nikaia_deep_size!(self.restarts) + nikaia_std::__nikaia_deep_size!(self.overflows) + nikaia_std::__nikaia_deep_size!(self.resumed) + nikaia_std::__nikaia_deep_size!(self.xors) + nikaia_std::__nikaia_deep_size!(self.xor_propagations) + nikaia_std::__nikaia_deep_size!(self.xor_conflicts) + nikaia_std::__nikaia_deep_size!(self.pb) + nikaia_std::__nikaia_deep_size!(self.pb_conflicts) + nikaia_std::__nikaia_deep_size!(self.cuts) + nikaia_std::__nikaia_deep_size!(self.cuts_deleted) + nikaia_std::__nikaia_deep_size!(self.pb_visits) + nikaia_std::__nikaia_deep_size!(self.fallbacks) + nikaia_std::__nikaia_deep_size!(self.clause_reasons) + nikaia_std::__nikaia_deep_size!(self.too_large) + nikaia_std::__nikaia_deep_size!(self.pb_reasons) + nikaia_std::__nikaia_deep_size!(self.hints) + nikaia_std::__nikaia_deep_size!(self.eliminations) + nikaia_std::__nikaia_deep_size!(self.pivots)
+    }
 }
 
 pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0, xors: 0, xor_propagations: 0, xor_conflicts: 0, pb: 0, pb_conflicts: 0, cuts: 0, cuts_deleted: 0, pb_visits: 0, fallbacks: 0, clause_reasons: 0, too_large: 0, pb_reasons: 0, hints: 0, eliminations: 0, pivots: 0 } }
@@ -77,6 +95,12 @@ pub struct SvBoth {
     pub(crate) by_exact: bool,
     pub(crate) ran_at: i64,
     pub(crate) exact_checks: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBoth {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.simplex) + nikaia_std::__nikaia_deep_size!(self.exact) + nikaia_std::__nikaia_deep_size!(self.by_exact) + nikaia_std::__nikaia_deep_size!(self.ran_at) + nikaia_std::__nikaia_deep_size!(self.exact_checks)
+    }
 }
 
 pub(crate) fn sv_both(names: Vec<String>) -> SvBoth { SvBoth { simplex: sv_simplex(names.copy_owned()), exact: sv_theory(names), by_exact: false, ran_at: -1, exact_checks: 0 } }
@@ -174,12 +198,24 @@ pub struct SvSmt<T: SvTh> {
     pub(crate) hint_at: i64,
     pub(crate) hinted: i64,
 }
+#[automatically_derived]
+impl<T: SvTh> nikaia_std::block::DeepSize for SvSmt<T> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sat) + nikaia_std::__nikaia_deep_size!(self.th) + nikaia_std::__nikaia_deep_size!(self.theory_atom) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.budget) + nikaia_std::__nikaia_deep_size!(self.checks) + nikaia_std::__nikaia_deep_size!(self.spent) + nikaia_std::__nikaia_deep_size!(self.conflicts) + nikaia_std::__nikaia_deep_size!(self.propagated) + nikaia_std::__nikaia_deep_size!(self.propagating) + nikaia_std::__nikaia_deep_size!(self.lemmas) + nikaia_std::__nikaia_deep_size!(self.repeated) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.fresh) + nikaia_std::__nikaia_deep_size!(self.since) + nikaia_std::__nikaia_deep_size!(self.restarts) + nikaia_std::__nikaia_deep_size!(self.hints) + nikaia_std::__nikaia_deep_size!(self.hint_at) + nikaia_std::__nikaia_deep_size!(self.hinted)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SvSmtEnd {
     Unsat,
     Sat,
     Unknown(LgUnknown),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSmtEnd {
+    fn heap(&self) -> usize {
+        match self { Self::Unsat => 0, Self::Sat => 0, Self::Unknown(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn sv_smt_sync<T: SvTh>(s: &mut SvSmt<T>) {
@@ -502,6 +538,12 @@ pub(crate) struct SvLive {
     pub(crate) on: bool,
     pub(crate) smt: Vec<SvSmt<SvBoth>>,
     pub(crate) path: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvLive {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.smt) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 pub(crate) fn sv_live(on: bool) -> SvLive { SvLive { on, smt: vec![], path: String::from("") } }

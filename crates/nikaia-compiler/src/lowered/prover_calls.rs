@@ -9,6 +9,12 @@ pub struct FreeFunction {
     pub can_throw: bool,
     pub whole_result: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FreeFunction {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.texts) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.can_throw) + nikaia_std::__nikaia_deep_size!(self.whole_result)
+    }
+}
 
 pub fn prover_mut_params(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<bool>> {
     let mut params: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
@@ -638,6 +644,12 @@ pub struct ProverOutside {
     pub unstarted: collections::BTreeSet<String>,
     pub empties: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverOutside {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.results) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.valued) + nikaia_std::__nikaia_deep_size!(self.leads) + nikaia_std::__nikaia_deep_size!(self.operand_valued) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.unstarted) + nikaia_std::__nikaia_deep_size!(self.empties)
+    }
+}
 
 impl ProverOutside {
     pub fn nothing() -> ProverOutside { ProverOutside { results: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), valued: collections::BTreeSet::new(), leads: collections::BTreeMap::new(), operand_valued: collections::BTreeSet::new(), starts: collections::BTreeMap::new(), unstarted: collections::BTreeSet::new(), empties: collections::BTreeSet::new() } }
@@ -1015,6 +1027,12 @@ pub(crate) struct OutsideProof {
     pub(crate) returns: bool,
     pub(crate) trail: Vec<OutsideUndo>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OutsideProof {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.guarded) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.clean) + nikaia_std::__nikaia_deep_size!(self.operands) + nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.empty) + nikaia_std::__nikaia_deep_size!(self.empty_calls) + nikaia_std::__nikaia_deep_size!(self.leaving) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.trail)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum OutsideSet {
@@ -1025,6 +1043,12 @@ pub(crate) enum OutsideSet {
     Lists,
     Empty,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OutsideSet {
+    fn heap(&self) -> usize {
+        match self { Self::Fixed => 0, Self::Guarded => 0, Self::Clean => 0, Self::Operands => 0, Self::Lists => 0, Self::Empty => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum OutsideUndo {
@@ -1032,6 +1056,12 @@ pub(crate) enum OutsideUndo {
     Removed(OutsideSet, String),
     Param(String, i64),
     Joined(String, Option<collections::BTreeSet<i64>>),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OutsideUndo {
+    fn heap(&self) -> usize {
+        match self { Self::Added(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Removed(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Param(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Joined(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+    }
 }
 
 impl OutsideProof {
@@ -1490,6 +1520,12 @@ pub struct ProverLeaving {
     pub(crate) panic: bool,
     pub(crate) exit_heads: collections::BTreeSet<String>,
     pub(crate) exit_names: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverLeaving {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.panic) + nikaia_std::__nikaia_deep_size!(self.exit_heads) + nikaia_std::__nikaia_deep_size!(self.exit_names)
+    }
 }
 
 impl ProverLeaving {

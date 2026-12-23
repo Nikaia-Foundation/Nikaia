@@ -6,6 +6,12 @@ pub struct ParseFindingsRefusal {
     pub finding: Finding,
     pub line: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParseFindingsRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.finding) + nikaia_std::__nikaia_deep_size!(self.line)
+    }
+}
 
 pub fn parse_findings_too_long(length: i64, longest: i64) -> Option<String> {
     if length > longest { return Some(format!("This file is {} bytes, but a source file can be at most {} bytes (4 GiB).", length, longest)); }

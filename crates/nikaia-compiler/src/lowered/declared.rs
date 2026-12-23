@@ -6,6 +6,12 @@ pub struct DeclaredFn {
     pub key: String,
     pub contract: FnContract,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DeclaredFn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.contract)
+    }
+}
 
 pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: &Type) -> Ty {
     let count = nikaia_std::index::or(ty.count, || -1);

@@ -7,6 +7,12 @@ pub enum EmitTail {
     Value,
     Return,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitTail {
+    fn heap(&self) -> usize {
+        match self { Self::Statement => 0, Self::Value => 0, Self::Return => 0 }
+    }
+}
 
 impl EmitTail {
     pub(crate) fn is_value(self) -> bool { !matches!(self, EmitTail::Statement) }
@@ -42,6 +48,12 @@ pub enum EmitLifetimes {
     OfInputShortened,
     OfInputLong,
     Call,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitLifetimes {
+    fn heap(&self) -> usize {
+        match self { Self::Named => 0, Self::Elided => 0, Self::Inner => 0, Self::Static => 0, Self::Shared => 0, Self::Kept => 0, Self::Shortened => 0, Self::Long => 0, Self::Each => 0, Self::Within => 0, Self::StaticIn => 0, Self::SharedIn => 0, Self::KeptIn => 0, Self::ShortenedIn => 0, Self::LongIn => 0, Self::EachIn => 0, Self::OfInputEach => 0, Self::OfInputElided => 0, Self::OfInputStatic => 0, Self::OfInputShared => 0, Self::OfInputKept => 0, Self::OfInputShortened => 0, Self::OfInputLong => 0, Self::Call => 0 }
+    }
 }
 
 impl EmitLifetimes {
@@ -141,6 +153,12 @@ pub enum EmitPointer {
     Reference { mutable: bool },
     Handle { give: bool },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitPointer {
+    fn heap(&self) -> usize {
+        match self { Self::Run { mutable } => nikaia_std::__nikaia_deep_size!(*mutable), Self::Reference { mutable } => nikaia_std::__nikaia_deep_size!(*mutable), Self::Handle { give } => nikaia_std::__nikaia_deep_size!(*give) }
+    }
+}
 
 pub(crate) fn emit_pointer_for(ty: &Type) -> Option<EmitPointer> {
     if ty.is_slice { return Some(EmitPointer::Run { mutable: ty.is_mut }); }
@@ -153,12 +171,24 @@ pub enum EmitNamed {
     Own(String),
     Library(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitNamed {
+    fn heap(&self) -> usize {
+        match self { Self::Own(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Library(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EmitMethod {
     pub receiver: Option<Receiver>,
     pub returns_value: bool,
     pub args: Vec<FnArg>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitMethod {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.returns_value) + nikaia_std::__nikaia_deep_size!(self.args)
+    }
 }
 
 impl EmitMethod {
@@ -173,6 +203,12 @@ impl EmitMethod {
 pub struct EmitRefused {
     pub message: String,
     pub at: Option<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitRefused {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
 }
 
 impl EmitRefused {
@@ -196,6 +232,12 @@ pub struct EmitBuild {
     pub called_from_c: bool,
     pub has_runtime: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitBuild {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.overlaps_user_code) + nikaia_std::__nikaia_deep_size!(self.crossings_are_possible) + nikaia_std::__nikaia_deep_size!(self.counts_steps) + nikaia_std::__nikaia_deep_size!(self.parallelism) + nikaia_std::__nikaia_deep_size!(self.reentrancy) + nikaia_std::__nikaia_deep_size!(self.leaves_values) + nikaia_std::__nikaia_deep_size!(self.called_from_c) + nikaia_std::__nikaia_deep_size!(self.has_runtime)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EmitFlow {
@@ -213,6 +255,12 @@ pub struct EmitFlow {
     pub breaks_to: i64,
     pub subject_copies: bool,
     pub returns_out: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitFlow {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.can_throw) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.caught_named) + nikaia_std::__nikaia_deep_size!(self.in_a_place) + nikaia_std::__nikaia_deep_size!(self.arms_are_statements) + nikaia_std::__nikaia_deep_size!(self.statement) + nikaia_std::__nikaia_deep_size!(self.handled_here) + nikaia_std::__nikaia_deep_size!(self.in_lambda) + nikaia_std::__nikaia_deep_size!(self.widen) + nikaia_std::__nikaia_deep_size!(self.inferred) + nikaia_std::__nikaia_deep_size!(self.in_loop) + nikaia_std::__nikaia_deep_size!(self.breaks_to) + nikaia_std::__nikaia_deep_size!(self.subject_copies) + nikaia_std::__nikaia_deep_size!(self.returns_out)
+    }
 }
 
 impl EmitFlow {
@@ -240,6 +288,12 @@ pub struct EmitScope {
     pub awaited: Vec<winnow_grammar::Symbol>,
     pub tasks_channel: String,
     pub tasks_function: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitScope {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.channel) + nikaia_std::__nikaia_deep_size!(self.caught_sum) + nikaia_std::__nikaia_deep_size!(self.caught_member) + nikaia_std::__nikaia_deep_size!(self.caught_boxed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.awaited) + nikaia_std::__nikaia_deep_size!(self.tasks_channel) + nikaia_std::__nikaia_deep_size!(self.tasks_function)
+    }
 }
 
 impl EmitScope {

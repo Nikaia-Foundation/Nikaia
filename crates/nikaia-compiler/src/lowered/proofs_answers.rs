@@ -26,6 +26,12 @@ pub enum ProofsAsked {
     Unknown,
     Rejected(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsAsked {
+    fn heap(&self) -> usize {
+        match self { Self::Proved => 0, Self::Refuted(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unknown => 0, Self::Rejected(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ProofsEntry {
@@ -33,6 +39,12 @@ pub enum ProofsEntry {
     ProvedLog(String),
     Refuted(String),
     Unknown(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsEntry {
+    fn heap(&self) -> usize {
+        match self { Self::Proved(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ProvedLog(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Refuted(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unknown(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -52,12 +64,24 @@ pub struct ProofsBook {
     pub beneath: std::sync::Arc<ProofsShelf>,
     pub dropped: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsBook {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.searched) + nikaia_std::__nikaia_deep_size!(self.searched_at) + nikaia_std::__nikaia_deep_size!(self.invariants) + nikaia_std::__nikaia_deep_size!(self.used) + nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.locked) + nikaia_std::__nikaia_deep_size!(self.traces) + nikaia_std::__nikaia_deep_size!(self.traced) + nikaia_std::__nikaia_deep_size!(self.search_unproved) + nikaia_std::__nikaia_deep_size!(self.missed) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.dropped)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProofsShelf {
     pub entries: collections::BTreeMap<String, ProofsEntry>,
     pub invariants: collections::BTreeMap<String, String>,
     pub traces: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsShelf {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.invariants) + nikaia_std::__nikaia_deep_size!(self.traces)
+    }
 }
 
 pub(crate) fn proofs_shelf_empty() -> ProofsShelf { ProofsShelf { entries: collections::BTreeMap::new(), invariants: collections::BTreeMap::new(), traces: collections::BTreeSet::new() } }
@@ -107,6 +131,12 @@ pub struct ProofsSoFar {
     pub asked: collections::BTreeSet<String>,
     pub used: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsSoFar {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.used)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProofsKnown {
@@ -114,12 +144,24 @@ pub struct ProofsKnown {
     pub entry: ProofsEntry,
     pub asked: ProofsAsked,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsKnown {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.asked)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProofsWhere {
     pub file: Option<fs::Path>,
     pub source: String,
     pub breaks: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsWhere {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.breaks)
+    }
 }
 
 pub(crate) fn proofs_nowhere() -> ProofsWhere { ProofsWhere { file: None, source: String::from(""), breaks: vec![] } }
@@ -148,6 +190,12 @@ pub struct ProofsThread {
     pub unrecorded: collections::BTreeMap<String, String>,
     pub marked: Option<ProofsMark>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsThread {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.book) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.answered) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.function_at) + nikaia_std::__nikaia_deep_size!(self.trail) + nikaia_std::__nikaia_deep_size!(self.missing) + nikaia_std::__nikaia_deep_size!(self.normals) + nikaia_std::__nikaia_deep_size!(self.unrecorded) + nikaia_std::__nikaia_deep_size!(self.marked)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProofsMark {
@@ -157,11 +205,23 @@ pub struct ProofsMark {
     pub searched: i64,
     pub searched_at: collections::BTreeSet<(Option<String>, Option<i64>, Option<String>)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsMark {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.used) + nikaia_std::__nikaia_deep_size!(self.traced) + nikaia_std::__nikaia_deep_size!(self.searched) + nikaia_std::__nikaia_deep_size!(self.searched_at)
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct ProofsNormal {
     pub normal: logic::LgNormal,
     pub key: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsNormal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.normal) + nikaia_std::__nikaia_deep_size!(self.key)
+    }
 }
 
 pub fn proofs_thread() -> ProofsThread { ProofsThread { book: None, known: collections::BTreeMap::new(), answered: collections::BTreeMap::new(), at: proofs_nowhere(), function: None, function_at: 0, trail: collections::BTreeMap::new(), missing: 0, normals: collections::BTreeMap::new(), unrecorded: collections::BTreeMap::new(), marked: None } }
@@ -840,6 +900,12 @@ pub(crate) fn proofs_dump(normal: &logic::LgNormal, asked: &ProofsAsked) { nikai
 pub struct ProofsSearch {
     pub asked: ProofsAsked,
     pub entry: Option<ProofsEntry>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProofsSearch {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.entry)
+    }
 }
 
 pub(crate) async fn proofs_search(normal: &logic::LgNormal, key: &str) -> ProofsSearch {

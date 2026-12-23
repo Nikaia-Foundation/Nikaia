@@ -14,6 +14,12 @@ pub struct Stored {
     pub symbol: winnow_grammar::Symbol,
     pub carrier: Option<winnow_grammar::Symbol>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Stored {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.subject) + nikaia_std::__nikaia_deep_size!(self.into) + nikaia_std::__nikaia_deep_size!(self.carried) + nikaia_std::__nikaia_deep_size!(self.method) + nikaia_std::__nikaia_deep_size!(self.symbol) + nikaia_std::__nikaia_deep_size!(self.carrier)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Destination {
@@ -21,6 +27,12 @@ pub enum Destination {
     Subject { owner: String },
     Task,
     ParamField { param: winnow_grammar::Symbol, owner: String, field: String, ty: String },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Destination {
+    fn heap(&self) -> usize {
+        match self { Self::Field { owner, field, ty } => nikaia_std::__nikaia_deep_size!(*owner) + nikaia_std::__nikaia_deep_size!(*field) + nikaia_std::__nikaia_deep_size!(*ty), Self::Subject { owner } => nikaia_std::__nikaia_deep_size!(*owner), Self::Task => 0, Self::ParamField { param, owner, field, ty } => nikaia_std::__nikaia_deep_size!(*param) + nikaia_std::__nikaia_deep_size!(*owner) + nikaia_std::__nikaia_deep_size!(*field) + nikaia_std::__nikaia_deep_size!(*ty) }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -32,6 +44,12 @@ pub struct Asked<'a, 'a1, 'a2> {
 impl<'a, 'a1, 'a2> Asked<'a, 'a1, 'a2> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2> nikaia_std::block::DeepSize for Asked<'a, 'a1, 'a2> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -46,6 +64,12 @@ pub(crate) struct Unit {
     pub(crate) variants: collections::BTreeMap<String, Vec<Type>>,
     pub(crate) lets: collections::BTreeMap<i64, Ty>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Unit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.borrowing) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.readonly) + nikaia_std::__nikaia_deep_size!(self.owned_results) + nikaia_std::__nikaia_deep_size!(self.read_by_free) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.lets)
+    }
+}
 
 pub(crate) fn plain_unit(package: &ResultPackage, borrowing: collections::BTreeSet<String>, fields: collections::BTreeMap<String, Vec<(String, Type)>>) -> Unit { Unit { borrowing, fields, methods: collections::BTreeMap::new(), kept: collections::BTreeSet::new(), readonly: collections::BTreeSet::new(), owned_results: package.owned_results.copy_owned(), read_by_free: package.read_by_free.copy_owned(), variants: collections::BTreeMap::new(), lets: collections::BTreeMap::new() } }
 
@@ -53,6 +77,12 @@ pub(crate) fn plain_unit(package: &ResultPackage, borrowing: collections::BTreeS
 pub struct ResultPackage {
     pub owned_results: collections::BTreeSet<String>,
     pub read_by_free: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ResultPackage {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owned_results) + nikaia_std::__nikaia_deep_size!(self.read_by_free)
+    }
 }
 
 pub fn result_package(asked: &Asked<'_, '_, '_>) -> ResultPackage { ResultPackage { owned_results: owned_result_methods(asked), read_by_free: read_by_free_functions(asked) } }
@@ -145,6 +175,12 @@ pub(crate) struct Here {
     pub(crate) places: collections::BTreeSet<String>,
     pub(crate) found: Vec<(Span, Destination)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Here {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.subject) + nikaia_std::__nikaia_deep_size!(self.subject_fields) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.ours) + nikaia_std::__nikaia_deep_size!(self.carriers) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.ours_listed) + nikaia_std::__nikaia_deep_size!(self.backs) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.found)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Root {
@@ -153,6 +189,12 @@ pub(crate) enum Root {
     Param(winnow_grammar::Symbol),
     ParamField(winnow_grammar::Symbol, String),
     Elsewhere,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Root {
+    fn heap(&self) -> usize {
+        match self { Self::Subject => 0, Self::SubjectField(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Param(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ParamField(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Elsewhere => 0 }
+    }
 }
 
 pub fn views_stored(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool) -> Vec<Stored> { views_stored_in(asked, &result_package(asked), items, &mut *own_buffer) }
@@ -501,6 +543,12 @@ pub(crate) struct Scanned {
     pub(crate) subject: Option<String>,
     pub(crate) method: u32,
     pub(crate) names_a_buffer: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Scanned {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.subject) + nikaia_std::__nikaia_deep_size!(self.method) + nikaia_std::__nikaia_deep_size!(self.names_a_buffer)
+    }
 }
 
 #[inline(always)]
@@ -1493,6 +1541,12 @@ pub struct FieldsHeld {
     pub name: winnow_grammar::Symbol,
     pub fields: Vec<(String, Type)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldsHeld {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
+}
 
 pub(crate) fn fields_held(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> Vec<FieldsHeld> {
     let mut out: Vec<FieldsHeld> = vec![];
@@ -1541,12 +1595,24 @@ pub(crate) struct ResultSrcWay {
     pub(crate) span: Span,
     pub(crate) reach: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ResultSrcWay {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.reach)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ResultSrcKnown {
     pub(crate) declared: bool,
     pub(crate) params: Vec<String>,
     pub(crate) reach: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ResultSrcKnown {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.reach)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1565,6 +1631,12 @@ pub(crate) struct ResultSrcFlow {
     pub(crate) stores: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub(crate) grown: collections::BTreeSet<String>,
     pub(crate) held: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ResultSrcFlow {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.env) + nikaia_std::__nikaia_deep_size!(self.ways) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.shadow) + nikaia_std::__nikaia_deep_size!(self.annotated) + nikaia_std::__nikaia_deep_size!(self.matched) + nikaia_std::__nikaia_deep_size!(self.built) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.stores) + nikaia_std::__nikaia_deep_size!(self.grown) + nikaia_std::__nikaia_deep_size!(self.held)
+    }
 }
 
 pub(crate) fn rsrc_none() -> collections::BTreeSet<String> {
@@ -2845,6 +2917,12 @@ pub(crate) struct RsrcTraitResult {
     pub(crate) view: bool,
     pub(crate) from: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RsrcTraitResult {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.view) + nikaia_std::__nikaia_deep_size!(self.from)
+    }
+}
 
 pub(crate) fn rsrc_trait_result(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], trait_name: Option<&winnow_grammar::Symbol>, method: &Item) -> RsrcTraitResult {
     let wanted = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return RsrcTraitResult { found: false, view: false, from: vec![] } };
@@ -3056,6 +3134,12 @@ pub struct ResultSource {
     pub borrows: Vec<String>,
     pub returns: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ResultSource {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.borrows) + nikaia_std::__nikaia_deep_size!(self.returns)
+    }
+}
 
 pub fn result_sources(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool) -> Vec<ResultSource> { result_sources_in(asked, &result_package(asked), &collections::BTreeMap::new(), items, &mut *own_buffer) }
 
@@ -3088,6 +3172,12 @@ pub fn result_sources_inferred_in(asked: &Asked<'_, '_, '_>, package: &ResultPac
 pub struct PlacesStored {
     pub key: String,
     pub stores: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PlacesStored {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.stores)
+    }
 }
 
 pub fn places_stored(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool) -> Vec<PlacesStored> { places_stored_in(asked, &result_package(asked), &collections::BTreeMap::new(), items, &mut *own_buffer) }

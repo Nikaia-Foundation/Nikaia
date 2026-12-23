@@ -5887,6 +5887,12 @@ pub(crate) struct CheckDest {
     pub(crate) turn: i64,
     pub(crate) loops: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckDest {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.turn) + nikaia_std::__nikaia_deep_size!(self.loops)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CheckReturned {
@@ -5900,6 +5906,12 @@ pub(crate) struct CheckReturned {
     pub(crate) at_top: bool,
     pub(crate) ends_with_main: bool,
     pub(crate) kept: Vec<(CheckTree, i64)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckReturned {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.candidates) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.bars) + nikaia_std::__nikaia_deep_size!(self.trees) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.at_top) + nikaia_std::__nikaia_deep_size!(self.ends_with_main) + nikaia_std::__nikaia_deep_size!(self.kept)
+    }
 }
 
 impl CheckReturned {

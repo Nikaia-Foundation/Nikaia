@@ -9,12 +9,24 @@ pub struct RecSite {
     pub tail: bool,
     pub inside: Vec<Vec<(i64, bool)>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecSite {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.tail) + nikaia_std::__nikaia_deep_size!(self.inside)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RecOpaque {
     pub said: String,
     pub at: i64,
     pub value: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecOpaque {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -32,6 +44,12 @@ pub struct RecFunction {
     pub opaque: Vec<RecOpaque>,
     pub loops: Vec<RecLoop>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecFunction {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.drops) + nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.opaque) + nikaia_std::__nikaia_deep_size!(self.loops)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RecLoop {
@@ -40,6 +58,12 @@ pub struct RecLoop {
     pub ends: bool,
     pub why: String,
     pub changes: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecLoop {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.why) + nikaia_std::__nikaia_deep_size!(self.changes)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -55,6 +79,12 @@ pub struct RecGraph {
     pub starts: Vec<Vec<i64>>,
     pub paths: Vec<String>,
     pub open: collections::BTreeMap<String, String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecGraph {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.cycle) + nikaia_std::__nikaia_deep_size!(self.known_cycle) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.open)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -72,6 +102,12 @@ pub(crate) struct RecWalk {
     pub(crate) inner: collections::BTreeSet<String>,
     pub(crate) by_name: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.opaque) + nikaia_std::__nikaia_deep_size!(self.loops) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.lambdas) + nikaia_std::__nikaia_deep_size!(self.pending) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.by_name)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct RecAround {
@@ -83,6 +119,12 @@ pub(crate) struct RecAround {
     pub(crate) asked: collections::BTreeMap<String, Vec<String>>,
     pub(crate) fields: collections::BTreeMap<String, Vec<String>>,
     pub(crate) elsewhere: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecAround {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bodies) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.public_traits) + nikaia_std::__nikaia_deep_size!(self.private_traits) + nikaia_std::__nikaia_deep_size!(self.named) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.elsewhere)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1073,6 +1115,12 @@ pub(crate) struct RecStep {
     pub(crate) to: i64,
     pub(crate) site: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecStep {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.site)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct RecAnswer {
@@ -1081,6 +1129,12 @@ pub(crate) struct RecAnswer {
     pub(crate) ends: bool,
     pub(crate) shown: String,
     pub(crate) members: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecAnswer {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.class) + nikaia_std::__nikaia_deep_size!(self.reason) + nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.shown) + nikaia_std::__nikaia_deep_size!(self.members)
+    }
 }
 
 pub(crate) const REC_CHOICES_MOST: i64 = 4000;

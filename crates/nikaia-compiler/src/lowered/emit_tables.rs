@@ -118,6 +118,12 @@ pub struct EmitTablesItems {
     pub uses_std: bool,
     pub fails: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitTablesItems {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.grammars) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.by_name) + nikaia_std::__nikaia_deep_size!(self.uses_std) + nikaia_std::__nikaia_deep_size!(self.fails)
+    }
+}
 
 pub(crate) fn emit_tables_items(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> EmitTablesItems {
     let mut tables = EmitTablesItems { grammars: collections::BTreeMap::new(), structs: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), by_name: collections::BTreeMap::new(), uses_std: false, fails: false };

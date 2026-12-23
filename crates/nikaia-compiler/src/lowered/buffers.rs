@@ -8,6 +8,12 @@ pub enum Escape {
     Outer(String),
     Task,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Escape {
+    fn heap(&self) -> usize {
+        match self { Self::Returned => 0, Self::Param(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Outer(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Task => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Source {
@@ -15,6 +21,12 @@ pub enum Source {
     Call { at: i64, callee: String, span: Span },
     Argument { at: i64, callee: String, index: i64, span: Span },
     Copy { at: i64, node: i64, span: Span },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Source {
+    fn heap(&self) -> usize {
+        match self { Self::Buffer { at, name, ty, span } => nikaia_std::__nikaia_deep_size!(*at) + nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*span), Self::Call { at, callee, span } => nikaia_std::__nikaia_deep_size!(*at) + nikaia_std::__nikaia_deep_size!(*callee) + nikaia_std::__nikaia_deep_size!(*span), Self::Argument { at, callee, index, span } => nikaia_std::__nikaia_deep_size!(*at) + nikaia_std::__nikaia_deep_size!(*callee) + nikaia_std::__nikaia_deep_size!(*index) + nikaia_std::__nikaia_deep_size!(*span), Self::Copy { at, node, span } => nikaia_std::__nikaia_deep_size!(*at) + nikaia_std::__nikaia_deep_size!(*node) + nikaia_std::__nikaia_deep_size!(*span) }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,6 +36,12 @@ pub enum KeepAt {
     Local(i64),
     Task,
     Element(i64),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeepAt {
+    fn heap(&self) -> usize {
+        match self { Self::Param => 0, Self::Frame => 0, Self::Local(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Task => 0, Self::Element(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -60,6 +78,12 @@ pub struct BufferPlan {
     pub count: Count,
     pub count_why: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BufferPlan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.takes_keep) + nikaia_std::__nikaia_deep_size!(self.frame_keep) + nikaia_std::__nikaia_deep_size!(self.task_keep) + nikaia_std::__nikaia_deep_size!(self.local_keeps) + nikaia_std::__nikaia_deep_size!(self.puts) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.tethered) + nikaia_std::__nikaia_deep_size!(self.element_keepers) + nikaia_std::__nikaia_deep_size!(self.struct_keepers) + nikaia_std::__nikaia_deep_size!(self.widths) + nikaia_std::__nikaia_deep_size!(self.keeper_structs) + nikaia_std::__nikaia_deep_size!(self.held_locals) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.escapes) + nikaia_std::__nikaia_deep_size!(self.refusals) + nikaia_std::__nikaia_deep_size!(self.reputs) + nikaia_std::__nikaia_deep_size!(self.opaque_puts) + nikaia_std::__nikaia_deep_size!(self.late_puts) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.plain_parts) + nikaia_std::__nikaia_deep_size!(self.field_places) + nikaia_std::__nikaia_deep_size!(self.reput_places) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.kept_walks) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.made_structs) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.count_why)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StreamLoop {
@@ -70,6 +94,12 @@ pub struct StreamLoop {
     pub channels: Vec<StreamChannel>,
     pub pool: i64,
     pub counting: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for StreamLoop {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.counted) + nikaia_std::__nikaia_deep_size!(self.channels) + nikaia_std::__nikaia_deep_size!(self.pool) + nikaia_std::__nikaia_deep_size!(self.counting)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -82,6 +112,12 @@ pub struct StreamChannel {
     pub kept: Vec<String>,
     pub in_order: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for StreamChannel {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sender) + nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.capacity) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.in_order)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct StreamKeep {
@@ -89,6 +125,12 @@ pub(crate) struct StreamKeep {
     pub(crate) place: String,
     pub(crate) how: String,
     pub(crate) span: Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for StreamKeep {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.loop_at) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
 }
 
 pub(crate) const STREAM: &str = "<stream>";
@@ -98,6 +140,12 @@ pub struct LatePut {
     pub after: i64,
     pub name: String,
     pub reassigned: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LatePut {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.after) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.reassigned)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -118,6 +166,12 @@ impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10> BufferAsk<'a, 'a1, '
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10> nikaia_std::block::DeepSize for BufferAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.context) + nikaia_std::__nikaia_deep_size!(self.given_up) + nikaia_std::__nikaia_deep_size!(self.viewed) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.grown)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Local {
@@ -133,11 +187,23 @@ pub(crate) struct Local {
     pub(crate) parts: Vec<bool>,
     pub(crate) shape: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Local {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.origins) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.parameter) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.buffer) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.shape)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Sourced {
     pub(crate) source: Source,
     pub(crate) path: Vec<(i64, bool)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Sourced {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -148,6 +214,12 @@ pub(crate) struct PutsAt {
     pub(crate) structs: collections::BTreeMap<i64, i64>,
     pub(crate) parts: collections::BTreeMap<i64, Vec<i64>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PutsAt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by_arg) + nikaia_std::__nikaia_deep_size!(self.shapes) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.parts)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FieldPut {
@@ -155,6 +227,12 @@ pub(crate) struct FieldPut {
     pub(crate) in_scope: bool,
     pub(crate) plain: bool,
     pub(crate) literal: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldPut {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.origins) + nikaia_std::__nikaia_deep_size!(self.in_scope) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.literal)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -198,12 +276,24 @@ pub(crate) struct BufferWalk {
     pub(crate) stream_sends: Vec<(i64, String, i64, Span)>,
     pub(crate) reads: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BufferWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.escapes) + nikaia_std::__nikaia_deep_size!(self.sheds) + nikaia_std::__nikaia_deep_size!(self.lent_mut) + nikaia_std::__nikaia_deep_size!(self.puts_into) + nikaia_std::__nikaia_deep_size!(self.struct_puts) + nikaia_std::__nikaia_deep_size!(self.field_widths) + nikaia_std::__nikaia_deep_size!(self.copied_into) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.reassigned) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.captured) + nikaia_std::__nikaia_deep_size!(self.statement) + nikaia_std::__nikaia_deep_size!(self.held_bases) + nikaia_std::__nikaia_deep_size!(self.result_carries) + nikaia_std::__nikaia_deep_size!(self.last_seen) + nikaia_std::__nikaia_deep_size!(self.holders) + nikaia_std::__nikaia_deep_size!(self.hoisted) + nikaia_std::__nikaia_deep_size!(self.mutated) + nikaia_std::__nikaia_deep_size!(self.value_tail) + nikaia_std::__nikaia_deep_size!(self.wholes) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.struct_items) + nikaia_std::__nikaia_deep_size!(self.field_puts) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.stream_loops) + nikaia_std::__nikaia_deep_size!(self.stream_lets) + nikaia_std::__nikaia_deep_size!(self.stream_how) + nikaia_std::__nikaia_deep_size!(self.stream_span) + nikaia_std::__nikaia_deep_size!(self.stream_keeps) + nikaia_std::__nikaia_deep_size!(self.stream_gathers) + nikaia_std::__nikaia_deep_size!(self.made_structs) + nikaia_std::__nikaia_deep_size!(self.stream_sends) + nikaia_std::__nikaia_deep_size!(self.reads)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Mutated {
     pub(crate) after: i64,
     pub(crate) last: i64,
     pub(crate) name: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Mutated {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.after) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.name)
+    }
 }
 
 pub(crate) fn open_scope(walk: &mut BufferWalk) { walk.frames.push(vec![]); }
@@ -3868,6 +3958,12 @@ pub(crate) struct UntetheredAsk {
     pub(crate) text_fields: collections::BTreeSet<String>,
     pub(crate) owned_text_fields: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for UntetheredAsk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.bare) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.owned_text) + nikaia_std::__nikaia_deep_size!(self.struct_name) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.text_fields) + nikaia_std::__nikaia_deep_size!(self.owned_text_fields)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct UntetheredWalk {
@@ -3880,6 +3976,12 @@ pub(crate) struct UntetheredWalk {
     pub(crate) elements: collections::BTreeMap<String, String>,
     pub(crate) anchored: collections::BTreeMap<i64, Source>,
     pub(crate) findings: Vec<Finding>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for UntetheredWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owned) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.carrying) + nikaia_std::__nikaia_deep_size!(self.lets) + nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.elements) + nikaia_std::__nikaia_deep_size!(self.anchored) + nikaia_std::__nikaia_deep_size!(self.findings)
+    }
 }
 
 pub(crate) fn untethered_view(ty: &Type, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {

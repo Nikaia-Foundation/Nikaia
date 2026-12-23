@@ -7,6 +7,12 @@ pub(crate) struct RoomSource {
     pub(crate) item: String,
     pub(crate) kind: &'static str,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RoomSource {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.item) + nikaia_std::__nikaia_deep_size!(self.kind)
+    }
+}
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

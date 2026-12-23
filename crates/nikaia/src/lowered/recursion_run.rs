@@ -47,11 +47,23 @@ pub struct RecursionMeasured {
     pub(crate) levels: collections::BTreeMap<String, i64>,
     pub(crate) ended: collections::BTreeMap<i64, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecursionMeasured {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.levels) + nikaia_std::__nikaia_deep_size!(self.ended)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RecursionReports {
     pub terminates: Vec<String>,
     pub stack: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RecursionReports {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.terminates) + nikaia_std::__nikaia_deep_size!(self.stack)
+    }
 }
 
 impl RecursionReports {

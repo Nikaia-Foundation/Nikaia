@@ -68,6 +68,12 @@ pub(crate) struct ComptimeTurn {
     pub(crate) local: String,
     pub(crate) value: Expr,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeTurn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.field) + nikaia_std::__nikaia_deep_size!(self.local) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -357,6 +363,12 @@ pub struct ComptimePiece {
     pub owner: String,
     pub reads: collections::BTreeSet<String>,
     pub import: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimePiece {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.import)
+    }
 }
 
 pub fn comptime_pieces(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext) -> Vec<ComptimePiece> {
@@ -1259,6 +1271,12 @@ pub enum ComptimeDriven {
     Uncrossed { ty: String, because: String },
     NoHandBack,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeDriven {
+    fn heap(&self) -> usize {
+        match self { Self::Program(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NotLowered => 0, Self::Refused { message, at } => nikaia_std::__nikaia_deep_size!(*message) + nikaia_std::__nikaia_deep_size!(*at), Self::Uncrossed { ty, because } => nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*because), Self::NoHandBack => 0 }
+    }
+}
 
 pub const COMPTIME_RUSTC_SAID: &str = "rustc output: ";
 
@@ -1341,6 +1359,12 @@ pub struct ComptimeLowered {
     pub rust: String,
     pub rows: Vec<(i64, i64, i64)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeLowered {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.rows)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ComptimeRefusal {
@@ -1348,12 +1372,24 @@ pub struct ComptimeRefusal {
     pub at: i64,
     pub unit: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.unit)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComptimeDeclared {
     pub name: String,
     pub ty: Option<Type>,
     pub value: Expr,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeDeclared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 pub trait ComptimeComputeHost {

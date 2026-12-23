@@ -6,11 +6,23 @@ pub enum IpAddr {
     V4([u8; 4]),
     V6([u8; 16]),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for IpAddr {
+    fn heap(&self) -> usize {
+        match self { Self::V4(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::V6(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Piece {
     Group(i64),
     Quad([u8; 4]),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Piece {
+    fn heap(&self) -> usize {
+        match self { Self::Group(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Quad(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 grammar! {

@@ -7,11 +7,23 @@ pub struct SvCnf {
     pub(crate) names: Vec<String>,
     pub(crate) definition: Vec<bool>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvCnf {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.query) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.definition)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvParts {
     pub(crate) conjunction: bool,
     pub(crate) lits: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvParts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.conjunction) + nikaia_std::__nikaia_deep_size!(self.lits)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -28,6 +40,12 @@ pub(crate) struct SvTseitin {
     pub(crate) real_names: collections::BTreeSet<String>,
     pub(crate) euf_names: collections::BTreeSet<String>,
     pub(crate) uninterpreted: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvTseitin {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.definition) + nikaia_std::__nikaia_deep_size!(self.clauses) + nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.defined) + nikaia_std::__nikaia_deep_size!(self.gates) + nikaia_std::__nikaia_deep_size!(self.xors) + nikaia_std::__nikaia_deep_size!(self.definitions) + nikaia_std::__nikaia_deep_size!(self.real_names) + nikaia_std::__nikaia_deep_size!(self.euf_names) + nikaia_std::__nikaia_deep_size!(self.uninterpreted)
+    }
 }
 
 pub(crate) fn sv_cnf_not(l: i64) -> i64 {

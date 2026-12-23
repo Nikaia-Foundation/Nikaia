@@ -29,6 +29,12 @@ pub struct Parsed {
     pub comments: Vec<compiler::Span>,
     pub dumped_source: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Parsed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.text_tiers) + nikaia_std::__nikaia_deep_size!(self.text_views) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.package_root) + nikaia_std::__nikaia_deep_size!(self.hole_wraps) + nikaia_std::__nikaia_deep_size!(self.viewed_arms) + nikaia_std::__nikaia_deep_size!(self.given_pushes) + nikaia_std::__nikaia_deep_size!(self.grown_lets) + nikaia_std::__nikaia_deep_size!(self.refused_moves) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.kept_calls) + nikaia_std::__nikaia_deep_size!(self.bounds_beside) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.next_id) + nikaia_std::__nikaia_deep_size!(self.expr_spans) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.comments) + nikaia_std::__nikaia_deep_size!(self.dumped_source)
+    }
+}
 
 impl Parsed {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

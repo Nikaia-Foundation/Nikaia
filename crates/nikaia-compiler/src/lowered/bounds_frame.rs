@@ -309,6 +309,12 @@ pub struct FieldsSeen {
     pub keys: collections::BTreeSet<String>,
     pub writers: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldsSeen {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.writers)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FieldsScan {
@@ -326,6 +332,12 @@ pub(crate) struct FieldsScan {
     pub(crate) field_types: collections::BTreeMap<String, String>,
     pub(crate) tests: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldsScan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.live) + nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.wrote) + nikaia_std::__nikaia_deep_size!(self.here) + nikaia_std::__nikaia_deep_size!(self.recording) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.self_type) + nikaia_std::__nikaia_deep_size!(self.typed) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.field_types) + nikaia_std::__nikaia_deep_size!(self.tests)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsBeside {
@@ -342,6 +354,12 @@ pub struct BoundsBeside {
     pub frames: collections::BTreeMap<String, BoundsChanged>,
     pub changing_receivers: collections::BTreeSet<String>,
     pub changing_params: collections::BTreeMap<String, Vec<bool>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsBeside {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.reached) + nikaia_std::__nikaia_deep_size!(self.has_main) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.constructors) + nikaia_std::__nikaia_deep_size!(self.field_types) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.changing_receivers) + nikaia_std::__nikaia_deep_size!(self.changing_params)
+    }
 }
 
 pub(crate) fn beside_methods(program: &Program, words: &winnow_grammar::InternerContext, frames: &mut collections::BTreeMap<String, BoundsChanged>, receivers: &mut collections::BTreeSet<String>, params: &mut collections::BTreeMap<String, Vec<bool>>) {

@@ -10,11 +10,23 @@ pub enum Value {
     Array(Vec<Value>),
     Object(Vec<Member>),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Value {
+    fn heap(&self) -> usize {
+        match self { Self::Null => 0, Self::Bool(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Number(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Str(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Array(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Object(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Member {
     pub key: String,
     pub value: Value,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Member {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -23,6 +35,12 @@ pub struct Error {
     pub line: i64,
     pub column: i64,
     pub path: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Error {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.line) + nikaia_std::__nikaia_deep_size!(self.column) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 impl Error {
@@ -38,6 +56,12 @@ impl std::error::Error for Error {}
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ConvertError {
     pub message: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ConvertError {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.message)
+    }
 }
 
 impl ConvertError {
@@ -58,6 +82,12 @@ pub(crate) struct Reader<'a> {
 impl<'a> Reader<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for Reader<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.pos)
+    }
 }
 
 pub(crate) fn fail(r: &Reader<'_>, message: String) -> Error {

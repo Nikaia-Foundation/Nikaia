@@ -8,6 +8,12 @@ pub struct LgNormal {
     pub goal: i64,
     pub names: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgNormal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.goal) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct LgOrdered {
@@ -15,6 +21,12 @@ pub(crate) struct LgOrdered {
     pub(crate) named_at: i64,
     pub(crate) end: i64,
     pub(crate) fact: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgOrdered {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.shape_at) + nikaia_std::__nikaia_deep_size!(self.named_at) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.fact)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -155,6 +167,12 @@ pub(crate) fn lg_write_joined(op: &str, arena: &TermArena, parts: &[i64], shape:
 pub(crate) struct LgRenamed {
     pub(crate) numbered: collections::BTreeMap<i64, i64>,
     pub(crate) named: collections::BTreeMap<String, i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgRenamed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.numbered) + nikaia_std::__nikaia_deep_size!(self.named)
+    }
 }
 
 pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed: &mut LgRenamed, turn: bool) -> i64 {
@@ -377,6 +395,12 @@ pub(crate) fn lg_step_text(step: &LgStep) -> String {
 pub(crate) struct LgParsed {
     pub(crate) certificate: LgCertificate,
     pub(crate) rest: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgParsed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.certificate) + nikaia_std::__nikaia_deep_size!(self.rest)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

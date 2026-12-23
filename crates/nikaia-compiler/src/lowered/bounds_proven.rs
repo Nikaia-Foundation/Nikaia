@@ -35,6 +35,12 @@ pub struct BoundsAllProven {
     pub ended: collections::BTreeMap<i64, String>,
     pub nonnegative_locals: collections::BTreeMap<(u32, u32, i64), collections::BTreeSet<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsAllProven {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.indices) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.nonnegative) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.conversions) + nikaia_std::__nikaia_deep_size!(self.appends_open) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.gates) + nikaia_std::__nikaia_deep_size!(self.across) + nikaia_std::__nikaia_deep_size!(self.trace) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.below) + nikaia_std::__nikaia_deep_size!(self.kani_loops) + nikaia_std::__nikaia_deep_size!(self.measures) + nikaia_std::__nikaia_deep_size!(self.ended) + nikaia_std::__nikaia_deep_size!(self.nonnegative_locals)
+    }
+}
 
 impl BoundsAllProven {
     pub fn none() -> BoundsAllProven { BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), across: collections::BTreeMap::new(), trace: vec![], rules: vec![], opened: collections::BTreeMap::new(), below: collections::BTreeMap::new(), kani_loops: collections::BTreeMap::new(), measures: collections::BTreeMap::new(), ended: collections::BTreeMap::new(), nonnegative_locals: collections::BTreeMap::new() } }
@@ -65,6 +71,12 @@ pub(crate) struct BpProvenRun {
     pub(crate) seen: Vec<String>,
     pub(crate) unseeded: bool,
     pub(crate) work: BpWork,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BpProvenRun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.out) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.unseeded) + nikaia_std::__nikaia_deep_size!(self.work)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -236,6 +248,12 @@ pub struct BoundsFound {
     pub field_bounds: collections::BTreeMap<String, Range>,
     pub returning: collections::BTreeSet<String>,
     pub returns: collections::BTreeMap<String, BoundsReturns>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.field_bounds) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.returns)
+    }
 }
 
 pub fn bounds_found_text(found: &BoundsFound) -> String {
@@ -700,6 +718,12 @@ pub(crate) struct BpWork {
     pub(crate) asks: i64,
     pub(crate) worst: String,
     pub(crate) most: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BpWork {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.walks) + nikaia_std::__nikaia_deep_size!(self.asks) + nikaia_std::__nikaia_deep_size!(self.worst) + nikaia_std::__nikaia_deep_size!(self.most)
+    }
 }
 
 pub(crate) fn bp_work_add(work: &mut BpWork, name: &str, walked: &BoundsProven) {

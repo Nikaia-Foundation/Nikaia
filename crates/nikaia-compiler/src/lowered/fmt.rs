@@ -108,6 +108,12 @@ pub(crate) enum FmtKind {
     Close,
     Punct,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FmtKind {
+    fn heap(&self) -> usize {
+        match self { Self::Word => 0, Self::Text => 0, Self::Verbatim => 0, Self::Comment => 0, Self::Open => 0, Self::Close => 0, Self::Punct => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FmtToken {
@@ -118,11 +124,23 @@ pub(crate) struct FmtToken {
     pub(crate) width: i64,
     pub(crate) multi: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FmtToken {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.spaced) + nikaia_std::__nikaia_deep_size!(self.breaks) + nikaia_std::__nikaia_deep_size!(self.width) + nikaia_std::__nikaia_deep_size!(self.multi)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FmtLine {
     pub(crate) toks: Vec<FmtToken>,
     pub(crate) blank: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FmtLine {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.toks) + nikaia_std::__nikaia_deep_size!(self.blank)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -133,6 +151,12 @@ pub(crate) struct FmtLexer {
     pub(crate) ends: Vec<i64>,
     pub(crate) next: i64,
     pub(crate) tokens: Vec<FmtToken>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FmtLexer {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.tokens)
+    }
 }
 
 impl FmtLexer {
@@ -462,6 +486,12 @@ pub(crate) struct FmtShape {
     pub(crate) depth: Vec<i64>,
     pub(crate) barred: Vec<bool>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FmtShape {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.barred)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -580,6 +610,12 @@ pub(crate) struct FmtFrame {
     pub(crate) commas: i64,
     pub(crate) rules: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FmtFrame {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.commas) + nikaia_std::__nikaia_deep_size!(self.rules)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FmtPrinter {
@@ -591,6 +627,12 @@ pub(crate) struct FmtPrinter {
     pub(crate) tail: String,
     pub(crate) tail_kind: FmtKind,
     pub(crate) head: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FmtPrinter {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.work) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.out) + nikaia_std::__nikaia_deep_size!(self.hanging) + nikaia_std::__nikaia_deep_size!(self.tail) + nikaia_std::__nikaia_deep_size!(self.tail_kind) + nikaia_std::__nikaia_deep_size!(self.head)
+    }
 }
 
 impl FmtPrinter {
@@ -942,6 +984,12 @@ pub fn fmt_source(source: &str, starts: Vec<i64>, ends: Vec<i64>) -> Result<Stri
 pub enum FmtRefusal {
     Refused(String),
     Failed(String, String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FmtRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+    }
 }
 
 impl FmtRefusal {

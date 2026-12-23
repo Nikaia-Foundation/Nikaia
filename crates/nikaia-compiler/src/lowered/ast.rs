@@ -6,6 +6,12 @@ pub struct Span {
     pub start: u32,
     pub end: u32,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Span {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.end)
+    }
+}
 
 impl Span {
     pub fn nowhere() -> Span { Span { start: 0, end: 0 } }
@@ -18,6 +24,12 @@ pub struct Spanned<T> {
     pub doc: Option<String>,
     pub attributes: Vec<Attribute>,
 }
+#[automatically_derived]
+impl<T> nikaia_std::block::DeepSize for Spanned<T> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.doc) + nikaia_std::__nikaia_deep_size!(self.attributes)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Attribute {
@@ -25,6 +37,12 @@ pub struct Attribute {
     pub args: Vec<Expr>,
     pub config: Vec<ConfigArg>,
     pub span: Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Attribute {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
 }
 
 impl<T> Spanned<T> {
@@ -37,6 +55,12 @@ impl<T> Spanned<T> {
 pub struct Program {
     pub items: Vec<Spanned<Item>>,
     pub set_aside: Vec<Spanned<Item>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Program {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.set_aside)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -53,10 +77,22 @@ pub enum Item {
     Comptime { name: winnow_grammar::Symbol, ty: Option<Type>, value: Expr, public: bool, bounds: Vec<ConfigArg> },
     Import { path: Vec<winnow_grammar::Symbol>, alias: Option<winnow_grammar::Symbol> },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Item {
+    fn heap(&self) -> usize {
+        match self { Self::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*generics) + nikaia_std::__nikaia_deep_size!(*receiver) + nikaia_std::__nikaia_deep_size!(*args) + nikaia_std::__nikaia_deep_size!(*config) + nikaia_std::__nikaia_deep_size!(*spread) + nikaia_std::__nikaia_deep_size!(*ret_type) + nikaia_std::__nikaia_deep_size!(*body) + nikaia_std::__nikaia_deep_size!(*is_sync) + nikaia_std::__nikaia_deep_size!(*sync_by) + nikaia_std::__nikaia_deep_size!(*is_public) + nikaia_std::__nikaia_deep_size!(*can_throw) + nikaia_std::__nikaia_deep_size!(*is_extern) + nikaia_std::__nikaia_deep_size!(*ret_from), Self::Enum { name, variants, is_public, is_extern } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*variants) + nikaia_std::__nikaia_deep_size!(*is_public) + nikaia_std::__nikaia_deep_size!(*is_extern), Self::Struct { name, generics, fields, is_public, is_extern, rules } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*generics) + nikaia_std::__nikaia_deep_size!(*fields) + nikaia_std::__nikaia_deep_size!(*is_public) + nikaia_std::__nikaia_deep_size!(*is_extern) + nikaia_std::__nikaia_deep_size!(*rules), Self::Impl { trait_name, target, methods, words, bounds, trait_args, generics, types } => nikaia_std::__nikaia_deep_size!(*trait_name) + nikaia_std::__nikaia_deep_size!(*target) + nikaia_std::__nikaia_deep_size!(*methods) + nikaia_std::__nikaia_deep_size!(*words) + nikaia_std::__nikaia_deep_size!(*bounds) + nikaia_std::__nikaia_deep_size!(*trait_args) + nikaia_std::__nikaia_deep_size!(*generics) + nikaia_std::__nikaia_deep_size!(*types), Self::Trait { name, methods, is_public, generics, types } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*methods) + nikaia_std::__nikaia_deep_size!(*is_public) + nikaia_std::__nikaia_deep_size!(*generics) + nikaia_std::__nikaia_deep_size!(*types), Self::Extern { abi, library, declarations, opaque } => nikaia_std::__nikaia_deep_size!(*abi) + nikaia_std::__nikaia_deep_size!(*library) + nikaia_std::__nikaia_deep_size!(*declarations) + nikaia_std::__nikaia_deep_size!(*opaque), Self::Test { name, body } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*body), Self::Bench { name, body } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*body), Self::Grammar(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Comptime { name, ty, value, public, bounds } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*value) + nikaia_std::__nikaia_deep_size!(*public) + nikaia_std::__nikaia_deep_size!(*bounds), Self::Import { path, alias } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*alias) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     pub stmts: Vec<Spanned<Stmt>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Block {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.stmts)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -71,6 +107,12 @@ pub enum Stmt {
     Continue,
     Emit(Expr),
     Expr(Expr),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Stmt {
+    fn heap(&self) -> usize {
+        match self { Self::Let { names, shape, mutable, mut_names, deep, ty, value } => nikaia_std::__nikaia_deep_size!(*names) + nikaia_std::__nikaia_deep_size!(*shape) + nikaia_std::__nikaia_deep_size!(*mutable) + nikaia_std::__nikaia_deep_size!(*mut_names) + nikaia_std::__nikaia_deep_size!(*deep) + nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*value), Self::Comptime { name, ty, value, bounds } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*value) + nikaia_std::__nikaia_deep_size!(*bounds), Self::Assign { target, op, value } => nikaia_std::__nikaia_deep_size!(*target) + nikaia_std::__nikaia_deep_size!(*op) + nikaia_std::__nikaia_deep_size!(*value), Self::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => nikaia_std::__nikaia_deep_size!(*bindings) + nikaia_std::__nikaia_deep_size!(*shape) + nikaia_std::__nikaia_deep_size!(*mutable) + nikaia_std::__nikaia_deep_size!(*mut_names) + nikaia_std::__nikaia_deep_size!(*iter) + nikaia_std::__nikaia_deep_size!(*body) + nikaia_std::__nikaia_deep_size!(*handler) + nikaia_std::__nikaia_deep_size!(*caught) + nikaia_std::__nikaia_deep_size!(*armed), Self::While { cond, body } => nikaia_std::__nikaia_deep_size!(*cond) + nikaia_std::__nikaia_deep_size!(*body), Self::Return(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Break => 0, Self::Continue => 0, Self::Emit(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Expr(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -118,6 +160,12 @@ pub enum Expr {
     Asm { bindings: Vec<AsmBinding>, code: String, id: node_id::NodeId },
     Unsafe(Block, node_id::NodeId),
     TryCatch { expr: nikaia_std::block::Boxed<Expr>, handler: Block, id: node_id::NodeId },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Expr {
+    fn heap(&self) -> usize {
+        match self { Self::LitInt { value, negative, id } => nikaia_std::__nikaia_deep_size!(*value) + nikaia_std::__nikaia_deep_size!(*negative) + nikaia_std::__nikaia_deep_size!(*id), Self::Match { value, arms, id } => nikaia_std::__nikaia_deep_size!(*value) + nikaia_std::__nikaia_deep_size!(*arms) + nikaia_std::__nikaia_deep_size!(*id), Self::Range { start, end, inclusive, id } => nikaia_std::__nikaia_deep_size!(*start) + nikaia_std::__nikaia_deep_size!(*end) + nikaia_std::__nikaia_deep_size!(*inclusive) + nikaia_std::__nikaia_deep_size!(*id), Self::Tuple(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::ListLit { items, id } => nikaia_std::__nikaia_deep_size!(*items) + nikaia_std::__nikaia_deep_size!(*id), Self::ListRepeat { value, count, id } => nikaia_std::__nikaia_deep_size!(*value) + nikaia_std::__nikaia_deep_size!(*count) + nikaia_std::__nikaia_deep_size!(*id), Self::LitStr { text, id } => nikaia_std::__nikaia_deep_size!(*text) + nikaia_std::__nikaia_deep_size!(*id), Self::LitInterpolated { parts, id } => nikaia_std::__nikaia_deep_size!(*parts) + nikaia_std::__nikaia_deep_size!(*id), Self::LitChar(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::LitBool(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::LitNull(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Variable(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Block(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Select(f0, f1, f2, f3, f4, f5) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3) + nikaia_std::__nikaia_deep_size!(*f4) + nikaia_std::__nikaia_deep_size!(*f5), Self::If { cond, then_branch, else_branch, id } => nikaia_std::__nikaia_deep_size!(*cond) + nikaia_std::__nikaia_deep_size!(*then_branch) + nikaia_std::__nikaia_deep_size!(*else_branch) + nikaia_std::__nikaia_deep_size!(*id), Self::Call { func, args, config, id } => nikaia_std::__nikaia_deep_size!(*func) + nikaia_std::__nikaia_deep_size!(*args) + nikaia_std::__nikaia_deep_size!(*config) + nikaia_std::__nikaia_deep_size!(*id), Self::Spawn { body, written_async, child, deferred, within, admission, id } => nikaia_std::__nikaia_deep_size!(*body) + nikaia_std::__nikaia_deep_size!(*written_async) + nikaia_std::__nikaia_deep_size!(*child) + nikaia_std::__nikaia_deep_size!(*deferred) + nikaia_std::__nikaia_deep_size!(*within) + nikaia_std::__nikaia_deep_size!(*admission) + nikaia_std::__nikaia_deep_size!(*id), Self::Async(f0, f1, f2, f3, f4) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3) + nikaia_std::__nikaia_deep_size!(*f4), Self::AsyncGroup(f0, f1, f2, f3, f4) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3) + nikaia_std::__nikaia_deep_size!(*f4), Self::Dsl { target, package, context, content, id } => nikaia_std::__nikaia_deep_size!(*target) + nikaia_std::__nikaia_deep_size!(*package) + nikaia_std::__nikaia_deep_size!(*context) + nikaia_std::__nikaia_deep_size!(*content) + nikaia_std::__nikaia_deep_size!(*id), Self::Path(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::MethodCall { receiver, method, types, args, config, id } => nikaia_std::__nikaia_deep_size!(*receiver) + nikaia_std::__nikaia_deep_size!(*method) + nikaia_std::__nikaia_deep_size!(*types) + nikaia_std::__nikaia_deep_size!(*args) + nikaia_std::__nikaia_deep_size!(*config) + nikaia_std::__nikaia_deep_size!(*id), Self::Field { base, name, id } => nikaia_std::__nikaia_deep_size!(*base) + nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*id), Self::StructLit { name, fields, id } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*fields) + nikaia_std::__nikaia_deep_size!(*id), Self::With { base, fields, at, id } => nikaia_std::__nikaia_deep_size!(*base) + nikaia_std::__nikaia_deep_size!(*fields) + nikaia_std::__nikaia_deep_size!(*at) + nikaia_std::__nikaia_deep_size!(*id), Self::Closure { params, types, mutable, body, id } => nikaia_std::__nikaia_deep_size!(*params) + nikaia_std::__nikaia_deep_size!(*types) + nikaia_std::__nikaia_deep_size!(*mutable) + nikaia_std::__nikaia_deep_size!(*body) + nikaia_std::__nikaia_deep_size!(*id), Self::Unary { op, expr, id } => nikaia_std::__nikaia_deep_size!(*op) + nikaia_std::__nikaia_deep_size!(*expr) + nikaia_std::__nikaia_deep_size!(*id), Self::Binary { op, lhs, rhs, span, grouped, id } => nikaia_std::__nikaia_deep_size!(*op) + nikaia_std::__nikaia_deep_size!(*lhs) + nikaia_std::__nikaia_deep_size!(*rhs) + nikaia_std::__nikaia_deep_size!(*span) + nikaia_std::__nikaia_deep_size!(*grouped) + nikaia_std::__nikaia_deep_size!(*id), Self::SafeField { base, name, id } => nikaia_std::__nikaia_deep_size!(*base) + nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*id), Self::SafeMethod { receiver, method, args, config, id } => nikaia_std::__nikaia_deep_size!(*receiver) + nikaia_std::__nikaia_deep_size!(*method) + nikaia_std::__nikaia_deep_size!(*args) + nikaia_std::__nikaia_deep_size!(*config) + nikaia_std::__nikaia_deep_size!(*id), Self::Try(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Throw(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Return(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Break(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Continue(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::LitFloat(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Index { base, index, id } => nikaia_std::__nikaia_deep_size!(*base) + nikaia_std::__nikaia_deep_size!(*index) + nikaia_std::__nikaia_deep_size!(*id), Self::TypeArgument(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Cast { expr, ty, id } => nikaia_std::__nikaia_deep_size!(*expr) + nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*id), Self::Coalesce { value, fallback, id } => nikaia_std::__nikaia_deep_size!(*value) + nikaia_std::__nikaia_deep_size!(*fallback) + nikaia_std::__nikaia_deep_size!(*id), Self::Asm { bindings, code, id } => nikaia_std::__nikaia_deep_size!(*bindings) + nikaia_std::__nikaia_deep_size!(*code) + nikaia_std::__nikaia_deep_size!(*id), Self::Unsafe(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::TryCatch { expr, handler, id } => nikaia_std::__nikaia_deep_size!(*expr) + nikaia_std::__nikaia_deep_size!(*handler) + nikaia_std::__nikaia_deep_size!(*id) }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -187,6 +235,12 @@ pub enum FPart {
     Text(String),
     Hole { expr: Expr, spec: Option<String>, at: u32 },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FPart {
+    fn heap(&self) -> usize {
+        match self { Self::Text(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Hole { expr, spec, at } => nikaia_std::__nikaia_deep_size!(*expr) + nikaia_std::__nikaia_deep_size!(*spec) + nikaia_std::__nikaia_deep_size!(*at) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Type {
@@ -202,17 +256,35 @@ pub struct Type {
     pub either: bool,
     pub lasting: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Type {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.is_view) + nikaia_std::__nikaia_deep_size!(self.is_tuple) + nikaia_std::__nikaia_deep_size!(self.is_nullable) + nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.is_mut) + nikaia_std::__nikaia_deep_size!(self.is_slice) + nikaia_std::__nikaia_deep_size!(self.either) + nikaia_std::__nikaia_deep_size!(self.lasting)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExternMember {
     Declared(Spanned<TraitMethod>),
     Opaque(Spanned<OpaqueType>),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ExternMember {
+    fn heap(&self) -> usize {
+        match self { Self::Declared(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Opaque(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OpaqueType {
     pub name: winnow_grammar::Symbol,
     pub released_by: winnow_grammar::Symbol,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OpaqueType {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.released_by)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -224,6 +296,12 @@ pub struct Code {
     pub result_from: Vec<winnow_grammar::Symbol>,
     pub param_keeps: Vec<bool>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Code {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.is_sync) + nikaia_std::__nikaia_deep_size!(self.can_throw) + nikaia_std::__nikaia_deep_size!(self.param_names) + nikaia_std::__nikaia_deep_size!(self.result_from) + nikaia_std::__nikaia_deep_size!(self.param_keeps)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnumVariant {
@@ -232,12 +310,24 @@ pub struct EnumVariant {
     pub attributes: Vec<Attribute>,
     pub span: Span,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EnumVariant {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.attributes) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum VariantFields {
     Unit,
     Tuple(Vec<Type>),
     Named(Vec<FieldDef>),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VariantFields {
+    fn heap(&self) -> usize {
+        match self { Self::Unit => 0, Self::Tuple(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Named(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -248,6 +338,12 @@ pub struct SelectArm {
     pub at: u32,
     pub end: u32,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SelectArm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.body) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.end)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchArm {
@@ -255,11 +351,23 @@ pub struct MatchArm {
     pub guard: Option<Expr>,
     pub body: Expr,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MatchArm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.pattern) + nikaia_std::__nikaia_deep_size!(self.guard) + nikaia_std::__nikaia_deep_size!(self.body)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PatternField {
     pub name: winnow_grammar::Symbol,
     pub pat: MatchPattern,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PatternField {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.pat)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -275,6 +383,12 @@ pub enum MatchPattern {
     Or(Vec<MatchPattern>),
     Range { start: Expr, end: Expr },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MatchPattern {
+    fn heap(&self) -> usize {
+        match self { Self::Otherwise => 0, Self::Rest => 0, Self::RestNamed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::List(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Literal(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Path(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Tuple { path, parts } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*parts), Self::Named { path, fields, rest } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*fields) + nikaia_std::__nikaia_deep_size!(*rest), Self::Or(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Range { start, end } => nikaia_std::__nikaia_deep_size!(*start) + nikaia_std::__nikaia_deep_size!(*end) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GenericParam {
@@ -283,11 +397,23 @@ pub struct GenericParam {
     pub bound_args: Vec<Vec<Type>>,
     pub fixes: Vec<Vec<FixedType>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GenericParam {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.bound_args) + nikaia_std::__nikaia_deep_size!(self.fixes)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FixedType {
     pub name: winnow_grammar::Symbol,
     pub ty: Type,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FixedType {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -302,6 +428,12 @@ pub struct TraitMethod {
     pub is_sync: bool,
     pub can_throw: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TraitMethod {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.ret_type) + nikaia_std::__nikaia_deep_size!(self.ret_from) + nikaia_std::__nikaia_deep_size!(self.is_sync) + nikaia_std::__nikaia_deep_size!(self.can_throw)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FnArg {
@@ -315,11 +447,23 @@ pub struct FnArg {
     pub span: Span,
     pub attributes: Vec<Attribute>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FnArg {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.mutable) + nikaia_std::__nikaia_deep_size!(self.keep) + nikaia_std::__nikaia_deep_size!(self.is_comptime) + nikaia_std::__nikaia_deep_size!(self.maybe_comptime) + nikaia_std::__nikaia_deep_size!(self.from_param) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.attributes)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfigArg {
     pub name: winnow_grammar::Symbol,
     pub value: Expr,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ConfigArg {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -328,6 +472,12 @@ pub struct ConfigParam {
     pub ty: Type,
     pub default: Expr,
     pub default_span: Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ConfigParam {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.default) + nikaia_std::__nikaia_deep_size!(self.default_span)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -340,11 +490,23 @@ pub struct FieldDef {
     pub attributes: Vec<Attribute>,
     pub doc: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldDef {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.is_public) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.default) + nikaia_std::__nikaia_deep_size!(self.attributes) + nikaia_std::__nikaia_deep_size!(self.doc)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldDefault {
     pub value: Expr,
     pub span: Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldDefault {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -354,11 +516,23 @@ pub struct AsmBinding {
     pub location: String,
     pub variable: winnow_grammar::Symbol,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for AsmBinding {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.alias) + nikaia_std::__nikaia_deep_size!(self.direction) + nikaia_std::__nikaia_deep_size!(self.location) + nikaia_std::__nikaia_deep_size!(self.variable)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldInit {
     pub name: winnow_grammar::Symbol,
     pub value: Option<Expr>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldInit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -366,6 +540,12 @@ pub enum UnaryOp {
     Neg,
     Not,
     Ref,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for UnaryOp {
+    fn heap(&self) -> usize {
+        match self { Self::Neg => 0, Self::Not => 0, Self::Ref => 0 }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -389,6 +569,12 @@ pub enum BinaryOp {
     Shl,
     Shr,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BinaryOp {
+    fn heap(&self) -> usize {
+        match self { Self::Add => 0, Self::Sub => 0, Self::Mul => 0, Self::Div => 0, Self::Rem => 0, Self::Eq => 0, Self::Ne => 0, Self::Lt => 0, Self::Le => 0, Self::Gt => 0, Self::Ge => 0, Self::And => 0, Self::Or => 0, Self::BitAnd => 0, Self::BitOr => 0, Self::BitXor => 0, Self::Shl => 0, Self::Shr => 0 }
+    }
+}
 
 impl BinaryOp {
     pub(crate) fn is_bitwise(self) -> bool { matches!(self, BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor | BinaryOp::Shl | BinaryOp::Shr) }
@@ -400,6 +586,12 @@ pub struct GrammarDef {
     pub name: winnow_grammar::Symbol,
     pub rules: Vec<GrammarRule>,
     pub public: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarDef {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.public)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -416,11 +608,23 @@ pub struct GrammarRule {
     pub config: Vec<ConfigParam>,
     pub generics: Vec<GenericParam>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarRule {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.is_entry) + nikaia_std::__nikaia_deep_size!(self.stream) + nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.ret_type) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.alts) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.generics)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FrameAttr {
     pub boundary: Option<String>,
     pub unchecked: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FrameAttr {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.boundary) + nikaia_std::__nikaia_deep_size!(self.unchecked)
+    }
 }
 
 impl FrameAttr {
@@ -431,6 +635,12 @@ impl FrameAttr {
 pub struct GrammarAlt {
     pub pattern: Spanned<Pattern>,
     pub action: Option<Block>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarAlt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.pattern) + nikaia_std::__nikaia_deep_size!(self.action)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -450,6 +660,12 @@ pub enum Pattern {
     Choose { value: Expr, arms: Vec<GrammarArm> },
     Members { ty: Type, key: nikaia_std::block::Boxed<Spanned<Pattern>>, value: winnow_grammar::Symbol, sep: nikaia_std::block::Boxed<Spanned<Pattern>>, on_null: Option<winnow_grammar::Symbol>, on_unknown: Option<winnow_grammar::Symbol>, on_name: Option<winnow_grammar::Symbol>, fields: Vec<GrammarMember> },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Pattern {
+    fn heap(&self) -> usize {
+        match self { Self::Seq(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Choice(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Bind { name, pat } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*pat), Self::Literal(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Ref { name, generics, args, config } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*generics) + nikaia_std::__nikaia_deep_size!(*args) + nikaia_std::__nikaia_deep_size!(*config), Self::Repeat { pat, rep } => nikaia_std::__nikaia_deep_size!(*pat) + nikaia_std::__nikaia_deep_size!(*rep), Self::Group(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Cut => 0, Self::Fold(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Call { name, generics, args, config } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*generics) + nikaia_std::__nikaia_deep_size!(*args) + nikaia_std::__nikaia_deep_size!(*config), Self::Counted { pat, low, high, comma } => nikaia_std::__nikaia_deep_size!(*pat) + nikaia_std::__nikaia_deep_size!(*low) + nikaia_std::__nikaia_deep_size!(*high) + nikaia_std::__nikaia_deep_size!(*comma), Self::Guard { cond, expected } => nikaia_std::__nikaia_deep_size!(*cond) + nikaia_std::__nikaia_deep_size!(*expected), Self::Choose { value, arms } => nikaia_std::__nikaia_deep_size!(*value) + nikaia_std::__nikaia_deep_size!(*arms), Self::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*key) + nikaia_std::__nikaia_deep_size!(*value) + nikaia_std::__nikaia_deep_size!(*sep) + nikaia_std::__nikaia_deep_size!(*on_null) + nikaia_std::__nikaia_deep_size!(*on_unknown) + nikaia_std::__nikaia_deep_size!(*on_name) + nikaia_std::__nikaia_deep_size!(*fields) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GrammarMember {
@@ -457,12 +673,24 @@ pub struct GrammarMember {
     pub ty: Type,
     pub value: winnow_grammar::Symbol,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarMember {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrammarArm {
     pub pattern: MatchPattern,
     pub alts: Vec<GrammarAlt>,
     pub span: Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarArm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.pattern) + nikaia_std::__nikaia_deep_size!(self.alts) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -473,6 +701,12 @@ pub enum Repeat {
     Exactly(u32),
     AtLeast(u32),
     Between(u32, u32),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Repeat {
+    fn heap(&self) -> usize {
+        match self { Self::Star => 0, Self::Plus => 0, Self::Optional => 0, Self::Exactly(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::AtLeast(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Between(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -486,6 +720,12 @@ pub struct FoldSpec {
     pub merge: Option<Expr>,
     pub config: Vec<ConfigArg>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FoldSpec {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parallel) + nikaia_std::__nikaia_deep_size!(self.rule) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.init) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.merge) + nikaia_std::__nikaia_deep_size!(self.config)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Receiver {
@@ -494,6 +734,12 @@ pub struct Receiver {
     pub is_keep: bool,
     pub maybe_comptime: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Receiver {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.is_ref) + nikaia_std::__nikaia_deep_size!(self.is_mut) + nikaia_std::__nikaia_deep_size!(self.is_keep) + nikaia_std::__nikaia_deep_size!(self.maybe_comptime)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FnParams {
@@ -501,6 +747,12 @@ pub struct FnParams {
     pub args: Vec<FnArg>,
     pub config: Vec<ConfigParam>,
     pub spread: Option<winnow_grammar::Symbol>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FnParams {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.spread)
+    }
 }
 
 impl FnParams {
@@ -511,6 +763,12 @@ impl FnParams {
 pub enum ConfigZone {
     Options(Vec<ConfigParam>),
     Spread(winnow_grammar::Symbol),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ConfigZone {
+    fn heap(&self) -> usize {
+        match self { Self::Options(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Spread(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

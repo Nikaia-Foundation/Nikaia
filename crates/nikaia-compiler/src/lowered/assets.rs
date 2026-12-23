@@ -9,6 +9,12 @@ pub enum Denied {
     Unreadable { because: String },
     NotText,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Denied {
+    fn heap(&self) -> usize {
+        match self { Self::NoList => 0, Self::NotListed { list } => nikaia_std::__nikaia_deep_size!(*list), Self::OutsideTheRoot => 0, Self::Unreadable { because } => nikaia_std::__nikaia_deep_size!(*because), Self::NotText => 0 }
+    }
+}
 
 pub fn allowlist_entries(text: &str) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();

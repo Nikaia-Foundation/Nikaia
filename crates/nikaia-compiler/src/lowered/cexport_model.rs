@@ -5,6 +5,12 @@
 pub enum CxRefused {
     Because(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxRefused {
+    fn heap(&self) -> usize {
+        match self { Self::Because(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 impl CxRefused {
     pub fn message(&self) -> String {
@@ -26,6 +32,12 @@ pub struct CxByValue {
     pub c: String,
     pub scalar: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxByValue {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.scalar)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CxIn {
@@ -40,12 +52,24 @@ pub enum CxIn {
     Records { record: i64, whole: bool },
     Callback { lent: Vec<CxLent>, result: Option<CxByValue> },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxIn {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Run { rust, c, as_text } => nikaia_std::__nikaia_deep_size!(*rust) + nikaia_std::__nikaia_deep_size!(*c) + nikaia_std::__nikaia_deep_size!(*as_text), Self::Bytes => 0, Self::Choice(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Handle(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::AbsentText => 0, Self::AbsentHandle(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Record(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Records { record, whole } => nikaia_std::__nikaia_deep_size!(*record) + nikaia_std::__nikaia_deep_size!(*whole), Self::Callback { lent, result } => nikaia_std::__nikaia_deep_size!(*lent) + nikaia_std::__nikaia_deep_size!(*result) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CxLent {
     Value(CxByValue),
     Choice(i64),
     Text,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxLent {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Choice(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Text => 0 }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -59,6 +83,12 @@ pub enum CxOut {
     Records(i64),
     AbsentValue(CxByValue),
     AbsentRecord(i64),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxOut {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Buffer => 0, Self::Choice(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Handle(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::AbsentHandle(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Record(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Records(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::AbsentValue(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::AbsentRecord(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn cx_out_index(out: &CxOut) -> i64 {
@@ -83,6 +113,12 @@ pub struct CxRecord {
     pub fields: Vec<(String, CxPart)>,
     pub variants: Vec<CxAlternative>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxRecord {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CxAlternative {
@@ -91,6 +127,12 @@ pub struct CxAlternative {
     pub positional: bool,
     pub fields: Vec<(String, CxPart)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxAlternative {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.member) + nikaia_std::__nikaia_deep_size!(self.positional) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CxPart {
@@ -98,6 +140,12 @@ pub enum CxPart {
     Choice(i64),
     Record(i64),
     Array(nikaia_std::block::Boxed<CxPart>, i64),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxPart {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Choice(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Record(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Array(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+    }
 }
 
 impl CxRecord {
@@ -123,17 +171,35 @@ pub struct CxPlain {
     pub variants: Vec<String>,
     pub stem: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxPlain {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.stem)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CxHold {
     Shared,
     Exclusive,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxHold {
+    fn heap(&self) -> usize {
+        match self { Self::Shared => 0, Self::Exclusive => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CxVariantOf {
     pub variant: String,
     pub pattern: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxVariantOf {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.variant) + nikaia_std::__nikaia_deep_size!(self.pattern)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -148,6 +214,12 @@ pub struct CxEntry {
     pub exclusive: bool,
     pub of_variant: Option<CxVariantOf>,
     pub kind_of: Option<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxEntry {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.arg_names) + nikaia_std::__nikaia_deep_size!(self.arg_types) + nikaia_std::__nikaia_deep_size!(self.ret_type) + nikaia_std::__nikaia_deep_size!(self.getter) + nikaia_std::__nikaia_deep_size!(self.exclusive) + nikaia_std::__nikaia_deep_size!(self.of_variant) + nikaia_std::__nikaia_deep_size!(self.kind_of)
+    }
 }
 
 impl CxEntry {
@@ -172,12 +244,24 @@ pub struct CxHandled {
     pub fields: Vec<(String, Type)>,
     pub variants: Vec<CxShown>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxHandled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CxShown {
     pub name: String,
     pub pattern: String,
     pub fields: Vec<(String, String, Type)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxShown {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.pattern) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
 }
 
 impl CxHandled {
@@ -189,6 +273,12 @@ pub struct CxRaising {
     pub error: String,
     pub codes: Vec<CxCode>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxRaising {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.error) + nikaia_std::__nikaia_deep_size!(self.codes)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CxCode {
@@ -196,6 +286,12 @@ pub struct CxCode {
     pub number: i64,
     pub constant: String,
     pub errno: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxCode {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.variant) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.constant) + nikaia_std::__nikaia_deep_size!(self.errno)
+    }
 }
 
 impl CxCode {
@@ -625,6 +721,12 @@ pub enum CxResult {
     Nothing,
     Refused,
     Made(CxOut),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxResult {
+    fn heap(&self) -> usize {
+        match self { Self::Nothing => 0, Self::Refused => 0, Self::Made(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub fn cx_entries_in(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], first: bool, out: &mut Vec<CxEntry>) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {

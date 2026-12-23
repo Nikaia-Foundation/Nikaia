@@ -6,6 +6,12 @@ pub enum Wrote {
     Anywhere,
     TheFilesystemRoot,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Wrote {
+    fn heap(&self) -> usize {
+        match self { Self::Anywhere => 0, Self::TheFilesystemRoot => 0 }
+    }
+}
 
 pub fn spelled(wrote: &Wrote) -> String {
     match wrote {
@@ -44,6 +50,12 @@ pub struct Reason {
     pub source: String,
     pub untrusted: bool,
     pub covered_by: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Reason {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.untrusted) + nikaia_std::__nikaia_deep_size!(self.covered_by)
+    }
 }
 
 pub fn covered_by(contract: &FnContract, root: Option<&str>) -> Option<String> {
@@ -194,6 +206,12 @@ pub struct SourceCall {
     pub covered: Option<String>,
     pub at: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SourceCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.method) + nikaia_std::__nikaia_deep_size!(self.covered) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
+}
 
 pub fn source_calls(program: &Program, names: &winnow_grammar::InternerContext, library: &Ledger, callees: &collections::BTreeMap<i64, String>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Vec<SourceCall> {
     let mut out: Vec<SourceCall> = vec![];
@@ -337,6 +355,12 @@ pub struct Place {
     pub entry: String,
     pub wrote: Wrote,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Place {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.line) + nikaia_std::__nikaia_deep_size!(self.column) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.wrote)
+    }
+}
 
 pub fn render(untrusted: bool, reasons: &[Reason], places: &[Place], path: &str) -> String {
     let mut out = format!("input provenance: {}\n", provenance(untrusted));
@@ -376,6 +400,12 @@ pub(crate) struct KeyDeps {
     pub(crate) ids: Vec<i64>,
     pub(crate) why: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeyDeps {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.ids) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MapEnv {
@@ -386,6 +416,12 @@ pub(crate) struct MapEnv {
     pub(crate) map_fields: collections::BTreeSet<String>,
     pub(crate) field_names: collections::BTreeSet<String>,
     pub(crate) followed_structs: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MapEnv {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.cleaners) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.privates) + nikaia_std::__nikaia_deep_size!(self.map_fields) + nikaia_std::__nikaia_deep_size!(self.field_names) + nikaia_std::__nikaia_deep_size!(self.followed_structs)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -398,6 +434,12 @@ pub(crate) struct MapClasses {
     pub(crate) escaped: Vec<i64>,
     pub(crate) returned: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MapClasses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parent) + nikaia_std::__nikaia_deep_size!(self.poisoned) + nikaia_std::__nikaia_deep_size!(self.lets) + nikaia_std::__nikaia_deep_size!(self.slots) + nikaia_std::__nikaia_deep_size!(self.unread) + nikaia_std::__nikaia_deep_size!(self.escaped) + nikaia_std::__nikaia_deep_size!(self.returned)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MapPlan {
@@ -406,6 +448,12 @@ pub struct MapPlan {
     pub escaped: collections::BTreeSet<i64>,
     pub returned: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MapPlan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lets) + nikaia_std::__nikaia_deep_size!(self.slots) + nikaia_std::__nikaia_deep_size!(self.escaped) + nikaia_std::__nikaia_deep_size!(self.returned)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct MapMade {
@@ -413,11 +461,23 @@ pub(crate) struct MapMade {
     pub(crate) name: winnow_grammar::Symbol,
     pub(crate) id: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MapMade {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.id)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MapKept {
     pub(crate) id: i64,
     pub(crate) deps: KeyDeps,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MapKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.id) + nikaia_std::__nikaia_deep_size!(self.deps)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -435,6 +495,12 @@ pub(crate) struct MapWalk {
     pub(crate) sinks: Vec<EscSink>,
     pub(crate) field_kept: Vec<(String, KeyDeps)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MapWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.nodes) + nikaia_std::__nikaia_deep_size!(self.ret) + nikaia_std::__nikaia_deep_size!(self.scopes) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.escapes) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.unread) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.sinks) + nikaia_std::__nikaia_deep_size!(self.field_kept)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct EscSink {
@@ -443,6 +509,12 @@ pub(crate) struct EscSink {
     pub(crate) key: i64,
     pub(crate) whole: bool,
     pub(crate) deps: KeyDeps,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EscSink {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.sink) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.whole) + nikaia_std::__nikaia_deep_size!(self.deps)
+    }
 }
 
 pub(crate) fn tm_never() -> KeyDeps { KeyDeps { known: false, ids: vec![], why: String::from("") } }
@@ -1238,12 +1310,24 @@ pub struct EscapePlan {
     pub wholes: collections::BTreeSet<i64>,
     pub calls: Vec<EscapedCall>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EscapePlan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.wholes) + nikaia_std::__nikaia_deep_size!(self.calls)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EscapedCall {
     pub at: i64,
     pub sink: String,
     pub source: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EscapedCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.sink) + nikaia_std::__nikaia_deep_size!(self.source)
+    }
 }
 
 pub fn no_escapes() -> EscapePlan { EscapePlan { holes: collections::BTreeSet::new(), wholes: collections::BTreeSet::new(), calls: vec![] } }

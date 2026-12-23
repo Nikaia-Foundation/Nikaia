@@ -200,6 +200,12 @@ pub(crate) struct CrRow {
     pub(crate) unit: i64,
     pub(crate) byte: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CrRow {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.line) + nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.byte)
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn cr_with_driver(rust: &str, rows: &[(i64, i64, i64)], value_fn: &str, dump: &str, helpers: &str, stopped_at: &str, budget: u64, memory: u64) -> Option<String> {

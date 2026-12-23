@@ -9,6 +9,12 @@ pub(crate) struct CheckTree {
     pub(crate) calls: Vec<String>,
     pub(crate) written: CheckUnwalked,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTree {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.written)
+    }
+}
 
 impl CheckTree {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -20,6 +26,12 @@ impl CheckTree {
 pub(crate) struct CheckTreeTypes {
     pub(crate) plain: collections::BTreeSet<String>,
     pub(crate) dropped: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTreeTypes {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.dropped)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

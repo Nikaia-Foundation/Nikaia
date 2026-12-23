@@ -344,6 +344,12 @@ pub(crate) struct Scope {
     pub(crate) deeper: bool,
     pub(crate) bound: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Scope {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.deeper) + nikaia_std::__nikaia_deep_size!(self.bound)
+    }
+}
 
 impl Scope {
     pub(crate) fn sees(&self, k: i64, stmt: &Stmt, name: &str, words: &winnow_grammar::InternerContext) -> bool {
@@ -630,6 +636,12 @@ pub(crate) struct SiteReads {
     pub(crate) field: bool,
     pub(crate) call: bool,
     pub(crate) nested: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SiteReads {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.field) + nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.nested)
+    }
 }
 
 pub(crate) fn site_shape(a: &Expr, b: &Expr) -> String {

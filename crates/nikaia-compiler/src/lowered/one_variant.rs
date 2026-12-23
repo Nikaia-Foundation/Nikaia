@@ -6,10 +6,22 @@ pub(crate) struct OvVariant {
     pub(crate) name: String,
     pub(crate) unit: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OvVariant {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.unit)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct OvEnums {
     pub(crate) by_key: collections::BTreeMap<String, Vec<OvVariant>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OvEnums {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by_key)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -18,6 +30,12 @@ pub(crate) enum OvReading {
     Several(String, String),
     NotAnEnum,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OvReading {
+    fn heap(&self) -> usize {
+        match self { Self::One(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Several(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::NotAnEnum => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct OvFound {
@@ -25,12 +43,24 @@ pub(crate) struct OvFound {
     pub(crate) head: String,
     pub(crate) help: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OvFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.id) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.help)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OvRefusal {
     pub span: Span,
     pub head: String,
     pub help: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OvRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.help)
+    }
 }
 
 pub fn ov_expand(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, library: &Ledger, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) -> Option<OvRefusal> {

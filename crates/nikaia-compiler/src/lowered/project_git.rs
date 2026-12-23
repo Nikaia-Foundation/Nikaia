@@ -8,12 +8,24 @@ pub struct ProjectGitPin {
     pub subdir: String,
     pub hash: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectGitPin {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.url) + nikaia_std::__nikaia_deep_size!(self.rev) + nikaia_std::__nikaia_deep_size!(self.subdir) + nikaia_std::__nikaia_deep_size!(self.hash)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectGitResolved {
     pub dirs: collections::BTreeMap<String, fs::Path>,
     pub pins: collections::BTreeMap<String, ProjectGitPin>,
     pub record: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectGitResolved {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.dirs) + nikaia_std::__nikaia_deep_size!(self.pins) + nikaia_std::__nikaia_deep_size!(self.record)
+    }
 }
 
 pub async fn project_git_resolve(manifest: &ManifestFile, recorded: &collections::BTreeMap<String, ProjectGitPin>, cache: &std::path::Path) -> Result<ProjectGitResolved, nikaia_std::error::Thrown<Refused>> {

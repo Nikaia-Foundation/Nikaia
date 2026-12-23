@@ -254,6 +254,12 @@ pub struct ProjectCheckSaid {
     pub warnings: String,
     pub refused: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectCheckSaid {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.warnings) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn project_check_check<H: ProjectCheckHost>(host: &H, path: &str, source: &str, refuted_claims: &str, unproved_claims: &str, unproved_checks: &str, raw_sinks: &str, allow: &[String], package: &str, building_a_library: bool, memory_only: Option<&str>) -> ProjectCheckSaid {
@@ -313,6 +319,12 @@ pub struct ProjectCheckKept {
     pub param: String,
     pub now: bool,
     pub ty: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectCheckKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.now) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
 }
 
 pub fn project_check_keeps_that_moved(committed: &Ledger, inferred: &Ledger) -> collections::BTreeMap<String, Vec<ProjectCheckKept>> {

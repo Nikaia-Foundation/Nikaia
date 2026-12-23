@@ -119,6 +119,12 @@ pub struct SyncLost {
     pub key: String,
     pub said: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncLost {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.said)
+    }
+}
 
 pub fn lost_sync_all(contracts: &Ledger, theirs: &collections::BTreeMap<String, Ledger>, pauses: &collections::BTreeMap<String, ModulesPause>, render: &mut impl FnMut(&CheckFinding, i64) -> String) -> Vec<SyncLost> {
     let mut out: Vec<SyncLost> = vec![];
@@ -207,6 +213,12 @@ pub struct ModulesPause {
     pub chain: Vec<String>,
     pub unit: i64,
     pub site: Option<Site>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesPause {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.chain) + nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.site)
+    }
 }
 
 pub(crate) fn lost_sync_unplaced(message: &str, help: &str) -> String { format!("warning[NK2211]: {}\n   = note: a method call it makes, or one of the calls it leads to, can pause.\n   = help: {}\n", message, help) }
@@ -435,6 +447,12 @@ pub struct ModulesReach {
     pub(crate) tests: Vec<bool>,
     pub(crate) calls: Vec<collections::BTreeSet<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesReach {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.tests) + nikaia_std::__nikaia_deep_size!(self.calls)
+    }
+}
 
 pub(crate) fn modules_only_tests_package(parts: &[ModulesReach]) -> Vec<collections::BTreeSet<String>> {
     let mut bodies: Vec<collections::BTreeSet<String>> = vec![];
@@ -571,6 +589,12 @@ pub enum ModulesRefusal {
     Unreadable { what: String, why: String },
     Found { path: String, source: String, finding: Finding },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Parse => 0, Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unreadable { what, why } => nikaia_std::__nikaia_deep_size!(*what) + nikaia_std::__nikaia_deep_size!(*why), Self::Found { path, source, finding } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*source) + nikaia_std::__nikaia_deep_size!(*finding) }
+    }
+}
 
 impl ModulesRefusal {
     pub fn message(&self) -> String {
@@ -597,11 +621,23 @@ pub struct ModulesUnit {
     pub package: Option<String>,
     pub renames: collections::BTreeMap<String, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesUnit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.parsed) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.renames)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModulesStanding {
     InProject,
     Alone,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesStanding {
+    fn heap(&self) -> usize {
+        match self { Self::InProject => 0, Self::Alone => 0 }
+    }
 }
 
 pub(crate) const MODULES_SRC: &str = "src";
@@ -797,6 +833,12 @@ pub struct ModulesNoted {
     pub why: collections::BTreeMap<String, ModulesPause>,
     pub column: KeepsColumn,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesNoted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by_code) + nikaia_std::__nikaia_deep_size!(self.why) + nikaia_std::__nikaia_deep_size!(self.column)
+    }
+}
 
 pub fn modules_noted_none() -> ModulesNoted { ModulesNoted { by_code: collections::BTreeMap::new(), why: collections::BTreeMap::new(), column: KeepsColumn { beyond: vec![], keepers: collections::BTreeMap::new() } } }
 
@@ -805,6 +847,12 @@ pub struct ModulesInferred {
     pub ledger: Ledger,
     pub callees: Vec<collections::BTreeMap<i64, String>>,
     pub noted: ModulesNoted,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesInferred {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ledger) + nikaia_std::__nikaia_deep_size!(self.callees) + nikaia_std::__nikaia_deep_size!(self.noted)
+    }
 }
 
 pub trait ModulesProgramHost<P: EmitHolesHost> {
@@ -882,6 +930,12 @@ pub struct ModulesProgramParts {
     pub pauses: collections::BTreeMap<String, ModulesPause>,
     pub keepers: collections::BTreeMap<String, collections::BTreeMap<String, Vec<String>>>,
     pub refused: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesProgramParts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.contracts) + nikaia_std::__nikaia_deep_size!(self.as_its_own) + nikaia_std::__nikaia_deep_size!(self.own_checked_from) + nikaia_std::__nikaia_deep_size!(self.paused_by_code) + nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.keepers) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -973,6 +1027,12 @@ pub struct ModulesUnitEmitted {
     pub refused_at: Option<i64>,
     pub error: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesUnitEmitted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.checks) + nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.refused_at) + nikaia_std::__nikaia_deep_size!(self.error)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ModulesEmitted {
@@ -980,6 +1040,12 @@ pub struct ModulesEmitted {
     pub entries: Vec<EmitMapEntry>,
     pub checks: Vec<EmitCheck>,
     pub published: collections::BTreeMap<String, Published>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesEmitted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.checks) + nikaia_std::__nikaia_deep_size!(self.published)
+    }
 }
 
 pub trait ModulesEmitHost {

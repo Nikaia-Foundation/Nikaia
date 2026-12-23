@@ -50,6 +50,12 @@ pub struct BoundsContext {
     pub owner: String,
     pub questions: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsContext {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lengths) + nikaia_std::__nikaia_deep_size!(self.sized) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.nonnegative) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.char_codes) + nikaia_std::__nikaia_deep_size!(self.ensured) + nikaia_std::__nikaia_deep_size!(self.required) + nikaia_std::__nikaia_deep_size!(self.each) + nikaia_std::__nikaia_deep_size!(self.collected) + nikaia_std::__nikaia_deep_size!(self.std_receivers) + nikaia_std::__nikaia_deep_size!(self.wide_calls) + nikaia_std::__nikaia_deep_size!(self.simd_loads) + nikaia_std::__nikaia_deep_size!(self.simd_lanes) + nikaia_std::__nikaia_deep_size!(self.shifts) + nikaia_std::__nikaia_deep_size!(self.divisions) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.conversions) + nikaia_std::__nikaia_deep_size!(self.classes) + nikaia_std::__nikaia_deep_size!(self.text_lengths) + nikaia_std::__nikaia_deep_size!(self.text_classes) + nikaia_std::__nikaia_deep_size!(self.around) + nikaia_std::__nikaia_deep_size!(self.whole_fields) + nikaia_std::__nikaia_deep_size!(self.whole_types) + nikaia_std::__nikaia_deep_size!(self.whole_loops) + nikaia_std::__nikaia_deep_size!(self.whole_parts) + nikaia_std::__nikaia_deep_size!(self.whole_arms) + nikaia_std::__nikaia_deep_size!(self.array_lengths) + nikaia_std::__nikaia_deep_size!(self.through_loops) + nikaia_std::__nikaia_deep_size!(self.kani) + nikaia_std::__nikaia_deep_size!(self.measures) + nikaia_std::__nikaia_deep_size!(self.measuring) + nikaia_std::__nikaia_deep_size!(self.trace) + nikaia_std::__nikaia_deep_size!(self.decided) + nikaia_std::__nikaia_deep_size!(self.computed) + nikaia_std::__nikaia_deep_size!(self.list_indices) + nikaia_std::__nikaia_deep_size!(self.text_bytes) + nikaia_std::__nikaia_deep_size!(self.text_scalars) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.questions)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsReturns {
@@ -77,6 +83,12 @@ pub struct BoundsReturns {
     pub guards: collections::BTreeSet<i64>,
     pub projected: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsReturns {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.each) + nikaia_std::__nikaia_deep_size!(self.below) + nikaia_std::__nikaia_deep_size!(self.sized) + nikaia_std::__nikaia_deep_size!(self.range) + nikaia_std::__nikaia_deep_size!(self.pending) + nikaia_std::__nikaia_deep_size!(self.at_least) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.under) + nikaia_std::__nikaia_deep_size!(self.scale) + nikaia_std::__nikaia_deep_size!(self.scaled) + nikaia_std::__nikaia_deep_size!(self.at_most) + nikaia_std::__nikaia_deep_size!(self.wholes) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.measures) + nikaia_std::__nikaia_deep_size!(self.lengths) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.listed) + nikaia_std::__nikaia_deep_size!(self.alike) + nikaia_std::__nikaia_deep_size!(self.filled) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.guards) + nikaia_std::__nikaia_deep_size!(self.projected)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Ensured {
@@ -84,6 +96,12 @@ pub struct Ensured {
     pub chars: Vec<bool>,
     pub options: Vec<(String, String)>,
     pub conditions: Vec<Vec<logic::SolverTerm>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Ensured {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.chars) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.conditions)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -112,12 +130,24 @@ pub struct BoundsProven {
     pub asks: i64,
     pub questions: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsProven {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.indices) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.nonnegative) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.conversions) + nikaia_std::__nikaia_deep_size!(self.appends_open) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.loops) + nikaia_std::__nikaia_deep_size!(self.kani_loops) + nikaia_std::__nikaia_deep_size!(self.measures) + nikaia_std::__nikaia_deep_size!(self.ended) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.fields_lost) + nikaia_std::__nikaia_deep_size!(self.returned) + nikaia_std::__nikaia_deep_size!(self.trace) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.held_reads) + nikaia_std::__nikaia_deep_size!(self.checked) + nikaia_std::__nikaia_deep_size!(self.used) + nikaia_std::__nikaia_deep_size!(self.walks) + nikaia_std::__nikaia_deep_size!(self.asks) + nikaia_std::__nikaia_deep_size!(self.questions)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct BoundsFacts {
     pub(crate) ints: collections::BTreeSet<String>,
     pub(crate) facts: Vec<i64>,
     pub(crate) evicted: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsFacts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ints) + nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.evicted)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -130,6 +160,12 @@ pub struct BoundsChanged {
     pub falls: collections::BTreeSet<String>,
     pub bare_falls: collections::BTreeSet<String>,
     pub elements: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsChanged {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.lengths) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.jumps) + nikaia_std::__nikaia_deep_size!(self.drops) + nikaia_std::__nikaia_deep_size!(self.falls) + nikaia_std::__nikaia_deep_size!(self.bare_falls) + nikaia_std::__nikaia_deep_size!(self.elements)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -251,6 +287,12 @@ pub(crate) struct BoundsWalk<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Ke
     pub(crate) asked_shape: Vec<i64>,
     pub(crate) asked_fresh: Vec<i64>,
 }
+#[automatically_derived]
+impl<__S0: nikaia_std::hash::Seed> nikaia_std::block::DeepSize for BoundsWalk<__S0> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.proven) + nikaia_std::__nikaia_deep_size!(self.axioms) + nikaia_std::__nikaia_deep_size!(self.unsized_names) + nikaia_std::__nikaia_deep_size!(self.floors) + nikaia_std::__nikaia_deep_size!(self.pinned) + nikaia_std::__nikaia_deep_size!(self.nonnegative) + nikaia_std::__nikaia_deep_size!(self.codes) + nikaia_std::__nikaia_deep_size!(self.unnamed) + nikaia_std::__nikaia_deep_size!(self.call_names) + nikaia_std::__nikaia_deep_size!(self.loop_classes) + nikaia_std::__nikaia_deep_size!(self.shape) + nikaia_std::__nikaia_deep_size!(self.assumed) + nikaia_std::__nikaia_deep_size!(self.assumed_read) + nikaia_std::__nikaia_deep_size!(self.self_read) + nikaia_std::__nikaia_deep_size!(self.found_asked) + nikaia_std::__nikaia_deep_size!(self.found_read) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.poisoned) + nikaia_std::__nikaia_deep_size!(self.assumed_ends) + nikaia_std::__nikaia_deep_size!(self.written_ends) + nikaia_std::__nikaia_deep_size!(self.steady) + nikaia_std::__nikaia_deep_size!(self.end_roots) + nikaia_std::__nikaia_deep_size!(self.unread) + nikaia_std::__nikaia_deep_size!(self.collecting) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.growing) + nikaia_std::__nikaia_deep_size!(self.grow_failed) + nikaia_std::__nikaia_deep_size!(self.falling) + nikaia_std::__nikaia_deep_size!(self.fall_failed) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.missed) + nikaia_std::__nikaia_deep_size!(self.missed_goals) + nikaia_std::__nikaia_deep_size!(self.through_loops) + nikaia_std::__nikaia_deep_size!(self.turns) + nikaia_std::__nikaia_deep_size!(self.leaving) + nikaia_std::__nikaia_deep_size!(self.settled_loops) + nikaia_std::__nikaia_deep_size!(self.past_trial) + nikaia_std::__nikaia_deep_size!(self.measured) + nikaia_std::__nikaia_deep_size!(self.smaller) + nikaia_std::__nikaia_deep_size!(self.past_skipped) + nikaia_std::__nikaia_deep_size!(self.trial_settled) + nikaia_std::__nikaia_deep_size!(self.flagged) + nikaia_std::__nikaia_deep_size!(self.typed) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.rule_roots) + nikaia_std::__nikaia_deep_size!(self.rule_facts) + nikaia_std::__nikaia_deep_size!(self.capped) + nikaia_std::__nikaia_deep_size!(self.ordered) + nikaia_std::__nikaia_deep_size!(self.checking) + nikaia_std::__nikaia_deep_size!(self.checked_results) + nikaia_std::__nikaia_deep_size!(self.rule_failed) + nikaia_std::__nikaia_deep_size!(self.rule_given) + nikaia_std::__nikaia_deep_size!(self.rule_evicted) + nikaia_std::__nikaia_deep_size!(self.rule_lost_rows) + nikaia_std::__nikaia_deep_size!(self.rule_open) + nikaia_std::__nikaia_deep_size!(self.rule_open_at) + nikaia_std::__nikaia_deep_size!(self.rule_method) + nikaia_std::__nikaia_deep_size!(self.trace_why) + nikaia_std::__nikaia_deep_size!(self.rule_lost) + nikaia_std::__nikaia_deep_size!(self.rule_locals) + nikaia_std::__nikaia_deep_size!(self.rule_loops) + nikaia_std::__nikaia_deep_size!(self.pair_pending) + nikaia_std::__nikaia_deep_size!(self.pair_extra) + nikaia_std::__nikaia_deep_size!(self.rule_built) + nikaia_std::__nikaia_deep_size!(self.rule_built_literal) + nikaia_std::__nikaia_deep_size!(self.return_params) + nikaia_std::__nikaia_deep_size!(self.return_each) + nikaia_std::__nikaia_deep_size!(self.return_below) + nikaia_std::__nikaia_deep_size!(self.return_names) + nikaia_std::__nikaia_deep_size!(self.return_seen) + nikaia_std::__nikaia_deep_size!(self.return_lost) + nikaia_std::__nikaia_deep_size!(self.return_ranging) + nikaia_std::__nikaia_deep_size!(self.return_range) + nikaia_std::__nikaia_deep_size!(self.return_unranged) + nikaia_std::__nikaia_deep_size!(self.return_scalars) + nikaia_std::__nikaia_deep_size!(self.return_lens) + nikaia_std::__nikaia_deep_size!(self.return_at_least) + nikaia_std::__nikaia_deep_size!(self.return_tops) + nikaia_std::__nikaia_deep_size!(self.return_at_most) + nikaia_std::__nikaia_deep_size!(self.return_within) + nikaia_std::__nikaia_deep_size!(self.return_under) + nikaia_std::__nikaia_deep_size!(self.return_scale) + nikaia_std::__nikaia_deep_size!(self.return_scaled_lens) + nikaia_std::__nikaia_deep_size!(self.return_scaled) + nikaia_std::__nikaia_deep_size!(self.return_wanted) + nikaia_std::__nikaia_deep_size!(self.return_wanted_alike) + nikaia_std::__nikaia_deep_size!(self.return_wanted_filled) + nikaia_std::__nikaia_deep_size!(self.return_sources) + nikaia_std::__nikaia_deep_size!(self.return_listed) + nikaia_std::__nikaia_deep_size!(self.return_lengths) + nikaia_std::__nikaia_deep_size!(self.return_reaches) + nikaia_std::__nikaia_deep_size!(self.return_alike) + nikaia_std::__nikaia_deep_size!(self.return_filled) + nikaia_std::__nikaia_deep_size!(self.return_fixed) + nikaia_std::__nikaia_deep_size!(self.return_measured) + nikaia_std::__nikaia_deep_size!(self.return_assumed) + nikaia_std::__nikaia_deep_size!(self.return_field) + nikaia_std::__nikaia_deep_size!(self.found_at) + nikaia_std::__nikaia_deep_size!(self.found_field) + nikaia_std::__nikaia_deep_size!(self.trace) + nikaia_std::__nikaia_deep_size!(self.defining) + nikaia_std::__nikaia_deep_size!(self.comparing) + nikaia_std::__nikaia_deep_size!(self.element_links) + nikaia_std::__nikaia_deep_size!(self.turn_rows) + nikaia_std::__nikaia_deep_size!(self.answers) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.decided) + nikaia_std::__nikaia_deep_size!(self.walks) + nikaia_std::__nikaia_deep_size!(self.asks) + nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.own_check) + nikaia_std::__nikaia_deep_size!(self.asked_shape) + nikaia_std::__nikaia_deep_size!(self.asked_fresh)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct BoundsAsk {
@@ -261,11 +303,23 @@ pub(crate) struct BoundsAsk {
     pub(crate) at: i64,
     pub(crate) after: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsAsk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.goal) + nikaia_std::__nikaia_deep_size!(self.proved) + nikaia_std::__nikaia_deep_size!(self.obvious) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.after)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct BoundsKept {
     pub(crate) facts: Vec<i64>,
     pub(crate) goal: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.goal)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -274,6 +328,12 @@ pub(crate) struct BoundsTurn {
     pub(crate) failed: collections::BTreeSet<i64>,
     pub(crate) jumps: collections::BTreeSet<i64>,
     pub(crate) forward: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsTurn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.guesses) + nikaia_std::__nikaia_deep_size!(self.failed) + nikaia_std::__nikaia_deep_size!(self.jumps) + nikaia_std::__nikaia_deep_size!(self.forward)
+    }
 }
 
 pub(crate) fn length_below() -> i64 { 1152921504606846976i64 }
@@ -461,6 +521,12 @@ pub(crate) struct FieldsWalked {
     pub(crate) fields: collections::BTreeMap<String, Range>,
     pub(crate) fields_lost: collections::BTreeSet<String>,
     pub(crate) questions: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldsWalked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.fields_read) + nikaia_std::__nikaia_deep_size!(self.absent) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.fields_lost) + nikaia_std::__nikaia_deep_size!(self.questions)
+    }
 }
 
 #[inline(always)]
@@ -1418,6 +1484,12 @@ pub(crate) struct BoundsMissed {
     pub(crate) stamp: i64,
     pub(crate) goal: i64,
     pub(crate) facts: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsMissed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.stamp) + nikaia_std::__nikaia_deep_size!(self.goal) + nikaia_std::__nikaia_deep_size!(self.facts)
+    }
 }
 
 pub(crate) fn bounding_proves<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &BoundsFacts, goal: i64, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> bool { bounding_proves_as(walk, facts, goal, &mut *ask, false) }
@@ -3347,6 +3419,12 @@ pub(crate) struct BoundsSum {
     pub(crate) leaves: i64,
     pub(crate) fits: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsSum {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.times) + nikaia_std::__nikaia_deep_size!(self.constant) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.fits)
+    }
+}
 
 pub(crate) fn bounding_sums_folded<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, fact: i64) -> i64 {
     match walk.arena.at(fact) {
@@ -4254,6 +4332,12 @@ pub(crate) struct BoundsLeft {
     pub(crate) old: String,
     pub(crate) most: i64,
     pub(crate) room: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsLeft {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.old) + nikaia_std::__nikaia_deep_size!(self.most) + nikaia_std::__nikaia_deep_size!(self.room)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -5927,6 +6011,12 @@ pub(crate) struct BoundsInvariant {
     pub(crate) settled: bool,
     pub(crate) ways: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsInvariant {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.guesses) + nikaia_std::__nikaia_deep_size!(self.origins) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.past) + nikaia_std::__nikaia_deep_size!(self.settled) + nikaia_std::__nikaia_deep_size!(self.ways)
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
@@ -6033,6 +6123,12 @@ pub(crate) struct BoundsKaniNames {
     pub(crate) turn_spelled: Option<String>,
     pub(crate) first: i64,
     pub(crate) scaled: Vec<(i64, String, i64, i64)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsKaniNames {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.turn) + nikaia_std::__nikaia_deep_size!(self.turn_spelled) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.scaled)
+    }
 }
 
 pub(crate) fn bounding_kani_key(expr: &Expr) -> i64 { node_key(expr) }
@@ -6205,6 +6301,12 @@ pub struct BoundsKaniLoop {
     pub why: String,
     pub changes: Option<Vec<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsKaniLoop {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.why) + nikaia_std::__nikaia_deep_size!(self.changes)
+    }
+}
 
 pub fn bounds_kani_loop(loops: &collections::BTreeMap<i64, String>, key: i64) -> BoundsKaniLoop {
     let kept = match *nikaia_std::index::get(&loops, &key) { Some(__nikaia_value) => __nikaia_value, None => return BoundsKaniLoop { facts: vec![], why: String::from("the prover kept no facts of it"), changes: None } };
@@ -6250,6 +6352,12 @@ pub(crate) struct BoundsMark {
     pub(crate) leaving: collections::BTreeSet<i64>,
     pub(crate) returns: BoundsJoined,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsMark {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.proven) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.poisoned) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.missed) + nikaia_std::__nikaia_deep_size!(self.missed_goals) + nikaia_std::__nikaia_deep_size!(self.turns) + nikaia_std::__nikaia_deep_size!(self.grow_failed) + nikaia_std::__nikaia_deep_size!(self.fall_failed) + nikaia_std::__nikaia_deep_size!(self.checked_results) + nikaia_std::__nikaia_deep_size!(self.rule_failed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.flagged) + nikaia_std::__nikaia_deep_size!(self.leaving) + nikaia_std::__nikaia_deep_size!(self.returns)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct BoundsJoined {
@@ -6270,6 +6378,12 @@ pub(crate) struct BoundsJoined {
     pub(crate) filled: Option<collections::BTreeSet<String>>,
     pub(crate) fixed: Option<collections::BTreeMap<String, i64>>,
     pub(crate) measured: collections::BTreeSet<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsJoined {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.below) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.range) + nikaia_std::__nikaia_deep_size!(self.unranged) + nikaia_std::__nikaia_deep_size!(self.at_least) + nikaia_std::__nikaia_deep_size!(self.at_most) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.under) + nikaia_std::__nikaia_deep_size!(self.scaled) + nikaia_std::__nikaia_deep_size!(self.lengths) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.alike) + nikaia_std::__nikaia_deep_size!(self.filled) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.measured)
+    }
 }
 
 pub(crate) fn bounding_joined<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>) -> BoundsJoined {
@@ -6690,6 +6804,12 @@ pub(crate) struct BoundsProposals {
     pub(crate) ghosts: Vec<i64>,
     pub(crate) fixed: Vec<i64>,
     pub(crate) candidates: Vec<(i64, String)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsProposals {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ghosts) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.candidates)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7216,6 +7336,12 @@ pub(crate) struct BoundsSteps {
     pub(crate) live: bool,
     pub(crate) roomy: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsSteps {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.high) + nikaia_std::__nikaia_deep_size!(self.gap_low) + nikaia_std::__nikaia_deep_size!(self.gap_high) + nikaia_std::__nikaia_deep_size!(self.live) + nikaia_std::__nikaia_deep_size!(self.roomy)
+    }
+}
 
 #[inline(always)]
 pub(crate) fn bounding_steps_add(state: &mut BoundsSteps, k: i64, by: i64) {
@@ -7664,6 +7790,12 @@ pub(crate) struct BoundsScales {
     pub(crate) names: Vec<String>,
     pub(crate) a: Vec<i64>,
     pub(crate) b: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsScales {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.a) + nikaia_std::__nikaia_deep_size!(self.b)
+    }
 }
 
 #[inline(always)]
@@ -10686,6 +10818,12 @@ pub(crate) struct ReturnsWalked {
     pub(crate) scaled: collections::BTreeSet<i64>,
     pub(crate) at_most: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ReturnsWalked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.goals) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.returned) + nikaia_std::__nikaia_deep_size!(self.sized) + nikaia_std::__nikaia_deep_size!(self.range) + nikaia_std::__nikaia_deep_size!(self.related) + nikaia_std::__nikaia_deep_size!(self.at_least) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.under) + nikaia_std::__nikaia_deep_size!(self.scaled) + nikaia_std::__nikaia_deep_size!(self.at_most)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ReturnsGoals {
@@ -10699,6 +10837,12 @@ pub(crate) struct ReturnsGoals {
     pub(crate) ranging: bool,
     pub(crate) field: String,
     pub(crate) scale: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ReturnsGoals {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.each) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.scalars) + nikaia_std::__nikaia_deep_size!(self.lens) + nikaia_std::__nikaia_deep_size!(self.scaled_lens) + nikaia_std::__nikaia_deep_size!(self.tops) + nikaia_std::__nikaia_deep_size!(self.listing) + nikaia_std::__nikaia_deep_size!(self.ranging) + nikaia_std::__nikaia_deep_size!(self.field) + nikaia_std::__nikaia_deep_size!(self.scale)
+    }
 }
 
 pub(crate) fn bounding_returns_goals<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, each: bool) -> ReturnsGoals { ReturnsGoals { each, params: walk.return_params.copy_owned(), scalars: walk.return_scalars.copy_owned(), lens: walk.return_lens.copy_owned(), scaled_lens: walk.return_scaled_lens.copy_owned(), tops: walk.return_tops.copy_owned(), listing: walk.return_each, ranging: walk.return_ranging, field: nikaia_std::block::Text::from(walk.return_field.to_string()), scale: walk.return_scale } }
@@ -10717,6 +10861,12 @@ pub(crate) struct ReturnsMeasured {
     pub(crate) filled: collections::BTreeSet<String>,
     pub(crate) fixed: collections::BTreeMap<String, i64>,
     pub(crate) guards: collections::BTreeSet<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ReturnsMeasured {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lengths_asked) + nikaia_std::__nikaia_deep_size!(self.alike_asked) + nikaia_std::__nikaia_deep_size!(self.filled_asked) + nikaia_std::__nikaia_deep_size!(self.listed) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.lengths) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.alike) + nikaia_std::__nikaia_deep_size!(self.filled) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.guards)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

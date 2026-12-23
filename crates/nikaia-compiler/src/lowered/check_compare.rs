@@ -17,6 +17,12 @@ pub enum CompareStrength {
     Ranks,
     Hashes,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CompareStrength {
+    fn heap(&self) -> usize {
+        match self { Self::Compares => 0, Self::Totally => 0, Self::Orders => 0, Self::Ranks => 0, Self::Hashes => 0 }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CheckComparable<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
@@ -31,6 +37,12 @@ pub struct CheckComparable<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> CheckComparable<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> nikaia_std::block::DeepSize for CheckComparable<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.enums) + nikaia_std::__nikaia_deep_size!(self.payloads) + nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library)
+    }
 }
 
 impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
@@ -305,6 +317,12 @@ pub struct CompareDeclared {
     pub totally: Vec<String>,
     pub hashes: Vec<String>,
     pub uncloned: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CompareDeclared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.compares) + nikaia_std::__nikaia_deep_size!(self.totally) + nikaia_std::__nikaia_deep_size!(self.hashes) + nikaia_std::__nikaia_deep_size!(self.uncloned)
+    }
 }
 
 pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> CompareDeclared {

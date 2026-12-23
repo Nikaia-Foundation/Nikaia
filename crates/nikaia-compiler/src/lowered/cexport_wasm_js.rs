@@ -7,6 +7,12 @@ pub struct CxJsBack {
     pub kinds: Vec<String>,
     pub result: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxJsBack {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.result)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CxWasmJs {
@@ -20,6 +26,12 @@ pub struct CxWasmJs {
     pub methods: Vec<(String, String)>,
     pub method_types: Vec<(String, String)>,
     pub backs: Vec<CxJsBack>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxWasmJs {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.exported) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.typed) + nikaia_std::__nikaia_deep_size!(self.constructors) + nikaia_std::__nikaia_deep_size!(self.constructor_types) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.method_types) + nikaia_std::__nikaia_deep_size!(self.backs)
+    }
 }
 
 #[inline(always)]

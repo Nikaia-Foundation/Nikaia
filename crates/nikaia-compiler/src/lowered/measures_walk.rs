@@ -14,6 +14,12 @@ pub struct MeasuresAsked {
     pub counts: collections::BTreeMap<String, i64>,
     pub functions: collections::BTreeMap<i64, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MeasuresAsked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.loops) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.forms) + nikaia_std::__nikaia_deep_size!(self.counts) + nikaia_std::__nikaia_deep_size!(self.functions)
+    }
+}
 
 impl MeasuresAsked {
     pub fn none() -> MeasuresAsked { MeasuresAsked { on: false, loops: false, calls: collections::BTreeMap::new(), forms: collections::BTreeMap::new(), counts: collections::BTreeMap::new(), functions: collections::BTreeMap::new() } }
@@ -27,6 +33,12 @@ pub struct MeasureForm {
     pub first: String,
     pub second: String,
     pub shown: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MeasureForm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.a) + nikaia_std::__nikaia_deep_size!(self.b) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.second) + nikaia_std::__nikaia_deep_size!(self.shown)
+    }
 }
 
 pub const MEASURE_OPEN: i64 = 0;

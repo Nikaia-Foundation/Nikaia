@@ -6,6 +6,12 @@ pub(crate) struct ConstructsWalk {
     pub(crate) starts: Vec<i64>,
     pub(crate) uses: Vec<(i64, String)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ConstructsWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.uses)
+    }
+}
 
 impl ConstructsWalk {
     pub(crate) fn line(&self, at: i64) -> i64 {

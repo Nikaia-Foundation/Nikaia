@@ -10,6 +10,12 @@ pub enum ClaimHeld {
     Refused,
     ProvedThrough(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ClaimHeld {
+    fn heap(&self) -> usize {
+        match self { Self::ByTheTest => 0, Self::Proved => 0, Self::Precondition(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::AtRunTime(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Refused => 0, Self::ProvedThrough(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PreconditionCheck {
@@ -18,12 +24,24 @@ pub struct PreconditionCheck {
     pub message: Option<String>,
     pub operands: Vec<(String, String)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PreconditionCheck {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.operands)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CallReach {
     Proved,
     Checked(Vec<PreconditionCheck>),
     Through(Vec<String>, Vec<PreconditionCheck>),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CallReach {
+    fn heap(&self) -> usize {
+        match self { Self::Proved => 0, Self::Checked(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Through(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+    }
 }
 
 pub fn joined_reach(a: CallReach, b: CallReach) -> CallReach {
@@ -50,6 +68,12 @@ pub struct Published {
     pub ensures: Vec<String>,
     pub inferred: Vec<String>,
     pub from: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Published {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.requires) + nikaia_std::__nikaia_deep_size!(self.ensures) + nikaia_std::__nikaia_deep_size!(self.inferred) + nikaia_std::__nikaia_deep_size!(self.from)
+    }
 }
 
 impl Published {

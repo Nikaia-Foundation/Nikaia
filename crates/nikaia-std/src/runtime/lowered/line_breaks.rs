@@ -6,6 +6,12 @@ pub struct LineBreaks {
     pub end: i64,
     pub newline: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LineBreaks {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.newline)
+    }
+}
 
 pub fn line_breaks() -> LineBreaks { LineBreaks { end: 0, newline: false } }
 

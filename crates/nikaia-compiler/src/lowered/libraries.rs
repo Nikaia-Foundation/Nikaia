@@ -5,6 +5,12 @@
 pub enum LibrariesRefusal {
     Refused(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LibrariesRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 impl LibrariesRefusal {
     pub fn message(&self) -> String {
@@ -58,6 +64,12 @@ pub fn libraries_taken(package: &str, found_by: &str, said: &str, on_macos: bool
 pub enum Flags {
     Taken { flags: Vec<String> },
     Refused { word: String },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Flags {
+    fn heap(&self) -> usize {
+        match self { Self::Taken { flags } => nikaia_std::__nikaia_deep_size!(*flags), Self::Refused { word } => nikaia_std::__nikaia_deep_size!(*word) }
+    }
 }
 
 pub fn filtered(said: &str, on_macos: bool) -> Flags {

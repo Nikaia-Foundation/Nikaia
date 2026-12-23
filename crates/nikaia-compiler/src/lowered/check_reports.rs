@@ -11,6 +11,12 @@ pub enum CheckWall {
     Unwritable { dir: String },
     Unreadable { detail: String },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWall {
+    fn heap(&self) -> usize {
+        match self { Self::Refused { detail } => nikaia_std::__nikaia_deep_size!(*detail), Self::NoCrossedForm { ty, because } => nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*because), Self::InsideAnother { outer } => nikaia_std::__nikaia_deep_size!(*outer), Self::NowhereToBuild => 0, Self::DidNotBuild { detail } => nikaia_std::__nikaia_deep_size!(*detail), Self::Unwritable { dir } => nikaia_std::__nikaia_deep_size!(*dir), Self::Unreadable { detail } => nikaia_std::__nikaia_deep_size!(*detail) }
+    }
+}
 
 pub(crate) fn report_indented(text: &str) -> String {
     let mut out: String = String::from("");

@@ -13,6 +13,12 @@ pub struct PrTrivia {
     pub starts: Vec<i64>,
     pub ends: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PrTrivia {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.newline) + nikaia_std::__nikaia_deep_size!(self.doc) + nikaia_std::__nikaia_deep_size!(self.doc_end) + nikaia_std::__nikaia_deep_size!(self.doc_reaches) + nikaia_std::__nikaia_deep_size!(self.doc_live) + nikaia_std::__nikaia_deep_size!(self.trivia_start) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.ends)
+    }
+}
 
 pub fn pr_trivia() -> PrTrivia { PrTrivia { end: 0, newline: false, doc: String::from(""), doc_end: 0, doc_reaches: 0, doc_live: false, trivia_start: 0, starts: vec![], ends: vec![] } }
 

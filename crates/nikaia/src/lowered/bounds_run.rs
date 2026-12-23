@@ -12,6 +12,12 @@ pub struct Across {
     pub own: Option<compiler::BoundsFound>,
     pub returns: collections::BTreeMap<String, compiler::BoundsReturns>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Across {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.foreign) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.returns)
+    }
+}
 
 impl Across {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -25,16 +31,34 @@ pub(crate) struct BoundsKept {
     pub(crate) any: bool,
     pub(crate) proven: compiler::BoundsAllProven,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.question) + nikaia_std::__nikaia_deep_size!(self.any) + nikaia_std::__nikaia_deep_size!(self.proven)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct BoundsOpened {
     pub(crate) question: Vec<u64>,
     pub(crate) found: collections::BTreeMap<i64, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsOpened {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.question) + nikaia_std::__nikaia_deep_size!(self.found)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct BoundsSlot {
     pub(crate) kept: Option<BoundsKept>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsSlot {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kept)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -43,10 +67,22 @@ pub(crate) struct BoundsState {
     pub(crate) kept: Option<BoundsKept>,
     pub(crate) opened: BoundsOpened,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsState {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.across) + nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.opened)
+    }
+}
 
 #[derive(Debug)]
 pub struct BoundsHeld {
     pub(crate) state: nikaia_std::lock::Crossing<BoundsState>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsHeld {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.state)
+    }
 }
 
 impl BoundsHeld {
@@ -85,6 +121,12 @@ pub(crate) struct BoundsAsking {
     pub(crate) through_loops: bool,
     pub(crate) rules: bool,
     pub(crate) opened: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsAsking {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.trace) + nikaia_std::__nikaia_deep_size!(self.through_loops) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.opened)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -308,6 +350,12 @@ pub(crate) struct BoundsHash {
     pub(crate) one: u64,
     pub(crate) two: u64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsHash {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.one) + nikaia_std::__nikaia_deep_size!(self.two)
+    }
+}
 
 impl BoundsHash {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -329,11 +377,23 @@ pub(crate) struct BoundsAsked {
     pub(crate) read: BoundsHash,
     pub(crate) ledgers: Vec<BoundsHash>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsAsked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.read) + nikaia_std::__nikaia_deep_size!(self.ledgers)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsHashed {
     pub(crate) each: collections::BTreeMap<String, BoundsHash>,
     pub(crate) sum: BoundsHash,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsHashed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.each) + nikaia_std::__nikaia_deep_size!(self.sum)
+    }
 }
 
 impl BoundsHashed {
@@ -355,6 +415,12 @@ impl BoundsHashed {
 pub struct BoundsStd {
     pub(crate) sum: BoundsHash,
     pub(crate) twins_agree: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsStd {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sum) + nikaia_std::__nikaia_deep_size!(self.twins_agree)
+    }
 }
 
 impl BoundsStd {

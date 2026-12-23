@@ -7,11 +7,23 @@ pub enum Number {
     Refused { message: String, consumed: i64 },
     Taken { magnitude: u64, negative: bool, consumed: i64 },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Number {
+    fn heap(&self) -> usize {
+        match self { Self::Not => 0, Self::Refused { message, consumed } => nikaia_std::__nikaia_deep_size!(*message) + nikaia_std::__nikaia_deep_size!(*consumed), Self::Taken { magnitude, negative, consumed } => nikaia_std::__nikaia_deep_size!(*magnitude) + nikaia_std::__nikaia_deep_size!(*negative) + nikaia_std::__nikaia_deep_size!(*consumed) }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Scale {
     pub by: u64,
     pub len: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Scale {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by) + nikaia_std::__nikaia_deep_size!(self.len)
+    }
 }
 
 pub(crate) fn digit_of(ch: scalar, radix: i64) -> i64 {

@@ -43,6 +43,12 @@ pub struct MapTable<T> {
     pub(crate) items: i64,
     pub(crate) growth_left: i64,
 }
+#[automatically_derived]
+impl<T> nikaia_std::block::DeepSize for MapTable<T> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.mask) + nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.growth_left)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -903,6 +909,12 @@ pub struct MapCursor {
     pub(crate) mask: i64,
     pub(crate) at: i64,
     pub(crate) left: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MapCursor {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.control) + nikaia_std::__nikaia_deep_size!(self.mask) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.left)
+    }
 }
 
 impl MapCursor {

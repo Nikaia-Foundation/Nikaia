@@ -15,6 +15,12 @@ pub struct BodyShape {
     pub kinds: collections::BTreeMap<String, String>,
     pub seeds: collections::BTreeMap<String, Range>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BodyShape {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.constants) + nikaia_std::__nikaia_deep_size!(self.unsigned) + nikaia_std::__nikaia_deep_size!(self.narrow) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.twice) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.seeds)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RulesChecked {
@@ -26,6 +32,12 @@ pub struct RulesChecked {
     pub looked: collections::BTreeSet<String>,
     pub returning: collections::BTreeMap<String, bool>,
     pub failed: collections::BTreeSet<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RulesChecked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.absent) + nikaia_std::__nikaia_deep_size!(self.selves) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.looked) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.failed)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -52,6 +64,12 @@ pub struct Around {
     pub rule_seen: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub rule_unseeded: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Around {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.changing_methods) + nikaia_std::__nikaia_deep_size!(self.changing_params) + nikaia_std::__nikaia_deep_size!(self.changing_receivers) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.rules_unread) + nikaia_std::__nikaia_deep_size!(self.rules_open) + nikaia_std::__nikaia_deep_size!(self.rule_types) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.held_reads) + nikaia_std::__nikaia_deep_size!(self.checked) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.field_writers) + nikaia_std::__nikaia_deep_size!(self.field_bounds) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.rule_seeds) + nikaia_std::__nikaia_deep_size!(self.rule_phase) + nikaia_std::__nikaia_deep_size!(self.rule_seen) + nikaia_std::__nikaia_deep_size!(self.rule_unseeded)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Look {
@@ -59,6 +77,12 @@ pub(crate) enum Look {
     Lets,
     Aliases,
     Lost,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Look {
+    fn heap(&self) -> usize {
+        match self { Self::Bound => 0, Self::Lets => 0, Self::Aliases => 0, Self::Lost => 0 }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -68,6 +92,12 @@ pub(crate) struct ShapeSeen {
     pub(crate) lost: collections::BTreeSet<String>,
     pub(crate) returning: collections::BTreeSet<String>,
     pub(crate) binding: &'static str,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ShapeSeen {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.shape) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.binding)
+    }
 }
 
 pub(crate) fn shape_bound_counts(args: &[FnArg], body: &Block, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, i64> {

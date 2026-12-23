@@ -6,12 +6,24 @@ pub(crate) struct SvLin {
     pub(crate) terms: collections::BTreeMap<String, SvRat>,
     pub(crate) c: SvRat,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvLin {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.terms) + nikaia_std::__nikaia_deep_size!(self.c)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum SvVal {
     Formula(i64),
     Lin(SvLin),
     Bv(Vec<i64>),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvVal {
+    fn heap(&self) -> usize {
+        match self { Self::Formula(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Lin(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Bv(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -22,11 +34,23 @@ pub enum SvReadWhy {
     Overflow(String),
     Malformed(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvReadWhy {
+    fn heap(&self) -> usize {
+        match self { Self::Syntax(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unsupported(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Undeclared(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Overflow(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Malformed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum SvGot {
     Val(SvVal),
     Failed(SvReadWhy),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvGot {
+    fn heap(&self) -> usize {
+        match self { Self::Val(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -34,12 +58,24 @@ pub(crate) struct SvFun {
     pub(crate) params: Vec<String>,
     pub(crate) body: LgSexp,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvFun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.body)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvIte {
     pub(crate) c: i64,
     pub(crate) a: SvLin,
     pub(crate) b: SvLin,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvIte {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.a) + nikaia_std::__nikaia_deep_size!(self.b)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -50,11 +86,23 @@ pub struct SvNl {
     pub(crate) b: String,
     pub(crate) partner: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvNl {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.op) + nikaia_std::__nikaia_deep_size!(self.a) + nikaia_std::__nikaia_deep_size!(self.b) + nikaia_std::__nikaia_deep_size!(self.partner)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvUfun {
     pub(crate) args: Vec<String>,
     pub(crate) result: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvUfun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.result)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -62,6 +110,12 @@ pub struct SvUfTerm {
     pub name: String,
     pub func: String,
     pub args: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvUfTerm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.func) + nikaia_std::__nikaia_deep_size!(self.args)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -91,6 +145,12 @@ pub(crate) struct SvSmtReader {
     pub(crate) unames: collections::BTreeSet<String>,
     pub(crate) apps: Vec<SvUfTerm>,
     pub(crate) arrays: collections::BTreeMap<String, SvArraySort>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSmtReader {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.ints) + nikaia_std::__nikaia_deep_size!(self.reals) + nikaia_std::__nikaia_deep_size!(self.bools) + nikaia_std::__nikaia_deep_size!(self.bound_names) + nikaia_std::__nikaia_deep_size!(self.bound_values) + nikaia_std::__nikaia_deep_size!(self.defined) + nikaia_std::__nikaia_deep_size!(self.funs) + nikaia_std::__nikaia_deep_size!(self.side) + nikaia_std::__nikaia_deep_size!(self.fresh) + nikaia_std::__nikaia_deep_size!(self.ites) + nikaia_std::__nikaia_deep_size!(self.folds) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.nl) + nikaia_std::__nikaia_deep_size!(self.nl_names) + nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.bvs) + nikaia_std::__nikaia_deep_size!(self.bv_gates) + nikaia_std::__nikaia_deep_size!(self.bv_read) + nikaia_std::__nikaia_deep_size!(self.bv_defs) + nikaia_std::__nikaia_deep_size!(self.sorts) + nikaia_std::__nikaia_deep_size!(self.ufuns) + nikaia_std::__nikaia_deep_size!(self.unames) + nikaia_std::__nikaia_deep_size!(self.apps) + nikaia_std::__nikaia_deep_size!(self.arrays)
+    }
 }
 
 pub(crate) fn sv_nesting_limit() -> i64 { 1200 }
@@ -1023,11 +1083,23 @@ pub struct SvSorts {
     pub(crate) unames: collections::BTreeSet<String>,
     pub(crate) arrays: collections::BTreeMap<String, SvArraySort>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSorts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.reals) + nikaia_std::__nikaia_deep_size!(self.nl) + nikaia_std::__nikaia_deep_size!(self.bv) + nikaia_std::__nikaia_deep_size!(self.apps) + nikaia_std::__nikaia_deep_size!(self.unames) + nikaia_std::__nikaia_deep_size!(self.arrays)
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum SvSmtRead {
     Script(LgScript, SvSorts),
     Failed(SvReadWhy),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSmtRead {
+    fn heap(&self) -> usize {
+        match self { Self::Script(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {

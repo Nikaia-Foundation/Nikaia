@@ -8,6 +8,12 @@ pub struct BigInt {
     low: u64,
     digits: Vec<u64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BigInt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sign) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.digits)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

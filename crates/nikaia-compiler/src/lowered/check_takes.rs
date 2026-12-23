@@ -6,6 +6,12 @@ pub struct CheckUse {
     pub at: i64,
     pub path: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckUse {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CheckMissing {
@@ -14,6 +20,12 @@ pub(crate) struct CheckMissing {
     pub(crate) seq: i64,
     pub(crate) way: i64,
     pub(crate) parts: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckMissing {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.subject) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.seq) + nikaia_std::__nikaia_deep_size!(self.way) + nikaia_std::__nikaia_deep_size!(self.parts)
+    }
 }
 
 impl CheckState {
@@ -1516,11 +1528,23 @@ pub struct CheckLastWalk {
     pub viewed: bool,
     pub viewers: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckLastWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.read) + nikaia_std::__nikaia_deep_size!(self.round) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.viewed) + nikaia_std::__nikaia_deep_size!(self.viewers)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CheckWalkOpen {
     pub(crate) at: i64,
     pub(crate) name: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalkOpen {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.name)
+    }
 }
 
 pub(crate) fn check_last_walks(words: &winnow_grammar::InternerContext, body: &Block) -> collections::BTreeMap<i64, CheckLastWalk> {

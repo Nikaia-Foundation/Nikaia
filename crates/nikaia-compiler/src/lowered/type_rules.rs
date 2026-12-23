@@ -11,12 +11,24 @@ pub struct TrRule {
     pub message: Option<Expr>,
     pub span: Span,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrRule {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.claim) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrRuled {
     pub fields: collections::BTreeSet<String>,
     pub rules: Vec<TrRule>,
     pub binding: winnow_grammar::Symbol,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrRuled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.binding)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -25,17 +37,35 @@ pub struct TrRefusal {
     pub head: String,
     pub help: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.help)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrFound {
     pub ruled: collections::BTreeMap<String, TrRuled>,
     pub refusal: Option<TrRefusal>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ruled) + nikaia_std::__nikaia_deep_size!(self.refusal)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TrMethods {
     pub all: collections::BTreeSet<String>,
     pub changing: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrMethods {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.all) + nikaia_std::__nikaia_deep_size!(self.changing)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -44,6 +74,12 @@ pub struct TrDeclared {
     pub read: collections::BTreeSet<String>,
     pub rules: Vec<String>,
     pub open: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrDeclared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.read) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.open)
+    }
 }
 
 pub(crate) fn tr_span(s: &Span) -> Span { Span { start: s.start, end: s.end } }
@@ -819,6 +855,12 @@ pub(crate) enum TrJob {
     Dropping { changed: collections::BTreeSet<String> },
     Sized(TrSizedExit),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrJob {
+    fn heap(&self) -> usize {
+        match self { Self::Leaving { checked, kept, type_name, base, in_lambdas } => nikaia_std::__nikaia_deep_size!(*checked) + nikaia_std::__nikaia_deep_size!(*kept) + nikaia_std::__nikaia_deep_size!(*type_name) + nikaia_std::__nikaia_deep_size!(*base) + nikaia_std::__nikaia_deep_size!(*in_lambdas), Self::Literals => 0, Self::Fields { binding, values } => nikaia_std::__nikaia_deep_size!(*binding) + nikaia_std::__nikaia_deep_size!(*values), Self::Dropping { changed } => nikaia_std::__nikaia_deep_size!(*changed), Self::Sized(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 pub(crate) fn tr_at(spans: &collections::BTreeMap<u32, Span>, id: u32, span: &Span) -> Span {
     let found = match spans.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return tr_span(span) };
@@ -970,6 +1012,12 @@ pub(crate) struct TrElements {
     pub(crate) lists: collections::BTreeMap<String, String>,
     pub(crate) holders: collections::BTreeMap<String, String>,
     pub(crate) values: collections::BTreeMap<String, String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrElements {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.holders) + nikaia_std::__nikaia_deep_size!(self.values)
+    }
 }
 
 pub(crate) fn tr_list_fields_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, collections::BTreeMap<String, String>> {
@@ -1886,6 +1934,12 @@ pub struct TrSizedFound {
     pub plain: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub refusal: Option<TrRefusal>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrSizedFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lens) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.refusal)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrSizedExit {
@@ -1896,6 +1950,12 @@ pub struct TrSizedExit {
     pub plain: collections::BTreeSet<String>,
     pub elements: collections::BTreeSet<String>,
     pub in_lambdas: collections::BTreeSet<u32>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrSizedExit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.method) + nikaia_std::__nikaia_deep_size!(self.len) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.elements) + nikaia_std::__nikaia_deep_size!(self.in_lambdas)
+    }
 }
 
 pub(crate) fn tr_sized_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> TrSizedFound {

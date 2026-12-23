@@ -20,16 +20,34 @@ pub struct LoopRecord {
     pub past: collections::BTreeMap<String, String>,
     pub tail: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopRecord {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.problem) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.ranged) + nikaia_std::__nikaia_deep_size!(self.grows) + nikaia_std::__nikaia_deep_size!(self.capped) + nikaia_std::__nikaia_deep_size!(self.counter) + nikaia_std::__nikaia_deep_size!(self.turns) + nikaia_std::__nikaia_deep_size!(self.asserts) + nikaia_std::__nikaia_deep_size!(self.guard) + nikaia_std::__nikaia_deep_size!(self.past) + nikaia_std::__nikaia_deep_size!(self.tail)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LoopTurn {
     pub constraints: Vec<i64>,
     pub values: collections::BTreeMap<String, i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopTurn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.constraints) + nikaia_std::__nikaia_deep_size!(self.values)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LoopFound {
     pub parts: Vec<(i64, String)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parts)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -40,6 +58,12 @@ pub(crate) struct LoopPath {
     pub(crate) asserted: Vec<i64>,
     pub(crate) caps: collections::BTreeMap<String, LoopCap>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopPath {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.constraints) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.unread) + nikaia_std::__nikaia_deep_size!(self.asserted) + nikaia_std::__nikaia_deep_size!(self.caps)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct LoopCap {
@@ -47,11 +71,23 @@ pub(crate) struct LoopCap {
     pub(crate) top: i64,
     pub(crate) strict: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopCap {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.top) + nikaia_std::__nikaia_deep_size!(self.strict)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LoopEnd {
     pub(crate) kind: String,
     pub(crate) path: LoopPath,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopEnd {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 pub(crate) fn loop_paths_most() -> i64 { 32 }
@@ -1572,6 +1608,12 @@ pub(crate) struct LoopBound {
     pub(crate) op: String,
     pub(crate) value: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopBound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.op) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
+}
 
 pub(crate) fn loop_constant_limit(arena: &logic::TermArena, c: i64, name: &str) -> Option<LoopBound> {
     if c < 0 { return None; }
@@ -1897,6 +1939,12 @@ pub(crate) fn loop_name_of(word: &str) -> Option<String> {
 pub(crate) struct LoopParsed {
     pub(crate) term: i64,
     pub(crate) rest: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopParsed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.term) + nikaia_std::__nikaia_deep_size!(self.rest)
+    }
 }
 
 pub(crate) fn loop_term_of(arena: &mut logic::TermArena, word: &str) -> Option<LoopParsed> {

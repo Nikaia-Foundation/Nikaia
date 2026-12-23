@@ -7,6 +7,12 @@ pub struct PgToken {
     pub start: u32,
     pub broke: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgToken {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.broke)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PgKind {
@@ -19,6 +25,12 @@ pub enum PgKind {
     Digits(String),
     Doc(String),
     Other(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgKind {
+    fn heap(&self) -> usize {
+        match self { Self::Keyword(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Reserved(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Name(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Underscore => 0, Self::Str(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Char(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Digits(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Doc(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Other(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 grammar! {
@@ -1696,6 +1708,12 @@ where
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct PgNumberRefused {
     pub(crate) message: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgNumberRefused {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.message)
+    }
 }
 
 impl PgNumberRefused {

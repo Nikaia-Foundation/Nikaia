@@ -297,6 +297,12 @@ pub struct CheckWalkedProved {
     pub raw_paths: collections::BTreeMap<i64, RawPathCheck>,
     pub summaries: collections::BTreeMap<String, Ensured>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalkedProved {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.std_claims) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.raw_paths) + nikaia_std::__nikaia_deep_size!(self.summaries)
+    }
+}
 
 pub trait CheckWalkedPasses {
     fn dsl_findings(&self) -> Vec<CheckFinding>;
@@ -414,6 +420,12 @@ pub fn check_walked_with_described(library: &mut Ledger, described: &Ledger) {
 pub enum CheckMultiLock {
     Reading,
     Writing,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckMultiLock {
+    fn heap(&self) -> usize {
+        match self { Self::Reading => 0, Self::Writing => 0 }
+    }
 }
 
 impl CheckMultiLock {

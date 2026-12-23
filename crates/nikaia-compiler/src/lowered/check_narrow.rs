@@ -9,6 +9,12 @@ pub struct CheckNarrow {
     pub root: i64,
     pub handed_from: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckNarrow {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.written_from) + nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.handed_from)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckPathRead {
@@ -17,6 +23,12 @@ pub struct CheckPathRead {
     pub frame: i64,
     pub span: Span,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckPathRead {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CheckNarrowTurn {
@@ -24,6 +36,12 @@ pub struct CheckNarrowTurn {
     pub written: i64,
     pub handed: i64,
     pub reads: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckNarrowTurn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.reads)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -47,6 +65,12 @@ pub struct CheckNarrowing {
     pub tests: collections::BTreeMap<String, String>,
     pub kind_reads: collections::BTreeMap<i64, (String, Ty)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckNarrowing {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.narrows) + nikaia_std::__nikaia_deep_size!(self.lost_reads) + nikaia_std::__nikaia_deep_size!(self.not_paths) + nikaia_std::__nikaia_deep_size!(self.maybe_reads) + nikaia_std::__nikaia_deep_size!(self.operand_reads) + nikaia_std::__nikaia_deep_size!(self.handed_at) + nikaia_std::__nikaia_deep_size!(self.path_reads) + nikaia_std::__nikaia_deep_size!(self.turns) + nikaia_std::__nikaia_deep_size!(self.walls) + nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.option_refs) + nikaia_std::__nikaia_deep_size!(self.in_place_refs) + nikaia_std::__nikaia_deep_size!(self.lent_part_refs) + nikaia_std::__nikaia_deep_size!(self.got_refs) + nikaia_std::__nikaia_deep_size!(self.in_place_arms) + nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.tests) + nikaia_std::__nikaia_deep_size!(self.kind_reads)
+    }
+}
 
 impl CheckNarrowing {
     pub fn nothing() -> CheckNarrowing { CheckNarrowing { narrows: collections::BTreeMap::new(), lost_reads: collections::BTreeMap::new(), not_paths: collections::BTreeMap::new(), maybe_reads: collections::BTreeSet::new(), operand_reads: collections::BTreeSet::new(), handed_at: vec![], path_reads: vec![], turns: vec![], walls: vec![], target: -1, option_refs: collections::BTreeSet::new(), in_place_refs: collections::BTreeSet::new(), lent_part_refs: collections::BTreeSet::new(), got_refs: collections::BTreeSet::new(), in_place_arms: vec![], kinds: collections::BTreeMap::new(), tests: collections::BTreeMap::new(), kind_reads: collections::BTreeMap::new() } }
@@ -59,6 +83,12 @@ pub struct CheckLost {
     pub written: String,
     pub handed: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckLost {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.handed)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CheckBoundAt {
@@ -66,12 +96,24 @@ pub struct CheckBoundAt {
     pub at: i64,
     pub id: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckBoundAt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.id)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CheckProved {
     Yes(Ty),
     Lost(CheckLost),
     No,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckProved {
+    fn heap(&self) -> usize {
+        match self { Self::Yes(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Lost(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::No => 0 }
+    }
 }
 
 pub(crate) fn check_narrow_tested(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, other: &Expr) -> Option<String> {

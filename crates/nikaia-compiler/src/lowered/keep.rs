@@ -7,11 +7,23 @@ pub struct KeepContext {
     pub structs: collections::BTreeMap<String, DeclaredStruct>,
     pub variants: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeepContext {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.borrowing) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.variants)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DeclaredStruct {
     pub generic: bool,
     pub fields: Vec<(String, Type)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DeclaredStruct {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.generic) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
 }
 
 impl KeepContext {

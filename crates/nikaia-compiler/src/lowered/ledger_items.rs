@@ -284,6 +284,12 @@ pub struct PublishedEnsures {
     pub key: String,
     pub condition: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PublishedEnsures {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.condition)
+    }
+}
 
 #[inline(always)]
 pub(crate) fn expression_ensures(item: &Item, words: &winnow_grammar::InternerContext, ledger: &Ledger, reads_back: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> bool) -> Option<PublishedEnsures> {
@@ -324,6 +330,12 @@ pub struct ComputedAt {
     pub method: Option<i64>,
     pub option: String,
     pub field: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComputedAt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.item) + nikaia_std::__nikaia_deep_size!(self.method) + nikaia_std::__nikaia_deep_size!(self.option) + nikaia_std::__nikaia_deep_size!(self.field)
+    }
 }
 
 pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], ledger: &mut Ledger) -> Vec<ComputedAt> {
@@ -549,6 +561,12 @@ pub struct LedgerDerives {
     pub code_at_once: collections::BTreeSet<String>,
     pub code_hands: collections::BTreeSet<(String, String)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LedgerDerives {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.compares) + nikaia_std::__nikaia_deep_size!(self.equates) + nikaia_std::__nikaia_deep_size!(self.hashes) + nikaia_std::__nikaia_deep_size!(self.copies) + nikaia_std::__nikaia_deep_size!(self.code_at_once) + nikaia_std::__nikaia_deep_size!(self.code_hands)
+    }
+}
 
 pub(crate) fn ledger_derives(ledger: &mut Ledger, derives: &LedgerDerives) {
     let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.types.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
@@ -671,6 +689,12 @@ pub(crate) fn ledger_result_sources<H: LedgerInferHost>(ledger: &mut Ledger, uni
 pub struct UnitPreconditions {
     pub published: collections::BTreeMap<String, Published>,
     pub asked: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for UnitPreconditions {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.asked)
+    }
 }
 
 pub(crate) fn ledger_requires<H: LedgerInferHost>(ledger: &mut Ledger, count: i64, host: &H) {

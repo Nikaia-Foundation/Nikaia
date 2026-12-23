@@ -11,6 +11,12 @@ pub struct EmitContractsProven {
     pub loops: collections::BTreeMap<i64, String>,
     pub derived: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitContractsProven {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.indices) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.conversions) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.loops) + nikaia_std::__nikaia_deep_size!(self.derived)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitContractsBuild {
@@ -24,12 +30,24 @@ pub struct EmitContractsBuild {
     pub environment_untrusted: bool,
     pub kani: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitContractsBuild {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.leaves_values) + nikaia_std::__nikaia_deep_size!(self.bounds_removed) + nikaia_std::__nikaia_deep_size!(self.overflow_removed) + nikaia_std::__nikaia_deep_size!(self.trusted) + nikaia_std::__nikaia_deep_size!(self.crate_root) + nikaia_std::__nikaia_deep_size!(self.offered_to_rust) + nikaia_std::__nikaia_deep_size!(self.every_item_public) + nikaia_std::__nikaia_deep_size!(self.environment_untrusted) + nikaia_std::__nikaia_deep_size!(self.kani)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EmitContractsMade {
     pub state: EmitState,
     pub order_proofs: EmitOrderProofs,
     pub give_ups: VcGiveUps,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitContractsMade {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.order_proofs) + nikaia_std::__nikaia_deep_size!(self.give_ups)
+    }
 }
 
 pub trait EmitContractsHost {
@@ -147,6 +165,12 @@ pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, pa
 pub struct EmitReachGraphs {
     pub pausing_reach: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub code_cycle_graph: collections::BTreeMap<String, collections::BTreeSet<String>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitReachGraphs {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.pausing_reach) + nikaia_std::__nikaia_deep_size!(self.code_cycle_graph)
+    }
 }
 
 pub fn emit_contracts_package_graphs(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> EmitReachGraphs { EmitReachGraphs { pausing_reach: emit_contracts_pausing_reach(units, contracts), code_cycle_graph: emit_contracts_code_cycle_graph(units, contracts) } }

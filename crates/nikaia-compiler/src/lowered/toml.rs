@@ -1142,6 +1142,12 @@ where
 pub struct TomlKeyTwice {
     pub key: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlKeyTwice {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key)
+    }
+}
 
 impl TomlKeyTwice {
     pub fn message(&self) -> String { format!("the key `{}` is given twice", self.key) }
@@ -1156,6 +1162,12 @@ impl std::error::Error for TomlKeyTwice {}
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TomlNotTables {
     pub path: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlNotTables {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 impl TomlNotTables {
@@ -1172,6 +1184,12 @@ impl std::error::Error for TomlNotTables {}
 pub struct TomlTablesMixed {
     pub path: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlTablesMixed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path)
+    }
+}
 
 impl TomlTablesMixed {
     pub fn message(&self) -> String { format!("`[{}]` names a list of tables: each element is a `[[{}]]`", self.path, self.path) }
@@ -1186,6 +1204,12 @@ impl std::error::Error for TomlTablesMixed {}
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TomlTablesNested {
     pub path: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlTablesNested {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 impl TomlTablesNested {
@@ -1228,10 +1252,22 @@ pub(crate) struct TomlPackage {
     publish: bool,
     pub(crate) authors: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlPackage {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.edition) + nikaia_std::__nikaia_deep_size!(self.publish) + nikaia_std::__nikaia_deep_size!(self.authors)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct TomlOpt {
     pub(crate) level: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlOpt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.level)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1239,17 +1275,35 @@ pub(crate) struct TomlWasm {
     pub(crate) artifact: String,
     pub(crate) opt: Option<TomlOpt>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlWasm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.artifact) + nikaia_std::__nikaia_deep_size!(self.opt)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TomlBuild {
     pub(crate) artifact: Option<String>,
     pub(crate) wasm: Option<TomlWasm>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlBuild {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.artifact) + nikaia_std::__nikaia_deep_size!(self.wasm)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TomlManifest {
     pub(crate) package: TomlPackage,
     pub(crate) build: Option<TomlBuild>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlManifest {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.build)
+    }
 }
 
 pub(crate) fn toml_said(given: &str) -> String {
@@ -1302,6 +1356,12 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) struct TomlDep {
     pub(crate) path: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlDep {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TomlMaps {
@@ -1309,6 +1369,12 @@ pub(crate) struct TomlMaps {
     pub(crate) dependencies: Option<collections::BTreeMap<String, TomlDep>>,
     pub(crate) features: Option<collections::BTreeMap<String, Vec<String>>>,
     pub(crate) names: Option<collections::BTreeMap<String, String>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlMaps {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.dependencies) + nikaia_std::__nikaia_deep_size!(self.features) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
 }
 
 pub(crate) fn toml_maps_said(given: &str) -> String {
@@ -1367,11 +1433,23 @@ pub(crate) struct TomlLockPackage {
     pub(crate) dependencies: Option<Vec<String>>,
     pub(crate) origin: Option<TomlOpt>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlLockPackage {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.checksum) + nikaia_std::__nikaia_deep_size!(self.dependencies) + nikaia_std::__nikaia_deep_size!(self.origin)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TomlLock {
     pub(crate) version: i64,
     pub(crate) package: Vec<TomlLockPackage>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TomlLock {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.package)
+    }
 }
 
 pub(crate) fn toml_lock_said(given: &str) -> String {
@@ -1426,16 +1504,34 @@ pub struct ProjectPinsCrate {
     pub checksum: Option<String>,
     pub dependencies: Option<Vec<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectPinsCrate {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.checksum) + nikaia_std::__nikaia_deep_size!(self.dependencies)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ProjectPinsCargoLock {
     pub(crate) version: i64,
     pub(crate) package: Vec<ProjectPinsCrate>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectPinsCargoLock {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.package)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ProjectPinsRecord {
     pub(crate) dependencies: Vec<ProjectPinsCrate>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectPinsRecord {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.dependencies)
+    }
 }
 
 pub fn project_pins_of_cargo_lock(text: &str) -> Result<Vec<ProjectPinsCrate>, nikaia_std::error::Thrown<Refused>> {

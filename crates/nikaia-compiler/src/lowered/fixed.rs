@@ -10,6 +10,12 @@ pub struct Table {
     pub keys: Vec<String>,
     pub order: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Table {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.seed) + nikaia_std::__nikaia_deep_size!(self.disps) + nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.order)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
