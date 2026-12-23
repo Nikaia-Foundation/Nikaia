@@ -1,0 +1,55 @@
+// A `??` whose fallback is an `if` or a `match` with a text literal at every
+// end reads a map's or a list's text as a view, as one literal there does
+// (Part I 3.5, ADR-collections-v4 D38): it was written with an `.into()`
+// whose type rustc could not tell (NK1343, *type annotations needed*).
+use std::collections
+
+fn named(m: ref collections::BTreeMap[i64, String], k: i64, wide: bool) -> String {
+	let got = m.get(k) ?? (if wide { "i64" } else { "" })
+	return f"-{got}"
+}
+
+fn through_a_name(m: ref collections::BTreeMap[i64, String], k: i64, wide: bool) -> String {
+	let own = m.get(k)
+	let got = own ?? (if wide { "i64" } else { "" })
+	return f"-{got}"
+}
+
+fn cut(line: String, wide: bool) -> String {
+	let got = line.split(":").nth(1) ?? (if wide { "wide" } else { "narrow" })
+	return f"-{got}"
+}
+
+fn indexed(m: ref collections::BTreeMap[i64, String], k: i64, wide: bool) -> String {
+	let got = m[k] ?? if wide { "i64" } else { "none" }
+	return f"-{got}"
+}
+
+fn matched(m: ref collections::BTreeMap[i64, String], k: i64, n: i64) -> String {
+	let got = m.get(k) ?? match n {
+		1 => "one",
+		else => "many",
+	}
+	return f"-{got}"
+}
+
+fn first(xs: ref Vec[String], wide: bool) -> String {
+	let got = xs.first() ?? (if wide { "wide" } else { "narrow" })
+	return f"-{got}"
+}
+
+fn owned(m: ref collections::BTreeMap[i64, String], k: i64, wide: bool) -> String {
+	return m.get(k)?.clone() ?? (if wide { "i64" } else { "i32" })
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	m.insert(1, "u8")
+	println(f"{named(m, 1, true)} {named(m, 2, true)} {named(m, 2, false)}")
+	println(f"{through_a_name(m, 1, true)} {through_a_name(m, 2, true)} {through_a_name(m, 2, false)}")
+	println(f"{cut("a:b", true)} {cut("a", true)} {cut("a", false)}")
+	println(f"{indexed(m, 1, true)} {indexed(m, 2, true)} {indexed(m, 2, false)}")
+	println(f"{matched(m, 1, 1)} {matched(m, 2, 1)} {matched(m, 2, 2)}")
+	println(f"{first(["a"], true)} {first([], true)} {first([], false)}")
+	println(f"{owned(m, 1, true)} {owned(m, 2, true)} {owned(m, 2, false)}")
+}
