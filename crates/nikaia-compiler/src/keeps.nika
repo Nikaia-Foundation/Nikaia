@@ -439,8 +439,11 @@ fn keeps_statement(
 				walk.literals.remove(interner.resolve(bound))
 				walk.bytes_of.remove(interner.resolve(bound))
 				walk.held.remove(interner.resolve(bound))
-				if held[k].len() > 0 {
-					walk.held.insert(interner.resolve(bound).clone(), held[k].clone())
+				match held.get(k) {
+					found => if found.len() > 0 {
+						walk.held.insert(interner.resolve(bound).clone(), found.clone())
+					},
+					null => {},
 				}
 				match bytes_of {
 					text => walk.bytes_of.insert(interner.resolve(bound).clone(), text.clone()),
@@ -520,8 +523,11 @@ fn keeps_statement(
 				}
 			}
 			for (k, bound) in names.iter().enumerate() {
-				if viewed[k].len() > 0 {
-					alias(interner.resolve(bound).clone(), viewed[k], walk.views)
+				match viewed.get(k) {
+					found => if found.len() > 0 {
+						alias(interner.resolve(bound).clone(), found, walk.views)
+					},
+					null => {},
 				}
 			}
 			// **A reference put into a tuple the `let` takes apart at once is
@@ -561,7 +567,7 @@ fn keeps_by_position(
 	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
 	match value {
 		Expr::Tuple(items, _) => {
-			if items.len() != width {
+			if items.len() != width || k < 0 || k >= items.len() {
 				return of(value)
 			}
 			return of(items[k])
