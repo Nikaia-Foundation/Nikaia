@@ -23,19 +23,19 @@ fn main() throws {
 		tmp,
 		"fn shadowed(a: i64, n: i64) {\n\tlet n = a.checked_add(n) ?? return\n\tassert(n >= a)\n}\nfn instead(k: i64) {\n\tlet at = k.checked_u32() ?? 7\n\tassert(at == k || at == 7)\n\tassert(at == k)\n}\nfn moved(k: i64, d: i64) -> i64 {\n\tlet mut at = k.checked_sub(d) ?? return 0\n\tassert(at == k - d)\n\tat += 1\n\tassert(at == k - d)\n\treturn at\n}\nfn absent(k: i64) {\n\tlet o = k.checked_u32()\n\tif o == null {\n\t\tassert(k < 0)\n\t}\n\tassert(k >= 0)\n}\nfn negated(k: i64) {\n\tlet at = k.checked_neg() ?? return\n\tassert(at == 0 - k)\n}\nfn renamed(k: i64) {\n\tlet k = k.checked_u32() ?? return\n\tassert(k >= 0)\n}\nfn main() {\n}\n",
 	)
-	let bounds = process::run(
+	let bounds = process::command(
 		toolchain(),
-		["check", "--bounds", "bounds.nika"]; dir: tmp.path().to_text(),
-	)
+		["check", "--bounds", "bounds.nika"],
+	).dir(tmp.path().to_text()).run()
 	for line in bounds.stdout.lines() {
 		if line.contains("]  ") {
 			println(line.split("checked:").next()?.trim() ?? "")
 		}
 	}
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["check", "--asserts", "claims.nika"]; dir: tmp.path().to_text(),
-	)
+		["check", "--asserts", "claims.nika"],
+	).dir(tmp.path().to_text()).run()
 	println(f"exit {out.code}")
 	for line in out.stdout.lines() {
 		if line.contains("  assert(") {

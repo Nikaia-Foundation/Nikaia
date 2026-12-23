@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
 }
 
 fn shown(what: String, nikaia: String, dir: String) throws {
-	let out = process::run(nikaia, ["check", "--asserts", "src/main.nika"]; dir: dir)
+	let out = process::command(nikaia, ["check", "--asserts", "src/main.nika"]).dir(dir).run()
 	println(f"-- {what}: exit {out.code}")
 	for line in out.stderr.lines() {
 		if line.starts_with("error") {

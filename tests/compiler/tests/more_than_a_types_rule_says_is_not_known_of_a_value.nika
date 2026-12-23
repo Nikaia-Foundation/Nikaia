@@ -18,10 +18,10 @@ fn main() throws {
 		tmp,
 		"struct Span2 {\n\tlo: i64,\n\thi: i64,\n\tassert(lo <= hi)\n}\nstruct Holder {\n\tspan: Span2,\n\tn: i64,\n}\nfn other_default(o: Span2?, d: i64) {\n\tlet p = o ?? Span2 { lo: d, hi: d }\n\tassert(p.lo < p.hi)\n}\nfn not_known(hs: ref Vec[Holder]) {\n\tfor (i, h) in hs.iter().enumerate() {\n\t\tassert(h.n >= 0)\n\t\tassert(h.span.lo < h.span.hi)\n\t}\n}\nfn null_side(o: Span2?) -> i64 {\n\tif o != null || 1 > 2 {\n\t\treturn 1\n\t}\n\tlet s = Holder { span: Span2 { lo: 1, hi: 2 }, n: 3 }\n\tlet t = s.span\n\tassert(t.lo < t.hi)\n\treturn 2\n}\nfn shadow(hs: ref Vec[Holder], h: i64) {\n\tfor x in hs {\n\t\tlet h = x.n\n\t\tassert(h <= 5)\n\t}\n}\nfn swapped(mut hs: Vec[Holder], i: i64) {\n\tif i >= 0 && i < hs.len() {\n\t\tlet mut s = hs[i].span.clone()\n\t\ts = Span2 { lo: 0, hi: 9 }\n\t\tassert(s.hi == 9)\n\t\tassert(s.lo == s.hi)\n\t}\n}\nfn main() {\n}\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["check", "--asserts", "main.nika"]; dir: tmp.path().to_text(),
-	)
+		["check", "--asserts", "main.nika"],
+	).dir(tmp.path().to_text()).run()
 	println(f"exit {out.code}")
 	for line in out.stdout.lines() {
 		if line.contains("  assert(") {

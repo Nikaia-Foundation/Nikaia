@@ -32,7 +32,7 @@ fn main() throws {
 	]
 	for (what, body) in cases {
 		fs::write("main.nika", tmp, f"{p}{body}\nfn main() throws {{\n\tf()\n}}\n")
-		let out = process::run(nikaia, ["check", "main.nika"]; dir: tmp.path().to_text())
+		let out = process::command(nikaia, ["check", "main.nika"]).dir(tmp.path().to_text()).run()
 		println(f"-- {what}: exit {out.code}")
 		for line in f"{out.stdout}{out.stderr}".lines() {
 			if line.starts_with("error") {
