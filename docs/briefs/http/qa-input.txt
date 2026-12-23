@@ -1,0 +1,401 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/http/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+
+cargo test --test it
+....................................................... 2578/2795
+type_rules::a_failure_passed_on_is_claimed_before_the_call --- FAILED
+....... 2586/2795
+type_rules::the_rule_holds_again_after_a_call_of_an_own_method --- FAILED
+....................................................................................... 2674/2795
+....................................................................................... 2761/2795
+..................................
+failures:
+
+---- type_rules::a_failure_passed_on_is_claimed_before_the_call stdout ----
+
+thread 'type_rules::a_failure_passed_on_is_claimed_before_the_call' (28735) panicked at crates/nikaia/tests/it/type_rules.rs:107:5:
+fails did not lower:
+warning[NK1300]: `assert(self.slots.len() == CAP; message: "the rule of `Ring`: a ring has CAP slots")` is not proved: nothing before it shows it.
+   --> rules.nika:32:9
+    |
+ 32 |         let m = checked(n)
+    |         ^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = note: `unproved-claims = "warn"` lets this build through: the claim is checked when the program runs, and a false one stops it there.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1207]: `self.slots.len() == CAP` is false every time it is reached.
+   --> rules.nika:34:5
+    |
+ 34 |     }
+    |     ^
+    |
+    = note: What is known before it rules the claim out: `self.slots.len()` is 5.
+    = note: The claim says: the rule of `Ring`: a ring has CAP slots.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- type_rules::the_rule_holds_again_after_a_call_of_an_own_method stdout ----
+
+thread 'type_rules::the_rule_holds_again_after_a_call_of_an_own_method' (29011) panicked at crates/nikaia/tests/it/type_rules.rs:107:5:
+own-call did not lower:
+error[NK1207]: `self.slots.len() == 16` is false every time it is reached.
+   --> rules.nika:29:5
+    |
+ 29 |     }
+    |     ^
+    |
+    = note: What is known before it rules the claim out: `self.slots.len()` is 17.
+    = note: The claim says: the rule of `Table`: sixteen slots.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false
+
+
+
+failures:
+    type_rules::a_failure_passed_on_is_claimed_before_the_call
+    type_rules::the_rule_holds_again_after_a_call_of_an_own_method
+
+test result: FAILED. 2781 passed; 2 failed; 12 ignored; 0 measured; 7 filtered out; finished in 480.79s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from e4713e1d2e
+PERF check.gate 1076876998 1030274712 +4.52 per token 37350.06 36589.05 +2.08 over 2%
+PERF check.chain 495775236 505379362 -1.90 per token 18985.76 19803.26 -4.13
+PERF brc.nikaia 16105841 16120481 -0.09
+Perf: red check.gate
+
+2 steps red: cargo test --test it; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+
+
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+    packages/logic-sound/src/main.nika:78  NK1300  `assert(logic::sv_clause_holds(query.atoms, query.clauses[…], a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:79  NK1300  `assert(sv_sound_all_hold(query.atoms, ruled.got, a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:93  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:94  NK1300  `assert(sv_sound_cited_hold(atoms, entries, hints, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:95  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:107  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:108  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:125  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:126  NK1300  `assert(sv_sound_sources_hold(atoms, assumed, got, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:127  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:142  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:143  NK1300  `assert(sv_sound_sources_hold(atoms, assumed, got, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:144  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:156  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:158  NK1300  `assert(sv_sound_sum_holds(sum, a))` is not proved: `sum` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:160  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:174  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:175  NK1300  `assert(sv_sound_sum_holds(got, a))` is not proved: `got` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:176  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:193  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:194  NK1300  `assert(sv_sound_cited_hold(atoms, entries, [id], a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:196  NK1300  `assert(sv_sound_sum_holds(guard, a))` is not proved: `guard` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:200  NK1300  `assert(!logic::sv_lit_holds(atoms, lits[i], a) || sv_sound_sum_holds(lit_got[i], a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:203  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:218  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:222  NK1300  `assert(sv_sound_all_hold(after, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:238  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:241  NK1300  `assert(mq <= lv)` is not proved: `lv` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:243  NK1300  `assert(lv <= top)` is not proved: `lv` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:244  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:251  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:253  NK1300  `assert(logic::sv_xor_holds(query.atoms, x.vars, x.odd, a))` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:254  NK1300  `assert(sv_sound_all_hold(query.atoms, ruled.got, a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:267  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:268  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:269  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:285  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:286  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:287  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:302  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:303  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:304  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+  packages/logic/src/sv_meaning.nika NK1350: 1, the census says 0
+    packages/logic/src/sv_meaning.nika:125  NK1350  `p` is only lent to this call: `.clone()` copies it only to lend the copy.
+  scripts/gate.nika NK1308: 2, the census says 1
+    scripts/gate.nika:367  NK1308  `exe` reaches the program `process::command` names, and it comes from outside the program.
+    scripts/gate.nika:493  NK1308  `args` reaches `process::command` through the elements of it that start an argument, which the program may read as an option, through `gate_full`, and it comes from outside the program.
+  tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika NK1350: 5, the census says 0
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:67  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:69  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:71  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:74  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:75  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tests/compiler/tests/commit_fixes_and_part.nika NK1350: 1, the census says 0
+    tests/compiler/tests/commit_fixes_and_part.nika:39  NK1350  `at` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tests/compiler/tests/drive_merge_check.nika NK1350: 1, the census says 0
+    tests/compiler/tests/drive_merge_check.nika:48  NK1350  `cargo` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tools/kani.nika NK1350: 1, the census says 0
+    tools/kani.nika:332  NK1350  `project` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+e4713e1d2e tests: four programs start their processes with process::command
+ef2f222713 it: drop a constant no test reads after batch E's merge
+92751507c9 it: two prover tests ask what the stronger prover still leaves open
+6f10fe7047 Merge red/next (75984b2231) into the HTTP lane
+9e0f697a7b ledgers: regenerate for the tree under test
+75984b2231 work baseline: eleven files of packages/logic at batch E's measured work
+0860411b61 compiler: guard three index reads of the HTTP lane, remove two uncalled functions
+5e0631c064 Tests: two expectations of batch E's full series
+95c32e6c0c Merge the newer red/next into the HTTP lane
+46b632f166 Builder facts from the HTTP lane's first two issues and its QA run
+37479d7c5d Merge red/next into the HTTP lane
+80840b4d9b tools/alethe: its ledgers follow process::command and the merged logic package
+b75fad090e Batch E: the fixed point and ledgers at WALK_VERSION 16.6
+86d17cb8ce bounds: WALK_VERSION 16.6, above every version batch E merged
+ff74b7bcb2 Merge develop into batch E (the test programs' 600 s limit)
+8cf9b976e2 strategy table: the d-lin-small-sparse row has its first and last stage back
+0ee0d5c877 perf.baseline: the output digests of the converted frozen inputs
+3acb79749b Batch E: the fixed point after the ratchet's guards
+b130a7f0fa Test: a site asked once has a question the cheap tier leaves to the search
+cebd923cfd Merge develop into batch E (land 51's test expectations)
+aa82d39a6d lowered: the digest after the merge of develop 0.0.1801
+da5553a150 compiler: guard the sites the merged lanes added to the unproved ratchet
+926ba2b84f Test: the cheap tier at 64 branches leaves eleven entries to the engine, not seven
+e1c9144671 tests: book probes ask what the cheap tier cannot decide, NK1308 help says root, check.drive digest
+d783dc60db proofs: an entry searched again on a worker replaces the stale one, so --locked takes the file the build wrote
+2d37359c40 perf gate: the frozen inputs start programs with process::command
+7be7b9fe31 Test: a list that shrinks after the guard loses its last item, not all of them
+b79ea4c8bc Test: the alethe tool's run removes a variable with env_remove(name)
+5c5d70106c gate: the package suite's task takes its own copies of exe and cache again
+cb42a6cccd Merge develop into batch E (0.0.1801)
+f66366db7c ledgers: refreshed for batch E
+0337bcdc36 Batch E: the lowered files at the fixed point of the tree's own compiler
+e72a0ae074 std: std.contracts has the entries of process::command again
+6e1c9fbdca check: mod.rs imports Ty again, which host.rs takes from it
+ca88a8431d Batch E: the lowered files of the merged tree, a first pass
+26ddd989f6 compiler: emit_kani_harness reads the argument's type from the list again
+a322d93aa0 Merge queue/integration-speed into batch E (docs)
+c8a1dab892 logic: the search's lg_or_holds and lg_atom_holds are lg_or_kept and lg_atom_kept
+9d52277598 logic: sv_check.nika loses the second brace a merge left before poly_of
+b8b5d6799c std: the runtime's module list names process_command again
+340b927ab5 drive: the pinned handover runs its last tests' command
+3a5ccf4418 Merge queue/integration-speed into batch E (--merge-check)
+d3aacefe8c supervisor: a batch closes when the next check is free
+e215b8bda1 drive: a round of short checks names every red step, not only the first
+36acb42506 drive: a batch whose ledger refresh failed is not published as red/next
+64f90f7ae1 ledgers: regenerate for the tree under test
+f9048e59df tests: the Referendum net test writes its inclusive ranges as ..<
+82ef609e67 spec: http::Server with options only has no leading semicolon; regenerate EXPECTED.txt
+631af4a7f9 tests: the proofs-file probe asks the solver again
+03c33819de tests: a method with a mut self receiver is typed fn(mut P, ..) as a value
+02cd8e1007 ledgers: regenerate for the tree under test
+b28ebe1750 A function's parameters answer their defaults and attributes, and F::result its result, while building
+4f3e77f8a7 A type parameter bound by `Fn` takes a function and answers its parameters while building
+0b82415aea fix: a text read past a jump is compared with a String through its reference
+3fe6172c6e Merge queue/solver into batch E (WALK_VERSION 16.5)
+76cd9f9cf2 Merge queue/integration-speed into batch E
+935c414b8a Merge develop (D20 stale-entry fix, unproved guards) into batch E; old process::run calls in the new tests moved to process::command
+a689b9d5da logic: four long functions split at their inner loops, for less bounds work
+374dd70055 pre-push, drive: the solver program is built before the tests that run it
+16a983dffb drive: a landing does not refresh the ledgers the queue merge just refreshed
+a016871976 ledgers --check: a run shares the bounds walks it made itself
+54bc610d00 fix: a method handed over by its path is adapted as a free function is
+c82b44b6d3 std::http1 refuses a head two servers could read differently, and Expect: 100-continue is answered
+2a2ce6c04b examples/http: an answer keeps its status, a short file body closes, no header by a line break
+3cbf1d4a97 ADR-service-v1 and the HTTP records: a service knows no protocol (#4631)
+a89d7a8c36 prover: the facts nearest a goal are found without a list for each name
+386e9dbc32 tests: solver_run reads the counts of a search that stops on values that hold
+73c97186a5 solver: a search stops on values that hold, and does not start one it cannot finish
+7c5944b09f Merge queue/lowering into red/batchE
+8616c0e529 Merge queue/performance into red/batchE
+49bea88274 Merge queue/solver into red/batchE
+a69632782b Merge queue/alethe into red/batchE
+a3ff528839 process::run and process::spawn calls merged from other lanes moved to process::command (ADR-process-command-v1 D6)
+aadfd6f0b7 Merge queue/safety into red/batchE (ADR-process-command-v1)
+02cf74edc6 bounds: raise WALK_VERSION to 13.0 for the returns memo's new fields
+cad1f9fb53 check: index each callee's declaration once per file, not a text walk per call
+1e72562e2b The build-time bundle starts on its own worker as soon as a parsed file's comptime calls code
+9cb1c5970e Hand the ledgers' method indexes to the emitter's keep plans and the walk's tether host
+46acf25482 Build the ledgers' method indexes once per package for the checks and the emitter
+01006cd3a7 lower-std: a package's tested files share one refined beside, and tier_beside_calls counts its names once
+abbc5a6bad views: a Unit reads the package's owned_results and read_by_free in place, not a copy per unit
+3eefc68ceb The returns memo of bounds_returns keys on the found returns its walk read
+09d9b1cff2 The lowering takes the ledger's proof: the proof's question hashes what the walk reads of the ledgers, not how they are layered
+4462d4be27 lower-std: hand a toolchain package's ledger to the dependents that read it as lowered elsewhere
+216ca24f6b A consumer's build keeps its dependency's nikaia.proofs (ADR-270 D23)
+c1f241c033 Merge remote-tracking branch 'origin/queue/fannkuch' into red/batchE
+39bb7df679 Merge remote-tracking branch 'origin/queue/bugs-2' into red/batchE
+ec981226ec Merge remote-tracking branch 'origin/queue/quick' into red/batchE
+7110a720ea prover: a method that grows, clears or replaces two lists of self keeps the type's rule
+d4ea2330e6 tests: perfgate_baseline prints the gate's stderr when a gate call printed nothing
+309b16631b perfgate: a counted command sees a fixed few environment variables, not the container's
+406f9c5bb7 test: the par_iter thread test writes its child program as an f-string, so it draws no NK1111
+4624297c14 compiler: guard the new unproved sites where their values arrive, ledger written lower
+3098605994 Perf gate: compile rows check frozen inputs and are held to instructions per token
+a4266dbb91 Guard the batch's new unchecked sites so the unproved ledger falls to 998/1006
+2259467035 tests: a lent enum's text binding flows into a String result, so two refusal tests use a list and spec block #97 compiles
+95c726f1b3 The --bounds report's reasons ask the function's index, not the whole body again for each site
+4d2d9882a6 ledgers: regenerate for the tree under test
+13744f8789 badges: regenerate for the tree under test
+96fd6571f9 fannkuch-redux: speed.nika works out the next permutation before the flips, as C #6 does
+6eafbb1483 simd: sixteen byte lanes stay one vector, read whole and chosen by a constant
+b200bd86b7 std: walks, folds and pool tasks run on a rayon pool sized at task::cores(), not rayon's global pool
+1a77fa00ca tests/specification: Part I block 97 compiles
+eee193528f tests: an end-included for head that is meant says so on its line
+0c4f1a8a3b tests: the refused match arm of a lent enum is asked of a trait method
+398a47c58d Merge origin/red/next into the fannkuch lane: game.nika and its time test take red/next's side (it holds the lane's --samples, --together and --n), WALK_VERSION 11.0 for red/next's walk changes, the unproved ledger refreshed, lowered files re-lowered
+ed315d6145 Merge commit '7dca8bb1fb7b1ac82e757438c2859ba24b9f385c' into develop
+6017a5f5fc tests: follow the batch's new verdicts (a lent payload is returned, spec block #97 compiles, one inclusive range is meant)
+645a443da8 ledgers: regenerate for the tree under test
+a3c3ec96bd perfgate: a counted command sees a fixed few environment variables, not the container's
+3a9d7f377b A parallel walk or fold runs on one pool of `user-pool` threads, and its start reads the CPU quota once
+d37106e93a badges: regenerate for the tree under test
+84bad288c2 Re-lower after the quick lane's rebase onto red/next: the lowered set's digest
+fbd6b0c379 Regenerate the lowered index and the proof book on red/next
+999c33ffaf task-block: Text::from_str_in copies nothing for an empty str, so String::from("") costs no push_str call
+c4904199e8 emit_expr_written takes a plain method call ahead of its large dispatch, so a 1,000-link chain fits the default stack
+7f86ac4b05 A count written as a literal Rust cannot read as a usize goes through count::of
+090833fa62 buffers: a shed path is pushed in place, not onto a copy of its list
+27d6439962 emit: a method call is lowered apart from the other forms, so a long chain fits the default stack
+be707048df A std function in Nikaia that fails with two types is called with `?` and caught by its members (throws_sum)
+9d38ebd419 ADR-297 D7, ADR-346 D3: main's error is printed before an expired deadline; a failing call detaches a bound task (#4590, #4591)
+f12d66c1d9 http::serve takes a bound listener, and net_tls_round_trip binds before its clients start
+47970c32b5 Test: a par_iter walk at user-pool 2 runs on at most two threads, as a known defect
+dbf8ee1a19 Static link: a named C library links from its archive, or the program links dynamically and the build warns (NK1266)
+5b4746e267 Merge origin/develop: check.drive keeps the halved instruction count under develop's new digest
+7a1218a132 The stat-based std proof adds no unproved overflow and no NK1308
+7dca8bb1fb ledgers: regenerate for the tree under test
+7fffe2c0f4 A std function in Nikaia that fails with two types is called with `?` and caught by its members (throws_sum)
+47774afd89 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a349a814d8 ADR-297 D7, ADR-346 D3: main's error is printed before an expired deadline; a failing call detaches a bound task (#4590, #4591)
+7b83a419e2 Merge origin/develop into the fannkuch lane: the unproved ledger keeps both sides' entries, WALK_VERSION 10.7 for the two walk changes, lowered files re-lowered
+f0118d4557 A warm `nikaia run` proves std unchanged by a stat of each entry its last walk listed, not by listing std again
+2c594bf5ab http::serve takes a bound listener, and net_tls_round_trip binds before its clients start
+0977961f46 A `??` whose fallback pauses lowers to a match, not a closure rustc refuses the `.await` in
+4a9efdb2f4 unproved ledger: check_simd's lane-bound code and emit_stmt's short-copy width are guarded where their values arrive
+c6bf038770 emit_expr_written: the catch, task and jump arms move to emit_expr_written_tasks, so a nested method chain fits the default stack again
+b76f3dfb3f a_short_copy_loop test: the included end is written `0..<r + 1`, as range_spelling's corpus guard asks
+ec52c45b72 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+55235f775d game.nika --time: --samples keeps every run with three estimates, --together runs pairs, --n sizes a problem
+290c66aa51 ledgers: regenerate for the tree under test
+ec733c88ca Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9cadab7a0a Merge develop into the safety lane
+24a00912b2 Drop the redundant refs and clones the lane added, so the warnings census holds
+86984e6aef nikaia fix: process_command.nika's redundant ref (NK1261) and drive_cleanup's last-use .clone() (NK1350) deleted
+4af121ab19 ledgers: regenerate for the tree under test
+dd189df5dc Merge develop into the safety lane
+cd33fcc4bd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+237f26c48c check: index each callee's declaration once per file, not a text walk per call
+899855803c ADR-process-command-v1 D7: a literal program name that reads as shell text is refused (NK2733)
+42316d28c9 The test programs with a pointer operation run under Miri, Stacked and Tree Borrows, in Stage (ADR-pointers-v1 D11)
+d87e0aff64 task-block: a freed block's page header and free-list link are reached by the chunk's exposed provenance (Miri, ADR-pointers-v1 D11)
+c58ac28f25 Raw pointers: raw::address of a list element carries the whole run's provenance, so offset reaches the other elements (ADR-pointers-v1 D2, D11)
+2a2362592c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+dbd1bb9a7c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+78173f5365 Raw pointers: a pointer taken again after the move into the keep runs (test)
+d935356c74 std: a joined command's spawn is one process::Child over every step (ADR-process-command-v1 D3, D4)
+f4a34e2dd1 std: process::run and process::spawn removed, their calls refused with the edit to process::command (NK2732, ADR-process-command-v1 D6)
+398641bdc4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d779cd82bf The build-time bundle starts on its own worker as soon as a parsed file's comptime calls code
+40777909c8 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f36c25b256 badges: regenerate for the tree under test
+9da8c18b88 Hand the ledgers' method indexes to the emitter's keep plans and the walk's tether host
+ea04317da3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a503404f3e tests/compiler (7/7, rustc_store_reads_only_below_the_generated_sources .. yaml_and_lowering_from_no_book_give_the_committed_contracts): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+7811169bec tests/compiler (6/7, nikaia_test_std .. rustc_runs_once_on_the_same_rust): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+0f7672d366 tests/compiler (5/7, error_with_the_trace_switch_the_note_is_gone .. nikaia_test_proves_as_the_build): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+903df84dfd tests/compiler (4/7, bench_history_page .. error_sum_leaving_main): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+bc8f012f0a tests/compiler (3/7, a_rust_library_splice_is_refused_without_a_root_file .. bench_history_marks): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+a2010ca2b8 tests/compiler (2/7, a_lent_fixed_array_is_lowered_as_a_reference .. a_rust_library_reads_a_stream_entry): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+0984d1dc69 tests/compiler (1/7, a_batched_test_program_keeps_a_rustc_warning .. a_kept_text_parameter_is_proved_once): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+d8310e7d98 tools/process-command.nika: --strings moves the calls of a child program written as a plain string literal (ADR-process-command-v1 D6)
+eb46ca584d process::Command: envs takes a list of literals, a view of run()'s Output is held, NK1286 at the env links (ADR-process-command-v1 D2, D3)
+846639d66f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+7ccc3c89ed Build the ledgers' method indexes once per package for the checks and the emitter
+c0eac2a344 page-examples: ledgers for the source moved to process::command
+6c698cd050 benches and page-examples: process::run calls moved to process::command (ADR-process-command-v1 D6)
+86a6302b04 crates/nikaia-compiler/src: process::run calls moved to process::command (ADR-process-command-v1 D6)
+60d00ca2b4 lower-std: a package's tested files share one refined beside, and tier_beside_calls counts its names once
+e068418982 tests: process_command_tool asks exe.is_empty() instead of exe.len() (NK1383)
+47036f4d4d ledgers: regenerate for the tree under test
+0fbfe0c92d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+fbc2a12d21 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6a9155173c views: a Unit reads the package's owned_results and read_by_free in place, not a copy per unit
+5f7273c88c ledgers: regenerate for the tree under test
+8f59ad5608 strategy table: the d-lin-small-sparse row loses its hermite stage, which left the walk's l ^ 1 question unknown (a_shift_a_flip_and_a_quotient_are_numbers_the_walk_bounds)
+0b10557406 ADR-proven-lowerings-v1: the lowerings that remove a check are a table
+946c780001 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+4752ffb9f4 ledgers: regenerate for the tree under test
+e00b841dab Merge origin/develop into the lowering queue
+39705b639c ADR-prover-list-rules-v1: a rule over every element is a claim the prover proves
+415aba0013 strategy table: the d-lin-small-sparse row ends at search@250, its closing search[theory=fm] stage did not end on the lowering of lsp_uri_path (a_cached_lowering_is_lowered_again timed out at 300 s)
+4b48e75643 supervisor: no internal labels in a message to the owner
+18224828ea ledgers: regenerate for the tree under test
+6669f15d0a lower-std: the lowered digest and the logic ledger for sv_strategy after fe0289935's strategy-table change
+3db4e2fed8 ledgers: regenerate for the tree under test
+005f255e7a bounds_fields stops at the first collecting round that finds what it assumed
+1ef007056d logic: the strategy table holds only under a step budget
+ae61f8563e ledgers: regenerate for the tree under test
+fa898af02c The prover reads equality of text, bool, data-less enums and their fields as value names (ADR-prover-opaque-values-v1)
+8893b27ba9 ledgers: regenerate for the tree under test
+25293a4abf The returns memo of bounds_returns keys on the walk's goals, not on everything asked
+c975446f48 tools and packages: process::run calls moved to process::command (ADR-process-command-v1 D6)
+c26f743205 scripts: process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+86fd4b49a4 views: a list moved into the receiver of a method call is not dropped again after it (E0382)
+967e693713 ADR-prover-opaque-values-v1: the prover compares text, fields and literals for equality
+7f168ad5ed ledgers: regenerate for the tree under test
+f5c8b762ee tools/process-command.nika: a value lent to dir, env or env_remove drops its last .clone()
+1eff1f3b07 std: process::Command's envs and env_removes keep their list, as process::run's env did (ADR-process-command-v1 D2)
+0179ca7f0e logic-sound: the refutation and split walks of the R / S checker say what they prove (ADR-270 D30)
+e8e6810999 logic-sound: the Tighten, Combine and contradiction steps of the R / S checker say what they prove (ADR-270 D30)
+16b59516fe tools/process-command.nika: moves process::run and process::spawn calls to process::command (ADR-process-command-v1 D6)
+1eaa24d56a prover: the raw-sink checks of process::run hold at process::command and the files of Input::File, Stream::Append and Tee (ADR-process-command-v1 D5)
+201dd49901 ledgers: regenerate for the tree under test
+e0caeaec90 logic: what a row of the R / S checker means, lg_lin_value, lg_lin_holds and lg_branch_holds over bigint (ADR-270 D30)
+7c2b4ffea0 The returns memo of bounds_returns keys on the found returns its walk read
+bf193aee81 std: process::Command's pipe, and, or, joined without a shell (ADR-process-command-v1 D2, D4)
+f2f916536d std: process::Command's list links envs and env_removes (ADR-process-command-v1 D2)
+3018af6c82 gate_full_dry_run: expect the logic-sound step the full gate now runs (ADR-270 D30)
+72a6acb691 ledgers: regenerate for the tree under test
+a2e2104745 logic-sound: the st checker's 14 soundness claims stand at warn as their own package (ADR-270 D30)
+635f51575b ADR-process-command-v1 D2: the list forms envs and env_removes (#4314)
+3f5f46f66c std: process::command, a command as a value with its links and the endings run, text, spawn (ADR-process-command-v1 D1-D3)
+71a4b2f42d views: a library type that is copied and tethers no view holds no text (NK2302 refused a time::Duration parameter kept in a std struct)
+78e37b1255 ADR-270 D30: the census's new class (structs, String, bool functions); the claims stand in packages/logic-sound at warn
+2b979fced0 tests: the logic test helper writes Alethe through lg_alethe_of, as lg_alethe_write is gone
+3d0479bc67 ledgers: regenerate for the tree under test
+c99f881dc9 logic: the st checker's 14 rules as pure sv_rule_<kind>; keeps: an arm's tail hands back its locals' keep, a keeping method is known by its receiver's type
+09845a42c2 Raw pointers: a pointer used after the move into the keep the compiler inserted is refused (NK2306)
+282285f9af The lowering takes the ledger's proof: the proof's question hashes what the walk reads of the ledgers, not how they are layered
+bc1ede6b5a views: a struct field whose type holds no view adds no reach, so NK2302 no longer blames what built it (ADR-views-v5 D5)
+aebaca46a9 Raw pointers: taking one with raw::address_mut and a write through it move a late put after them
+cc54c032ce logic: sv_meaning, the truth of an st checker entry under an assignment (ADR-270 D30)
+c2ddcb8761 ledgers: regenerate for the tree under test
+da9420b3ab logic: the Alethe writer that solved a query again goes (lg_alethe_write)
+36fd21ef2a ADR-process-command-v1: a command is a value built by a chain; the ending runs it
+bcb71d41c0 tools/alethe: a book's R and S certificates over a dump, written as Alethe and checked by Carcara
+3585aa8fcf logic: an R or S certificate written as Alethe, step by step (lg_alethe_of); a dumped question names its book key
+3b2c6f0509 lower-std: hand a toolchain package's ledger to the dependents that read it as lowered elsewhere
+225d79ba41 ADR-270 D30: the checker proved sound by Nikaia's own prover, cross-checked
+0b681f69bf docs: the Alethe lane (docs/briefs/alethe/, label alethe)
+215046c175 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+49a94153ad ledgers: regenerate for the tree under test
+eaa2a7c171 Merge origin/develop into the lowering queue
+1de3c87a32 ledgers: regenerate for the tree under test
+ce1a05732f A consumer's build keeps its dependency's nikaia.proofs (ADR-270 D23)
+171d1ce13c Bounds questions hash the package's ledger once per proof, not once per unit
+
+Briefs and reports of this batch (docs/briefs/http/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/http/issue-4653.md
+/home/user/Nikaia/docs/briefs/http/issue-4653.md.report.md
+/home/user/Nikaia/docs/briefs/http/issue-4654.md
+/home/user/Nikaia/docs/briefs/http/issue-4654.md.report.md
+docs/briefs/http/qa/qa-task.md
+docs/briefs/http/qa/qa-task.md.report.md
+docs/briefs/http/qa/qa-task.md
+docs/briefs/http/qa/qa-task.md.report.md
