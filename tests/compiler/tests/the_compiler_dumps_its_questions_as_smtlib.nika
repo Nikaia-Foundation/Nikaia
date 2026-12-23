@@ -33,7 +33,7 @@ fn odd() -> String {
 		names.push(f"x{i}")
 		args.push(if i == 11 { "-1" } else { "1" })
 	}
-	return f"fn odd({params.join(", ")}) -> i64 sync {{\n\tif {ones.join(" && ")} {{\n\t\tassert({names.join(" + ")} != 1)\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(step(3) + odd({args.join(", ")}))\n}}\n"
+	return f"fn odd({params.join(", ")}) -> i64 sync {{\n\tif {ones.join(" && ")} {{\n\t\tassert({names.join(" + ")} != 1)\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(step(3, 4) + odd({args.join(", ")}))\n}}\n"
 }
 
 fn main() throws {
@@ -41,7 +41,7 @@ fn main() throws {
 	let nikaia = toolchain()
 	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"dumped\"\nversion = \"0.1.0\"\n")
-	let step = "fn step(n: i64) -> i64 sync {\n\tif n > 0 && n < 10 {\n\t\tassert(n + 1 > 1)\n\t}\n\treturn 0\n}\n\n"
+	let step = "fn step(a: i64, b: i64) -> i64 sync {\n\treturn a + b\n}\n\n"
 	fs::write("src/main.nika", tmp, f"{step}{odd()}")
 	let built = process::run(
 		nikaia,
@@ -50,9 +50,9 @@ fn main() throws {
 	)
 	println(f"built: {built.stderr.contains("error") == false}")
 	// Each file a SHA-256 key and SMT-LIB 2 with its check; the engine's
-	// proofs stated `unsat`; the step's question, the one file over `v0 < 10`
-	// alone, whole.
-	let script = "n=$(ls dump/*.smt2 | wc -l); k=$(ls dump | grep -cE '^[0-9a-f]{64}[.]smt2$'); c=$(grep -l '^(check-sat)$' dump/*.smt2 | wc -l); echo \"named by a key: $([ $n -eq $k ] && echo each)\"; echo \"SMT-LIB 2 with its check: $([ $n -eq $c ] && echo each)\"; echo \"a proof stated unsat: $(grep -l ':status unsat' dump/*.smt2 | wc -l | sed 's/^0$/none/;s/^[1-9][0-9]*$/yes/')\"; cat $(grep -l '(< v0 10)' dump/*.smt2)"
+	// proofs stated `unsat`; the step's overflow question, the one file over
+	// `v0` and `v1` alone that no solver answered, whole.
+	let script = "n=$(ls dump/*.smt2 | wc -l); k=$(ls dump | grep -cE '^[0-9a-f]{64}[.]smt2$'); c=$(grep -l '^(check-sat)$' dump/*.smt2 | wc -l); echo \"named by a key: $([ $n -eq $k ] && echo each)\"; echo \"SMT-LIB 2 with its check: $([ $n -eq $c ] && echo each)\"; echo \"a proof stated unsat: $(grep -l ':status unsat' dump/*.smt2 | wc -l | sed 's/^0$/none/;s/^[1-9][0-9]*$/yes/')\"; cat $(grep -L -e 'v2 ' -e ':status' dump/*.smt2)"
 	let shown = process::run("sh", ["-c", script]; dir: tmp.path().to_text())
 	print(shown.stdout)
 }
