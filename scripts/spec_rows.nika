@@ -1,11 +1,13 @@
-// One line per entry in the two lists every lane adds to, so that two lanes
+// One line per entry in the lists every lane adds to, so that two lanes
 // adding something independent do not touch the same line:
 //
 // * the code table of Part III, C.3 (docs/specification/30-nikaia-tooling.md):
 //   a row per code, in the order of the numbers;
 // * the index of the decision records (docs/specification/adr/README.md): the
 //   rows of each group in the order of the names, and *Topics in use* a line
-//   per topic.
+//   per topic;
+// * the two tables of the archived records (docs/history/adr/README.md): a
+//   row by the archived record's name.
 //
 // A new entry then has a place of its own by its number or name. Two entries
 // meet in a merge only where nothing stands between them.
@@ -14,7 +16,7 @@
 //
 // Without a flag it names each file that is not in this form (exit 1).
 // `--write` puts it into the form: no word of an entry changes, only where
-// its line stands. `--resolve` is for a merge that stopped on one of the two
+// its line stands. `--resolve` is for a merge that stopped on one of the
 // files, above all of a lane that still has the old form (one line for all
 // codes of a range): the base and both sides are each put into the form and
 // merged again; a file without a conflict left is staged, one with is
@@ -25,9 +27,11 @@ use std::collections
 use std::fs
 use std::process
 
-// The two files.
+// The three files.
 comptime ROWS_CODES: ref String = "docs/specification/30-nikaia-tooling.md"
 comptime ROWS_INDEX: ref String = "docs/specification/adr/README.md"
+
+comptime ROWS_HISTORY: ref String = "docs/history/adr/README.md"
 
 comptime ROWS_OLD_HEAD: ref String = "| Range | Domain | Examples defined so far |"
 comptime ROWS_HEAD: ref String = "| Code | Meaning |"
@@ -117,7 +121,15 @@ fn rows_range(line: String) -> Vec[String] {
 	return out
 }
 
-// TEXT, one of the two files, in the form.
+// Whether LINE heads a table whose rows stand in order.
+fn rows_sorts(line: String) -> bool {
+	return line == ROWS_HEAD
+		|| line == "| ADR | Decides | Status | Built |"
+		|| line == "| ADR | Title | Now | Its decisions there |"
+		|| line == "| Displaced or amended | By | What moved |"
+}
+
+// TEXT, one of the three files, in the form.
 fn rows_form(text: String) -> String {
 	let mut out: Vec[String] = []
 	// The rows of the table being read, under a head that is sorted.
@@ -139,7 +151,7 @@ fn rows_form(text: String) -> String {
 			}
 			old = false
 		}
-		if line == ROWS_HEAD || line == "| ADR | Decides | Status | Built |" { sorting = true }
+		if rows_sorts(line) { sorting = true }
 		if line.starts_with("#") { topics = line == "## Topics in use" }
 		if topics && line.starts_with("`") {
 			for word in line.split(" ") {
@@ -196,7 +208,7 @@ fn main() throws {
 	}
 	let here = fs::Root::Dir(".")
 	let mut red = false
-	for path in [ROWS_CODES, ROWS_INDEX] {
+	for path in [ROWS_CODES, ROWS_INDEX, ROWS_HISTORY] {
 		if mode == "--resolve" {
 			if process::command("git", ["ls-files", "-u", "--", path.clone()]).run().stdout == "" {
 				continue
