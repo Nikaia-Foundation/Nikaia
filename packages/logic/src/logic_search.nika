@@ -49,14 +49,14 @@ enum LgSearched {
 
 /// Whether `values` keep one alternative of the disjunction `n`; a name they
 /// do not give is zero, as `lg_refuted` gives it.
-fn lg_or_holds(indexed: ref LgIndexed, n: i64, values: ref collections::BTreeMap[String, i64]) -> bool {
+fn lg_or_kept(indexed: ref LgIndexed, n: i64, values: ref collections::BTreeMap[String, i64]) -> bool {
     for alternative in indexed.ors[n] {
         let mut holds = true
         for item in alternative {
             let one = if item.atom {
-                lg_atom_holds(indexed.atoms[item.n], values)
+                lg_atom_kept(indexed.atoms[item.n], values)
             } else {
-                lg_or_holds(indexed, item.n, values)
+                lg_or_kept(indexed, item.n, values)
             }
             if !one {
                 holds = false
@@ -71,7 +71,7 @@ fn lg_or_holds(indexed: ref LgIndexed, n: i64, values: ref collections::BTreeMap
 }
 
 /// Whether `atom <= 0` under `values`; not where a sum leaves `i64`.
-fn lg_atom_holds(atom: ref LgLin, values: ref collections::BTreeMap[String, i64]) -> bool {
+fn lg_atom_kept(atom: ref LgLin, values: ref collections::BTreeMap[String, i64]) -> bool {
     let mut sum = atom.constant
     for (name, k) in atom.terms {
         let product = k.checked_mul(values.get(name) ?? 0) ?? return false
@@ -146,7 +146,7 @@ fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, 
             if found {
                 let mut broken = 0
                 for one in state.open_ors {
-                    let holds = lg_or_holds(indexed, one, values)
+                    let holds = lg_or_kept(indexed, one, values)
                     open.push(!holds)
                     if !holds {
                         broken += 1
