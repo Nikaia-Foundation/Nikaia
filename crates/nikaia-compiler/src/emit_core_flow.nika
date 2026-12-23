@@ -301,8 +301,12 @@ impl EmitState {
 	}
 
 	/// The scope inside a lambda: nothing around it but the `mut` names.
-	fn emit_flow_inside_scope(ref self, changed: Vec[winnow_grammar::Symbol]) -> EmitScope {
-		return EmitScope::plain() with { changed: changed }
+	fn emit_flow_inside_scope(
+		ref self,
+		changed: Vec[winnow_grammar::Symbol],
+		origin: String,
+	) -> EmitScope {
+		return EmitScope::plain() with { origin: origin, changed: changed }
 	}
 
 	/// A lambda's arguments are the ones it names (ADR-277): nothing is read
@@ -453,7 +457,9 @@ impl EmitState {
 		// checker's answers about the calls in here are keyed by it, and
 		// `in_lambda` is what makes a pausing one refusable (ADR-055 6).
 		let inside = EmitFlow::plain() with { in_lambda: !pauses, statement: flow.statement }
+		// **A `throw` in it is raised in the function it is written in** (#3846).
 		let inside_scope = EmitScope::plain() with {
+			origin: scope.origin.clone(),
 			changed: changed,
 			tasks_channel: scope.tasks_channel.clone(),
 			tasks_function: scope.tasks_function.clone(),
@@ -486,11 +492,17 @@ impl EmitState {
 			let mut failing_scope = inside_scope.clone()
 			if through != null {
 				let thrown: Vec[String] = through ?? []
-				let channel = self.channel_of(world, thrown, true, "'_", "'static", false)
+				// **An error with a view points into what the walk reads**
+				// (#3846): the closure's own lifetime, left to be inferred.
+				let channel = self.channel_of(world, thrown, true, "'_", "'_", false)
 				out.push(f"-> {self.rust_result()}<_, {channel}> ")
 				// **A group in it fails in that channel** (ADR-async-v7 D20,
 				// #3047), as a function's group fails in the function's.
-				failing_scope = inside_scope with { channel: channel.clone() }
+				// **So does a `throw` in it** (#3846), by the lambda's own set.
+				failing_scope = inside_scope with {
+					channel: channel.clone(),
+					fails_with: thrown.clone(),
+				}
 			}
 			out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
 			self.emit_core_block(
@@ -603,7 +615,7 @@ impl EmitState {
 			can_throw: fails,
 			statement: flow.statement,
 		}
-		let inside_scope = self.emit_flow_inside_scope(changed)
+		let inside_scope = self.emit_flow_inside_scope(changed, scope.origin.clone())
 		// **Each call takes a handle of its own of each hull**: the closure is
 		// called again (a supervisor's child, every connection of `net::serve`),
 		// and the future each call makes owns what it uses, so the closure's own
@@ -1906,7 +1918,7 @@ impl EmitState {
 			&& sum == null
 			&& emit_catch_is_a_join(world, guarded_expr)
 			&& !walk.plain_tasks.contains(emit_join_receiver(world, guarded_expr)) {
-				let own_sum = self.sum_of(scope.function)
+				let own_sum = self.sum_in(scope)
 				if own_sum != null {
 					sum = own_sum
 				} else if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
@@ -1939,7 +1951,7 @@ impl EmitState {
 		// so `throw error` hands it on (#3725).
 		let mut read_into: String = ""
 		if caught && sum == null && self.emit_catch_is_a_timed_read(guarded_expr) {
-			let own = self.sum_of(scope.function) ?? ""
+			let own = self.sum_in(scope) ?? ""
 			if own != "" && self.emit_sum_holds_a_read_failed(own) {
 				read_into = f"{self.sum_root()}{own}"
 				sum = own
@@ -1955,7 +1967,7 @@ impl EmitState {
 		if caught && sum == null {
 			let members = self.emit_std_sum_caught(world, guarded_expr)
 			if !members.is_empty() {
-				let own = self.sum_of(scope.function) ?? ""
+				let own = self.sum_in(scope) ?? ""
 				let held = self.sum_members(own) ?? []
 				named = false
 				if members.iter().all(fn(member) { held.contains(member) }) {
@@ -2012,13 +2024,11 @@ impl EmitState {
 		// handler that already opened the box to its one error (`opened_as`)
 		// holds that type bare, and is no box (#2774).
 		if caught && sum == null && !named && opened_as == "" {
-			let callee: String = call_callee_name(world.words, world.aliases, guarded_expr) ?? ""
-			if self.own_contracts.functions.contains_key(callee)
-				&& self.error_channel(world, callee, false, "", "", false)
-				== "std::boxed::Box<dyn std::error::Error>" {
-					sum = ""
-					boxed = true
-				}
+			let callee: String = self.caught_callee(world, guarded_expr) ?? ""
+			if self.fails_in_the_box(world, callee) {
+				sum = ""
+				boxed = true
+			}
 		}
 		// **A group or a race whose tasks fail in more than one way
 		// with no sum for the set fails in the box** (`channel_of`), so the
@@ -2350,6 +2360,24 @@ impl EmitState {
 		// guarded half is a labelled block its failures leave in the box, and
 		// a `throw` there leaves it as a failing call does, with its site.
 		if flow.breaks_to >= 0 {
+			// **A caught error is passed on as it is** (ADR-280 D11, #3846):
+			// the box a handler holds, or the error it opened, with the site
+			// it was raised at.
+			let caught: String = match inner {
+				Expr::Variable(name, _) => emit_text(world, name),
+				else => "",
+			}
+			if caught != "" && scope.caught_boxed.contains(caught) {
+				let local = emit_local_name(self.facts.comptime_names, caught)
+				out.push(f"break '__nikaia_caught_{flow.breaks_to} Err({local})")
+				return
+			}
+			if is_the_binding && flow.caught_named {
+				out.push(
+					f"break '__nikaia_caught_{flow.breaks_to} Err(__nikaia_site.refill(error).into())",
+				)
+				return
+			}
 			out.push(f"break '__nikaia_caught_{flow.breaks_to} Err(nikaia_std::error::raise(")
 			self.emit_expr(world, walk, out, host, inner, depth, flow, scope)
 			out.push(f", &{rust_string(scope.origin)}))")
@@ -2376,6 +2404,15 @@ impl EmitState {
 				out.push(f"return Err(nikaia_std::error::reopened::<{ty}>({local}))")
 				return
 			}
+			// **Into a sum the box is opened member by member** (ADR-351 D2,
+			// #3836), as a call's own failure is: no sum takes a box.
+			if self.sum_in(scope) != null {
+				let opening = self.box_opening(world, scope)
+				if opening != "" {
+					out.push(f"return Err(({opening})({local}))")
+					return
+				}
+			}
 			out.push(f"return Err({local}.into())")
 			return
 		}
@@ -2401,7 +2438,7 @@ impl EmitState {
 				// one** (#1360): a function that prints fails with
 				// `io::IoError` beside what it caught, so its sum is not the
 				// callee's, and the envelope converts into either.
-				let own: String = (self.sum_of(scope.function) ?? "").clone()
+				let own: String = (self.sum_in(scope) ?? "").clone()
 				if sum == "" || own != sum {
 					held = f"{held}.into()"
 				} else {
@@ -2413,7 +2450,7 @@ impl EmitState {
 		}
 		// **A sum takes the member it is** (ADR-280 D16), and `into()` is what picks
 		// the variant: the thrown value says which one it is by its own type.
-		if self.sum_of(scope.function) != null {
+		if self.sum_in(scope) != null {
 			// **Or the type the checker gave it** (Part I 7.1, #4031): a value no
 			// path or literal names, `errs[0].clone()` or a local, is this
 			// package's error as much as `GErr { .. }` is, and goes in the
@@ -2424,8 +2461,18 @@ impl EmitState {
 			}
 			let own = thrown != "" && self.name_of_error(world, thrown) != 0
 			if own {
+				// A struct of views raised in a lambda owns its text, as one
+				// raised in the box below does.
+				let owned = scope.function == ""
+					&& self.borrowing.contains(self.emit_core_thrown_struct(world, host, inner))
 				out.push("return Err(nikaia_std::error::throwing(")
+				if owned {
+					out.push("(")
+				}
 				self.emit_expr(world, walk, out, host, inner, depth, flow, scope)
+				if owned {
+					out.push(").__owned()")
+				}
 				out.push(f", &{rust_string(scope.origin)}).into())")
 			} else {
 				out.push("return Err(")
@@ -2451,7 +2498,7 @@ impl EmitState {
 		// **Into the box where the signature is the box**
 		// (`defects_found_running::a_typed_throw_in_a_trait_impl_is_boxed`): a trait's `throws` method is declared with the opaque channel
 		// whatever its impl throws, so a typed error is raised into it.
-		if self.named_error(world, scope.function) != 0
+		if self.named_error_of(world, self.set_in(scope)) != 0
 			&& scope.channel != "std::boxed::Box<dyn std::error::Error>" {
 				out.push("return Err(nikaia_std::error::throwing(")
 			} else {
@@ -2750,6 +2797,7 @@ impl EmitState {
 				origin: scope.origin.clone(),
 				function: scope.function.clone(),
 				channel: channel.clone(),
+				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
 			}
 			if fallback_inside {
 				walk.async_bound = "__nikaia_deadline"

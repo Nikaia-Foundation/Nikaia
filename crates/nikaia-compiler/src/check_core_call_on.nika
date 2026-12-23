@@ -2504,7 +2504,15 @@ fn check_core_call_on_described[H: CheckHost](
 		}
 		state.may_fail_here(world, host, key, contract.clone() with { fails_with: thrown }, span)
 	} else if !known_text {
-		state.may_fail_here(world, host, key, contract, span)
+		// **A caller replaces `from(p)` with what it passed** (ADR-351 D4),
+		// as at a function's call.
+		if contract.fails_with.iter().any(fn(error) { throws_given(error) }) {
+			let given = check_core_call_from_given(state, world, host, contract, args)
+			state.may_fail_here(world, host, key, given, span)
+			check_core_call_from_newly(state, world, host, contract, args, span)
+		} else {
+			state.may_fail_here(world, host, key, contract, span)
+		}
 	}
 	// What the receiver's own type tells the signature (ADR-288), and a
 	// generic type of the program's own by position (#497).
@@ -2680,6 +2688,12 @@ fn check_core_call_on_described[H: CheckHost](
 		}
 	}
 	let callee: FnContract? = contract.clone()
+	// **A method's parameter of code is a place, given what every caller
+	// hands it** (ADR-351 D1, D4, #3835), as a function's is.
+	let feeds = world.own.functions.contains_key(key) && check_core_call_takes_code(callee)
+	if feeds {
+		state.stored_frames.push(CheckStoredCode::empty())
+	}
 	state.call_keepers = world.keepers.get(key)?.clone() ?? collections::BTreeMap()
 	let mut found = check_core_arguments_bound(
 		state,
@@ -2693,6 +2707,10 @@ fn check_core_call_on_described[H: CheckHost](
 		callee,
 		span,
 	)
+	if feeds {
+		let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
+		check_core_call_feed_params(state, world, host, key, contract, args, frame)
+	}
 	// **An array of plain values for a list's `extend` is copied in one run**
 	// (#3078, as a written-out list is, #3072): `out.extend(w.to_be_bytes())`
 	// is one `extend_from_slice` of the array, four bytes in one store.

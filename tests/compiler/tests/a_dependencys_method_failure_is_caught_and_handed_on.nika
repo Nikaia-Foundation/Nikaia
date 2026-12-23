@@ -1,0 +1,48 @@
+// #3835: a method of a dependency fails in its own channel - its sum, its
+// error's envelope, or the box where it answers a trait - and a `catch` and a
+// `?` of the package that calls it open that channel, as for a dependency's
+// function (#3007, ADR-280 D1, D15, ADR-351 D4).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::run(
+		"mkdir",
+		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
+	)
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"use std::io\n\npub struct Late { pub at: i64 }\nimpl Error for Late {\n\tfn message(ref self) -> String { f\"late at {self.at}\" }\n}\n\npub trait Steps {\n\tfn step(ref self) sync throws\n}\n\npub struct Runner { pub n: i64 }\n\nimpl Runner {\n\tpub fn two(ref self) sync throws {\n\t\tif self.n > 0 { throw Late { at: 1 } }\n\t\tio::stdout().flush()\n\t}\n\n\tpub fn one(ref self) sync throws {\n\t\tif self.n > 0 { throw Late { at: 2 } }\n\t}\n\n\tpub fn pass(ref self, body: fn() sync throws) sync throws {\n\t\tbody()\n\t\tio::stdout().flush()\n\t}\n}\n\nimpl Steps for Runner {\n\tfn step(ref self) sync throws {\n\t\tif self.n > 0 { throw Late { at: 3 } }\n\t\tio::stdout().flush()\n\t}\n}\n\npub fn pass(body: fn() sync throws) sync throws {\n\tbody()\n\tio::stdout().flush()\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\nuse std::io\n\nstruct Mine { at: i64 }\nimpl Error for Mine {\n\tfn message(ref self) -> String { f\"mine at {self.at}\" }\n}\n\nfn two(r: ref lib::Runner) throws { r.two() }\nfn one(r: ref lib::Runner) throws { r.one() }\nfn step(r: ref lib::Runner) throws { r.step() }\nfn free() throws { lib::pass(fn { throw Mine { at: 7 } }) }\nfn pass(r: ref lib::Runner) throws { r.pass(fn { throw Mine { at: 8 } }) }\n\nfn main() throws {\n\tlet r = lib::Runner { n: 1 }\n\tr.two() catch {\n\t\tlib::Late { at } => println(f\"two: late {at}\"),\n\t\telse => println(\"two: other\"),\n\t}\n\tr.one() catch {\n\t\tlib::Late { at } => println(f\"one: late {at}\"),\n\t}\n\tr.step() catch {\n\t\tlib::Late { at } => println(f\"step: late {at}\"),\n\t\telse => println(\"step: other\"),\n\t}\n\ttwo(r) catch { println(f\"two: {error}\") }\n\tone(r) catch { println(f\"one: {error}\") }\n\tstep(r) catch { println(f\"step: {error}\") }\n\tfree() catch { println(f\"free: {error}\") }\n\tlib::pass(fn { throw Mine { at: 4 } }) catch {\n\t\tMine { at } => println(f\"free: mine {at}\"),\n\t\telse => println(\"free: other\"),\n\t}\n\tpass(r) catch { println(f\"pass: {error}\") }\n\tr.pass(fn { throw Mine { at: 5 } }) catch {\n\t\tMine { at } => println(f\"pass: mine {at}\"),\n\t\telse => println(\"pass: other\"),\n\t}\n}\n",
+	)
+	let out = process::run(toolchain(), ["run"]; dir: f"{tmp.path().to_text()}/app")
+	let mut shown: Vec[String] = []
+	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+		if !line.trim().starts_with("Compiling") {
+			shown.push(line.clone())
+		}
+	}
+	println(shown.join("\n"))
+	println(f"exit {out.code}")
+}

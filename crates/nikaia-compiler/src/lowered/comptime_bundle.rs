@@ -737,6 +737,7 @@ pub async fn comptime_bundle_run<H: ComptimeBundleHost>(at: &std::path::Path, bu
     let ran = match host.run_child(&binary, &named, &arch, &libraries, name) {
         Ok(value) => value,
         Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
             comptime_bundle_tidy(&binary, &dir, &scratch);
             return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("running {}: {}", nikaia_std::fs::path::display(&(binary)), error) }, &"comptime_bundle_run"))
         },

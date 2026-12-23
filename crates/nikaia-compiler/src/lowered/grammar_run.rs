@@ -132,7 +132,10 @@ pub trait GrammarDriverHost {
 pub fn grammar_run_driver<H: GrammarDriverHost>(host: &H, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger, result: &Ty, named: &str, rule: &str) -> Result<String, nikaia_std::error::Thrown<CheckWall>> {
     let lowered = match host.lowered_own() {
         Ok(value) => value,
-        Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("lowering the grammar: {}", error) }, &"grammar_run_driver")) },
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("lowering the grammar: {}", error) }, &"grammar_run_driver"))
+        },
     };
     let mut out: String = nikaia_std::index::or(match lowered.split("\nfn main() {").next() {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -141,7 +144,10 @@ pub fn grammar_run_driver<H: GrammarDriverHost>(host: &H, names: &winnow_grammar
     for index in 0..host.beside() {
         let body = match host.lowered_beside(index) {
             Ok(value) => value,
-            Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("lowering a file beside the grammar: {}", error) }, &"grammar_run_driver")) },
+            Err(error) => {
+                let error: std::boxed::Box<dyn std::error::Error> = error.into();
+                return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("lowering a file beside the grammar: {}", error) }, &"grammar_run_driver"))
+            },
         };
         out.push_str(&body);
         out.push_str("\n");

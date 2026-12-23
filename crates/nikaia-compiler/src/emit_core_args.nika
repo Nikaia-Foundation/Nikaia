@@ -1676,7 +1676,11 @@ impl EmitState {
 						awaited.push(name)
 					}
 				}
-				let inner = EmitScope::plain() with { changed: changed, awaited: awaited }
+				let inner = EmitScope::plain() with {
+					origin: scope.origin.clone(),
+					changed: changed,
+					awaited: awaited,
+				}
 				// **Code whose type says `throws` hands back a `Result`**
 				// (#1360), as a kept lambda does: a failing call in the body
 				// leaves through its `?`, and the value goes inside the `Ok`.
@@ -2942,6 +2946,7 @@ impl EmitState {
 			changed: scope.changed.clone(),
 			tasks_channel: channel.clone(),
 			tasks_function: owner.clone(),
+			fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
 		}
 		self.emit_core_block(world, walk, out, host, body, depth, failing, inner, EmitTail::Value)
 	}
@@ -3163,6 +3168,7 @@ impl EmitState {
 			changed: scope.changed.clone(),
 			tasks_channel: channel.clone(),
 			tasks_function: owner,
+			fails_with: if own == scope.channel { scope.fails_with.clone() } else { [] },
 		}
 		// **A child task's fallback waits for its handle's word** (D22,
 		// #2808): a `join` under a `catch` takes the failure, any other end
