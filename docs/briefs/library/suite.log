@@ -1,0 +1,125 @@
+Gate: red short-checks
+cargo test --test it
+
+---- prove::a_claim_outside_what_the_prover_reads_is_checked stdout ----
+
+thread 'prove::a_claim_outside_what_the_prover_reads_is_checked' (25272) panicked at crates/nikaia/tests/it/prove.rs:182:5:
+assertion `left == right` failed
+  left: [Proved]
+ right: [AtRunTime("it is not a comparison of whole numbers the prover reads")]
+
+---- type_rules::a_failure_passed_on_is_claimed_before_the_call stdout ----
+
+thread 'type_rules::a_failure_passed_on_is_claimed_before_the_call' (6316) panicked at crates/nikaia/tests/it/type_rules.rs:107:5:
+fails did not lower:
+warning[NK1300]: `assert(self.slots.len() == CAP; message: "the rule of `Ring`: a ring has CAP slots")` is not proved: nothing before it shows it.
+   --> rules.nika:32:9
+    |
+ 32 |         let m = checked(n)
+    |         ^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = note: `unproved-claims = "warn"` lets this build through: the claim is checked when the program runs, and a false one stops it there.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1207]: `self.slots.len() == CAP` is false every time it is reached.
+   --> rules.nika:34:5
+    |
+ 34 |     }
+    |     ^
+    |
+    = note: What is known before it rules the claim out: `self.slots.len()` is 5.
+    = note: The claim says: the rule of `Ring`: a ring has CAP slots.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false
+
+
+---- type_rules::the_rule_holds_again_after_a_call_of_an_own_method stdout ----
+
+thread 'type_rules::the_rule_holds_again_after_a_call_of_an_own_method' (6603) panicked at crates/nikaia/tests/it/type_rules.rs:107:5:
+own-call did not lower:
+error[NK1207]: `self.slots.len() == 16` is false every time it is reached.
+   --> rules.nika:29:5
+    |
+ 29 |     }
+    |     ^
+    |
+    = note: What is known before it rules the claim out: `self.slots.len()` is 17.
+    = note: The claim says: the rule of `Table`: sixteen slots.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false
+
+
+
+failures:
+    proofs_file::a_dependencys_questions_are_its_own
+    prove::a_claim_outside_what_the_prover_reads_is_checked
+    type_rules::a_failure_passed_on_is_claimed_before_the_call
+    type_rules::the_rule_holds_again_after_a_call_of_an_own_method
+
+test result: FAILED. 2779 passed; 4 failed; 12 ignored; 0 measured; 7 filtered out; finished in 412.15s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+    packages/logic-sound/src/main.nika:78  NK1300  `assert(logic::sv_clause_holds(query.atoms, query.clauses[…], a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:79  NK1300  `assert(sv_sound_all_hold(query.atoms, ruled.got, a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:93  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:94  NK1300  `assert(sv_sound_cited_hold(atoms, entries, hints, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:95  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:107  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:108  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:125  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:126  NK1300  `assert(sv_sound_sources_hold(atoms, assumed, got, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:127  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:142  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:143  NK1300  `assert(sv_sound_sources_hold(atoms, assumed, got, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:144  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:156  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:158  NK1300  `assert(sv_sound_sum_holds(sum, a))` is not proved: `sum` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:160  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:174  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:175  NK1300  `assert(sv_sound_sum_holds(got, a))` is not proved: `got` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:176  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:193  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:194  NK1300  `assert(sv_sound_cited_hold(atoms, entries, [id], a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:196  NK1300  `assert(sv_sound_sum_holds(guard, a))` is not proved: `guard` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:200  NK1300  `assert(!logic::sv_lit_holds(atoms, lits[i], a) || sv_sound_sum_holds(lit_got[i], a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:203  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:218  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:222  NK1300  `assert(sv_sound_all_hold(after, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:238  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:241  NK1300  `assert(mq <= lv)` is not proved: `lv` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:243  NK1300  `assert(lv <= top)` is not proved: `lv` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:244  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:251  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:253  NK1300  `assert(logic::sv_xor_holds(query.atoms, x.vars, x.odd, a))` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:254  NK1300  `assert(sv_sound_all_hold(query.atoms, ruled.got, a))` is not proved: `query` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:267  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:268  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:269  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:285  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:286  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:287  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+    packages/logic-sound/src/main.nika:302  NK1300  `assert(ruled.why == "")` is not proved: nothing before it shows it.
+    packages/logic-sound/src/main.nika:303  NK1300  `assert(sv_sound_cited_hold(atoms, entries, ids, a))` is not proved: it is not a comparison of whole numbers the prover reads.
+    packages/logic-sound/src/main.nika:304  NK1300  `assert(sv_sound_all_hold(atoms, ruled.got, a))` is not proved: `ruled` is not a whole number the prover reads.
+  packages/logic/src/sv_meaning.nika NK1350: 1, the census says 0
+    packages/logic/src/sv_meaning.nika:125  NK1350  `p` is only lent to this call: `.clone()` copies it only to lend the copy.
+  scripts/gate.nika NK1308: 2, the census says 1
+    scripts/gate.nika:367  NK1308  `exe` reaches the program `process::command` names, and it comes from outside the program.
+    scripts/gate.nika:493  NK1308  `args` reaches `process::command` through the elements of it that start an argument, which the program may read as an option, through `gate_full`, and it comes from outside the program.
+  tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika NK1350: 5, the census says 0
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:67  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:69  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:71  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:74  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/a_site_is_asked_once_for_the_check_and_the_lowering.nika:75  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tests/compiler/tests/commit_fixes_and_part.nika NK1350: 1, the census says 0
+    tests/compiler/tests/commit_fixes_and_part.nika:39  NK1350  `at` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tests/compiler/tests/drive_merge_check.nika NK1350: 1, the census says 0
+    tests/compiler/tests/drive_merge_check.nika:48  NK1350  `cargo` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tools/kani.nika NK1350: 1, the census says 0
+    tools/kani.nika:332  NK1350  `project` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
