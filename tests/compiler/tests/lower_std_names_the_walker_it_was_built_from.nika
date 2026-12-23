@@ -5,7 +5,8 @@
 // every walk is made again, which only costs time. So `lower-std` says it,
 // and this test holds the two together: on a copy of the `crates/` this
 // compiler was built from it says nothing, and with one Rust file changed it
-// does. A module that does not parse ends each run before anything is
+// does; each in a cache of its own, since the name once worked out is kept
+// for the compiler. A module that does not parse ends each run before anything is
 // lowered.
 use std::env
 use std::fs
@@ -25,7 +26,7 @@ fn main() throws {
 	fs::write(
 		"named.sh",
 		tmp,
-		"set -e\nN=$1; T=$2\ncd ../..\ntar cf - --exclude=target crates | tar xf - -C $T\necho 'fn (' >> $T/crates/nikaia-std/src/text.nika\nlow() {\n\tif NIKAIA_CACHE_DIR=$T/cache $N lower-std --sysroot $T/crates > $T/out 2>&1; then echo 'lowered, which it must not'; fi\n\tif grep -q 'bounds are walked' $T/out; then echo 'no walker named'; else echo 'the walker is named'; fi\n}\necho \"as built: $(low)\"\necho '// Changed.' >> $T/crates/nikaia/src/bounds.rs\necho \"a Rust file changed: $(low)\"\n",
+		"set -e\nN=$1; T=$2\ncd ../..\ntar cf - --exclude=target crates | tar xf - -C $T\necho 'fn (' >> $T/crates/nikaia-std/src/text.nika\nlow() {\n\tif NIKAIA_CACHE_DIR=$T/$1 $N lower-std --sysroot $T/crates > $T/out 2>&1; then echo 'lowered, which it must not'; fi\n\tif grep -q 'bounds are walked' $T/out; then echo 'no walker named'; else echo 'the walker is named'; fi\n}\necho \"as built: $(low first)\"\necho '// Changed.' >> $T/crates/nikaia/src/bounds.rs\necho \"a Rust file changed: $(low second)\"\n",
 	)
 	let out = process::command("bash", [f"{at}/named.sh", toolchain(), at]).run()
 	print(out.stdout)

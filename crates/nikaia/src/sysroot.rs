@@ -1638,14 +1638,7 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
     let mut lowered: Vec<(PathBuf, String)> = Vec::new();
     // **Which walker this compiler holds, read before anything is written**
     // (ADR-prover-loops-v1 D19, #4715): the walks an earlier pass kept.
-    if let Some(walker) = nikaia_compiler::walker_digest::walker_named(
-        &Crates(sysroot.root().to_path_buf()),
-        env!("NIKAIA_SOURCES"),
-        nikaia_compiler::LOWERED_DIGEST,
-        env!("NIKAIA_COMPILER"),
-    ) {
-        crate::bounds::walk_as(walker);
-    }
+    crate::bounds::walk_as(walker(sysroot, true));
     let cache = LoweredBefore::open();
     for nika in sysroot.std_modules()? {
         let key = cache.key("module", std::slice::from_ref(&nika));
@@ -1831,8 +1824,8 @@ impl LoweredBefore {
 }
 
 /// **A text the user cache holds under `root` by `key`**, marked as used
-/// (`sysroot_lowered_get`): a file's walk kept across compilers of one walk
-/// version (ADR-prover-loops-v1 D19, `bounds::proven_for_lowering`).
+/// (`sysroot_lowered_get`): a file's walk kept across compilers of one
+/// walker (ADR-prover-loops-v1 D19, `bounds::proven_for_lowering`).
 pub(crate) fn kept_get(root: &std::path::Path, key: &str) -> Option<String> {
     block_on(sysroot_cache::sysroot_lowered_get(
         root,
@@ -1887,6 +1880,21 @@ impl sysroot_cache::SysrootHost for Host {
         let more: Vec<&str> = more.iter().map(String::as_str).collect();
         rustc_cpus(triple, &more).map_err(|e| format!("{e:#}").into())
     }
+}
+
+/// The walker this compiler holds (`walker_name`), by the sysroot's sources.
+pub(crate) fn walker(sysroot: &Sysroot, asked: bool) -> String {
+    let root = cache::Layout::user_cache_dir().join("walks");
+    nikaia_compiler::walker_digest::walker_name(
+        &Crates(sysroot.root().to_path_buf()),
+        env!("NIKAIA_SOURCES"),
+        nikaia_compiler::LOWERED_DIGEST,
+        env!("NIKAIA_COMPILER"),
+        crate::compiler_identity(),
+        asked,
+        &mut |key| kept_get(&root, key),
+        &mut |key, text| kept_put(&root, key, text),
+    )
 }
 
 /// The sysroot, which is the repository's `crates/`, for `walker_digest.nika`

@@ -1,11 +1,11 @@
-// #4401, ADR-prover-loops-v1 D19: a kept walk is keyed by the walk's
-// version `x` alone, and a walker of another `y` asks other questions. A
-// build that writes `nikaia.proofs` took such a walk and marked asked only
-// what its record named, so the book it wrote dropped the entries this
-// walker asks, and `build --locked --no-cache`, which walks afresh, found no
-// entry for them. The kept walks are made a walker's of another `x.y` here
-// (its line `v` changed, the questions of its record left out): a build that
-// writes the book walks again, and the book stays the same.
+// #4401, ADR-prover-loops-v1 D19: another walker asks other questions. A
+// build that writes `nikaia.proofs` took a walk another walker kept and marked
+// asked only what its record named, so the book it wrote dropped the entries
+// this walker asks, and `build --locked --no-cache`, which walks afresh, found
+// no entry for them. The key of a kept walk names its walker. The kept walks
+// are made another walker's here (the questions of their records left out,
+// and the walker's name the cache holds changed): a build that writes the
+// book walks again, and the book stays the same.
 use std::env
 use std::fs
 use std::process
@@ -19,10 +19,10 @@ fn toolchain() -> String throws {
 	return exe
 }
 
-// Every kept walk's record as another walker's: its line `v` names `0.0`,
-// and the questions it asked are left out.
+// Every kept walk as one a walker that asks nothing kept, and this walker
+// under another name: the entry of `walks/` that is one digest and no walk.
 fn other() -> String {
-	return "for f in cache/walks/*/lowered.rs; do awk 'seen && /^a / { next } seen && /^v / { print \"v 0.0\"; next } /^recorded$/ { seen = 1 } { print $0 }' \"$f\" > \"$f.new\" && mv \"$f.new\" \"$f\"; done"
+	return "for f in cache/walks/*/lowered.rs; do if grep -q '^recorded$' \"$f\"; then awk 'seen && /^a / { next } /^recorded$/ { seen = 1 } { print $0 }' \"$f\" > \"$f.new\" && mv \"$f.new\" \"$f\"; else echo named; printf other > \"$f\"; fi; done"
 }
 
 fn main() throws {
@@ -48,7 +48,8 @@ fn main() throws {
 	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"built: {first.code}")
 	process::command("cp", ["p/nikaia.proofs", "first.proofs"]).dir(tmp.path().to_text()).run()
-	process::command("sh", ["-c", other()]).dir(tmp.path().to_text()).run()
+	let renamed = process::command("sh", ["-c", other()]).dir(tmp.path().to_text()).run()
+	println(f"the cache holds the walker's name: {renamed.stdout == "named\n"}")
 	process::command("rm", ["-rf", "p/target"]).dir(tmp.path().to_text()).run()
 	let warm = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	let same = process::command(

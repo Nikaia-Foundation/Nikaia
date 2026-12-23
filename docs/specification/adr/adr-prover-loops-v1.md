@@ -458,7 +458,7 @@ only where it conflicts, which needs a record of every fact a walk read; a
 check at the test's call, which can refuse a correct test or hide a defect in
 the library (decision paper `docs/decision-3756-tests-and-proofs.md`).
 
-### D19 — A file's walk is kept across compilers of the same walk version `x`; `y` only proves more.
+### D19 — A file's walk is kept across compilers that hold the same walker, by the walker's digest.
 
 (Owner, 2026-12-15. It changes when a file is walked, never what a program
 means.) The first `nikaia test` after a new compiler walked every file again,
@@ -467,23 +467,29 @@ of 35 stack samples in the walk, though the package's `nikaia.proofs` answered
 every question. The checker checks each answer's certificate, but not that the
 walk asked the right question, so a walk is trusted by its version instead.
 
-The walk has a version `x.y` (`bounds_proven.nika`, `WALK_VERSION`):
+*Amended 2026-12-23 (integration speed): the walker is named by its digest.*
+Until then it had a version `x.y` that a change raised by hand: `x` where a
+walk kept from before might hold what is not so, `y` where the walk only
+proved more. Every change of the walk's files wrote that one line, so the
+changes of two lanes clashed on it, and whether `x` or `y` was right was a
+judgement. Now nobody raises anything:
 
-* `x` is raised by a change after which a walk kept from before may hold what
-  is not so: a soundness fix, a fact that means something else, a walk that
-  proves less. Every kept walk is then walked again.
-* `y` is raised by a change that only proves more. A walk kept from before
-  still holds; walking again is optional and finds more.
-
-A change to the walk's files (`bounds_*`, `prove*`, `prover_*`, `fold_bound`,
-`emit_locals`, `bounds.rs`) raises one of them: `scripts/pre-push.nika` is red
-(`walk-version`) where such a file is staged and `WALK_VERSION` is not. In
-doubt, `x`.
+* The key of a kept walk names the walker (`walker_name`,
+  `walker_digest.nika`): the digest described below, of everything a walk
+  reaches. What a fact means, how a walk is written to the cache and read back
+  are in it like the rest, so nothing about it is left to a version.
+* The digest is worked out where the sysroot's `crates/` is what the compiler
+  was built from, once per compiler, and kept in the user cache under the
+  compiler's whole identity. Elsewhere, as in an installed compiler or beside
+  a changed checkout, that identity is the name: each new compiler then walks
+  afresh once.
+* A change that only proves more changes the digest too, and drops the walks
+  kept before. That is the price of asking nobody.
 
 What a file's walk found (`bounds::Proven`), and what its walks over fields
 and returns found before any file of the package is proved (`bounds::found`,
-#3840), are kept in the user cache (`walks/`) under a key of `x`, the
-package's sources, the file, whether a book is open (with none, every
+#3840), are kept in the user cache (`walks/`) under a key of the
+walker, the package's sources, the file, whether a book is open (with none, every
 question is searched and a walk can prove more), the checker's facts and the
 contracts the walk reads, and what the package's other files handed it; not
 the compiler. With each is what it asked of `nikaia.proofs`
@@ -495,7 +501,7 @@ checked when it was walked (`nikaia test` walks with the test functions'
 checker facts and asks what the build's book lacks). Else the file is walked. A walk is always written; it is read except in `lower-std`,
 with `--locked` or `--search-unproved`, where `CI` or `NIKAIA_FRESH_WALKS` is
 set, and where the walks are counted (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`):
-those walk afresh, so a raised `y` reaches the committed books and CI.
+those walk afresh, so the committed books and CI hold what a fresh walk finds.
 
 *Amended 2026-12-22 (integration speed; the cause is measured in the commit):*
 **a run shares the walks it made itself.** `scripts/ledgers.nika -- --check`
@@ -503,9 +509,8 @@ builds each package `--locked` in a new cache, and every package that depends
 on `packages/logic` walked it afresh. A caller that made the cache for its own
 run says so with `NIKAIA_RUN_WALKS`; then a kept walk is read under `--locked`,
 where `CI` is set and where the walks are counted by `NIKAIA_WORK_LOG` too.
-Nothing older can be read there, so a raised `y` still reaches the committed
-books and CI. Every such read, a dependency's included, is held to the strict
-rule: this walker's own `x.y` asked the record, and the open book holds every
+Nothing older can be read there. Every such read, a dependency's included, is held to the strict
+rule: this walker asked the record, and the open book holds every
 answer and trace in it and none of the questions it left open. The walk is a
 function of the key and those answers, which this run checked where it walked,
 so a fresh one would find the same. A kept walk holds its `WORK` line and logs
@@ -519,42 +524,44 @@ an earlier pass of its own walker kept.** A regeneration runs `lower-std`,
 builds, and runs it again until nothing moves, and each pass walked every file
 though the walker was the same. A `lower-std` that writes now keeps each walk
 under a second key and reads only that one. The key holds, beside the plain
-key, what a version cannot say:
+key, **what the walk reads beyond it**: the package's trees with their nodes'
+numbers, and every fact of the checker. `lower-std` numbers the nodes it builds
+itself by their file (`walker_ids`), so that they are the same in each run.
 
-* **the walker's digest** (`walker_digest.nika`): the hand-written Rust below
-  `crates/` and its ledgers, whole; `rustc` and `Cargo.lock`; and of the
-  compiler's lowered Nikaia each declaration a walk reaches by name from
-  `proven_run` and `found_walked` in `bounds.rs`, an `impl` with its type, a
-  name declared twice for both. The reach is worked out in each run, never
-  listed: through the Rust by each file's modules and `use` lines, and in doubt
-  by every declaration of a name; what no name leads to always counts (the
-  parser's `grammar!`, an `impl` for a type of `std`). The lowered text counts
-  and not the `.nika`, since a changed emitter changes the walker and not its
-  source; the name of the lowered set does not count.
-* **what the walk reads beyond the plain key**: the package's trees with their
-  nodes' numbers, and every fact of the checker. `lower-std` numbers the nodes
-  it builds itself by their file (`walker_ids`), so that they are the same
-  in each run.
+**The walker's digest** (`walker_digest.nika`) holds: the hand-written Rust below
+`crates/` and its ledgers, whole; `rustc` and `Cargo.lock`; and of the
+compiler's lowered Nikaia each declaration a walk reaches by name from
+`proven_run` and `found_walked` in `bounds.rs`, an `impl` with its type, a
+name declared twice for both. The reach is worked out in each run, never
+listed: through the Rust by each file's modules and `use` lines, and in doubt
+by every declaration of a name; what no name leads to always counts (the
+parser's `grammar!`, an `impl` for a type of `std`). The lowered text counts
+and not the `.nika`, since a changed emitter changes the walker and not its
+source; the name of the lowered set does not count.
 
 The digest is read from the disk and holds only where the disk is what the
 compiler was built from: `build.rs` bakes in the hash of the same files, and
-the index names the lowered set compiled in. Where either differs, no digest is
-said and every file is walked. A walk that numbered new nodes is not kept so.
+the index names the lowered set compiled in. Where either differs, `lower-std`
+says so. A walk that numbered new nodes is not kept so.
 Every walk taken is held to the strict rule above, so the book written is that
 of walking again. `--locked`, `CI`, `--kani`, `--search-unproved`,
 `NIKAIA_FRESH_WALKS` and the counted runs walk afresh as before, and so do
-`lower-std --bounds`, `--asserts` and `--findings`. `WALK_VERSION` stays what
-every other build goes by.
+`lower-std --bounds`, `--asserts` and `--findings`.
 
 Criterion: a second `lower-std` after a change the walker does not reach takes
 every walk it kept, and the files it writes are byte for byte those of a run
 with nothing kept; after a change of a function the walker calls it takes none.
 
 Criterion: `nikaia test --filter` in `packages/logic` after a compiler build
-that leaves `x` takes the kept walks, the frontend in seconds, not minutes.
+that leaves the walker as it was takes the kept walks, the frontend in seconds, not minutes.
 Rejected: keeping a walk for any compiler, which keeps a fact a soundness fix
-withdrew; keying it by the walk's source files, which a comment or a rename
-changes as often as a fix.
+withdrew; a version raised by hand, for the clashes and the judgement above; the
+digest written into the lowered index, one more line two lanes clash on, which
+a merge could leave stale without a conflict.
+
+**What a walk reads of the checker's facts is one struct** (`BpFacts`, #4776):
+the walk is handed it and not the facts, and the key and the question of D16 are
+written from it, so no fact a walk reads is missing in either.
 
 ## 5. Reasons
 

@@ -5,7 +5,7 @@
 // files' syntax, without the bounds walk; nothing proved reads it yet (the
 // worklist of D3 runs on it), `--bounds-trace` shows it. Named
 // `package_graph`, as `package_plan`, since it changes nothing the walk
-// proves (no `WALK_VERSION`, ADR-prover-loops-v1 D19).
+// proves.
 
 use std::collections
 

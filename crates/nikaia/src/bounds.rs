@@ -174,7 +174,7 @@ pub fn proven_for_lowering(
         None => {
             let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
             if let Some(key) = key.as_deref() {
-                let text = walk_text(&out, &walk_recorded());
+                let text = walk_text(&out, &crate::proofs::recorded());
                 crate::sysroot::kept_put(&walks_root(), key, &text);
                 own_put(own.as_deref(), parsed, facts, hashed, key, &text);
             }
@@ -204,13 +204,20 @@ pub fn walk_afresh() {
     AFRESH.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// **The walker this compiler holds** (`walker_digest.nika`,
-/// ADR-prover-loops-v1 D19, #4715), said by a `lower-std` that writes.
+/// **The walker this compiler holds** (`walker_name`, ADR-prover-loops-v1
+/// D19), and whether this run is a `lower-std` that writes, which keeps walks
+/// for itself too (#4715).
 static WALKER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static OWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The walks of this run are kept, and taken, under `walker` too.
+fn walker() -> &'static str {
+    WALKER.get_or_init(|| crate::sysroot::walker(&crate::sysroot::Sysroot::resolve(), false))
+}
+
+/// The walks of this run are kept, and taken, under a key of its own too.
 pub fn walk_as(walker: String) {
     let _ = WALKER.set(walker);
+    OWN.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The key `lower-std` keeps a walk under for itself (`walker_own_key`,
@@ -222,8 +229,10 @@ fn own_key(
     facts: &crate::check::CheckFacts,
     hashed: &Hashed,
 ) -> Option<String> {
+    if !OWN.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
     nikaia_compiler::walker_kept::walker_own_key(
-        WALKER.get().map(|walker| &**walker),
         key,
         crate::project::kani_asked(),
         crate::proofs::locked(),
@@ -279,10 +288,10 @@ fn walks_root() -> std::path::PathBuf {
 }
 
 /// **The key a file's walk is kept under** (ADR-prover-loops-v1 D19): the
-/// walk's version `x`, the file proved now, every file of its package with
+/// walker ([`walker`]), the file proved now, every file of its package with
 /// its text, whether a book is open, and what the walk reads of the
-/// checker's facts and of the contracts, each hashed twice. Not the compiler: a compiler of the same
-/// `x` walks the same. `None` where the package's files are not named here
+/// checker's facts and of the contracts, each hashed twice. Not the compiler: another compiler that
+/// holds the same walker walks the same. `None` where the package's files are not named here
 /// ([`crate::proofs::with_units`]).
 fn walk_key(
     parsed: &Parsed,
@@ -301,12 +310,11 @@ fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
     if units.is_empty() || here.is_empty() {
         return None;
     }
-    let version = nikaia_compiler::bounds_proven::WALK_VERSION;
-    let major = version.split('.').next().unwrap_or(version);
     // With no book open every question is searched, and the walk can
     // prove more than one that reads a book.
     let mut text = format!(
-        "walk {major}\n{here}\n{} {} {}\n",
+        "walk {}\n{here}\n{} {} {}\n",
+        walker(),
         parsed.program.items.len(),
         parsed.program.set_aside.len(),
         crate::proofs::book_open()
@@ -326,11 +334,11 @@ fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
 /// where this run may take it (`walker_kept_text`). Where the build
 /// writes the book after (`book_written`), only if the book still holds
 /// every answer the walk asked and none of the questions it left open
-/// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931), and this
-/// walker's `x.y` asked them (`bounds_walk_record_ours`, #4401): those it
-/// asked are then marked asked, so the book written is the same. Else the walk is
+/// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931): those it asked
+/// are then marked asked, so the book written is the same. The key names the
+/// walker, so this one asked them (#4401). Else the walk is
 /// taken as kept: its answers were checked when it was walked, and the walk
-/// is trusted by its version (D19), whatever the book holds now; `nikaia
+/// is trusted by its walker (D19), whatever the book holds now; `nikaia
 /// test` walks with the test functions' checker facts, so it asks what the
 /// build's book lacks.
 fn kept_text(own: Option<&str>, key: Option<&str>, book_written: bool) -> Option<String> {
@@ -348,16 +356,9 @@ fn kept_text(own: Option<&str>, key: Option<&str>, book_written: bool) -> Option
 fn kept_agreed(key: &str, book_written: bool) -> Option<String> {
     let text = crate::sysroot::kept_get(&walks_root(), key)?;
     let (facts, recorded) = text.split_once("\nrecorded\n")?;
-    let ours = nikaia_compiler::bounds_proven::bounds_walk_record_ours(recorded);
-    (ours.is_some_and(|recorded| crate::proofs::keep_recorded(&recorded))
+    (crate::proofs::keep_recorded(recorded)
         || !nikaia_compiler::bounds_proven::bounds_walk_record_read(book_written))
     .then(|| format!("{facts}\n"))
-}
-
-/// What the book was asked so far, marked with this walker
-/// (`bounds_walk_recorded`): a kept walk's record.
-fn walk_recorded() -> String {
-    nikaia_compiler::bounds_proven::bounds_walk_recorded(&crate::proofs::recorded())
 }
 
 /// A word of a kept walk: `\`, a space and a line break escaped.
@@ -641,7 +642,11 @@ pub fn found(
     }
     let out = found_walked(parsed, beside, facts, ledgers);
     if let Some(key) = key.as_deref() {
-        let text = format!("{}recorded\n{}", bounds_found_text(&out), walk_recorded());
+        let text = format!(
+            "{}recorded\n{}",
+            bounds_found_text(&out),
+            crate::proofs::recorded()
+        );
         crate::sysroot::kept_put(&walks_root(), key, &text);
         own_put(own.as_deref(), parsed, facts, hashed, key, &text);
     }
@@ -866,7 +871,11 @@ fn asked_of(
     hashed: Option<&Hashed>,
 ) -> Asked {
     Asked {
-        read: hashed_thrice(|out| write_read(out, facts, ledgers)),
+        read: hashed_thrice(|out| {
+            use std::fmt::Write as _;
+            let alike = text_twins_alike(ledgers);
+            let _ = out.write_str(&nikaia_compiler::bounds_proven::bp_facts_said(facts, alike));
+        }),
         // **The ledgers before the last read as one** (#4174): a unit's
         // published contracts before the package's ledger ask what the
         // package's ledger with them added asks, as the lowering hands it.
@@ -893,64 +902,6 @@ fn hashed_thrice(write: impl FnOnce(&mut Digest)) -> [u64; 3] {
         copy.finish()
     };
     [out.0.finish(), salted(b"one"), salted(b"two")]
-}
-
-/// What [`question_of`] reads of the checker's facts, written to `out`.
-fn write_read(
-    out: &mut impl std::fmt::Write,
-    facts: &crate::check::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
-) {
-    // **A `String` receiver asks as a `str` one where every ledger reads the
-    // two alike** (#3114): the ledger's check types a `String` parameter
-    // before `keeps` is inferred, a view there and owned in the lowering's.
-    let alike = text_twins_alike(ledgers);
-    let comptimes = nikaia_compiler::bounds_proven::bp_comptimes_read(&facts.comptime_values);
-    let receivers: Vec<(&i64, &str)> = facts
-        .std_receivers
-        .iter()
-        .map(|(at, ty)| {
-            (
-                at,
-                if alike && ty == "String" {
-                    "str"
-                } else {
-                    ty.as_str()
-                },
-            )
-        })
-        .collect();
-    let _ = write!(
-        out,
-        "{:?}",
-        (
-            (
-                &facts.std_lengths,
-                &facts.sized_lengths,
-                &facts.char_codes,
-                &receivers,
-                &facts.simd_loads,
-                &facts.shifts,
-                &facts.divisions,
-                &facts.arithmetic,
-                &facts.negations,
-                &facts.whole_fields,
-            ),
-            (
-                &facts.whole_types,
-                &facts.whole_loops,
-                &facts.whole_parts,
-                &facts.whole_arms,
-                &facts.array_lengths,
-                &comptimes,
-                &facts.list_indices,
-                &facts.text_bytes,
-                &facts.text_scalars,
-                &facts.summaries,
-                &facts.wide_calls,
-            ),
-        )
-    );
 }
 
 /// Whether the walk reads a `String` method of `ledgers` as its `str` twin:

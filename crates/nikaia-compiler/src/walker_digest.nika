@@ -1058,19 +1058,40 @@ fn walker_listing[H: WalkerHost](host: ref H, within: String, mut out: Vec[Strin
 	}
 }
 
-/// **[`walker_digest`], said on standard error where there is none**: every
-/// walk is then made again, which costs only time and would go unnoticed.
-pub fn walker_named[H: WalkerHost](
+/// **The name of the walker this compiler holds**, in the key of every kept
+/// walk (ADR-prover-loops-v1 D19): its digest ([`walker_digest`]), worked out
+/// where `crates/` is what the compiler was built from and then kept under
+/// the compiler's own identity (`compiler_identity`, and `built` for the
+/// runtime's Rust), which it is a function of. Elsewhere, as in an installed
+/// compiler, that identity: another compiler then walks afresh, whatever
+/// changed. `kept` and `keep` are the user cache's; `asked`: whether to say
+/// on standard error that there is no digest, for a `lower-std`, which gains
+/// nothing without one.
+pub fn walker_name[H: WalkerHost](
 	host: ref H,
 	built: String,
 	lowered: String,
 	compiler: String,
-) -> String? sync {
-	let named = walker_digest(host, built, lowered, compiler)
-	if named == null {
-		eprintln(WALKER_UNNAMED) catch {}
+	identity: String,
+	asked: bool,
+	kept: fn(ref String) -> String? sync,
+	keep: fn(ref String, ref String) sync,
+) -> String sync {
+	let whole = f"compiler {identity} {built}"
+	let key = hash::sha256_hex(f"walker of {whole}".bytes().collect())
+	let known = kept(key) ?? ""
+	if !known.is_empty() {
+		return known
 	}
-	return named
+	let found = walker_digest(host, built, lowered, compiler) ?? ""
+	if found.is_empty() {
+		if asked {
+			eprintln(WALKER_UNNAMED) catch {}
+		}
+		return whole
+	}
+	keep(key, found)
+	return found
 }
 
 /// **The walker of the compiler that was built from the `crates/` of

@@ -85,7 +85,7 @@ and element read, per call's result; an output port per result, per field
 written, per length changed, per call's argument. A fact program is keyed by
 the content it was built from (the body, its types, the contracts it reads),
 not by the file or the compiler; it is kept as a walk is (ADR-prover-loops-v1
-D19, under the same version `x.y`). Running a fact program means binding its
+D19, under the same walker). Running a fact program means binding its
 input ports to what is known about them and reading off its output ports and
 the goals it now proves; it does not walk the body again.
 

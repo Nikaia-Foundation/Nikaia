@@ -3,13 +3,11 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[allow(clippy::too_many_arguments)]
-pub fn walker_own_key(walker: Option<&str>, key: Option<&str>, kani: bool, locked: bool, unproved: bool, trees: &mut impl FnMut() -> String, facts: &CheckFacts, numbered: u32) -> Option<String> {
-    let holds = match walker { Some(__nikaia_value) => __nikaia_value, None => return None };
+pub fn walker_own_key(key: Option<&str>, kani: bool, locked: bool, unproved: bool, trees: &mut impl FnMut() -> String, facts: &CheckFacts, numbered: u32) -> Option<String> {
     let plain = match key { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !bounds_walks_own(kani, locked, unproved) { return None; }
     let read = format!("{:#?}", facts);
-    let text = format!("own 2\n{}\n{}\n{}\n{}\n{}\n", holds, plain, trees(), hash::sha256_hex(read.as_bytes()), numbered);
+    let text = format!("own 3\n{}\n{}\n{}\n{}\n", plain, trees(), hash::sha256_hex(read.as_bytes()), numbered);
     Some(hash::sha256_hex(text.as_bytes()))
 }
 

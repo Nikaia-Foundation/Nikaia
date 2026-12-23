@@ -50,7 +50,7 @@ fn main() throws {
 	let dir = work.path().to_text()
 	let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
 	let probe = "tests/compiler/tests/pre_push_area_probe"
-	// As pre_push_walk_version.nika: this checkout's objects, HEAD's tree in
+	// This checkout's objects, HEAD's tree in
 	// the index, only the files the test changes written out.
 	let objects = sh(repo, "realpath $(git rev-parse --git-path objects)")
 	sh(

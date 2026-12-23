@@ -9,15 +9,14 @@
 use std::hash
 use std::winnow_grammar
 
-/// **The key `lower-std` keeps a walk under for itself**: the walker's digest,
-/// the plain `key`, and what the walk reads that `key` does not name or names
+/// **The key `lower-std` keeps a walk under for itself**: the plain `key`,
+/// which names the walker, and what the walk reads that `key` does not name or names
 /// only by the source it came from: every fact of the checker's, the
 /// package's `trees` as the compiler left them (`Parsed::walk_read` of each
 /// file), and how many nodes of this file are numbered so far. `null` in
-/// every run but a `lower-std` that writes, which alone says its `walker`,
+/// every run but a `lower-std` that writes, which alone asks (`bounds.rs`),
 /// and where a run walks afresh (`bounds_walks_own`).
 pub fn walker_own_key(
-	walker: String?,
 	key: String?,
 	kani: bool,
 	locked: bool,
@@ -26,14 +25,13 @@ pub fn walker_own_key(
 	facts: ref CheckFacts,
 	numbered: u32,
 ) -> String? sync {
-	let holds = walker ?? return null
 	let plain = key ?? return null
 	if !bounds_walks_own(kani, locked, unproved) {
 		return null
 	}
 	// `{:#?}` writes a node's number (`NodeId`), `{:?}` does not.
 	let read = f"{facts:#?}"
-	let text = f"own 2\n{holds}\n{plain}\n{trees()}\n{hash::sha256_hex(read.bytes().collect())}\n{numbered}\n"
+	let text = f"own 3\n{plain}\n{trees()}\n{hash::sha256_hex(read.bytes().collect())}\n{numbered}\n"
 	return hash::sha256_hex(text.bytes().collect())
 }
 

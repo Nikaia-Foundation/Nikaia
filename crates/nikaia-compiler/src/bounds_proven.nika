@@ -40,34 +40,6 @@ use std::fs
 use std::text
 use logic
 
-/// **The walk's version, `x.y`** (ADR-prover-loops-v1 D19, owner,
-/// 2026-12-15): `x` is raised by a change after which a walk kept from
-/// before may hold what is not so (a soundness fix, a fact that means
-/// something else, a walk that proves less), and every kept walk is walked
-/// again; `y` by a change that only proves more, after which a kept walk
-/// still holds and walking again is optional. A change to the walk's files
-/// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "16.8"
-/// **A kept walk's record, marked with the walker that asked it** (#4401,
-/// D19): the line `v x.y` before what the book was asked. A kept walk is
-/// keyed by `x` alone, and a walker of another `y` asks other questions: a
-/// build that writes the book reads the record only where this walker made
-/// it ([`bounds_walk_record_ours`]).
-pub fn bounds_walk_recorded(recorded: String) -> String {
-	return f"v {WALK_VERSION}\n{recorded}"
-}
-
-/// **The questions a kept walk asked, where this walker asked them**
-/// (#4401): its record ([`bounds_walk_recorded`]) without the walker's
-/// line, or `null` where another `x.y`, or none, is named. Marking a
-/// record of another walker asked would leave unmarked the entries this
-/// walker asks, and the book written would drop them, so a `--locked`
-/// build that walks afresh finds no entry for them.
-pub fn bounds_walk_record_ours(recorded: String) -> String? {
-	let rest = recorded.strip_prefix(f"v {WALK_VERSION}\n") ?? return null
-	return rest.clone()
-}
-
 /// **The variable by which a caller vouches for the user cache** (D19 as
 /// amended on 2026-12-22): set, every walk in it was made in the caller's own
 /// run by this compiler, as `scripts/ledgers.nika` makes a cache of its own
@@ -331,7 +303,7 @@ fn bp_proven_run(
 		beside,
 		foreign,
 		taken,
-		facts,
+		bp_facts(facts),
 		ledgers,
 		nonnegative,
 		through_loops,
@@ -916,7 +888,7 @@ pub fn bounds_found(
 		beside,
 		foreign,
 		taken,
-		facts,
+		bp_facts(facts),
 		ledgers,
 		none,
 		true,
@@ -1009,6 +981,100 @@ fn bp_returned(
 	}
 }
 
+/// **What a walk reads of the checker's facts, and nothing else**: a walk is
+/// handed this and not the facts ([`bp_context`]), and the key of a kept walk
+/// and the question of a kept proof are written from it ([`bp_facts_said`]).
+/// So a fact added here is in both, and one left out is not there to be read
+/// (ADR-prover-loops-v1 D16, D19, #4776).
+struct BpFacts {
+	lengths: collections::BTreeSet[i64],
+	sized: collections::BTreeSet[i64],
+	char_codes: collections::BTreeSet[i64],
+	std_receivers: collections::BTreeMap[i64, String],
+	wide_calls: collections::BTreeMap[i64, String],
+	simd_loads: collections::BTreeMap[i64, i64],
+	simd_lanes: collections::BTreeMap[i64, i64],
+	shifts: collections::BTreeMap[i64, String],
+	divisions: collections::BTreeMap[i64, String],
+	arithmetic: collections::BTreeMap[i64, String],
+	negations: collections::BTreeMap[i64, String],
+	/// The casts a walk may prove, each with the lanes it goes into.
+	conversions: collections::BTreeMap[i64, String],
+	/// The arguments a call may change (`handed_mut`).
+	handed: collections::BTreeSet[i64],
+	whole_fields: collections::BTreeSet[i64],
+	whole_types: collections::BTreeMap[i64, String],
+	whole_loops: collections::BTreeMap[i64, String],
+	whole_parts: collections::BTreeMap[i64, collections::BTreeSet[i64]],
+	whole_arms: collections::BTreeMap[i64, collections::BTreeMap[String, String]],
+	array_lengths: collections::BTreeMap[i64, i64],
+	comptimes: collections::BTreeMap[i64, (String, String)],
+	list_indices: collections::BTreeSet[i64],
+	text_bytes: collections::BTreeSet[i64],
+	text_scalars: collections::BTreeSet[i64],
+	summaries: collections::BTreeMap[String, Ensured],
+}
+
+fn bp_facts(facts: ref CheckFacts) -> BpFacts {
+	return BpFacts {
+		lengths: facts.std_lengths.clone(),
+		sized: facts.sized_lengths.clone(),
+		char_codes: facts.char_codes.clone(),
+		std_receivers: facts.std_receivers.clone(),
+		wide_calls: facts.wide_calls.clone(),
+		simd_loads: facts.simd_loads.clone(),
+		simd_lanes: facts.simd_lanes.clone(),
+		shifts: facts.shifts.clone(),
+		divisions: facts.divisions.clone(),
+		arithmetic: facts.arithmetic.clone(),
+		negations: facts.negations.clone(),
+		conversions: facts.narrowing_casts
+			.iter()
+			.filter(fn((_, kind)) {
+				match kind {
+					FactNarrowing::Integer => true,
+					FactNarrowing::FromFloat => false,
+					FactNarrowing::IntoLanes(_) => true,
+				}
+			}).map(fn((at, kind)) {
+				let lanes = match kind {
+					FactNarrowing::IntoLanes(lane) => lane.clone(),
+					else => "",
+				}
+				(at, lanes)
+			}).collect(),
+		handed: handed_mut(facts),
+		whole_fields: facts.whole_fields.clone(),
+		whole_types: facts.whole_types.clone(),
+		whole_loops: facts.whole_loops.clone(),
+		whole_parts: facts.whole_parts.clone(),
+		whole_arms: facts.whole_arms.clone(),
+		array_lengths: facts.array_lengths.clone(),
+		comptimes: bp_comptimes_read(facts.comptime_values),
+		list_indices: facts.list_indices.clone(),
+		text_bytes: facts.text_bytes.clone(),
+		text_scalars: facts.text_scalars.clone(),
+		summaries: facts.summaries.clone(),
+	}
+}
+
+/// **What a walk reads of `facts`, written out**, for the key of a kept walk
+/// and the question of a kept proof. `alike`: every ledger reads a `String`
+/// receiver as a `str` one, and the two ask the same (#3114): the ledger's
+/// check types a `String` parameter before `keeps` is inferred, a view there
+/// and owned in the lowering's.
+pub fn bp_facts_said(facts: ref CheckFacts, alike: bool) -> String {
+	let mut read = bp_facts(facts)
+	if alike {
+		let mut receivers: collections::BTreeMap[i64, String] = collections::BTreeMap()
+		for (at, ty) in facts.std_receivers {
+			receivers.insert(at, if ty == "String" { "str" } else { ty.clone() })
+		}
+		read.std_receivers = receivers
+	}
+	return f"{read:?}"
+}
+
 /// **What every walk of a file starts from**: the frames of its calls, the
 /// checker's facts and what the ledgers say (ADR-prover-found-facts-v1 D3,
 /// D11, ADR-prover-stated-facts-v1 D3), before the walks over fields and
@@ -1019,7 +1085,7 @@ fn bp_context(
 	beside: ref Vec[ref BoundsBeside],
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
-	facts: ref CheckFacts,
+	facts: ref BpFacts,
 	ledgers: ref Vec[ref Ledger],
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
@@ -1042,8 +1108,8 @@ fn bp_context(
 		words,
 	)
 	let mut context = BoundsContext {
-		lengths: facts.std_lengths.clone(),
-		sized: facts.sized_lengths.clone(),
+		lengths: facts.lengths.clone(),
+		sized: facts.sized.clone(),
 		char_codes: facts.char_codes.clone(),
 		ensured: bm_ensured(ledgers, read),
 		required: bm_required(ledgers, read),
@@ -1057,24 +1123,10 @@ fn bp_context(
 		divisions: facts.divisions.clone(),
 		arithmetic: facts.arithmetic.clone(),
 		nonnegative: nonnegative.clone(),
-		handed: handed_mut(facts),
+		handed: facts.handed.clone(),
 		given: collections::BTreeMap(),
 		negations: facts.negations.clone(),
-		conversions: facts.narrowing_casts
-			.iter()
-			.filter(fn((_, kind)) {
-				match kind {
-					FactNarrowing::Integer => true,
-					FactNarrowing::FromFloat => false,
-					FactNarrowing::IntoLanes(_) => true,
-				}
-			}).map(fn((at, kind)) {
-				let lanes = match kind {
-					FactNarrowing::IntoLanes(lane) => lane.clone(),
-					else => "",
-				}
-				(at, lanes)
-			}).collect(),
+		conversions: facts.conversions.clone(),
 		classes: collections::BTreeMap(),
 		text_lengths: collections::BTreeMap(),
 		text_classes: collections::BTreeMap(),
@@ -1088,8 +1140,8 @@ fn bp_context(
 		through_loops: through_loops,
 		kani: kani,
 		trace: trace.clone(),
-		decided: bp_decided(program, words, facts.comptime_values),
-		computed: bp_computed(program, words, facts.comptime_values),
+		decided: bp_decided(program, words, facts.comptimes),
+		computed: bp_computed(program, words, facts.comptimes),
 		list_indices: facts.list_indices.clone(),
 		text_bytes: facts.text_bytes.clone(),
 		text_scalars: facts.text_scalars.clone(),
@@ -1884,4 +1936,29 @@ test "a question asks with the comptime values the walk reads, not a struct's" {
 	assert(read.len() == 2)
 	assert(read.contains_key(1))
 	assert(read.contains_key(3))
+}
+
+test "each fact a walk reads of the checker's changes what is said of it" {
+	let none = bp_facts_said(CheckFacts::empty(), false)
+	let mut lanes = CheckFacts::empty()
+	lanes.simd_lanes.insert(1, 255)
+	assert(bp_facts_said(lanes, false) != none)
+	let mut casts = CheckFacts::empty()
+	casts.narrowing_casts.insert(1, FactNarrowing::Integer)
+	assert(bp_facts_said(casts, false) != none)
+	let mut lent = CheckFacts::empty()
+	lent.mut_args.insert(1)
+	assert(bp_facts_said(lent, false) != none)
+	let mut relent = CheckFacts::empty()
+	relent.relent_args.insert(1)
+	assert(bp_facts_said(relent, false) != none)
+}
+
+test "a String receiver asks as a str one only where the ledgers read them alike" {
+	let mut owned = CheckFacts::empty()
+	owned.std_receivers.insert(1, "String")
+	let mut viewed = CheckFacts::empty()
+	viewed.std_receivers.insert(1, "str")
+	assert(bp_facts_said(owned, true) == bp_facts_said(viewed, true))
+	assert(bp_facts_said(owned, false) != bp_facts_said(viewed, false))
 }

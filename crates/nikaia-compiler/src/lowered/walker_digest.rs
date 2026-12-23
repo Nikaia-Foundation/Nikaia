@@ -729,15 +729,24 @@ pub(crate) fn walker_listing<H: WalkerHost>(host: &H, within: &str, out: &mut Ve
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn walker_named<H: WalkerHost>(host: &H, built: &str, lowered: &str, compiler: &str) -> Option<String> {
-    let named = walker_digest(host, built, lowered, compiler);
-    if named.is_none() {
-        match nikaia_std::io::eprintln(format_args!("{}", nikaia_std::text::escape_control(&format!("{}", WALKER_UNNAMED)))) {
-            Ok(_) => {},
-            Err(_error) => { },
-        };
+#[allow(clippy::too_many_arguments)]
+pub fn walker_name<H: WalkerHost>(host: &H, built: &str, lowered: &str, compiler: &str, identity: &str, asked: bool, kept: &mut impl FnMut(&str) -> Option<String>, keep: &mut impl FnMut(&str, &str)) -> String {
+    let whole = format!("compiler {} {}", identity, built);
+    let key = hash::sha256_hex(format!("walker of {}", whole).as_bytes());
+    let known = nikaia_std::index::or(kept(&key), || "".into());
+    if !known.is_empty() { return known; }
+    let found = nikaia_std::index::or(walker_digest(host, built, lowered, compiler), || "".into());
+    if found.is_empty() {
+        if asked {
+            match nikaia_std::io::eprintln(format_args!("{}", nikaia_std::text::escape_control(&format!("{}", WALKER_UNNAMED)))) {
+                Ok(_) => {},
+                Err(_error) => { },
+            };
+        }
+        return whole;
     }
-    named
+    keep(&key, &found);
+    found
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

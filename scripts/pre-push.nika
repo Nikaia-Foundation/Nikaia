@@ -69,14 +69,6 @@
 // in its short checks (`drive_area_filters`). Nothing staged in an area: the
 // line says `area-tests skipped`.
 //
-// `walk-version` (ADR-prover-loops-v1 D19, owner, 2026-12-15), when a staged
-// path is one of the walk's files (`crates/nikaia-compiler/src/` `bounds_*`,
-// `prove*`, `prover_*`, `fold_bound`, `emit_locals`, or
-// `crates/nikaia/src/bounds.rs`): red unless the staged change also writes
-// `WALK_VERSION` in `bounds_proven.nika`, raising `x` where a walk kept from
-// before may hold what is not so, `y` where the walk only proves more.
-// Nothing of those staged: the line says `walk-version skipped`.
-//
 // `warnings` (#4361, owner, 2026-12-20: no new code brings in a warning),
 // when a staged path is a `.nika` file, counts the Nikaia warnings of the
 // trees those files belong to in the copy (`scripts/warnings.nika`, run with
@@ -93,7 +85,7 @@
 //
 // `--only NAME,NAME` runs only the named checks after `index` (the names of
 // their lines: `fmt`, `adr-refs`, `badges`, `version`, `lowered-digest`,
-// `derived`, `page-examples`, `expectations`, `area-tests`, `walk-version`,
+// `derived`, `page-examples`, `expectations`, `area-tests`,
 // `warnings`);
 // the others print nothing and
 // fail nothing.
@@ -553,44 +545,6 @@ fn warnings(copy: String, staged: ref Vec[String]) -> bool throws {
     return false
 }
 
-// Whether a path is one of the walk's files (ADR-prover-loops-v1 D19).
-fn walk_file(path: String) -> bool {
-    if path == "crates/nikaia/src/bounds.rs" { return true }
-    let name = path.strip_prefix("crates/nikaia-compiler/src/") ?? return false
-    if name.contains("/") || !name.ends_with(".nika") { return false }
-    return name.starts_with("bounds_") || name.starts_with("prove")
-        || name.starts_with("fold_bound") || name.starts_with("emit_locals")
-}
-
-// A change to the walk raises its version (ADR-prover-loops-v1 D19).
-fn walk_version(staged: ref Vec[String], since: String) -> bool throws {
-    let mut touched: Vec[String] = []
-    for line in staged {
-        if walk_file(line) { touched.push(line.clone()) }
-    }
-    if touched.is_empty() {
-        println("walk-version skipped")
-        return true
-    }
-    let mut args: Vec[String] = ["diff", "--cached", "-U0"]
-    if since != "" {
-        if !process::is_operand(since) { process::exit(2) }
-        args.push(since)
-    }
-    args.push("--")
-    args.push("crates/nikaia-compiler/src/bounds_proven.nika")
-    for line in process::command("git", args).run().stdout.lines() {
-        if line.starts_with("+pub comptime WALK_VERSION") {
-            println("walk-version green")
-            return true
-        }
-    }
-    println("walk-version red")
-    println(f"the walk's files changed ({touched.join(", ")}), WALK_VERSION did not")
-    println("raise x in crates/nikaia-compiler/src/bounds_proven.nika where a kept walk may hold what is not so, y where the walk only proves more")
-    return false
-}
-
 fn main() throws {
     let mut args: Vec[String] = []
     for a in cli::args() { args.push(a) }
@@ -641,7 +595,7 @@ fn main() throws {
         }
         let staged = match since == "" {
             true => staged_paths(),
-            false => changed_since(since.clone()),
+            false => changed_since(since),
         }
         if all || only.contains("lowered-digest") {
             ok = lowered_digest(copy, staged) && ok
@@ -657,9 +611,6 @@ fn main() throws {
         }
         if all || only.contains("area-tests") {
             ok = area_tests(copy, staged) && ok
-        }
-        if all || only.contains("walk-version") {
-            ok = walk_version(staged, since) && ok
         }
         if all || only.contains("warnings") {
             ok = warnings(copy, staged) && ok
