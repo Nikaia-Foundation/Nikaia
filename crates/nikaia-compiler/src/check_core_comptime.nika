@@ -483,7 +483,7 @@ fn check_core_comptime_binding[H: CheckHost](
 	// is worked out once per copy, with the value the copy binds it to; the
 	// walk of the function as written knows no value yet and leaves it to the
 	// copies, as the generic walk leaves a field to the turns.
-	let waits_for_a_turn = reads_a_field && turn == null
+	let mut waits_for_a_turn = reads_a_field && turn == null
 		|| check_core_comptime_waits_for_a_copy(state, world, value)
 	let mut read: Expr = value.clone()
 	let mut at_turn: String? = null
@@ -495,7 +495,21 @@ fn check_core_comptime_binding[H: CheckHost](
 		// **The field itself is read** - handed to a function, asked for an
 		// attribute: the run goes through the same turn (`TURN_MARK`).
 		let local: String? = check_core_comptime_field_local(state, world, read)
-		if local != null {
+		if local != null && here.on.starts_with("fn(") {
+			// **A function without a name has nothing the build's own
+			// program could be handed** (ADR-function-reflection-v1 D1).
+			let named = local ?? ""
+			state.findings.push(check_refusal(
+				"NK1127",
+				span,
+				f"`{bound}` can't be computed while the program is built.",
+				[
+					f"It reads the parameter `{named}` of a function written where it's handed over, and a function without a name can't be named in the program that computes it.",
+				],
+				f"Give the function a name (`fn …` beside the others) and hand that over, or write `let {bound} = …` to compute it while the program runs.",
+			))
+			waits_for_a_turn = true
+		} else if local != null {
 			read = comptime_turn_marked(here.on, here.field.name, local ?? "", read)
 			marked = true
 		}

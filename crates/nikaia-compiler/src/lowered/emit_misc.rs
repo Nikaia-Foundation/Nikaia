@@ -259,10 +259,24 @@ impl EmitState {
         if pair.first == head { return nikaia_std::block::Text::from(pair.second.to_string()); }
         nikaia_std::block::Text::from(head.to_string())
     }
+    pub(crate) fn type_asked(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, segments: &[winnow_grammar::Symbol]) -> String {
+        let head = self.type_named(world, walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
+        if segments.len() > 1 && emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && check_fn_is_key(&head) {
+            let result: Vec<String> = nikaia_std::index::or(match self.facts.type_parts.get(nikaia_std::index::as_text(&(format!("{}::result", head)))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || vec![].into());
+            return nikaia_std::index::or(match result.get(0) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || head.into());
+        }
+        head
+    }
     pub(crate) fn kind_subject(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, side: &Expr) -> String {
         match side {
             Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::index::or(self.reflected_field_type(world, walk, base, name, "ty::kind"), || "".into()) },
-            Expr::Path(segments, _) if !segments.is_empty() => self.type_named(world, walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })),
+            Expr::Path(segments, _) if !segments.is_empty() => self.type_asked(world, walk, segments),
             _ => String::from(""),
         }
     }
@@ -279,10 +293,11 @@ impl EmitState {
                 }, || "Opaque".into()).to_string());
             },
             Expr::Path(segments, _) => {
-                if segments.len() == 3 { return emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (2) as usize) }); }
                 if segments.len() < 2 { return String::from(""); }
-                let ty = self.type_named(world, walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
-                if emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "access" { return emit_access_of(&ty); }
+                let last = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) });
+                if segments.len() == 3 && emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) != "result" { return last; }
+                let ty = self.type_asked(world, walk, segments);
+                if last == "access" { return emit_access_of(&ty); }
                 return nikaia_std::block::Text::from(nikaia_std::index::or(match self.facts.type_kinds.get(nikaia_std::index::as_text(&ty)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,

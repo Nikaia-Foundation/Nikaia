@@ -953,13 +953,18 @@ impl CheckState {
 	}
 
 	/// `x.of(..)` and `x.default` stand where they are lowered, unless an
-	/// unrolling is under way.
+	/// unrolling is under way; and so does the `.clone()` that keeps one
+	/// (`p.default?.clone()`, #4654).
 	fn a_standing_member(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
 		if self.flow.unrolling != null {
 			return false
 		}
 		return match expr {
-			Expr::MethodCall { method, .. } => world.words.resolve(method) == "of",
+			Expr::MethodCall { receiver, method, .. } => world.words.resolve(method) == "of"
+				|| (world.words.resolve(method) == "clone"
+						&& self.a_standing_member(world, receiver)),
+			Expr::SafeMethod { receiver, method, .. } => world.words.resolve(method) == "clone"
+				&& self.a_standing_member(world, receiver),
 			Expr::Field { name, .. } => world.words.resolve(name) == "default",
 			else => false,
 		}

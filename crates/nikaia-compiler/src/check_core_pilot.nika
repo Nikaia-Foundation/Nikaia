@@ -768,6 +768,9 @@ fn check_core_type_argument(
 				parts.push(world.words.resolve(segment).clone())
 			}
 			let name = parts.join("::")
+			if check_fn_open_type(state, name) {
+				return Ty::Unknown
+			}
 			if world.library.types.contains_key(name)
 				|| world.own.types.contains_key(name)
 				|| check_reflect_a_type(state, name) {
@@ -965,7 +968,7 @@ fn check_reflect_written(ty: ref Ty) -> String {
 /// Whether `ty` names a type `::kind` and `::name` can be asked of: a type
 /// parameter, a type the program declares, or one of the language's own.
 fn check_reflect_a_type(state: ref CheckState, ty: String) -> bool {
-	if state.type_parameters.contains_key(ty)
+	if check_fn_open_type(state, ty)
 		|| state.structs.contains_key(ty)
 		|| state.enums.contains_key(ty) {
 			return true
@@ -1012,26 +1015,21 @@ fn check_reflect_kind_of(
 		if check_reflect_no_case(world, segments) {
 			return "!"
 		}
-		return null
 	}
-	if segments.len() != 2 {
-		return null
-	}
-	let member = world.words.resolve(segments[1]).clone()
+	let (ty, member) = check_fn_asked(state, world, segments) ?? return null
 	if member != "kind" && member != "access" {
 		return null
 	}
-	let ty = world.words.resolve(segments[0]).clone()
 	if state.is_variant(ty, member) || !check_reflect_a_type(state, ty) {
 		return null
 	}
 	if member == "access" {
-		if state.type_parameters.contains_key(ty) {
+		if check_fn_open_type(state, ty) {
 			return "@?"
 		}
 		return f"@{reflect_access_of(ty)}"
 	}
-	if state.type_parameters.contains_key(ty) {
+	if check_fn_open_type(state, ty) {
 		return "?"
 	}
 	let kind = check_reflect_named_kind(state, ty, [])
@@ -1098,13 +1096,8 @@ fn check_reflect_path(
 			state.a_kind_arm_names_no_case(world.words.resolve(segments[2]), span)
 			return Ty::Unknown
 		}
-		return null
 	}
-	if segments.len() != 2 {
-		return null
-	}
-	let ty = world.words.resolve(segments[0]).clone()
-	let member = world.words.resolve(segments[1]).clone()
+	let (ty, member) = check_fn_asked(state, world, segments) ?? return null
 	if member != "kind" && member != "name" && member != "doc" && member != "access" {
 		return null
 	}
@@ -1212,10 +1205,14 @@ fn check_core_field_copies(
 	}
 	let turn: CheckUnrolling = state.flow.unrolling?.clone() ?? return
 	for on in check_program_reached(state, turn.on) {
-		if !state.structs.contains_key(on) {
+		let mut fields: Vec[FieldContract] = []
+		if check_fn_is_key(on) {
+			fields = state.facts.type_fields.get(on)?.clone() ?? continue
+		} else if state.structs.contains_key(on) {
+			fields = state.shape_of(world.here, world, on) ?? continue
+		} else {
 			continue
 		}
-		let fields: Vec[FieldContract] = state.shape_of(world.here, world, on) ?? continue
 		state.facts.field_copies.insert((name.clone(), on.clone()), fields)
 	}
 }
@@ -1305,6 +1302,9 @@ fn check_reflect_record(mut state: CheckState, world: ref CheckWorld, ty: ref Ty
 		state.facts.type_kinds.insert(written.clone(), kind.clone())
 	}
 	state.facts.type_parts.insert(written.clone(), spelled)
+	if kind == "Fn" {
+		check_fn_record_result(state, world, written, ty)
+	}
 	if kind == "Struct" {
 		let fields: Vec[FieldContract] = state.shape_of(world.here, world, written) ?? []
 		for field in fields {
@@ -1424,14 +1424,11 @@ fn check_reflect_kind_subject(
 		Expr::Path(segments, _) => segments,
 		else => return false,
 	}
-	if segments.len() != 2 || world.words.resolve(segments[1]) != "kind" {
+	let (ty, member) = check_fn_asked(state, world, segments) ?? return false
+	if member != "kind" || state.is_variant(ty, "kind") || !check_reflect_a_type(state, ty) {
 		return false
 	}
-	let ty = world.words.resolve(segments[0]).clone()
-	if state.is_variant(ty, "kind") || !check_reflect_a_type(state, ty) {
-		return false
-	}
-	if !state.type_parameters.contains_key(ty) {
+	if !check_fn_open_type(state, ty) {
 		let kind = check_reflect_named_kind(state, ty, [])
 		state.facts.type_kinds.insert(ty, kind)
 	}
@@ -1457,10 +1454,8 @@ fn check_reflect_match[H: CheckHost](
 	state.facts.kind_matches.insert(id_of(value) as i64)
 	let subject: String = match value {
 		Expr::Path(segments, _) => {
-			if segments.len() == 0 {
-				return null
-			}
-			f"{world.words.resolve(segments[0])}"
+			let (ty, _) = check_fn_asked(state, world, segments) ?? return null
+			ty
 		},
 		else => "",
 	}
@@ -1501,6 +1496,9 @@ fn check_reflect_match[H: CheckHost](
 		let mut bounds: Vec[String] = []
 		if case == "Struct" || case == "Enum" {
 			bounds.push(case.clone())
+		}
+		if case == "Fn" {
+			bounds.push("$Fn")
 		}
 		let mut held: Vec[(String, Vec[String]?)] = []
 		for name in names {

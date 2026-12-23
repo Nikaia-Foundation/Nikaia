@@ -991,7 +991,7 @@ impl EmitState {
             any = any || one != 0;
             lent.push(one);
         }
-        if !any { return vec![]; }
+        if !any && signature.config.is_empty() { return vec![]; }
         lent
     }
     pub(crate) fn emit_arg_closure_params<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, arg: &Expr, names: &[String]) -> String {
@@ -1079,11 +1079,29 @@ impl EmitState {
             let mut ways: Vec<i64> = lent.copy_owned();
             rest.remove(0);
             ways.remove(0);
-            out.push(&format!("{}.{}({})", *(&names[0]), method, emit_arg_passing(&rest, &ways)));
+            out.push(&format!("{}.{}({}", *(&names[0]), method, emit_arg_passing(&rest, &ways)));
+            self.emit_arg_defaults(world, walk, out, host, named, rest.is_empty(), depth, flow, scope)?;
+            out.push(")");
             return Ok(());
         }
         self.emit_expr(world, walk, out, host, named, depth, flow, scope)?;
-        out.push(&format!("({})", emit_arg_passing(names, lent)));
+        out.push(&format!("({}", emit_arg_passing(names, lent)));
+        self.emit_arg_defaults(world, walk, out, host, named, names.is_empty(), depth, flow, scope)?;
+        out.push(")");
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_arg_defaults<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, named: &Expr, first: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if self.facts.kept_functions.contains_key(&node_key(named)) { return Ok(()); }
+        let none: Vec<ConfigArg> = vec![];
+        let mut comma = !first;
+        for option in self.options_of(world, named) {
+            if comma { out.push(", "); }
+            comma = true;
+            self.emit_call_option(world, walk, out, host, &option, &none, depth, flow, scope)?;
+        }
         Ok(())
     }
 }
@@ -2486,6 +2504,7 @@ impl EmitState {
             let on: String = match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
                 Expr::Variable(name, _) => { let name = *name; self.type_named(world, &walk, &emit_text(world, name)) },
                 Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::index::or(self.reflected_field_type(world, &walk, base, name, "ty"), || "".into()) },
+                Expr::Path(segments, _) if segments.len() == 2 => self.type_asked(world, &walk, segments),
                 _ => String::from(""),
             };
             if on == "" { return Ok(false); }

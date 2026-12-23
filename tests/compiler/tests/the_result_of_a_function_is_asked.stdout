@@ -1,0 +1,25 @@
+Order = Order
+  id: i64
+  total: f64
+  a function to Order
+Vec[String] = Vec[String]
+  a list of String
+  a function to Vec[String]
+() = ()
+  something else
+  a function to ()
+i64 = i64
+  something else
+  compared: an integer
+  a function to i64
+run: a function to bool
+look: a function to i64?
+id: i64
+fn() -> String, back String
+fn() -> Vec[String], back Vec[String]
+fn(String) -> Vec[String], back Vec[String]
+fn(String) -> String?, back String?
+fn(i64) -> Order?, back Order?
+fn() -> i64, back i64
+fn() -> String, back String
+fn(String) -> String, back String

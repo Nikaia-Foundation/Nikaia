@@ -2628,6 +2628,12 @@ fn check_core_method_walked[H: CheckHost](
 		if witness >= 0 {
 			check_core_expr(state, world, host, config[witness].value, span)
 		}
+		// A parameter of a function holds nothing in a value.
+		let of_a_function = check_fn_is_key(state.flow.unrolling?.on?.clone() ?? "")
+		if of_a_function {
+			state.a_reflected_parameter_has_no_value(f"{name}(…)", span)
+			return Ty::Unknown
+		}
 		if name != "of" {
 			state.a_reflected_field_has_two_members(f"{name}(…)", span)
 			return Ty::Unknown

@@ -2025,6 +2025,9 @@ fn check_core_ops_closure[H: CheckHost](
 	state.flow.lambda_expected = null
 	let given: Vec[Ty] = check_core_ops_given(declared, params.len() as i64)
 	let written: Vec[Ty?] = check_core_ops_written(world, types, params.len() as i64)
+	// A lambda of no parameters says its type where it is asked for it.
+	let asked = state.flow.lambda_asked && params.len() == 0
+	state.flow.lambda_asked = false
 	check_core_ops_a_pair_split(state, world, declared, params, span)
 	check_core_ops_none_named(state, declared, params, span)
 	check_core_ops_written_against(state, world, params, types, given, span)
@@ -2062,7 +2065,8 @@ fn check_core_ops_closure[H: CheckHost](
 	let promised: CheckPromises? = check_core_ops_promised(declared)
 	// **A lambda whose words alone type it** (Part I 5.3, #2950) is watched
 	// too: whether it pauses or fails is what its type says.
-	let by_words = declared == null && check_core_ops_all_written(written) != null
+	let by_words = declared == null
+		&& (asked || check_core_ops_all_written(written) != null)
 	if promised == null && by_words {
 		state.handed_over = CheckHanded {
 			pauses: false,
@@ -2138,7 +2142,10 @@ fn check_core_ops_closure[H: CheckHost](
 	}
 	// **Or of the one its words say** (Part I 5.3, #2950): every parameter
 	// written with its type, and the body's value its result.
-	let own: Vec[Ty] = check_core_ops_all_written(written) ?? return Ty::Unknown
+	let mut own: Vec[Ty] = []
+	if !asked {
+		own = check_core_ops_all_written(written) ?? return Ty::Unknown
+	}
 	let nothing = match tail {
 		Ty::Tuple(parts) => parts.len() == 0,
 		else => false,
@@ -2146,7 +2153,7 @@ fn check_core_ops_closure[H: CheckHost](
 	let result: Ty? = if nothing { null } else { tail }
 	// Its parameters are written out with their types, and one that pauses
 	// is the language below's `async` closure, as one a use types (#997).
-	if !state.facts.lambda_params_by_use.contains_key(id) {
+	if !asked && !state.facts.lambda_params_by_use.contains_key(id) {
 		state.facts.lambda_params_by_use.insert(id, own.clone())
 	}
 	if words_pause {

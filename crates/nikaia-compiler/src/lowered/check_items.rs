@@ -515,7 +515,7 @@ impl CheckState {
             return;
         }
         let suffix = format!("::{}", written);
-        let shape = written == "Struct" || written == "Enum";
+        let shape = written == "Struct" || written == "Enum" || written == "Fn";
         let mut declared = !shape && (written == "Error" || written == "Drop" || written == "Cleanup" || written == "Fatal" || written == "Eq" || written == "Ord" || written == "Hash" || written == "Iterator");
         declared = declared || item_has_trait(world.own, written, &suffix) || item_has_trait(world.library, written, &suffix) || declares_a_type(view, written) || imports_a_package(view, written) || self.foreign_names.contains(nikaia_std::index::as_text(&written));
         for other in world.beside.iter() { if declares_a_type(other, written) { declared = true; } }
@@ -524,6 +524,7 @@ impl CheckState {
         let mut help: String = format!("Declare `trait {}`, or name the package that declares it: `package::{}`.", written, written);
         if shape {
             because = format!("A type is a `{}` by how it's declared, not by an `impl`: every `struct` is already a `Struct` and every `enum` an `Enum`.", written);
+            if written == "Fn" { because = String::from("`Fn` is what every function is, and nothing else: an `impl` can't make a type one."); }
             help = String::from("Leave the `impl` out: that's already covered.");
         }
         self.findings.push(check_refusal("NK1117", span, format!("There's no trait called `{}`.", written), vec![because], Some(help)));

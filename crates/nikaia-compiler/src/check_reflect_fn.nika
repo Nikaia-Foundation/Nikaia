@@ -58,10 +58,55 @@ fn check_fn_is_key(on: String) -> bool {
 	return on.starts_with("fn ") || on.starts_with("fn(")
 }
 
-/// The function type of a key as `F::name` says it: `fn(i64, i64) -> i64`.
+/// Whether a key's result holds text that points into no parameter, so into
+/// the program itself.
+fn check_fn_is_lasting(read: ref CheckFnKey) -> bool {
+	return read.tail.starts_with(" -> lasting ")
+}
+
+/// The function type of a key, as the ledger reads one.
 fn check_fn_type_text(on: String) -> String {
 	let read = check_fn_read(on) ?? return on.clone()
-	return f"fn({read.types.join(", ")}){read.tail}"
+	let mut tail = read.tail.clone()
+	if check_fn_is_lasting(read) {
+		tail = read.tail.replace(" -> lasting ", " -> ")
+	}
+	return f"fn({read.types.join(", ")}){tail}"
+}
+
+/// The function type of a key as `F::name` says it, `fn(i64, i64) -> i64`:
+/// each type as the program writes it, like `p.ty::name`.
+fn check_fn_shown_text(on: String) -> String {
+	if !check_fn_is_key(on) {
+		return on.clone()
+	}
+	return match parse(check_fn_type_text(on)) {
+		Ty::Fn { params, result, is_sync, can_throw, .. } => {
+			let mut shown: Vec[Ty] = []
+			for param in params {
+				shown.push(check_reflect_plain(param))
+			}
+			let mut back: Ty? = null
+			match result {
+				null => {},
+				held => { back = check_reflect_plain(held) },
+			}
+			code(shown, back, is_sync, can_throw)
+		},
+		else => on.clone(),
+	}
+}
+
+/// `ty` with each view of text in it said to point into the program.
+fn check_fn_lasting_type(ty: ref Type) -> Type {
+	let mut out = ty.clone()
+	out.lasting = ty.is_view
+	let mut parts: Vec[Type] = []
+	for part in ty.generics {
+		parts.push(check_fn_lasting_type(part))
+	}
+	out.generics = parts
+	return out
 }
 
 /// A type with a name and arguments and nothing else said.
@@ -166,6 +211,10 @@ fn check_fn_key_type(words: ref winnow_grammar::InternerContext, on: String) -> 
 	let mut out = check_fn_written_type(words, parse(check_fn_type_text(on))) ?? return null
 	let mut code = out.code?.clone() ?? return null
 	code.param_keeps = read.keeps.clone()
+	if check_fn_is_lasting(read) {
+		let back = code.result?.clone() ?? return null
+		code.result = check_fn_lasting_type(back)
+	}
 	// **What a result borrowed points into** (ADR-251 D4) is part of the type.
 	let from = read.tail.split_once("ref(")
 	if from != null {
@@ -391,6 +440,13 @@ fn check_fn_key_tail(result: ref Ty?, from: ref Vec[String], can_throw: bool) ->
 			if viewed != null && from.len() > 0 {
 				spelled = f"ref({from.join(" | ")}) {viewed ?? ""}"
 			}
+			// Without the bracket the `?` would be the function type's own.
+			if spelled.ends_with("?") {
+				spelled = f"({spelled})"
+			}
+			if from.len() == 0 && holds_a_view(held) {
+				spelled = f"lasting {spelled}"
+			}
 			if spelled != "()" {
 				tail = f" -> {spelled}"
 			}
@@ -444,7 +500,14 @@ fn check_fn_given_named(name: String, contract: ref FnContract) -> CheckFnGiven 
 		}
 		let kept = if contract.keeps.contains(param.0) { "keep " } else { "" }
 		written.push(f"{kept}{param.0}: {spelled}")
-		fields.push(check_fn_parameter(param.0, param.1, ""))
+		let mut field = check_fn_parameter(param.0, param.1, "")
+		for attribute in contract.parameter_attributes {
+			let said = attribute.strip_prefix(f"{param.0}: ")
+			if said != null {
+				field.attributes.push((said ?? "").clone())
+			}
+		}
+		fields.push(field)
 	}
 	for option in signature.config {
 		fields.push(check_fn_parameter(option.name, option.ty, option.default))
@@ -475,7 +538,23 @@ fn check_fn_given_lambda(found: ref Ty, names: ref Vec[String]) -> CheckFnGiven 
 				written.push(f"{name}: {ty}")
 				fields.push(check_fn_parameter(name, param, ""))
 			}
-			let tail = check_fn_key_tail(result, spelled.from, can_throw)
+			// What a lambda's text points into is not known: any text it
+			// takes, and where it takes none it hands back its own.
+			let mut lent: Vec[String] = []
+			for (at, param) in params.iter().enumerate() {
+				if holds_a_view(param) {
+					lent.push(names.get(at)?.clone() ?? "_")
+				}
+			}
+			let mut back: Ty? = result?.clone()
+			if lent.len() == 0 && back != null {
+				let own = check_fn_spelled(back ?? Ty::Unknown).replace("ref String", "String")
+				back = parse(own)
+				if own == "" || holds_a_view(back ?? Ty::Unknown) {
+					return check_fn_untold("")
+				}
+			}
+			let tail = check_fn_key_tail(back, lent, can_throw)
 				?? return check_fn_untold("")
 			CheckFnGiven {
 				key: f"fn({written.join(", ")}){tail}",
@@ -509,7 +588,9 @@ fn check_fn_given[H: CheckHost](
 			}
 			// Walked again by the ordinary path, which says what is wrong.
 			let before = state.findings.len()
+			state.flow.lambda_asked = true
 			let found = check_core_expr(state, world, host, arg, span)
+			state.flow.lambda_asked = false
 			state.findings.truncate(before)
 			return check_fn_given_lambda(found, names)
 		},
@@ -535,9 +616,10 @@ fn check_fn_given[H: CheckHost](
 
 /// What the reflection facts hold for a copy's function, so a turn of
 /// `F::params` finds each parameter as a field's is found.
-fn check_fn_record(
+fn check_fn_record[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
+	host: ref H,
 	on: String,
 	fields: ref Vec[FieldContract],
 ) sync {
@@ -547,6 +629,65 @@ fn check_fn_record(
 	for field in fields {
 		check_reflect_record(state, world, check_reflect_plain(field.ty))
 	}
+	let written = check_fn_key_type(world.words, on) ?? return
+	check_fn_record_result(state, world, on, host.type_of(written))
+}
+
+/// **What `F::result` stands for** (ADR-function-reflection-v1 D1), where the
+/// emitter finds it: beside the parts of the function type `on`.
+fn check_fn_record_result(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	on: String,
+	ty: ref Ty,
+) sync {
+	match ty {
+		Ty::Fn { result, .. } => {
+			let plain = check_reflect_plain(result?.clone() ?? Ty::Tuple([]))
+			check_reflect_record(state, world, plain)
+			state.facts.type_parts.insert(f"{on}::result", [check_reflect_written(plain)])
+		},
+		else => {},
+	}
+}
+
+/// Whether `name::result` is a type: a parameter bound by `Fn`, or the `g` of
+/// a `Fn(g)` arm.
+fn check_fn_answers_result(state: ref CheckState, name: String) -> bool {
+	let bounds = state.type_parameters.get(name) ?? return false
+	return bounds.contains("Fn") || bounds.contains("$Fn")
+}
+
+/// **The type a path asks and the member it asks for**: `T::kind`, and
+/// `F::result::kind`, whose type is written `F::result`. `null` where the
+/// path is neither.
+fn check_fn_asked(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	segments: ref Vec[winnow_grammar::Symbol],
+) -> (String, String)? {
+	if segments.len() == 2 {
+		return (world.words.resolve(segments[0]).clone(), world.words.resolve(segments[1]).clone())
+	}
+	if segments.len() == 3
+		&& world.words.resolve(segments[1]) == "result"
+		&& check_fn_answers_result(state, world.words.resolve(segments[0])) {
+		return (
+			f"{world.words.resolve(segments[0])}::result",
+			world.words.resolve(segments[2]).clone(),
+		)
+	}
+	return null
+}
+
+/// Whether what `ty` stands for is decided per copy: a type parameter, or the
+/// result of one.
+fn check_fn_open_type(state: ref CheckState, ty: String) -> bool {
+	if state.type_parameters.contains_key(ty) {
+		return true
+	}
+	let owner = ty.strip_suffix("::result") ?? return false
+	return check_fn_answers_result(state, owner)
 }
 
 /// `contract` with the parameter `walked` replaced by the function handed in.
@@ -620,7 +761,7 @@ fn check_fn_call[H: CheckHost](
 			return check_fn_filled_contract(contract, walked, Ty::Unknown)
 		}
 		on = given.key.clone()
-		check_fn_record(state, world, on, given.fields)
+		check_fn_record(state, world, host, on, given.fields)
 		state.facts.unrolled_calls.insert(call, check_specialised(name, on))
 		state.facts.unrolled.insert((name.clone(), on.clone()), given.fields.clone())
 	}

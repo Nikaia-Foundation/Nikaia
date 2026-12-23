@@ -364,16 +364,16 @@ impl EmitState {
             },
             Expr::Path(segments, _) => {
                 if !segments.is_empty() && self.facts.reflected_names.contains(&at) {
-                    let named = self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
-                    out.push(&check_fn_type_text(&named).quoted());
+                    let named = self.type_asked(world, &walk, segments);
+                    out.push(&check_fn_shown_text(&named).quoted());
                     return Ok(());
                 }
                 if !segments.is_empty() && self.facts.reflected_docs.contains(&at) {
-                    out.push(&self.doc_text(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }))));
+                    out.push(&self.doc_text(&self.type_asked(world, &walk, segments)));
                     return Ok(());
                 }
                 if !segments.is_empty() && self.facts.reflected_accesses.contains(&at) {
-                    let access = emit_access_of(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })));
+                    let access = emit_access_of(&self.type_asked(world, &walk, segments));
                     out.push(&format!("nikaia_std::meta::Access::{}", access));
                     return Ok(());
                 }

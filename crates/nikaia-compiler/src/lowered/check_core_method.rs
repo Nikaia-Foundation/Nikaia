@@ -1490,6 +1490,14 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
         }
         for a in args.iter() { check_core_expr(state, world, host, a, span); }
         if witness >= 0 { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span); }
+        let of_a_function = check_fn_is_key(&nikaia_std::index::or(match state.flow.unrolling.as_ref().map(|__nikaia_it| __nikaia_it.on.as_str()) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || "".into()));
+        if of_a_function {
+            state.a_reflected_parameter_has_no_value(&format!("{}(…)", name), span);
+            return Ty::Unknown;
+        }
         if name != "of" {
             state.a_reflected_field_has_two_members(&format!("{}(…)", name), span);
             return Ty::Unknown;

@@ -479,6 +479,25 @@ impl EmitState {
 		return head.clone()
 	}
 
+	/// **The type a path asks**: `T::kind`'s `T`, and for `F::result::kind` the
+	/// result of the function `F` stands for in this copy
+	/// (ADR-function-reflection-v1 D1).
+	fn type_asked(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		segments: ref Vec[winnow_grammar::Symbol],
+	) -> String {
+		let head = self.type_named(world, walk, emit_text(world, segments[0]))
+		if segments.len() > 1
+			&& emit_text(world, segments[1]) == "result"
+			&& check_fn_is_key(head) {
+			let result: Vec[String] = self.facts.type_parts.get(f"{head}::result")?.clone() ?? []
+			return result.get(0)?.clone() ?? head
+		}
+		return head
+	}
+
 	/// **The type a kind is asked of, as written**: `T::kind`'s `T` in this
 	/// copy, `field.ty::kind`'s field type at this turn (ADR-type-kinds-v1 D4, D5).
 	fn kind_subject(ref self, world: ref EmitWorld, walk: ref EmitWalk, side: ref Expr) -> String {
@@ -491,11 +510,7 @@ impl EmitState {
 				"ty::kind",
 			)
 				?? "",
-			Expr::Path(segments, _) if segments.len() > 0 => self.type_named(
-				world,
-				walk,
-				emit_text(world, segments[0]),
-			),
+			Expr::Path(segments, _) if segments.len() > 0 => self.type_asked(world, walk, segments),
 			else => "",
 		}
 	}
@@ -515,14 +530,15 @@ impl EmitState {
 				return (self.facts.type_kinds.get(ty)?.clone() ?? "Opaque").clone()
 			},
 			Expr::Path(segments, _) => {
-				if segments.len() == 3 {
-					return emit_text(world, segments[2])
-				}
 				if segments.len() < 2 {
 					return ""
 				}
-				let ty = self.type_named(world, walk, emit_text(world, segments[0]))
-				if emit_text(world, segments[1]) == "access" {
+				let last = emit_text(world, segments[segments.len() - 1])
+				if segments.len() == 3 && emit_text(world, segments[1]) != "result" {
+					return last
+				}
+				let ty = self.type_asked(world, walk, segments)
+				if last == "access" {
 					return emit_access_of(ty)
 				}
 				return (self.facts.type_kinds.get(ty)?.clone() ?? "Opaque").clone()

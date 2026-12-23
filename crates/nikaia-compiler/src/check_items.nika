@@ -897,7 +897,7 @@ impl CheckState {
 			return
 		}
 		let suffix = f"::{written}"
-		let shape = written == "Struct" || written == "Enum"
+		let shape = written == "Struct" || written == "Enum" || written == "Fn"
 		let mut declared = !shape
 			&& (written == "Error" || written == "Drop" || written == "Cleanup" || written == "Fatal" || written == "Eq" || written == "Ord" || written == "Hash" || written == "Iterator")
 		declared = declared
@@ -918,6 +918,9 @@ impl CheckState {
 		let mut help: String = f"Declare `trait {written}`, or name the package that declares it: `package::{written}`."
 		if shape {
 			because = f"A type is a `{written}` by how it's declared, not by an `impl`: every `struct` is already a `Struct` and every `enum` an `Enum`."
+			if written == "Fn" {
+				because = "`Fn` is what every function is, and nothing else: an `impl` can't make a type one."
+			}
 			help = "Leave the `impl` out: that's already covered."
 		}
 		self.findings.push(check_refusal(

@@ -1,0 +1,66 @@
+// **A parameter answers its default and its attributes, while building**
+// (ADR-function-reflection-v1 D1, #4654), as a field does (ADR-331 D5, D6):
+// `.default` is a `T?`, `.attribute(X)` an `X?` and `.attributes(X)` a list.
+// Only a named function has either.
+
+@meta::Attribute(parameter)
+struct Header {
+	name: String,
+	required: bool = false,
+}
+
+@meta::Attribute(parameter; repeatable: true)
+struct Note {
+	text: String,
+}
+
+fn search(
+	@Header("X-Token"; required: true)
+	token: String,
+	@Note("first")
+	@Note("second")
+	page: i64,
+	plain: bool;
+	limit: i64 = 20,
+	order: String = "name",
+) -> String {
+	return f"{token} {page} {plain} {limit} {order}"
+}
+
+// A function over the parameter is run by the build, too.
+fn label(p: meta::Field) -> String {
+	return f"<{p.name}>"
+}
+
+fn describe[F: Fn](_f: F) throws {
+	for p in F::params {
+		let mut said = p.name.clone()
+		if p.default != null {
+			let held = p.default?.clone() ?? return
+			said = f"{said}, default {held}"
+		}
+		let header = p.attribute(Header)
+		if header != null {
+			let read = header ?? return
+			said = f"{said}, header {read.name} {read.required}"
+		}
+		for note in p.attributes(Note) {
+			said = f"{said}, note {note.text}"
+		}
+		println(said)
+	}
+}
+
+fn labels[F: Fn](_f: F) throws {
+	for p in F::params {
+		comptime said: String = label(p)
+		println(said)
+	}
+}
+
+fn main() throws {
+	println(search("t", 1, true; limit: 3))
+	describe(search)
+	labels(search)
+	describe(fn(alone: i64) { alone })
+}

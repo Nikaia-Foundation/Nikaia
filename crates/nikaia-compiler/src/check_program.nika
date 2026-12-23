@@ -365,7 +365,7 @@ fn check_program_unroll[H: CheckHost](
 	// A copy another file's call asks for brings its parameters with it.
 	for (name, on, fields) in instantiations {
 		if check_fn_walked(state, world, name) != "" {
-			check_fn_record(state, world, on, fields)
+			check_fn_record(state, world, host, on, fields)
 		}
 	}
 	for (name, on, fields) in instantiations {
@@ -668,6 +668,9 @@ fn check_program_reached(state: ref CheckState, on: String) -> Vec[String] {
 		for field in state.facts.type_fields.get(next)?.clone() ?? [] {
 			queue.push(check_reflect_written(field.ty))
 		}
+		for result in state.facts.type_parts.get(f"{next}::result")?.clone() ?? [] {
+			queue.push(result)
+		}
 	}
 	return out
 }
@@ -711,6 +714,10 @@ fn check_program_slot_calls(
 									) != "Opaque")
 								},
 								Expr::Field { .. } => true,
+								// `F::result`, the copy's own (ADR-function-reflection-v1 D1).
+								Expr::Path(segments, _) => {
+									segments.len() == 2 && world.here.text(segments[1]) == "result"
+								},
 								else => false,
 							}
 							if held {

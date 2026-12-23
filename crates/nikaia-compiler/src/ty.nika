@@ -2155,6 +2155,10 @@ pub struct FnContract {
 	/// parameters - for the package's own prover; a consumer in another
 	/// package reads it as absent, and `NK1208` does not compare it.
 	pub inferred: Vec[String],
+	/// **What its parameters' attributes came to** (ADR-function-reflection-v1
+	/// D1, ADR-331 D6, `parameter_attributes = [...]`): `id: lib::Name { ... }`,
+	/// the parameter in front, in written order. Empty where none carries one.
+	pub parameter_attributes: Vec[String],
 	/// For each entry of `requires` and then of `ensures`, the `assert` it was
 	/// computed from, as written (ADR-269 D18).
 	pub from: Vec[String],
@@ -2192,6 +2196,7 @@ impl FnContract {
 			returns: "",
 			stores: [],
 			by_value: [],
+			parameter_attributes: [],
 			keeps: [],
 			copies_whole: [],
 			copies_run: [],

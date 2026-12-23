@@ -1044,6 +1044,8 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     state.flow.lambda_expected = None;
     let given: Vec<Ty> = check_core_ops_given((declared).as_ref(), params.len() as i64);
     let written: Vec<Option<Ty>> = check_core_ops_written(world, types, params.len() as i64);
+    let asked = state.flow.lambda_asked && params.is_empty();
+    state.flow.lambda_asked = false;
     check_core_ops_a_pair_split(state, world, (declared).as_ref(), params, span);
     check_core_ops_none_named(state, (declared).as_ref(), params, span);
     check_core_ops_written_against(state, world, params, types, &given, span);
@@ -1074,7 +1076,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
         None => None,
     };
     let promised: Option<CheckPromises> = check_core_ops_promised((declared).as_ref());
-    let by_words = declared.is_none() && check_core_ops_all_written(&written).is_some();
+    let by_words = declared.is_none() && (asked || check_core_ops_all_written(&written).is_some());
     if promised.is_none() && by_words { state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: CheckPromises { may_pause: true, may_fail: true } }); }
     if promised.is_some() {
         let held: CheckPromises = nikaia_std::index::or(match promised.as_ref() {
@@ -1132,13 +1134,14 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     state.scope.pop();
     state.repeats.pop();
     if check_core_ops_a_fn((declared).as_ref()) && (!given.is_empty() || params.is_empty()) { return nikaia_std::index::or(declared, || Ty::Unknown); }
-    let own: Vec<Ty> = match check_core_ops_all_written(&written) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let mut own: Vec<Ty> = vec![];
+    if !asked { own = match check_core_ops_all_written(&written) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown }; }
     let nothing = match tail {
         Ty::Tuple(ref parts) => parts.is_empty(),
         _ => false,
     };
     let result: Option<Ty> = if nothing { None } else { Some(tail) };
-    if !state.facts.lambda_params_by_use.contains_key(&id) { state.facts.lambda_params_by_use.insert(id, own.copy_owned()); }
+    if !asked && !state.facts.lambda_params_by_use.contains_key(&id) { state.facts.lambda_params_by_use.insert(id, own.copy_owned()); }
     if words_pause { state.facts.run_lambdas.insert(id); }
     Ty::Fn { params: own, result: nikaia_std::block::Boxed::new(result), is_sync: !words_pause, can_throw: words_fail, spelled: CodeNames::none() }
 }

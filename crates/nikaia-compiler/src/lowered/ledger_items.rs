@@ -488,10 +488,21 @@ pub(crate) fn grammar_computed_defaults(into: &mut Vec<ComputedAt>, unit: i64, i
 }
 
 pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, computed: &mut impl FnMut(i64, &Ty, &Expr) -> Option<String>) {
-    let mut found: Vec<(String, i64, i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut found: Vec<(String, i64, i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut of_parameters: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (u, view) = __nikaia_item; 
         for item in view.items.iter() {
+            match &item.node {
+                Item::Fn { .. } => { for text in parameter_attribute_texts(&ledger, library, view, u, &item.node, &mut *computed) { of_parameters.push_in((ledger_items_fn_name(view, &item.node), text), nikaia_std::block::place::Block); } },
+                Item::Impl { target, methods, .. } => {
+                    for method in methods.iter() {
+                        let key = format!("{}::{}", view.text(target.name), ledger_items_fn_name(view, &method.node));
+                        for text in parameter_attribute_texts(&ledger, library, view, u, &method.node, &mut *computed) { of_parameters.push_in((nikaia_std::block::Text::from(key.to_string()), text), nikaia_std::block::place::Block); }
+                    }
+                },
+                _ => { },
+            }
             let owner = match &item.node {
                 Item::Struct { name, .. } => { let name = *name; view.text(name) },
                 Item::Enum { name, .. } => { let name = *name; view.text(name) },
@@ -516,6 +527,35 @@ pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_,
         }
     } } } }
     for (owner, kind, place, text) in found { apply_attribute(ledger, &owner, kind, place, text); }
+    for (key, text) in of_parameters {
+        let contract = match nikaia_std::index::get_mut(&mut ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        contract.parameter_attributes.push(text);
+    }
+}
+
+pub(crate) fn ledger_items_fn_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> String {
+    match item {
+        Item::Fn { name, .. } => {
+            let name = *name;
+            let written = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+            return view.text(written);
+        },
+        _ => return String::from(""),
+    }
+}
+
+pub(crate) fn parameter_attribute_texts(ledger: &Ledger, library: &Ledger, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, unit: i64, item: &Item, computed: &mut impl FnMut(i64, &Ty, &Expr) -> Option<String>) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    match item {
+        Item::Fn { args, .. } => {
+            for arg in args.iter() {
+                if arg.attributes.is_empty() { continue; }
+                for text in attribute_texts(ledger, library, view, unit, &arg.attributes, &mut *computed) { out.push(format!("{}: {}", view.text(arg.name), text)); }
+            }
+        },
+        _ => { },
+    }
+    out
 }
 
 pub(crate) fn attribute_texts(ledger: &Ledger, library: &Ledger, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, unit: i64, attributes: &[Attribute], computed: &mut impl FnMut(i64, &Ty, &Expr) -> Option<String>) -> Vec<String> {

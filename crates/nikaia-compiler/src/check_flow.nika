@@ -572,6 +572,9 @@ pub struct CheckFlow {
 	/// The last value of the lambda walked last (`async fn { … }`'s value,
 	/// ADR-async-v7 D10: the lambda is run).
 	pub lambda_tail: Ty?,
+	/// Whether the lambda about to be walked is asked for its own type even
+	/// where it takes nothing (`[F: Fn]`, #4654).
+	pub lambda_asked: bool,
 	/// The `fn` type a lambda bound by the `let` about to be checked is first
 	/// handed to (#997), found by the block it stands in.
 	pub let_lambda_use: Ty?,
@@ -941,6 +944,7 @@ impl CheckFlow {
 			pos_result: null,
 			pos_result_tail: -1,
 			lambda_tail: null,
+			lambda_asked: false,
 			let_lambda_use: null,
 			lent_tail_leaves: collections::BTreeSet(),
 			made_elements: collections::BTreeSet(),

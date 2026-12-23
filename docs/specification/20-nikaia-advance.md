@@ -420,10 +420,10 @@ An attribute is read as a member, with its type as the argument:
 `field.attribute(json::Name)` is a `json::Name?`, and `T::attribute(X)` and a
 reflected variant's `.attribute(X)` read a type's and a variant's.
 `.attributes(X)` reads a repeatable one as a list, in written order. A
-function's, a parameter's, a trait's and an `impl`'s attributes are checked and
-carried, and nothing reads them yet. A type's attributes and its fields'
-defaults are in the ledger, so a dependency's types are read as the package's
-own.
+parameter's are read the same way, from `F::params`. A function's, a trait's and
+an `impl`'s attributes are checked and carried, and nothing reads them yet. A
+type's attributes, a parameter's, and the defaults of both are in the ledger, so
+a dependency's types and functions are read as the package's own.
 
 **What cannot be read is printed.** `--comptime` (on `nikaia build` and `nikaia lower`) prints what was
 unrolled, once for the program, for the types actually used, as `--overlaps`,

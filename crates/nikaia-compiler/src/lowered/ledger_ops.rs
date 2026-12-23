@@ -96,6 +96,12 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
             for kind in contract.fails_with.iter() { if declared.contains(nikaia_std::index::as_text(&kind)) { fails.push(format!("{}::{}", prefix, kind)); } else { fails.push(nikaia_std::block::Text::from(kind.to_string())); } }
             fails.sort();
             entry.fails_with = fails;
+            let mut attributes: Vec<String> = vec![];
+            attributes.reserve(contract.parameter_attributes.iter().size_hint().0); for attribute in contract.parameter_attributes.iter() {
+                let (parameter, text) = match attribute.split_once(": ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+                attributes.push(format!("{}: {}", parameter, qualified_default(text, &prefix, &declared)));
+            }
+            entry.parameter_attributes = attributes;
         }
         ledger.functions.insert(key_under(name, &prefix, qualified), entry);
     }

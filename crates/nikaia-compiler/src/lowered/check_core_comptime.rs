@@ -283,7 +283,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         None => None,
     };
     let reads_a_field = check_core_comptime_reads_a_field(&state, world, value);
-    let waits_for_a_turn = reads_a_field && turn.is_none() || check_core_comptime_waits_for_a_copy(&state, world, value);
+    let mut waits_for_a_turn = reads_a_field && turn.is_none() || check_core_comptime_waits_for_a_copy(&state, world, value);
     let mut read: Expr = value.clone();
     let mut at_turn: Option<String> = None;
     let mut marked = false;
@@ -292,7 +292,11 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         read = check_core_comptime_turned(&state, world, value, &here.field.name);
         at_turn = Some(format!("{}:{}:{}", span.start, here.on, here.field.name));
         let local: Option<String> = check_core_comptime_field_local(&state, world, &read);
-        if local.is_some() {
+        if local.is_some() && here.on.starts_with("fn(") {
+            let named = nikaia_std::index::or(local, || "".into());
+            state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads the parameter `{}` of a function written where it's handed over, and a function without a name can't be named in the program that computes it.", named)], Some(format!("Give the function a name (`fn …` beside the others) and hand that over, or write `let {} = …` to compute it while the program runs.", bound))));
+            waits_for_a_turn = true;
+        } else if local.is_some() {
             read = comptime_turn_marked(&here.on, &here.field.name, nikaia_std::index::or(local.as_deref(), || ""), &read);
             marked = true;
         }

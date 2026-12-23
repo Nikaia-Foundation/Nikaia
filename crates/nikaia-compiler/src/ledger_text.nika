@@ -294,6 +294,15 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.at_once.len() > 0 {
 		out.push_str(f"at_once = [{quoted_all(contract.at_once)}]\n")
 	}
+	// **What its parameters' attributes came to** (ADR-function-reflection-v1
+	// D1): a package that is handed the function reads them.
+	if contract.parameter_attributes.len() > 0 {
+		let mut said: Vec[String] = []
+		for text in contract.parameter_attributes {
+			said.push(ledger_escaped(text))
+		}
+		out.push_str(f"parameter_attributes = [{quoted_all(said)}]\n")
+	}
 	// **How each `par_iter` call runs** (ADR-async-v7 D32): what the next
 	// build warns against (`NK2119`) where a call that ran in pieces pauses.
 	if contract.par_iter.len() > 0 {

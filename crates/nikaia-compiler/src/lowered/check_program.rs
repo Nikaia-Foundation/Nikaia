@@ -251,7 +251,7 @@ pub(crate) fn check_program_unroll<H: CheckHost>(state: &mut CheckState, world: 
     check_program_copies_called(state, world);
     let mut instantiations: Vec<(String, String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     instantiations.reserve_in(state.facts.unrolled.iter().size_hint().0, nikaia_std::block::place::Block); for ((name, on), fields) in state.facts.unrolled.iter() { instantiations.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()), fields.copy_owned()), nikaia_std::block::place::Block); }
-    for (name, on, fields) in instantiations.iter() { if check_fn_walked(&state, world, name) != "" { check_fn_record(state, world, on, fields); } }
+    for (name, on, fields) in instantiations.iter() { if check_fn_walked(&state, world, name) != "" { check_fn_record(state, world, host, on, fields); } }
     for (name, on, fields) in instantiations.iter() {
         for item in world.here.items.iter() {
             match &item.node {
@@ -469,6 +469,10 @@ pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> Vec<String>
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into()) { queue.push_in(check_reflect_written(&field.ty), nikaia_std::block::place::Block); }
+        for result in nikaia_std::index::or(match state.facts.type_parts.get(nikaia_std::index::as_text(&(format!("{}::result", next)))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) { queue.push_in(result, nikaia_std::block::place::Block); }
     }
     out
 }
@@ -500,6 +504,7 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
                                     !(state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || check_reflect_named_kind(state, &ty, &vec![]) != "Opaque")
                                 },
                                 Expr::Field { .. } => true,
+                                Expr::Path(segments, _) => { segments.len() == 2 && world.here.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" },
                                 _ => false,
                             };
                             if held { out.push(callee); }

@@ -124,7 +124,7 @@ impl CheckState {
         if resolve_call(world, &format!("{}::{}", ty, member)).is_some() { return; }
         if an_integer_limit(ty, member) { return; }
         if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) {
-            if member == "fields" || member == "variants" { self.a_shape_that_is_not_reachable_yet(ty, member, span); }
+            if member == "fields" || member == "variants" { self.a_shape_that_is_not_reachable_yet(ty, member, span); } else if (member == "params" || member == "result") && self.bound_by_shapes_alone(ty) { self.a_function_shape_out_of_place(ty, member, span); }
             return;
         }
         if self.enums.contains_key(nikaia_std::index::as_text(&ty)) {

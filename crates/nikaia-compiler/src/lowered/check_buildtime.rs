@@ -85,6 +85,35 @@ impl CheckState {
         if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { note = format!("A type's fields and variants are reached through a bound: `{}::{}` needs `[{}: {}]`.", ty, member, ty, bound); }
         self.findings.push(check_refusal("NK1171", span, format!("You can't reach `{}::{}` directly: it's reached through a type parameter bound by `{}`.", ty, member, bound), vec![note], Some(format!("Write `fn describe[T: {}](value: T)`, and use `T::{}` inside it.", bound, member))));
     }
+    pub(crate) fn bound_by_shapes_alone(&self, ty: &str) -> bool {
+        let bounds = match self.type_parameters.get(nikaia_std::index::as_text(&ty)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |bound| { AsRef::<str>::as_ref(&(bound)) == AsRef::<str>::as_ref(&("Fn")) || AsRef::<str>::as_ref(&(bound)) == AsRef::<str>::as_ref(&("$Fn")) || AsRef::<str>::as_ref(&(bound)) == AsRef::<str>::as_ref(&("Struct")) || AsRef::<str>::as_ref(&(bound)) == AsRef::<str>::as_ref(&("Enum")) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_function_shape_out_of_place(&mut self, ty: &str, member: &str, span: &Span) {
+        let bounds: Vec<String> = nikaia_std::index::or(match self.type_parameters.get(nikaia_std::index::as_text(&ty)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        let mut title: String = format!("You can't reach `{}::{}` directly: it's reached through a type parameter bound by `Fn`.", ty, member); #[allow(clippy::redundant_locals)] let bounds = bounds;
+        let mut note: String = format!("A function's parameters and its result are reached through a bound: `{}::{}` needs `[{}: Fn]`.", ty, member, ty); #[allow(clippy::redundant_locals)] let bounds = bounds;
+        let mut help: String = format!("Write `fn describe[F: Fn](f: F)`, and use `F::{}` inside it.", member); #[allow(clippy::redundant_locals)] let bounds = bounds;
+        if nikaia_std::list::contains(&bounds, &"Fn") && member == "params" {
+            title = format!("`{}::params` isn't a value: only a `for` walks it.", ty);
+            note = String::from("The parameters are walked while building, one turn for each.");
+            help = format!("Write `for p in {}::params {{ … }}`.", ty);
+        } else if nikaia_std::list::contains(&bounds, &"Fn") || nikaia_std::list::contains(&bounds, &"$Fn") && member == "result" {
+            title = format!("`{}::result` isn't a value: it's the type the function returns.", ty);
+            note = String::from("A type can be asked for its name and its kind, and can stand where a type argument does.");
+            help = format!("Ask it: `{}::result::name`, or `match {}::result::kind {{ … }}`.", ty, ty);
+        } else if nikaia_std::list::contains(&bounds, &"$Fn") {
+            title = format!("You can't reach `{}::params` here: a function type names no parameters.", ty);
+            note = String::from("A `Fn(…)` arm is handed the type alone, `fn(i64) -> bool`. The names belong to a function that is passed on.");
+            help = nikaia_std::block::Text::from("Take the function itself: `fn describe[F: Fn](f: F)`, and use `F::params` inside it.");
+        }
+        self.findings.push(check_refusal("NK1171", span, title, vec![note], Some(help)));
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_let_that_binds_nothing(&mut self, span: &Span) { self.findings.push(check_refusal("NK1144", span, String::from("`let _ = …` binds nothing, so there's no reason for the `let`."), vec![String::from("A call made for its effect is written as the call on its own, `f()`."), String::from("`_` would also throw the value away on the spot, so its cleanup would run right here instead of at the end of the block.")], Some(String::from("Write the expression on its own, or give it a name.")))); }
@@ -106,6 +135,9 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_reflected_field_has_two_members(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, format!("A field from `T::fields` has no `{}`.", member), vec![String::from("A field from `T::fields` has `.name`, its name as text, `.of(value)`, what that field holds in a value, `.default`, its default as a `T?`, `.ty`, its type, `.doc`, its documentation, and `.attribute(X)` and `.attributes(X)`, what its attributes say.")], Some(String::from("Use `.name`, `.of(value)`, `.default`, `.ty::kind`, `.ty::name`, `.doc`, `.attribute(X)` or `.attributes(X)`.")))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_reflected_parameter_has_no_value(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, format!("A parameter from `F::params` has no `{}`.", member), vec![String::from("A parameter from `F::params` has `.name`, its name as text, `.ty`, its type, `.default`, its default as a `T?`, and `.attribute(X)` and `.attributes(X)`, what its attributes say. It holds no value until the function is called.")], Some(String::from("Use `.name`, `.ty::kind`, `.ty::name`, `.default`, `.attribute(X)` or `.attributes(X)`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_field_type_as_a_value(&mut self, span: &Span) { self.findings.push(check_refusal("NK1230", span, String::from("`.ty` of a field from `T::fields` is a type, not a value."), vec![String::from("A reflected field's `.ty` is the field's type, and a type is asked what it is with `::`.")], Some(String::from("Ask it: `field.ty::kind`, `field.ty::name`, or `field.ty::fields` where it is a struct.")))); }
