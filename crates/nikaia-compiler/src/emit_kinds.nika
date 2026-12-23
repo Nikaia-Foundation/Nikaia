@@ -376,6 +376,10 @@ pub struct EmitScope {
 	/// group opens, and carried into its lambdas.
 	pub tasks_channel: String,
 	pub tasks_function: String,
+	/// **What code outside any function's own body fails with** (#3846): the
+	/// set of a lambda a `std` step fails through, which `channel` carries and
+	/// no `function` names.
+	pub fails_with: Vec[String],
 }
 
 impl EmitScope {
@@ -393,6 +397,7 @@ impl EmitScope {
 			awaited: [],
 			tasks_channel: "",
 			tasks_function: "",
+			fails_with: [],
 		}
 	}
 }

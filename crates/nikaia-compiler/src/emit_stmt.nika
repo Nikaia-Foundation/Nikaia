@@ -3328,7 +3328,7 @@ impl EmitState {
 			let byte_walk = (call_callee_name(world.words, world.aliases, iter) ?? "")
 				== "io::byte_lines"
 			if name != "_" && (timed || self.facts.boxed_step_loops.contains(at)) {
-				let own = self.sum_of(scope.function) ?? ""
+				let own = self.sum_in(scope) ?? ""
 				let takes_the_step = !byte_walk || self.emit_sum_holds_a_line_too_long(own)
 				if timed && own != "" && self.emit_sum_holds_a_read_failed(own) && takes_the_step {
 					opening = f"let {name}: {self.sum_root()}{own} = {name}.into();"
