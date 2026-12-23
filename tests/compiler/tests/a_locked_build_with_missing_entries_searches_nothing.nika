@@ -6,7 +6,9 @@
 // prover answers, read from an entry or searched; with no entries to
 // read, each file is a search. Pinned after 5cf382667 ("nikaia.proofs
 // keeps only what the final bounds walk rests on"), which gave the book
-// its locked mode.
+// its locked mode. The questions are the engine's (three numbers, each 1
+// or -1, never sum to 0): what Fourier-Motzkin proves the cheap tier
+// decides on every walk and writes no entry for (ADR-prover-graph-v1 D6).
 use std::env
 use std::fs
 use std::process
@@ -21,7 +23,7 @@ fn toolchain() -> String throws {
 }
 
 // How many questions were dumped into `dir`.
-fn dumped(tmp: ref fs::Root, dir: ref String) -> String throws {
+fn dumped(tmp: ref fs::Root, dir: String) -> String throws {
 	return process::command(
 		"sh",
 		["-c", f"ls {dir} 2>/dev/null | wc -l"],
@@ -39,7 +41,7 @@ fn main() throws {
 	fs::write(
 		"src/main.nika",
 		p,
-		"fn step(a: i64) -> i64 sync {\n\tif a > 0 && a < 100 {\n\t\tassert(a + 1 > 1)\n\t\treturn a + 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn main() throws {\n\tlet v = [1, 2, 3]\n\tprintln(step(4) + total(v))\n}\n",
+		"fn odd(a: i64, b: i64, c: i64) -> i64 sync {\n\tif (a == 1 || a == -1) && (b == 1 || b == -1) && (c == 1 || c == -1) {\n\t\tassert(a + b + c != 0)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\nfn total(xs: ref Vec[i64]) -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < xs.len() {\n\t\ts = s + xs[i] % 7\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn main() throws {\n\tlet v = [1, 2, 3]\n\tprintln(odd(1, 1, -1) + total(v))\n}\n",
 	)
 	let first = process::command(
 		nikaia,
