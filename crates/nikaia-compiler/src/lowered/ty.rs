@@ -1776,7 +1776,7 @@ pub struct MethodIndex {
 pub fn method_index(ledger: &Ledger) -> MethodIndex {
     let mut keys: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (key, _) in ledger.functions.iter() {
-        let last = nikaia_std::index::or(key.rsplit("::").next(), || "");
+        let last = nikaia_std::index::or(key.rsplit(':').next(), || "");
         if keys.contains_key(nikaia_std::index::as_text(&last)) {
             let held = match keys.get_mut(nikaia_std::index::as_text(&last)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             held.push(nikaia_std::block::Text::from(key.to_string()));
@@ -1786,7 +1786,7 @@ pub fn method_index(ledger: &Ledger) -> MethodIndex {
 }
 
 pub(crate) fn method_keys(index: &MethodIndex, method: &str) -> Vec<String> {
-    let last = nikaia_std::index::or(method.rsplit("::").next(), || "");
+    let last = nikaia_std::index::or(method.rsplit(':').next(), || "");
     let bucket = match *nikaia_std::index::get(&index.keys, last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let suffix = format!("::{}", method);
     let mut out: Vec<String> = vec![];
