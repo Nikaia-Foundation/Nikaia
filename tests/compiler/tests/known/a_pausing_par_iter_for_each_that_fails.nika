@@ -1,0 +1,37 @@
+// Known defect: a `par_iter().for_each` whose lambda pauses and can fail draws NK1343 (#3846)
+// Every element runs, and the first failure in input order fails the call
+// with the others as its `secondary` list (ADR-async-v7 D26), as where the
+// lambda does not pause.
+use std::time
+
+struct Boom { n: i64 }
+
+impl Error for Boom {
+    fn message(ref self) -> String {
+        return f"boom {self.n}"
+    }
+}
+
+fn check(x: i64) throws {
+    if x > 1 {
+        throw Boom { n: x }
+    }
+}
+
+fn main() throws {
+    let xs = [1, 2, 3]
+    xs.par_iter().for_each(fn(x) {
+        time::sleep((4 - x).millis())
+        check(x)
+    }) catch { println(error.full()) }
+    xs.par_iter().for_each(fn(x) {
+        time::sleep(1.millis())
+        if x == 3 { throw Boom { n: x } }
+    }) catch { println(error.message()) }
+    xs.par_iter().for_each(fn(x) {
+        time::sleep(1.millis())
+        if x == 9 { throw Boom { n: x } }
+    })
+    xs.par_iter().for_each(fn(x) { time::sleep(1.millis()) })
+    println("done")
+}
