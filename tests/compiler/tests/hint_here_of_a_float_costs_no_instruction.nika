@@ -1,0 +1,51 @@
+// `hint::here` of an `f32` or `f64` adds no instruction (ADR-hint-here-v1 D2,
+// #4672): a float lives in a vector register, and the barrier takes it there.
+// With the class `reg` each hinted function held one move more, into a general
+// register (`movq %xmm0, %rax`). Each hinted function is counted against its
+// twin without the hint, from its entry to its `ret`. The operands come from a
+// loop: LLVM folds a constant argument into the function.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	let profile = "opt-level = 3\ncodegen-units = 1\nincremental = false\n"
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		f"[package]\nname = \"hinted\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\n{profile}\n[build.aarch64-linux]\n{profile}",
+	)
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"use std::hint\n\n@inline(never)\nfn plain64(x: f64, y: f64) -> f64 sync {\n\tlet z = x * y\n\treturn z\n}\n\n@inline(never)\nfn hinted64(x: f64, y: f64) -> f64 sync {\n\tlet z = x * y\n\thint::here(z)\n\treturn z\n}\n\n@inline(never)\nfn plain32(x: f32, y: f32) -> f32 sync {\n\tlet z = x * y\n\treturn z\n}\n\n@inline(never)\nfn hinted32(x: f32, y: f32) -> f32 sync {\n\tlet z = x * y\n\thint::here(z)\n\treturn z\n}\n\nfn main() throws {\n\tfor n in 1..3 {\n\t\tlet x = n as f64\n\t\tlet y = n as f32\n\t\tprintln(f\"{plain64(x, x)} {hinted64(x, x)} {plain32(y, y)} {hinted32(y, y)}\")\n\t}\n}\n",
+	)
+	let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
+	if built.code != 0 {
+		println(built.stdout)
+	}
+	let bin = tmp.join("target/nikaia/bin/hinted").path().to_text()
+	print(process::run(bin, []).stdout)
+	for bits in ["64", "32"] {
+		let counted = process::run(
+			"sh",
+			[
+				"-c",
+				"count() { objdump -d --no-show-raw-insn -C \"$1\" | awk -v f=\"$2\" '$0 ~ \"::\" f \">:$\" { p = 1; next } p { n++ } p && /\\tret/ { exit } END { print n + 0 }'; }\nplain=$(count \"$1\" \"plain$2\")\nhinted=$(count \"$1\" \"hinted$2\")\nif [ \"$plain\" -eq 0 ] || [ \"$hinted\" -eq 0 ]; then echo 'no such function'; else echo \"$((hinted - plain)) instructions more\"; fi",
+				"sh",
+				f"{bin}",
+				f"{bits}",
+			],
+		)
+		println(f"f{bits}: {counted.stdout.trim()}")
+	}
+}

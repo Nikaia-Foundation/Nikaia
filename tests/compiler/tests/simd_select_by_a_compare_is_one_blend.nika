@@ -1,0 +1,55 @@
+// `simd::select` by a compare of sixteen byte lanes is the register's own
+// blend (#4534). With the compare's mask rebuilt by testing each byte, LLVM
+// read the select as arithmetic on lanes, four instructions for one at
+// x86-64-v3, and fannkuch-redux, whose flip is this select, counted 25 % more.
+// The function with the select is counted against its twin that ends at the
+// subtraction before it, from its entry to its `ret`: the constant the
+// compare reads and the select itself may cost three instructions more.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	let profile = "opt-level = 3\ncodegen-units = 1\nincremental = false\n"
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		f"[package]\nname = \"chosen\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\n{profile}\n[build.aarch64-linux]\n{profile}",
+	)
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"use std::simd\n\n@inline(never)\nfn turned(k: simd::Fixed[u8, 16], ramp: simd::Fixed[u8, 16]) -> simd::Fixed[u8, 16] sync {\n\treturn k.wrapping_sub(ramp)\n}\n\n@inline(never)\nfn chosen(k: simd::Fixed[u8, 16], ramp: simd::Fixed[u8, 16]) -> simd::Fixed[u8, 16] sync {\n\tlet back = k.wrapping_sub(ramp)\n\tlet above: simd::Fixed[u8, 16] = simd::splat(128)\n\treturn simd::select(back.ge(above), ramp, back)\n}\n\nfn main() throws {\n\tlet ramp: simd::Fixed[u8, 16] = simd::Fixed::from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])\n\tfor n in 3..5 {\n\t\tlet k: simd::Fixed[u8, 16] = simd::splat(n as u8)\n\t\tprintln(f\"{turned(k, ramp).lane(1)} {chosen(k, ramp).lane(1)} {chosen(k, ramp).lane(9)}\")\n\t}\n}\n",
+	)
+	let built = process::run(
+		"sh",
+		[
+			"-c",
+			f"case $(uname -m) in x86_64) level=--cpu=x86-64-v3 ;; *) level= ;; esac; {toolchain()} build $level 2>&1",
+		]; dir: dir,
+	)
+	if built.code != 0 {
+		println(built.stdout)
+	}
+	let bin = tmp.join("target/nikaia/bin/chosen").path().to_text()
+	print(process::run(bin, []).stdout)
+	let counted = process::run(
+		"sh",
+		[
+			"-c",
+			"count() { objdump -d --no-show-raw-insn -C \"$1\" | awk -v f=\"$2\" '$0 ~ \"::\" f \">:$\" { p = 1; next } p { n++ } p && /\\tret/ { exit } END { print n + 0 }'; }\nturned=$(count \"$1\" turned)\nchosen=$(count \"$1\" chosen)\nmore=$((chosen - turned))\nif [ \"$turned\" -eq 0 ] || [ \"$chosen\" -eq 0 ]; then echo 'no such function'; elif [ \"$more\" -le 3 ]; then echo 'at most 3 instructions more'; else echo \"$more instructions more\"; fi",
+			"sh",
+			f"{bin}",
+		],
+	)
+	print(counted.stdout)
+}

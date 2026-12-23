@@ -16,11 +16,14 @@
 // permutation's, are known below 16, and a flip's indices are proved below
 // 16 by the selection on the sign: no lookup needs a mask, nor `unsafe`
 // (ADR-311 D17, ADR-377 D10). No permutation allocates.
-// The permutations are split by the first item into n blocks, as Rust #6's
-// outer loop splits them: block b starts from the n items turned left b
-// times and counts the (n-1)! permutations below it, and `par_iter` walks the
-// blocks on every core, their checksums summed and the most flips the
-// largest. A CPU level without a lookup of sixteen bytes (the baseline
+// The permutations are split by the two highest counts into n (n-1) blocks:
+// block b starts from the n items turned left b / (n-1) times, then the first
+// n-1 of them b % (n-1) times, and counts the (n-2)! permutations below it.
+// `par_iter` hands them out one at a time (`piece: 1`), so a core that is
+// done takes the next: n blocks, split by the highest count alone, left cores
+// idle for up to a sixth of the run, 10 blocks on 4 cores taking 3 rounds
+// where 2.5 would do (#4534). The checksums are summed and the most flips is
+// the largest. A CPU level without a lookup of sixteen bytes (the baseline
 // `x86-64`, no `pshufb`) would look each byte up alone, sixteen loads and
 // stores a flip: there the permutation is an array of bytes, a flip reversed
 // item by item (ADR-371 D6).
@@ -82,11 +85,12 @@ comptime TURN_ONCE: Array[simd::Fixed[u8, 16], 16] = table(true)
 // `TURN` of that digit's position does. The digits are the lanes of one
 // vector, so the position is the first lane of a comparison and the digits
 // change by two selections, with no loop. Block `b` is the permutations
-// whose highest digit is `b`: the n items turned left b times, then the
-// (n-1)! permutations of the digits below.
+// whose two highest digits are `b / (n-1)` and `b % (n-1)`: the items turned
+// left by each, then the (n-2)! permutations of the digits below.
 fn fannkuch(n: i64, b: i64) -> Counts sync {
-	// A permutation of more items than the 16 lanes is not counted.
-	if n < 1 || n > 16 {
+	// A permutation of more items than the 16 lanes is not counted, and one
+	// item is one permutation with no flips.
+	if n < 2 || n > 16 {
 		return Counts { checksum: 0, flips: 0 }
 	}
 	let ramp: simd::Fixed[u8, 16] = simd::Fixed::from([
@@ -132,19 +136,22 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 	let zero: simd::Fixed[i8, 16] = simd::splat(0)
 	let one: simd::Fixed[i8, 16] = simd::splat(1)
 	let mut perm = ramp
-	for _ in 0..<b {
+	for _ in 0..<b / (n - 1) {
 		perm = perm.lookup(TURN_ONCE[n - 1])
+	}
+	for _ in 0..<b % (n - 1) {
+		perm = perm.lookup(TURN_ONCE[n - 2])
 	}
 	let mut digits = zero
 	let mut size = 1
-	for j in 2..<n {
+	for j in 2..<n - 1 {
 		size = size * j
 	}
 	let mut left = size
 	// Each permutation's flips less the sum so far: after an even count of
-	// permutations, as (n-1)! is from n = 3 on, that is the block's checksum
+	// permutations, as (n-2)! is from n = 4 on, that is the block's checksum
 	// negated, counted from its first permutation's sign, which is that of
-	// its index b (n-1)!.
+	// its index b (n-2)!.
 	let mut alternating = 0
 	let mut most = 0
 	while true {
@@ -204,30 +211,37 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 // `fannkuch` with the permutation in an array of 16 bytes, a flip reversing
 // the prefix item by item and the next permutation rotating it the same way:
 // the path at a level without a lookup of sixteen bytes. Block `b` turns the
-// n items left b times and ends where the top level would turn. One item
-// is one permutation with no flips.
+// items left as `fannkuch`'s does and ends where the two top levels would
+// turn. One item is one permutation with no flips.
 fn fannkuch_bytes(n: i64, b: i64) -> Counts sync {
 	if n < 2 || n > 16 {
 		return Counts { checksum: 0, flips: 0 }
 	}
 	let mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-	for _ in 0..<b {
+	for _ in 0..<b / (n - 1) {
 		let first = perm[0]
 		for i in 0..<n - 1 {
 			perm[i] = perm[i + 1]
 		}
 		perm[n - 1] = first
 	}
+	for _ in 0..<b % (n - 1) {
+		let first = perm[0]
+		for i in 0..<n - 2 {
+			perm[i] = perm[i + 1]
+		}
+		perm[n - 2] = first
+	}
 	let mut count: Array[i64, 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 	let mut checksum = 0
 	let mut most = 0
-	// The sign of the block's first permutation, at index b (n-1)!.
+	// The sign of the block's first permutation, at index b (n-2)!.
 	let mut size = 1
-	for j in 2..<n {
+	for j in 2..<n - 1 {
 		size = size * j
 	}
 	let mut even = b * size % 2 == 0
-	let mut r = n
+	let mut r = n - 1
 	while true {
 		while r != 1 {
 			count[r - 1] = r
@@ -260,7 +274,7 @@ fn fannkuch_bytes(n: i64, b: i64) -> Counts sync {
 			}
 		}
 		while true {
-			if r >= n - 1 {
+			if r >= n - 2 {
 				return Counts { checksum: checksum, flips: most }
 			}
 			let first = perm[0]
@@ -289,10 +303,10 @@ fn merged(a: Counts, b: Counts) -> Counts {
 fn main() throws {
 	let n = text::parse_i64(cli::args().nth(1) ?? "7") ?? 7
 	let mut blocks: Vec[i64] = []
-	for b in 0..<n {
+	for b in 0..<n * (n - 1) {
 		blocks.push(b)
 	}
-	let result = blocks.par_iter().fold(
+	let result = blocks.par_iter(piece: 1).fold(
 		fn { Counts { checksum: 0, flips: 0 } },
 		fn(acc, b) { merged(acc, if BYTE_LOOKUP { fannkuch(n, b) } else { fannkuch_bytes(n, b) }) },
 		merged,
