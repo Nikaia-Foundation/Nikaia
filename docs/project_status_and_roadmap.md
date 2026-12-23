@@ -16,7 +16,8 @@ questions the project researches, with the evidence for each, are on
 
 ## Where the project actually stands
 
-**Pre-alpha.** Single programs and multi-file projects on Linux build and run,
+**Experimental, built in the open.** Nikaia is not for production use: parts
+are missing and rules still change. Single programs and multi-file projects on Linux build and run,
 and the compiler is mostly written in Nikaia itself. The specification is ahead
 of the compiler: several chapters are decided and written but only partly built,
 and syntax and diagnostics still change between versions with no migration.

@@ -2,7 +2,7 @@
 layout: home
 title: Built in the open
 description: >-
-  The compiler is moving into Nikaia itself, and every design decision is argued in a public record.
+  The compiler is moving into Nikaia itself, and every design decision is argued in a public record. Nikaia is experimental: what works today, what does not yet and what still changes.
 ---
 <!--
   Level 3: the topic in full. It links on to the specification, the decisions and
@@ -67,11 +67,28 @@ description: >-
   </div>
 </div>
       </div>
+    <div class="limit-class" id="expect">
+        <h2>What to expect</h2>
+        <dl class="limit-steps">
+          <dt>The problem</dt>
+          <dd><strong>A new language is easy to promise and hard to use. You should know where it stands before you start.</strong></dd>
+          <dt>What works today</dt>
+          <dd>The compiler builds real programs on Linux, such as a calculator, a JSON parser, a log analyser, a
+        small HTTP server and the One Billion Row Challenge; the <a href="{{ "/examples/" | relative_url }}">examples</a> are the place to start. The formatter (<code>nikaia fmt</code>) is there. The language server, <code>nikaia lsp</code>,
+        shows the checker&rsquo;s messages in the editor and goes to a definition. A dependency is named by version and found through crates.io.</dd>
+          <dt>What does not work yet</dt>
+          <dd>Completion in the editor is still to come (LSP server: completion, go-to-definition, diagnostics, <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/103">#103</a>). No Nikaia package is published on crates.io yet, there is no database access yet, and macOS and Windows are untested. Larger programs still hit a missing piece.</dd>
+          <dt>What still changes</dt>
+          <dd>The specification is ahead of the compiler: several chapters are decided and written but only partly built. Syntax and diagnostics still change between versions, with no migration.</dd>
+          <dt>The limit</dt>
+          <dd>Nikaia is experimental and not for production use. The roadmap lists what works, the walls you will hit, and where a bug report helps most.</dd>
+        </dl>
+      </div>
     <div class="safe-reading">
       <h2>Go deeper</h2>
-      <ul><li><a href="{{ "/docs/specification/adr/" | relative_url }}">Decisions: every ADR</a></li><li><a href="{{ "/CHANGELOG.html" | relative_url }}">Changelog</a></li><li><a href="{{ "/docs/project_status_and_roadmap.html" | relative_url }}">Roadmap and status</a></li><li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues">Issues on GitHub</a></li></ul>
+      <ul><li><a href="{{ "/docs/specification/adr/" | relative_url }}">Decisions: every ADR</a></li><li><a href="{{ "/CHANGELOG.html" | relative_url }}">Changelog</a></li><li><a href="{{ "/docs/project_status_and_roadmap.html#where-the-project-actually-stands" | relative_url }}">Roadmap and status</a></li><li><a href="{{ "/examples/" | relative_url }}">Examples</a></li><li><a href="{{ "/guide/getting-started.html" | relative_url }}">Guide: getting started</a></li><li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues">Issues on GitHub</a></li></ul>
     </div>
-    <p class="safe-others">More under Made for good: <a href="{{ "/good/large-programs.html" | relative_url }}">Large programs in Nikaia</a><a href="{{ "/good/pre-alpha.html" | relative_url }}">Pre-alpha: what to expect</a><a href="{{ "/manifesto.html" | relative_url }}">Why Nikaia exists</a></p>
+    <p class="safe-others">More under Made for good: <a href="{{ "/good/large-programs.html" | relative_url }}">Large programs in Nikaia</a><a href="{{ "/good/why-now.html" | relative_url }}">Why now</a><a href="{{ "/manifesto.html" | relative_url }}">Why Nikaia exists</a></p>
   </div>
 </section>
 
