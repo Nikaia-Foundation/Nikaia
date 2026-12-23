@@ -498,7 +498,7 @@ pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow
     let mut keeps: Vec<bool> = vec![];
     let mut fed: Vec<i64> = trait_fed.copy_owned();
     let written = hb_fed_names(args, names);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
         if nikaia_std::list::contains(&written, &names.resolve(arg.name)) && !fed.contains(&(at as i64)) { fed.push(at as i64); }
     } } } }
@@ -4162,7 +4162,7 @@ pub(crate) fn late_hands_back_an_element(signature: &Signature) -> bool {
     }
     let mut named: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut held = held;
     late_type_variables(result, &mut named);
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { nikaia_std::list::contains(&held, &one) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { nikaia_std::list::contains(&held, &one) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn late_type_variables(ty: &Ty, out: &mut Vec<String>) {
@@ -5390,7 +5390,7 @@ pub(crate) fn field_value_kinds(field: &FieldInit, shorthand: &Expr, ask: &TierA
 pub(crate) fn call_kinds(func: &Expr, args: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
     let mut given: Vec<Kinds> = vec![];
     let mut params: Vec<Type> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { a_lambda(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { a_lambda(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         let found = match *nikaia_std::index::get(&walk.declared.fns, &(nikaia_std::index::or(tier_callee(func, ask), || "".into()))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -5619,8 +5619,8 @@ pub(crate) fn std_params(callee: &str, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_,
 
 pub(crate) fn std_owns_text_inside(ty: &Ty) -> bool {
     match ty {
-        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { std_owns_text(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { std_owns_text(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { std_owns_text(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { std_owns_text(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => false,
     }
 }
@@ -5826,7 +5826,7 @@ pub(crate) fn std_declares(method: &str, of: Option<&str>, ask: &TierAsk<'_, '_,
     let own = format!("{}::{}", last_segment(receiver), method);
     let within = format!("::{}", own);
     let bucket = match *nikaia_std::index::get(&ask.methods.keys, method) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    for key in bucket.iter() { if *key == own || key.ends_with(AsRef::<str>::as_ref(&within)) { return true; } }
+    for key in bucket.iter() { if *key == own || key.ends_with(::core::convert::AsRef::<str>::as_ref(&within)) { return true; } }
     false
 }
 
@@ -5837,7 +5837,7 @@ pub(crate) fn std_method_views(method: &str, of: Option<&str>, ask: &TierAsk<'_,
     let mut any = false;
     let bucket = match *nikaia_std::index::get(&ask.methods.keys, method) { Some(__nikaia_value) => __nikaia_value, None => return false };
     for key in bucket.iter() {
-        if *key != own && !key.ends_with(AsRef::<str>::as_ref(&within)) { continue; }
+        if *key != own && !key.ends_with(::core::convert::AsRef::<str>::as_ref(&within)) { continue; }
         let contract = match *nikaia_std::index::get(&ask.library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         if !signature.takes_a_receiver() { continue; }
@@ -5868,7 +5868,7 @@ pub(crate) fn std_kept_arguments(method: &str, of: Option<&str>, count: i64, ask
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     for key in bucket.iter() {
-        if own != "" && *key != own && !key.ends_with(AsRef::<str>::as_ref(&within)) { continue; }
+        if own != "" && *key != own && !key.ends_with(::core::convert::AsRef::<str>::as_ref(&within)) { continue; }
         let contract = match *nikaia_std::index::get(&ask.library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !signature.takes_a_receiver() { continue; }
@@ -5893,7 +5893,7 @@ pub(crate) fn std_method_lists(method: &str, of: Option<&str>, args: &[Expr], as
         within = format!("::{}", own);
     }
     for key in bucket.iter() {
-        if own != "" && *key != own && !key.ends_with(AsRef::<str>::as_ref(&within)) { continue; }
+        if own != "" && *key != own && !key.ends_with(::core::convert::AsRef::<str>::as_ref(&within)) { continue; }
         let contract = match *nikaia_std::index::get(&ask.library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !signature.takes_a_receiver() { continue; }
@@ -6527,7 +6527,7 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
             Some(found) => { fed = found.fed.copy_owned(); },
         }
         let mut lent: collections::BTreeSet<String> = collections::BTreeSet::new();
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
             if fed.contains(&(at as i64)) && !arg.keep && !arg.mutable && (*arg.ty.code).is_none() { lent.insert(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string())); }
         } } } }
@@ -7484,7 +7484,7 @@ pub(crate) fn tw_mark_field(item: &mut Item, words: &winnow_grammar::InternerCon
             let name = *name;
             let enum_name = words.resolve(name);
             for v in variants.iter_mut() {
-                if ::core::convert::identity(match (AsRef::<str>::as_ref(&(enum_name)), AsRef::<str>::as_ref(&(words.resolve((*v).name))), AsRef::<str>::as_ref(&(of)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => !(__nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some()) }) { continue; }
+                if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(enum_name)), ::core::convert::AsRef::<str>::as_ref(&(words.resolve((*v).name))), ::core::convert::AsRef::<str>::as_ref(&(of)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => !(__nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some()) }) { continue; }
                 tw_mark_named(&mut (*v).fields, words, field, path, &tier);
             }
         },
@@ -7917,7 +7917,7 @@ pub(crate) fn sf_join(own: &mut collections::BTreeMap<String, bool>, other: &col
 pub(crate) fn sf_item(item: &Item, words: &winnow_grammar::InternerContext, filled: &mut collections::BTreeMap<String, bool>, pieces: &mut collections::BTreeMap<String, bool>) {
     match item {
         Item::Fn { args, body, .. } => {
-            let lent: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&arg| { !arg.keep && !arg.mutable && !arg.ty.is_mut && !arg.ty.is_nullable && (*arg.ty.code).is_none() && arg.ty.generics.is_empty() && words.resolve(arg.ty.name) == "Bytes" }) { continue; } 
+            let lent: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&arg| { !arg.keep && !arg.mutable && !arg.ty.is_mut && !arg.ty.is_nullable && (*arg.ty.code).is_none() && arg.ty.generics.is_empty() && words.resolve(arg.ty.name) == "Bytes" }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, move |arg| { nikaia_std::block::Text::from(words.resolve(arg.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             sf_body(body, words, &lent, filled, pieces);
         },
@@ -8229,7 +8229,7 @@ pub(crate) fn hb_trait_from(item: &mut Item, words: &winnow_grammar::InternerCon
             let key = format!("{}::{}", owner, words.resolve(symbol)); #[allow(clippy::redundant_locals)] let fed = fed;
             let mut at: i64 = 0;
             for arg in args.iter_mut() {
-                let named = sources.contains(&at) || nikaia_std::list::contains(&fed, &words.resolve((*arg).name)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |source| { words.resolve(*source) == words.resolve((*arg).name) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                let named = sources.contains(&at) || nikaia_std::list::contains(&fed, &words.resolve((*arg).name)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |source| { words.resolve(*source) == words.resolve((*arg).name) }) { __nikaia_found = true; break; } } __nikaia_found } } });
                 if named && !(*arg).keep && !(*arg).mutable && hb_plain_text(&(*arg).ty, words) {
                     hb_set(&mut (*arg).ty);
                     made.insert(format!("param {} {}", key, at));
@@ -8271,7 +8271,7 @@ pub(crate) fn hb_traits_fed(items: &[Spanned<Item>], words: &winnow_grammar::Int
                     let fed = hb_fed_names(&method.node.args, words);
                     if fed.is_empty() { continue; }
                     let mut at: Vec<i64> = vec![];
-                    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match method.node.args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match method.node.args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (position, arg) = __nikaia_item; 
                         if nikaia_std::list::contains(&fed, &words.resolve(arg.name)) { at.push(position as i64); }
                     } } } }
@@ -8312,12 +8312,12 @@ pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, pl
             let mut sources: Vec<i64> = vec![];
             if !ret_from.is_empty() && hb_every_way_out_built(body) { return; }
             if !ret_from.is_empty() {
-                { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                     let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
-                    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |source| { words.resolve(*source) == words.resolve(arg.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { sources.push(at as i64); }
+                    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |source| { words.resolve(*source) == words.resolve(arg.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { sources.push(at as i64); }
                 } } } }
                 for arg in args.iter_mut() {
-                    let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |source| { words.resolve(*source) == words.resolve((*arg).name) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                    let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |source| { words.resolve(*source) == words.resolve((*arg).name) }) { __nikaia_found = true; break; } } __nikaia_found } } });
                     if named && !(*arg).keep && !(*arg).mutable && !(*arg).ty.is_view && !(*arg).ty.is_mut && (*(*arg).ty.code).is_none() && hb_type_may_be_a_view(&(*arg).ty, words, plain) { hb_set(&mut (*arg).ty); }
                 }
                 hb_set_maybe(&mut *ret_type);
@@ -8325,8 +8325,8 @@ pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, pl
                 return;
             }
             let roots = match hb_roots(body, &args, hb_plain_self((receiver).as_ref()), words, &views) { Some(__nikaia_value) => __nikaia_value, None => return };
-            if nullable && (roots.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match roots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |root| { AsRef::<str>::as_ref(&(root)) != AsRef::<str>::as_ref(&("self")) }) { __nikaia_found = true; break; } } __nikaia_found } } })) { return; }
-            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            if nullable && (roots.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match roots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |root| { ::core::convert::AsRef::<str>::as_ref(&(root)) != ::core::convert::AsRef::<str>::as_ref(&("self")) }) { __nikaia_found = true; break; } } __nikaia_found } } })) { return; }
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
                 if roots.contains(nikaia_std::index::as_text(&(words.resolve(arg.name)))) { sources.push(at as i64); }
             } } } }
@@ -8362,7 +8362,7 @@ pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerC
     if text { for way in hb_ways_out(body) { handed.extend(hb_text_arms(way)); } }
     let (stored, copied) = hb_stored_fields(args, result, body, words, fields, &walks); #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
     if handed.is_empty() && stored.is_empty() { return out; }
-    if is_public && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match handed.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |value| { hb_field_chain_root(value, words).is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return out; }
+    if is_public && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match handed.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |value| { hb_field_chain_root(value, words).is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return out; }
     #[allow(unused_mut)] let mut reads: Vec<&Expr> = handed.copy_owned();
     reads.extend(stored.iter().cloned());
     reads.extend(copied);
@@ -8412,7 +8412,7 @@ pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerC
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
         }
-        if !ret_from.is_empty() && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |named| { words.resolve(*named) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if !ret_from.is_empty() && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |named| { words.resolve(*named) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let element = binding.is_some() || hb_an_element_read(value) || hb_an_element_call(value, words) || hb_a_field_of_an_element(value);
         let mut list = false;
         if element && free {
@@ -8423,7 +8423,7 @@ pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerC
             }
         }
         if hb_an_element_call(value, words) && !list { continue; }
-        let lendable = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root && !arg.keep && !arg.mutable && !arg.ty.is_view && !arg.ty.is_mut && (*arg.ty.code).is_none() && (private.contains(nikaia_std::index::as_text(&(words.resolve(arg.ty.name)))) || list) && hb_type_may_be_a_view(&arg.ty, words, &none) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        let lendable = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root && !arg.keep && !arg.mutable && !arg.ty.is_view && !arg.ty.is_mut && (*arg.ty.code).is_none() && (private.contains(nikaia_std::index::as_text(&(words.resolve(arg.ty.name)))) || list) && hb_type_may_be_a_view(&arg.ty, words, &none) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         let mut only_read = if list { hb_only_field_reads(&root, &visited, &reads, &measured, words) } else { hb_only_field_reads(&root, &visited, &reads, &nothing, words) };
         if binding.is_some() {
             let mut walked = measured.copy_owned();
@@ -8442,7 +8442,7 @@ pub(crate) fn hb_stored_fields<'r>(args: &[FnArg], result: &str, body: &'r Block
     #[allow(unused_mut)] let mut literals: Vec<&Expr> = vec![];
     if fields.is_empty() { return (vec![], vec![]); }
     let prefix = format!("{}.", result);
-    if result != "" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { key.starts_with(&*prefix) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+    if result != "" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { key.starts_with(&*prefix) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         for way in hb_ways_out(body) {
             for arm in hb_text_arms(way) {
                 match arm {
@@ -8452,7 +8452,7 @@ pub(crate) fn hb_stored_fields<'r>(args: &[FnArg], result: &str, body: &'r Block
             }
         }
     }
-    let stores: Vec<&Expr> = if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable }) { __nikaia_found = true; break; } } __nikaia_found } } }) { visited_in_block(body) } else { vec![] }; #[allow(unused_mut, clippy::redundant_locals)] let mut literals = literals;
+    let stores: Vec<&Expr> = if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable }) { __nikaia_found = true; break; } } __nikaia_found } } }) { visited_in_block(body) } else { vec![] }; #[allow(unused_mut, clippy::redundant_locals)] let mut literals = literals;
     for expr in stores.iter() {
         let expr = *expr;
         match expr {
@@ -8461,7 +8461,7 @@ pub(crate) fn hb_stored_fields<'r>(args: &[FnArg], result: &str, body: &'r Block
                 let word = words.resolve(method);
                 if word != "push" && word != "push_back" && word != "push_front" && word != "insert" { continue; }
                 let root = match hb_place_root(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && words.resolve(arg.name) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+                if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable && words.resolve(arg.name) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
                 for value in given.iter() {
                     match value {
                         Expr::StructLit { .. } => { literals.push(value); },
@@ -8507,9 +8507,9 @@ pub(crate) fn hb_walked_lists(block: &Block, args: &[FnArg], words: &winnow_gram
                     Expr::Variable(name, _) => {
                         let name = *name;
                         let list = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                        if bindings.len() == 1 && !mutable && mut_names.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == list && hb_a_list_type(&arg.ty, words) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                        if bindings.len() == 1 && !mutable && mut_names.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == list && hb_a_list_type(&arg.ty, words) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                             let bound = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
-                            let shadows = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == bound }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                            let shadows = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == bound }) { __nikaia_found = true; break; } } __nikaia_found } } });
                             let before: String = nikaia_std::index::or(match *nikaia_std::index::get(&walks, &bound) {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
@@ -8583,7 +8583,7 @@ pub(crate) fn hb_private_fields(items: &[Spanned<Item>], words: &winnow_grammar:
 pub(crate) fn hb_copied_scalar(t: &Type, words: &winnow_grammar::InternerContext) -> bool {
     let scalars = vec!["i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char"];
     let word = words.resolve(t.name); #[allow(clippy::redundant_locals)] let scalars = scalars;
-    t.generics.is_empty() && !t.is_view && !t.is_mut && !t.is_slice && (*t.code).is_none() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match scalars.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { AsRef::<str>::as_ref(&(s)) == AsRef::<str>::as_ref(&(word)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    t.generics.is_empty() && !t.is_view && !t.is_mut && !t.is_slice && (*t.code).is_none() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match scalars.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { ::core::convert::AsRef::<str>::as_ref(&(s)) == ::core::convert::AsRef::<str>::as_ref(&(word)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn hb_only_field_reads(root: &str, visited: &[&Expr], reads: &[&Expr], also: &collections::BTreeSet<i64>, words: &winnow_grammar::InternerContext) -> bool {
@@ -8768,8 +8768,8 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
     let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
     let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return (parts, roots) };
     let ways = hb_ways_out(body);
-    if ways.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ways.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |way| { hb_tuple_item(way, 0, t.generics.len() as i64).is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return (parts, roots); }
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match t.generics.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    if ways.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ways.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |way| { hb_tuple_item(way, 0, t.generics.len() as i64).is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return (parts, roots); }
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match t.generics.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
         if part.is_view || !hb_type_may_be_a_view(part, words, plain) { continue; }
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -8826,7 +8826,7 @@ pub(crate) fn hb_type_may_be_a_view(t: &Type, words: &winnow_grammar::InternerCo
     let name = words.resolve(t.name);
     if plain.contains(nikaia_std::index::as_text(&name)) { return false; }
     let refused = vec!["String", "str", "char", "int", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "isize", "usize", "f32", "f64", "bool", "scalar"];
-    !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match refused.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match refused.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { ::core::convert::AsRef::<str>::as_ref(&(word)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 #[inline(always)]
@@ -8856,13 +8856,13 @@ pub(crate) fn hb_root(way: &Expr, body: &Block, args: &[FnArg], plain_self: bool
 
 pub(crate) fn hb_root_within(way: &Expr, body: &Block, args: &[FnArg], plain_self: bool, words: &winnow_grammar::InternerContext, depth: i64) -> Option<String> {
     let root = match hb_place_root(way, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if root != "self" && depth < 8 && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+    if root != "self" && depth < 8 && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         let value = match hb_let_value(body, &root, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let another_let = match value {
             Expr::Variable(name, _) => {
                 let name = *name;
                 let named = words.resolve(name);
-                !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == named }) { __nikaia_found = true; break; } } __nikaia_found } } })
+                !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == named }) { __nikaia_found = true; break; } } __nikaia_found } } })
             },
             _ => false,
         };
@@ -8873,7 +8873,7 @@ pub(crate) fn hb_root_within(way: &Expr, body: &Block, args: &[FnArg], plain_sel
         if !plain_self || hb_a_name(way) || rebinds(body, &root, words) { return None; }
         return Some(root);
     }
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root && !arg.keep && !arg.mutable && !arg.ty.is_view && !arg.ty.is_mut && (*arg.ty.code).is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root && !arg.keep && !arg.mutable && !arg.ty.is_view && !arg.ty.is_mut && (*arg.ty.code).is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
     if rebinds(body, &root, words) { return None; }
     Some(root)
 }
@@ -9023,7 +9023,7 @@ pub(crate) fn hb_plain_enums(items: &[Spanned<Item>], words: &winnow_grammar::In
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |variant| { variant.fields == VariantFields::Unit }) { __nikaia_found = false; break; } } __nikaia_found } } }) { plain.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |variant| { variant.fields == VariantFields::Unit }) { __nikaia_found = false; break; } } __nikaia_found } } }) { plain.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
             },
             _ => { },
         }
