@@ -687,7 +687,7 @@ pub fn tr_changed_outside(words: &winnow_grammar::InternerContext, ruled: &colle
 }
 
 pub fn tr_built_elsewhere(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, checked: &collections::BTreeMap<String, TrRuled>, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
-    let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut found = tr_fails_changed(words, checked, items);
     for item in items.iter() {
         match &item.node {
             Item::Impl { target, methods, .. } => {
@@ -702,7 +702,7 @@ pub fn tr_built_elsewhere(words: &winnow_grammar::InternerContext, ruled: &colle
                         _ => { },
                     }
                 }
-                if changes_self && ruled.contains_key(nikaia_std::index::as_text(&owner)) { found.insert(owner); }
+                if changes_self && ruled.contains_key(nikaia_std::index::as_text(&owner)) && !checked.contains_key(nikaia_std::index::as_text(&owner)) { found.insert(owner); }
             },
             _ => { },
         }
@@ -953,15 +953,11 @@ pub(crate) fn tr_rewrite_fn(words: &winnow_grammar::InternerContext, intern: &mu
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, shapes: &TrShapes, spans: &collections::BTreeMap<u32, Span>, receiver: Option<&Receiver>, args: &[FnArg], returns: bool, can_fail: bool, body: &mut Block, owner: Option<&str>, span: &Span) {
-    tr_check_literals(words, &mut *intern, &mut *renew, ruled, spans, body, span);
-    let type_name: String = nikaia_std::index::or(match owner {
-        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
-        None => None,
-    }, || "".into());
-    let has_self = receiver.is_some() && ruled.contains_key(nikaia_std::index::as_text(&type_name));
-    let changes_self = has_self && nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
-    let kept_as_fact = has_self && !changed.contains(nikaia_std::index::as_text(&type_name));
+#[inline(always)]
+pub(crate) fn tr_rewrite_leaving(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, spans: &collections::BTreeMap<u32, Span>, receiver: Option<&Receiver>, returns: bool, can_fail: bool, body: &mut Block, type_name: &str, span: &Span) {
+    if receiver.is_none() || !ruled.contains_key(nikaia_std::index::as_text(&type_name)) { return; }
+    let changes_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
+    let kept_as_fact = !changed.contains(nikaia_std::index::as_text(&type_name));
     let methods: TrMethods = nikaia_std::index::or(match own.get(nikaia_std::index::as_text(&type_name)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -974,9 +970,9 @@ pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &
     let checked = tr_part(rules, &others);
     if changes_self && can_fail && !checked.rules.is_empty() {
         let base = Expr::Variable(intern("self"), node_id::NodeId::fresh());
-        tr_before_calls(words, &mut *intern, &mut *renew, &checked, &type_name, &base, body);
+        tr_before_calls(words, &mut *intern, &mut *renew, &checked, type_name, &base, body);
     }
-    if kept_as_fact { tr_given_after_calls(words, &mut *intern, &mut *renew, rules, &type_name, &methods.changing, body); }
+    if kept_as_fact { tr_given_after_calls(words, &mut *intern, &mut *renew, rules, type_name, &methods.changing, body); }
     if changes_self {
         let base = Expr::Variable(intern("self"), node_id::NodeId::fresh());
         let mut in_lambdas: collections::BTreeSet<u32> = collections::BTreeSet::new();
@@ -988,8 +984,8 @@ pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &
         }
         let leaving = TrJob::Leaving { checked: checked.clone(), kept: kept.clone(), type_name: nikaia_std::block::Text::from(type_name.to_string()), base: base.clone(), in_lambdas };
         tr_walk_block(body, words, &mut *intern, &mut *renew, ruled, spans, span, &leaving);
-        tr_before_returns(words, &mut *intern, &mut *renew, &checked, &type_name, &base, false, body);
-        tr_before_returns(words, &mut *intern, &mut *renew, &kept, &type_name, &base, true, body);
+        tr_before_returns(words, &mut *intern, &mut *renew, &checked, type_name, &base, false, body);
+        tr_before_returns(words, &mut *intern, &mut *renew, &kept, type_name, &base, true, body);
         let falls_through = match body.stmts.last() {
             None => true,
             Some(ref last) => !matches!(last.node, Stmt::Return(_)),
@@ -1000,16 +996,28 @@ pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &
                 Some(ref last) => tr_span(&last.span),
             };
             let end = Span { start: at.end, end: at.end };
-            body.stmts.extend(tr_leaving_asserts(words, &mut *intern, &mut *renew, &checked, &kept, &type_name, &base, &end));
+            body.stmts.extend(tr_leaving_asserts(words, &mut *intern, &mut *renew, &checked, &kept, type_name, &base, &end));
         }
         if returns {
             tr_tails(body, spans, &mut |value, at| {
-                let mut stmts = tr_leaving_asserts(words, &mut *intern, &mut *renew, &checked, &kept, &type_name, &base, at);
+                let mut stmts = tr_leaving_asserts(words, &mut *intern, &mut *renew, &checked, &kept, type_name, &base, at);
                 stmts.push(Spanned::new(Stmt::Expr(value.clone()), *at));
                 stmts
             });
         }
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, shapes: &TrShapes, spans: &collections::BTreeMap<u32, Span>, receiver: Option<&Receiver>, args: &[FnArg], returns: bool, can_fail: bool, body: &mut Block, owner: Option<&str>, span: &Span) {
+    tr_check_literals(words, &mut *intern, &mut *renew, ruled, spans, body, span);
+    let type_name: String = nikaia_std::index::or(match owner {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into());
+    tr_rewrite_leaving(words, &mut *intern, &mut *renew, ruled, changed, own, spans, receiver, returns, can_fail, body, &type_name, span);
     let mut holders: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     if receiver.is_some() { holders.insert(String::from("self"), nikaia_std::block::Text::from(type_name.to_string())); }
     let mut read = TrElements { lists: collections::BTreeMap::new(), holders, values: collections::BTreeMap::new(), patterns: false };
@@ -1051,7 +1059,7 @@ pub fn tr_package_adds(words: &winnow_grammar::InternerContext, ruled: &collecti
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn tr_give_across(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, package: &TrPackage, items: &mut Vec<Spanned<Item>>) {
+pub fn tr_give_across(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, package: &TrPackage, spans: &collections::BTreeMap<u32, Span>, items: &mut Vec<Spanned<Item>>) {
     for item in items.iter_mut() {
         let span = tr_span(&(*item).span);
         match &mut (*item).node {
@@ -1059,10 +1067,10 @@ pub fn tr_give_across(words: &winnow_grammar::InternerContext, intern: &mut impl
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
                 for method in methods.iter_mut() {
                     let at = tr_span(&(*method).span);
-                    tr_give_in_item(words, &mut *intern, &mut *renew, ruled, package, &mut (*method).node, &owner, &at);
+                    tr_give_in_item(words, &mut *intern, &mut *renew, ruled, package, spans, &mut (*method).node, &owner, &at);
                 }
             },
-            _ => { tr_give_in_item(words, &mut *intern, &mut *renew, ruled, package, &mut (*item).node, "", &span); },
+            _ => { tr_give_in_item(words, &mut *intern, &mut *renew, ruled, package, spans, &mut (*item).node, "", &span); },
         }
     }
 }
@@ -1070,10 +1078,12 @@ pub fn tr_give_across(words: &winnow_grammar::InternerContext, intern: &mut impl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_give_in_item(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, package: &TrPackage, item: &mut Item, owner: &str, span: &Span) {
+pub(crate) fn tr_give_in_item(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, package: &TrPackage, spans: &collections::BTreeMap<u32, Span>, item: &mut Item, owner: &str, span: &Span) {
     match item {
-        Item::Fn { receiver, args, body, .. } => {
+        Item::Fn { receiver, args, ret_type, body, can_throw, .. } => {
+            let can_throw = *can_throw;
             let self_type = if receiver.is_some() { owner } else { "" };
+            tr_rewrite_leaving(words, &mut *intern, &mut *renew, ruled, &package.changed, &package.methods, spans, (receiver).as_ref(), ret_type.is_some(), can_throw, &mut *body, self_type, span);
             tr_give_in_body(words, &mut *intern, &mut *renew, ruled, package, args, &mut *body, self_type, span);
         },
         Item::Test { body, .. } => { tr_give_in_body(words, &mut *intern, &mut *renew, ruled, package, &vec![], &mut *body, "", span); },

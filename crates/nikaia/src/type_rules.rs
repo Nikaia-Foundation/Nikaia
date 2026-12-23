@@ -69,9 +69,9 @@ fn renew(e: &Expr) -> Expr {
 /// file can break it** (D3). The rules are written out one file at a time
 /// ([`expand`]), so here a literal of a type another file declares is checked
 /// as one in the type's own file is (D2), its rules read again in the file
-/// that builds it; a method of the type that changes `self` in another file,
-/// and a field of it written, set by a `with` or handed on there, each as
-/// `tr_changed_outside` reads them, take the type's rule out of the facts at
+/// that builds it, and a method of the type that changes `self` in another
+/// file holds the rule where it leaves (#4685); a field of it written, set by
+/// a `with` or handed on there, each as `tr_changed_outside` reads them, takes the type's rule out of the facts at
 /// every entry of the package; a field of that name counts only where the
 /// type's rules read it (`TrDeclared::read`). Every other type's rule is a
 /// fact in the package's other files too (`tr_give_across`, #4617).
@@ -164,12 +164,14 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
     package.changed.extend(changed.iter().cloned());
     for ((file, _), ruled) in files.iter_mut().zip(&foreign_rules) {
         let interner = file.interner.clone();
+        let spans = file.expr_spans.clone();
         tr::tr_give_across(
             &interner,
             &mut |s| interner.intern_string(s),
             &mut renew,
             ruled,
             &package,
+            &spans,
             &mut file.program.items,
         );
     }

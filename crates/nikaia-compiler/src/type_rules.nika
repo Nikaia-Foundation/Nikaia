@@ -1122,14 +1122,16 @@ pub fn tr_changed_outside(
 
 /// The types of `ruled` this file writes a method for that changes `self`,
 /// or builds a literal of without reading its rules again (`checked`):
-/// neither is checked here.
+/// neither is checked here. With its rules read, a method holds them where it
+/// leaves (`tr_rewrite_leaving`), but for a failure in a `while`'s condition
+/// (`tr_fails_changed`).
 pub fn tr_built_elsewhere(
 	words: ref winnow_grammar::InternerContext,
 	ruled: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	checked: ref collections::BTreeMap[String, TrRuled],
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
-	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut found = tr_fails_changed(words, checked, items)
 	for item in items {
 		match item.node {
 			Item::Impl { target, methods, .. } => {
@@ -1146,7 +1148,7 @@ pub fn tr_built_elsewhere(
 						else => {},
 					}
 				}
-				if changes_self && ruled.contains_key(owner) {
+				if changes_self && ruled.contains_key(owner) && !checked.contains_key(owner) {
 					found.insert(owner)
 				}
 			},
@@ -1616,28 +1618,30 @@ fn tr_rewrite_fn(
 	}
 }
 
-fn tr_rewrite_body(
+/// **A method that changes `self` holds its type's rule where it leaves**
+/// (ADR-369 D2), in whatever file of the package its `impl` stands: before
+/// each call that may fail, at each `return`, at the end; and after a call
+/// that changes `self` the rule is given again (D3).
+fn tr_rewrite_leaving(
 	words: ref winnow_grammar::InternerContext,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 	renew: fn(ref Expr) -> Expr sync,
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	changed: ref collections::BTreeSet[String],
 	own: ref collections::BTreeMap[String, TrMethods],
-	shapes: ref TrShapes,
 	spans: ref collections::BTreeMap[u32, Span],
 	receiver: ref Receiver?,
-	args: ref Vec[FnArg],
 	returns: bool,
 	can_fail: bool,
 	mut body: Block,
-	owner: String?,
+	type_name: String,
 	span: ref Span,
 ) sync {
-	tr_check_literals(words, intern, renew, ruled, spans, body, span)
-	let type_name: String = owner?.clone() ?? ""
-	let has_self = receiver != null && ruled.contains_key(type_name)
-	let changes_self = has_self && (receiver?.is_mut ?? false)
-	let kept_as_fact = has_self && !changed.contains(type_name)
+	if receiver == null || !ruled.contains_key(type_name) {
+		return
+	}
+	let changes_self = receiver?.is_mut ?? false
+	let kept_as_fact = !changed.contains(type_name)
 	let methods: TrMethods = own.get(type_name)?.clone()
 		?? TrMethods { all: collections::BTreeSet(), changing: collections::BTreeSet() }
 	let no_rules = TrRuled { fields: collections::BTreeSet(), rules: [], binding: intern("self") }
@@ -1729,6 +1733,42 @@ fn tr_rewrite_body(
 			})
 		}
 	}
+}
+
+fn tr_rewrite_body(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	ruled: ref collections::BTreeMap[String, TrRuled],
+	changed: ref collections::BTreeSet[String],
+	own: ref collections::BTreeMap[String, TrMethods],
+	shapes: ref TrShapes,
+	spans: ref collections::BTreeMap[u32, Span],
+	receiver: ref Receiver?,
+	args: ref Vec[FnArg],
+	returns: bool,
+	can_fail: bool,
+	mut body: Block,
+	owner: String?,
+	span: ref Span,
+) sync {
+	tr_check_literals(words, intern, renew, ruled, spans, body, span)
+	let type_name: String = owner?.clone() ?? ""
+	tr_rewrite_leaving(
+		words,
+		intern,
+		renew,
+		ruled,
+		changed,
+		own,
+		spans,
+		receiver,
+		returns,
+		can_fail,
+		body,
+		type_name,
+		span,
+	)
 	// **An element taken from a list holds its rule too** (D3, #2890): the
 	// top of a `for` over a parameter or a field whose list holds the type.
 	let mut holders: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -1832,6 +1872,7 @@ pub fn tr_give_across(
 	renew: fn(ref Expr) -> Expr sync,
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	package: ref TrPackage,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut items: Vec[Spanned[Item]],
 ) sync {
 	for mut item in items {
@@ -1847,13 +1888,24 @@ pub fn tr_give_across(
 						renew,
 						ruled,
 						package,
+						spans,
 						method.node,
 						owner,
 						at,
 					)
 				}
 			},
-			else => tr_give_in_item(words, intern, renew, ruled, package, item.node, "", span),
+			else => tr_give_in_item(
+				words,
+				intern,
+				renew,
+				ruled,
+				package,
+				spans,
+				item.node,
+				"",
+				span,
+			),
 		}
 	}
 }
@@ -1864,13 +1916,29 @@ fn tr_give_in_item(
 	renew: fn(ref Expr) -> Expr sync,
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	package: ref TrPackage,
+	spans: ref collections::BTreeMap[u32, Span],
 	mut item: Item,
 	owner: String,
 	span: ref Span,
 ) sync {
 	match item {
-		Item::Fn { receiver, args, body, .. } => {
+		Item::Fn { receiver, args, ret_type, body, can_throw, .. } => {
 			let self_type = if receiver != null { owner } else { "" }
+			tr_rewrite_leaving(
+				words,
+				intern,
+				renew,
+				ruled,
+				package.changed,
+				package.methods,
+				spans,
+				receiver,
+				ret_type != null,
+				can_throw,
+				body,
+				self_type,
+				span,
+			)
 			tr_give_in_body(words, intern, renew, ruled, package, args, body, self_type, span)
 		},
 		Item::Test { body, .. } => tr_give_in_body(

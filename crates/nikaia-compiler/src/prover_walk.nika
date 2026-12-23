@@ -627,7 +627,29 @@ fn prover_function(
 						program,
 						words,
 					)
-					prover_kept_lengths(walk, scope, owner ?? "", body, program, words)
+					prover_dependency_fields(
+						walk,
+						scope,
+						unread,
+						"self",
+						owner ?? "",
+						true,
+						body,
+						program,
+						words,
+						own,
+						library,
+					)
+					prover_kept_lengths(
+						walk,
+						scope,
+						owner ?? "",
+						body,
+						program,
+						words,
+						own,
+						library,
+					)
 				}
 				if !lent.is_mut && has_owner {
 					let mut fields: collections::BTreeSet[String] = collections::BTreeSet()
@@ -642,8 +664,21 @@ fn prover_function(
 						program,
 						words,
 					)
+					prover_dependency_fields(
+						walk,
+						scope,
+						fields,
+						"self",
+						owner ?? "",
+						true,
+						null,
+						program,
+						words,
+						own,
+						library,
+					)
 					let hidden = if is_public {
-						prover_private_fields(program, words, owner ?? "")
+						prover_private_fields(program, words, owner ?? "", own, library)
 					} else {
 						collections::BTreeSet()
 					}
@@ -747,6 +782,7 @@ fn prover_function(
 						params,
 						arg_name,
 						ty,
+						true,
 						null,
 						program,
 						words,
@@ -775,6 +811,7 @@ fn prover_function(
 						params,
 						arg_name,
 						ty,
+						true,
 						body,
 						program,
 						words,
@@ -1091,7 +1128,18 @@ fn prover_block(
 		for place in prover_pointed_here(stmt.node, words) {
 			scope.rebind(walk.arena, place)
 		}
-		prover_follow_mutables(walk, stmt.node, stmt.span, scope, untracked, pinned, program, words)
+		prover_follow_mutables(
+			walk,
+			stmt.node,
+			stmt.span,
+			scope,
+			untracked,
+			pinned,
+			program,
+			words,
+			own,
+			library,
+		)
 		prover_mutable_literal(walk, scope, block, index, words)
 		if after {
 			prover_rule_changed_lists(
@@ -1652,6 +1700,8 @@ fn prover_private_fields(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ty: String,
+	own: ref Ledger,
+	library: ref Ledger,
 ) -> collections::BTreeSet[String] {
 	let mut hidden: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
@@ -1666,6 +1716,11 @@ fn prover_private_fields(
 				}
 			},
 			else => {},
+		}
+	}
+	for field in prover_foreign_fields(ty, program, words, own, library) {
+		if !field.public {
+			hidden.insert(field.name.clone())
 		}
 	}
 	return hidden
@@ -1937,7 +1992,10 @@ fn prover_kept_lengths(
 	body: ref Block,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
 ) {
+	let mut lists: Vec[String] = []
 	for item in program.items {
 		match item.node {
 			Item::Struct { name: declared, fields, .. } => {
@@ -1945,32 +2003,70 @@ fn prover_kept_lengths(
 					continue
 				}
 				for field in fields {
-					let path = f"self.{words.resolve(field.name)}"
-					if !has_a_length(words.resolve(field.ty.name))
-						|| elements_stay(body, path, words) {
-						continue
+					if has_a_length(words.resolve(field.ty.name)) {
+						lists.push(words.resolve(field.name).clone())
 					}
-					// **One the body may change is followed** as a `mut` list
-					// parameter's is (#3010): `self.cols.push(c)` makes it one
-					// more, `self.cols.clear()` 0, and anything else that may
-					// change it leaves it unknown (`prover_follow_lengths`).
-					// Not where a lambda or a task may change it.
-					let moves = !length_stays(body, path, words)
-					if moves && pinned_in(body, words).contains("self") {
-						continue
-					}
-					scope.has_length(walk.arena, path, null)
-					let length = length_of(path)
-					if moves {
-						scope.mutables.insert(length.clone())
-					}
-					let at_entry = walk.arena.var(length)
-					scope.entry.insert(length, at_entry)
 				}
 			},
 			else => {},
 		}
 	}
+	for field in prover_foreign_fields(ty, program, words, own, library) {
+		match field.ty {
+			Ty::Named { name: field_ty, .. } => {
+				if has_a_length(field_ty) {
+					lists.push(field.name.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	for list in lists {
+		let path = f"self.{list}"
+		if elements_stay(body, path, words) {
+			continue
+		}
+		// **One the body may change is followed** as a `mut` list
+		// parameter's is (#3010): `self.cols.push(c)` makes it one more,
+		// `self.cols.clear()` 0, and anything else that may change it
+		// leaves it unknown (`prover_follow_lengths`). Not where a lambda
+		// or a task may change it.
+		let moves = !length_stays(body, path, words)
+		if moves && pinned_in(body, words).contains("self") {
+			continue
+		}
+		scope.has_length(walk.arena, path, null)
+		let length = length_of(path)
+		if moves {
+			scope.mutables.insert(length.clone())
+		}
+		let at_entry = walk.arena.var(length)
+		scope.entry.insert(length, at_entry)
+	}
+}
+
+/// **The fields of a type the file does not declare**, read from the ledger
+/// (#4686): of another file of the package, or of a dependency. Empty for a
+/// struct of the file, whose fields the program says.
+fn prover_foreign_fields(
+	ty: String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> Vec[FieldContract] {
+	for item in program.items {
+		match item.node {
+			Item::Struct { name: declared, .. } => {
+				if words.resolve(declared) == ty {
+					return []
+				}
+			},
+			else => {},
+		}
+	}
+	let contract = own.types[ty]?.clone() ?? library.types[ty]?.clone() ?? return []
+	return contract.fields
 }
 
 /// **So are a dependency's type's, read from the ledger** (ADR-prover-walk-v1
@@ -1982,24 +2078,14 @@ fn prover_dependency_fields(
 	mut params: collections::BTreeSet[String],
 	name: String,
 	ty: String,
+	entered: bool,
 	stays: ref Block?,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 ) {
-	for item in program.items {
-		match item.node {
-			Item::Struct { name: declared, .. } => {
-				if words.resolve(declared) == ty {
-					return
-				}
-			},
-			else => {},
-		}
-	}
-	let contract = own.types[ty]?.clone() ?? library.types[ty]?.clone() ?? return
-	for field in contract.fields {
+	for field in prover_foreign_fields(ty, program, words, own, library) {
 		match field.ty {
 			Ty::Named { name: field_ty, args: held, view } => prover_parameter_path(
 				walk,
@@ -2009,7 +2095,7 @@ fn prover_dependency_fields(
 				field.name,
 				field_ty,
 				held.is_empty() && !view,
-				true,
+				entered,
 				stays,
 				words,
 			),
@@ -2647,7 +2733,7 @@ fn prover_let(
 		// **A `with` copy has its type's fields** (#3674): the ones written
 		// are what is written, the others the base's.
 		Expr::With { base, fields, .. } => {
-			prover_result_fields(walk, scope, name, ty, span, program, words)
+			prover_result_fields(walk, scope, name, ty, span, program, words, own, library)
 			prover_copied_fields(walk, scope, name, base, fields, words)
 			prover_literal_fields(walk, scope, name, fields, words)
 		},
@@ -2669,7 +2755,17 @@ fn prover_let(
 		// **A call's result is read through its fields** (supervisor
 		// decision, 2026-11-12, for ADR-prover-refusals-v1 D9), as a parameter is (ADR-prover-walk-v1
 		// D3): `shape.code.len()` of `let shape = where_shape(lines)`.
-		Expr::Call { .. } => prover_result_fields(walk, scope, name, ty, span, program, words),
+		Expr::Call { .. } => prover_result_fields(
+			walk,
+			scope,
+			name,
+			ty,
+			span,
+			program,
+			words,
+			own,
+			library,
+		),
 		Expr::MethodCall { .. } => prover_result_fields(
 			walk,
 			scope,
@@ -2678,10 +2774,22 @@ fn prover_let(
 			span,
 			program,
 			words,
+			own,
+			library,
 		),
 		// **So is an element taken from a list** (ADR-369 D3, #3063): `u.len`
 		// of `let u = all[i]` or `let u = all.first() ?? return 0`.
-		Expr::Index { .. } => prover_result_fields(walk, scope, name, ty, span, program, words),
+		Expr::Index { .. } => prover_result_fields(
+			walk,
+			scope,
+			name,
+			ty,
+			span,
+			program,
+			words,
+			own,
+			library,
+		),
 		Expr::Coalesce { .. } => prover_result_fields(
 			walk,
 			scope,
@@ -2690,6 +2798,8 @@ fn prover_let(
 			span,
 			program,
 			words,
+			own,
+			library,
 		),
 		else => {},
 	}
@@ -2774,6 +2884,8 @@ fn prover_result_fields(
 	span: Span,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
 ) {
 	let mut declared: String = ""
 	if ty != null {
@@ -2786,6 +2898,19 @@ fn prover_result_fields(
 	}
 	let mut not_params: collections::BTreeSet[String] = collections::BTreeSet()
 	prover_parameter_fields(walk, scope, not_params, name, declared, false, null, program, words)
+	prover_dependency_fields(
+		walk,
+		scope,
+		not_params,
+		name,
+		declared,
+		false,
+		null,
+		program,
+		words,
+		own,
+		library,
+	)
 }
 
 /// **What the ledger ensures of an optional result, where `??` takes it**
@@ -4195,6 +4320,19 @@ fn prover_for(
 						null,
 						program,
 						words,
+					)
+					prover_dependency_fields(
+						walk,
+						inner,
+						not_params,
+						words.resolve(bindings[0]),
+						kind,
+						false,
+						null,
+						program,
+						words,
+						own,
+						library,
 					)
 				}
 			},
@@ -13217,7 +13355,7 @@ fn prover_own_ruled_type(
 }
 
 /// **The type a write to a field of `base` has to keep the rule of** (ADR-369
-/// D2): another package's, or the program's own, unless the write is through
+/// D2): another package's, or this package's own, unless the write is through
 /// `self` - inside a method the rule may be broken until the method leaves.
 fn prover_kept_type(
 	owner: String,
@@ -13227,6 +13365,11 @@ fn prover_kept_type(
 	own: ref Ledger,
 	library: ref Ledger,
 ) -> TypeContract? {
+	// **A method in another file of the package than its type holds the rule
+	// where it leaves** (#4685); another package's type is named by its path.
+	if tr_is_self(base, words) && !owner.contains("::") && own.types.contains_key(owner) {
+		return null
+	}
 	let declared = prover_ruled_type(owner, program, words, own, library)
 	if declared != null || tr_is_self(base, words) {
 		return declared
@@ -15705,6 +15848,8 @@ fn prover_follow_mutables(
 	pinned: ref collections::BTreeSet[String],
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
 ) {
 	prover_paths_changed(walk, stmt, scope, false, program, words)
 	// **What the loop's rules keep holds past it** (ADR-369 D7), over the
@@ -15747,7 +15892,18 @@ fn prover_follow_mutables(
 					},
 				}
 				if (of_a_call || literal != null) && !pinned.contains(n) {
-					prover_mutable_fields(walk, scope, n, ty, literal, span, program, words)
+					prover_mutable_fields(
+						walk,
+						scope,
+						n,
+						ty,
+						literal,
+						span,
+						program,
+						words,
+						own,
+						library,
+					)
 				}
 				// A call's result `prover_let` read (#1009): followed from
 				// what the callee ensures, or dropped if not followed.
@@ -17480,6 +17636,8 @@ fn prover_mutable_fields(
 	span: Span,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
 ) {
 	let mut declared: String = ""
 	if literal != null {
@@ -17506,28 +17664,55 @@ fn prover_mutable_fields(
 				for field in fields {
 					let field_ty = words.resolve(field.ty.name)
 					let path = f"{name}.{words.resolve(field.name)}"
-					// **A list field's length too** (#4620), as a `let mut`
-					// list's: `prover_follow_lengths` sees to it from here.
-					if has_a_length(field_ty) && !field.ty.is_nullable && !field.ty.is_tuple {
-						prover_forget_length(walk, path, scope)
-						scope.mutables.insert(length_of(path))
-						continue
-					}
-					if !field.ty.generics.is_empty() || !is_whole_number(field_ty) {
-						continue
-					}
-					scope.rebind(walk.arena, path)
-					scope.ints.insert(path.clone())
-					scope.loose.insert(path.clone())
-					scope.mutables.insert(path.clone())
-					if field_ty.starts_with("u") {
-						scope.not_negative(walk.arena, path)
-					}
+					let listed = has_a_length(field_ty)
+						&& !field.ty.is_nullable
+						&& !field.ty.is_tuple
+					let whole = field.ty.generics.is_empty() && is_whole_number(field_ty)
+					prover_mutable_path(walk, scope, path, field_ty, listed, whole)
 				}
 				return
 			},
 			else => {},
 		}
+	}
+	for field in prover_foreign_fields(declared, program, words, own, library) {
+		match field.ty {
+			Ty::Named { name: field_ty, args, view } => {
+				let path = f"{name}.{field.name}"
+				let whole = args.is_empty() && !view && is_whole_number(field_ty)
+				prover_mutable_path(walk, scope, path, field_ty, has_a_length(field_ty), whole)
+			},
+			else => {},
+		}
+	}
+}
+
+/// One field of a `let mut`, followed from here as a name of the walk
+/// (`prover_mutable_fields`): a whole number, or a list by its length.
+fn prover_mutable_path(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	path: String,
+	field_ty: String,
+	listed: bool,
+	whole: bool,
+) {
+	// **A list field's length too** (#4620), as a `let mut` list's:
+	// `prover_follow_lengths` sees to it from here.
+	if listed {
+		prover_forget_length(walk, path, scope)
+		scope.mutables.insert(length_of(path))
+		return
+	}
+	if !whole {
+		return
+	}
+	scope.rebind(walk.arena, path)
+	scope.ints.insert(path.clone())
+	scope.loose.insert(path.clone())
+	scope.mutables.insert(path.clone())
+	if field_ty.starts_with("u") {
+		scope.not_negative(walk.arena, path)
 	}
 }
 

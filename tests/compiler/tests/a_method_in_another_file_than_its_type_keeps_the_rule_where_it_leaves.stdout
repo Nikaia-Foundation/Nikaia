@@ -1,0 +1,12 @@
+-- both ends moved, the rule held at the end: exit 0
+3 4
+-- a method of this file called, the rule known after it: exit 0
+0 3
+-- left early, before a write: exit 0
+2 2
+-- left broken: exit 1
+error[NK1207]: `self.lo <= self.hi` is false every time it is reached.
+-- left with what nothing shows: exit 1
+error[NK1300]: `assert(self.lo <= self.hi; message: "the rule of `Span2`")` is not proved: nothing before it shows it.
+-- a let mut of a struct of another file: exit 0
+2 2
