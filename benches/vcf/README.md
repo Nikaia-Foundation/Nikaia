@@ -62,9 +62,16 @@ program counted 2,250 instructions a record against the control's 988
 (2026-12-19, 300,000 records). The daily figures are on the
 [performance page](https://nikaia-lang.org/research/performance/).
 
-Silicon Scaffolding measured nikaia-vcf about 36 % slower than bcftools in
-wall time on the whole HG002 genome with Nikaia's default build
-(opt-level 0, [their results](https://github.com/SiliconScaffolding/nikaia-vcf/blob/main/bench/RESULTS_2026-12-19.md)).
+On 2026-12-19 Silicon Scaffolding measured nikaia-vcf about 36 % slower
+than bcftools in wall time on the whole HG002 genome, with Nikaia's default
+build (opt-level 0, [their results](https://github.com/SiliconScaffolding/nikaia-vcf/blob/main/bench/RESULTS_2026-12-19.md)).
+That is their measurement, and it was taken before the change that lets
+`io::byte_lines` hand out views of a reused buffer (#4143) reached
+`develop` on 2026-12-20. The table under *The whole HG002 genome* below
+counts the same file with the compiler from 2026-12-20 (`4d56137e6`): the
+default build at 2,349 instructions a record, bcftools at 15,493. That table
+counts instructions, not time; we have not measured wall time again, and
+bcftools computes more than the nine counts nikaia-vcf prints.
 
 ## The whole HG002 genome
 
