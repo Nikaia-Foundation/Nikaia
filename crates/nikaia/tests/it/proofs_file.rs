@@ -225,12 +225,14 @@ fn a_dependencys_questions_are_its_own() {
     .expect("a manifest");
     std::fs::write(
         package.join("src/lib.nika"),
-        "pub fn total(xs: ref Vec[i64]) -> i64 {\n\
-         \x20   let mut sum = 0\n\
-         \x20   for i in 0..<xs.len() {\n\
-         \x20       sum = sum + xs[i]\n\
+        // A parity argument, which the cheap tier leaves to the solver, whose
+        // answer the book holds (ADR-prover-graph-v1 D6).
+        "pub fn total(a: i64, b: i64, c: i64) -> i64 {\n\
+         \x20   if (a == 1 || a == -1) && (b == 1 || b == -1) && (c == 1 || c == -1) {\n\
+         \x20       assert(a + b + c != 2)\n\
+         \x20       return 1\n\
          \x20   }\n\
-         \x20   return sum\n\
+         \x20   return 0\n\
          }\n",
     )
     .expect("a source");
@@ -243,7 +245,7 @@ fn a_dependencys_questions_are_its_own() {
     .expect("a manifest");
     std::fs::write(
         program.join("src/main.nika"),
-        "use sums\n\nfn main() throws {\n    let xs = [1, 2, 3]\n    println(f\"{sums::total(xs)}\")\n}\n",
+        "use sums\n\nfn main() throws {\n    println(f\"{sums::total(1, 1, -1)}\")\n}\n",
     )
     .expect("a source");
     let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
