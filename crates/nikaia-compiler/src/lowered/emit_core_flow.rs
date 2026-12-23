@@ -272,7 +272,7 @@ impl EmitState {
             let mut failing_scope = inside_scope.clone();
             if through.is_some() {
                 let thrown: Vec<String> = nikaia_std::index::or(through, || vec![].into());
-                let channel = __keep_frame.put(self.channel_of(world, &thrown, true, "'_", "'static", false));
+                let channel = __keep_frame.put(self.channel_of(world, &thrown, true, "'_", "'_", false));
                 out.push(&format!("-> {}<_, {}> ", self.rust_result(), channel));
                 failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: thrown.copy_owned(), ..inside_scope };
             }
@@ -1153,6 +1153,19 @@ impl EmitState {
             _ => { },
         }
         if flow.breaks_to >= 0 {
+            let caught: String = match inner {
+                Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+                _ => String::from(""),
+            };
+            if caught != "" && nikaia_std::list::contains(&scope.caught_boxed, &caught) {
+                let local = emit_local_name(&self.facts.comptime_names, &caught);
+                out.push(&format!("break '__nikaia_caught_{} Err({})", flow.breaks_to, local));
+                return Ok(());
+            }
+            if is_the_binding && flow.caught_named {
+                out.push(&format!("break '__nikaia_caught_{} Err(__nikaia_site.refill(error).into())", flow.breaks_to));
+                return Ok(());
+            }
             out.push(&format!("break '__nikaia_caught_{} Err(nikaia_std::error::raise(", flow.breaks_to));
             self.emit_expr(world, walk, out, host, inner, depth, flow, scope)?;
             out.push(&format!(", &{}))", rust_string(&scope.origin)));
