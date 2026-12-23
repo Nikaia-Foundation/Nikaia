@@ -1,0 +1,38 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 988 (ledger 986), overflow 1006 (ledger 1005)
+  bounds_walk.nika index 118 (ledger 116), overflow 148 (ledger 147)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+d2350fd4b3 ledgers: packages/logic takes the book a second build settles on
+ee22db78a3 ledgers: regenerate for the tree under test
+90fe2124a0 ledgers: regenerate for the merge of develop
+486f1556ca Merge origin/develop into the prover-2 lane
+c54a7d9719 tests: the proofs-file probe asks an overflow the cheap tier leaves to the engine
+72254eecb0 tests: the 600-voter referendum net writes its inclusive ranges with `..<`
+bd477ee3e9 ledgers: regenerate for the tree under test
+37b1678e42 The bounds walk goes on past a loop from where it stood
+7572eb7fd9 A build writes back the proof it searched for an entry that does not check
+f6f04dfc59 tests: three proof-book tests ask what the cheap tier leaves to the engine, one names the root of NK1308's help
+78976b6547 docs: ADR-prover-walk-v1 D7 says a question is asked with 32 facts, then 48
+7d94288b01 docs: describe the second prover lane, prover-2
+
+Briefs and reports of this batch (docs/briefs/prover-2/unpushed.txt, untracked working files):
+docs/briefs/prover-2/issue-4665.md
+docs/briefs/prover-2/issue-4565.md
+docs/briefs/prover-2/issue-4565.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
