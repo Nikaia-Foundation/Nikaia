@@ -392,10 +392,13 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   `NIKAIA_CACHE_DIR=$PWD/target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G
   target/fast/nikaia cache prune`, and the same without `NIKAIA_CACHE_DIR` for
   `~/.cache/nikaia`.
-* **Stop hook:** while agents run, the tree is dirty and the stop hook
-  (`stop-hook-git-check.sh`) complains about uncommitted changes. Those files
-  are the agents' to commit. The supervisor answers the hook with a single `.`
-  and neither commits nor pushes them.
+* **Stop hook:** the cloud environment's stop hook (`stop-hook-git-check.sh`,
+  not the project's) speaks up when a turn ends with uncommitted, untracked or
+  unpushed work. It speaks to the session, never to the owner. Work of your own
+  that is finished: commit it, and push it where your role pushes. Files that
+  are an agent's to commit, or commits the driver pushes: leave them and answer
+  with a single `.`; no explanation, no list of files, no "on purpose". Only a
+  question to the owner that was open in the last message is asked again.
 * **The supervisor pushes the agents' commits** (outside a driver, which
   pushes its own after the suite): after an agent's report it checks the
   commits, lands them on the latest `origin/develop` (cherry-pick in a
