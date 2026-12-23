@@ -679,7 +679,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
                     check_function_action(state, world, host, action, (expected).as_ref(), frame);
                     if world.words.resolve(rule.name).contains("__") {
                         let mut each = said;
-                        while each < state.findings.len() as i64 { if (&state.findings[nikaia_std::index::at(each)]).code == "NK1350" { state.findings.remove(nikaia_std::count::of(each)); } else { each = unsafe { nikaia_std::proven::add::<i64>(each, 1) }; } }
+                        while each >= 0 && each < state.findings.len() as i64 { if unsafe { nikaia_std::proven::read(&state.findings, (each) as usize) }.code == "NK1350" { state.findings.remove(nikaia_std::count::of(each)); } else { each = unsafe { nikaia_std::proven::add::<i64>(each, 1) }; } }
                     }
                     check_function_changed_bindings(state, &bound_here, changed_from, &format!("{}::{}#{}", named, world.words.resolve(rule.name), alt_at - 1));
                     let met: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {

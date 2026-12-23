@@ -170,13 +170,11 @@ pub(crate) fn grammar_packages_symbol(name: winnow_grammar::Symbol, words: &winn
 }
 
 pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
-    let head = match match path.first().copied() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    if path.is_empty() { return; }
+    let head = *unsafe { nikaia_std::proven::read(&path, (0) as usize) };
     if !walk.theirs(head, words) { return; }
     let called = format!("{}", words.resolve(head));
-    if walk.copied(&called) { { let __nikaia_stored = intern(&grammar_packages_made_name(&walk.package, &called)); (path)[0usize] = __nikaia_stored; } } else { path.insert(0, intern(&walk.package)); }
+    if walk.copied(&called) { { let __nikaia_stored = intern(&grammar_packages_made_name(&walk.package, &called)); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; } } else { path.insert(0, intern(&walk.package)); }
 }
 
 pub(crate) fn grammar_packages_type(ty: &mut Type, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {

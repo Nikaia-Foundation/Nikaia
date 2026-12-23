@@ -326,7 +326,8 @@ fn grammar_packages_path(
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 	mut walk: GrammarPackagesWalk,
 ) {
-	let head = path.first()?.clone() ?? return
+	return if path.len() == 0
+	let head = path[0]
 	if !walk.theirs(head, words) {
 		return
 	}
