@@ -30,7 +30,7 @@ pub fn parser_compare_files(
 			lines.push(f"{path}: {told}")
 		}
 	}
-	let differ = files.len() - same - refused
+	let differ = lines.len()
 	lines.push(f"{same} files with the same tree, {refused} refused by both, {differ} that differ")
 	return lines
 }
@@ -73,13 +73,15 @@ fn parser_compare_text(rust: String, nikaia: String, source: String) -> String {
 	}
 	let a: Vec[String] = rust.split("end: ").map(fn(p) { p.clone() }).collect()
 	let b: Vec[String] = nikaia.split("end: ").map(fn(p) { p.clone() }).collect()
-	let mut at = 0
+	let mut previous = ""
+	let mut seen = false
 	for (one, other) in a.iter().zip(b.iter()) {
 		if one != other && !parser_compare_same_end(one, other, source) {
-			let before = if at == 0 { 0 } else { at - 1 }
-			return f"\n  after:  {a[before]}\n  rust:   {one}\n  nikaia: {other}"
+			let after = if seen { previous } else { one }
+			return f"\n  after:  {after}\n  rust:   {one}\n  nikaia: {other}"
 		}
-		at += 1
+		previous = one
+		seen = true
 	}
 	return if a.len() == b.len() { "" } else { f" in length: {a.len()} and {b.len()} ends" }
 }
@@ -93,7 +95,7 @@ fn parser_compare_same_end(one: String, other: String, source: String) -> bool {
 		return false
 	}
 	let (low, high) = if a < b { (a, b) } else { (b, a) }
-	let between: Vec[u8] = source.bytes().skip(low).take(high - low).collect()
+	let between: Vec[u8] = source.bytes().take(high).skip(low).collect()
 	ParserGrammar::trivia(Bytes(between)) catch {
 		return false
 	}
@@ -105,7 +107,7 @@ fn parser_compare_number(text: String) -> (i64, String)? {
 	let mut n = 0
 	let mut digits = 0
 	for c in text.scalars {
-		if c < '0' || c > '9' || digits == 10 {
+		if c < '0' || c > '9' || digits == 10 || n < 0 || n > 999999999 {
 			break
 		}
 		n = n * 10 + (c as i64 - '0' as i64)

@@ -809,7 +809,7 @@ impl CheckState {
 		self.hands_over_path_of(world, node_key(value), path, ty, seq, to, span)
 		// **Taken in the arm it stands in** (ADR-collections-v4 D41, #4032): a
 		// read in another arm of the value's `match` is on another path.
-		if self.handed.len() > before {
+		if before >= 0 && before < self.handed.len() {
 			self.handed[before].choices = choices
 		}
 	}

@@ -3,14 +3,14 @@
 
 pub fn parser_compare_files(files: &[(String, String)], parse: &mut impl FnMut(&str, &winnow_grammar::InternerContext) -> Option<Program>) -> Vec<String> {
     let mut lines: Vec<String> = vec![];
-    let mut same: i64 = 0;
-    let mut refused: i64 = 0;
+    let mut same = 0;
+    let mut refused = 0;
     for (path, source) in files.iter() {
         let words = winnow_grammar::InternerContext::new();
         let told = parser_compare_one(parse(source, &words), source, &words);
-        if told == "" { same = unsafe { nikaia_std::proven::add::<i64>(same, 1) }; } else if told == "refused" { refused = unsafe { nikaia_std::proven::add::<i64>(refused, 1) }; } else { lines.push(format!("{}: {}", path, told)); }
+        if told == "" { same += 1; } else if told == "refused" { refused += 1; } else { lines.push(format!("{}: {}", path, told)); }
     }
-    let differ = unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::sub::<i64>(files.len() as i64, same), refused) };
+    let differ = lines.len() as i64;
     lines.push(format!("{} files with the same tree, {} refused by both, {} that differ", same, refused, differ));
     lines
 }
@@ -34,13 +34,15 @@ pub(crate) fn parser_compare_text(rust: &str, nikaia: &str, source: &str) -> Str
     if rust == nikaia { return String::from(""); }
     let a: Vec<String> = rust.split("end: ").map(|p| { nikaia_std::block::Text::from(p.to_string()) }).collect::<Vec<_>>();
     let b: Vec<String> = nikaia.split("end: ").map(|p| { nikaia_std::block::Text::from(p.to_string()) }).collect::<Vec<_>>(); #[allow(clippy::redundant_locals)] let a = a;
-    let mut at: i64 = 0;
+    let mut previous = ""; #[allow(clippy::redundant_locals)] let a = a; #[allow(clippy::redundant_locals)] let b = b;
+    let mut seen = false;
     for (one, other) in a.iter().zip(b.iter()) {
         if AsRef::<str>::as_ref(&(one)) != AsRef::<str>::as_ref(&(other)) && !parser_compare_same_end(one, other, source) {
-            let before: i64 = if at == 0 { 0 } else { unsafe { nikaia_std::proven::sub::<i64>(at, 1) } };
-            return format!("\n  after:  {}\n  rust:   {}\n  nikaia: {}", *(&a[nikaia_std::index::at(before)]), one, other);
+            let after = if seen { previous } else { one };
+            return format!("\n  after:  {}\n  rust:   {}\n  nikaia: {}", after, one, other);
         }
-        at += 1;
+        previous = one;
+        seen = true;
     }
     if (a.len() as i64) == b.len() as i64 { String::from("") } else { format!(" in length: {} and {} ends", a.len() as i64, b.len() as i64) }
 }
@@ -50,7 +52,7 @@ pub(crate) fn parser_compare_same_end(one: &str, other: &str, source: &str) -> b
     let (b, other_rest) = match parser_compare_number(other) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if rest != other_rest { return false; }
     let (low, high) = if a < b { (a, b) } else { (b, a) };
-    let between: Vec<u8> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match source.bytes() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(low); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_count_2: usize = nikaia_std::count::of(high - low); let __nikaia_room: usize = __nikaia_cursor.size_hint().0.min(__nikaia_count_2); let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if __nikaia_count_2 == 0 { break; } __nikaia_count_2 -= 1; __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let between: Vec<u8> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match source.bytes() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(high); let mut __nikaia_count_2: usize = nikaia_std::count::of(low); let __nikaia_room: usize = __nikaia_cursor.size_hint().0.min(__nikaia_count_1).saturating_sub(__nikaia_count_2); let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; if __nikaia_count_2 > 0 { __nikaia_count_2 -= 1; continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     match nikaia_std::grammar::parse(&*Bytes(between), ParserGrammar::parse_trivia()) {
         Ok(_) => {},
         Err(_error) => { return false; },
@@ -62,8 +64,8 @@ pub(crate) fn parser_compare_number(text: &str) -> Option<(i64, String)> {
     let mut n: i64 = 0;
     let mut digits = 0;
     for c in text.chars() {
-        if c < '0' || c > '9' || digits == 10 { break; }
-        n = n * 10 + (unsafe { nikaia_std::proven::sub::<i64>(c as i64, '0' as i64) });
+        if c < '0' || c > '9' || digits == 10 || n < 0 || n > 999999999 { break; }
+        n = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(n, 10), nikaia_std::proven::sub::<i64>(c as i64, '0' as i64)) };
         digits += 1;
     }
     if digits == 0 { return None; }
