@@ -1727,7 +1727,7 @@ impl EmitState {
 		let list = f"nikaia_std::block::List<{element}>"
 		let layout = "core::alloc::Layout"
 		let refused = "nikaia_std::block::AllocError"
-		let made = f"Result<core::ptr::NonNull<[u8]>, {refused}>"
+		let made = f"::core::result::Result<core::ptr::NonNull<[u8]>, {refused}>"
 		// The growth: `g(address, size)`, its address `?` where it takes
 		// none for a list with no memory yet, its answer `?` where null is
 		// a refusal.
@@ -1782,7 +1782,7 @@ impl EmitState {
 		out.push(f"impl core::ops::Deref for {owner} {{\n    type Target = {list};\n    fn deref(&self) -> &{list} {{\n        &self.0\n    }}\n}}\n")
 		out.push(f"impl core::ops::DerefMut for {owner} {{\n    fn deref_mut(&mut self) -> &mut {list} {{\n        &mut self.0\n    }}\n}}\n")
 		out.push(f"impl ::core::ops::Drop for {owner} {{\n    fn drop(&mut self) {{\n        if self.0.capacity() != 0 {{\n            // SAFETY: memory of the place, which its release gives back.\n            let ptr = unsafe {{ core::ptr::NonNull::new_unchecked(self.0.as_mut_ptr()) }};\n            let _ = unsafe {{ {release}({freed}) }};\n        }}\n    }}\n}}\n")
-		out.push(f"impl Default for {owner} {{\n    fn default() -> {owner} {{\n        {owner}(core::mem::ManuallyDrop::new(nikaia_std::block::List::new()))\n    }}\n}}\n")
+		out.push(f"impl ::core::default::Default for {owner} {{\n    fn default() -> {owner} {{\n        {owner}(core::mem::ManuallyDrop::new(nikaia_std::block::List::new()))\n    }}\n}}\n")
 		out.push(f"impl core::fmt::Debug for {owner} {{\n    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {{\n        core::fmt::Debug::fmt(&**self.0, f)\n    }}\n}}\n")
 		out.push(f"impl ::core::convert::From<Vec<{element}>> for {owner} {{\n    #[track_caller]\n    fn from(items: Vec<{element}>) -> {owner} {{\n        let mut list = {owner}::default();\n        list.extend_from_slice(&items);\n        list\n    }}\n}}\n")
 		out.push(f"#[allow(dead_code)]\nimpl {owner} {{\n")
@@ -1790,7 +1790,7 @@ impl EmitState {
 		out.push(f"    #[track_caller]\n    fn insert(&mut self, at: usize, item: {element}) {{\n        self.0.insert_in(at, item, {place})\n    }}\n")
 		out.push(f"    #[track_caller]\n    fn reserve(&mut self, more: usize) {{\n        self.0.reserve_in(more, {place})\n    }}\n")
 		out.push(f"    #[track_caller]\n    fn reserve_exact(&mut self, more: usize) {{\n        self.0.reserve_in(more, {place})\n    }}\n")
-		out.push(f"    #[track_caller]\n    fn extend<I: IntoIterator<Item = {element}>>(&mut self, items: I) {{\n        for item in items {{\n            self.push(item)\n        }}\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn extend<I: ::core::iter::IntoIterator<Item = {element}>>(&mut self, items: I) {{\n        for item in items {{\n            self.push(item)\n        }}\n    }}\n")
 		out.push(f"    #[track_caller]\n    fn extend_from_slice(&mut self, run: &[{element}]) {{\n        self.0.extend_from_slice_in(run, {place})\n    }}\n")
 		out.push(f"    #[track_caller]\n    fn resize(&mut self, len: usize, item: {element}) {{\n        self.0.resize_in(len, item, {place})\n    }}\n")
 		out.push(f"    #[track_caller]\n    fn append(&mut self, other: &mut {list}) {{\n        self.extend_from_slice(other);\n        other.clear()\n    }}\n")
