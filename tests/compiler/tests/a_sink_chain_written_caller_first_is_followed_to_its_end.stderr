@@ -1,4 +1,4 @@
-warning[NK1308]: `name` reaches the program `process::run` runs, through `top`, and it comes from outside the program.
+warning[NK1308]: `name` reaches the program `process::command` names, through `top`, and it comes from outside the program.
    --> tests/a_sink_chain_written_caller_first_is_followed_to_its_end.nika:28:2
     |
  28 | 	println(top(name))
