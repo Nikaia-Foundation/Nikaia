@@ -70,7 +70,7 @@ fn clash_operand(word: String) -> String throws {
 // later line would rest on it.
 fn clash_git(args: Vec[String]) -> String throws {
 	let said = args.join(" ")
-	let out = process::run("git", args)
+	let out = process::command("git", args).run()
 	if !out.ok {
 		eprintln(f"git {said}: {out.stderr.trim()}")
 		process::exit(2)
@@ -97,7 +97,7 @@ fn clash_generated(path: String) -> bool {
 // once as the machine has cores (`task::cores()` is the program's own pool, 1
 // under `nikaia run`).
 fn clash_all(calls: Vec[Vec[String]]) -> Vec[process::Output] throws {
-	let wide = text::parse_i64(process::run("nproc", []).stdout.trim()) ?? 4
+	let wide = text::parse_i64(process::command("nproc", []).run().stdout.trim()) ?? 4
 	let mut running: Vec[process::Child] = []
 	let mut out: Vec[process::Output] = []
 	for args in calls {
@@ -105,7 +105,7 @@ fn clash_all(calls: Vec[Vec[String]]) -> Vec[process::Output] throws {
 			let mut first = running.remove(0)
 			out.push(first.wait())
 		}
-		running.push(process::spawn("git", args.clone()))
+		running.push(process::command("git", args.clone()).spawn())
 	}
 	for mut child in running { out.push(child.wait()) }
 	return out
@@ -137,7 +137,7 @@ fn clash_merged(out: process::Output) -> (String, Vec[String]) throws {
 
 // The value of WALK_VERSION at REF, "" where it has none.
 fn clash_walk(at: String) -> String throws {
-	let out = process::run("git", ["show", f"{at}:{CLASH_WALK}"])
+	let out = process::command("git", ["show", f"{at}:{CLASH_WALK}"]).run()
 	for line in out.stdout.lines() {
 		if line.starts_with("pub comptime WALK_VERSION") {
 			let (_, rest) = line.split_once("\"") ?? return ""
@@ -376,10 +376,10 @@ fn main() throws {
 
 // Whether one of the commits A and B holds the other.
 fn clash_holds(a: String, b: String) -> bool throws {
-	let base = process::run(
+	let base = process::command(
 		"git",
 		["merge-base", clash_operand(a.clone()), clash_operand(b.clone())],
-	).stdout
+	).run().stdout
 	return base.trim() == a || base.trim() == b
 }
 

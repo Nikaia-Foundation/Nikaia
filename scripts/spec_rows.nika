@@ -173,16 +173,16 @@ fn rows_resolve(path: String) -> String throws {
 	let tmp = fs::scratch()
 	let mut args: Vec[String] = ["merge-file", "-p", "-L", "ours", "-L", "base", "-L", "theirs"]
 	for (stage, name) in [("2", "ours"), ("1", "base"), ("3", "theirs")] {
-		let side = process::run("git", ["show", f":{stage}:{path}"])
+		let side = process::command("git", ["show", f":{stage}:{path}"]).run()
 		if !side.ok { return f"no side {name}: {side.stderr.trim()}" }
 		fs::write(name, tmp, rows_form(side.stdout))
 		args.push(f"{tmp.path().to_text()}/{name}")
 	}
-	let merged = process::run("git", args)
+	let merged = process::command("git", args).run()
 	if merged.stdout == "" { return merged.stderr.trim().clone() }
 	fs::write(path, fs::Root::Dir("."), merged.stdout)
 	if merged.code != 0 { return f"{merged.code} conflicts left" }
-	process::run("git", ["add", "--", path.clone()])
+	process::command("git", ["add", "--", path.clone()]).run()
 	return ""
 }
 
@@ -198,7 +198,7 @@ fn main() throws {
 	let mut red = false
 	for path in [ROWS_CODES, ROWS_INDEX] {
 		if mode == "--resolve" {
-			if process::run("git", ["ls-files", "-u", "--", path.clone()]).stdout == "" { continue }
+			if process::command("git", ["ls-files", "-u", "--", path.clone()]).run().stdout == "" { continue }
 			let wrong = rows_resolve(path)
 			println(if wrong == "" { f"{path}: merged" } else { f"{path}: {wrong}" })
 			red = red || wrong != ""
