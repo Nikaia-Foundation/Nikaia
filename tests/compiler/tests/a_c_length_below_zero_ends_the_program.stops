@@ -1,0 +1,1 @@
+tests/a_c_length_below_zero_ends_the_program.nika:14: the program stopped: `readdir` handed back a length below 0 (-1), and its declaration says `len` is how many elements it holds

@@ -5,13 +5,14 @@
 //     prepared 0
 //     stepped 100
 //     hello, C
+//     blob 3 bytes, first 1
 //
 // It needs libsqlite3 and `pkg-config` on the machine. The `extern` block names
 // the library, `nikaia.toml` says how it is found (`[library.sqlite3]`), and
 // the build links it: nothing is written for it anywhere else (Part III 13.4).
 //
 // Shows: an `extern` block that names its library, opaque handles that clean up after themselves,
-// out-parameters, text owned by C, and `unsafe`.
+// out-parameters, text owned by C, memory a handle owns, and `unsafe`.
 //
 
 use std::foreign
@@ -21,18 +22,28 @@ use std::foreign
 // closes the database or finalizes the statement.
 //
 // `ref Array[u8]` lends a buffer for the call. `ref mut sqlite3?` is an
-// out-parameter: a slot that C fills with a handle, or leaves empty.
+// out-parameter: a slot that C fills with a handle, or leaves empty. Every
+// other handle parameter says what the call does to it: `ref db` only reads
+// the handle, `mut stmt` changes it (a step moves the statement on), and the
+// release takes it without a word.
 // `foreign::CStr` is text that SQLite owns; `to_string()` copies it.
+// `sqlite3_column_blob` hands back bytes SQLite keeps for the statement: the
+// declaration says how many (`len`, read by a call that only reads the
+// handle) and whose they are (`of stmt`), so the bytes are a view of the
+// statement that ends at its next step.
 extern(library: "sqlite3") {
     opaque type sqlite3 released by sqlite3_close
     opaque type sqlite3_stmt released by sqlite3_finalize
 
     fn sqlite3_open(path: ref Array[u8], out: ref mut sqlite3?) -> i32
     fn sqlite3_close(db: sqlite3) -> i32
-    fn sqlite3_prepare_v2(db: sqlite3, sql: ref Array[u8], bytes: i32, out: ref mut sqlite3_stmt?, tail: ref mut foreign::CStr?) -> i32
+    fn sqlite3_prepare_v2(ref db: sqlite3, sql: ref Array[u8], bytes: i32, out: ref mut sqlite3_stmt?, tail: ref mut foreign::CStr?) -> i32
     fn sqlite3_finalize(stmt: sqlite3_stmt) -> i32
-    fn sqlite3_step(stmt: sqlite3_stmt) -> i32
-    fn sqlite3_column_text(stmt: sqlite3_stmt, column: i32) -> foreign::CStr?
+    fn sqlite3_step(mut stmt: sqlite3_stmt) -> i32
+    fn sqlite3_column_text(mut stmt: sqlite3_stmt, column: i32) -> foreign::CStr?
+    fn sqlite3_column_bytes(ref stmt: sqlite3_stmt, column: i32) -> i32
+    fn sqlite3_column_blob(mut stmt: sqlite3_stmt, column: i32) -> ref Array[u8]? of stmt
+        len sqlite3_column_bytes(stmt, column)
 }
 
 enum Refused {
@@ -61,11 +72,20 @@ fn main() throws {
     let mut tail: foreign::CStr? = null
     let prepared = unsafe { sqlite3_prepare_v2(db, "select 'hello, C'\0", -1, ready, tail) }
     println(f"prepared {prepared}")
-    let stmt = ready ?? throw Refused::NoStatement
+    let mut stmt = ready ?? throw Refused::NoStatement
 
     // 0 is SQLITE_OK, 100 is SQLITE_ROW: a row is ready to read.
     let stepped = unsafe { sqlite3_step(stmt) }
     println(f"stepped {stepped}")
     let text = unsafe { sqlite3_column_text(stmt, 0) }
     println(text?.to_string() ?? "no row")
+
+    // A blob: the bytes are SQLite's, a view of `blobs` until its next step.
+    let mut found: sqlite3_stmt? = null
+    unsafe { sqlite3_prepare_v2(db, "select x'010203'\0", -1, found, tail) }
+    let mut blobs = found ?? throw Refused::NoStatement
+    unsafe { sqlite3_step(blobs) }
+    let blob = unsafe { sqlite3_column_blob(blobs, 0) } ?? []
+    let first = if blob.len() > 0 { blob[0] } else { 0 }
+    println(f"blob {blob.len()} bytes, first {first}")
 }

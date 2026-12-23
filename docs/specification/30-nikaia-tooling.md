@@ -752,6 +752,8 @@ An opaque type is an address the language **never dereferences**. It is moved an
 
 A handle is **lent** to every declaration but its release: `fileno(f)` reads it and `f` is still the caller's to close, while `fclose(f)` takes it and *is* the cleanup. None of `opaque`, `type`, `released` and `by` is a reserved word; each means something only in this position and is a name everywhere else.
 
+**Every handle parameter says `ref` or `mut`.** `fn fileno(ref f: FILE) -> i32` only reads the handle; `fn setvbuf(mut f: FILE, …)` changes what it holds. A parameter whose type is an opaque type, or an opaque type with `?`, of a declaration that is not the handle's release says one of the two, and one that says neither is refused with `NK1405`. The release is written without a word, and a word there is `NK1405` too. A `ref mut T?` out-parameter is a slot and takes no word. `ref` before a parameter's name anywhere else, `ref self` aside, is `NK1406`. A `mut` call is a `mut` hand-over of the handle, so the caller's binding is `let mut` (`NK1139`). The word is the declaration's claim: the compiler does not see what the C function does.
+
 **A handle that may be absent is a `T?`**, as in Part I 2.3: `??` and `?.` get past it. A handle holds a **non-null** address and `T?` is the absence of one, so a nullable handle is one machine word, and `ref mut sqlite3?` is `sqlite3 **` as C writes it. This makes an **out-parameter** work:
 
 ```nika
@@ -788,6 +790,39 @@ fn main() throws {
 ```
 
 A `CStr` is an address the caller does not own, whose lifetime is the library's, and which ends at a zero byte. It is an opaque handle with **no** cleanup. `to_string` copies it into a `String`; the walk to the zero byte is written once, in `std`. `to_string` **fails** where the bytes are not UTF-8. A declaration says `-> CStr?` where the library may hand back no text, and the program writes `??`.
+
+**Memory a C function hands back is declared with its length:**
+
+```nika
+use std::raw
+
+extern(library: "sqlite3") {
+    opaque type sqlite3 released by sqlite3_close
+    opaque type sqlite3_stmt released by sqlite3_finalize
+    fn sqlite3_close(db: sqlite3) -> i32
+    fn sqlite3_finalize(stmt: sqlite3_stmt) -> i32
+    fn sqlite3_free(p: raw::PointerMut[u8])
+    fn sqlite3_step(mut stmt: sqlite3_stmt) -> i32
+    fn sqlite3_column_bytes(ref stmt: sqlite3_stmt, column: i32) -> i32
+    fn sqlite3_column_blob(mut stmt: sqlite3_stmt, column: i32) -> ref Array[u8]? of stmt
+        len sqlite3_column_bytes(stmt, column)
+    fn sqlite3_serialize(ref db: sqlite3, schema: ref Array[u8], size: ref mut i64, flags: u32) -> Vec[u8]?
+        released by sqlite3_free len size
+}
+```
+
+`len` after the result says how many elements it holds: a parameter of the declaration that is a number, an out-parameter that is a `ref mut` of a number and is read after the call, a constant, or a call of another declaration of the same block whose arguments are parameters of this one and whose every handle parameter is `ref`. Anything else after `len` is `NK1407`. The compiler calls the declaration first, then reads or calls for the length, and makes the run of that many elements. A length below 0 ends the program with a message naming the declaration ([Appendix A.2](#appendix-a-error-hierarchy)); a null address is the absence a `?` admits, and without `?` the same abort. The length is the declaration's claim. Memory a C function hands back without writing it is a raw pointer (below). `len`, `of` and `grown` are not reserved words.
+
+A result `Vec[T]` with `released by f` and `len` is memory the caller owns from the call on. It is a `Vec[T]` like any other, in a place of its own that the compiler knows while building and follows as it follows any list: through locals, results, the parameters of functions whose every call it sees and the fields of values built in the package. Where it ends, `f` is called with its address. Its element type crosses by value: a number, `bool`, `scalar` or a `pub extern struct`; another is `NK1409`. `f` is a declaration of the same block with one parameter that takes the address. A `released by` naming anything else, and a `Vec[T]` result without `released by` and `len`, are `NK1408`. Where the compiler cannot follow such a list, a parameter a `pub` function keeps, a value read out of a shared value, a container whose elements come from several places, it is refused with `NK2509` and the program writes `.clone()`. `grown by g` after `released by f` names a declaration of the same block that takes the address and a size in bytes and hands back the new address or null; a growing operation (`push`, `insert`, `reserve`, `extend`) goes through `g`, and a null from `g` is a full block. Without `grown by`, a growing operation on such a list is `NK2510`.
+
+A result `ref Array[T]?` with `of h` and `len` is memory the library keeps for the handle `h`, a handle parameter of the declaration. It is a view of `h`: it ends at the next call that takes `h` `mut`, at the release of `h` and at the end of `h`, and a use after that is `NK2305`. A view hangs on the whole handle. `of` naming no handle parameter, `of` on a result that is not a `ref Array[T]`, and a `ref Array[T]` result without `of` or `len` are `NK1408`.
+
+```nika
+let blob = unsafe { sqlite3_column_blob(stmt, 0) } ?? []
+println(f"{blob.len()}")
+unsafe { sqlite3_step(stmt) }
+println(f"{blob.len()}")     // NK2305: sqlite3_step changed `stmt`
+```
 
 **A raw pointer is a `raw::Pointer[T]` or a `raw::PointerMut[T]`** ([ADR-pointers-v1](adr/adr-pointers-v1.md)):
 
@@ -2667,8 +2702,15 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1399` | a trait named against its parameters: a trait with type parameters named without its arguments, with too few or too many, in a bound or an `impl`'s head, or a trait without parameters named with brackets; the help writes the trait's parameters ([ADR-generic-traits-v1](adr/adr-generic-traits-v1.md) D2). |
 | `NK1400` | an `io::byte_lines(line_cap: n)` whose cap is a constant below 1, which no line with a byte in it would fit, or a `@stream` entry's `item_cap: n` below 1, which no item would; the help names a cap of at least 1 ([ADR-byte-lines-v1](adr/adr-byte-lines-v1.md) D2, Part III 17.1; [ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D15); and a grammar's `until(t; keep: n)` below 1, `until(t; max: n)` below 0, or either bound not known when the grammar is compiled ([ADR-grammar-until-bound-v1](adr/adr-grammar-until-bound-v1.md) D2). |
 | `NK1401` | a `net::IpAddr`'s `mask(bits)` whose width is a constant no address takes: below 0, above 128, or above 32 where the address is written as `net::IpAddr::V4(…)`; the help names the widths that are ([ADR-ip-address-v1](adr/adr-ip-address-v1.md) D2, Part III's `std::net`). |
+| `NK1405` | a handle parameter of an `extern` declaration that says neither `ref` nor `mut`, or one of the handle's release that says either; the help names both words and what each claims (15.1, [ADR-c-boundary-v2](adr/adr-c-boundary-v2.md) D20). |
+| `NK1406` | `ref` before a parameter's name other than `ref self` and a handle parameter of an `extern` declaration (15.1, D20). |
+| `NK1407` | a `len` that names neither a number parameter, an out-parameter of a number, a constant, nor a call of a declaration of the same block over this one's parameters whose every handle parameter is `ref`; the help names the four sources (15.1, D15). |
+| `NK1408` | a result clause that does not fit: `of` naming no handle parameter, `of` on a result that is not a `ref Array[T]`, a `ref Array[T]` result without `of` or `len`, a `Vec[T]` result without `released by` and `len`, or a `released by` or `grown by` naming no declaration of the block that takes the address (15.1, D16, D18, D19). |
+| `NK1409` | a `Vec[T]` a C function hands back whose element type does not cross by value: neither a number, `bool`, `scalar` nor a `pub extern struct` (15.1, D16). |
 | `NK1410` | a grammar rule that declares an option named `positions`, `words` or `item_cap`, the names of the build options every entry takes at a call; the help asks for another name ([ADR-grammar-variants-v1](adr/adr-grammar-variants-v1.md) D5). |
 | `NK1411` | `positions:` at a call of an entry that is not `@stream`, whose whole-input parse cannot choose it yet ([ADR-grammar-variants-v1](adr/adr-grammar-variants-v1.md) D4), or `item_cap:` there, which bounds the items of a stream ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D15). |
+| `NK1412` | *(decided, not built yet)* an enum read by its shape (`variant_by_shape`) two of whose variants can begin with the same byte; the message names both and the byte ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D13). |
+| `NK1413` | *(decided, not built yet)* a type written where a rule stands that does not implement the trait whose rule names it; the help writes the `impl` ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D16). |
 | `NK1420` | a `hint::here(value)` whose value one register of the target does not hold: a text, a list, a struct, a tuple, or a `simd::Fixed` wider than the target's vector register; the help names the bytes that register holds and asks for one value of it ([ADR-hint-here-v1](adr/adr-hint-here-v1.md) D3, Chapter 16). |
 
 **`NK21xx`: Running at once, and capture.**
@@ -2730,7 +2772,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK2307` | a raw pointer into a place that would outlive the place's scope: returned, kept, given to a task, handed to an `extern` declaration's `raw::Pointer` parameter or converted to an integer (15.1, [ADR-pointers-v1](adr/adr-pointers-v1.md) D6); the message names the place and where the pointer would outlive it, and the help names `raw::alloc` for memory that must outlive it. |
 | `NK2308` | a view of a stream buffer kept in a place that grows across turns of the loop that reads the stream: a list or a map of views (`push`, `insert` and the other methods that keep what they are given), an element of one, a `mut` parameter of the caller, a task, a channel whose receiver is the task that sends on it or waits for the stream it is fed from ([ADR-stream-buffers-v1](adr/adr-stream-buffers-v1.md) D2); a name or a field of one declared outside the loop is counted instead, and `--tethers` names, per loop, the places counted and the pool's size, their number and two more (D3); the message names the place that grows, and the help names the three ways out: copy what is kept (`.clone()`), keep only what is needed and process the rest in the body, or hand the items to a task over a bounded channel. |
 | `NK2309` | a label that views the input (text, or a value that holds a view of it), bound before the repeated rule of a `@stream` entry and handed to it, where the entry is walked over input read in blocks (an `io::Stream`, a `net::Stream`): the label is kept from one block to the next, after the block it views is gone (#3321); over text whole in memory it is handed on as it is; the message names the label, the repeated rule and the entry, and the help names the way out: copy the text the label keeps with `.clone()` where its rule builds it, or declare an owned type for it. |
-| `NK2310` | (**warning**) a copy of a run that no program could tell from the original: `t[a..<b].clone()`, a loop that pushes `t[i]` for each `i` of a range into a list that starts empty, or a call of a function whose result is such a copy of a parameter, where neither the copy nor the original changes while both live and the copy does not outlive the original; the compiler reads the original in place, and the help names the view `t[a..<b]` and a parameter declared `Array[T]` ([ADR-views-v5](adr/adr-views-v5.md) D35). |
+| `NK2310` | (**warning**) a copy of a run that no program could tell from the original: `t[a..<b].clone()`, a loop that pushes `t[i]` for each `i` of a range into a list that starts empty, or a call of a function whose result is such a copy of a parameter, where neither the copy nor the original changes while both live and the copy does not outlive the original; the compiler reads the original in place, and the help names the view `t[a..<b]` and a parameter declared `Array[T]` ([ADR-views-v5](adr/adr-views-v5.md) D35). The same `NK2305` refuses a view of memory a handle owns (`of h`) used after a call that takes `h` `mut`, or after `h`'s release; the message names that call (15.1, [ADR-c-boundary-v2](adr/adr-c-boundary-v2.md) D19). |
 
 **`NK24xx`: Contract changes.**
 
@@ -2755,6 +2797,8 @@ The `Send` rules that parallel code needs, decided the same way at every number 
 | `NK2506` | a list or text handed to a Rust function that **owns** it (`Vec<T>`, `String`), which the compiler cannot follow back to where it was built in the package: a `pub` function's parameter, a value read out of a shared value. The help names the `.clone()` to write; a copy is never inserted (15.2, [ADR-327](adr/adr-327.md) D8). |
 | `NK2507` | a **Rust module and a Nikaia module of the same package with the same name**: a `use` whose prefix is a module the package's `[rust-library] root` declares. The help names both, and renaming either ends it (15.2, [ADR-rust-boundary-1](adr/adr-rust-boundary-1.md) D28). |
 | `NK2508` | an entry of `contracts/crate.contracts` saying **`pub = true`**: the package's own Rust stays the package's. Once per entry, at its line in `contracts/crate.contracts`, whether anything calls it or not (15.2, ADR-rust-boundary-1 D26). |
+| `NK2509` | a list in a C library's place (`released by`) that reaches where the compiler cannot follow it: a parameter a `pub` function keeps, a value read out of a shared value, a container whose elements come from several places. The help names the `.clone()` to write; a copy is never inserted (15.1, [ADR-c-boundary-v2](adr/adr-c-boundary-v2.md) D17). |
+| `NK2510` | a growing operation (`push`, `insert`, `reserve`, `extend`) on a list in a C library's place whose declaration says no `grown by`; the help names the `.clone()` to write (15.1, D18). |
 
 **`NK26xx`: Failure declaration, resource cleanup & crash path.**
 

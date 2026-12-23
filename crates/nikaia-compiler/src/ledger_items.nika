@@ -48,7 +48,7 @@ fn types_declared_in(
 		match item.node {
 			Item::Struct { name, .. } => { declared.insert(words.resolve(name).clone()) },
 			Item::Enum { name, .. } => { declared.insert(words.resolve(name).clone()) },
-			// **An opaque handle is a type this file declares** (ADR-c-boundary-v1 D7):
+			// **An opaque handle is a type this file declares** (ADR-c-boundary-v2 D7):
 			// it has no fields and no constructor, but a declaration is what
 			// `NK1135` asks for and this is one.
 			Item::Extern { opaque, .. } => {
@@ -189,7 +189,7 @@ fn is_a_number(expr: ref Expr) -> bool {
 }
 
 /// **An `extern` block's declarations are entries like any other, and read
-/// unlike a trait method** (ADR-c-boundary-v1 D2): `sync`, asserted rather than inferred,
+/// unlike a trait method** (ADR-c-boundary-v2 D2): `sync`, asserted rather than inferred,
 /// because the body is in another language and C has no suspension point at
 /// all; and no `throws`, which is what a body-less declaration carries anyway.
 /// What C does not say is fail-closed (D4): `touches` stays absent, which is
@@ -205,12 +205,61 @@ fn declared_extern(
 		declared.contract.sync_claim = Sync::Asserted
 		declared.contract.fails_with = []
 		declared.contract.touches_a_lock = Lock::Undecided
+		// **Memory a handle owns is a view of the handle** (ADR-c-boundary-v2
+		// D19): `of stmt` is what a written `from stmt` is, the parameter the
+		// result points into, so the views analysis ends it where a call
+		// takes the handle `mut` (`NK2305`).
+		for source in extern_view_of(words, declaration.node) {
+			declared.contract.borrows.push(source)
+		}
+		// **Its `?` is the run's absence** (D15): a null address is `None`.
+		// D14 reads a `?` on a `ref Array[T]` as the elements' where C is
+		// lent one for the call; memory handed back is either a run or none.
+		if declaration.node.ret_len != null {
+			declared.contract.signature = extern_run_result(declared.contract.signature)
+		}
 		out.push(DeclaredFn {
 			key: words.resolve(declaration.node.name).clone(),
 			contract: declared.contract,
 		})
 	}
 	return out
+}
+
+/// The handle `of` names, as the one parameter an `extern` declaration's
+/// result points into (ADR-c-boundary-v2 D19).
+fn extern_view_of(
+	words: ref winnow_grammar::InternerContext,
+	method: ref TraitMethod,
+) -> Vec[String] {
+	return match method.ret_of {
+		null => [],
+		given => [words.resolve(given).clone()],
+	}
+}
+
+/// A run's result read as a run that may be absent (ADR-c-boundary-v2 D15):
+/// `Pointed { item: T? }`, as `ref Array[T]?` is read where C is lent one,
+/// becomes `Pointed { item: T }?`.
+fn extern_run_result(signature: Signature?) -> Signature? {
+	let mut written = signature ?? return null
+	let result: Ty = written.result?.clone() ?? return written
+	match result {
+		Ty::Pointed { item, slice, mutable } => {
+			match item {
+				Ty::Nullable(element) => {
+					written.result = Ty::Nullable(Ty::Pointed {
+						item: element.clone(),
+						slice: slice,
+						mutable: mutable,
+					})
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+	return written
 }
 
 /// **Every `entry` rule of a grammar is an entry** (ADR-grammar-syntax-v1 D6): it is entered
@@ -278,6 +327,7 @@ fn declared_grammar(
 		contract.signature = Signature {
 			bounds: [],
 			mutable: [],
+			reads: [],
 			params: params,
 			config: options,
 			result: result,
@@ -699,7 +749,7 @@ fn declare_items(
 					}
 				},
 				// **An `extern` declaration is an entry like any other, and
-				// reads unlike a trait method** (ADR-c-boundary-v1 D2): `declared_extern`.
+				// reads unlike a trait method** (ADR-c-boundary-v2 D2): `declared_extern`.
 				Item::Extern { declarations, .. } => {
 					for entry in declared_extern(view.words, view.aliases, declarations) {
 						ledger.functions.insert(entry.key, entry.contract)

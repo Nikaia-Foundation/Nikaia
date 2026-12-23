@@ -14,7 +14,7 @@ for now
 [ADR-net-serve-v1](adr-net-serve-v1.md) D1, [ADR-http-server-v1](adr-http-server-v1.md) D2 - the socket `std` lends;
 [ADR-121](adr-121.md) D4 - waiting for readiness;
 [ADR-external-waits-v1](adr-external-waits-v1.md) - the `within:` deadlines;
-[ADR-c-boundary-v1](adr-c-boundary-v1.md) - the way into C this record does not take;
+[ADR-c-boundary-v2](adr-c-boundary-v2.md) - the way into C this record does not take;
 [ADR-023](adr-023.md) D4 - `IoError`'s variants are closed
 
 ## 1. Question

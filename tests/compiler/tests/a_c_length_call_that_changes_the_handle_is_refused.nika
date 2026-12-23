@@ -1,0 +1,15 @@
+// A length read by a call is read by a declaration that only reads the
+// handle (ADR-c-boundary-v2 D15, D20): one whose handle parameter says `mut`
+// could change the memory it measures, and is `NK1407`.
+
+extern {
+	opaque type sqlite3_stmt released by sqlite3_finalize
+	fn sqlite3_finalize(stmt: sqlite3_stmt) -> i32
+	fn sqlite3_column_bytes(mut stmt: sqlite3_stmt, column: i32) -> i32
+	fn sqlite3_column_blob(mut stmt: sqlite3_stmt, column: i32) -> ref Array[u8]? of stmt
+		len sqlite3_column_bytes(stmt, column)
+}
+
+fn main() throws {
+	println("never built")
+}

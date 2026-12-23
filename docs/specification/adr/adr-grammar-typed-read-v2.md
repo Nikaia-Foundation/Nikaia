@@ -1,7 +1,7 @@
 # ADR-grammar-typed-read-v2: A Grammar Entry May Take a Type, and the Compiler Builds a Parser per Type; `members[S]` Fills a Struct by the Compiler's Rules, So a Typed Read Is a Grammar and Not a Library Walk
 
 **Status:** Accepted
-**Date:** November 20, 2026 (the consolidation, #904; the decisions themselves October 30 to November 18, 2026); D7 rewritten November 22, 2026 (owner, #2426); D7 over a stream November 28, 2026 (owner, #2834, ADR-stream-buffers-v1); D7's copy of an item December 2, 2026 (owner, #2852); D7's text an action makes December 5, 2026 (owner); D15 (`item_cap:`) December 21, 2026 (#4527)
+**Date:** November 20, 2026 (the consolidation, #904; the decisions themselves October 30 to November 18, 2026); D7 rewritten November 22, 2026 (owner, #2426); D7 over a stream November 28, 2026 (owner, #2834, ADR-stream-buffers-v1); D7's copy of an item December 2, 2026 (owner, #2852); D7's text an action makes December 5, 2026 (owner); D15 (`item_cap:`) December 21, 2026 (#4527); D12 and D13 rewritten, D16 and D17 added December 22, 2026 (owner, November 3 and 4, 2026, #1020, #1219)
 **Answers:** how an official package offers a typed read, `json::read[T](text)`,
 so that it is a parser specialised for `T` built from the package's grammar,
 rather than a library function that walks `T::fields` and needs a way to build
@@ -290,23 +290,66 @@ ADR-type-kinds-v1 D9's `NK1233` is narrowed to calls where a value argument's ty
 have said the type. `read(Contact, bytes)`, a type in a value's place, stays
 `NK1230`: a type and a value are told apart by where they stand.
 
-### D12 — A type with a text form of its own is refused as a field, until a record decides how a grammar meets it.
+### D12 — A type with a text form of its own supplies the rule that reads it; the format only delimits the value.
 
-`json::Value` as a field, `time::Instant`, a `@json::Rest` field collecting the
-skipped members: each needs an arm that names an exact type or is guarded by a
-bound, which D2 does not have. Until that is decided such a field is `NK1250`
-at the call, with its path.
+*Rewritten December 22, 2026: the owner's decision of November 3, 2026 ([#1020](https://github.com/Nikaia-Foundation/Nikaia/issues/1020)).*
+The rule is D16's, the arm that takes it D17's. A type that implements no trait
+an arm of the format names is read by its kind (D2), and where no kind arm
+takes it the call is `NK1250`, with the field's path. `json::Value` is no
+special case: it is an enum whose variants are told apart by their shape (D13).
+A field collecting the members no other field takes (`@json::Rest`) is not
+decided here (section 6).
 
-### D13 — An enum variant without a payload is written as its name; a variant that carries one is refused for now.
+### D13 — A variant without a payload is written as its name; one with a payload is written under its name, or, where the enum says so, told by its shape.
+
+*Rewritten December 22, 2026: the owner's decisions of November 3 and 4, 2026
+([#1219](https://github.com/Nikaia-Foundation/Nikaia/issues/1219)); the elements, the attribute's name and the
+measure of a shape are the supervisor's, by the language principles.*
 
 ```nika
-enum Mode { Fast, Safe }
-struct Job { mode: Mode }      // {"mode": "Fast"}
+enum Mode { Fast, Safe }              // "Fast"
+enum Payment { Cash(i64), Card(String) }
+                                      // {"Cash": 1250}, {"Card": "4111"}
+@json::ByShape
+enum Id { Number(i64), Name(String) } // 1250, "4111"
 ```
 
-The name is the wire name of D4 (an attribute may rename it). A variant with a
-payload is `NK1250` until its form (a tag member, an object of one member) is
-decided.
+The name is the wire name of D4 (an attribute may rename it). Three elements
+read an enum, as `members[S]` reads a struct, and the compiler owns the
+matching and the building:
+
+* `variant_name[E](name; name:)` reads `name` and yields the variant without
+  a payload that is written so;
+* `variant[E](key, value; name:)` reads `key value`, the key naming a variant
+  with a payload, `value` applied with the payload's type;
+* `variant_by_shape[E](value; unit:)` reads `value` applied with the payload
+  type of the variant the input's next byte belongs to; `unit:` is the rule
+  that matches the one variant without a payload.
+
+An element whose `E` has no such variant never matches, so a format writes one
+arm for every enum. Which form an enum has is an attribute of the format, as
+every attribute is (D4): `@json::ByShape`, read in the arm with
+`E::attribute(ByShape)`.
+
+**Two variants have the same shape where a value of either can begin with the
+same byte**, read off the format's own rule for each payload type. An enum
+read by shape with two such variants is refused at the call (`NK1412`), naming
+both variants and the byte. In JSON an integer and a float are therefore one
+shape, as are a `String` and any type read from a text (D16), and two structs.
+
+A payload is one part, or named fields, which are read as a struct's members
+are. A variant with several unnamed parts is `NK1250` until a program needs a
+form for it.
+
+**Numbers.** An integer field takes only the integer form: `5`, not `5.0`,
+`5e0` or `5.5`. A float field takes the integer form too: `5` is `5.0`, since
+many writers shorten a whole float.
+
+**Rejected.** The name left out by default: two variants over a `String`
+could not be told apart, and adding a variant would change what a text means.
+A shape per kind (`Text`, `I64`, …): it needs a table per format, and calls
+`5` and `5.0` two shapes. A tag member inside the object, or tag and content
+side by side: added when a program needs one.
 
 ### D14 — Inside an arm whose pattern names `Map(K, V)` or `List(E)`, `T()` builds the empty collection of the type `T` is.
 
@@ -377,6 +420,66 @@ item begins is a question of its own. A cap that grows without bound: memory
 that grows with a malformed input. A cap on the grammar rather than the call:
 one grammar serves inputs of different sizes, and the limit is the program's.
 
+### D16 — A trait declares a rule as it declares a function, and a type implements it with a rule.
+
+*Owner, November 3, 2026 ([#1020](https://github.com/Nikaia-Foundation/Nikaia/issues/1020)).*
+
+```nika
+trait FromText { rule from_text -> Self }
+
+struct Hour { value: i64 }
+
+impl FromText for Hour {
+    rule from_text -> Hour = h:dec[i64](digit{2}) -> { return Hour { value: h } }
+}
+```
+
+* **One trait per lexical kind.** `std` has `text::FromText`, whose rule reads
+  decoded text (a format's escapes are already applied), and
+  `text::FromNumber`, whose rule reads a number's token. A format package may
+  add its own, such as one that reads the characters undecoded. The rule must
+  match the whole content the format delimited.
+* **A `rule` in an `impl` is a grammar of that one entry**, with a grammar's
+  vocabulary, checks and lowering; its action is a function body, with
+  `return`. It may instead name an entry of a grammar:
+  `rule from_text -> Hour = Iso8601::hour`.
+* **A type's name where a rule stands is that type's rule for the same
+  trait**: `h:Hour ":" m:Minute` in a `FromText` rule reads both by their own
+  `from_text`. A type without the `impl` is refused with `NK1413`, naming the
+  `impl` that is missing.
+* **The function comes from the rule.** `Hour::from_text(s)` runs it over the
+  whole of `s` and throws `ParseError` where it does not match, as an entry's
+  call does; `T::from_text(s)` is one under a bound `[T: FromText]`.
+* **Several forms** are alternatives of the rule. A type with a text form and
+  a number form implements both traits.
+* **Helpers.** A helper that is a value of its own is a type with its own
+  `impl`; a small private one is a `rule` in the type's inherent `impl`; many
+  related ones are a `grammar`. A trait's `impl` holds only what the trait
+  declares (`NK1130`, rules included).
+
+**Rejected.** An arm of the format naming each type (`time::Instant => …`):
+the format would have to know every such type, and a program's own could not
+join. A function in the trait instead of a rule: the format would have to find
+the value's end before the type sees it, and the error's position would be
+lost. An attribute on the field naming a function: repeated at every field.
+
+### D17 — An arm of `match T::kind` may name a bound, and the arms are tried in the order written.
+
+```nika
+rule Value[T] -> T = match T::kind {
+    T: FromText   => "\"" v:T "\"" -> { return v }
+    T: FromNumber => v:T -> { return v }
+    Struct(_)     => Object[T]
+    …
+}
+```
+
+The arm is taken where `T` implements the trait; inside it `T` has the bound,
+so `T` stands as a rule (D16). A type that implements several is read by the
+first arm that names one, so the format decides the order, and a bound arm
+written after the kind arm that takes the type is never tried (`NK1386`).
+Owner, November 3, 2026 (#1020).
+
 ## 5. Consequences
 
 * ADR-344 D3, D6a and §5 say what holds now; its D4, D5 and D8 are JSON's
@@ -399,9 +502,10 @@ one grammar serves inputs of different sizes, and the limit is the program's.
 
 ## 6. What this does not decide
 
-* **How a grammar meets a type with a text form of its own** (D12): an arm
-  naming an exact type, or one guarded by a bound. A decision round of its own
-  ([#1020](https://github.com/Nikaia-Foundation/Nikaia/issues/1020)).
-* **The JSON form of a variant that carries a payload** (D13).
+* **The members a struct does not know, collected into one of its fields**
+  (`@json::Rest`, ADR-344 D8): it concerns the struct, not the text form of a
+  type.
+* **The form of a variant with several unnamed parts**, and a tag member
+  inside or beside a variant's content (D13).
 * **A reader type in `std`** for a Nikaia caller of a `@stream` entry (D7).
 * **Which method a given walk gets** beyond D7's table: the table states when each is taken, and a method that counts fewer instructions for a row may replace another without a new decision.
