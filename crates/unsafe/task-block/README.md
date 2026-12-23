@@ -159,3 +159,10 @@ fresh one (D15), a task polled inside another, a block reused by the next task, 
 alignment past a page, text, and a box (D16): one pointer wide, a placed
 tree in the block and given back, an outside box freed outside inside a task,
 a clone outside, a box taken apart, and a full block ending the task.
+
+They run a turn's region too (D18): cuts in its space and in chunks past it,
+one longer than a segment, given back at the turn's end and by a panic, growth
+in place and by a move, and a mark inside a turn. And the regions beside
+it (D21): one emptied and used again while another's values are read, a value
+freed by its address, the cases where no region is given, nested `Lives`, and a
+block dropped while its regions hold chunks.

@@ -2987,4 +2987,513 @@ mod tests {
         assert_eq!(text.len(), text.as_bytes().len());
         assert_eq!(format!("{text}|{text:?}"), "grüße, ü42|\"grüße, ü42\"");
     }
+
+    /// `size` bytes of `fill`, cut at `place::Turn` for just that many.
+    fn filled(size: usize, fill: u8) -> List<u8> {
+        let mut cut = List::with_capacity_in(size, place::Turn);
+        extend(&mut cut, &vec![fill; size]);
+        cut
+    }
+
+    /// As [`filled`], cut into region `k` of the turn.
+    fn filled_in(k: usize, size: usize, fill: u8) -> List<u8> {
+        let _in = region(k);
+        filled(size, fill)
+    }
+
+    /// Whether every byte of `cut` is still `fill`.
+    fn is_all(cut: &[u8], fill: u8) -> bool {
+        cut == &vec![fill; cut.len()][..]
+    }
+
+    /// Whether `cut` lies in the turn's own space, whole.
+    fn in_space(block: &Block, cut: &[u8]) -> bool {
+        let from = cut
+            .as_ptr()
+            .addr()
+            .wrapping_sub(block.turn_space.get().addr());
+        from < TURN && from + cut.len() <= TURN
+    }
+
+    /// The segments the block holds beyond its current one.
+    fn extra(block: &Block) -> usize {
+        // SAFETY: only read, nothing else borrows the chain.
+        unsafe { (*block.chain.get()).extra }
+    }
+
+    /// The region cuts go to, and the bits of the ones taken.
+    fn now_and_taken(block: &Block) -> (usize, u8) {
+        // SAFETY: null, or the block's own; only read.
+        unsafe { block.regions.get().as_ref() }.map_or((0, 0), |all| (all.now, all.taken))
+    }
+
+    /// The turn holds no chunk, in any region, and the chain counts none.
+    fn holds_no_chunk(block: &Block) -> bool {
+        // SAFETY: only read, nothing else borrows it.
+        let numbered = unsafe { (*block.turn_numbered.get()).len() };
+        let chunks = (block.turn_chunks.get(), block.turn_held.get());
+        chunks == (0, 0) && (block.turn_runs.get(), numbered, extra(block)) == (0, 0, 0)
+    }
+
+    /// Run `f`, which leaves by an unwind.
+    fn unwound(f: impl FnOnce()) {
+        let left = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+        assert!(left.is_err());
+    }
+
+    #[test]
+    fn a_turns_cuts_lie_in_its_region_and_the_next_turn_cuts_there_again() {
+        let block = Block::with_budget(4 * BLOCK);
+        let _in = enter(&block);
+        let before = usage();
+        let places: Vec<usize> = (1..=3_u8)
+            .map(|turn| {
+                let _turn = Turn::start();
+                let a = filled(100, turn);
+                let b = filled(200, turn + 10);
+                assert!(in_space(&block, &a) && in_space(&block, &b));
+                assert_eq!((a.place(), b.place()), (Where::Turn, Where::Turn));
+                assert!(is_all(&a, turn) && is_all(&b, turn + 10));
+                assert_eq!(usage(), before + 300);
+                a.as_ptr().addr()
+            })
+            .collect();
+        assert!(places.iter().all(|&at| at == places[0]));
+        assert_eq!((block.turn_end.get(), usage()), (0, before));
+    }
+
+    #[test]
+    fn an_inner_turns_reset_leaves_the_outer_turns_values() {
+        let block = Block::with_budget(4 * BLOCK);
+        let _in = enter(&block);
+        let _outer = Turn::start();
+        let a = filled(100, 1);
+        let mut places = Vec::new();
+        for turn in 10..13 {
+            let _inner = Turn::start();
+            let cut = filled(500, turn);
+            places.push(cut.as_ptr().addr());
+            assert!(is_all(&cut, turn) && is_all(&a, 1));
+        }
+        let b = filled(500, 2);
+        places.push(b.as_ptr().addr());
+        assert!(places.iter().all(|&at| at == places[0]));
+        assert!(is_all(&a, 1) && is_all(&b, 2));
+    }
+
+    #[test]
+    fn a_turn_left_by_a_panic_gives_its_cuts_back() {
+        let block = Block::with_budget(8 * BLOCK);
+        let _in = enter(&block);
+        let _outer = Turn::start();
+        let a = filled(100, 1);
+        let mut place = 0;
+        unwound(|| {
+            let _inner = Turn::start();
+            let small = filled(100, 2);
+            place = small.as_ptr().addr();
+            let _past_the_space = filled(TURN, 3);
+            assert_eq!(extra(&block), 1);
+            std::panic::resume_unwind(Box::new(()));
+        });
+        assert!(holds_no_chunk(&block));
+        let b = filled(100, 4);
+        assert_eq!(b.as_ptr().addr(), place);
+        assert!(is_all(&a, 1) && is_all(&b, 4));
+    }
+
+    #[test]
+    fn a_turn_past_its_space_takes_chunks_and_gives_them_back() {
+        let block = Block::with_budget(8 * BLOCK);
+        let _in = enter(&block);
+        let mut chunks = [0; 2];
+        for _ in 0..2 {
+            let _outer = Turn::start();
+            // One in the space, the others past it: six fill a chunk.
+            let held: Vec<List<u8>> = (1..=8).map(|i| filled(10_000, i)).collect();
+            assert!(in_space(&block, &held[0]) && !in_space(&block, &held[1]));
+            assert_eq!((block.turn_chunks.get(), extra(&block)), (2, 2));
+            {
+                // Longer than a segment, and a small one behind it, in the
+                // run's second segment.
+                let _inner = Turn::start();
+                let long = filled(BLOCK + 1000, 20);
+                let behind = filled(100, 21);
+                assert_eq!((block.turn_runs.get(), extra(&block)), (1, 4));
+                assert_eq!((long.place(), behind.place()), (Where::Turn, Where::Turn));
+                assert_eq!(behind.as_ptr().addr(), long.as_ptr().addr() + BLOCK + 1000);
+                assert!(is_all(&long, 20) && is_all(&behind, 21));
+            }
+            // The outer turn's chunks stay, and its next cut follows its last.
+            assert_eq!((block.turn_runs.get(), extra(&block)), (0, 2));
+            let next = filled(1000, 30);
+            assert_eq!(next.as_ptr().addr(), held[7].as_ptr().addr() + 10_000);
+            assert!(is_all(&next, 30));
+            assert!((1..=8).zip(&held).all(|(i, cut)| is_all(cut, i)));
+            chunks = [1, 7].map(|i| held[i].as_ptr().addr() / BLOCK);
+        }
+        assert!(holds_no_chunk(&block));
+        // And their memory is the thread's again.
+        let spares = SPARE.with(|spare| spare.0.get()).map(number);
+        assert!(chunks.iter().all(|chunk| spares.contains(chunk)));
+    }
+
+    #[test]
+    fn the_last_cut_of_a_turn_grows_where_it_is() {
+        let block = Block::with_budget(16 * BLOCK);
+        let _in = enter(&block);
+        let _turn = Turn::start();
+        // In the space, then in a chunk.
+        for size in [100, TURN] {
+            let mut first = filled(size, 1);
+            let at = first.as_ptr();
+            first.reserve_in(size + 1, place::Turn);
+            assert_eq!(first.as_ptr(), at);
+            extend(&mut first, &vec![1; size + 1]);
+            let second = filled(50, 2);
+            assert!(is_all(&first, 1) && is_all(&second, 2));
+            // No longer the last: it moves, to the pages.
+            first.reserve_in(2 * size, place::Turn);
+            assert_eq!((first.len(), first.place()), (2 * size + 1, Where::Block));
+            extend(&mut first, &[1; 50]);
+            assert!(is_all(&first, 1) && is_all(&second, 2));
+        }
+    }
+
+    #[test]
+    fn an_outer_list_grown_in_an_inner_turn_keeps_its_elements() {
+        let block = Block::with_budget(4 * BLOCK);
+        let _in = enter(&block);
+        let _outer = Turn::start();
+        // The last cut before the inner turn, with room behind it that the
+        // inner turn's reset gives back.
+        let mut grown = filled(100, 1);
+        {
+            let _inner = Turn::start();
+            grown.reserve_in(100, place::Turn);
+            extend(&mut grown, &[1; 100]);
+            assert!(is_all(&filled(100, 2), 2));
+        }
+        let after = filled(400, 3);
+        assert_eq!(grown.len(), 200);
+        assert!(is_all(&grown, 1) && is_all(&after, 3));
+        // After the reset a cut from before the mark does not grow in place
+        // either.
+        let mut last = filled(100, 4);
+        drop(Turn::start());
+        last.reserve_in(100, place::Turn);
+        assert_eq!(last.place(), Where::Block);
+        assert!(is_all(&last, 4));
+    }
+
+    #[test]
+    fn a_mark_around_one_value_gives_its_place_to_the_next() {
+        let block = Block::with_budget(8 * BLOCK);
+        let _in = enter(&block);
+        let _turn = Turn::start();
+        let before = filled(1000, 1);
+        // The second value needs a chunk of its own.
+        let places = [100, BLOCK, 100, 100].map(|size| {
+            let mark = turn_mark();
+            let value = filled(size, 2);
+            let place = value.as_ptr().addr();
+            assert!(is_all(&value, 2));
+            drop(value);
+            turn_reset(mark);
+            assert!(is_all(&before, 1) && holds_no_chunk(&block));
+            place
+        });
+        assert_eq!((places[0], places[0]), (places[2], places[3]));
+        let after = filled(1000, 3);
+        assert_eq!(after.as_ptr().addr(), places[0]);
+        assert!(is_all(&before, 1) && is_all(&after, 3));
+    }
+
+    #[test]
+    fn a_region_is_emptied_and_used_again_while_anothers_values_are_read() {
+        // One chunk a region, two, and a run for a cut longer than a segment.
+        for (sizes, chunks) in [
+            (&[100, 3000][..], 1),
+            (&[30_000, 30_000, 30_000], 2),
+            (&[100, BLOCK + 1000, 100], 3),
+        ] {
+            let block = Block::with_budget(16 * BLOCK);
+            let _in = enter(&block);
+            let before = usage();
+            let cut = |k, fill| -> Vec<List<u8>> {
+                sizes.iter().map(|&n| filled_in(k, n, fill)).collect()
+            };
+            let good = |cuts: &[List<u8>], fill| cuts.iter().all(|cut| is_all(cut, fill));
+            {
+                let _turn = Turn::start();
+                let _lives = Lives::start();
+                let own = filled(100, 1);
+                let mut a = cut(1, 10);
+                let mut b = cut(2, 20);
+                assert_eq!(extra(&block), 2 * chunks);
+                for round in 1..4 {
+                    // `a` is replaced while `b` lives on, then `b` while the
+                    // new `a` does.
+                    drop(a);
+                    region_reset(1);
+                    assert_eq!(extra(&block), chunks);
+                    a = cut(1, 10 + round);
+                    assert!(good(&a, 10 + round) && good(&b, 20 + round - 1));
+                    drop(b);
+                    region_reset(2);
+                    b = cut(2, 20 + round);
+                    assert!(good(&a, 10 + round) && good(&b, 20 + round));
+                    assert_eq!(extra(&block), 2 * chunks);
+                }
+                assert!(in_space(&block, &own) && is_all(&own, 1));
+                let bytes: usize = sizes.iter().sum();
+                assert_eq!(usage(), before + 100 + 2 * bytes as i64);
+            }
+            assert!(holds_no_chunk(&block));
+            assert_eq!((now_and_taken(&block), usage()), ((0, 0), before));
+        }
+    }
+
+    #[test]
+    fn a_region_that_cuts_go_to_is_not_emptied() {
+        let block = Block::with_budget(8 * BLOCK);
+        let _in = enter(&block);
+        let _turn = Turn::start();
+        let _lives = Lives::start();
+        let a = filled_in(1, 100, 1);
+        {
+            let _in = region(1);
+            region_reset(1);
+            let b = filled(100, 2);
+            assert_eq!(b.as_ptr().addr(), a.as_ptr().addr() + 104);
+            assert!(is_all(&a, 1) && is_all(&b, 2));
+        }
+        assert_eq!(now_and_taken(&block), (0, 0b10));
+    }
+
+    #[test]
+    fn a_turn_inside_a_region_goes_back_to_where_the_region_stood() {
+        let block = Block::with_budget(8 * BLOCK);
+        let _in = enter(&block);
+        let _turn = Turn::start();
+        let _lives = Lives::start();
+        let own = filled(100, 1);
+        let _to = region(1);
+        let a = filled(100, 2);
+        let mut places = Vec::new();
+        for turn in 10..12 {
+            let _inner = Turn::start();
+            let small = filled(200, turn);
+            let further = filled(BLOCK - 100, turn);
+            assert_eq!(extra(&block), 2);
+            assert!(is_all(&small, turn) && is_all(&further, turn));
+            places.push(small.as_ptr().addr());
+        }
+        assert_eq!(extra(&block), 1);
+        let b = filled(200, 3);
+        places.push(b.as_ptr().addr());
+        assert!(places.iter().all(|&at| at == places[0]));
+        assert!(is_all(&own, 1) && is_all(&a, 2) && is_all(&b, 3));
+    }
+
+    #[test]
+    fn a_value_is_freed_by_its_address_whichever_region_cuts_go_to() {
+        let block = Block::with_budget(16 * BLOCK);
+        let _in = enter(&block);
+        let _turn = Turn::start();
+        let _lives = Lives::start();
+        for (now, size) in [(0, 100), (2, 100), (0, BLOCK + 1000), (2, BLOCK + 1000)] {
+            let first = filled_in(1, size, 1);
+            // Of a long first cut, this one lies in the run's second segment.
+            let second = filled_in(1, 100, 2);
+            let _to = region(now);
+            let mut outside: List<u8> = list(place::Outside);
+            extend(&mut outside, &[3; 100]);
+            assert_eq!((first.place(), second.place()), (Where::Turn, Where::Turn));
+            assert_eq!(outside.place(), Where::Outside);
+            // A filter that rules nothing out, as where the outside value's
+            // number falls on a bit of the block's: its address must answer.
+            block.held_filter.set(u64::MAX);
+            quick_of(&block);
+            let held = extra(&block);
+            drop(first);
+            drop(outside);
+            assert_eq!(extra(&block), held);
+            assert!(is_all(&second, 2));
+            drop(second);
+            region_reset(1);
+            assert!(extra(&block) < held);
+        }
+    }
+
+    #[test]
+    fn a_number_that_is_no_region_leaves_cuts_where_they_go() {
+        let block = Block::with_budget(8 * BLOCK);
+        let _in = enter(&block);
+        let _turn = Turn::start();
+        let mut last = filled(80, 1);
+        for k in [0, REGIONS, REGIONS + 1, usize::MAX] {
+            let to = region(k);
+            assert!(to.0.is_none());
+            let next = filled(80, 2);
+            assert_eq!(next.as_ptr().addr(), last.as_ptr().addr() + 80);
+            drop(to);
+            region_reset(k);
+            assert!(is_all(&last, last[0]) && is_all(&next, 2));
+            last = next;
+        }
+        assert!(holds_no_chunk(&block));
+    }
+
+    #[test]
+    fn without_a_turn_or_a_task_there_is_no_region() {
+        // Without a task: outside.
+        {
+            let _lives = Lives::start();
+            let value = filled_in(1, 100, 1);
+            region_reset(1);
+            assert_eq!(value.place(), Where::Outside);
+            assert!(is_all(&value, 1));
+        }
+        // Without an open turn: the block's pages, before its first turn
+        // and after one.
+        let block = Block::with_budget(8 * BLOCK);
+        let _in = enter(&block);
+        for _ in 0..2 {
+            let _lives = Lives::start();
+            let to = region(1);
+            assert!(to.0.is_none());
+            let value = filled(100, 2);
+            region_reset(1);
+            assert_eq!(value.place(), Where::Block);
+            assert!(is_all(&value, 2) && holds_no_chunk(&block));
+            drop(Turn::start());
+        }
+    }
+
+    #[test]
+    fn a_region_the_budget_has_no_room_for_leaves_cuts_where_they_go() {
+        // The space and one chunk fit, no second chunk.
+        let block = Block::with_budget(2 * BLOCK);
+        let _in = enter(&block);
+        let _turn = Turn::start();
+        let _lives = Lives::start();
+        let own = filled(80, 1);
+        let a = filled_in(1, 80, 2);
+        {
+            let to = region(2);
+            assert!(to.0.is_none());
+            let b = filled(80, 3);
+            assert_eq!(b.as_ptr().addr(), own.as_ptr().addr() + 80);
+            // From region 1 as well: cuts stay in it.
+            let _one = region(1);
+            let two = region(2);
+            assert!(two.0.is_none());
+            let c = filled(80, 4);
+            assert_eq!(c.as_ptr().addr(), a.as_ptr().addr() + 80);
+            assert!(is_all(&own, 1) && is_all(&a, 2) && is_all(&b, 3) && is_all(&c, 4));
+        }
+        assert_eq!(now_and_taken(&block), (0, 0b10));
+        // Region 1 emptied, its room serves region 2.
+        drop(a);
+        region_reset(1);
+        let d = filled_in(2, 80, 5);
+        assert_eq!((now_and_taken(&block), extra(&block)), ((0, 0b100), 1));
+        assert!(is_all(&own, 1) && is_all(&d, 5));
+    }
+
+    #[test]
+    fn an_inner_lives_leaves_a_region_an_outer_one_holds() {
+        let block = Block::with_budget(8 * BLOCK);
+        let _in = enter(&block);
+        let _turn = Turn::start();
+        let own = filled(80, 1);
+        let _outer = Lives::start();
+        let a = filled_in(1, 80, 2);
+        {
+            let _inner = Lives::start();
+            let to = region(1);
+            assert!(to.0.is_none());
+            let stays = filled(80, 3);
+            assert_eq!(stays.as_ptr().addr(), own.as_ptr().addr() + 80);
+            drop(to);
+            region_reset(1);
+            let b = filled_in(2, 80, 4);
+            {
+                let _innermost = Lives::start();
+                region_reset(2);
+                let c = filled_in(3, 80, 5);
+                assert_eq!(now_and_taken(&block), (0, 0b1110));
+                assert!(is_all(&a, 2) && is_all(&b, 4) && is_all(&c, 5));
+            }
+            assert_eq!(now_and_taken(&block), (0, 0b110));
+            assert!(is_all(&a, 2) && is_all(&stays, 3) && is_all(&b, 4));
+        }
+        assert_eq!((now_and_taken(&block), extra(&block)), ((0, 0b10), 1));
+        // The outer one cuts into its region again, and empties it.
+        let next = filled_in(1, 80, 6);
+        assert_eq!(next.as_ptr().addr(), a.as_ptr().addr() + 80);
+        assert!(is_all(&own, 1) && is_all(&a, 2) && is_all(&next, 6));
+        drop((a, next));
+        region_reset(1);
+        assert!(holds_no_chunk(&block));
+    }
+
+    #[test]
+    fn regions_left_by_a_panic_go_back_to_the_one_before() {
+        let block = Block::with_budget(8 * BLOCK);
+        let _in = enter(&block);
+        let _turn = Turn::start();
+        let _outer = Lives::start();
+        let _to = region(1);
+        let a = filled(80, 1);
+        unwound(|| {
+            let _inner = Lives::start();
+            let _two = region(2);
+            let _b = filled(80, 2);
+            let _three = region(3);
+            let _c = filled(BLOCK + 1000, 3);
+            assert_eq!((now_and_taken(&block), extra(&block)), ((3, 0b1110), 5));
+            std::panic::resume_unwind(Box::new(()));
+        });
+        assert_eq!((now_and_taken(&block), extra(&block)), ((1, 0b10), 1));
+        let next = filled(80, 4);
+        assert_eq!(next.as_ptr().addr(), a.as_ptr().addr() + 80);
+        assert!(is_all(&a, 1) && is_all(&next, 4));
+        // The region the panic emptied is the outer one's to take now.
+        let b = filled_in(2, 80, 5);
+        assert!(is_all(&a, 1) && is_all(&next, 4) && is_all(&b, 5));
+    }
+
+    #[test]
+    fn a_block_dropped_with_its_regions_gives_every_segment_back() {
+        // With cuts going to the turn's own region and to another. A thread
+        // of its own starts with no spares, so what the block gives back is
+        // seen there, segment by segment: Miri does not report a lost one,
+        // which lies in a chunk the pool still reaches. It does report a lost
+        // run of segments, the turn's space and the regions' fields.
+        for now in [0, 2] {
+            let test = move || {
+                let block = Block::with_budget(16 * BLOCK);
+                let entered = enter(&block);
+                // Kept past the drop of the block, as no guard would.
+                std::mem::forget(Turn::start());
+                let page =
+                    std::mem::ManuallyDrop::new(List::<u8>::with_capacity_in(8, place::Block));
+                let cuts = [(0, TURN + 1), (1, 100), (2, 100), (1, BLOCK + 1000)]
+                    .map(|(k, size)| std::mem::ManuallyDrop::new(filled_in(k, size, 1)));
+                std::mem::forget(region(now));
+                assert_eq!((now_and_taken(&block), extra(&block)), ((now, 0b110), 5));
+                let mut held =
+                    [&page, &cuts[0], &cuts[1], &cuts[2]].map(|cut| cut.as_ptr().addr() / BLOCK);
+                drop(entered);
+                drop(block);
+                let mut given = SPARE.with(|spare| spare.0.get()).map(number);
+                held.sort_unstable();
+                given.sort_unstable();
+                assert_eq!(given, held);
+            };
+            std::thread::spawn(test).join().unwrap();
+        }
+    }
 }
