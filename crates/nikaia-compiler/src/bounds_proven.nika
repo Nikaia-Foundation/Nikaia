@@ -1430,7 +1430,7 @@ fn bp_measures(
 				let walked = bounds_aggressive(
 					walked_params(args, config),
 					body,
-					bp_names(nonnegative_locals(body), words),
+					bp_names(nonnegative_locals(body, context.handed), words),
 					inner,
 					program,
 					words,

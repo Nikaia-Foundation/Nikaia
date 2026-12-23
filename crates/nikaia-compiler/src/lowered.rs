@@ -2390,6 +2390,17 @@ mod maps_lowered {
 pub use maps_lowered::*;
 
 #[allow(unsafe_code)]
+mod measures_walk_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/measures_walk.rs");
+}
+#[allow(unused_imports)]
+pub use measures_walk_lowered::*;
+
+#[allow(unsafe_code)]
 mod migrate_print_throws_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2883,6 +2894,28 @@ mod prover_walk_lowered {
 }
 #[allow(unused_imports)]
 pub use prover_walk_lowered::*;
+
+#[allow(unsafe_code)]
+mod recursion_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/recursion.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_lowered::*;
+
+#[allow(unsafe_code)]
+mod recursion_stack_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/recursion_stack.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_stack_lowered::*;
 
 #[allow(unsafe_code)]
 mod render_lowered {
@@ -3835,6 +3868,10 @@ pub mod maps {
     #[allow(unused_imports)]
     pub use super::{MpHeld, MpShape, MpFnMaps, mp_analyse};
 }
+pub mod measures_walk {
+    #[allow(unused_imports)]
+    pub use super::{MeasuresAsked, MeasureForm, MEASURE_OPEN, MEASURE_KEPT, MEASURE_SMALLER, MEASURE_HALVED, measures_key};
+}
 pub mod migrate_print_throws {
     #[allow(unused_imports)]
     pub use super::{migrate_print_throws_exports, migrate_print_throws_nika, migrate_print_throws_lambdas, migrate_print_throws_markdown_lambdas, migrate_print_throws_markdown};
@@ -4011,6 +4048,14 @@ pub mod prover_state {
 pub mod prover_walk {
     #[allow(unused_imports)]
     pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
+}
+pub mod recursion {
+    #[allow(unused_imports)]
+    pub use super::{RecSite, RecOpaque, RecFunction, RecLoop, RecGraph, recursion_graph, recursion_asked, recursion_terminates_report};
+}
+pub mod recursion_stack {
+    #[allow(unused_imports)]
+    pub use super::{recursion_stack_report};
 }
 pub mod render {
     #[allow(unused_imports)]
@@ -4207,4 +4252,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "a8c48b6f848c214cecbb58a976a71ef67febaa4d7103b2dffa260acb73f94dc1";
+pub const LOWERED_DIGEST: &str = "1975aba08507541a0ea7c060a16f9cc4d7a0bdc654419d0565e1dafe8e2ef8b7";
