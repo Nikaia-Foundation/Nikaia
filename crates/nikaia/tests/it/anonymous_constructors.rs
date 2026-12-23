@@ -15,9 +15,9 @@
 //! What a program built this way computes is in
 //! `tests/language/src/anonymous_constructors.nika`.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -28,11 +28,11 @@ fn lowered(source: &str) -> String {
         .rust
 }
 
-fn refusals(source: &str) -> Vec<nikaia::check::Finding> {
+fn refusals(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code == "NK1149")
@@ -93,7 +93,7 @@ fn a_constructed_vec_keeps_its_element_type() {
     .expect("it parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    let found: Vec<_> = nikaia::check::check(&parsed, &own, &library)
+    let found: Vec<_> = nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code == "NK1106")
@@ -148,11 +148,11 @@ fn a_package_that_nothing_describes_is_not_refused() {
     assert!(found.is_empty(), "{found:#?}");
 }
 
-fn every_finding(source: &str) -> Vec<nikaia::check::Finding> {
+fn every_finding(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library).findings
+    nikaia::testing::check::check(&parsed, &own, &library).findings
 }
 
 /// **The other three collections are built** (0.0.232), and a `std` type with
@@ -225,7 +225,7 @@ fn a_struct_without_a_constructor_is_not_called() {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    let found: Vec<_> = nikaia::check::check(&parsed, &own, &library)
+    let found: Vec<_> = nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code == "NK1190")

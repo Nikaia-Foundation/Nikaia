@@ -37,7 +37,7 @@ impl CheckState {
 	fn a_build_time_run_over_its_bound(
 		ref mut self,
 		bound: String,
-		over: ref String,
+		over: String,
 		value_fn: String,
 		span: ref Span,
 	) sync {

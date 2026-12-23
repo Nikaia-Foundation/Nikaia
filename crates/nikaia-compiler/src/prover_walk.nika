@@ -8846,7 +8846,7 @@ fn raw_sink_stated_findings(
 fn raw_sink_part(
 	mut walk: ProverWalk,
 	sink: ref ParamSink,
-	shown: ref String,
+	shown: String,
 	part: ref Expr,
 	span: Span,
 	scope: ref ProverScope,
@@ -9171,6 +9171,7 @@ fn raw_sink_finding(
 		holes_of,
 	)
 	let mut notes: Vec[String] = [outside_note(first, source)]
+	let root = joined_root_name(first)
 	let mut help: String = ""
 	if sink.kind == "markup" {
 		notes.push("Markup from outside can carry a script that runs in the page of whoever opens it.")
@@ -9180,10 +9181,10 @@ fn raw_sink_finding(
 		help = f"Hand it to the statement as a value, a hole `:name` in the text and `{first}` under `\"name\"` in `execute`'s `parameters`; or, where it names a table or a column, check it where it arrives: `throw BadInput({first}) if !db::is_identifier({first})`, after which it is proved. If the program means to send SQL from outside, `untrusted-sql = true` under `[allow]` in the manifest builds it."
 	} else if sink.kind == "option" {
 		notes.push("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` before it ends only the `-` options.")
-		help = f"Check it where it arrives: `if !process::is_operand({first}) {{ process::exit(2) }}` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `\"./\" + {first}` or as the path of a root it is joined under (`dir.join({first}).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it."
+		help = f"Check it where it arrives: `if !process::is_operand({first}) {{ process::exit(2) }}` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `\"./\" + {first}` or as the path of a root it is joined under (`{root}.join({first}).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it."
 	} else if sink.kind == "options" || sink.kind == "element" {
 		notes.push("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` in it ends only the `-` options.")
-		help = f"Push into `{first}` only values checked where they arrive, `if !process::is_operand(name) {{ process::exit(2) }}`, which refuses a leading `-` and `/`, or files as `\"./\" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it."
+		help = f"Push into `{first}` only values checked where they arrive, `if !process::is_operand(name) {{ process::exit(2) }}`, which refuses a leading `-` and `/`, or files as `\"./\" + name` or as the paths of a root they are joined under (`{root}.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it."
 	} else {
 		notes.push("No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.")
 		help = "Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var(\"EDITOR\") ?? \"\" { \"vim\" => \"vim\", \"nano\" => \"nano\", else => \"vi\", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it."
@@ -17161,4 +17162,26 @@ fn prover_mutable_fields(
 			else => {},
 		}
 	}
+}
+
+// The placeholder a help writes for the root a value from outside is joined
+// under: the first of `root`, `base`, `top`, `root2`, `root3`, ... that the
+// written value does not name, so the help never reads `root.join(root)`
+// (#2762).
+fn joined_root_name(written: String) -> String {
+	let words: Vec[String] = written.split(fn(c: char) {
+		!(c.is_alphanumeric() || c == '_')
+	}).map(fn(w) {
+		w.clone()
+	}).collect()
+	for name in ["root", "base", "top"] {
+		if !words.contains(name) {
+			return name.clone()
+		}
+	}
+	let mut at = 2
+	while words.contains(f"root{at}") {
+		at += 1
+	}
+	return f"root{at}"
 }

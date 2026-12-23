@@ -14,8 +14,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 use crate::assets::Reads;
 use crate::ast::Expr;
-use crate::contracts::ty::Ty;
 use crate::parser::Parsed;
+use nikaia_compiler::ty::Ty;
 
 /// **What an initialiser of literals comes to**, folded while the program is
 /// built: `parsed` is the file being checked, `beside` every file of the
@@ -34,10 +34,7 @@ pub(crate) fn evaluate(
 ) -> Result<BuildValue, BtRefusal> {
     let mut units: Vec<&Parsed> = vec![parsed];
     units.extend(beside.iter().copied());
-    let views: Vec<_> = units
-        .iter()
-        .map(|parsed| crate::check::parsed_view_of(parsed))
-        .collect();
+    let views: Vec<_> = units.iter().map(|parsed| parsed.view()).collect();
     let host = Host {
         units: &units,
         reads,

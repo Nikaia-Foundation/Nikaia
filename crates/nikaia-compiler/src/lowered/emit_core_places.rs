@@ -156,7 +156,8 @@ impl EmitState {
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         let outer = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
         out.push(&format!(" {{\n{}", inner));
-        out.push("Some(__nikaia_it) => ");
+        let stepped = self.facts.counted.contains(&node_key(receiver)) && world.words.resolve(method) == "position";
+        if stepped { out.push("Some(mut __nikaia_it) => "); } else { out.push("Some(__nikaia_it) => "); }
         if !flattens { out.push("Some("); }
         let copy = self.facts.owned_copies.contains(&node_key(receiver));
         let held_copy = walk.reached_copy;
@@ -564,6 +565,7 @@ impl EmitState {
         match found {
             FactNarrowing::Integer => 1,
             FactNarrowing::FromFloat => 2,
+            FactNarrowing::IntoLanes(_) => 1,
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -571,6 +573,13 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_cast<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, operand: &Expr, ty: &Type, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let into = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided);
+        self.emit_core_cast_into(world, walk, out, host, operand, &into, depth, flow, scope)?;
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_cast_into<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, operand: &Expr, into: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut viewed = false;
         match operand {
             Expr::Variable(name, _) => {
@@ -585,7 +594,7 @@ impl EmitState {
             out.push(&format!("{}::try_from(", into));
             self.emit_core_operand(world, walk, out, host, operand, viewed, depth, flow, scope)?;
             out.push(").unwrap_or_else(|_| panic!(\"the value does not fit in an `");
-            out.push(&into);
+            out.push(into);
             out.push("`\"))");
         } else if kind == 2 {
             out.push(&format!("nikaia_std::num::to_{}(", into));
@@ -669,8 +678,13 @@ impl EmitState {
                 }
                 out.push(": ");
                 out.push(&before);
-                if self.facts.lent_fields.contains(&node_key(value)) { out.push("&"); }
+                let opened: String = nikaia_std::index::or(match self.facts.opened_fields.get(&node_key(value)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                if opened != "" { out.push("("); } else if self.facts.lent_fields.contains(&node_key(value)) { out.push("&"); }
                 self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                if opened != "" { out.push(&format!("){}", opened)); }
                 if self.ledger_either_result(world, value) && self.owned_text_field(world, &owner, &plain) { out.push(".into()"); }
                 if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
                 out.push(&after);

@@ -44,6 +44,32 @@ fn check_core_stmt_expects_a_lambda(value: ref Expr) -> bool sync {
 	}
 }
 
+/// **The view a written list type asks of its items** (#4365): `ref P` of
+/// `Vec[ref P]`, `Array[ref P]` or `Seq[ref P]`, where the value is a method
+/// chain whose lambdas may hand such views back; else nothing.
+fn check_core_stmt_items_viewed(written: ref Ty, value: ref Expr) -> Ty? sync {
+	let a_chain = match value {
+		Expr::MethodCall { .. } => true,
+		else => false,
+	}
+	if !a_chain {
+		return null
+	}
+	match written {
+		Ty::Named { name, args, view } => {
+			let list = a_type_base(name)
+			if view || args.len() != 1 || (list != "Vec" && list != "Array" && list != "Seq") {
+				return null
+			}
+			if args[0].is_a_view() {
+				return args[0].clone()
+			}
+		},
+		else => {},
+	}
+	return null
+}
+
 /// A function type, the one a lambda assigned to it is checked against.
 fn check_core_stmt_a_fn_type(ty: ref Ty) -> bool sync {
 	return match ty {
@@ -1212,6 +1238,23 @@ fn check_core_stmt_has_no_arithmetic(world: ref CheckWorld, ty: ref Ty) -> bool 
 		|| is_a_text_position(ty)
 }
 
+/// The view of a type a `let` over a place binds (ADR-views-v5 D5): text is
+/// a text view, as an unwritten `let` over a `String` place is, another
+/// named type its `view`; any other type stays as written.
+fn check_core_stmt_viewed(ty: ref Ty) -> Ty sync {
+	if ty == a_string_type() {
+		return Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
+	}
+	return match ty {
+		Ty::Named { name, args, .. } => Ty::Named {
+			name: name.clone(),
+			args: args.clone(),
+			view: true,
+		},
+		else => ty.clone(),
+	}
+}
+
 /// A name nothing typed bound to `bound`.
 fn check_core_stmt_lent_let(
 	mut state: CheckState,
@@ -1724,10 +1767,23 @@ fn check_core_stmt_let[H: CheckHost](
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
 	let findings_before = state.findings.len() as i64
+	// **Items asked as views reach the chain's lambdas** (#4365): a lambda
+	// of `let ps: Vec[ref P] = all.iter().map(fn(u) { u.p }).collect()`
+	// hands back a view of what its parameter views.
+	let outer_views: Ty? = state.flow.views_wanted?.clone()
+	state.flow.views_wanted = null
+	if ty != null {
+		let t: ref Type = ty ?? return check_core_stmt_unit()
+		state.flow.views_wanted = check_core_stmt_items_viewed(
+			written_ty(world.words, world.here.aliases, t),
+			value,
+		)
+	}
 	state.flow.lending_let = !mutable
 	let found = check_core_expr(state, world, host, value, span)
 	state.flow.lending_let = false
 	state.flow.lambda_expected = null
+	state.flow.views_wanted = outer_views
 	// **A declared function bound without a type** (#582): called through
 	// the name with its parameters by value, as a parameter of function type
 	// is (#757).
@@ -1931,8 +1987,24 @@ fn check_core_stmt_let[H: CheckHost](
 			world,
 			value,
 		))
+	// **A `let` over a choice of places, one read through something lent, is
+	// a view of the place it comes to** (ADR-views-v5 D5, #4322): each arm is
+	// lent where it stands, and nothing is handed over.
+	let lent_choice = over_part == 0
+		&& !mutable
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& found != a_string_type()
+		&& found != Ty::Nullable(a_string_type())
+		&& state.lent_choice_of_places(world, value, found)
+	if lent_choice {
+		check_core_stmt_lent_names(state, world, names)
+	}
 	if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part {
 		check_core_stmt_lent_let(state, world, names, span)
+	} else if lent_choice {
+		// Lent arm by arm above.
 	} else if over_part == 1 && state.takes_away(world, found) {
 		// **Only read, it is a view of the part** (ADR-views-v5 D23): lent
 		// below as a `let` over a place, and nothing is taken out.
@@ -2116,6 +2188,21 @@ fn check_core_stmt_let[H: CheckHost](
 		// `let k: i64 = n.get()` names what is under the stamp, and no word
 		// turns a `Seen[T]` into a `T`, so the local stays stamped.
 		bound = if found.is_seen() && !want.is_seen() { stamped_type(want) } else { want }
+		// **A `let` over a place is a view of it, whatever type it writes**
+		// (ADR-views-v5 D5, ADR-text-representation-v2 D2, #4540): the emitter
+		// lends it (`lent_lets`), so the name is typed the view, as an
+		// unwritten one is, and a keeper handed it is refused here.
+		if element_view == 0
+			&& !found.is_seen()
+			&& !mutable
+			&& !moved_out
+			&& !handing_refused
+			&& shape.len() == 0
+			&& check_core_stmt_a_place(state, value)
+			&& state.facts.lent_lets.contains(span.start as i64)
+			&& state.takes_away(world, found) {
+			bound = check_core_stmt_viewed(bound)
+		}
 	} else if mutable && state.flow.mixed_text.contains(name) && found.is_a_view() && check_core_stmt_literal(value) != null {
 		// **A `let mut` of a literal that is later given views and text of its
 		// own holds `EitherText`** (ADR-text-representation-v2 D13, D14, #840): the literal is
@@ -2187,14 +2274,16 @@ fn check_core_stmt_let[H: CheckHost](
 					// is, so it is typed the view the emitter writes.
 					// Where handing it over was refused already (`NK2106`), that one
 					// refusal stands.
-					if !mutable
+					// So is one over a choice of places (#4322, `lent_choice`).
+					let lent_place = !mutable
 						&& !moved_out
 						&& !handing_refused
 						&& names.len() == 1
 						&& shape.len() == 0
 						&& check_core_stmt_a_place(state, value)
 						&& state.facts.lent_lets.contains(span.start as i64)
-						&& state.takes_away(world, found) {
+						&& state.takes_away(world, found)
+					if lent_place || lent_choice {
 						match found {
 							Ty::Named { name: n, args: a, view: v } => {
 								if !v {
@@ -2886,12 +2975,20 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	local.open_number = open
 	// **What a `let` says of a byte vector's lanes proves a lookup's index**
-	// (ADR-377 D10): a name bound once to a proved vector, or to a list of them.
-	if !mutable
-		&& names.len() == 1
+	// (ADR-377 D10): a name bound to a proved vector, or to a list of them; a
+	// `let mut` one keeps it where its block's assignments do (#4299,
+	// `lanes_of_a_mut`).
+	if names.len() == 1
 		&& shape.len() == 0
 		&& (check_simd_kind(local.ty) == "Fixed" || check_simd_element(local.ty) != null) {
-		local.lanes_at_most = state.lanes_at_most(world, value)
+		let mut resting: Vec[i64] = []
+		local.lanes_at_most = state.lanes_at_most_resting(world, value, resting)
+		if resting.len() > 0 {
+			state.flow.lanes_rests.insert(local.id, resting)
+		}
+		if !mutable {
+			state.lanes_bound(world, value, local.id, local.ty)
+		}
 	}
 	local.literal = literal
 	local.without_mut = without_mut
@@ -4233,6 +4330,40 @@ fn check_core_stmt_text_elements(over: ref Ty) -> bool sync {
 	}
 }
 
+/// **Whether a name filled from the walked list before the `for` and read
+/// after it may view the list** (ADR-views-v5 D34, #4364): one whose type is
+/// a number, a `bool`, a `char` or a tuple, nullable or array of them holds
+/// no view, so its later read leaves the list free to be taken.
+fn check_core_stmt_viewed_after(state: ref CheckState, last: ref CheckLastWalk) -> bool sync {
+	if !last.viewed {
+		return false
+	}
+	return last.viewers.iter().any(fn(name) {
+		match state.binding(name) {
+			null => true,
+			found => !check_core_stmt_holds_no_view(found.ty),
+		}
+	})
+}
+
+/// A type made only of scalars a copy carries: no part of it can view.
+fn check_core_stmt_holds_no_view(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			if view {
+				return false
+			}
+			if name == "Array" && args.len() == 2 {
+				return check_core_stmt_holds_no_view(args[0])
+			}
+			args.is_empty() && copies_scalar_bytes(name) > 0
+		},
+		Ty::Tuple(parts) => parts.iter().all(fn(part) { check_core_stmt_holds_no_view(part) }),
+		Ty::Nullable(inner) => check_core_stmt_holds_no_view(inner),
+		else => false,
+	}
+}
+
 /// Whether `name` is bound as the walk before the body found it: by a `let`,
 /// the head of a `for` around, or as a parameter.
 fn check_core_stmt_bound_as_walked(
@@ -4764,11 +4895,13 @@ fn check_core_stmt_for[H: CheckHost](
 					body,
 					last,
 				) && check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
-			} else if !last.viewed && check_core_stmt_a_name_handed_whole(world, bindings, body) {
-				// A name filled from the list before and read after keeps
-				// it lent (`es` holding `n.raw` of an earlier walk, #3811).
-				takes = check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
-			},
+			} else if !check_core_stmt_viewed_after(state, last)
+				&& check_core_stmt_a_name_handed_whole(world, bindings, body) {
+					// A name filled from the list before and read after keeps
+					// it lent (`es` holding `n.raw` of an earlier walk, #3811),
+					// unless its type holds no view (#4364).
+					takes = check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
+				},
 		}
 	}
 	if takes {
@@ -5544,15 +5677,12 @@ fn check_core_stmt[H: CheckHost](
 			bounds,
 			span,
 		),
-		Stmt::Assign { target, op, value, .. } => check_core_stmt_assign(
-			state,
-			world,
-			host,
-			target,
-			op,
-			value,
-			span,
-		),
+		Stmt::Assign { target, op, value, .. } => {
+			let changes_from = state.flow.changes_bound.len() as i64
+			let assigned = check_core_stmt_assign(state, world, host, target, op, value, span)
+			state.lanes_assigned(world, target, op, value, changes_from)
+			assigned
+		},
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
 		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => check_core_stmt_for(
 			state,
@@ -6221,6 +6351,14 @@ fn check_core_block[H: CheckHost](
 			state.flow.async_group_frame = state.scope.len() as i64 - 1
 		}
 		let ty = check_core_stmt(state, world, host, stmt.node, stmt.span)
+		match stmt.node {
+			Stmt::Let { names, shape, mutable, .. } => if mutable
+				&& names.len() == 1
+				&& shape.len() == 0 {
+				state.lanes_of_a_mut(world, block, at, world.words.resolve(names[0]))
+			},
+			else => {},
+		}
 		if joins {
 			state.flow.async_group = group
 			state.flow.async_group_frame = group_frame
@@ -6310,6 +6448,7 @@ fn check_core_block[H: CheckHost](
 	state.copies_of_a_run(world, block)
 	state.a_collect_only_reread(world, block)
 	state.lent_lets_end()
+	state.lanes_settled()
 	state.scope.pop()
 	return tail
 }

@@ -46,7 +46,7 @@ fn emit_match_else_unreachable(world: ref EmitWorld, arms: ref Vec[MatchArm]) ->
 		}
 		let first = emit_text(world, path[0])
 		if owner == "" {
-			owner = first
+			owner = first.clone()
 		} else if owner != first {
 			return false
 		}
@@ -655,7 +655,7 @@ impl EmitState {
 						if i > 0 {
 							out.push(" | ")
 						}
-						let own = sets[i]
+						let own = sets[i].clone()
 						i += 1
 						if own.len() > 0 {
 							let written: i64? = self.emit_core_set_pattern_written(
@@ -1827,7 +1827,7 @@ impl EmitState {
 					bare = (opened.strip_suffix(">") ?? "").clone()
 				}
 				inside = flow with { caught_named: own }
-				let named_member: String? = member
+				let named_member: String? = member.clone()
 				inside_scope = scope.clone() with { caught_member: named_member, caught_boxed: [] }
 				let ask = if m == 0 { "if" } else { " else if" }
 				out.push(f"{ask} nikaia_std::error::holds::<{bare}>(&*error) {{ let error = nikaia_std::error::opened::<{bare}>(error); ")
@@ -2444,7 +2444,7 @@ fn emit_kind_narrowed(read: String) -> (String, String) {
 		return ("", "")
 	}
 	let parameter = parts[0].clone()
-	let case = parts[1]
+	let case = parts[1].clone()
 	let close: String = ").unwrap()"
 	if case == "Text" {
 		return (f"nikaia_std::kind::text::<{parameter}>(&", close)

@@ -28,9 +28,9 @@
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeMap;
 
-use nikaia::check::MethodCalls;
-use nikaia::contracts::{Ledger, LedgerOps, STD, Sync, sync};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::MethodCalls;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync, sync};
+use nikaia::testing::parser::parse_to_ast;
 
 /// Part II 12.2's idiom, with a helper below it so the propagation is visible.
 const IDIOM: &str = "fn tally(counter: SharedMut[i32]) {\n\
@@ -247,7 +247,7 @@ fn one_call_allocates_the_lock_as_well_as_the_handle() {
 
 fn lowered(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the fixture parses");
-    nikaia::emit::emit_program(&parsed, nikaia::emit::Build::default())
+    nikaia::testing::emit::emit_program(&parsed, nikaia::testing::emit::Build::default())
         .expect("the fixture lowers")
         .rust
 }

@@ -1,0 +1,764 @@
+use std::collections
+use compiler
+
+// The ledger's derived columns (ADR-288 D22, ADR-281 D3), over the units of a
+// package (#4183, ADR-294 D21): the walks and fixpoints are the compiler's
+// (`touch.nika`, `locks.nika`, `sync.nika`); what is here builds each unit's
+// view of its `Parsed` and hands over the holes the emitter reads in a
+// unit's expression.
+
+/// **Give every function in the ledger the `touches` its body earns**
+/// (ADR-288 D22): the walk, the fixpoint (callees first, ADR-100 D7) and the
+/// answer written only where nobody said are `touch.nika`'s `touches_infer`.
+pub fn touch_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+) {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	compiler::touches_infer(ledger, views, library, resolved, fn(unit, expr) {
+		return emit::literal_expressions(units[unit], expr)
+	})
+}
+
+/// **Which parameters each function of the package keeps** (ADR-views-v5
+/// D2, ADR-277 D17): the walk and the least fixpoint are `keeps.nika`'s
+/// `keeps_infer`; what is here hands it each unit's view and holes.
+pub fn keeps_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+) -> compiler::KeepsColumn {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	return compiler::keeps_infer(ledger, views, library, resolved, fn(unit, expr) {
+		return emit::literal_expressions(units[unit], expr)
+	})
+}
+
+/// **The free calls a lambda's body makes**, for the checker to remember
+/// with the function field it is stored in (ADR-230 D1).
+pub fn locks_free_calls(
+	parsed: ref Parsed,
+	body: ref compiler::Block,
+) -> collections::BTreeSet[String] {
+	return compiler::free_calls(body, parsed.interner, fn(name) {
+		return parsed.unaliased(name)
+	}, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	})
+}
+
+/// **Give every function of this package its `touches_a_lock`** (ADR-281
+/// D3): `locks.nika`'s `locks_infer` (#1913). `resolved` is the checker's
+/// answer about method calls, keyed by the function names the ledger uses;
+/// the walk reads what was resolved **outside** a `spawn`.
+pub fn locks_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, compiler::CheckStoredCode],
+) {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	compiler::locks_infer(ledger, views, library, resolved, stored, fn(unit, expr) {
+		return emit::literal_expressions(units[unit], expr)
+	})
+}
+
+/// **Every place one unit can pause where it promised not to** (ADR-288
+/// D2, `NK2202`): `sync.nika`'s `sync_violations`.
+pub fn sync_check(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> Vec[compiler::Violation] {
+	return compiler::sync_violations(parsed.view(), own, library, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	})
+}
+
+/// **Give every function the `sync` its body earns** (ADR-288), and what
+/// the inference learned for the build to say (ADR-288 D29 and D32); the
+/// keepers' column is the `keeps` pass's, so it starts empty here.
+pub fn sync_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+) -> compiler::ModulesNoted {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let noted = compiler::sync_infer(ledger, views, library, resolved, fn(unit, expr) {
+		return emit::literal_expressions(units[unit], expr)
+	})
+	return compiler::ModulesNoted {
+		by_code: noted.by_code,
+		why: noted.why,
+		column: compiler::modules_noted_none().column,
+	}
+}
+
+/// The name an error gets when the compiler cannot name it: ADR-024 D1's
+/// `?`, the absence of a claim rather than a type.
+comptime UNNAMED_ERROR: String = "?"
+
+/// **Give every `throws` function of this package its `fails_with`** (Part I
+/// 7.1, ADR-023 D1): the walk, the graph, the places, the fixpoint and the
+/// answer written into the ledger are `throws.nika`'s (ADR-100 D7). What is
+/// here hands in each unit with what one expression reaches (`calls.nika`'s
+/// `callee_of`, the one resolution rule of ADR-288) and what a task
+/// contributes. A callee the graph does not hold still has the set the
+/// ledger gives it (ADR-grammar-actions-v1 D6).
+pub fn throws_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, compiler::CheckStoredCode],
+	checked: ref Vec[check::Checked],
+) {
+	let mut graph = compiler::throws_graph(ledger, library, resolved)
+	let fatal = graph.fatal.clone()
+	let places = compiler::throws_places(ledger, library, stored.clone(), graph)
+	let empty = compiler::CheckFacts::empty()
+	for (at, parsed) in units.iter().enumerate() {
+		let facts = if at < checked.len() { checked[at].facts } else { empty }
+		let tasks = task_facts(facts)
+		compiler::unit_throws(parsed.program, parsed.interner, fn(expr) {
+			return emit::literal_expressions(parsed, expr)
+		}, fn(expr) {
+			return match expr {
+				// **A task's crash, where the task can panic** (ADR-async-v7
+				// D35): the walk is `panics.nika`'s.
+				compiler::Expr::Async(task, _, _, _, _) => crashed(
+					parsed,
+					task,
+					tasks,
+					ledger,
+					library,
+				),
+				else => contribution(parsed, expr, ledger, library, fatal, facts.thrown_types),
+			}
+		}, ledger, library, contracts::raw_sinks_are_warn(), graph)
+	}
+	compiler::throws_record(ledger, graph, places)
+}
+
+/// **What the checker learned that the panic walk of a task reads**: its
+/// arithmetic, negations, shifts, map keys and the lists placed in a block.
+fn task_facts(facts: ref compiler::CheckFacts) -> compiler::PanicFacts sync {
+	return compiler::PanicFacts {
+		checked: true,
+		arithmetic: facts.arithmetic.clone(),
+		negations: facts.negations.clone(),
+		shifts: facts.shifts.clone(),
+		map_keys: facts.map_keys.keys().map(fn((key, _)) { return key }).collect(),
+		proven_indices: collections::BTreeSet(),
+		proven_arithmetic: collections::BTreeSet(),
+		proven_negations: collections::BTreeSet(),
+		placed: facts.placed_in_block.clone(),
+	}
+}
+
+/// What `async e` contributes: `task::Crashed` where its task can panic,
+/// `task::OverBudget` where it builds in its block (ADR-327 D13), nothing
+/// otherwise.
+fn crashed(
+	parsed: ref Parsed,
+	task: ref compiler::Expr,
+	facts: ref compiler::PanicFacts,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> compiler::Contribution sync {
+	let can = compiler::panics_of_task(task, parsed.program.items, parsed.interner, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	}, facts, own, library)
+	let places = compiler::places_of_task(task, parsed.program.items, parsed.interner, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	}, facts, own, library)
+	let mut errors: Vec[String] = []
+	if can {
+		errors.push("task::Crashed")
+	}
+	if places {
+		errors.push("task::OverBudget")
+	}
+	return compiler::Contribution { call: null, given: [], errors: errors, fatal: [], result: null }
+}
+
+/// **What one expression hands the throw-set walk**: the function of this
+/// package it calls, the errors a library's call brings, and the type its
+/// value has.
+fn contribution(
+	parsed: ref Parsed,
+	expr: ref compiler::Expr,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	fatal: ref collections::BTreeSet[String],
+	thrown: ref collections::BTreeMap[i64, String],
+) -> compiler::Contribution sync {
+	// **A value no call made raises the type the checker gave it** (Part I
+	// 7.1, #3478): `throw e` after `let e = Bad { .. }`.
+	let typed = thrown[compiler::id_of(expr) as i64]?.clone()
+	let reach = compiler::callee_of(parsed.interner, expr, own, library, parsed.program.items)
+		?? return compiler::Contribution {
+			call: null,
+			given: [],
+			errors: [],
+			fatal: [],
+			result: typed,
+		}
+	let mut given: Vec[String] = []
+	let callee = match reach {
+		compiler::Callee::Own(name) => own.functions[name],
+		compiler::Callee::Library { key, .. } => library.functions[key],
+		else => null,
+	}
+	let result = callee?.signature?.result?.text() ?? typed
+	let mut call: String? = null
+	let mut errors: Vec[String] = []
+	match reach {
+		compiler::Callee::Own(name) => call = name.clone(),
+		compiler::Callee::Library { key, .. } => match library.functions[key] {
+			null => {},
+			contract => errors = from_given(parsed, expr, contract, own, library, given),
+		},
+		// **A call by a name of this function is the place that name is**
+		// (ADR-351 D1, D4), where the checker saw one; `@name` asks.
+		compiler::Callee::Opaque(name) => match name {
+			null => errors.push(UNNAMED_ERROR.clone()),
+			written => call = f"@{written}",
+		},
+		else => {},
+	}
+	let fatal_errors = errors.iter().filter(fn(e) { return fatal.contains(e) }).cloned().collect()
+	return compiler::Contribution {
+		call: call,
+		given: given,
+		errors: errors,
+		fatal: fatal_errors,
+		result: result,
+	}
+}
+
+/// **A library's `from(p)` is what this call hands `p`** (ADR-351 D4): a
+/// function of this package named there is called by the library (into
+/// `given`), one of a library brings its ledger's set; anything else is code
+/// this walk does not see, `?`.
+fn from_given(
+	parsed: ref Parsed,
+	expr: ref compiler::Expr,
+	contract: ref compiler::FnContract,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	mut given: Vec[String],
+) -> Vec[String] sync {
+	let mut out: Vec[String] = []
+	for error in contract.fails_with {
+		if !compiler::throws_given(error) {
+			out.push(error.clone())
+			continue
+		}
+		let param = error.strip_prefix("from(")?.strip_suffix(")") ?? ""
+		let position = contract.signature?.params?.iter()?.position(fn((p, _)) {
+			return p == param
+		})
+		match argument_name(parsed, expr, position) {
+			null => out.push(UNNAMED_ERROR.clone()),
+			name => if own.functions.contains_key(name) {
+				given.push(name)
+			} else {
+				match library.functions[name] {
+					null => out.push(UNNAMED_ERROR.clone()),
+					known => out.extend(known.fails_with.iter().cloned()),
+				}
+			},
+		}
+	}
+	return out
+}
+
+/// The variable a call hands at `position`, by its name, or `null` where
+/// it hands something else.
+fn argument_name(parsed: ref Parsed, expr: ref compiler::Expr, position: i64?) -> String? sync {
+	let at = position ?? return null
+	let args = match expr {
+		compiler::Expr::Call { args, .. } => args,
+		else => return null,
+	}
+	let arg = args.get(at) ?? return null
+	return match arg {
+		compiler::Expr::Variable(name, _) => parsed.interner.resolve(name).clone(),
+		else => null,
+	}
+}
+
+/// **What one statement does to the state the order rule follows** (Part
+/// II 12.4): `order.nika`'s `accounted`, walked for this thread's own data.
+pub fn order_accounted(
+	parsed: ref Parsed,
+	stmt: ref compiler::Stmt,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> compiler::Accounted {
+	return compiler::accounted(stmt, parsed.interner, compiler::Walking {
+		own: own,
+		library: library,
+		into: compiler::Going::Ours,
+	})
+}
+
+/// The operation one statement is, where it is one.
+pub fn order_operation(
+	parsed: ref Parsed,
+	stmt: ref compiler::Stmt,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> compiler::Operation? {
+	return match order_accounted(parsed, stmt, own, library) {
+		compiler::Accounted::Operation(operation) => operation,
+		else => null,
+	}
+}
+
+/// Whether a block names `name` anywhere in it.
+pub fn block_mentions(parsed: ref Parsed, block: ref compiler::Block, name: String) -> bool {
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	compiler::names_in_block(block, parsed.interner, found)
+	return found.contains(name)
+}
+
+/// **What every binding of a program shares, and the decision for each**
+/// (ADR-037): `sharing.nika`'s `sharing_of` over this unit, with the moves
+/// the checker saw where it ran.
+pub fn sharing_analyse_program(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	crossings_are_possible: bool,
+	facts: ref compiler::CheckFacts?,
+) -> compiler::Sharing {
+	let moves = match facts {
+		null => compiler::sharing_moves_unknown(),
+		known => compiler::sharing_moves_of(known),
+	}
+	let asked = compiler::Asked { names: parsed.interner, own: own, library: library }
+	return compiler::sharing_of(parsed.program, asked, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	}, fn(ty) {
+		return parsed.written_ty(ty)
+	}, crossings_are_possible, moves)
+}
+
+/// The sharing decisions of one unit, no checker facts at hand.
+pub fn sharing_analyse(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> Vec[compiler::Decision] {
+	return sharing_analyse_program(parsed, own, library, true, null).decisions
+}
+
+/// **Give every function of one unit its `sharing`** (ADR-037 D7): the
+/// classes the analysis summed up for it.
+pub fn sharing_infer(
+	mut ledger: compiler::Ledger,
+	parsed: ref Parsed,
+	library: ref compiler::Ledger,
+) {
+	let summaries = sharing_analyse_program(parsed, ledger, library, true, null).summaries
+	for (key, classes) in summaries {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.sharing = classes.clone()
+	}
+}
+
+/// The `sharing` report of one unit (`nikaia explain`), with the places a
+/// box was made where the checker ran.
+pub fn sharing_report(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	crossings_are_possible: bool,
+	facts: ref compiler::CheckFacts?,
+) -> String {
+	let mut out = compiler::sharing_report(sharing_analyse_program(
+		parsed,
+		own,
+		library,
+		crossings_are_possible,
+		facts,
+	))
+	match facts {
+		null => {},
+		known => out.push_str(compiler::box_sites_report(known.box_sites)),
+	}
+	return out
+}
+
+/// **Give every function of this package its `views`** (ADR-tether-v1):
+/// `tether.nika`'s `tether_infer` over the units' views, then what the
+/// buffer plans show really leaves, over the whole package, to a fixpoint
+/// (`keep_infer`).
+pub fn tether_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+) {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	compiler::tether_infer(ledger, views, library)
+	keep_infer(ledger, units, library)
+}
+
+/// **Every function of a package planned, with the `views` column of each
+/// function that takes a keep set to `tethered`** (ADR-tether-v1 D6).
+///
+/// A fixpoint, because a function takes a keep exactly when one of its
+/// sources leaves through its result or a parameter, and a source may be a
+/// call to another function that takes one. Monotone - a function never
+/// stops taking a keep once it does - so it ends.
+fn keep_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+) {
+	let package: compiler::KeepContext? = keep_beside(units)
+	for _ in 0..<32 {
+		let mut changed = false
+		for parsed in units {
+			let found = keep_buffer_plans(parsed, package, ledger, library)
+			for plan in found {
+				let mut contract = ledger.functions.get(plan.key) ?? continue
+				for position in keeping_positions(plan) {
+					let mut seen = false
+					for mut held in contract.views {
+						if held.position == position {
+							seen = true
+							if held.state != compiler::State::Tethered {
+								held.state = compiler::State::Tethered
+								changed = true
+							}
+							break
+						}
+					}
+					if !seen {
+						contract.views.push(compiler::Held {
+							position: position,
+							state: compiler::State::Tethered,
+						})
+						changed = true
+					}
+				}
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+}
+
+/// The position a function's result holds in its `views` column
+/// (`tether.nika`'s `RESULT_POSITION`).
+pub comptime KEEP_RESULT: ref String = "<result>"
+
+/// The positions through which a plan's views leave.
+fn keeping_positions(plan: ref compiler::BufferPlan) -> collections::BTreeSet[String] {
+	return plan.escapes.iter().filter_map(fn(pair) {
+		return match pair.1 {
+			compiler::Escape::Returned => KEEP_RESULT.clone(),
+			compiler::Escape::Param(name) => name.clone(),
+			else => null,
+		}
+	}).collect()
+}
+
+/// **What the units of a package declare about views, together**: the
+/// structs and enums that hold one, every struct and every variant.
+pub fn keep_beside(units: ref Vec[ref Parsed]) -> compiler::KeepContext {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let mut all = compiler::KeepContext {
+		borrowing: compiler::emit_tables_package_borrowing(views),
+		structs: collections::BTreeMap(),
+		variants: collections::BTreeSet(),
+	}
+	for unit in units {
+		let theirs = compiler::KeepContext::of(unit.interner, unit.program.items)
+		for (name, declared) in theirs.structs {
+			all.structs.entry(name.clone()).or_insert(declared.clone())
+		}
+		all.variants.extend(theirs.variants)
+	}
+	return all
+}
+
+/// **One unit's buffer plans** against the ledger as it stands: the walk
+/// and the plan are `buffers.nika`'s. `beside` is what the package's other
+/// units declare: a struct of views declared in another file is one here as
+/// well, so a view pushed into a field of one is seen leaving.
+pub fn keep_buffer_plans(
+	parsed: ref Parsed,
+	beside: ref compiler::KeepContext?,
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> Vec[compiler::BufferPlan] {
+	let own_methods = compiler::method_index(ledger)
+	let library_methods = compiler::method_index(library)
+	return keep_buffer_plans_indexed(parsed, beside, ledger, library, own_methods, library_methods)
+}
+
+/// `keep_buffer_plans` handed the two ledgers' method indexes, which a
+/// caller that plans every file of a package against the same ledgers makes
+/// once (#2685).
+pub fn keep_buffer_plans_indexed(
+	parsed: ref Parsed,
+	beside: ref compiler::KeepContext?,
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	own_methods: ref compiler::MethodIndex,
+	library_methods: ref compiler::MethodIndex,
+) -> Vec[compiler::BufferPlan] {
+	let mut context = compiler::KeepContext::of(parsed.interner, parsed.program.items)
+	if beside != null {
+		context.borrowing.extend(beside.borrowing.iter().cloned())
+		context.variants.extend(beside.variants.iter().cloned())
+		for (name, declared) in beside.structs {
+			context.structs.entry(name.clone()).or_insert_with(fn() { return declared.clone() })
+		}
+	}
+	// The buffers given a new value in a nested block while a view of them
+	// is used afterwards (ADR-views-v5 D9): they live in the frame's keep.
+	let none: collections::BTreeSet[i64] = collections::BTreeSet()
+	let no_positions: collections::BTreeMap[i64, Vec[(String, compiler::Expr)]] = collections::BTreeMap()
+	let asked = compiler::VcAsk {
+		names: parsed.interner,
+		items: parsed.program.items,
+		own: ledger,
+		library: library,
+		lent: none,
+		coalesced: none,
+		refused: parsed.refused_moves,
+		viewed: parsed.viewed_arms,
+		mut_viewed: none,
+		receiver_views: none,
+		cut_gives: none,
+		positions: no_positions,
+		lent_fields: none,
+	}
+	let given_up = compiler::vc_analyse(asked, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	}).give_ups.kept
+	let ask = compiler::BufferAsk {
+		names: parsed.interner,
+		own: ledger,
+		own_methods: own_methods,
+		library: library,
+		library_methods: library_methods,
+		items: parsed.program.items,
+		context: context,
+		given_up: given_up,
+		viewed: parsed.viewed_arms,
+		given: parsed.given_pushes,
+		grown: parsed.grown_lets,
+	}
+	return compiler::buffer_plans(parsed.program, ask, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	}, fn(path) {
+		return parsed.unaliased(path)
+	})
+}
+
+/// What one expression makes a buffer of, where it makes one.
+pub fn tether_makes_a_buffer(
+	parsed: ref Parsed,
+	expr: ref compiler::Expr,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> compiler::Buffer {
+	let asked = compiler::Asked { names: parsed.interner, own: own, library: library }
+	return compiler::makes_a_buffer(expr, asked, fn(name) {
+		return parsed.unaliased(name)
+	})
+}
+
+/// **The `tethers` report of one unit** (`nikaia explain`): what each
+/// function of it holds, against the ledger the package inferred.
+pub fn tether_report(
+	parsed: ref Parsed,
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> String {
+	let mut none = ledger_empty()
+	let here = compiler::ledger_declared_functions([parsed.view()], none)
+	let plans = keep_buffer_plans(parsed, null, ledger, library)
+	return compiler::tethers_report(parsed.text_tiers, ledger, here, plans, library)
+}
+
+/// **What one unit's buffer plans refuse** (ADR-tether-v1): a value kept
+/// past what it was made from.
+pub fn tether_check(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> Vec[compiler::CheckFinding] {
+	return tether_refusals_of(keep_buffer_plans(parsed, null, own, library))
+}
+
+/// The refusals of a unit's buffer plans, as the checker's findings.
+pub fn tether_refusals_of(mut plans: Vec[compiler::BufferPlan]) -> Vec[compiler::CheckFinding] {
+	return plans.drain().flat_map(fn(plan) { return plan.refusals }).map(fn(found) {
+		return finding_of(found)
+	}).collect()
+}
+
+/// The inference this ledger was produced by.
+///
+/// Recorded in the header so that a ledger can say what it knows, and a ledger
+/// produced by reading signatures must not be mistaken for one produced by
+/// reading bodies. Stage 0 reads signatures for the borrow contract and for
+/// `throws`; since ADR-288 it reads **bodies** for `sync`, since ADR-023 D1 for
+/// the *errors* a `throws` names, and since ADR-037 D7 for `sharing` - the name
+/// says which half is which.
+/// Since ADR-prover-refusals-v1 D6 it reads them for a result's `provenance` too.
+/// The whole-program analysis of ADR-005 D3 will read bodies for the borrow
+/// contract too and will write a different name again.
+///
+/// **Whoever changes what the inference answers changes this name in the same
+/// commit** (#1621): a path dependency's ledger is believed only while it
+/// names this inference (ADR-100 D3), so a name left as it was would have a
+/// consumer believe the older answer for unchanged sources.
+pub comptime LEDGER_INFERENCE: String = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenance-bodies"
+
+/// The format version of the file itself.
+///
+/// 2 since [ADR-023](../../../docs/specification/adr/adr-023.md) D1: `throws`
+/// was a boolean and is a list of the errors that can leave the function. A
+/// version 1 file still reads - `true` is taken as `["?"]`, which is what it
+/// always meant - and the version is what tells a *reader* that the file it has
+/// may say more than it knows how to use.
+///
+/// 4 since [ADR-views-v5](../../../docs/specification/adr/adr-views-v5.md) D10: a
+/// type's `tethered` lists its places in the order the fields are written, and
+/// a reading package takes one lifetime per place from it.
+pub comptime LEDGER_VERSION: u32 = 4
+
+/// **A ledger with nothing in it**, headed by this compiler, its format and
+/// its inference (`contracts_core.nika`'s `contracts_headed`).
+pub fn ledger_empty() -> compiler::Ledger sync {
+	return compiler::contracts_headed(
+		LEDGER_VERSION,
+		contracts::toolchain(),
+		LEDGER_INFERENCE,
+	)
+}
+
+/// **A finding a check written in Nikaia handed back**, as the compiler's own
+/// (`tools/findings.nika`, ADR-294). The one conversion there is: what the
+/// check said is what is reported.
+pub fn finding_of(found: compiler::Finding) -> compiler::CheckFinding sync {
+	return compiler::CheckFinding {
+		severity: match found.warning {
+			true => compiler::CheckSeverity::Warning,
+			false => compiler::CheckSeverity::Error,
+		},
+		span: found.span,
+		code: found.code,
+		message: found.message,
+		notes: found.notes,
+		help: found.help,
+		labels: found.labels,
+		edit: null,
+	}
+}
+/// **The maps' analysis of the package** (Part III 17.1, `contracts::maps`
+/// before #4183): `maps.nika`'s `mp_analyse`, against the seeds' tables read
+/// so far, for the private items a `pub` one reaches.
+pub fn maps_analyse_in(
+	units: ref Vec[ref Parsed],
+	tables: ref compiler::EmitSeedsTables,
+	reached: ref collections::BTreeSet[String],
+) -> Vec[compiler::MpFnMaps] {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let held = compiler::MpHeld { units: views }
+	return compiler::mp_analyse(held, reached, fn(unit, ty) {
+		return compiler::emit_seeds_key(units[unit].interner, ty, true)
+	}, fn(name) {
+		return tables.arity(name)
+	})
+}
+
+/// The positions in `from..<to` that start a group of their own and are no
+/// position of the `impl` type's parameters.
+fn maps_counted(shape: ref compiler::MpShape, from: i64, to: i64) -> i64 {
+	let mut counted = 0
+	for at in from..<to {
+		if shape.within[at] == null && shape.groups[at] == at {
+			counted += 1
+		}
+	}
+	return counted
+}
+
+/// Per `pub` function of the analysis its key, whether its `impl`'s own type
+/// is joined, and how many hidden parameters it declares and its parameters
+/// fix (what `emit_seeds_read` and `emit_seeds_fill_calls` read).
+pub fn maps_analysed(found: ref Vec[compiler::MpFnMaps]) -> Vec[(String, bool, i64, i64)] {
+	return found.iter().map(fn(each) {
+		let shape = each.shape
+		return (
+			each.key.clone(),
+			shape.conflict,
+			maps_counted(shape, shape.start, shape.groups.len()),
+			maps_counted(shape, shape.start, shape.start + shape.of_params),
+		)
+	}).collect()
+}
+
+/// **The seeds' tables of every file of every package in the build**, and
+/// the hidden parameters of each `pub` function by its ledger key; the
+/// reading is `emit_seeds.nika`'s, the maps' analysis this file's.
+pub fn maps_read_seeds(
+	units: ref Vec[ref Parsed],
+	described: ref Vec[String],
+) -> (compiler::EmitSeedsTables, collections::BTreeMap[String, compiler::MpShape]) {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let mut tables = compiler::emit_seeds_read(fn(read) {
+		return maps_analysed(maps_analyse_in(units, read, read.reached))
+	}, views, described)
+	let found = maps_analyse_in(units, tables, tables.reached)
+	let analysed = maps_analysed(found)
+	let mut shapes: collections::BTreeMap[String, compiler::MpShape] = collections::BTreeMap()
+	for each in found {
+		shapes.insert(each.key.clone(), each.shape.clone())
+	}
+	compiler::emit_seeds_fill_calls(tables, views, analysed)
+	return (tables, shapes)
+}
+
+/// The maps' analysis against every table, with no private item reached.
+fn maps_analyse(units: ref Vec[ref Parsed]) -> Vec[compiler::MpFnMaps] {
+	let (tables, _) = maps_read_seeds(units, Vec())
+	return maps_analyse_in(units, tables, collections::BTreeSet())
+}
+
+/// **Give every function the `maps` key its body earns** (Part III 17.1).
+pub fn maps_infer(mut ledger: compiler::Ledger, units: ref Vec[ref Parsed]) {
+	for found in maps_analyse(units) {
+		let mut contract = ledger.functions.get(found.key) ?? continue
+		contract.maps = found.lines
+	}
+}
+
+/// The keys of the functions whose maps are the keyed hash: the ledger
+/// says nothing of their maps, or names one `keyed`.
+pub fn maps_keyed_functions(
+	units: ref Vec[ref Parsed],
+	ledger: ref compiler::Ledger,
+	package: ref String,
+) -> Vec[String] {
+	let found = maps_analyse(units)
+	return found.iter().map(fn(each) { return each.key.clone() }).filter(fn(key) {
+		let contract = ledger.functions.get(f"{package}::{key}") ?? return true
+		return contract.maps.is_empty() || contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
+	}).collect()
+}

@@ -275,7 +275,7 @@ impl EmitState {
 
 	/// The name of the first generic parameter of a function: the type a copy
 	/// of it walking a shape is made for.
-	fn walked_parameter(ref self, world: ref EmitWorld, item: ref Item) -> ref String {
+	fn walked_parameter(ref self, world: ref EmitWorld, item: ref Item) -> String {
 		return match item {
 			Item::Fn { generics, .. } => self.first_generic(world.words, generics),
 			else => "",
@@ -286,7 +286,7 @@ impl EmitState {
 		ref self,
 		words: ref winnow_grammar::InternerContext,
 		generics: ref Vec[GenericParam],
-	) -> ref String {
+	) -> String {
 		if generics.len() == 0 {
 			return ""
 		}

@@ -3,9 +3,9 @@
 //! knows it. It used to be unknown, so a wrong use of it reached `rustc`.
 
 use crate::common;
-use nikaia::check::Finding;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::Finding;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

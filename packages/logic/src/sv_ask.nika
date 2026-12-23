@@ -58,6 +58,23 @@ pub fn sv_count(what: String) sync {
 /// `lg_certificate_text` starts with `R` or `S`.
 pub comptime SV_LOG_PREFIX: ref String = "sv:"
 
+/// **The new engine on a compiler question**, by the hand pick's pipeline
+/// (`table=false`): the strategy table's rows were found on the QF_LIA
+/// files (#4021), and its `d-lin-small-sparse` row (`hermite>walk@100>
+/// search@250>search[theory=fm]`) leaves open what the pick's own fast path
+/// proves in 36 steps, such as `0 <= 4 * h + 1 - l < 2 * n` under
+/// `0 <= l < 2 * n`, `2 * h <= l <= 2 * h + 1` (the bounds walk's `l ^ 1`).
+fn sv_ask_engine(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+) -> SvEngineRun sync {
+	let none: collections::BTreeSet[String] = collections::BTreeSet()
+	return sv_smt_engine_set(arena, facts, goal, budget, "both", none, "table=false")
+		?? sv_engine_unknown(LgUnknown::NoContradiction, 0)
+}
+
 /// **Whether `facts` imply `goal`**: Fourier-Motzkin's answer where it has
 /// one, else the new engine's: a proof is its log (`SvDriven::Proved`), a
 /// model or an unknown an `LgAnswer` as `lg_check` gives them. Nothing here
@@ -76,7 +93,7 @@ pub fn sv_ask(
 		return sv_ask_counted(arena, facts, goal, budget, fm)
 	}
 	return match fm {
-		LgAnswer::Unknown { .. } => sv_smt_engine(arena, facts, goal, budget, "both").driven,
+		LgAnswer::Unknown { .. } => sv_ask_engine(arena, facts, goal, budget).driven,
 		else => SvDriven::Answer(fm),
 	}
 }
@@ -142,7 +159,7 @@ fn sv_ask_counted(
 		LgAnswer::Proved { .. } => sv_count("solver.fm proved"),
 		LgAnswer::Refuted { .. } => sv_count("solver.fm refuted"),
 		LgAnswer::Unknown { .. } => {
-			let run = sv_smt_engine(arena, facts, goal, budget, "both")
+			let run = sv_ask_engine(arena, facts, goal, budget)
 			let kind = match run.driven {
 				SvDriven::Proved(_, _) => "proved",
 				SvDriven::RealModel(_) => "real-model",
@@ -168,7 +185,7 @@ fn sv_ask_compared(
 	budget: ref LgBudget,
 	fm: LgAnswer,
 ) -> SvDriven sync {
-	let new = sv_smt_engine(arena, facts, goal, budget, "both").driven
+	let new = sv_ask_engine(arena, facts, goal, budget).driven
 	let fm_kind = sv_ask_fm_kind(arena, facts, goal, fm)
 	let new_kind = sv_ask_new_kind(arena, facts, goal, new)
 	if fm_kind != "unknown" && new_kind != "unknown" && fm_kind != new_kind {

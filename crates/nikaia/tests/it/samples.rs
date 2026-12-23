@@ -4,7 +4,7 @@
 //! `let_assignment.nika` came to contain a top-level `let` that the grammar
 //! never accepted. A test keeps them honest.
 
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};

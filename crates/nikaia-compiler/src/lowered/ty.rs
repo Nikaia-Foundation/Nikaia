@@ -1211,10 +1211,11 @@ pub struct Ledger {
     pub trait_types: collections::BTreeMap<String, Vec<(String, Vec<String>)>>,
     pub impl_types: collections::BTreeMap<String, Vec<(String, String)>>,
     pub trait_rust_types: collections::BTreeMap<String, Vec<(String, String)>>,
+    pub constants: collections::BTreeMap<String, Ty>,
 }
 
 impl Ledger {
-    pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), trait_supers: collections::BTreeMap::new(), impl_keys: collections::BTreeMap::new(), trait_types: collections::BTreeMap::new(), impl_types: collections::BTreeMap::new(), trait_rust_types: collections::BTreeMap::new() } }
+    pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), trait_supers: collections::BTreeMap::new(), impl_keys: collections::BTreeMap::new(), trait_types: collections::BTreeMap::new(), impl_types: collections::BTreeMap::new(), trait_rust_types: collections::BTreeMap::new(), constants: collections::BTreeMap::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

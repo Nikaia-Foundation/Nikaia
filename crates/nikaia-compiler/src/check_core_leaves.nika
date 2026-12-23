@@ -971,10 +971,66 @@ fn check_core_lambda_parts_handed_back[H: CheckHost](
 					continue
 				}
 			}
+			if check_core_lambda_lends_a_view(state, world, host, leaf, at) {
+				state.flow.lambda_lent_tail = true
+				continue
+			}
 			check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, at, "handed back")
 			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at)
 		}
 	}
+}
+
+/// **A lambda hands back a view of what its parameter views** (#4365), as a
+/// named function declared `-> ref T` does from a `ref` parameter: where the
+/// chain it is written in is asked for views (`let ps: Vec[ref P] = ...`,
+/// `views_wanted`), a place of a lent parameter whose view is the one asked
+/// is lent, not given away (`NK1131`). The emitter writes its `&`.
+fn check_core_lambda_lends_a_view[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+) -> bool sync {
+	let inside = state.flow.lambda_views.len() as i64
+	if inside == 0 {
+		return false
+	}
+	let wanted: Ty = state.flow.lambda_views[inside - 1].clone()
+	if wanted.is_unknown() {
+		return false
+	}
+	// A place of a lent name bound outside the lambda's body: its own
+	// parameter or one it sees, not a name of a body that ends with it.
+	let a_place = match value {
+		Expr::Field { .. } => true,
+		Expr::Index { .. } => true,
+		else => false,
+	}
+	if !a_place {
+		return false
+	}
+	let root = state.rooted_at(world, value) ?? return false
+	let frame = state.frame_of(root)
+	if inside > state.flow.lambda_frames.len() as i64 {
+		return false
+	}
+	let outside = frame >= 0 && frame <= state.flow.lambda_frames[inside - 1]
+	if root == "self" || !outside || !state.lent_here(root) {
+		return false
+	}
+	let ty = check_core_expr(state, world, host, value, span)
+	if ty.is_unknown() || ty.is_a_view() || ty.as_a_view().text() != wanted.text() {
+		return false
+	}
+	// Text is a view wherever one suffices, and `ref String` is the C
+	// pointer only (ADR-text-representation-v2 D2): no view of text here.
+	if is_text_type(ty) {
+		return false
+	}
+	state.facts.lent_reads.insert(node_key(value))
+	return true
 }
 
 /// **Into a lambda's body** (#758): a `return` there is the lambda's, not
@@ -983,6 +1039,12 @@ fn check_core_lambda_enter(mut state: CheckState) -> Ty? sync {
 	let outer: Ty? = state.expected?.clone()
 	state.expected = null
 	state.flow.lambda_returns.push([])
+	// The view the chain asks of this lambda's result (#4365); a lambda in
+	// its body is asked nothing.
+	state.flow.lambda_views.push(state.flow.views_wanted?.clone() ?? Ty::Unknown)
+	state.flow.lambda_frames.push(state.scope.len() as i64 - 1)
+	state.flow.views_wanted = null
+	state.flow.lambda_lent_tail = false
 	return outer
 }
 
@@ -992,11 +1054,23 @@ fn check_core_lambda_enter(mut state: CheckState) -> Ty? sync {
 fn check_core_lambda_leave(
 	mut state: CheckState,
 	outer: ref Ty?,
-	tail: ref Ty,
+	walked: ref Ty,
 	body: ref Block,
 ) -> Ty sync {
 	state.expected = outer?.clone()
 	let returns: Vec[CheckLambdaReturn] = state.flow.lambda_returns.pop() ?? []
+	// **A last value lent as the view asked is that view** (#4365).
+	let asked: Ty = state.flow.lambda_views.pop() ?? Ty::Unknown
+	let frame = state.flow.lambda_frames.pop()
+	state.flow.views_wanted = null
+	if !asked.is_unknown() {
+		state.flow.views_wanted = asked.clone()
+	}
+	let mut tail: Ty = walked.clone()
+	if state.flow.lambda_lent_tail {
+		tail = walked.as_a_view()
+	}
+	state.flow.lambda_lent_tail = false
 	state.flow.last_lambda_returns = returns.clone()
 	let mut ends_in_a_return = false
 	if body.stmts.len() > 0 {
@@ -1215,6 +1289,7 @@ fn check_core_returns[H: CheckHost](
 	let mut lending = false
 	let mut closure = false
 	let mut refused = false
+	let mut lambda_view = false
 	if value != null {
 		let given = value ?? return
 		lending = state.hands_back_a_view_of_the_subject(world, given)
@@ -1255,7 +1330,11 @@ fn check_core_returns[H: CheckHost](
 		if check_simd_wanted(world, given, state.expected) != null {
 			closure = true
 		}
-		if !lending && !refused {
+		// **A lambda's `return` of the view asked** (#4365) is lent.
+		if !lending && !refused && state.flow.lambda_returns.len() > 0 {
+			lambda_view = check_core_lambda_lends_a_view(state, world, host, given, span)
+		}
+		if !lending && !refused && !lambda_view {
 			check_core_a_field_of_a_borrowed_subject(state, world, host, given, span, "handed back")
 			// An element read bound past a jump is a view (#1107): its
 			// `NK1131` is the reason, not a second fault of its type.
@@ -1312,6 +1391,9 @@ fn check_core_returns[H: CheckHost](
 		if value != null {
 			let given = value ?? return
 			written.push(given.clone())
+		}
+		if lambda_view {
+			found = found.as_a_view()
 		}
 		state.flow.lambda_returns[inside - 1].push(CheckLambdaReturn {
 			ty: found,

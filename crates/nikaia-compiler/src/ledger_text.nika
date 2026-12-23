@@ -205,6 +205,10 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 		out.push_str(f"\n[type.\"{name}\"]\n")
 		out.push_str(type_text(contract))
 	}
+	// **Each `pub comptime` with its type** (Part I 9.2, #4366).
+	for (name, ty) in ledger.constants {
+		out.push_str(f"\n[const.\"{name}\"]\ntype = \"{ledger_escaped(ty.text())}\"\n")
+	}
 	return out
 }
 

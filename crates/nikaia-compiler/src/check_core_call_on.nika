@@ -3671,8 +3671,12 @@ fn check_core_a_safe_call[H: CheckHost](
 		}
 	}
 	// **A sequence's count is an `i64`** (Part I 2.2), reached through `?.`
-	// as well (#3074): `s?.scalars?.count()`.
-	if is_seq && name == "count" && given.len() == 0 {
+	// as well (#3074): `s?.scalars?.count()`, and so are `position`'s and
+	// `enumerate`'s: `xs?.iter()?.position(…)` (#4183).
+	let counts = (name == "count" && given.len() == 0)
+		|| (name == "position" && given.len() == 1)
+		|| (name == "enumerate" && given.len() == 0)
+	if is_seq && counts {
 		state.facts.counted.insert(id_of(receiver) as i64)
 	}
 	// **A view out of a temporary needs something to point into** (ADR-278

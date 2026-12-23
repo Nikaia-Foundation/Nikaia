@@ -14,10 +14,21 @@
 // emitter's shapes draw, allowed for the whole crate as the compiler crate
 // allows them.
 #![allow(
+    clippy::deref_addrof,
+    clippy::explicit_auto_deref,
+    clippy::explicit_counter_loop,
+    clippy::let_and_return,
+    clippy::manual_map,
     clippy::manual_ok_err,
+    clippy::manual_unwrap_or_default,
+    clippy::match_single_binding,
     clippy::needless_borrow,
+    clippy::needless_borrows_for_generic_args,
+    clippy::question_mark,
     clippy::redundant_closure,
-    clippy::unnecessary_unwrap
+    clippy::type_complexity,
+    clippy::unnecessary_unwrap,
+    clippy::useless_conversion
 )]
 
 #[allow(unused_imports)]
@@ -28,6 +39,7 @@ pub mod ast;
 pub(crate) mod baton;
 pub mod bounds;
 pub mod bounds_report;
+pub mod build_env;
 pub mod build_eval_host;
 pub mod cexport;
 pub mod check;
@@ -54,6 +66,7 @@ pub mod prove;
 pub(crate) mod run_fast;
 pub mod specbook;
 pub mod sysroot;
+pub mod testing;
 pub mod text_tiers;
 pub mod traits;
 pub mod type_rules;

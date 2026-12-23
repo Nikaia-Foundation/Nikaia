@@ -7,7 +7,7 @@ pub enum Switch {
     Moved(String),
 }
 
-pub fn known() -> Vec<String> { vec![String::from("target"), String::from("reentrancy-check"), String::from("task-view"), String::from("cleanup-deadline"), String::from("optimization"), String::from("checks"), String::from("refuted-claims"), String::from("unproved-claims"), String::from("unproved-checks"), String::from("artifact"), String::from("symbol-prefix"), String::from("raw-sinks"), String::from("environment")] }
+pub fn known() -> Vec<String> { vec![String::from("target"), String::from("reentrancy-check"), String::from("task-view"), String::from("cleanup-deadline"), String::from("optimization"), String::from("checks"), String::from("refuted-claims"), String::from("unproved-claims"), String::from("unproved-checks"), String::from("artifact"), String::from("symbol-prefix"), String::from("raw-sinks"), String::from("environment"), String::from("link")] }
 
 pub(crate) fn raw_sinks_allow_keys() -> Vec<String> { vec![String::from("untrusted-shell"), String::from("untrusted-sql"), String::from("untrusted-markup"), String::from("untrusted-program"), String::from("untrusted-option"), String::from("untrusted-paths-read"), String::from("untrusted-paths-write"), String::from("untrusted-paths-remove"), String::from("untrusted-paths-anywhere")] }
 

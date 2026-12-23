@@ -567,6 +567,46 @@ fn check_core_flow_if[H: CheckHost](
 	return branches
 }
 
+/// **A lent copy handed on by an arm beside a value of its own is copied
+/// out** (ADR-294 D9.1, #4393): `tail` of a `tail: Tail` the body only
+/// reads is `&Tail` below, and `if c { Tail::Statement } else { tail }`
+/// met a `Tail` with a `&Tail`. Where every leaf is such a read, the
+/// choice stays the view it was.
+fn check_core_flow_copied_lent_arms(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) sync {
+	let leaves = state.value_leaves(world, expr)
+	let mut lent: Vec[i64] = []
+	let mut a_value = false
+	for leaf in leaves {
+		let named = check_peeled(leaf)
+		if state.flow.lent_copy_reads.contains(node_key(named)) {
+			lent.push(id_of(named) as i64)
+			continue
+		}
+		match named {
+			Expr::LitNull(_) => continue,
+			Expr::Variable(..) => {
+				if state.flow.lent_name_reads.contains(node_key(named))
+					|| state.flow.lent_value_reads.contains_key(node_key(named))
+				{
+					continue
+				}
+			},
+			else => {},
+		}
+		let ty = state.arm_type_of(named) ?? continue
+		if !ty.is_a_view() && !check_core_flow_unknown(ty) {
+			a_value = true
+		}
+	}
+	if a_value {
+		state.facts.copied_views.extend(lent)
+	}
+}
+
 /// The member of several errors an arm's pattern names (ADR-280 D30, D17).
 fn check_core_flow_member(
 	world: ref CheckWorld,

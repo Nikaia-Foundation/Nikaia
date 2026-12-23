@@ -1,0 +1,61 @@
+// A described function's written `ref T?` is the option of a view
+// (ADR-views-v5 D1): the package's own Rust takes `Option<&T>`, so `null`
+// lowers to `None` and an owned `T?` is opened with `.as_ref()`, never lent
+// whole as `&Option<T>` (#4183: `&None` broke the build).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	process::run("cp", ["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()])
+	let demo = tmp.join("demo")
+	let rust = fs::read_to_string("rust/words.rs", demo)
+	let sum: String = "\n/// The sum of a pair, or -1 where there is none.\npub(crate) fn sum(p: Option<&crate::native::Pair>) -> i64 {\n    p.map_or(-1, |p| p.a + p.b)\n}\n"
+	fs::write("rust/words.rs", demo, f"{rust}{sum}")
+	let contracts = fs::read_to_string("contracts/crate.contracts", demo)
+	let entry: String = "\n[fn.\"words::sum\"]\npub = false\nsync = true\ntouches = []\nlocks = false\nthreads = false\nsignature = \"(p: ref Pair?) -> i64\"\n"
+	fs::write("contracts/crate.contracts", demo, f"{contracts}{entry}")
+	let hash = process::run(
+		"sh",
+		["-c", f"sha256sum {tmp.path().to_text()}/demo/rust/words.rs | cut -d' ' -f1"],
+	).stdout.trim().clone()
+	fs::write(
+		"contracts/crate.derived",
+		demo,
+		"version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"words.rs\" = \""
+			+ hash
+			+ "\"\n",
+	)
+	let source = fs::read_to_string("src/demo.nika", demo)
+	let tested: String = "\n/// Two numbers.\npub struct Pair {\n    pub a: i64,\n    pub b: i64,\n}\n\ntest \"a nullable view crosses into the package's own Rust\" {\n    let p: Pair? = Pair { a: 1, b: 2 }\n    assert(words::sum(null) == -1)\n    assert(words::sum(p) == 3)\n}\n"
+	fs::write("src/demo.nika", demo, f"{source}{tested}")
+	fs::write("src/main.nika", demo, "// The entry of the package.\n")
+	let done = process::run(
+		nikaia,
+		["test"]; dir: f"{tmp.path().to_text()}/demo",
+		env: [("CARGO_TERM_COLOR", "never")],
+	)
+	println(f"exit {done.code}")
+	let text = f"{done.stdout}{done.stderr}".replace(tmp.path().to_text(), "TMP")
+	for line in text.lines() {
+		// Cargo's progress varies by run and by machine.
+		let word = line.trim_start().split(" ").next() ?? ""
+		if ["Updating", "Locking", "Adding", "Downloading", "Downloaded", "Compiling", "Finished", "Running", "Blocking"].contains(word) {
+			continue
+		}
+		println(line)
+	}
+}

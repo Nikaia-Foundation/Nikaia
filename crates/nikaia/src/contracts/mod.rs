@@ -27,20 +27,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // compiler that infers more will write a different name there, and `--locked`
 // will say so rather than quietly accepting the weaker answer.
 
-pub mod keep;
-pub mod keeps;
-pub mod locks;
-pub mod maps;
-pub mod order;
 pub mod panics;
-pub mod send;
-pub mod sharing;
-pub mod sync;
-pub mod tether;
-pub mod throws;
-pub mod touch;
 pub mod trust;
-pub mod ty;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -57,20 +45,8 @@ use crate::parser::Parsed;
 /// hold. Re-exported here so that every reader keeps its path.
 pub use nikaia_compiler::ty::{
     ConfigContract, Crosses, FieldContract, FnContract, Ledger, Lock, Notes, Provenance, Signature,
-    Sync, Threads, TypeContract, VariantContract,
+    Sync, Threads, Ty, TypeContract, VariantContract,
 };
-
-/// What stays Rust of [`Sync`]: the name a `sync` was taken from.
-pub trait SyncOps {
-    fn from(&self) -> Option<&str>;
-}
-
-impl SyncOps for Sync {
-    fn from(&self) -> Option<&str> {
-        // In Nikaia (`tools/contracts_core.nika`, #125).
-        nikaia_compiler::contracts_core::contracts_sync_from(self)
-    }
-}
 
 /// The contracts `std` ships, as the library ships them.
 ///
@@ -80,69 +56,9 @@ impl SyncOps for Sync {
 /// time, and the same one a reviewer reads.
 pub const STD: &str = include_str!("../../../nikaia-std/std.contracts");
 
-/// The inference this ledger was produced by.
-///
-/// Recorded in the header so that a ledger can say what it knows, and a ledger
-/// produced by reading signatures must not be mistaken for one produced by
-/// reading bodies. Stage 0 reads signatures for the borrow contract and for
-/// `throws`; since ADR-288 it reads **bodies** for `sync`, since ADR-023 D1 for
-/// the *errors* a `throws` names, and since ADR-037 D7 for `sharing` - the name
-/// says which half is which.
-/// Since ADR-prover-refusals-v1 D6 it reads them for a result's `provenance` too.
-/// The whole-program analysis of ADR-005 D3 will read bodies for the borrow
-/// contract too and will write a different name again.
-///
-/// **Whoever changes what the inference answers changes this name in the same
-/// commit** (#1621): a path dependency's ledger is believed only while it
-/// names this inference (ADR-100 D3), so a name left as it was would have a
-/// consumer believe the older answer for unchanged sources.
-pub const INFERENCE: &str =
-    "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenance-bodies";
-
-/// The format version of the file itself.
-///
-/// 2 since [ADR-023](../../../../docs/specification/adr/adr-023.md) D1: `throws`
-/// was a boolean and is a list of the errors that can leave the function. A
-/// version 1 file still reads - `true` is taken as `["?"]`, which is what it
-/// always meant - and the version is what tells a *reader* that the file it has
-/// may say more than it knows how to use.
-///
-/// 4 since [ADR-views-v5](../../../../docs/specification/adr/adr-views-v5.md) D10: a
-/// type's `tethered` lists its places in the order the fields are written, and
-/// a reading package takes one lifetime per place from it.
-pub const VERSION: u32 = 4;
-
-/// What stays Rust of a variant's entry until its text moves (ADR-294 step
-/// (c)): reading one back. The declaration and `text` are `tools/ty.nika`'s.
-pub trait VariantOps {
-    fn parse(text: &str) -> VariantContract;
-}
-
-impl VariantOps for VariantContract {
-    fn parse(text: &str) -> VariantContract {
-        nikaia_compiler::ledger::variant_of(text)
-    }
-}
-
-/// What stays Rust of a [`Signature`] (ADR-294 step (b)): the parameters
-/// after the receiver, as a slice of the entry's own, and reading one back.
-/// The declaration, `text` and the rest are `tools/ty.nika`'s.
-pub trait SignatureOps: Sized {
-    fn arguments(&self) -> &[(String, ty::Ty)];
-    fn parse(text: &str) -> Result<Self>;
-}
-
-impl SignatureOps for Signature {
-    /// The arguments a *call* passes, which is the parameters after a receiver.
-    fn arguments(&self) -> &[(String, ty::Ty)] {
-        nikaia_compiler::contracts_core::contracts_arguments(self)
-    }
-
-    /// Read one back from the text above.
-    fn parse(text: &str) -> Result<Signature> {
-        nikaia_compiler::ledger::signature_of(text).map_err(|refusal| anyhow!("{refusal}"))
-    }
-}
+/// The inference this ledger was produced by, and the format version of the
+/// file itself: `ledger_columns.nika`'s (#4183).
+pub use crate::ledger_columns::{LEDGER_INFERENCE as INFERENCE, LEDGER_VERSION as VERSION};
 
 /// What the compiler does with a ledger: infer, absorb, render and read it
 /// back. The record is `tools/ty.nika`'s (ADR-294 D12); these stay Rust until
@@ -166,11 +82,15 @@ pub trait LedgerOps: Sized {
         library: &Ledger,
     ) -> (Self, Vec<crate::check::Checked>);
     /// [`LedgerOps::infer_package_checked`], and what the `sync` inference
-    /// learned for the build to say ([`sync::Noted`], ADR-288 D29 and D32).
+    /// learned for the build to say ([`ModulesNoted`](nikaia_compiler::modules::ModulesNoted), ADR-288 D29 and D32).
     fn infer_package_noted(
         units: &[&Parsed],
         library: &Ledger,
-    ) -> (Self, Vec<crate::check::Checked>, sync::Noted);
+    ) -> (
+        Self,
+        Vec<crate::check::Checked>,
+        nikaia_compiler::modules::ModulesNoted,
+    );
     fn lookup(&self, name: &str) -> Option<(String, &FnContract)>;
     fn render(&self) -> String;
     fn render_derived(&self) -> String;
@@ -201,8 +121,7 @@ impl LedgerOps for Ledger {
     /// A ledger with a header and nothing in it - what a program of several
     /// files starts from before it absorbs its modules.
     fn empty() -> Self {
-        // In Nikaia (`tools/contracts_core.nika`, #125).
-        nikaia_compiler::contracts_core::contracts_headed(VERSION, &toolchain(), INFERENCE)
+        crate::ledger_columns::ledger_empty()
     }
 
     fn infer(parsed: &Parsed) -> Self {
@@ -370,7 +289,11 @@ impl LedgerOps for Ledger {
     fn infer_package_noted(
         units: &[&Parsed],
         library: &Ledger,
-    ) -> (Self, Vec<crate::check::Checked>, sync::Noted) {
+    ) -> (
+        Self,
+        Vec<crate::check::Checked>,
+        nikaia_compiler::modules::ModulesNoted,
+    ) {
         infer_package_with(units, &[], &[], &[], library, false, false)
     }
 
@@ -649,7 +572,7 @@ pub fn derived_path(path: &std::path::Path) -> std::path::PathBuf {
     path.with_extension("derived")
 }
 
-fn toolchain() -> String {
+pub(crate) fn toolchain() -> String {
     format!("nikaia {}", env!("CARGO_PKG_VERSION"))
 }
 
@@ -671,8 +594,8 @@ pub const PARSE_ERROR: &str = "ParseError";
 /// ([ADR-grammar-syntax-v1](../../../docs/specification/adr/adr-grammar-syntax-v1.md) D5).
 ///
 /// A name rather than four spellings of it, because three analyses have to
-/// agree on it: the loop below writes the signature, [`tether::infer`] writes
-/// the state of the views a parse hands back, and [`keeps::infer`] says whether
+/// agree on it: the loop below writes the signature, `ledger_columns.nika`'s `tether_infer` writes
+/// the state of the views a parse hands back, and [`keeps_infer`](crate::ledger_columns::keeps_infer) says whether
 /// the entry keeps it. A column that names a position no signature has is a
 /// column nobody can read.
 pub const INPUT: &str = "input";
@@ -730,7 +653,7 @@ fn computed_literal(
     parsed: &Parsed,
     name: &str,
     expr: &Expr,
-    ty: &ty::Ty,
+    ty: &Ty,
     library: &Ledger,
 ) -> Option<String> {
     let reads = crate::assets::Reads::none();
@@ -794,7 +717,11 @@ pub(crate) fn infer_package_beside(
     beside: &[&Parsed],
     walked_as: &[Option<&Parsed>],
     library: &Ledger,
-) -> (Ledger, Vec<crate::check::Checked>, sync::Noted) {
+) -> (
+    Ledger,
+    Vec<crate::check::Checked>,
+    nikaia_compiler::modules::ModulesNoted,
+) {
     infer_package_with(units, beside, &[], walked_as, library, true, false)
 }
 
@@ -808,7 +735,11 @@ fn infer_package_with<'a>(
     library: &'a Ledger,
     parallel: bool,
     told: bool,
-) -> (Ledger, Vec<crate::check::Checked>, sync::Noted) {
+) -> (
+    Ledger,
+    Vec<crate::check::Checked>,
+    nikaia_compiler::modules::ModulesNoted,
+) {
     let mut ledger = Ledger::empty();
 
     // **The order of the passes, in Nikaia** (`tools/ledger_items.nika`,
@@ -816,10 +747,8 @@ fn infer_package_with<'a>(
     // each derived column and the defaults. What holds a view is computed
     // per unit here, by name (#544): a `Symbol` is interned by the parse
     // of one file, so a set of them means nothing to another.
-    let views: Vec<nikaia_compiler::parsed_view::ParsedView<'_, '_, '_, '_, '_, '_, '_>> = units
-        .iter()
-        .map(|parsed| crate::check::parsed_view_of(parsed))
-        .collect();
+    let views: Vec<nikaia_compiler::parsed_view::ParsedView<'_, '_, '_, '_, '_, '_, '_>> =
+        units.iter().map(|parsed| parsed.view()).collect();
     let package_borrowing = package_borrowing(units);
     let borrowing: Vec<BTreeSet<String>> = units
         .iter()
@@ -892,8 +821,8 @@ struct InferHost<'a> {
     checked: RefCell<Vec<crate::check::Checked>>,
     resolved: RefCell<BTreeMap<String, crate::check::MethodCalls>>,
     stored: RefCell<BTreeMap<String, crate::check::StoredCode>>,
-    noted: RefCell<Option<sync::Noted>>,
-    column: RefCell<Option<keeps::Column>>,
+    noted: RefCell<Option<nikaia_compiler::modules::ModulesNoted>>,
+    column: RefCell<Option<nikaia_compiler::keeps::KeepsColumn>>,
     /// Whether `check_units` checks the units on every core (#1277).
     parallel: bool,
     /// Whether each pass's end and time go to stderr (`lower-std`'s run).
@@ -1034,7 +963,12 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_sync(&self, ledger: &mut Ledger) {
         let noted = self.timed("sync", || {
-            sync::infer(ledger, self.units, self.library, &self.resolved.borrow())
+            crate::ledger_columns::sync_infer(
+                ledger,
+                self.units,
+                self.library,
+                &self.resolved.borrow(),
+            )
         });
         *self.noted.borrow_mut() = Some(noted);
     }
@@ -1045,7 +979,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_throws(&self, ledger: &mut Ledger) {
         self.timed("throws", || {
-            throws::infer(
+            crate::ledger_columns::throws_infer(
                 ledger,
                 self.units,
                 self.library,
@@ -1058,7 +992,12 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_touch(&self, ledger: &mut Ledger) {
         self.timed("touch", || {
-            touch::infer(ledger, self.units, self.library, &self.resolved.borrow())
+            crate::ledger_columns::touch_infer(
+                ledger,
+                self.units,
+                self.library,
+                &self.resolved.borrow(),
+            )
         });
     }
 
@@ -1109,24 +1048,31 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_keeps(&self, ledger: &mut Ledger) {
         let column = self.timed("keeps", || {
-            keeps::infer(ledger, self.units, self.library, &self.resolved.borrow())
+            crate::ledger_columns::keeps_infer(
+                ledger,
+                self.units,
+                self.library,
+                &self.resolved.borrow(),
+            )
         });
         *self.column.borrow_mut() = Some(column);
     }
 
     fn infer_sharing(&self, ledger: &mut Ledger, unit: i64) {
         self.timed("sharing", || {
-            sharing::infer(ledger, self.units[unit as usize], self.library)
+            crate::ledger_columns::sharing_infer(ledger, self.units[unit as usize], self.library)
         });
     }
 
     fn infer_maps(&self, ledger: &mut Ledger) {
-        self.timed("maps", || maps::infer(ledger, self.units));
+        self.timed("maps", || {
+            crate::ledger_columns::maps_infer(ledger, self.units)
+        });
     }
 
     fn infer_locks(&self, ledger: &mut Ledger) {
         self.timed("locks", || {
-            locks::infer(
+            crate::ledger_columns::locks_infer(
                 ledger,
                 self.units,
                 self.library,
@@ -1182,7 +1128,9 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
     }
 
     fn infer_tether(&self, ledger: &mut Ledger) {
-        self.timed("tether", || tether::infer(ledger, self.units, self.library));
+        self.timed("tether", || {
+            crate::ledger_columns::tether_infer(ledger, self.units, self.library)
+        });
     }
 
     fn known_default(&self, unit: i64, key: &str, at: i64) -> Option<String> {
@@ -1193,7 +1141,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
         )
     }
 
-    fn computed_literal(&self, unit: i64, name: &str, expr: &Expr, ty: &ty::Ty) -> Option<String> {
+    fn computed_literal(&self, unit: i64, name: &str, expr: &Expr, ty: &Ty) -> Option<String> {
         computed_literal(
             self.units,
             self.beside,

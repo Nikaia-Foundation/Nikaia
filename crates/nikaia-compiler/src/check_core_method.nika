@@ -794,6 +794,18 @@ fn check_core_method_summed(name: String, on: ref Ty, value: ref Ty) -> String {
 	}
 }
 
+/// The `T` of a `T??`, where a list's end hands one back (#4539); `null`
+/// for any other result.
+fn check_core_method_held_by_a_flat_end(value: ref Ty) -> Ty? {
+	return match value {
+		Ty::Nullable(inner) => match inner {
+			Ty::Nullable(held) => held.clone(),
+			else => null,
+		},
+		else => null,
+	}
+}
+
 /// Whether `on` is a list of views of text: `Vec[ref String]`, `&[&str]`
 /// below.
 fn check_core_method_views_of_text(on: ref Ty) -> bool {
@@ -1397,13 +1409,16 @@ fn check_core_method_called[H: CheckHost](
 			} else if a_run != null
 				&& name == "iter"
 				&& args.len() == 0
-				&& item.is_unknown()
-				&& a_copy_by_value(a_run ?? Ty::Unknown) {
+				&& item.is_unknown() {
 					// **A run's `iter` lends its numbers as a list's does**
 					// (ADR-231 D1, ADR-views-v5 D11, #4256): `Array::iter`'s
 					// `T` is bound by nothing on a `ref Array[i64]` parameter
 					// or result, which is Rust's `&[i64]`, whose walk hands
 					// `&i64` out. The walk is of the run's numbers, read out.
+					// **Of any other element, views of it** (ADR-231 D1,
+					// #4183): a `ref Array[(String, i64)]` walks its pairs as
+					// a `ref Vec[(String, i64)]` does.
+					let copies = a_copy_by_value(a_run ?? Ty::Unknown)
 					walked = Ty::Seq {
 						item: a_run ?? Ty::Unknown,
 						is_sync: is_sync,
@@ -1413,7 +1428,9 @@ fn check_core_method_called[H: CheckHost](
 						parallel: parallel,
 						shape: shape,
 					}
-					state.facts.copied_walks.insert(id_of(expr) as i64)
+					if copies {
+						state.facts.copied_walks.insert(id_of(expr) as i64)
+					}
 				}
 		},
 		else => {},
@@ -1479,7 +1496,24 @@ fn check_core_method_called[H: CheckHost](
 		let lent_walk = state.flow.lent_walks.contains(id_of(receiver) as i64)
 		walked = check_core_method_cloned(state, expr, on, walked, lent_walk)
 	}
-	if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
+	// **A list's end over `T?` elements is one `T?`** (Part I 3.5, #4539):
+	// `check_core_expr_flat_get` flattens it, and an element that copies is
+	// copied out of the flat view, as a `get`'s is (`flat(…).copied()`).
+	let an_end = (key == "Vec::first" || key == "Vec::last") && args.len() == 0
+	let held: Ty? = if an_end {
+		check_core_method_held_by_a_flat_end(value)
+	} else {
+		null
+	}
+	if held != null {
+		let element: Ty = held ?? Ty::Unknown
+		if a_copy_by_value(element)
+			|| state.a_word_by_its_kind(world, element)
+			|| state.a_tuple_of_copies(world, element)
+			|| (element.is_a_view() && is_text_type(element)) {
+			let added = state.facts.copied_reads.insert(id_of(expr) as i64)
+		}
+	} else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
 		match value {
 			Ty::Nullable(inner) => {
 				// **So is an element that is a view of text** (#1189): a
@@ -1663,6 +1697,7 @@ fn check_core_method_called[H: CheckHost](
 	state.a_lane_method_not_offered(lanes, name, span)
 	state.a_shuffle_out_of_lanes(world, lanes, name, args, span)
 	state.a_lookup_out_of_lanes(world, lanes, name, args, span)
+	state.a_lane_read(world, lanes, name, expr, receiver)
 	// **A `Wide[T]`'s method** (Part I 2.2, #2619): the halves and the
 	// magnitude in the unsigned type of `T`'s width.
 	let widened: Ty? = state.wide_method(world, expr, on, name, span)

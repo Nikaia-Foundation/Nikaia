@@ -156,6 +156,7 @@ impl CheckState {
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
         let made: Ty = match open_walk_made(&result) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let name = match open_walk_named(&made) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if open_walk_variable(signature).is_none() { return open_walk_a_view(&made) && binds_a_receiver_parameter(signature, &name); }
         let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if name != held { return false; }
         open_walk_a_view(&made) || self.flow.lent_walks.contains(&(id_of(receiver) as i64))
@@ -254,6 +255,21 @@ pub(crate) fn binds_tuple_parts(found: &Ty, count: i64) -> Vec<Ty> {
     let mut unknown: Vec<Ty> = vec![];
     for index in 0..count { unknown.push(Ty::Unknown); }
     unknown
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn binds_a_receiver_parameter(signature: &Signature, name: &str) -> bool {
+    if !signature.takes_a_receiver() || signature.params.is_empty() { return false; }
+    match &unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1 {
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| {
+            match arg {
+                Ty::Var { name: held, .. } => held == name,
+                _ => false,
+            }
+        }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
 }
 
 pub(crate) fn binds_hands_a_view(method: &str) -> bool { method == "filter" || method == "find" || method == "take_while" || method == "skip_while" || method == "min_by_key" || method == "max_by_key" }

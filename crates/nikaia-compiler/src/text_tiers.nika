@@ -452,6 +452,45 @@ pub fn tier_beside_fields(files: ref Vec[ParsedView]) -> collections::BTreeMap[S
 						out.insert(file.text(name), held)
 					}
 				},
+				// **A published enum's variants, each by `Enum::Variant`**
+				// (#4500): a positional part by its place, `0`, `1`, ..., a
+				// named one by its name, so that a binding of a match over a
+				// lent value of an enum another file declares is lent too.
+				Item::Enum { name, variants, is_public, is_extern } => {
+					if is_public && !is_extern {
+						for variant in variants {
+							let mut held: Vec[FieldContract] = []
+							match variant.fields {
+								VariantFields::Tuple(parts) => {
+									let mut at = 0
+									for part in parts {
+										held.push(FieldContract {
+											name: f"{at}",
+											ty: written_ty(file.words, file.aliases, part),
+											public: true,
+											default: "",
+											attributes: [],
+										})
+										at += 1
+									}
+								},
+								VariantFields::Named(named) => {
+									for field in named {
+										held.push(FieldContract {
+											name: file.text(field.name),
+											ty: written_ty(file.words, file.aliases, field.ty),
+											public: true,
+											default: "",
+											attributes: [],
+										})
+									}
+								},
+								else => {},
+							}
+							out.insert(f"{file.text(name)}::{file.text(variant.name)}", held)
+						}
+					}
+				},
 				else => {},
 			}
 		}
@@ -1244,6 +1283,10 @@ struct TierWalk {
 	/// type's result owns its text - `-> String` without `from` (ADR-views-v5
 	/// D14, #1263) - so its last value is kept there.
 	closure_owns: bool,
+	/// What the `return`s of the lambda walked now hand back (#4323): a
+	/// lambda's `return` is its own, so `fn(k) { return own(k) }` makes what
+	/// `fn(k) { own(k) }` makes.
+	lambda_back: Kinds,
 	/// The parameter of each lambda walked as the code of a method of a
 	/// declared list (`t.sort_by_key(fn(s) { first(s) })`, #3004), with that
 	/// list: the lambda takes its elements, as a `for` binding does.
@@ -2105,7 +2148,12 @@ fn tier_return(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 		},
 		else => {},
 	}
+	// **A `return` an arm is written as hands its value back** as a
+	// `return` statement does (#4500): `E::V(name) => return name` over a
+	// lent subject lends `name`, as `E::V(name) => { return name }` does.
+	walk.tail_back = true
 	let kinds = tier_expr(value, ask, walk)
+	walk.tail_back = false
 	flow_result(value, kinds, ask, walk)
 }
 
@@ -2945,6 +2993,123 @@ fn bind_payload_name(
 		}
 		else => return null,
 	}
+}
+
+/// **A text payload a variant's pattern binds over a lent subject is a field
+/// of a view** (Part II, #4500): `E::V(name)` over `claim: ref E`, or over a
+/// place a `ref` parameter lends, binds `name` to the caller's text, so
+/// handed back it is a view of it, as `return h.name` of `h: ref Holder` is.
+/// Marked as `Some(a)` over a lent place is (`bind_payload_name`, #808).
+fn bind_lent_payloads(
+	pattern: ref MatchPattern,
+	scrutinee: ref Expr,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) {
+	match pattern {
+		MatchPattern::Tuple { path, parts } => {
+			if path.is_empty() || joined_segments(path, ask.names) == "Some" {
+				return
+			}
+			let written = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			if !lent_root(scrutinee, ask, walk) {
+				return
+			}
+			let mut at = 0
+			for part in parts {
+				if pattern_is_rest(part) {
+					return
+				}
+				let text = payload_text(written, f"{at}", at, ask, walk) ?? return
+				lend_a_payload(part, text, ask, walk)
+				at += 1
+			}
+		}
+		MatchPattern::Named { path, fields, .. } => {
+			if !lent_root(scrutinee, ask, walk) {
+				return
+			}
+			let owner = unaliased_in(ask.aliases, joined_segments(path, ask.names))
+			for field in fields {
+				let text = payload_text(owner, ask.names.resolve(field.name).clone(), -1, ask, walk)
+					?? continue
+				lend_a_payload(field.pat, text, ask, walk)
+			}
+		}
+		else => {}
+	}
+}
+
+/// **Whether a variant's part holds text of its own**, `String`, neither a
+/// view nor nullable: `null` where the variant has no such part. A part of
+/// this file's enum by its position (`at`, `-1` for a named one, then by
+/// `field`); one of an enum another file publishes as that file writes it
+/// (`tier_beside_fields`).
+fn payload_text(
+	variant: String,
+	field: String,
+	at: i64,
+	ask: ref TierAsk,
+	walk: ref TierWalk,
+) -> bool? {
+	if at >= 0 {
+		if walk.declared.variants.contains_key(variant) {
+			let parts = walk.declared.variants[variant] ?? return null
+			if at >= parts.len() {
+				return null
+			}
+			let ty = parts[at]
+			return plain_string(ask.names, ty) && !ty.is_nullable && !ty.is_view
+		}
+	} else {
+		let key = (variant.clone(), field.clone())
+		if walk.declared.variant_fields.contains_key(key) {
+			let ty = walk.declared.variant_fields[key] ?? return null
+			return plain_string(ask.names, ty) && !ty.is_nullable && !ty.is_view
+		}
+	}
+	let held = ask.beside[variant] ?? return null
+	for one in held {
+		if one.name == field {
+			return match one.ty {
+				Ty::Named { name, args, view } => name == "String" && args.len() == 0 && !view,
+				else => false,
+			}
+		}
+	}
+	return null
+}
+
+/// One name a lent variant's pattern binds to text of its own (`text`): lent.
+fn lend_a_payload(part: ref MatchPattern, text: bool, ask: ref TierAsk, mut walk: TierWalk) {
+	if !text {
+		return
+	}
+	let name = match part {
+		MatchPattern::Path(named) => {
+			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
+				return
+			}
+			ask.names.resolve(named[0]).clone()
+		}
+		else => return,
+	}
+	// A name this arm bound already is marked; one no other binder bound (a
+	// named variant's text field) is bound here, as `bind_payload_name`
+	// binds `Some(a)`, never an outer name of the same word.
+	let mut bound_here = false
+	if walk.frames.len() > 0 {
+		bound_here = walk.frames[walk.frames.len() - 1].contains(name)
+	}
+	if bound_here {
+		let mut local = tier_local(name, walk) ?? return
+		local.lent = true
+		set_tier_local(name, local, walk)
+		return
+	}
+	let mut fresh = plain_local(owned_kinds())
+	fresh.lent = true
+	bind_tier_local(name, fresh, walk)
 }
 
 /// `E::V` as the enum's name and the variant's.
@@ -4082,6 +4247,9 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 			let kinds = tier_expr(given, ask, walk)
 			walk.tail_back = false
 			walk.handed_back = before
+			if walk.result == null {
+				walk.lambda_back = kinds_joined(walk.lambda_back, kinds)
+			}
 			flow_result(given, kinds, ask, walk)
 		}
 		// **An emitted item is handed back to the walk** (ADR-grammar-typed-read-v2
@@ -8042,6 +8210,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 				if some_from != null {
 					bound = true
 				}
+				bind_lent_payloads(arm.pattern, value, ask, walk)
 				if arm.guard != null {
 					let guard = arm.guard ?? continue
 					tier_expr(guard, ask, walk)
@@ -8088,8 +8257,10 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			walk.result = null
 			let walks = walk.local_walks
 			walk.local_walks = false
+			let back = walk.lambda_back.clone()
 			// `closure_owns` is read by `tier_block` of the body.
 			tier_block(body, ask, walk)
+			walk.lambda_back = back
 			walk.local_walks = walks
 			walk.result = held
 			owned_kinds()
@@ -9452,6 +9623,55 @@ fn put_into_container(
 	)
 	if method == "extend" && args.len() == 1 {
 		extended_from(place, args[0], ask, walk)
+		// **Items of a walk going into a mixed list are handed over each**
+		// (ADR-text-representation-v2 D16, #4323), as a `collect` into it
+		// hands them: `out.extend(xs.iter().map(fn(k) { k.clone() }))` beside
+		// a `push` of static text puts text of its own into `EitherText`. So
+		// does a copy of a list this walk does not link (`known.clone()` of a
+		// `ref Vec[String]`, #4345), which `extend` takes item by item
+		// (ADR-collections-v4 D4).
+		if plain_string(ask.names, ty.generics[0])
+			&& (walks_items(args[0], ask) || a_list_copy(args[0], ask)) {
+			let word = seen(place.owner, [0], walk)
+			if walk.in_hole && walk.hole_text < 0 {
+				walk.flows.unwrappable.insert(word)
+			} else if mixed_at(word, walk) {
+				hand_value_over(args[0], Hand::Items, walk)
+			}
+		}
+	}
+}
+
+/// Whether a value is a walk of items (a `Seq`), not a list: what `iter`,
+/// `map` and their kin hand back, which `either_items` takes.
+fn walks_items(value: ref Expr, ask: ref TierAsk) -> bool {
+	return match value {
+		Expr::MethodCall { method, .. } => {
+			let name = ask.names.resolve(method)
+			name == "iter"
+				|| name == "into_iter"
+				|| name == "map"
+				|| name == "filter_map"
+				|| name == "filter"
+				|| name == "cloned"
+				|| name == "rev"
+				|| name == "skip"
+				|| name == "take"
+				|| name == "step_by"
+				|| name == "chain"
+				|| name == "flat_map"
+		}
+		else => false,
+	}
+}
+
+/// Whether a value is a copy of a list, `xs.clone()`: what `extend` takes
+/// item by item (ADR-collections-v4 D4), as it takes a walk.
+fn a_list_copy(value: ref Expr, ask: ref TierAsk) -> bool {
+	return match value {
+		Expr::MethodCall { method, args, .. } => args.len() == 0
+			&& ask.names.resolve(method) == "clone",
+		else => false,
 	}
 }
 
@@ -9533,7 +9753,10 @@ fn mapped(
 	for param in params {
 		bind_tier_local(ask.names.resolve(param).clone(), plain_local(received.clone()), walk)
 	}
-	let made = tier_block(body, ask, walk)
+	let back = walk.lambda_back.clone()
+	walk.lambda_back = no_kinds()
+	let made = kinds_joined(tier_block(body, ask, walk), walk.lambda_back)
+	walk.lambda_back = back
 	close_tier_scope(walk)
 	walk.local_walks = walks
 	walk.result = held
@@ -11288,6 +11511,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		stmt: Span { start: 0, end: 0 },
 		tuple_items: collections::BTreeMap(),
 		closure_owns: false,
+		lambda_back: no_kinds(),
 		lambda_lists: collections::BTreeMap(),
 		local_walks: false,
 		last_walks: collections::BTreeMap(),
@@ -13123,6 +13347,12 @@ fn hb_fn(
 			// A lent parameter it names is lent as the view it hands out, as
 			// where the source is inferred: `fn rest(b: Bytes) -> Bytes from
 			// b` reads `b` as `ref Bytes` (D15).
+			// **Not where every way out is built here** (D16, #4493): a struct
+			// or list literal holds the views the `from` names, and is a value
+			// of its own, as where the source is inferred.
+			if ret_from.len() > 0 && hb_every_way_out_built(body) {
+				return
+			}
 			if ret_from.len() > 0 {
 				for (at, arg) in args.iter().enumerate() {
 					if ret_from.iter().any(fn(source) {
@@ -14273,6 +14503,29 @@ fn hb_ways_out(body: ref Block) -> Vec[ref Expr] {
 		stmt => out.extend(hb_tail(stmt.node)),
 	}
 	return out
+}
+
+/// **Whether every value `body` hands back is built there** (ADR-views-v5
+/// D16, #4493): a struct, list or tuple literal, which holds views of a
+/// parameter and is not one itself. A body with no way out is not.
+fn hb_every_way_out_built(body: ref Block) -> bool {
+	let ways = hb_ways_out(body)
+	if ways.is_empty() {
+		return false
+	}
+	for way in ways {
+		let built = match way {
+			Expr::StructLit { .. } => true,
+			Expr::ListLit { .. } => true,
+			Expr::ListRepeat { .. } => true,
+			Expr::Tuple(_, _) => true,
+			else => false,
+		}
+		if !built {
+			return false
+		}
+	}
+	return true
 }
 
 /// The value the last statement hands back, where it is an expression.

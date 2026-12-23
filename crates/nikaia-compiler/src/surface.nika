@@ -595,7 +595,7 @@ fn before_colon(written: String) -> String {
 // A type as an `impl` names it, without what it was given: `Handle<T>` is
 // `Handle`.
 fn before_generics(written: String) -> String {
-	let mut out = String(capacity: written.bytes.len())
+	let mut out: String = ""
 	for c in written.scalars {
 		if c == '<' {
 			break

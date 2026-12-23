@@ -1271,6 +1271,13 @@ fn modules_dependency_units[H: ModulesHost](
 	// not against nothing: a package that depends on a package is a package
 	// (D3), and the level below it is its business rather than a rule it broke.
 	for dependency in dependencies {
+		// **A package already lowered into a crate** has no unit here
+		// ([ADR-toolchain-package-reach-v1](../../../docs/specification/adr/adr-toolchain-package-reach-v1.md)
+		// D2): only its ledger is read, as `lower-std` reads it, and its
+		// files are its crate's.
+		if dependency.lowered != null {
+			continue
+		}
 		let src = dependency.root.join(MODULES_SRC)
 		if !modules_is_dir(src) {
 			throw ModulesRefusal::Refused(f"`{dependency.name}` is a dependency by path, but {src.display()} doesn't exist.\nA package is a directory with a `{MODULES_SRC}/` folder in it.")

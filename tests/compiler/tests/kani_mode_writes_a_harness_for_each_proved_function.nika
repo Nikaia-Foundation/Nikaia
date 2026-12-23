@@ -2,8 +2,8 @@
 // `cfg(kani)` and turns on the features Kani's contracts need, a free
 // function whose every index and operation the prover proved gets a
 // `#[cfg(kani)]` harness that runs it on any arguments (a list as
-// `kani::vec::any_vec` of at most eight), and one whose argument has no
-// `kani::Arbitrary` gets a line that says so.
+// `kani::vec::any_vec` of at most sixteen, one under the run's bound),
+// and one whose argument has no `kani::Arbitrary` gets a line that says so.
 use std::env
 use std::fs
 use std::process

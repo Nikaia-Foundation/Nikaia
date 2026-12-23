@@ -891,6 +891,17 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			&& check_core_stmt_element_view(state, world, v, found, want) == 1 {
 				found = want.clone()
 			}
+		// **A `T?` of its own read off a place into a `ref T?` field is lent
+		// inside its option** (Part I 2.3, ADR-views-v5 D5, #4290), as a `T`
+		// is into a `ref T` field: `V { p: o.p }` is `V { p: o.p.as_deref() }`.
+		let opening = check_core_places_opening(found, want)
+		let placed = check_core_places_a_local_lent(state, world, v)
+			|| check_core_stmt_a_place(state, v)
+		if !opening.is_empty() && placed {
+			state.facts.lent_fields.insert(id_of(v) as i64)
+			state.facts.opened_fields.insert(id_of(v) as i64, opening)
+			found = want.clone()
+		}
 	}
 	// **A declared function that lends a parameter fits a field whose function
 	// type lends it** (ADR-views-v5 D2, D14, #1254), as a `let` and an argument do.
@@ -1321,6 +1332,42 @@ fn check_core_places_a_local_lent(
 			&& check_core_places_a_local_lent(state, world, base),
 		else => false,
 	}
+}
+
+/// **How a `T?` of its own opens into the `ref T?` a field declares**
+/// (#4290): `.as_deref()` for text, bytes and a path, whose views are no
+/// references below, `.as_ref()` for the rest; empty where `want` is not the
+/// option of a view of what `found` holds.
+fn check_core_places_opening(found: ref Ty, want: ref Ty) -> String sync {
+	let held: ref Ty = match found {
+		Ty::Nullable(inner) => inner,
+		else => return "",
+	}
+	let wanted: ref Ty = match want {
+		Ty::Nullable(inner) => inner,
+		else => return "",
+	}
+	let name: String = match held {
+		Ty::Named { name, view, .. } => if view { return "" } else { name.clone() },
+		else => return "",
+	}
+	let text = match wanted {
+		Ty::Named { name: viewed, args, view } => view
+			&& args.len() == 0
+			&& type_last_segment(name) == "String"
+			&& (viewed == TEXT_VIEW || type_last_segment(viewed) == "String"),
+		else => false,
+	}
+	if text {
+		return ".as_deref()"
+	}
+	if !check_core_places_viewed_as(held, wanted) {
+		return ""
+	}
+	if type_last_segment(name) == "Bytes" || name == "fs::Path" {
+		return ".as_deref()"
+	}
+	return ".as_ref()"
 }
 
 /// Whether `want` is a view of exactly what `found` owns (#1152).

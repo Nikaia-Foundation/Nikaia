@@ -282,6 +282,7 @@ pub fn project_tests_program_manifest(
 	let mut keys: Vec[String] = []
 	let mut paths: Vec[(String, fs::Path)] = []
 	let mut versions: Vec[(String, String)] = []
+	let mut lowered: Vec[(String, String)] = []
 	match file.name {
 		null => {},
 		name => {
@@ -306,6 +307,10 @@ pub fn project_tests_program_manifest(
 			null => {},
 			cargo => versions.push((key.clone(), cargo.clone())),
 		}
+		match declared.lowered {
+			null => {},
+			named => lowered.push((key.clone(), named.clone())),
+		}
 	}
 	keys.sort()
 	paths.sort()
@@ -320,6 +325,7 @@ pub fn project_tests_program_manifest(
 		within_std: false,
 		described: null,
 		rust_root: null,
+		lowered: lowered,
 	}
 }
 

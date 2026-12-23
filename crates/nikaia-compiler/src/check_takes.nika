@@ -3110,6 +3110,10 @@ pub struct CheckLastWalk {
 	pub node: i64,
 	pub made: bool,
 	pub viewed: bool,
+	/// The names filled from the list before the `for` that something reads
+	/// after it, which make it `viewed`; the checker leaves out those whose
+	/// type holds no view (#4364).
+	pub viewers: Vec[String],
 }
 
 /// A `for` over a name whose last use is not decided yet: where the `for`
@@ -3158,12 +3162,13 @@ fn check_last_walks_viewed(
 						null => {},
 						last => if !last.read {
 							let mut marked = last.clone()
-							marked.viewed = a_list_viewed_after(
+							marked.viewers = a_list_viewed_after(
 								words,
 								body,
 								at,
 								words.resolve(word),
 							)
+							marked.viewed = !marked.viewers.is_empty()
 							out.insert(at, marked)
 						},
 					}
@@ -3183,50 +3188,56 @@ fn check_last_walks_viewed(
 /// or a method called on another name by a statement that names the list
 /// (`for w in words { out.push(E { v: w }) }`), may make that name view the
 /// list's elements, so a later read of it keeps the list lent. By the words
-/// written, so it errs toward a view.
+/// written, so it errs toward a view. The names so read, none where nothing
+/// is.
 fn a_list_viewed_after(
 	words: ref winnow_grammar::InternerContext,
 	body: ref Block,
 	at: i64,
 	list: String,
-) -> bool {
+) -> Vec[String] {
 	let mut filled: collections::BTreeSet[String] = collections::BTreeSet()
-	return a_list_viewed_in(words, body, at, list, filled) ?? false
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	a_list_viewed_in(words, body, at, list, filled, read)
+	let mut out: Vec[String] = []
+	for name in read {
+		out.push(name.clone())
+	}
+	return out
 }
 
-/// `a_list_viewed_after` in one block: `null` where the `for` is not in it.
+/// `a_list_viewed_after` in one block: whether the `for` is in it; the
+/// filled names read after it go into `read`.
 fn a_list_viewed_in(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	at: i64,
 	list: String,
 	mut filled: collections::BTreeSet[String],
-) -> bool? {
+	mut read: collections::BTreeSet[String],
+) -> bool {
 	let mut found = false
 	for stmt in block.stmts {
 		if found {
 			let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 			names_in_statement(stmt.node, words, named)
-			if named.iter().any(fn(name) { filled.contains(name) }) {
-				return true
+			for name in named {
+				if filled.contains(name) {
+					read.insert(name.clone())
+				}
 			}
 		} else if stmt.span.start as i64 <= at && at < stmt.span.end as i64 {
 			found = true
 			if stmt.span.start as i64 != at {
 				for inner in check_visit_stmt_blocks(stmt.node) {
-					if a_list_viewed_in(words, inner, at, list, filled) ?? false {
-						return true
-					}
+					a_list_viewed_in(words, inner, at, list, filled, read)
 				}
 			}
 		} else {
 			a_list_filled_by(words, stmt.node, list, filled)
 		}
 	}
-	if found {
-		return false
-	}
-	return null
+	return found
 }
 
 /// The names a statement that names `list` may fill from it: what a `let`
@@ -3306,6 +3317,7 @@ fn check_last_walk_unread(bound: String) -> CheckLastWalk {
 		node: -1,
 		made: false,
 		viewed: false,
+		viewers: [],
 	}
 }
 
@@ -3356,6 +3368,7 @@ fn check_last_walks_read_after(
 					node: check_last_walks_node(words, stmt.node, name),
 					made: false,
 					viewed: false,
+					viewers: [],
 				}
 			}
 		}
@@ -3496,6 +3509,7 @@ fn check_last_walks_round(
 		node: check_last_walks_node(words, stmt.node, name),
 		made: false,
 		viewed: false,
+		viewers: [],
 	}
 }
 

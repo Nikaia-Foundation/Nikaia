@@ -292,7 +292,7 @@ pub(crate) fn declared_field_type(ty: &str, field: &str, asked: &Asked<'_, '_, '
 }
 
 pub(crate) fn without_a_view(ty: &str) -> String {
-    let mut out = String::with_capacity(nikaia_std::count::of(ty.as_bytes().len() as i64));
+    let mut out: String = String::from("");
     let mut leading = true;
     for c in ty.chars() {
         if leading && c == '&' { continue; }

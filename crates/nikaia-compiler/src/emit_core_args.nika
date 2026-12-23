@@ -822,6 +822,21 @@ impl EmitState {
 		if seen && agree {
 			return first
 		}
+		// **A declared function's written `ref T?` is the option of a view
+		// too** (ADR-views-v5 D1): a library's or a described crate's entry,
+		// the package's own Rust among them (ADR-rust-boundary-1 D24), takes
+		// `Option<&T>`, so `null` is `None` and an owned `T?` is opened,
+		// never lent whole as `&Option<T>`.
+		if !seen {
+			let declared = world.library.functions.get(key)
+				?? self.described.functions.get(key)
+				?? return ""
+			let signature = declared.signature ?? return ""
+			let params = call_arguments(signature)
+			if i < params.len() {
+				return emit_arg_opening_of(params[i].1)
+			}
+		}
 		return ""
 	}
 
@@ -3058,7 +3073,7 @@ impl EmitState {
 		host: ref H,
 		task: ref Expr,
 		id: i64,
-		kind: ref String,
+		kind: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -3331,15 +3346,18 @@ impl EmitState {
 		if fallback {
 			let inner = body
 			body = EmitOut::empty()
+			let async_ret = f" -> {self.rust_result()}<_, {boxed}>"
+			let async_head = self.emit_async_head(async_ret)
+			let async_shut = self.emit_async_shut(async_ret)
 			if bound {
 				body.push_around(
-					f"{deadline}.bound(nikaia_std::task::fell_paused(async || -> {self.rust_result()}<_, {boxed}> {{ Ok({mark}) }})).await",
+					f"{deadline}.bound(nikaia_std::task::fell_paused({async_head}{{ Ok({mark}) }}{async_shut})).await",
 					mark,
 					inner,
 				)
 			} else if walk.async_pausing {
 				body.push_around(
-					f"nikaia_std::task::fell_paused(async || -> {self.rust_result()}<_, {boxed}> {{ Ok({mark}) }}).await",
+					f"nikaia_std::task::fell_paused({async_head}{{ Ok({mark}) }}{async_shut}).await",
 					mark,
 					inner,
 				)
@@ -3388,8 +3406,11 @@ impl EmitState {
 				ok_mark.clone()
 			}
 			if walk.async_pausing {
+				let async_ret = f" -> {self.rust_result()}<_, {outer}>"
+				let async_head = self.emit_async_head(async_ret)
+				let async_shut = self.emit_async_shut(async_ret)
 				body.push_around(
-					f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {outer}> {{ {ok} }})().await, {site}).map_err(nikaia_std::task::OrCrash::Failed)?",
+					f"nikaia_std::error::started(({async_head}{{ {ok} }}{async_shut})().await, {site}).map_err(nikaia_std::task::OrCrash::Failed)?",
 					mark,
 					inner,
 				)
@@ -3404,8 +3425,11 @@ impl EmitState {
 			let inner = body
 			body = EmitOut::empty()
 			if inner.buf.contains(".await") {
+				let async_ret = f" -> {self.rust_result()}<_, {own}>"
+				let async_head = self.emit_async_head(async_ret)
+				let async_shut = self.emit_async_shut(async_ret)
 				body.push_around(
-					f"nikaia_std::error::started((async || -> {self.rust_result()}<_, {own}> {{ let __nikaia_value = {mark}; {value_ok} }})().await, {site})?",
+					f"nikaia_std::error::started(({async_head}{{ let __nikaia_value = {mark}; {value_ok} }}{async_shut})().await, {site})?",
 					mark,
 					inner,
 				)
@@ -3452,7 +3476,10 @@ impl EmitState {
 				}
 			}
 			let cell = f"__steps_{id}"
-			let on_body = f"{open}async || -> {self.rust_result()}<(), {channel}> {{ {unpack}let _ = {mark}; Ok(()) }}{close}"
+			let async_ret = f" -> {self.rust_result()}<(), {channel}>"
+			let async_head = self.emit_async_head(async_ret)
+			let async_shut = self.emit_async_shut(async_ret)
+			let on_body = f"{open}{async_head}{{ {unpack}let _ = {mark}; Ok(()) }}{async_shut}{close}"
 			out.push_around(
 				f"{cell}.start({name}, &({on}), {emit_async_erased(walk, "", takes_inner, on_body)})",
 				mark,
@@ -3483,7 +3510,10 @@ impl EmitState {
 			if line != "" {
 				walk.async_gated.insert(cell)
 			}
-			let made_body = f"{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}"
+			let async_ret = f" -> {self.rust_result()}<_, {channel}>"
+			let async_head = self.emit_async_head(async_ret)
+			let async_shut = self.emit_async_shut(async_ret)
+			let made_body = f"{open}{async_head}{{ {unpack}let __value = {mark}; Ok(__value) }}{async_shut}{close}"
 			let mut made_text = f"{name}.{made}{emit_async_erased(walk, line, takes_inner, made_body)})"
 			// **Its fallback waits for its handle's word too** (D22, #2940).
 			if hold != "" {
@@ -3507,7 +3537,10 @@ impl EmitState {
 				if admission != "" {
 					kept = f"start_kept_admitted(&{cell}, &{line}, nikaia_std::task::admitted({admission}), "
 				}
-				let kept_body = f"{open}async || -> {self.rust_result()}<(), {channel}> {{ {unpack}let _ = {mark}; Ok(()) }}{close}"
+				let async_ret = f" -> {self.rust_result()}<(), {channel}>"
+				let async_head = self.emit_async_head(async_ret)
+				let async_shut = self.emit_async_shut(async_ret)
+				let kept_body = f"{open}{async_head}{{ {unpack}let _ = {mark}; Ok(()) }}{async_shut}{close}"
 				// **A loop's statement task joins the group around the loop**
 				// (ADR-async-v7 D49): the loop pauses while the group's queue
 				// is full; each pass's cell goes to the group's store, which
@@ -3540,7 +3573,10 @@ impl EmitState {
 				asked = f"nikaia_std::task::asked(nikaia_std::task::admitted({admission})); "
 			}
 			if kind == "spawn" {
-				let spawned = f"{name}.spawn_paused_here(async || -> {self.rust_result()}<(), {channel}> {{ let _ = {mark}; Ok(()) }}).await"
+				let async_ret = f" -> {self.rust_result()}<(), {channel}>"
+				let async_head = self.emit_async_head(async_ret)
+				let async_shut = self.emit_async_shut(async_ret)
+				let spawned = f"{name}.spawn_paused_here({async_head}{{ let _ = {mark}; Ok(()) }}{async_shut}).await"
 				if asked != "" {
 					out.push_around(f"async {{ {asked}{spawned} }}.await", mark, body)
 				} else {
@@ -3559,7 +3595,10 @@ impl EmitState {
 					start = f"start_paused_admitted(&{line}, nikaia_std::task::admitted({admission}), "
 				}
 			}
-			let mut held = f"{name}.{start}{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}).await"
+			let async_ret = f" -> {self.rust_result()}<_, {channel}>"
+			let async_head = self.emit_async_head(async_ret)
+			let async_shut = self.emit_async_shut(async_ret)
+			let mut held = f"{name}.{start}{open}{async_head}{{ {unpack}let __value = {mark}; Ok(__value) }}{async_shut}{close}).await"
 			// **A handle named later keeps its rest in a cell of its block**
 			// (Part I 8.2, #987): dropped live, the task is waited for at
 			// the block's end instead of cancelled at its pause.
@@ -3572,7 +3611,7 @@ impl EmitState {
 						kept = f"start_kept_admitted(&{cell}, &{line}, nikaia_std::task::admitted({admission}), "
 					}
 				}
-				let kept_body = f"{open}async || -> {self.rust_result()}<_, {channel}> {{ {unpack}let __value = {mark}; Ok(__value) }}{close}"
+				let kept_body = f"{open}{async_head}{{ {unpack}let __value = {mark}; Ok(__value) }}{async_shut}{close}"
 				held = f"{name}.{kept}{emit_async_erased(walk, line, takes_inner, kept_body)}).await"
 				walk.async_kept.push(cell.clone())
 				if line != "" {
@@ -3926,8 +3965,11 @@ impl EmitState {
 		// a future over the group, which its tasks borrow.
 		if walk.async_pausing {
 			if plain {
+				let async_ret = f" -> {self.rust_result()}<_, {outer}>"
+				let async_head = self.emit_async_head(async_ret)
+				let async_shut = self.emit_async_shut(async_ret)
 				out.push_around(
-					f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); {lead}nikaia_std::error::arrived(nikaia_std::task::group_paused_raised({name}, (async || -> {self.rust_result()}<_, {outer}> {{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }})()).await, {emit_async_site(scope)}){leave} }}",
+					f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); {lead}nikaia_std::error::arrived(nikaia_std::task::group_paused_raised({name}, ({async_head}{{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }}{async_shut})()).await, {emit_async_site(scope)}){leave} }}",
 					mark,
 					body,
 				)
@@ -3941,8 +3983,11 @@ impl EmitState {
 				)
 				return
 			}
+			let async_ret = f" -> {self.rust_result()}<_, {channel}>"
+			let async_head = self.emit_async_head(async_ret)
+			let async_shut = self.emit_async_shut(async_ret)
 			out.push_around(
-				f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); {lead}nikaia_std::error::arrived(nikaia_std::task::group_paused::<_, {channel}>({name}, (async || -> {self.rust_result()}<_, {channel}> {{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }})()).await, {emit_async_site(scope)}){leave} }}",
+				f"{{ {opened}let {name} = &nikaia_std::task::Scope::new(); {lead}nikaia_std::error::arrived(nikaia_std::task::group_paused::<_, {channel}>({name}, ({async_head}{{ #[allow(unused_braces)] let __value = {mark}; Ok(__value) }}{async_shut})()).await, {emit_async_site(scope)}){leave} }}",
 				mark,
 				body,
 			)

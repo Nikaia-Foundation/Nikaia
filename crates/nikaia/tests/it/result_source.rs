@@ -21,10 +21,10 @@
 //! `views_trait_impl_result_marks_each_parameter.nika`.
 
 use crate::common;
-use nikaia::check::{self, Finding};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -376,7 +376,7 @@ fn a_function_type_that_takes_no_view_and_hands_one_back() {
     let found = all_findings(source);
     assert!(!found.is_empty(), "accepted, and it should not be");
     for finding in &found {
-        let shown = nikaia::diagnostics::render_finding(finding, "p.nika", source);
+        let shown = nikaia::testing::diagnostics::render_finding(finding, "p.nika", source);
         assert!(!says_a_lifetime(&shown), "{shown}");
     }
 }
@@ -420,18 +420,21 @@ fn a_declaration_with_two_views_is_accepted() {
 }
 
 /// Write a two-file package and read it: `(directory, program)`.
-fn package(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, nikaia::modules::Program) {
+fn package(
+    name: &str,
+    files: &[(&str, &str)],
+) -> (std::path::PathBuf, nikaia::testing::modules::Program) {
     let dir = common::scratch_dir(&format!("result-source-{name}"));
     for (file, contents) in files {
         std::fs::write(dir.join(file), contents).expect("write the file");
     }
     let program =
-        nikaia::modules::Program::read(&dir.join("main.nika")).expect("the package reads");
+        nikaia::testing::modules::Program::read(&dir.join("main.nika")).expect("the package reads");
     (dir, program)
 }
 
 /// The result refusals of every file of a package.
-fn package_findings(program: &nikaia::modules::Program) -> Vec<Finding> {
+fn package_findings(program: &nikaia::testing::modules::Program) -> Vec<Finding> {
     let library = Ledger::parse(STD).expect("std's shipped ledger parses");
     let packages = program.package_names();
     program
@@ -446,7 +449,11 @@ fn package_findings(program: &nikaia::modules::Program) -> Vec<Finding> {
 
 /// Lower the package and compile it: an accepted package whose Rust `rustc`
 /// refuses is a compiler defect (Part III C.1).
-fn package_compiled(purpose: &str, dir: &std::path::Path, program: &nikaia::modules::Program) {
+fn package_compiled(
+    purpose: &str,
+    dir: &std::path::Path,
+    program: &nikaia::testing::modules::Program,
+) {
     let lowered = program
         .emit_reading(Build::default(), &common::reads())
         .expect("the package lowers");

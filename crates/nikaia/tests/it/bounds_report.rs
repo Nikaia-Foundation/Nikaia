@@ -2,9 +2,9 @@
 //! it** (#389). Proved sites say so; a checked one names the shape that
 //! stopped the walk, with the issue that would supply the fact.
 
-use nikaia::bounds::{BoundsChecks, OverflowChecks};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::bounds::{BoundsChecks, OverflowChecks};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -12,7 +12,7 @@ fn report(source: &str, bounds: BoundsChecks, overflow: OverflowChecks) -> Strin
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    nikaia::bounds_report::report(
+    nikaia::testing::bounds_report::report(
         &parsed,
         &[],
         source,

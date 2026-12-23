@@ -694,6 +694,10 @@ impl EmitState {
         let own = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut written = self.emit_core_ty_counted(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), own, &EmitLifetimes::Elided, &count);
         if emit_text(world, own.name) == "Vec" && own.generics.len() == 1 && !own.is_nullable && !own.is_slice { written = a_list_read_as_a_slice(written); }
+        if self.facts.lent_lets.contains(&at) && !written.starts_with('&') {
+            if self.facts.nullable_sites.get(&at).is_some() { return String::from(""); }
+            written = format!("&{}", written);
+        }
         format!(": {}", emit_seeds_seeded(&self.seeds, walk, self.trusted_input, written))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1824,6 +1828,29 @@ impl EmitState {
                 out.push(&if place != "" { format!(".iter().size_hint().0, nikaia_std::block::place::{}); ", place) } else { String::from(".iter().size_hint().0); ") });
             }
         }
+        let width = if taken_apart || bindings.len() != 1 { None } else { self.emit_stmt_short_copy_width(world, unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }, iter, body) };
+        let mut skipped: Option<String> = None;
+        if width.is_some() {
+            match iter {
+                Expr::Range { start, end, inclusive, .. } => {
+                    let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
+                    out.push(&format!("{{ let __nikaia_end_{} = ", at));
+                    self.emit_expr(world, walk, out, host, end, depth, flow, scope)?;
+                    out.push(&format!("; {}for {} in ", allowed, bound));
+                    self.emit_expr(world, walk, out, host, start, depth, flow, scope)?;
+                    out.push(&format!("..{} ", nikaia_std::index::or(width, || 0)));
+                    let below = if inclusive { "<=" } else { "<" };
+                    let copies = self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key);
+                    skipped = Some(format!("if !({} {} __nikaia_end_{}) {{ continue; }}{}", bound, below, at, copies));
+                },
+                _ => { },
+            }
+        }
+        if skipped.is_some() {
+            self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, flow.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), self.turn_opened(at, std::convert::identity(skipped))))?;
+            out.push(" }");
+            return Ok(());
+        }
         out.push(&format!("{}for {} in ", allowed, if taken_apart { nikaia_std::block::Text::from(held.to_string()) } else { nikaia_std::block::Text::from(bound.to_string()) }));
         let timed = self.facts.timed_loops.contains(&at);
         let mut dereffed = String::from("");
@@ -2021,6 +2048,39 @@ impl EmitState {
         }
         String::from("")
     }
+    pub(crate) fn emit_stmt_short_copy_width(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, binding: &winnow_grammar::Symbol, iter: &Expr, body: &Block) -> Option<i64> {
+        if !is_a_range(iter) { return None; }
+        let counter = emit_text(world, *binding);
+        for stmt in body.stmts.iter() {
+            match &stmt.node {
+                Stmt::Assign { target: Expr::Index { base: to, index: at, .. }, op: None, value } => {
+                    let to = nikaia_std::boxed::open(to); let at = nikaia_std::boxed::open(at);
+                    let (from, read) = match value {
+                        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); (base, index) },
+                        _ => continue,
+                    };
+                    let (op, lhs, rhs) = match read {
+                        Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (op, lhs, rhs) },
+                        _ => continue,
+                    };
+                    let step = match rhs {
+                        Expr::LitInt { value: number, negative: false, .. } => { let number = *number; i64::try_from(number).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")) },
+                        _ => continue,
+                    };
+                    let length = match self.facts.array_lengths.get(&node_key(from)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+                    let same = emit_stmt_named(world, to) != "" && emit_stmt_named(world, to) == emit_stmt_named(world, from);
+                    let proved = self.emit_stmt_proved_index(node_key(to)) && self.emit_stmt_proved_index(node_key(from));
+                    if same && proved && emit_stmt_named(world, at) == counter && emit_stmt_named(world, lhs) == counter && length <= 64 && step <= length {
+                        if *op == BinaryOp::Add { return Some(emit_stmt_width_left(length, step)); }
+                        if *op == BinaryOp::Sub { return Some(length); }
+                    }
+                },
+                _ => { },
+            }
+        }
+        None
+    }
+    pub(crate) fn emit_stmt_proved_index(&self, node: i64) -> bool { self.proven_indices.contains(&node) || self.tested_indices.contains(&node) }
     pub(crate) fn emit_stmt_for_iter_indexed(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block) -> bool { emit_stmt_indexes_by(world, bindings, body) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2202,6 +2262,11 @@ pub(crate) fn emit_async_moved_order(walk: &EmitWalk, block: &Block, order: Vec<
     out
 }
 
+pub(crate) fn emit_stmt_width_left(length: i64, step: i64) -> i64 {
+    if length < 0 || length > 64 || step < 0 || step > length { return length; }
+    unsafe { nikaia_std::proven::sub::<i64>(length, step) }
+}
+
 pub(crate) fn emit_stmt_same_place(world: &EmitWorld<'_, '_, '_, '_, '_>, a: &Expr, b: &Expr) -> bool {
     match a {
         Expr::Variable(x, _) => { let x = *x; match b {
@@ -2249,4 +2314,13 @@ pub(crate) fn emit_kani_closable(loop_text: &str) -> bool {
     }
     closed
 }
+
+pub(crate) fn emit_stmt_named(world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr) -> String {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+        _ => String::from(""),
+    }
+}
+
+pub(crate) fn is_a_range(expr: &Expr) -> bool { matches!(expr, Expr::Range { .. }) }
 

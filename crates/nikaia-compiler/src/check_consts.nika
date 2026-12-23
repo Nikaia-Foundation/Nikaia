@@ -461,12 +461,20 @@ fn written_below(
 				held = (slice ?? Ty::Unknown).clone()
 				borrow = "&"
 			}
-			let some_held: Ty? = held
+			// **A vector's lanes arrive as the vector** (ADR-311 D17).
+			let vector = check_simd_kind(wanted) == "Fixed"
+			if vector {
+				held = list_element(wanted)
+			}
+			let some_held: Ty? = held.clone()
 			let mut written: Vec[String] = []
 			for item in items {
 				let text = written_below(state, world, item, some_held, payloads, float_text)
 					?? return null
 				written.push(text)
+			}
+			if vector {
+				return f"simd::Fixed::from([{written.join(", ")}])"
 			}
 			return f"{borrow}[{written.join(", ")}]"
 		},

@@ -1068,7 +1068,7 @@ pub(crate) fn grammar_types_walk_expr(expr: &mut Expr, words: &winnow_grammar::I
             for part in parts.iter_mut() {
                 match *part {
                     FPart::Hole { expr: ref mut inner, .. } => { grammar_types_walk_expr(&mut *inner, words, &mut &mut *intern, walk); },
-                    _ => { },
+                    FPart::Text(_) => { },
                 }
             }
         },

@@ -186,6 +186,51 @@ impl CheckState {
 		return true
 	}
 
+	/// **A `let` over a choice whose arms are places, one of them read
+	/// through something lent** (ADR-views-v5 D5, #4322): `let c = if k {
+	/// all[i].names } else { empty.names }` over `all: ref Vec[F]` is a view
+	/// of the place it comes to, as `let c = all[i].names` is, so each arm is
+	/// lent where it stands (`lent_reads`); one read through a `ref` cannot be
+	/// moved out. An arm that is a view already goes in as it is. False where
+	/// an arm is no place, ends in `null`, reads a name the arm itself
+	/// binds, or no arm is read through something lent.
+	fn lent_choice_of_places(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		found: ref Ty,
+	) -> bool sync {
+		if !is_a_choice(value) || !self.takes_away(world, found) {
+			return false
+		}
+		let mut lent: Vec[i64] = []
+		let mut through_a_lent = 0
+		for leaf in self.value_leaves(world, value) {
+			if ends_in_null(check_peeled(leaf)) || !check_arm_is_a_place(leaf) {
+				return false
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			if ty.is_a_view() {
+				continue
+			}
+			// The arm's own names are gone when the choice ends.
+			let root = self.rooted_at(world, leaf) ?? return false
+			if root != "self" && self.binding(root) == null {
+				return false
+			}
+			if self.a_place_of_a_lent_parameter(world, leaf)
+				|| self.a_place_of_a_lent_let(world, leaf) {
+				through_a_lent += 1
+			}
+			lent.push(node_key(leaf))
+		}
+		if through_a_lent == 0 {
+			return false
+		}
+		self.facts.lent_reads.extend(lent)
+		return true
+	}
+
 	/// **An `if` or a `match` whose arms are views and text of their own, going
 	/// into a position both kinds flow into** (#562): the lowering wraps each
 	/// leaf on its own (`either(…)`, `either_maybe(…)` in a `T?`, `null`

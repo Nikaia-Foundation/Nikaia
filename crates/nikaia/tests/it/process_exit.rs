@@ -11,10 +11,10 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use crate::common;
 use std::process::Command;
 
-use nikaia::check::{self, Finding};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn ran(purpose: &str, source: &str, how: Build) -> (String, String, Option<i32>) {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -731,7 +731,7 @@ fn skip_free_at_exit_keeps_output_cleanups_and_status() {
 /// The word is checked like the other optimizations.
 #[test]
 fn skip_free_at_exit_is_on_or_off() {
-    use nikaia::project::{optimizations, skip_free_at_exit};
+    use nikaia::testing::project::{optimizations, skip_free_at_exit};
     assert!(skip_free_at_exit("skip-free-at-exit:on"));
     assert!(!skip_free_at_exit(
         "skip-free-at-exit:on,skip-free-at-exit:off"

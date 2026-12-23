@@ -209,6 +209,14 @@ fn a_named_constant_type(
 			else => null,
 		}
 	}
+	// **A `simd::Fixed[T, N]` is one too** (ADR-311 D17): it arrives as
+	// `simd::Fixed::from([…])` of its lanes.
+	if name == "simd::Fixed" && !view && args.len() == 2 {
+		return match args[1] {
+			Ty::Count(n) => wrapped_constant(library, args[0], "simd::Fixed<", f", {n}>"),
+			else => null,
+		}
+	}
 	return null
 }
 

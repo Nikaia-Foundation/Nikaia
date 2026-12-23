@@ -12,7 +12,6 @@ use anyhow::{Context, Result};
 use orchestrator::cache::Layout;
 
 use crate::ast::Expr;
-use crate::check::parsed_view_of;
 use crate::contracts::{Ledger, LedgerOps, std_ledger};
 use crate::parser::{Parsed, parse_to_ast, parse_unrefined};
 use crate::project::EXTENSION;
@@ -247,7 +246,7 @@ fn keeps_of(
     let own_methods = nikaia_compiler::ty::method_index(own);
     let library_methods = nikaia_compiler::ty::method_index(library);
     nikaia_compiler::migrate_views3::migrate_views3_keeps(
-        &parsed_view_of(parsed),
+        &parsed.view(),
         own,
         library,
         &nikaia_compiler::keeps::KeepsIndexes {

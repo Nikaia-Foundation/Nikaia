@@ -722,7 +722,7 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
     }
     let (mut passed, mut failed) = (0usize, 0usize);
     for (name, run) in &wanted {
-        match std::panic::catch_unwind(*run) {
+        match nikaia_std::rt::caught(*run) {
             Ok(Ok(())) => {
                 passed += 1;
                 println!("test {name} ... ok");
@@ -745,4 +745,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "81e3cec5890913c115d966ef32e7be35f2020c6748028e9b55c6e6ace91fcfca";
+pub const LOWERED_DIGEST: &str = "b699e0f36a848e416e5328dfe80ecf4d6da5366ff47cc6d9e0850b012aa481fc";

@@ -153,6 +153,33 @@ pub fn a_literal(expr: ref Expr) -> bool {
 	}
 }
 
+/// **The type a `pub comptime` is published with**: the one it writes, or,
+/// where it writes none, the one its literal has (an open integer is an
+/// `i64`, Part I 2.4). Anything else unwritten is left out, and a consumer
+/// is told to write the type down (`NK1245`).
+fn published_constant(view: ref ParsedView, ty: ref Type?, value: ref Expr) -> Ty? {
+	if ty != null {
+		return written_ty(view.words, view.aliases, ty ?? return null)
+	}
+	let fits = match value {
+		// The first of `i32` and `i64` that holds it (Part I 2.4).
+		Expr::LitInt { value, negative, .. } => value <= 2147483647
+			|| (negative && value == 2147483648),
+		else => false,
+	}
+	return match value {
+		Expr::LitInt { .. } => Ty::Named {
+			name: if fits { "i32" } else { "i64" },
+			args: [],
+			view: false,
+		},
+		Expr::LitFloat(_, _) => Ty::Named { name: "f64", args: [], view: false },
+		Expr::LitBool(_, _) => Ty::Named { name: "bool", args: [], view: false },
+		Expr::LitChar(_, _) => Ty::Named { name: "char", args: [], view: false },
+		else => null,
+	}
+}
+
 fn is_a_number(expr: ref Expr) -> bool {
 	return match expr {
 		Expr::LitInt { .. } => true,
@@ -792,6 +819,14 @@ fn declare_items(
 					for entry in declared_grammar(view.words, view.aliases, def) {
 						entries.push(entry.key.clone())
 						ledger.functions.insert(entry.key, entry.contract)
+					}
+				},
+				// **A `pub comptime` is published with its type** (Part I 9.2,
+				// #4366), so a consumer reads `lib::LIMIT` as it reads a call.
+				Item::Comptime { name, ty, value, public, .. } => {
+					if public {
+						let published = published_constant(view, ty, value) ?? continue
+						ledger.constants.insert(view.text(name), published)
 					}
 				},
 				else => {},

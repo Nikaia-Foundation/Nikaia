@@ -481,7 +481,7 @@ fn declared_field_type(ty: String, field: String, asked: ref Asked) -> Ty? {
 
 // The name with the `&` a view writes in front of it taken off.
 fn without_a_view(ty: String) -> String {
-	let mut out = String(capacity: ty.bytes.len())
+	let mut out: String = ""
 	let mut leading = true
 	for c in ty.scalars {
 		if leading && c == '&' {

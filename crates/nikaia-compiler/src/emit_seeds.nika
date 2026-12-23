@@ -4,7 +4,7 @@
 // structs hold maps, which functions are barriers) with the queries on them,
 // and the reader's decisions on them (the counting fixpoint, the barrier
 // closure), and the walks over the AST that collect the facts. The maps'
-// analysis (`contracts::maps::analyse_with`) is the host's (`EmitSeedsHost`).
+// analysis (`contracts::maps::analyse_with`) is the caller's (`analysed`).
 
 use std::collections
 
@@ -271,22 +271,17 @@ pub struct EmitSeedsDeclared {
 	pub words: Vec[String],
 }
 
-/// What the reader asks of the compiler: the ledger's analysis of the maps
-/// (`contracts::maps::analyse_with`) against the tables read so far, per
-/// `pub` function its key, whether two positions of its `impl`'s own type are
-/// joined (`conflict`), and how many hidden parameters it declares of its own
-/// and how many of them its parameters fix.
-pub trait EmitSeedsHost {
-	fn analysed(ref self, tables: ref EmitSeedsTables) -> Vec[(String, bool, i64, i64)] sync
-}
-
 /// **Reads every file of every package in the build**: the `pub` structs that
 /// hold maps, the barriers, then the types a method of theirs keeps from
 /// declaring parameters, until none is added (at most four rounds). The
 /// `pub` functions' calls are `emit_seeds_fill_calls`, once the shapes are
-/// read.
-pub fn emit_seeds_read[H: EmitSeedsHost](
-	host: ref H,
+/// read. `analysed` is the ledger's analysis of the maps (`maps_analysed` in
+/// `ledger_columns.nika`) against the tables read so far: per `pub` function
+/// its key, whether two positions of its `impl`'s own type are joined
+/// (`conflict`), and how many hidden parameters it declares of its own and
+/// how many of them its parameters fix.
+pub fn emit_seeds_read(
+	analysed: fn(ref EmitSeedsTables) -> Vec[(String, bool, i64, i64)] sync,
 	units: ref Vec[ParsedView],
 	described: ref Vec[String],
 ) -> EmitSeedsTables sync {
@@ -308,7 +303,7 @@ pub fn emit_seeds_read[H: EmitSeedsHost](
 		// And a method whose body makes two maps of its own type one: the
 		// type declares a parameter for each, no signature can say that
 		// two of the `impl`'s parameters are the same.
-		for (key, conflict, _, _) in host.analysed(tables) {
+		for (key, conflict, _, _) in analysed(tables) {
 			if !conflict {
 				continue
 			}
@@ -404,7 +399,7 @@ fn emit_seeds_method_fields_in(mut tables: EmitSeedsTables, unit: ref ParsedView
 
 /// **The `pub` functions a call has to fill**, and whether some function holds
 /// a map position, from the shapes the analysis gave (`analysed`, as
-/// `EmitSeedsHost::analysed` answers).
+/// `emit_seeds_read`'s `analysed` answers).
 pub fn emit_seeds_fill_calls(
 	mut tables: EmitSeedsTables,
 	units: ref Vec[ParsedView],
@@ -1615,7 +1610,7 @@ fn emit_seeds_renamed(path: String) -> String {
 }
 
 fn emit_seeds_within_hit(place: ref EmitSeedsPlace, path: String) -> bool {
-	let target = place.within_target ?? ""
+	let target = place.within_target?.clone() ?? ""
 	return place.within_target != null && emit_seeds_last(path) == target
 }
 

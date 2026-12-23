@@ -1,0 +1,74 @@
+// Known defect: A local list of views filled by `push` keeps the parameter when the package has a method named `push` of its own (#4476)
+// `out` is declared `Vec[ref Shape]`, so `out.push(value)` lends `value`
+// into it (ADR-text-representation-v2 D2), and the list handed back keeps
+// nothing (ADR-views-v5 D12, D16). The keeps walk knew the type of a
+// parameter only, so beside `Tally::push` of the package it took
+// `out.push` for a call it cannot place: `Walker::leaves` kept `value`,
+// and `count`, which hands `shape` to it, kept `shape`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn library() -> String {
+	return "pub enum Shape {
+	Leaf(String),
+	Pair(Shape, Shape),
+}
+
+pub struct Tally {
+	marks: Vec[i64],
+}
+
+impl Tally {
+	pub fn push(mut self, mark: i64) {
+		self.marks.push(mark)
+	}
+}
+
+pub struct Walker {
+	seen: i64,
+}
+
+impl Walker {
+	pub fn leaves(ref self, value: ref Shape) -> Vec[ref Shape] {
+		let mut out: Vec[ref Shape] = []
+		match value {
+			Shape::Pair(left, right) => {
+				out.extend(self.leaves(left))
+				out.extend(self.leaves(right))
+			},
+			else => out.push(value),
+		}
+		return out
+	}
+}
+
+pub fn count(walker: ref Walker, shape: Shape) -> i64 {
+	return walker.leaves(shape).len() + walker.seen
+}
+"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{at}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"lent\"\nversion = \"0.1.0\"\n")
+	fs::write("src/lib.nika", tmp, library())
+	fs::write("src/main.nika", tmp, "fn main() {}\n")
+	let out = process::run(nikaia, ["build"]; dir: at)
+	println(f"exit {out.code}")
+	let contracts = fs::read_to_string("nikaia.contracts", tmp)
+	for line in contracts.lines() {
+		if line.starts_with("[fn.") || line.starts_with("keeps") {
+			println(line)
+		}
+	}
+}

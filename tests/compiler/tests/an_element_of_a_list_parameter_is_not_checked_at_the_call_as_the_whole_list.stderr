@@ -7,7 +7,7 @@ warning[NK1308]: `pairs` reaches `process::run` through the elements of it that 
     = note: `pairs` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
     = note: `raw-sinks = "warn"` lets this build through.
-    = help: Push into `pairs` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+    = help: Push into `pairs` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
 warning[NK1308]: `rest` reaches `process::run` through the elements of it that start an argument, which the program may read as an option, through `assigned`, and it comes from outside the program.
    --> tests/an_element_of_a_list_parameter_is_not_checked_at_the_call_as_the_whole_list.nika:51:2
     |
@@ -17,7 +17,7 @@ warning[NK1308]: `rest` reaches `process::run` through the elements of it that s
     = note: `rest` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
     = note: `raw-sinks = "warn"` lets this build through.
-    = help: Push into `rest` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+    = help: Push into `rest` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
 warning[NK1308]: `rest` reaches `process::run` through the elements of it that start an argument, which the program may read as an option, through `bound`, and it comes from outside the program.
    --> tests/an_element_of_a_list_parameter_is_not_checked_at_the_call_as_the_whole_list.nika:52:2
     |
@@ -27,7 +27,7 @@ warning[NK1308]: `rest` reaches `process::run` through the elements of it that s
     = note: `rest` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
     = note: `raw-sinks = "warn"` lets this build through.
-    = help: Push into `rest` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+    = help: Push into `rest` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
 warning: Unused variable: `group`.
    --> tests/an_element_of_a_list_parameter_is_not_checked_at_the_call_as_the_whole_list.nika:36:2
     |

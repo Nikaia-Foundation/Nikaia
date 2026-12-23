@@ -523,7 +523,15 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// is built in is shared and outlives an edit to the compiler, so this
 	// line is what makes the program's crates stale after one - and only
 	// them, not `std` and what is under it, which the compiler never wrote.
-	let switched = f"{build}\n{backend}\n{link_flags.join(" ")}\n{host.compiler()}\n"
+	// **And how the C runtime is linked** (ADR-static-link-v1 D3): a
+	// changed `[build] link` relinks the program.
+	let mut linked: String = "static"
+	for (key, value) in host.settings_env() {
+		if key == "NIKAIA_LINK" {
+			linked = value
+		}
+	}
+	let switched = f"{build}\n{backend}\n{link_flags.join(" ")}\n{linked}\n{host.compiler()}\n"
 	host.write_if_changed(switches, switched)
 
 	// **Before Cargo is handed anything** (ADR-288 D27): its own answer
@@ -1250,7 +1258,7 @@ comptime PROJECT_DRIVE_PROJECTS: ref String = ".nikaia-projects"
 /// in the tree. A project that no longer exists is not building, so nothing
 /// is taken from a build in flight. Failure is a fuller disk, never a failed
 /// build.
-fn project_drive_sweep_programs(tree: ref fs::Path, tag: ref String, project: ref fs::Path) {
+fn project_drive_sweep_programs(tree: ref fs::Path, tag: String, project: ref fs::Path) {
 	let records = tree.join(PROJECT_DRIVE_PROJECTS)
 	fs::create_dir(records, fs::Root::Anywhere; recursive: true) catch {}
 	fs::write(records.join(tag), fs::Root::Anywhere, project.to_text()) catch {}
@@ -1455,6 +1463,20 @@ fn project_drive_cargo_messages[H: ProjectDriveHost](
 	return (project_drive_exit_code(ran.code), ran.stdout.clone())
 }
 
+/// **How many elements of a heap object CBMC tracks one by one**
+/// (ADR-proof-kani-v1 D4 amendment 4): Kani makes each allocation one object
+/// of its size in bytes, and CBMC's default of 64 left the fields of larger
+/// ones unknown, so a loop over them never closed. A crossing lock is one
+/// such object: `lock::Crossing<(i64, i64)>` is 512 bytes, its block 376 of
+/// them, and `lock::Crossing<String>` 520 (#4284); a map table for one entry
+/// is 96 (#4328). 1024 is the smallest power of two over both locks. The
+/// limit changes the cost, not what is checked: the map probe took 27 s at
+/// 128 and 35 s at 1024 (Kani 0.68.0, 2026-12-20). A larger object is still
+/// verified, at the cost of a harness that may not end in the run's time.
+fn project_drive_kani_field_limit() -> String sync {
+	return "1024"
+}
+
 /// **Whether this build is to be verified by Kani** (#3671): `nikaia test
 /// --kani` sets `NIKAIA_KANI_VERIFY` on the build of each test program, and
 /// the crate was lowered for Kani (the wrapper's `NIKAIA_KANI`).
@@ -1474,7 +1496,9 @@ fn project_drive_kani_verify_asked(cargo: ref ProjectDriveCargo) -> bool sync {
 /// `kani/` holds one `program_test` for every test program, which two
 /// places checked at once overwrite. Its exit code, and on a failure what it
 /// said, on stderr. Each harness the lowering wrote is checked; a crate with
-/// none passes, as `cargo kani` says.
+/// none passes, as `cargo kani` says. CBMC tracks the bytes of a heap object
+/// up to `project_drive_kani_field_limit` elements; the arguments CBMC gets
+/// are written to `kani-crate/cbmc-args`, one a line.
 fn project_drive_cargo_kani[H: ProjectDriveHost](
 	host: ref H,
 	cargo: ref ProjectDriveCargo,
@@ -1486,7 +1510,15 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 	let build = manifest.parent() ?? here
 	let target = build.join("kani-target")
 	let crate_manifest = project_drive_kani_crate(host, build, members, rust)
-	let args: Vec[String] = [
+	let cbmc: Vec[String] = ["--max-field-sensitivity-array-size", project_drive_kani_field_limit()]
+	// What CBMC is handed, one argument a line, beside the crate: the Kani
+	// run (`tools/kani.nika`) names the limit from it (#4339).
+	let mut said = ""
+	for arg in cbmc {
+		said.push_str(f"{arg}\n")
+	}
+	host.write_if_changed(build.join("kani-crate").join("cbmc-args"), said)
+	let mut args: Vec[String] = [
 		"kani",
 		"--manifest-path",
 		crate_manifest.to_text(),
@@ -1500,7 +1532,12 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 		"loop-contracts",
 		"-Z",
 		"stubbing",
+		"-Z",
+		"unstable-options",
+		// Last: `--cbmc-args` takes every argument after it.
+		"--cbmc-args",
 	]
+	args.extend(cbmc)
 	// No wrapper and none of its variables: the crate is Rust already.
 	let mut unset = cargo.unset.clone()
 	for name in ["RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "NIKAIA_RUSTC_WRAPPER"] {
@@ -2336,7 +2373,7 @@ pub fn project_drive_ran_write(
 /// one only the built program reads while it runs: `NIKAIA_TEST_DIR`, a
 /// directory of its own `nikaia test` gives each test (`fs::scratch`), would
 /// build every script a test runs once per test.
-comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 54] = [
+comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 55] = [
 	"NIKAIA_ALLOW_READ_FROM_LIST",
 	"NIKAIA_BUILD_ARTIFACT",
 	"NIKAIA_BUILD_TARGET",
@@ -2354,6 +2391,7 @@ comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 54] = [
 	"NIKAIA_FETCHED",
 	"NIKAIA_GEN_DIR",
 	"NIKAIA_HOST_TRIPLE",
+	"NIKAIA_LINK",
 	"NIKAIA_LINK_FLAGS",
 	"NIKAIA_LOWER_CACHE_SALT",
 	"NIKAIA_LOWER_THREADS",
@@ -2638,6 +2676,19 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 			},
 		}
 	}
+	// **A program that names no C library links its C runtime statically**
+	// (ADR-static-link-v1 D1): the loader's start, about 200,000
+	// instructions, is gone; a program that names one keeps the system's
+	// shared libc for now (#4581 builds D2's archive lookup), and so does a
+	// program whose manifest says `[build] link = "dynamic"` (D3).
+	if project_drive_static_libc(
+		a_program,
+		args,
+		env::var("NIKAIA_LINK_FLAGS"),
+		env::var("NIKAIA_LINK"),
+	) {
+		host.push_arg("-Ctarget-feature=+crt-static")
+	}
 	// **The program's lints capped, and only the program's**
 	// (`NIKAIA_CAP_LINTS`, e.g. `allow`): a build that lowers a program it
 	// knows to warn (the solver's, `scripts/solver.nika`, about 140 functions
@@ -2731,6 +2782,39 @@ fn project_drive_rustc_store[H: ProjectDriveWrapperHost](
 		within: within,
 		sources: fs::Root::Dir(gen_dir),
 	}
+}
+
+/// **Whether this `rustc` run links the C runtime statically**
+/// (ADR-static-link-v1 D1): only a program, only when its packages name
+/// no C library (`link_flags`, ADR-324 D3), and only for a `linux-gnu`
+/// target, where `crt-static` makes a static position-independent program.
+/// A program naming one links dynamically until D2's archive lookup is
+/// built (#4581); one whose `[build] link` is `dynamic` (`link`, D3)
+/// always does.
+/// The flag goes to the program alone: `rustc` reads it when it links, and a
+/// library crate's fingerprint stays as it was (#1956).
+fn project_drive_static_libc(
+	a_program: bool,
+	args: ref Vec[String],
+	link_flags: String?,
+	link: String?,
+) -> bool {
+	if !a_program || (link ?? "static") == "dynamic" {
+		return false
+	}
+	let names_a_library = match link_flags {
+		null => false,
+		said => said.split("\x1f").any(fn(f) { f != "" }),
+	}
+	if names_a_library {
+		return false
+	}
+	for k in 1..<args.len() {
+		if args[k - 1] == "--target" {
+			return args[k].ends_with("-linux-gnu")
+		}
+	}
+	return false
 }
 
 /// **What `rustc` writes for `args`**: the `--out-dir` and the names of

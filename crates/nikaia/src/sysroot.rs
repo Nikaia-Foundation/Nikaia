@@ -332,7 +332,7 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         .iter()
         .filter(|finding| matches!(finding.severity, crate::check::Severity::Error))
         .collect();
-    let pauses = crate::contracts::sync::check(&parsed, &own, &library);
+    let pauses = crate::ledger_columns::sync_check(&parsed, &own, &library);
     if !refusals.is_empty() || !pauses.is_empty() {
         let mut said = String::new();
         if !refusals.is_empty() {
@@ -373,11 +373,7 @@ fn every_refusal(path: &Path, source: &str, refusals: &[&crate::check::Finding])
 
 /// **Every broken `sync` promise of a file** (`NK2202`, #1387), as
 /// `nikaia check` says them, in file order; empty where there is none.
-fn sync_refusals(
-    path: &Path,
-    source: &str,
-    pauses: &[crate::contracts::sync::Violation],
-) -> String {
+fn sync_refusals(path: &Path, source: &str, pauses: &[nikaia_compiler::sync::Violation]) -> String {
     let shown = path.display().to_text();
     pauses
         .iter()
@@ -792,7 +788,7 @@ pub fn bounds_tools(
             .findings
             .iter()
             .any(|finding| matches!(finding.severity, crate::check::Severity::Error))
-            || !crate::contracts::sync::check(&parsed[at], &own, &library).is_empty();
+            || !crate::ledger_columns::sync_check(&parsed[at], &own, &library).is_empty();
         if refused {
             return format!("refused: {path}\n");
         }
@@ -921,6 +917,23 @@ fn lowered_elsewhere_ledger(
     Ok(ledger)
 }
 
+/// **The ledger of a package lowered elsewhere, for a dependent's check**
+/// (ADR-toolchain-package-reach-v1 D2): [`lowered_elsewhere_ledger`] of the
+/// package `name` at `root`, lowered into the crate `lowered`, read from and
+/// kept in the cache `lower-std` keeps it in.
+pub fn lowered_elsewhere_ledger_at(
+    name: &str,
+    root: &Path,
+    lowered: &str,
+) -> Result<crate::contracts::Ledger> {
+    let dependency = ToolsDependency {
+        name: name.to_text(),
+        root: root.to_path_buf(),
+        lowered: Some(lowered.to_text()),
+    };
+    lowered_elsewhere_ledger(&dependency, tools_build(), None, &LoweredBefore::open())
+}
+
 /// [`lower_package`] on the book this thread has open; `writes` where it is the
 /// book `lower-std` writes, whose answers a file the cache answers keeps.
 fn lower_package_in_book(
@@ -1031,7 +1044,7 @@ fn lower_package_in_book(
         .and_then(|key| cache.get(Some(key)))
         .and_then(|text| sysroot_cache::sysroot_ledger_read(&text))
         .map(|kept| (kept.ledger, kept.provenance, kept.found));
-    let views: Vec<_> = parsed.iter().map(crate::check::parsed_view_of).collect();
+    let views: Vec<_> = parsed.iter().map(|p| p.view()).collect();
     let (own, inferred, provenance, graphs, names) = loop {
         let from_cache = kept_ledger.is_some();
         let (inferred, provenance, found) = match kept_ledger.take() {
@@ -1210,7 +1223,7 @@ fn lower_package_in_book(
         // **A `sync` promise is checked here too** (#1387): the type check
         // does not say `NK2202`, and without it a `sync` function calling
         // `fs::read_to_string` lowered to an `.await` rustc refused.
-        let pauses = crate::contracts::sync::check(unit, &own, &library);
+        let pauses = crate::ledger_columns::sync_check(unit, &own, &library);
         if !refusals.is_empty() || !pauses.is_empty() {
             let source = std::fs::read_to_string(path).unwrap_or_default();
             let mut said = String::new();
@@ -1290,7 +1303,7 @@ fn lower_package_in_book(
     let mut order: Vec<usize> = (0..paths.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(sizes[*at]));
     // On the book's copies, merged after (ADR-270 D4).
-    let results = crate::proofs::in_parallel(&order, threads, lower_one);
+    let results = crate::proofs::in_parallel_deep(&order, threads, true, lower_one);
     timer.lap("files");
 
     // **Every refused file is said, in file order** (#1508): each was checked
@@ -1326,10 +1339,7 @@ fn lower_package_in_book(
                 .to_text()
         })
         .collect();
-    let views: Vec<_> = parsed
-        .iter()
-        .map(|unit| crate::check::parsed_view_of(unit))
-        .collect();
+    let views: Vec<_> = parsed.iter().map(|unit| unit.view()).collect();
     let files = nikaia_compiler::sysroot_package::sysroot_package_assemble(&names, &texts, &views);
     let files = nikaia_compiler::sysroot_package::sysroot_package_with_dependencies(
         &files, &theirs, &elsewhere,
@@ -1512,6 +1522,21 @@ pub(crate) fn in_parallel<T: Send>(
     threads: Option<usize>,
     work: impl Fn(usize) -> T + Sync,
 ) -> Vec<T> {
+    in_parallel_deep(order, threads, false, work)
+}
+
+/// **[`in_parallel`], where one worker may run on a thread of the big stack
+/// too** (`deep`): the emitter takes 8 KB a level of a method chain, and the
+/// main thread's 8 MB ends at about 950 links (`check_deep_nesting`), so a
+/// lowering asks for it. A check does not: its work on a thread of its own
+/// allocates on one thread and frees on another, 4 to 6 % more instructions
+/// on `check --bounds` (`check.gate`, `check.chain` of `perf.baseline`).
+pub(crate) fn in_parallel_deep<T: Send>(
+    order: &[usize],
+    threads: Option<usize>,
+    deep: bool,
+    work: impl Fn(usize) -> T + Sync,
+) -> Vec<T> {
     // The checker and the emitter recurse as deep as the code they walk.
     const STACK: usize = 256 << 20;
     let threads = threads
@@ -1523,7 +1548,17 @@ pub(crate) fn in_parallel<T: Send>(
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
         .clamp(1, order.len().max(1));
     let mut done: Vec<(usize, T)> = match threads {
-        1 => order.iter().map(|at| (*at, work(*at))).collect(),
+        1 if !deep => order.iter().map(|at| (*at, work(*at))).collect(),
+        // One worker of a lowering still runs on a thread of its own, the
+        // same depth the other workers get.
+        1 => std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .stack_size(STACK)
+                .spawn_scoped(scope, || order.iter().map(|at| (*at, work(*at))).collect())
+                .expect("a thread to lower on")
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        }),
         _ => {
             let next = std::sync::atomic::AtomicUsize::new(0);
             let take = || {

@@ -32,6 +32,7 @@ pub(crate) struct SvReplay {
     pub(crate) value: Vec<i64>,
     pub(crate) walk: SvAssumes,
     pub(crate) odd_in: Vec<bool>,
+    pub(crate) euf: SvEufIndex,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -52,7 +53,7 @@ pub(crate) fn sv_check(query: &SvQuery, log: &SvSteps) -> SvVerdict { sv_check_f
 pub(crate) fn sv_check_trimmed(query: &SvQuery, log: &[SvStep]) -> SvVerdict { sv_check_from(query, &sv_steps_of(log), true) }
 
 pub(crate) fn sv_check_from(query: &SvQuery, log: &SvSteps, inputs: bool) -> SvVerdict {
-    let mut replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes(), odd_in: vec![] };
+    let mut replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes(), odd_in: vec![], euf: sv_euf_index(&query.apps, query.columns) };
     for atom in query.atoms.iter() {
         let why = replay.row_known(&atom.row);
         if why != "" { return SvVerdict { ok: false, step: -1, reason: format!("a query atom: {}", why) }; }
@@ -199,7 +200,7 @@ impl SvReplay {
     pub(crate) fn euf_clause(&mut self, query: &SvQuery, lits: &[u32]) -> String {
         let why = self.lits_known(lits);
         if why != "" { return why; }
-        let held = sv_check_euf(&self.atoms, &query.apps, self.columns, lits);
+        let held = sv_check_euf(&self.atoms, &query.apps, &mut self.euf, self.columns, lits);
         if held != "" { return held; }
         self.add_clause(lits.copy_owned())
     }

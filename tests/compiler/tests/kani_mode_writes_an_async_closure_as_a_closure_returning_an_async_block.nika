@@ -1,0 +1,41 @@
+// **Kani mode writes no async closure** (ADR-proof-kani-v1 D1 amendment 1,
+// #4424): Kani 0.68 lowers no async closure (`FIXME(async_closures)`), so a
+// function with a task, lowered with `--kani`, spells the task's body as a
+// closure returning an async block, its result annotated on a `let` the
+// block ends with, where `?` needs the type. Without `--kani` the body stays
+// an async closure.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let source = "fn bumped(n: i64) -> i64 {\n\tassert(n >= 0 && n < 1000)\n\treturn n + 1\n}\n\nfn in_task(n: i64) -> i64 {\n\tlet h = async bumped(n)\n\tlet k = n + 1\n\treturn h + k\n}\n\nfn main() throws {\n\tprintln(f\"{in_task(3)}\")\n}\n"
+	fs::write("p.nika", tmp, source)
+	let plain = process::run(
+		toolchain(),
+		["lower", "p.nika", "-o", "plain.rs"]; dir: tmp.path().to_text(),
+	)
+	let kani = process::run(
+		toolchain(),
+		["lower", "--kani", "p.nika", "-o", "kani.rs"]; dir: tmp.path().to_text(),
+	)
+	if !plain.stdout.contains("Lowered p.nika") || !kani.stdout.contains("Lowered p.nika") {
+		println(plain.stderr)
+		println(kani.stderr)
+	}
+	let off = fs::read_to_string("plain.rs", tmp)
+	let on = fs::read_to_string("kani.rs", tmp)
+	println(f"kani mode, an async closure: {on.contains("async ||")}")
+	println(f"kani mode, a closure returning an async block: {on.contains("|| async { let __kani_value: ")}")
+	println(f"plain, an async closure: {off.contains("async ||")}")
+	println(f"plain, a closure returning an async block: {off.contains("|| async {")}")
+}

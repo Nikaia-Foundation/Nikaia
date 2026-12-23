@@ -10,6 +10,8 @@
 // The drain waits and joins only where something could leave the thread
 // (#3705): the file reader imports no `pthread_join` and no `clock_nanosleep`
 // either, which it did while the drain linked them unconditionally.
+// Both link the shared libc (`link = "dynamic"`, ADR-static-link-v1 D3): a
+// static program has no dynamic imports to count.
 use std::env
 use std::fs
 use std::process
@@ -29,9 +31,9 @@ fn main() throws {
     let tmp = fs::scratch()
     let dir = tmp.path().to_text()
     process::run("mkdir", ["-p", f"{dir}/calm/src", f"{dir}/busy/src"])
-    fs::write("calm/nikaia.toml", tmp, "[package]\nname = \"calm\"\nversion = \"0.1.0\"\n")
+    fs::write("calm/nikaia.toml", tmp, "[package]\nname = \"calm\"\nversion = \"0.1.0\"\n\n[build]\nlink = \"dynamic\"\n")
     fs::write("calm/src/main.nika", tmp, "use std::fs\n\nfn main() throws {\n\tlet text = fs::read_to_string(\"nikaia.toml\", fs::Root::Anywhere)\n\tprintln(text.bytes.len())\n}\n")
-    fs::write("busy/nikaia.toml", tmp, "[package]\nname = \"busy\"\nversion = \"0.1.0\"\n")
+    fs::write("busy/nikaia.toml", tmp, "[package]\nname = \"busy\"\nversion = \"0.1.0\"\n\n[build]\nlink = \"dynamic\"\n")
     fs::write("busy/src/main.nika", tmp, "use std::fs\n\nfn size(path: String) -> i64 throws {\n\treturn fs::read_to_string(path, fs::Root::Anywhere).bytes.len() as i64\n}\n\nfn main() throws {\n\tlet p = (async size(\"nikaia.toml\"), async size(\"nikaia.toml\"))\n\tprintln(p.0 + p.1)\n}\n")
     for name in ["calm", "busy"] {
         let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: f"{dir}/{name}")

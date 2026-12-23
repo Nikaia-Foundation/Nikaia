@@ -3809,7 +3809,7 @@ fn rules_held_drop(mut context: BoundsContext, changed: i64) {
 /// else it is walked and kept in `checked`. Not under `--bounds-trace`,
 /// whose lines come from the walks (#1495), nor without a key.
 fn rules_check_once(
-	key: ref String?,
+	key: String?,
 	held: ref Vec[BoundsRule],
 	owner: String,
 	method: String,

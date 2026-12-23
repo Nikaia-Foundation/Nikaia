@@ -688,7 +688,7 @@ impl FmtPrinter {
                 let rules = t.text == "{" && k == fmt_last_code(&line.toks) && fmt_opens_grammar(&line.toks);
                 let mut inner = indent + 1;
                 if t.text == "{" && continues && self.head && *(&shape.depth[nikaia_std::index::at(k)]) == 0 && !self.in_grammar() { inner = unsafe { nikaia_std::proven::add::<i64>(base, 1) }; }
-                self.frames.push(FmtFrame { open: t.text, inner, commas: 0, rules });
+                self.frames.push(FmtFrame { open: nikaia_std::block::Text::from(t.text.to_string()), inner, commas: 0, rules });
             } else if t.kind == FmtKind::Close { self.frames.pop(); } else if t.kind == FmtKind::Punct && t.text == "," && !*(&shape.barred[nikaia_std::index::at(k)]) && !self.frames.is_empty() {
                 let n = self.frames.len() as i64;
                 (*unsafe { nikaia_std::proven::slot(&mut self.frames, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }).commas += 1;

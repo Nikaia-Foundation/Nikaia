@@ -733,7 +733,7 @@ impl EmitState {
 	/// (keyed by the operand's node, ADR-340 D5).
 	pub fn narrows(ref self, operand: ref Expr) -> FactNarrowing? {
 		let found = self.facts.narrowing_casts.get(node_key(operand)) ?? return null
-		return found
+		return found.clone()
 	}
 
 	/// Whether `name` is a code parameter of `function` that the function

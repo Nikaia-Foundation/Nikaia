@@ -125,6 +125,25 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn lent_choice_of_places(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty) -> bool {
+        if !is_a_choice(value) || !self.takes_away(world, found) { return false; }
+        let mut lent: Vec<i64> = vec![];
+        let mut through_a_lent = 0;
+        for leaf in self.value_leaves(world, value) {
+            if ends_in_null(check_peeled(leaf)) || !check_arm_is_a_place(leaf) { return false; }
+            let ty = match self.arm_type_of(leaf) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if ty.is_a_view() { continue; }
+            let root = match self.rooted_at(world, leaf) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if root != "self" && self.binding(&root).is_none() { return false; }
+            if self.a_place_of_a_lent_parameter(world, leaf) || self.a_place_of_a_lent_let(world, leaf) { through_a_lent += 1; }
+            lent.push(node_key(leaf));
+        }
+        if through_a_lent == 0 { return false; }
+        self.facts.lent_reads.extend(lent);
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn note_mixed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, nullable: bool) {
         for leaf in self.value_leaves(world, value) { if !ends_in_null(check_peeled(leaf)) { self.facts.mixed_leaves.insert(node_key(leaf), nullable); } }
         self.facts.mixed_choices.insert(node_key(value));

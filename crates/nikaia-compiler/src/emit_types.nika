@@ -312,7 +312,7 @@ impl EmitState {
 		ref self,
 		words: ref winnow_grammar::InternerContext,
 		func: ref Expr,
-	) -> ref String {
+	) -> String {
 		match func {
 			Expr::Variable(name, _) => {
 				return words.resolve(name)

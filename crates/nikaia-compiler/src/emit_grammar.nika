@@ -60,7 +60,7 @@ fn emit_grammar_plain_bytes(world: ref EmitWorld, ty: ref Type) -> bool {
 
 /// **A `text::Match` a rule hands back is a view of the input** (ADR-text-positions-v3
 /// D7): its lifetime is the input's, `'a`, which the backend's head declares.
-fn emit_grammar_input_lifetime(written: ref String) -> String {
+fn emit_grammar_input_lifetime(written: String) -> String {
 	let mut out = String()
 	let mut rest = written
 	while true {
@@ -1219,7 +1219,7 @@ impl EmitState {
 		rule: ref GrammarRule,
 		rule_name: String,
 		taken: String,
-		label: ref String,
+		label: String,
 		emitting: bool,
 		emitters: ref Vec[String],
 	) sync throws {
@@ -2073,11 +2073,16 @@ impl EmitState {
 				for i in 0..<fields.len() {
 					out.push(f"let mut f{i}: {slots[i]} = None; ")
 				}
-				out.push("for piece in pieces { ")
+				out.push("for (__wg_at, piece) in pieces { ")
 				// Each field's check ends in `;`: two `if`s on one line with
 				// nothing between read to clippy as a lost `else` (#2602).
+				// **A double points at its key** (#2625): the error is
+				// moved to the offset where the second key began, and what
+				// the parse recorded further on (the list's end) is dropped,
+				// since a cut error competes with it and the further wins.
+				let twice = "::winnow_grammar::Ctx::cx_mut(&mut input.state).furthest = None; return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::from_parse_error({ let mut e = ::winnow_grammar::error::ParseError::from_stream(input).with_message(::nikaia_std::grammar::member_error("
 				for i in 0..<fields.len() {
-					out.push(f"if let Some(v) = piece.{i} {{ if f{i}.is_some() {{ {fail}::nikaia_std::grammar::member_error({names[i]}, \"is given twice\")))); }} f{i} = Some(v); }}; ")
+					out.push(f"if let Some(v) = piece.{i} {{ if f{i}.is_some() {{ {twice}{names[i]}, \"is given twice\").to_string()); e.offset = __wg_at; e.found = None; e }}))); }} f{i} = Some(v); }}; ")
 				}
 				out.push("} ")
 				let defaults = self.field_defaults(world, owner)
@@ -2111,26 +2116,28 @@ impl EmitState {
 				}
 				out.push(f"{escaped_name(owner)} {{ {built_fields.join(", ")} }} }}\n")
 				// The members, or none.
-				out.push(f"\n        rule {rule}_all{params} -> Vec<{piece}> =\n")
+				// Each member with the offset its key began at.
+				let placed = f"(usize, {piece})"
+				out.push(f"\n        rule {rule}_all{params} -> Vec<{placed}> =\n")
 				out.push(f"          first:{rule}_one{passed} rest:{rule}_more{passed}*\n")
 				out.push("            -> { let mut all = vec![first]; all.extend(rest); all }\n")
 				out.push("        | \"\"\n")
-				out.push(f"            -> {{ Vec::new() }}\n")
-				out.push(f"\n        rule {rule}_more{params} -> {piece} =\n")
+				out.push("            -> { Vec::new() }\n")
+				out.push(f"\n        rule {rule}_more{params} -> {placed} =\n")
 				out.push("          ")
 				self.emit_members_part(world, walk, out, host, sep, "__wg_sep")
 				out.push(f" p:{rule}_one{passed}\n")
 				out.push("            -> { p }\n")
 				// One member: the key, then the value its field takes.
-				out.push(f"\n        rule {rule}_one{params} -> {piece} =\n")
+				out.push(f"\n        rule {rule}_one{params} -> {placed} =\n")
 				out.push("          k:")
 				self.emit_members_part(world, walk, out, host, key, "__wg_key")
 				let mut index = f"::nikaia_std::grammar::member_index(&k, &[{read.join(", ")}])"
 				if read.len() != fields.len() {
 					index = f"[{slot_of.join("usize, ")}usize][{index}]"
 				}
-				out.push(f" => p:{rule}_value(i = {index})\n")
-				out.push(f"            -> {{ match p {{ Some(p) => p, None => {fail}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n")
+				out.push(f" @ __wg_at => p:{rule}_value(i = {index})\n")
+				out.push(f"            -> {{ match p {{ Some(p) => (__wg_at.start, p), None => {fail}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n")
 				out.push(f"\n        rule {rule}_value(i: usize) -> {self.rust_option()}<{piece}> =\n")
 				let mut separator = "  "
 				for i in 0..<fields.len() {

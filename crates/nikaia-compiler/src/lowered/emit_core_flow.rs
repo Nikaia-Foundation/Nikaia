@@ -254,7 +254,7 @@ impl EmitState {
         let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
         for each in mutable.iter() {
             let each = *each;
-            if !copied { changed.push(each); }
+            if !copied { changed.push(each.copy_owned()); }
         }
         let inside = EmitFlow { in_lambda: !pauses, statement: flow.statement, ..EmitFlow::plain() };
         let inside_scope = EmitScope { changed: changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
@@ -273,7 +273,7 @@ impl EmitState {
                 let thrown: Vec<String> = nikaia_std::index::or(through, || vec![].into());
                 let channel = self.channel_of(world, &thrown, true, "'_", "'static", false);
                 out.push(&format!("-> {}<_, {}> ", self.rust_result(), channel));
-                failing_scope = EmitScope { channel: channel, ..inside_scope };
+                failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), ..inside_scope };
             }
             out.push(&if leaves { String::from("{ ") } else { String::from("{ let __nikaia_done = ") });
             self.emit_core_block(world, walk, out, host, body, depth, EmitFlow { can_throw: true, ..inside }, &failing_scope, &value_tail)?;
@@ -328,7 +328,7 @@ impl EmitState {
         let mut changed: Vec<winnow_grammar::Symbol> = vec![];
         for each in scope.changed.iter() {
             let each = *each;
-            if !params.contains(&each) { changed.push(each); }
+            if !params.contains(&each) { changed.push(each.copy_owned()); }
         }
         let inside = EmitFlow { in_lambda: !pauses, can_throw: fails, statement: flow.statement, ..EmitFlow::plain() };
         let inside_scope = self.emit_flow_inside_scope(changed);
@@ -911,10 +911,15 @@ impl EmitState {
             if pooled { block = self.emit_async_on_pool(&walk, &block, id, &boxed, "Ok(__nikaia_value)"); }
             let bind = bound_here && !pooled;
             let result = self.rust_result();
+            let async_ret = format!(" -> {}<_, {}>", result, boxed);
+            let async_head = self.emit_async_head(&async_ret);
+            let async_shut = self.emit_async_shut(&async_ret);
+            let plain_head = self.emit_async_head("");
+            let plain_shut = self.emit_async_shut("");
             let crashed = ".map(|ended| ended.map_err(nikaia_std::task::OrCrash::Failed)).unwrap_or_else(|crash| Err(nikaia_std::task::OrCrash::Crashed(*crash.downcast().expect(\"a crash\"))))";
-            if held_fell && bind { out.push(&format!("{}.bound(async {{ nikaia_std::task::fell_paused(async || Ok((async || -> {}<_, {}> {{ let __nikaia_value = ", deadline, result, boxed)); } else if held_fell && fell == "paused" { out.push(&format!("nikaia_std::task::fell_paused(async || Ok((async || -> {}<_, {}> {{ let __nikaia_value = ", result, boxed)); } else if held_fell { out.push(&format!("nikaia_std::task::fell(|| Ok((|| -> {}<_, {}> {{ let __nikaia_value = ", result, boxed)); } else if bind && fell_here { out.push(&format!("{}.bound(nikaia_std::task::fell_paused(async || -> {}<_, {}> {{ let __nikaia_value = ", deadline, result, boxed)); } else if bind { out.push(&format!("{}.bound(async {{ let __nikaia_value = ", deadline)); } else if fell == "paused" { out.push(&format!("nikaia_std::task::fell_paused(async || -> {}<_, {}> {{ let __nikaia_value = ", result, boxed)); } else { out.push(&format!("nikaia_std::task::fell(|| -> {}<_, {}> {{ let __nikaia_value = ", result, boxed)); }
+            if held_fell && bind { out.push(&format!("{}.bound(async {{ nikaia_std::task::fell_paused({}Ok(({}{{ let __nikaia_value = ", deadline, plain_head, async_head)); } else if held_fell && fell == "paused" { out.push(&format!("nikaia_std::task::fell_paused({}Ok(({}{{ let __nikaia_value = ", plain_head, async_head)); } else if held_fell { out.push(&format!("nikaia_std::task::fell(|| Ok((|| -> {}<_, {}> {{ let __nikaia_value = ", result, boxed)); } else if bind && fell_here { out.push(&format!("{}.bound(nikaia_std::task::fell_paused({}{{ let __nikaia_value = ", deadline, async_head)); } else if bind { out.push(&format!("{}.bound(async {{ let __nikaia_value = ", deadline)); } else if fell == "paused" { out.push(&format!("nikaia_std::task::fell_paused({}{{ let __nikaia_value = ", async_head)); } else { out.push(&format!("nikaia_std::task::fell(|| -> {}<_, {}> {{ let __nikaia_value = ", result, boxed)); }
             out.append(&block);
-            if held_fell && bind { out.push(&format!("; Ok(__nikaia_value) }})().await)).await{} }}).await", crashed)); } else if held_fell && fell == "paused" { out.push(&format!("; Ok(__nikaia_value) }})().await)).await{}", crashed)); } else if held_fell { out.push(&format!("; Ok(__nikaia_value) }})())){}", crashed)); } else if bind && fell_here { out.push("; Ok(__nikaia_value) })).await"); } else if bind { out.push(&format!("; Ok::<_, {}>(__nikaia_value) }}).await", boxed)); } else if fell == "paused" { out.push("; Ok(__nikaia_value) }).await"); } else { out.push("; Ok(__nikaia_value) })"); }
+            if held_fell && bind { out.push(&format!("; Ok(__nikaia_value) }}{})().await){}).await{} }}).await", async_shut, plain_shut, crashed)); } else if held_fell && fell == "paused" { out.push(&format!("; Ok(__nikaia_value) }}{})().await){}).await{}", async_shut, plain_shut, crashed)); } else if held_fell { out.push(&format!("; Ok(__nikaia_value) }})())){}", crashed)); } else if bind && fell_here { out.push(&format!("; Ok(__nikaia_value) }}{})).await", async_shut)); } else if bind { out.push(&format!("; Ok::<_, {}>(__nikaia_value) }}).await", boxed)); } else if fell == "paused" { out.push(&format!("; Ok(__nikaia_value) }}{}).await", async_shut)); } else { out.push("; Ok(__nikaia_value) })"); }
         } else if nested {
             guarded = EmitFlow { breaks_to: at, ..guarded };
             if a_block { out.push(&format!("'__nikaia_caught_{}: {{ let __nikaia_value = ", at)); } else if dropped { out.push(&format!("'__nikaia_caught_{}: {{ ", at)); } else { out.push(&format!("'__nikaia_caught_{}: {{ Ok::<_, std::boxed::Box<dyn std::error::Error>>(", at)); }

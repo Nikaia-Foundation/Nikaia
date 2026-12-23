@@ -246,6 +246,7 @@ pub(crate) fn of_what(subject: Option<&str>, function: &str) -> String {
 pub(crate) fn package_borrowing_types(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
     let mut borrowing = borrowing_types(asked.names, items);
     for (name, described) in asked.own.types.iter() { if !described.tethered.is_empty() { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for (name, described) in asked.library.types.iter() { if !described.tethered.is_empty() { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
     borrowing
 }
 
@@ -2221,7 +2222,7 @@ pub(crate) fn rsrc_block(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
                         None => None,
                     };
                     if found.is_some() {
-                        let written = tier_written_type(nikaia_std::index::or(found.as_ref(), || &Ty::Unknown), asked.names);
+                        let written = rsrc_found_written(nikaia_std::index::or(found.as_ref(), || &Ty::Unknown), asked.names);
                         if written.is_some() { flow.annotated.insert(local, match written { Some(__nikaia_value) => __nikaia_value, None => return tail }); } else {
                             match nikaia_std::index::or(found, || Ty::Unknown) {
                                 Ty::Named { ref name, ref args, view } => { if !view && args.is_empty() && name.contains("::") { flow.library.insert(local, nikaia_std::block::Text::from(name.to_string())); } },
@@ -2400,6 +2401,22 @@ pub(crate) fn rsrc_method(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, k
     let key = format!("{}::{}", subject, name);
     if owned && !known.contains_key(nikaia_std::index::as_text(&key)) && !asked.own.functions.contains_key(nikaia_std::index::as_text(&key)) && !asked.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return rsrc_none(); }
     rsrc_callee(asked, known, &key, &positional, &everything)
+}
+
+#[inline(always)]
+pub(crate) fn rsrc_found_written(found: &Ty, names: &winnow_grammar::InternerContext) -> Option<Type> {
+    match found {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            if name.contains("::") && !args.is_empty() {
+                let mut parts: Vec<Type> = vec![];
+                parts.reserve(args.iter().size_hint().0); for arg in args.iter() { parts.push(match tier_written_type(arg, names) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+                return Some(Type { name: names.intern_string(name), generics: parts, is_view: view, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false });
+            }
+        },
+        _ => { },
+    }
+    tier_written_type(found, names)
 }
 
 pub(crate) fn rsrc_local_type(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, receiver: &Expr) -> Option<Type> {

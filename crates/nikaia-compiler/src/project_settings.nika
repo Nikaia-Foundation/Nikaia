@@ -71,6 +71,12 @@ pub struct ProjectWords {
 	/// `untrusted` makes all of it untrusted, and lets a privileged start
 	/// reach `main` (D3). Read from the application's manifest only.
 	pub environment: String,
+	/// **How the program links its C runtime**
+	/// ([ADR-static-link-v1](../../../docs/specification/adr/adr-static-link-v1.md)
+	/// D1, D3): `static`, the default, links a program on `*-linux-gnu`
+	/// statically, as a static PIE; `dynamic` links it against the shared
+	/// libc. Read from the application's manifest only.
+	pub link: String,
 	/// **The raw sinks this build allows** (ADR-raw-sinks-1 D4, D5): the
 	/// application's `[allow]` keys, a dependency's as `NAME:key`, and each
 	/// `--allow` word after them.
@@ -165,6 +171,15 @@ pub fn environment(word: String) -> String throws {
 	return match word {
 		"operator" | "untrusted" => word,
 		else => throw ProjectSettingsRefusal::Refused(f"`environment` is `operator` or `untrusted`, not `{word}`. `operator` takes the environment as the operator's, but for the names a CGI host fills; `untrusted` takes every variable as data from outside, for a program meant to run setuid or whose environment a less trusted party sets."),
+	}
+}
+
+/// `static` or `dynamic`, what `[build] link` may say
+/// ([ADR-static-link-v1](../../../docs/specification/adr/adr-static-link-v1.md) D3).
+pub fn link_word(word: String) -> String throws {
+	return match word {
+		"static" | "dynamic" => word,
+		else => throw ProjectSettingsRefusal::Refused(f"`link` is `static` or `dynamic`, not `{word}`. `static` links the program's C runtime into it, so it starts without the loader; `dynamic` links it against the system's shared libc, for a C library that has no static archive or a name service the static libc cannot load."),
 	}
 }
 
@@ -462,6 +477,8 @@ comptime PROJECT_SETTINGS_UNPROVED_CHECKS_VAR: ref String = "NIKAIA_UNPROVED_CHE
 comptime PROJECT_SETTINGS_RAW_SINKS_VAR: ref String = "NIKAIA_RAW_SINKS"
 /// `--environment`, resolved ([ADR-397](../../../docs/specification/adr/adr-397.md) D4).
 comptime PROJECT_SETTINGS_ENVIRONMENT_VAR: ref String = "NIKAIA_ENVIRONMENT"
+/// `[build] link`, resolved (ADR-static-link-v1 D3).
+comptime PROJECT_SETTINGS_LINK_VAR: ref String = "NIKAIA_LINK"
 /// The program's `[trust]` (ADR-trust-v1 D3), its entries joined by `\u{1f}`.
 comptime PROJECT_SETTINGS_TRUST_VAR: ref String = "NIKAIA_TRUST"
 /// The program's `[races]` (ADR-races-v1 D7), its entries joined by `\u{1f}`.
@@ -530,6 +547,7 @@ fn project_settings_checked(
 		unproved_checks: unproved_checks,
 		raw_sinks: raw_sinks,
 		environment: environment,
+		link: "static",
 		allow: [],
 		trust: [],
 		races: [],
@@ -574,7 +592,8 @@ pub fn project_settings_resolve(
 	let made = manifest("artifact", "program")
 	let named = (package ?? "program").replace("-", "_")
 	let symbol_prefix = manifest("symbol-prefix", named)
-	return project_settings_checked(
+	let linked = manifest("link", "static")
+	let mut words = project_settings_checked(
 		target,
 		reentrancy_check,
 		task_view,
@@ -590,6 +609,8 @@ pub fn project_settings_resolve(
 		false,
 		null,
 	)
+	words.link = link_word(linked)
+	return words
 }
 
 /// **What the driver put in the environment.** Absent means the wrapper was
@@ -630,6 +651,7 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](
 		cpu,
 	)
 	words.kani = host.env_var(PROJECT_SETTINGS_KANI_VAR) != null
+	words.link = link_word(host.env_var(PROJECT_SETTINGS_LINK_VAR) ?? "static")
 	let trusted = host.env_var(PROJECT_SETTINGS_TRUST_VAR) ?? ""
 	if !trusted.is_empty() {
 		words.trust = trusted.split("\u{1f}").map(fn(f) { f.clone() }).collect()
@@ -815,6 +837,7 @@ pub fn project_settings_as_env(words: ref ProjectWords) -> Vec[(String, String)]
 		(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.clone(), words.unproved_checks.clone()),
 		(PROJECT_SETTINGS_RAW_SINKS_VAR.clone(), words.raw_sinks.clone()),
 		(PROJECT_SETTINGS_ENVIRONMENT_VAR.clone(), words.environment.clone()),
+		(PROJECT_SETTINGS_LINK_VAR.clone(), words.link.clone()),
 		(PROJECT_SETTINGS_ARTIFACT_VAR.clone(), words.artifact.clone()),
 		(PROJECT_SETTINGS_PREFIX_VAR.clone(), words.symbol_prefix.clone()),
 	]

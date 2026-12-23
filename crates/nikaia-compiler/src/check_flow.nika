@@ -292,6 +292,18 @@ pub struct CheckFlow {
 	pub lambda_returns: Vec[Vec[CheckLambdaReturn]],
 	/// The `return`s of the lambda walked last.
 	pub last_lambda_returns: Vec[CheckLambdaReturn],
+	/// **The view a `let`'s written type asks of its items** (#4365): `ref P`
+	/// of `let ps: Vec[ref P] = ...`, while its value is checked, for the
+	/// lambdas of the chain. A lambda takes it on entry and clears it.
+	pub views_wanted: Ty?,
+	/// What each lambda being walked was asked for its result, innermost
+	/// last (#4365): the `views_wanted` it entered under, else unknown.
+	pub lambda_views: Vec[Ty],
+	/// The scope frame of each such lambda's parameters, beside `lambda_views`.
+	pub lambda_frames: Vec[i64],
+	/// Set where a lambda's last value is lent as the view it was asked for
+	/// (#4365): its result is that view.
+	pub lambda_lent_tail: bool,
 	/// The next number to give a choice: one per `if` and per `match`.
 	pub next_choice: i64,
 	/// **The choices one of whose branches every run takes**, by number:
@@ -582,6 +594,11 @@ pub struct CheckFlow {
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
 	pub lent_name_reads: collections::BTreeSet[i64],
+	/// **The reads of a lent parameter of a type the package declares that
+	/// copies**, by their nodes (#4393): `&T` below though their type here
+	/// is the value's, so an arm that hands one on beside a value of its
+	/// own copies it out (ADR-294 D9.1).
+	pub lent_copy_reads: collections::BTreeSet[i64],
 	/// The reads of a name that is a tuple lent to this body (#3978) or an
 	/// arm's binding out of a `get` (#3979), by their nodes, with their
 	/// types, found while its scope stands: a function's last value that
@@ -690,6 +707,22 @@ pub struct CheckFlow {
 	/// order: a kept lambda that changes a binding older than itself changes
 	/// only its own copy (`NK2101`, Part I 5.4 C, #2047).
 	pub changes_bound: Vec[(String, i64)],
+	/// **The changes of a `let mut` byte vector that keep its lane bound**
+	/// (ADR-377 D10, #4299), by their place in `changes_bound`: plain
+	/// assignments of a value proved within it (`lanes_assigned`).
+	pub lanes_kept: collections::BTreeSet[i64],
+	/// **What rests on a `let mut` vector's assumed lane bound** (D10,
+	/// #4299), until its block ends (`lanes_settled`).
+	pub lanes_pending: Vec[CheckLanesPending],
+	/// **The `let mut` vectors a binding's lane bound rests on** (D10,
+	/// #4299), by the binding: what a use of it rests on too.
+	pub lanes_rests: collections::BTreeMap[i64, Vec[i64]],
+	/// **A `let` of a byte vector's `x.wrapping_sub(y)`** (D10, #4462), by
+	/// the binding: the most of its lanes that did not wrap, and the least
+	/// of those that did (`lanes_bound`).
+	pub lanes_split: collections::BTreeMap[i64, (i64, i64)],
+	/// **A `let` of a `simd::splat(c)`** (D10, #4462), by the binding: `c`.
+	pub lanes_splat: collections::BTreeMap[i64, i64],
 	/// **The first binding from outside a lambda that its body changed**,
 	/// by the lambda's node, until a use keeps the lambda (#2047).
 	pub lambda_outer_changes: collections::BTreeMap[i64, String],
@@ -707,6 +740,16 @@ pub struct CheckFlow {
 	/// `changes_bound` its walk added. An outer statement replaces one nested
 	/// in it that starts at the same byte.
 	pub statement_changes: collections::BTreeMap[i64, (i64, i64, i64)],
+}
+
+/// **A lookup's proof or a lane read's bound that rests on `let mut`
+/// vectors** (ADR-377 D10, #4299): where a change of one of `bindings` does
+/// not keep its bound, `refusal` is said and the lane read at the node
+/// `lane_read` (`-1` for none) loses its bound.
+pub struct CheckLanesPending {
+	pub bindings: Vec[i64],
+	pub refusal: CheckFinding?,
+	pub lane_read: i64,
 }
 
 /// **A `let` bound to a clone of a field or an element** (`NK1350`, #1988):
@@ -811,6 +854,10 @@ impl CheckFlow {
 			lambda_tails: collections::BTreeMap(),
 			lambda_returns: Vec(),
 			last_lambda_returns: Vec(),
+			views_wanted: null,
+			lambda_views: Vec(),
+			lambda_frames: Vec(),
+			lambda_lent_tail: false,
 			next_choice: 0,
 			choice_arms: collections::BTreeMap(),
 			read_index: collections::BTreeMap(),
@@ -901,6 +948,7 @@ impl CheckFlow {
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
+			lent_copy_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),
 			untyped_lambdas: collections::BTreeSet(),
 			open_calls: collections::BTreeMap(),
@@ -936,6 +984,11 @@ impl CheckFlow {
 			place_clones: [],
 			changes_seen: [],
 			changes_bound: [],
+			lanes_kept: collections::BTreeSet(),
+			lanes_pending: [],
+			lanes_rests: collections::BTreeMap(),
+			lanes_split: collections::BTreeMap(),
+			lanes_splat: collections::BTreeMap(),
 			lambda_outer_changes: collections::BTreeMap(),
 			task_names: collections::BTreeMap(),
 			pool_moves: [],

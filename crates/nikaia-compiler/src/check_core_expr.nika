@@ -411,7 +411,9 @@ fn check_core_expr_inside(ty: ref Ty) -> Ty {
 
 /// **`get` on a map of `T?` is one `T?`, as the brackets are** (ADR-collections-v4 D23):
 /// the signature hands back `V?`, and a `V` that is a `T?` would make it a
-/// `T?` of a `T?`.
+/// `T?` of a `T?`. **So is a list's end** (Part I 3.5, #4539): `first` and
+/// `last` on a `Vec[T?]` hand back one `T?`, `null` for an empty list and
+/// for a `null` element alike.
 fn check_core_expr_flat_get(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -419,13 +421,15 @@ fn check_core_expr_flat_get(
 	ty: Ty,
 ) -> Ty sync {
 	match expr {
-		Expr::MethodCall { method, args, .. } => {
-			if world.words.resolve(method) == "get"
-				&& args.len() == 1
-				&& check_core_expr_doubly(ty) {
-					state.facts.flat_reads.insert(id_of(expr) as i64)
-					return check_core_expr_inside(ty)
-				}
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let name = world.words.resolve(method)
+			let a_get = name == "get" && args.len() == 1
+			let key: String = (state.facts.method_callees.get(id_of(receiver) as i64) ?? "").clone()
+			let an_end = (key == "Vec::first" || key == "Vec::last") && args.len() == 0
+			if (a_get || an_end) && check_core_expr_doubly(ty) {
+				state.facts.flat_reads.insert(id_of(expr) as i64)
+				return check_core_expr_inside(ty)
+			}
 		},
 		else => {},
 	}
@@ -499,6 +503,15 @@ fn check_core_value_of[H: CheckHost](
 			if lent {
 				state.flow.lent_name_reads.insert(node_key(expr))
 			}
+			// **A lent parameter that copies** (#4393), for an arm that
+			// hands it on beside a value of its own.
+			let a_copy = match read {
+				Ty::Named { .. } => state.a_package_copy(world, read),
+				else => false,
+			}
+			if a_copy && state.a_side_is_lent(world, expr, read) {
+				state.flow.lent_copy_reads.insert(node_key(expr))
+			}
 			// **A lent tuple read** (#3978), or an arm's binding out of a
 			// `get` (#3979), for a last value that hands it back.
 			let lent_value = check_core_a_lent_tuple(state, world, world.words.resolve(name), read)
@@ -544,26 +557,26 @@ fn check_core_value_of[H: CheckHost](
 				check_core_flow_select(state, world, host, arms, span)
 			}
 		},
-		Expr::If { cond, then_branch, else_branch, .. } => check_core_flow_if(
-			state,
-			world,
-			host,
-			expr,
-			cond,
-			then_branch,
-			else_branch,
-			span,
-		),
-		Expr::Match { value, arms, .. } => check_reflect_match(
-			state,
-			world,
-			host,
-			expr,
-			value,
-			arms,
-			span,
-		)
-			?? check_core_flow_match(state, world, host, expr, value, arms, span),
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			let ty = check_core_flow_if(
+				state,
+				world,
+				host,
+				expr,
+				cond,
+				then_branch,
+				else_branch,
+				span,
+			)
+			check_core_flow_copied_lent_arms(state, world, expr)
+			ty
+		},
+		Expr::Match { value, arms, .. } => {
+			let ty = check_reflect_match(state, world, host, expr, value, arms, span)
+				?? check_core_flow_match(state, world, host, expr, value, arms, span)
+			check_core_flow_copied_lent_arms(state, world, expr)
+			ty
+		},
 		Expr::Call { func, args, config, .. } => {
 			state.declared_callee_at(world, expr, func)
 			state.a_raw_sink_checked(world, host, func, args)
@@ -1306,6 +1319,14 @@ fn check_core_expr_path(
 		let member = names[1].clone()
 		if state.is_variant(ty, member) {
 			return check_core_expr_named(ty)
+		}
+		// **Another package's `pub comptime`** (Part I 9.2, #4366):
+		// `lib::LIMIT` is a value of the type its ledger publishes.
+		let constant_key = world.here.unaliased(f"{ty}::{member}")
+		let constant: Ty? = world.library.constants[constant_key]?.clone()
+			?? world.own.constants[constant_key]?.clone()
+		if constant != null {
+			return constant ?? Ty::Unknown
 		}
 		// **A method named as a value** (#507): `Summary::merge`.
 		let as_value: Ty? = state.function_as_a_value(world, f"{ty}::{member}")

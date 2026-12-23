@@ -460,7 +460,7 @@ pub(crate) fn outside_fills(stmt: &Stmt, tainted: &collections::BTreeSet<String>
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn outside_fills_block<'a>(block: &'a Block, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, locals: &collections::BTreeSet<String>, fills: &mut collections::BTreeMap<String, String>, words: &'a winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, blocks: &mut Vec<&'a Block>) {
+pub(crate) fn outside_fills_block<'a>(block: &'a Block, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, locals: &collections::BTreeSet<String>, fills: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, blocks: &mut Vec<&'a Block>) {
     let mut seen = tainted.copy_owned();
     let mut named = sources.copy_owned();
     let mut inner = locals.copy_owned();
@@ -480,7 +480,7 @@ pub(crate) fn outside_fills_block<'a>(block: &'a Block, tainted: &mut collection
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, locals: &mut collections::BTreeSet<String>, declared: &mut collections::BTreeSet<String>, fills: &mut collections::BTreeMap<String, String>, words: &'a winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, blocks: &mut Vec<&'a Block>) {
+pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, locals: &mut collections::BTreeSet<String>, declared: &mut collections::BTreeSet<String>, fills: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, blocks: &mut Vec<&'a Block>) {
     match stmt {
         Stmt::Let { names, value, .. } => {
             let start = blocks.len() as i64;

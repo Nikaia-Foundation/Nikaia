@@ -46,6 +46,12 @@ pub fn published_entries(ledger: ref Ledger, foreign: ref collections::BTreeSet[
 			out.trait_types.insert(key.clone(), types.clone())
 		}
 	}
+	out.constants.clear()
+	for (key, ty) in ledger.constants {
+		if !of_another(key, foreign) {
+			out.constants.insert(key.clone(), ty.clone())
+		}
+	}
 	return out
 }
 
@@ -309,6 +315,14 @@ pub fn absorb_into(
 	// (ADR-associated-types-v1 D6).
 	for (name, bounds) in other.trait_rust_types {
 		ledger.trait_rust_types.insert(key_under(name, prefix, qualified), bounds.clone())
+	}
+	// **Each `pub comptime`, its type named as a caller writes it** (Part I
+	// 9.2, #4366): `lib::LIMIT`.
+	for (name, ty) in other.constants {
+		ledger.constants.insert(
+			key_under(name, prefix, qualified),
+			qualified_ty(ty, prefix, qualified, declared, kept),
+		)
 	}
 }
 

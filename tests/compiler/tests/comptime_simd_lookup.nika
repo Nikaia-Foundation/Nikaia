@@ -1,0 +1,25 @@
+// A lookup by a vector of a `comptime` table needs no mask: the build knows
+// its lanes, and the most of them is below 16 (ADR-377 D10, ADR-311 D17,
+// #4300).
+use std::simd
+
+fn reverse_table() -> Array[simd::Fixed[u8, 16], 16] sync {
+	let mut out: Array[simd::Fixed[u8, 16], 16] = [simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0), simd::splat(0)]
+	for k in 0..<16 {
+		let mut flipped: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+		for i in 0..<k + 1 {
+			flipped[i] = (k - i) as u8
+		}
+		out[k] = simd::Fixed::from(flipped)
+	}
+	return out
+}
+
+comptime REVERSE: Array[simd::Fixed[u8, 16], 16] = reverse_table()
+
+fn main() throws {
+	let mut perm: simd::Fixed[u8, 16] = simd::Fixed::from([3, 1, 2, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+	let k = perm.lane(0) as i64
+	perm = perm.lookup(REVERSE[k])
+	println(f"{perm.lane(0)}")
+}

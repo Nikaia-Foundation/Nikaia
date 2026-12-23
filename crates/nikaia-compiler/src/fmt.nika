@@ -788,7 +788,7 @@ impl FmtPrinter {
 					&& !self.in_grammar() {
 					inner = base + 1
 				}
-				self.frames.push(FmtFrame { open: t.text, inner, commas: 0, rules })
+				self.frames.push(FmtFrame { open: t.text.clone(), inner, commas: 0, rules })
 			} else if t.kind == FmtKind::Close {
 				self.frames.pop()
 			} else if t.kind == FmtKind::Punct && t.text == "," && !shape.barred[k] && self.frames.len() > 0 {

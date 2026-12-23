@@ -365,7 +365,7 @@ pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::Int
             for part in parts.iter_mut() {
                 match *part {
                     FPart::Hole { expr: ref mut inner, .. } => { grammar_packages_expr(&mut *inner, words, &mut &mut *intern, walk); },
-                    _ => { },
+                    FPart::Text(_) => { },
                 }
             }
         },

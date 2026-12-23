@@ -1,0 +1,23 @@
+// The help of a value from outside at a raw sink names a root it may be
+// joined under (ADR-raw-sinks-1). That placeholder is never a name the value
+// itself is written with (#2762): `root` reaches the start of an argument, so
+// the help writes `base.join(root)`, and a list called `root` draws
+// `base.join(name)`, never `root.join(root)`.
+use std::cli
+use std::process
+
+pub fn list_root(root: String) throws {
+    process::run("ls", [root])
+}
+
+pub fn list_all(root: Vec[String]) throws {
+    process::run("ls", root)
+}
+
+fn main() throws {
+    if cli::args().nth(5) != null {
+        list_root("src")
+        list_all(["src"])
+    }
+    println("built")
+}

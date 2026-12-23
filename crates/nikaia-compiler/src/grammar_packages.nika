@@ -678,7 +678,7 @@ fn grammar_packages_expr(
 						intern,
 						walk,
 					),
-					else => {},
+					FPart::Text(_) => {},
 				}
 			}
 		},

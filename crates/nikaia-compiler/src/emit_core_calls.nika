@@ -1082,6 +1082,46 @@ impl EmitWalk {
 }
 
 impl EmitState {
+	/// **Whether a `par_iter()` or `par_pieces` walk runs on every core**:
+	/// where tasks run on threads, except in the Kani mode (ADR-proof-kani-v1
+	/// D6 amendment 3, #4415). kani-compiler cannot compile rayon, whose
+	/// `join` catches a panic (`catch_unwind`), so the crate `cargo kani`
+	/// checks walks the list's own `iter()`, as a target without threads
+	/// does (ADR-235 D1, ADR-372 D7), and the run names "par: sequential".
+	fn par_on_cores[H: EmitHost](ref self, host: ref H) -> bool sync {
+		return host.overlaps_user_code() && self.kani == null
+	}
+
+	/// **The head of an async closure whose body follows**, `ret` its
+	/// written return (` -> T`, or empty). Outside the Kani mode it is
+	/// `async ||{ret} `; in it (ADR-proof-kani-v1 D1 amendment 1, #4424),
+	/// where kani-compiler 0.68 cannot lower an async closure, a closure
+	/// that returns an async block, `|| async { let __kani_value: T = `,
+	/// so that a `?` in the body knows its type; [`emit_async_shut`] ends it.
+	/// The block is not `move`: like the async closure it stands for, it
+	/// borrows what the body only reads, so a task keeps borrowing its
+	/// function's locals (a `move` block took them, and rustc refused the
+	/// uses after the task).
+	fn emit_async_head(ref self, ret: String) -> String sync {
+		if self.kani == null {
+			return f"async ||{ret} "
+		}
+		let typed = ret.strip_prefix(" -> ") ?? return "|| async { "
+		return f"|| async {{ let __kani_value: {typed} = "
+	}
+
+	/// **The end of an async closure** that [`emit_async_head`] opened with
+	/// the same `ret`: empty outside the Kani mode.
+	fn emit_async_shut(ref self, ret: String) -> String sync {
+		if self.kani == null {
+			return ""
+		}
+		if ret.starts_with(" -> ") {
+			return "; __kani_value }"
+		}
+		return " }"
+	}
+
 	/// A call. `Stats(temp)` is the anonymous constructor of Kap 4.2 - Rust has
 	/// no such thing, so the declaration decides: a name that is a struct is a
 	/// call to the `new` its `impl` provides.
@@ -1336,6 +1376,21 @@ impl EmitState {
 				}
 			},
 			else => {},
+		}
+		// **An `i64` splatted into `i8`, `u16` or `i16` lanes is converted to
+		// the lane type** (ADR-377 D7, #4372), as a cast to it is: checked,
+		// or not where the prover keeps it in range.
+		if args.len() == 1 {
+			let narrowed = self.narrows(args[0]) ?? FactNarrowing::Integer
+			match narrowed {
+				FactNarrowing::IntoLanes(lane) => {
+					out.push("simd::splat(")
+					self.emit_core_cast_into(world, walk, out, host, args[0], lane, depth, flow, scope)
+					out.push(")")
+					return
+				},
+				else => {},
+			}
 		}
 		// **A vector's load proved inside is read without its check** (ADR-377
 		// D3, ADR-prover-checks-v2 D4), as a word read is: `proven::lanes` hands over the
@@ -2950,6 +3005,37 @@ impl EmitState {
 		return value_copy
 	}
 
+	/// `target.extend(xs.iter().cloned())` for `target.extend(xs.clone())`
+	/// (ADR-collections-v4 D4), with `.either_items()` after the `cloned()`
+	/// where the tier pass hands the copy into a mixed list (#4345).
+	fn emit_core_extend_copy[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		target: ref Expr,
+		copy: ref Expr,
+		either: bool,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match copy {
+			Expr::MethodCall { receiver: source, .. } => {
+				self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+				out.push(".extend(")
+				self.emit_core_postfix_base(world, walk, out, host, source, depth, flow, scope)
+				out.push(".iter().cloned()")
+				if either {
+					out.push(".either_items()")
+				}
+				out.push(")")
+			},
+			else => {},
+		}
+	}
+
 	fn emit_core_method_call_body[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -3532,41 +3618,49 @@ impl EmitState {
 				}
 		}
 		// **`s.extend(xs.clone())` is `s.extend(xs.iter().cloned())`** (ADR-collections-v4
-		// D4): the elements are the copy, and no list is built in between.
-		if name == "extend"
-			&& args.len() == 1
-			&& receiver != null
-			&& self.facts.collection_clones.contains(node_key(args[0])) {
-				let target = receiver ?? return
-				match args[0] {
-					Expr::MethodCall { receiver: source, .. } => {
-						self.emit_core_postfix_base(
+		// D4): the elements are the copy, and no list is built in between. Into
+		// a mixed list the tier pass wraps the copy in `either_items()` (#4345),
+		// which then follows the `cloned()`.
+		if name == "extend" && args.len() == 1 && receiver != null {
+			let target = receiver ?? return
+			if self.facts.collection_clones.contains(node_key(args[0])) {
+				self.emit_core_extend_copy(
+					world,
+					walk,
+					out,
+					host,
+					target,
+					args[0],
+					false,
+					depth,
+					flow,
+					scope,
+				)
+				return
+			}
+			match args[0] {
+				Expr::MethodCall { receiver: inner, method, args: none, .. } => {
+					if none.len() == 0
+						&& emit_text(world, method) == "either_items"
+						&& self.facts.collection_clones.contains(node_key(inner)) {
+						self.emit_core_extend_copy(
 							world,
 							walk,
 							out,
 							host,
 							target,
+							inner,
+							true,
 							depth,
 							flow,
 							scope,
 						)
-						out.push(".extend(")
-						self.emit_core_postfix_base(
-							world,
-							walk,
-							out,
-							host,
-							source,
-							depth,
-							flow,
-							scope,
-						)
-						out.push(".iter().cloned())")
 						return
-					},
-					else => {},
-				}
+					}
+				},
+				else => {},
 			}
+		}
 		// **An append proved within the list's room** (ADR-prover-checks-v2
 		// D13): `proven::push` and `proven::extend`, without the growth path.
 		// What is appended is made first, so the list is not read while it
@@ -3826,8 +3920,11 @@ impl EmitState {
 				let limit = emit_call_option_named(world, config, "limit")
 				let within = emit_call_option_named(world, config, "within")
 				let admission = emit_call_option_named(world, config, "admission")
-				if limit.len() > 0 || within.len() > 0 || admission.len() > 0 {
-					if host.overlaps_user_code() {
+				// **`stack_bytes:` gives the walk's workers their stack**
+				// (ADR-host-primitives-v1 D2), set on the walk as `stacked`.
+				let stack = emit_call_option_named(world, config, "stack_bytes")
+				if limit.len() > 0 || within.len() > 0 || admission.len() > 0 || stack.len() > 0 {
+					if self.par_on_cores(host) {
 						out.push("nikaia_std::par::gated(&")
 						self.emit_core_receiver(
 							world,
@@ -3869,6 +3966,11 @@ impl EmitState {
 						out.push("::<nikaia_std::task::Adaptive>")
 					}
 					out.push(")")
+					if stack.len() > 0 {
+						out.push(".stacked(")
+						self.emit_expr(world, walk, out, host, stack[0], depth, flow, scope)
+						out.push(")")
+					}
 					if boxed {
 						out.push(")")
 					}
@@ -3877,7 +3979,7 @@ impl EmitState {
 					}
 					return
 				}
-				if host.overlaps_user_code() {
+				if self.par_on_cores(host) {
 					if piece.len() > 0 {
 						out.push("nikaia_std::par::iter_in_pieces(&")
 					} else {
@@ -3915,7 +4017,7 @@ impl EmitState {
 					out.push(", ")
 					self.emit_expr(world, walk, out, host, piece[0], depth, flow, scope)
 				}
-				if host.overlaps_user_code() || piece.len() > 0 {
+				if self.par_on_cores(host) || piece.len() > 0 {
 					out.push(")")
 				}
 				if boxed {
@@ -3933,7 +4035,7 @@ impl EmitState {
 			&& args.len() == 1
 			&& emit_candidates(self.own_contracts, "par_pieces").len() == 0 {
 				let piece = emit_call_option_named(world, config, "piece")
-				if host.overlaps_user_code() {
+				if self.par_on_cores(host) {
 					out.push("nikaia_std::par::pieces(&")
 				} else {
 					out.push("nikaia_std::par::pieces_in_order(&")
@@ -4456,12 +4558,15 @@ impl EmitState {
 					out.push(".map(|held| held.get())")
 				}
 			}
-		// **A sequence's position is an `i64`**, as its count is.
-		if name == "position" && receiver != null {
-			let on = receiver ?? return
-			if self.facts.counted.contains(node_key(on)) {
-				out.push(".map(|at| at as i64)")
-			}
+		// **A sequence's position is an `i64`**, as its count is, reached
+		// through `?.` as well (#4183), where the receiver is the `match`'s
+		// bound `__nikaia_it` and `on_node` names the walk it binds.
+		let counted_walk = match receiver {
+			null => self.facts.counted.contains(on_node),
+			on => self.facts.counted.contains(node_key(on)),
+		}
+		if name == "position" && counted_walk {
+			out.push(".map(|at| at as i64)")
 		}
 		// **A list's search by halving answers a position or `null`** (Part I
 		// 4.5): Rust's `Result` with its insertion point is not exposed.
@@ -4469,11 +4574,8 @@ impl EmitState {
 		if callee == "Vec::binary_search" || callee == "Vec::binary_search_by_key" {
 			out.push(".ok().map(|at| at as i64)")
 		}
-		if name == "enumerate" && receiver != null {
-			let on = receiver ?? return
-			if self.facts.counted.contains(node_key(on)) {
-				out.push(".map(|(at, item)| (at as i64, item))")
-			}
+		if name == "enumerate" && counted_walk {
+			out.push(".map(|(at, item)| (at as i64, item))")
 		}
 		// **A walk of failing elements counted or zipped** (#2743): the
 		// position or the partner goes inside each element's `Result`.
@@ -7123,6 +7225,24 @@ impl EmitState {
 		if over != 0 {
 			error = "::core::convert::Infallible"
 		}
+		// **In the Kani mode the stream moves into the chain** (ADR-proof-kani-v1
+		// D1 amendment 1, #4468): kani-compiler 0.68 cannot lower the async
+		// closure that pulls a kept stream or chain, whose future borrows the
+		// closure's own state. The chain holds the stream by value instead and
+		// pulls it in its own step through a plain closure that lends the
+		// stream to its `next()`: the stream's type has no name to call
+		// `next` on, so that future is boxed.
+		let pulls_kept = self.kani != null && !streamed && over != 1
+		if pulls_kept {
+			let output = if over == 2 { "Option<T0>" } else { "Option<Result<T0, E0>>" }
+			fields.push("__nikaia_pull: P0")
+			params.push("__nikaia_pull: P0")
+			names.push("__nikaia_pull")
+			generics.push("P0")
+			bounds = [
+				f"P0: for<'p> FnMut(&'p mut G0) -> ::core::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = {output}> + 'p>>",
+			]
+		}
 		// **A step whose lambda pauses and fails hands its failure on**
 		// (ADR-loop-failure-v2 D1, ADR-233 D1, #3047): from the first such
 		// step, the state's items are results in that lambda's channel, and
@@ -7336,12 +7456,16 @@ impl EmitState {
 		}
 		let pulled = if over == 1 {
 			"match self.__nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }"
+		} else if over == 2 && pulls_kept {
+			"match (self.__nikaia_pull)(&mut self.__nikaia_sequence).await { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }"
 		} else if over == 2 {
 			"match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }"
 		} else if owned {
 			"match self.__nikaia_sequence.next().await { None => break, Some(__nikaia_item) => __nikaia_item }"
 		} else if streamed {
 			"match self.__nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }"
+		} else if pulls_kept {
+			"match (self.__nikaia_pull)(&mut self.__nikaia_sequence).await { None => break, Some(__nikaia_item) => __nikaia_item }"
 		} else {
 			"match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }"
 		}
@@ -7400,6 +7524,9 @@ impl EmitState {
 			if !owned {
 				out.push(".in_pool(2)")
 			}
+		} else if pulls_kept {
+			self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+			out.push(", |__nikaia_kept| ::std::boxed::Box::pin(__nikaia_kept.next())")
 		} else {
 			out.push("{ let mut __nikaia_kept = ")
 			self.emit_expr(world, walk, out, host, root, depth, flow, scope)

@@ -549,10 +549,35 @@ pub(crate) fn check_core_lambda_parts_handed_back<H: CheckHost>(state: &mut Chec
                 let ty = check_core_expr(state, world, host, leaf, &at);
                 if is_text_type(&ty) { continue; }
             }
+            if check_core_lambda_lends_a_view(state, world, host, leaf, &at) {
+                state.flow.lambda_lent_tail = true;
+                continue;
+            }
             check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, &at, "handed back");
             check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, &at);
         }
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_lambda_lends_a_view<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span) -> bool {
+    let inside = state.flow.lambda_views.len() as i64;
+    if inside == 0 { return false; }
+    let wanted: Ty = (*unsafe { nikaia_std::proven::read(&state.flow.lambda_views, (nikaia_std::proven::sub::<i64>(inside, 1)) as usize) }).clone();
+    if wanted.is_unknown() { return false; }
+    let a_place = matches!(value, Expr::Field { .. } | Expr::Index { .. });
+    if !a_place { return false; }
+    let root = match state.rooted_at(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let frame = state.frame_of(&root);
+    if inside > state.flow.lambda_frames.len() as i64 { return false; }
+    let outside = frame >= 0 && frame <= *unsafe { nikaia_std::proven::read(&state.flow.lambda_frames, (nikaia_std::proven::sub::<i64>(inside, 1)) as usize) };
+    if root == "self" || !outside || !state.lent_here(&root) { return false; }
+    let ty = check_core_expr(state, world, host, value, span);
+    if ty.is_unknown() || ty.is_a_view() || ty.as_a_view().text() != wanted.text() { return false; }
+    if is_text_type(&ty) { return false; }
+    state.facts.lent_reads.insert(node_key(value));
+    true
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -564,17 +589,31 @@ pub(crate) fn check_core_lambda_enter(state: &mut CheckState) -> Option<Ty> {
     };
     state.expected = None;
     state.flow.lambda_returns.push(vec![]);
+    state.flow.lambda_views.push(nikaia_std::index::or(match state.flow.views_wanted.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || Ty::Unknown));
+    state.flow.lambda_frames.push(unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) });
+    state.flow.views_wanted = None;
+    state.flow.lambda_lent_tail = false;
     outer
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>, tail: &Ty, body: &Block) -> Ty {
+pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>, walked: &Ty, body: &Block) -> Ty {
     state.expected = match outer {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     };
     let returns: Vec<CheckLambdaReturn> = nikaia_std::index::or(state.flow.lambda_returns.pop(), || vec![].into());
+    let asked: Ty = nikaia_std::index::or(state.flow.lambda_views.pop(), || Ty::Unknown);
+    let frame = state.flow.lambda_frames.pop();
+    state.flow.views_wanted = None;
+    if !asked.is_unknown() { state.flow.views_wanted = Some(asked.clone()); }
+    let mut tail: Ty = walked.clone();
+    if state.flow.lambda_lent_tail { tail = walked.as_a_view(); }
+    state.flow.lambda_lent_tail = false;
     state.flow.last_lambda_returns = returns.copy_owned();
     let mut ends_in_a_return = false;
     if !body.stmts.is_empty() { ends_in_a_return = matches!(unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node, Stmt::Return(_)); }
@@ -594,7 +633,7 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
         seen.push_in(one.ty.clone(), nikaia_std::block::place::Block);
     }
     if ends_in_a_return && first.is_some() { result = nikaia_std::index::or(first, || Ty::Unknown); } else if ends_in_a_return && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match returns.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.ty.is_open_integer() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { result = Ty::OpenInteger; }
-    check_core_lambda_some_at_plain_ends(state, &returns, ends_in_a_return, tail, body, result)
+    check_core_lambda_some_at_plain_ends(state, &returns, ends_in_a_return, &tail, body, result)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -680,6 +719,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
     let mut lending = false;
     let mut closure = false;
     let mut refused = false;
+    let mut lambda_view = false;
     if value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
         lending = state.hands_back_a_view_of_the_subject(world, given);
@@ -700,7 +740,8 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             _ => { },
         }
         if check_simd_wanted(world, given, (state.expected).as_ref()).is_some() { closure = true; }
-        if !lending && !refused {
+        if !lending && !refused && !state.flow.lambda_returns.is_empty() { lambda_view = check_core_lambda_lends_a_view(state, world, host, given, span); }
+        if !lending && !refused && !lambda_view {
             check_core_a_field_of_a_borrowed_subject(state, world, host, given, span, "handed back");
             let before = state.findings.len() as i64;
             check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span);
@@ -746,6 +787,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             written.push(given.clone());
         }
+        if lambda_view { found = found.as_a_view(); }
         (*unsafe { nikaia_std::proven::slot(&mut state.flow.lambda_returns, (nikaia_std::proven::sub::<i64>(inside, 1)) as usize) }).push(CheckLambdaReturn { ty: found, at: Span { start: span.start, end: span.end }, value: written });
         return;
     }

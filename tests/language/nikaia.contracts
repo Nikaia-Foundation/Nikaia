@@ -1287,10 +1287,9 @@ signature = "() -> (i64, ref String)"
 
 [fn."handed_over_serve"]
 sync = "inferred"
-keeps = ["connection"]
 panics = false
 touches = []
-signature = "(keep connection: ref String, a: i64) -> i64"
+signature = "(connection: ref String, a: i64) -> i64"
 
 [fn."handed_over_shout"]
 sync = "inferred"
@@ -1301,10 +1300,9 @@ signature = "(name: String) -> String"
 
 [fn."handed_over_stop"]
 sync = "inferred"
-keeps = ["s"]
 panics = false
 touches = []
-signature = "(keep s: ref String) -> i64"
+signature = "(s: ref String) -> i64"
 
 [fn."handed_over_two_loops"]
 sync = "inferred"

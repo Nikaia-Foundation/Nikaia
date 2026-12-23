@@ -361,3 +361,6 @@ compares = true
 equates = true
 hashes = true
 tethered = ["key", "value"]
+
+[const."COMPTIME_ITEM_LIMIT"]
+type = "i64"

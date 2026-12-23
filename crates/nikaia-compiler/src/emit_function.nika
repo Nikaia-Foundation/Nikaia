@@ -224,9 +224,9 @@ impl EmitState {
 				host.skip_free_at_exit(),
 			)
 			if pausing != "" {
-				out.push(f"{{ {narrowing.0}(async ||{held_ret} ")
+				out.push(f"{{ {narrowing.0}({self.emit_async_head(held_ret)}")
 				out.append(inner)
-				out.push(f")().await{narrowing.1} }}")
+				out.push(f"{self.emit_async_shut(held_ret)})().await{narrowing.1} }}")
 			} else {
 				out.push(f"{{ {narrowing.0}(||{held_ret} ")
 				out.append(inner)
@@ -340,11 +340,11 @@ impl EmitState {
 				// body is a future over the group, polled
 				// where the function is awaited.
 				if grouped {
-					out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); {narrowing.0}{arriving}nikaia_std::task::group_paused::<_, {group_channel}>({name}, (async ||{group_ret} ")
+					out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); {narrowing.0}{arriving}nikaia_std::task::group_paused::<_, {group_channel}>({name}, ({self.emit_async_head(group_ret)}")
 				} else if raised {
-					out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); {narrowing.0}{arriving}nikaia_std::task::group_paused_raised({name}, (async ||{group_ret} ")
+					out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); {narrowing.0}{arriving}nikaia_std::task::group_paused_raised({name}, ({self.emit_async_head(group_ret)}")
 				} else {
-					out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); nikaia_std::task::group_paused_plain({name}, (async ||{group_ret} ")
+					out.push(f"{{ let {name} = &nikaia_std::task::Scope::new(); nikaia_std::task::group_paused_plain({name}, ({self.emit_async_head(group_ret)}")
 				}
 				// The gate and its tasks' line are made inside
 				// the group's function, before its body, so
@@ -353,7 +353,7 @@ impl EmitState {
 				let made = emit_gate_made(inner.buf)
 				out.push(f"{{ let {name}_gate = nikaia_std::task::Gate::{made}(usize::MAX, nikaia_std::task::admitted(nikaia_std::task::Adaptive::new())); let {name}_waiting = nikaia_std::task::Waiting::new(&{name}_gate); ")
 				out.append(inner)
-				out.push(f" }})()).await{arrived}{narrowing.1} }}")
+				out.push(f" }}{self.emit_async_shut(group_ret)})()).await{arrived}{narrowing.1} }}")
 			} else {
 				if grouped {
 					out.push(f"{{ {narrowing.0}{arriving}nikaia_std::task::group::<_, {group_channel}>(|{name}|{group_ret} ")
@@ -2074,7 +2074,15 @@ impl EmitState {
 					)
 					if contract.2 {
 						out.push(contract.0)
-						let made = emit_kani_harness(world, emitted, params, args, contract.1)
+						let made = emit_kani_harness(
+							world,
+							emitted,
+							params,
+							args,
+							contract.1,
+							contract.3,
+							contract.4,
+						)
 						if contract.1 && made.starts_with("#[cfg(kani)]") {
 							walk.kani_contracted.insert(emitted.clone())
 						}
@@ -3379,8 +3387,10 @@ impl EmitState {
 	/// (the test hook). One that writes through a parameter has its frame
 	/// as `kani::modifies` (#4121): each `mut` parameter, and of the
 	/// program's `Vec` also its buffer up to its room, where its elements
-	/// and its pushes land. The lines, whether it has a contract, and
-	/// whether it is harnessed. Read only under `--kani`.
+	/// and its pushes land. The lines, whether it is harnessed by
+	/// `kani::proof_for_contract`, whether it is harnessed, and for one with a contract but no frame the claims
+	/// its plain harness assumes and asserts (ADR-proof-kani-v1 D6
+	/// amendment 1). Read only under `--kani`.
 	fn kani_contract(
 		ref self,
 		world: ref EmitWorld,
@@ -3389,9 +3399,9 @@ impl EmitState {
 		checks: ref Vec[PreconditionCheck],
 		params: ref Vec[String],
 		args: ref Vec[FnArg],
-		ret: String,
-	) -> (String, bool, bool) sync {
-		let proven = self.kani ?? return ("", false, true)
+		ret: ref String,
+	) -> (String, bool, bool, Vec[String], Vec[String]) sync {
+		let proven = self.kani ?? return ("", false, true, [], [])
 		let mut wholes: Vec[String] = []
 		let mut lists: Vec[String] = []
 		let mut frame: Vec[String] = []
@@ -3473,7 +3483,16 @@ impl EmitState {
 			let named = frame.join(", ")
 			written.push_str(f"#[cfg_attr(kani, kani::modifies({named}))]\n")
 		}
-		return (f"{lines}{written}", contracted, true)
+		// **A contract with no frame is checked by a plain harness**
+		// (ADR-proof-kani-v1 D6 amendment 1, #4359): CBMC's contract
+		// instrumentation alone runs past the memory cap for a body that
+		// builds a map, so the harness assumes the `requires` and asserts
+		// the `ensures` itself.
+		if contracted && frame.is_empty() {
+			let assumed = if weakened { [] } else { requires }
+			return (f"{lines}{written}", false, true, assumed, ensures)
+		}
+		return (f"{lines}{written}", contracted, true, [], [])
 	}
 }
 
@@ -3481,19 +3500,28 @@ impl EmitState {
 /// function, read from the parameters as its Rust spells them; or the line
 /// that says which argument Kani has no `kani::Arbitrary` for, by its Nikaia
 /// type. `kani::proof_for_contract` where the function has a contract
-/// (#2725), a plain `kani::proof` otherwise. The line `EMIT_KANI_STUBS`
-/// stands where the unit's contracted functions go, once it is written
-/// (`EmitOut::kani_stubs`).
+/// (#2725), a plain `kani::proof` otherwise. A contracted function with no
+/// frame gets the plain one, which assumes `assumed` over the chosen
+/// arguments and asserts `asserted` on the result (ADR-proof-kani-v1 D6
+/// amendment 1, #4359). The line `EMIT_KANI_STUBS` stands where the unit's
+/// contracted functions go, once it is written (`EmitOut::kani_stubs`).
 fn emit_kani_harness(
 	world: ref EmitWorld,
 	name: String,
 	params: ref Vec[String],
 	args: ref Vec[FnArg],
 	contracted: bool,
+	assumed: ref Vec[String],
+	asserted: ref Vec[String],
 ) -> String sync {
 	let mut lets: String = ""
 	let mut handed: Vec[String] = []
 	let mut kept: String = ""
+	// The claims name the parameters: each is bound to its argument, a
+	// whole number by copy, a list by reference, before the call and,
+	// where the call leaves it, after it.
+	let mut before: String = ""
+	let mut after: String = ""
 	for at in 0..<params.len() {
 		let spelled = params[at].split(": ").nth(1) ?? ""
 		match emit_kani_argument(spelled) {
@@ -3501,6 +3529,19 @@ fn emit_kani_harness(
 				let binding = if made.1 == "&mut " { "let mut" } else { "let" }
 				lets.push_str(f"    {binding} a{at} = {made.0};\n")
 				handed.push(f"{made.1}a{at}")
+				if at >= args.len() {
+					continue
+				}
+				let named = world.words.resolve(args[at].name)
+				if emit_kani_whole(spelled) {
+					before.push_str(f"        #[allow(unused_variables)] let {named} = a{at};\n")
+					after.push_str(f"        #[allow(unused_variables)] let {named} = a{at};\n")
+				} else {
+					before.push_str(f"        #[allow(unused_variables)] let {named} = &a{at};\n")
+					if made.1 != "" {
+						after.push_str(f"        #[allow(unused_variables)] let {named} = &a{at};\n")
+					}
+				}
 				// **A lent block list is not dropped by a contract's
 				// harness** (#4121): its free asks the block by the
 				// address, which CBMC's frame check (`--dfcc`) does not
@@ -3517,13 +3558,43 @@ fn emit_kani_harness(
 	}
 	let call = handed.join(", ")
 	let proof = if contracted { f"kani::proof_for_contract({name})" } else { "kani::proof" }
-	return f"#[cfg(kani)]\n#[{proof}]\n{EMIT_KANI_STUBS}{name}\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n{kept}}}\n"
+	// **A contract's harness starts the runtime at a thread's start**
+	// (ADR-proof-kani-v1 D4 amendment 2, #4293): Kani's contract mode
+	// starts every static at an arbitrary value, task-block's thread-locals
+	// included, and a free then never finishes. A plain `kani::proof`
+	// already starts there.
+	let start = if contracted { "    nikaia_std::block::kani_thread_start();\n" } else { "" }
+	let mut assumes: String = ""
+	if !assumed.is_empty() {
+		assumes.push_str(f"    {{\n{before}")
+		for each in assumed {
+			assumes.push_str(f"        kani::assume({each});\n")
+		}
+		assumes.push_str("    }\n")
+	}
+	let mut ran = f"    let _ = {name}({call});\n"
+	if !asserted.is_empty() {
+		ran = f"    let result = &{name}({call});\n    {{\n{after}"
+		for each in asserted {
+			ran.push_str(f"        assert!({each});\n")
+		}
+		ran.push_str("    }\n")
+	}
+	return f"#[cfg(kani)]\n#[{proof}]\n{EMIT_KANI_STUBS}{name}\n#[kani::unwind({EMIT_KANI_UNWIND})]\nfn __nikaia_kani_{name}() {{\n{start}{lets}{assumes}{ran}{kept}}}\n"
 }
 
 /// **Where a harness takes the unit's contracted functions by their
 /// contract** (#2725): the line `EmitOut::kani_stubs` writes them in, after
 /// it the harness's own function, which it does not take so.
 pub comptime EMIT_KANI_STUBS: ref String = "// nikaia-kani-stubs: "
+
+/// **The run's bound** (ADR-proof-kani-v1 D5 amendment 1, #4358): how far
+/// Kani unwinds a loop no contract covers, written into every harness as
+/// `kani::unwind`. 17: `std`'s group load runs lane loops of 16 turns, and
+/// Kani needs one turn past a loop's end to show that it ended. A `Vec`
+/// argument Kani chooses is at most one shorter (D6), so a loop over it
+/// ends within the bound.
+pub comptime EMIT_KANI_UNWIND: i64 = 17
 
 /// **Whether Kani's `kani::Arbitrary` value is a whole number**, by the
 /// type's Rust spelling: what a contract's arithmetic reads (#2725).
@@ -3680,7 +3751,8 @@ fn emit_kani_scalar_lists(
 
 /// **Kani's value of one argument and how it is handed**, by the type's
 /// Rust spelling (#2721): a scalar is `kani::any`, a list of scalars at
-/// most eight long `kani::vec::any_vec`, made the program's `Vec` where the
+/// most one shorter than the run's bound (`EMIT_KANI_UNWIND`, D6)
+/// `kani::vec::any_vec`, made the program's `Vec` where the
 /// parameter is one (#4038), with room to push where it is lent `mut`
 /// (#4121), lent as the parameter takes it.
 /// `null` where Kani has no `Arbitrary` for it.
@@ -3701,15 +3773,17 @@ fn emit_kani_argument(spelled: String) -> (String, String)? sync {
 		if !emit_kani_scalar(element) {
 			continue
 		}
-		let any = f"kani::vec::any_vec::<{element}, 8>()"
+		let longest = EMIT_KANI_UNWIND - 1
+		let any = f"kani::vec::any_vec::<{element}, {longest}>()"
 		// A list the parameter spells `Vec` is the program's own `Vec`, the
 		// block's list where the crate names it so (#4038): built from
 		// Kani's `std` `Vec` through its `From`, which takes it over as it is.
-		// One lent to be written is given room for eight more (#4121):
+		// One lent to be written is given room for as many more (#4121):
 		// `any_vec`'s room is its length, and a contract's check of a
 		// push would then reach none.
 		if form.0 == "&mut Vec<" {
-			let roomy = f"{{ let mut v = ::std::vec::Vec::with_capacity(16); v.extend_from_slice(&{any}); v }}"
+			let room = 2 * longest
+			let roomy = f"{{ let mut v = ::std::vec::Vec::with_capacity({room}); v.extend_from_slice(&{any}); v }}"
 			return (f"Vec::<{element}>::from({roomy})", form.2.clone())
 		}
 		if form.0.ends_with("Vec<") {

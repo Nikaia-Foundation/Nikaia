@@ -7,9 +7,9 @@
 //! source map onto the `.nika` file.
 
 use crate::common;
-use nikaia::diagnostics::{self, Diagnostic};
-use nikaia::emit::{Build, Lowered, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::diagnostics::{self, Diagnostic};
+use nikaia::testing::emit::{Build, Lowered, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -489,22 +489,22 @@ fn a_finding_is_laid_out_in_characters() {
     let source = "fn main() {\n    let grüße = 0\n    println(grüße)\n    \n    grüße += 1\n}\n";
     let declared = source.find("let grüße").expect("declared");
     let changed = source.find("grüße +=").expect("changed");
-    let finding = nikaia::check::Finding {
-        severity: nikaia::check::Severity::Error,
-        span: nikaia::ast::Span::new(changed, changed + "grüße += 1".len()),
+    let finding = nikaia::testing::check::Finding {
+        severity: nikaia::testing::check::Severity::Error,
+        span: nikaia::testing::ast::Span::new(changed, changed + "grüße += 1".len()),
         code: "NK1139".to_text(),
         message: "you're changing `grüße`, but it wasn't declared as mutable".to_text(),
         notes: vec!["a name is fixed unless it says `mut`".to_text()],
         help: Some("add `mut` where it's declared".to_text()),
         labels: vec![
-            nikaia::check::Label {
-                span: nikaia::ast::Span::new(declared, declared + "let grüße = 0".len()),
+            nikaia::testing::check::Label {
+                span: nikaia::testing::ast::Span::new(declared, declared + "let grüße = 0".len()),
                 word: "grüße".to_text(),
                 text: "declared here without `mut`".to_text(),
                 main: false,
             },
-            nikaia::check::Label {
-                span: nikaia::ast::Span::new(changed, changed + "grüße += 1".len()),
+            nikaia::testing::check::Label {
+                span: nikaia::testing::ast::Span::new(changed, changed + "grüße += 1".len()),
                 word: "grüße".to_text(),
                 text: "changed here".to_text(),
                 main: true,
@@ -528,7 +528,7 @@ fn a_finding_is_laid_out_in_characters() {
     );
     // A finding that names no place is marked where it stands, as wide as
     // its first line.
-    let unlabelled = nikaia::check::Finding {
+    let unlabelled = nikaia::testing::check::Finding {
         labels: Vec::new(),
         ..finding
     };

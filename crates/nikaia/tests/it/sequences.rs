@@ -16,10 +16,10 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use nikaia::contracts::ty::TyOps;
-use nikaia::contracts::ty::{self, Ty};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::ty::parse as parse_ty;
+use nikaia::testing::contracts::ty::{self, Ty};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 
 const TOOLS_DESCRIBED: &str = include_str!("../../../nikaia-compiler/src/described.contracts");
 
@@ -27,10 +27,10 @@ fn library() -> Ledger {
     Ledger::parse(STD).expect("std's shipped ledger parses")
 }
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
-    nikaia::check::check(&parsed, &own, &library())
+    nikaia::testing::check::check(&parsed, &own, &library())
         .findings
         .into_iter()
         .filter(|f| f.code != "NK1261")
@@ -53,7 +53,7 @@ fn the_words_round_trip() {
         "Seq[HashMap[$K, $V]] sync",
         "Seq[($K, $V)] sync",
     ] {
-        let parsed = Ty::parse(written);
+        let parsed = parse_ty(written);
         assert!(
             matches!(parsed, Ty::Seq { .. }),
             "`{written}` is a sequence: {parsed:?}"
@@ -64,7 +64,7 @@ fn the_words_round_trip() {
     // **The bracket is matched and not found at the end**, which is what
     // `Seq[HashMap[$K, $V]] sync` above is for: the tail begins after the
     // sequence's own `]`.
-    let nested = Ty::parse("Seq[HashMap[$K, $V]] sync");
+    let nested = parse_ty("Seq[HashMap[$K, $V]] sync");
     let Ty::Seq { item, is_sync, .. } = &nested else {
         panic!("a sequence: {nested:?}");
     };
@@ -82,7 +82,7 @@ fn the_words_round_trip() {
 fn only_the_two_words_may_follow() {
     for written in ["Sequence[$T]", "Seq", "Seq[$T] of stuff", "Seqx[$T]"] {
         assert!(
-            !matches!(Ty::parse(written), Ty::Seq { .. }),
+            !matches!(parse_ty(written), Ty::Seq { .. }),
             "`{written}` is not a sequence"
         );
     }
@@ -97,8 +97,8 @@ fn only_the_two_words_may_follow() {
 fn a_sequence_binds_through_its_item() {
     let mut bound = std::collections::BTreeMap::new();
     ty::bind(
-        &Ty::parse("Seq[$T]"),
-        &Ty::parse("Seq[String] throws"),
+        &parse_ty("Seq[$T]"),
+        &parse_ty("Seq[String] throws"),
         &mut bound,
     );
     assert_eq!(bound.get("T").map(|t| t.text()), Some("String".to_text()));
@@ -106,11 +106,7 @@ fn a_sequence_binds_through_its_item() {
     // The two words are not compared: they are what a step may do, and an entry
     // writes the ones its own steps have rather than a demand on the receiver.
     let mut bound = std::collections::BTreeMap::new();
-    ty::bind(
-        &Ty::parse("Seq[$T]"),
-        &Ty::parse("Par[i64] sync"),
-        &mut bound,
-    );
+    ty::bind(&parse_ty("Seq[$T]"), &parse_ty("Par[i64] sync"), &mut bound);
     assert_eq!(bound.get("T").map(|t| t.text()), Some("i64".to_text()));
 }
 
@@ -319,9 +315,9 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
     let mut unanswered = 0usize;
     // **Every program, parsed once**: a loose one alone, and the tools as the
     // package they are.
-    let mut loose: Vec<nikaia::parser::Parsed> = Vec::new();
-    let mut tools: Vec<(PathBuf, nikaia::parser::Parsed)> = Vec::new();
-    let mut logic: Vec<(PathBuf, nikaia::parser::Parsed)> = Vec::new();
+    let mut loose: Vec<nikaia::testing::parser::Parsed> = Vec::new();
+    let mut tools: Vec<(PathBuf, nikaia::testing::parser::Parsed)> = Vec::new();
+    let mut logic: Vec<(PathBuf, nikaia::testing::parser::Parsed)> = Vec::new();
     for entry in std::fs::read_dir(root.join("packages/logic/src"))
         .expect("the logic package")
         .flatten()
@@ -374,11 +370,11 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
             }
         }
     }
-    let newly = nikaia::check::Newly::default();
-    let reads = nikaia::assets::Reads::none();
+    let newly = nikaia::testing::check::Newly::default();
+    let reads = nikaia::testing::assets::Reads::none();
     for parsed in &loose {
         let own = Ledger::infer(parsed);
-        let checked = nikaia::check::check_against(
+        let checked = nikaia::testing::check::check_against(
             parsed,
             &[],
             &own,
@@ -407,7 +403,7 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
         let described = Ledger::parse(TOOLS_DESCRIBED).expect("the tools' ledger parses");
         read.types.extend(described.types);
         read.functions.extend(described.functions);
-        let units: Vec<&nikaia::parser::Parsed> = tools.iter().map(|(_, p)| p).collect();
+        let units: Vec<&nikaia::testing::parser::Parsed> = tools.iter().map(|(_, p)| p).collect();
         let mut own = Ledger::infer_package(&units, &read);
         // **The packages the tools `use`** (#1163): `json`, as `lower-std`
         // reads it - its ledger beside the library's and the package's.
@@ -420,19 +416,20 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
         // **The package `logic`** (ADR-270 D24, D26), the solvers and the logic
         // layer the tools `use`: read as its own package, its ledger beside the
         // library's, the json's and the tools'.
-        let logic_units: Vec<&nikaia::parser::Parsed> = logic.iter().map(|(_, p)| p).collect();
+        let logic_units: Vec<&nikaia::testing::parser::Parsed> =
+            logic.iter().map(|(_, p)| p).collect();
         let logic_own = Ledger::infer_package(&logic_units, &library);
         read.absorb(Some("logic"), logic_own.clone());
         own.absorb(Some("logic"), logic_own.clone());
         let packages: BTreeSet<String> = BTreeSet::from(["json".to_text(), "logic".to_text()]);
         for (at, (_, parsed)) in logic.iter().enumerate() {
-            let beside: Vec<&nikaia::parser::Parsed> = logic
+            let beside: Vec<&nikaia::testing::parser::Parsed> = logic
                 .iter()
                 .enumerate()
                 .filter(|(other, _)| *other != at)
                 .map(|(_, (_, p))| p)
                 .collect();
-            let checked = nikaia::check::check_against(
+            let checked = nikaia::testing::check::check_against(
                 parsed,
                 &beside,
                 &logic_own,
@@ -463,13 +460,13 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
                             let Some((_, parsed)) = tools.get(at) else {
                                 break;
                             };
-                            let beside: Vec<&nikaia::parser::Parsed> = tools
+                            let beside: Vec<&nikaia::testing::parser::Parsed> = tools
                                 .iter()
                                 .enumerate()
                                 .filter(|(other, _)| *other != at)
                                 .map(|(_, (_, p))| p)
                                 .collect();
-                            let checked = nikaia::check::check_against(
+                            let checked = nikaia::testing::check::check_against(
                                 parsed, &beside, &own, &read, &packages, &newly, &reads,
                             );
                             sum += checked
@@ -550,9 +547,9 @@ fn no_loose_program_in_the_repository_is_refused() {
             .filter(|finding| !(a_library && finding.code == "NK1238"))
             .filter(|finding| !(admits_paths && finding.code == "NK1308"))
             // A warning refuses nothing (`NK1261` and the rest).
-            .filter(|finding| finding.severity != nikaia::check::Severity::Warning)
+            .filter(|finding| finding.severity != nikaia::testing::check::Severity::Warning)
         {
-            reported.push_str(&nikaia::diagnostics::render_finding(
+            reported.push_str(&nikaia::testing::diagnostics::render_finding(
                 finding, &name, &source,
             ));
         }
@@ -574,7 +571,7 @@ fn every_program(root: &Path) -> Vec<PathBuf> {
 // --- D2: a sequence is walked once -------------------------------------------
 
 /// A second walk of a named sequence is refused (`NK2702`).
-fn walked_twice(source: &str) -> Vec<nikaia::check::Finding> {
+fn walked_twice(source: &str) -> Vec<nikaia::testing::check::Finding> {
     findings(source)
         .into_iter()
         .filter(|f| f.code == "NK2702")
@@ -711,22 +708,22 @@ fn a_walk_of_a_temporary_says_nothing() {
 /// is X*.
 #[test]
 fn a_sequence_fits_a_sequence() {
-    let seq = Ty::parse("Seq[String] throws");
+    let seq = parse_ty("Seq[String] throws");
     assert!(seq.fits(&seq), "a type fits itself");
     assert!(
-        Ty::parse("Seq[String] sync").fits(&Ty::parse("Seq[String]")),
+        parse_ty("Seq[String] sync").fits(&parse_ty("Seq[String]")),
         "steps that never pause go where pausing is allowed"
     );
     assert!(
-        !Ty::parse("Seq[String]").fits(&Ty::parse("Seq[String] sync")),
+        !parse_ty("Seq[String]").fits(&parse_ty("Seq[String] sync")),
         "and not the other way round"
     );
     assert!(
-        Ty::parse("Par[i64] sync").fits(&Ty::parse("Seq[i64] sync")),
+        parse_ty("Par[i64] sync").fits(&parse_ty("Seq[i64] sync")),
         "a `Par`'s surface is a `Seq`'s (D3)"
     );
     assert!(
-        !Ty::parse("Seq[i64] sync").fits(&Ty::parse("Par[i64] sync")),
+        !parse_ty("Seq[i64] sync").fits(&parse_ty("Par[i64] sync")),
         "and a `Seq` is not promised to run at once"
     );
 }

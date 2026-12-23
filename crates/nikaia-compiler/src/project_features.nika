@@ -1061,7 +1061,7 @@ fn features_blamed(said: String, made: ref FeaturesMade, fallback: String) -> St
 
 /// **The first error of Cargo's JSON messages**, its first line as rustc
 /// renders it.
-fn features_first_error(said: ref String) -> String {
+fn features_first_error(said: String) -> String {
 	for line in said.lines() {
 		if !line.contains("\"reason\":\"compiler-message\"")
 			|| !line.contains("\"level\":\"error\"") {

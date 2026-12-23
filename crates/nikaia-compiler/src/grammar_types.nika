@@ -1956,7 +1956,7 @@ fn grammar_types_walk_expr(
 						intern,
 						walk,
 					),
-					else => {},
+					FPart::Text(_) => {},
 				}
 			}
 		},

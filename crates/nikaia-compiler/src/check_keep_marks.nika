@@ -1000,7 +1000,7 @@ fn keep_marks_callee_in(view: ref ParsedView, key: String) -> KeepMarksCallee? s
 /// does not write `keep` gets a note that the keep is inferred, and, where
 /// the callee is in `units[here]`, a label on the statement (or `match` arm)
 /// of its body that keeps the parameter. `units` are the program's files.
-pub fn keep_marks_sites[H: KeepsHost](
+pub fn keep_marks_sites(
 	mut findings: Vec[CheckFinding],
 	kept_by_calls: ref collections::BTreeMap[i64, (String, String)],
 	units: ref Vec[ParsedView],
@@ -1009,7 +1009,7 @@ pub fn keep_marks_sites[H: KeepsHost](
 	library: ref Ledger,
 	indexes: KeepsIndexes,
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
-	host: ref H,
+	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
 ) {
 	if kept_by_calls.is_empty() {
 		return
@@ -1039,7 +1039,7 @@ pub fn keep_marks_sites[H: KeepsHost](
 				library,
 				indexes,
 				resolved,
-				fn(e) { host.holes(at_unit, e) },
+				fn(e) { holes_of(at_unit, e) },
 			)
 				?? break
 			let mut notes: Vec[String] = []

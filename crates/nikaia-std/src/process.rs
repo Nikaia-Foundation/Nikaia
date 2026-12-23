@@ -534,6 +534,9 @@ pub struct Child {
     stdout: Option<std::thread::JoinHandle<Vec<u8>>>,
     stderr: Option<std::thread::JoinHandle<Vec<u8>>>,
     status: Option<std::process::ExitStatus>,
+    /// Started in its own process group (`spawn(group: true)`,
+    /// ADR-host-primitives-v1 D3), so `kill` ends the group.
+    group: bool,
 }
 
 /// The pipe read to its end on a thread of its own; what could not be read
@@ -562,6 +565,11 @@ fn drained<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle
 /// `Child` nor the program's end stops it, as with `Command::spawn`. An
 /// input `Text` is written on a thread of its own, which the program's end
 /// does not wait for either.
+///
+/// **`group: true` starts it in its own process group**
+/// (ADR-host-primitives-v1 D3), as `run(within:)` does, and [`Child::kill`]
+/// then ends the whole group; off Unix it is accepted and `kill` ends the
+/// child.
 #[allow(clippy::too_many_arguments)]
 pub fn spawn(
     program: &str,
@@ -573,6 +581,7 @@ pub fn spawn(
     stdin: Input,
     stdout: Stream,
     stderr: Stream,
+    group: bool,
 ) -> Result<Child, IoError> {
     let named = program.to_string();
     let (found, environment) = prepared(program, env, env_remove, env_clear)?;
@@ -584,6 +593,11 @@ pub fn spawn(
     let mut command = Command::new(found);
     if let Some(environment) = environment {
         command.env_clear().envs(environment);
+    }
+    #[cfg(unix)]
+    if group {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
     }
     let mut child = command
         .args(args)
@@ -613,6 +627,7 @@ pub fn spawn(
         stdout,
         stderr,
         status: None,
+        group,
     })
 }
 
@@ -640,9 +655,17 @@ impl Child {
     }
 
     /// End the program (SIGKILL on Unix). One that has ended already is no
-    /// failure.
+    /// failure. One spawned with `group: true` is ended with its whole
+    /// process group on Unix (ADR-host-primitives-v1 D3).
     pub fn kill(&mut self) -> Result<(), IoError> {
         if self.status.is_some() {
+            return Ok(());
+        }
+        #[cfg(unix)]
+        if self.group
+            && let Some(child) = self.child.as_ref()
+        {
+            child_usage::kill_group(child.id());
             return Ok(());
         }
         match self.child.as_mut() {
@@ -705,6 +728,30 @@ impl Child {
             max_rss_kib: waited.and_then(|w| w.max_rss_kib),
             timed_out: false,
         })
+    }
+
+    /// **`child.wait_timeout(d)`** (ADR-host-primitives-v1 D3): the exit
+    /// code once the program has ended, `-1` where a signal ended it, or
+    /// nothing once `d` has passed first, the child left running and held
+    /// here. Whether it ended is asked of the system between pauses that grow
+    /// to 50 ms, so the wait gives the thread up.
+    pub async fn wait_timeout(&mut self, d: crate::time::Duration) -> Result<Option<i32>, IoError> {
+        let deadline = Instant::now() + d;
+        let mut pause = Duration::from_millis(1);
+        loop {
+            if let Some(code) = self.try_wait()? {
+                return Ok(Some(code));
+            }
+            if self.child.is_none() {
+                return Ok(None);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            crate::time::sleep(pause.min(left)).await;
+            pause = (pause * 2).min(Duration::from_millis(50));
+        }
     }
 
     /// **`child.wait(within: d)`** (ADR-external-waits-v1 D1, D4): [`wait`]
@@ -795,7 +842,7 @@ struct FatalProbe {
 /// The program's own fatal types, and its error sums with a fatal member, for
 /// the opaque channel, which cannot ask a trait: `main` registers each before
 /// its first statement.
-static FATAL: std::sync::Mutex<Vec<FatalProbe>> = std::sync::Mutex::new(Vec::new());
+static FATAL: crate::rt::sync::Mutex<Vec<FatalProbe>> = crate::rt::sync::Mutex::new(Vec::new());
 
 /// **Register a program's fatal type** (ADR-345 D1) so that a box holding it
 /// is known to be fatal. A sum that holds an `Exit` is registered too, so that

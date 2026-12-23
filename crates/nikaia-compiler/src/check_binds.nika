@@ -306,6 +306,12 @@ impl CheckState {
 		let result: Ty = signature.result?.clone() ?? return false
 		let made: Ty = open_walk_made(result) ?? return false
 		let name = open_walk_named(made) ?? return false
+		// **A map's walk of views of its keys or values lends them** (#4321):
+		// a receiver of two type parameters names no one item, so `keys()`'s
+		// `Seq[ref K]` is a view of one of them.
+		if open_walk_variable(signature) == null {
+			return open_walk_a_view(made) && binds_a_receiver_parameter(signature, name)
+		}
 		let held = open_walk_variable(signature) ?? return false
 		if name != held {
 			return false
@@ -451,6 +457,23 @@ fn binds_tuple_parts(found: ref Ty, count: i64) -> Vec[Ty] {
 		unknown.push(Ty::Unknown)
 	}
 	return unknown
+}
+
+/// Whether `name` is one of the type parameters of the receiver a signature
+/// takes (`K` of `self: ref collections::BTreeMap[K, V]`, #4321).
+fn binds_a_receiver_parameter(signature: ref Signature, name: String) -> bool sync {
+	if !signature.takes_a_receiver() || signature.params.len() == 0 {
+		return false
+	}
+	return match signature.params[0].1 {
+		Ty::Named { args, .. } => args.iter().any(fn(arg) {
+			match arg {
+				Ty::Var { name: held, .. } => held == name,
+				else => false,
+			}
+		}),
+		else => false,
+	}
 }
 
 /// **`filter` is handed a reference to the item** (ADR-231 D2), and so are

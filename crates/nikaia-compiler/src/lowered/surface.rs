@@ -340,7 +340,7 @@ pub(crate) fn before_colon(written: &str) -> String {
 }
 
 pub(crate) fn before_generics(written: &str) -> String {
-    let mut out = String::with_capacity(nikaia_std::count::of(written.as_bytes().len() as i64));
+    let mut out: String = String::from("");
     for c in written.chars() {
         if c == '<' { break; }
         out.push(c);

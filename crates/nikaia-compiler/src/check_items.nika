@@ -206,7 +206,7 @@ fn item_impl_takes_either(
 }
 
 /// Whether a struct's field is text both kinds of which flow into (ADR-text-representation-v2 D14).
-fn either_field(view: ref ParsedView, owner: ref String, field: String) -> bool {
+fn either_field(view: ref ParsedView, owner: String, field: String) -> bool {
 	let owner = item_last_segment(owner)
 	for item in view.items {
 		let found = match item.node {
@@ -934,7 +934,7 @@ impl CheckState {
 		ref mut self,
 		view: ref ParsedView,
 		world: ref CheckWorld,
-		head: ref String,
+		head: String,
 		written: String,
 		span: ref Span,
 	) {
