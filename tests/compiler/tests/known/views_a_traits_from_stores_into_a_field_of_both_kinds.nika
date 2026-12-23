@@ -1,0 +1,63 @@
+// Known defect: a trait's `mut out: T from n` is refused where text of its own goes into the same field (#3798)
+// What a trait's `from` names is a view for its implementations (ADR-views-v5
+// D32). Where the program also puts text of its own into the field it goes
+// into, the field holds either kind (ADR-text-representation-v2 D14), as for a
+// free function: it is no `NK2302` that asks for the `from` already written,
+// and no `NK1106`.
+
+struct Node {
+    raw: String,
+}
+
+struct Event {
+    value: String,
+}
+
+struct Word {
+    text: String,
+}
+
+trait Walker {
+    fn walk(self, n: Node, mut out: Vec[Event] from n)
+    fn word(self, s: String, mut out: Vec[Word] from s)
+}
+
+struct W {
+    k: i64,
+}
+
+impl Walker for W {
+    fn walk(self, node: Node, mut into: Vec[Event]) {
+        into.push(Event { value: node.raw })
+    }
+
+    fn word(self, s: String, mut out: Vec[Word]) {
+        out.push(Word { text: s })
+    }
+}
+
+fn numbered(k: i64, mut out: Vec[Event], mut words: Vec[Word]) {
+    out.push(Event { value: f"event {k}" })
+    words.push(Word { text: f"word {k}" })
+}
+
+fn main() throws {
+    let mut raw = String()
+    raw.push_str("hi")
+    let n = Node { raw: raw }
+    let mut text = String()
+    text.push_str("ho")
+    let mut out: Vec[Event] = []
+    let mut words: Vec[Word] = []
+    let w = W { k: 1 }
+    w.walk(n, out)
+    w.word(text, words)
+    numbered(3, out, words)
+    for e in out {
+        println(e.value)
+    }
+    for word in words {
+        println(word.text)
+    }
+    println(f"{n.raw} {text}")
+}
