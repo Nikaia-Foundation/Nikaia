@@ -532,40 +532,6 @@ pub fn fallible_loops_against(parsed: &Parsed, own: &Ledger) -> BTreeSet<i64> {
     propagation_against(parsed, &[], own, &Ledger::empty(), &Reads::none()).fallible_loops
 }
 
-/// **What a `T::fields` loop was unrolled to, for the types actually used**
-/// ([ADR-304](../../docs/specification/adr/adr-304.md) D9, built as
-/// [ADR-304](../../docs/specification/adr/adr-304.md) D10's `--comptime`).
-///
-/// Every build-time system shares one readability problem: you cannot see what
-/// a function becomes for a given type without unrolling it in your head. The
-/// usual answer is to invent syntax; this project already has the other one,
-/// and `--overlaps`, `--sharing`, `--tethers` and `--trust` are it. So this is
-/// the **same information** [ADR-304](../../docs/specification/adr/adr-304.md)
-/// D3's diagnostic carries, offered on demand instead of on failure.
-///
-/// **A function that walks a shape and was never called is printed too**, with
-/// its own line. It is the one thing a reader could not otherwise find out: no
-/// copy is emitted for it at all, so nothing in the generated file says it
-/// exists.
-///
-/// The whole program at once, because an instantiation is a fact about a
-/// **call** and a call may stand in a different file from the function it names.
-pub fn unrolling_report(beside: &[&Parsed], own: &Ledger, reads: &Reads) -> String {
-    // **Every unit and not just the first**, because the two halves of one
-    // line may stand in three different files: the function is declared in
-    // one, called from a second, and the report is asked for by a build that
-    // has a third. A report built from one file would say *nothing calls it*
-    // about a function called twice.
-    let mut walks_fields: BTreeMap<String, String> = BTreeMap::new();
-    let mut unrolled: BTreeMap<(String, String), Vec<FieldContract>> = BTreeMap::new();
-    for parsed in beside {
-        let found = propagation_against(parsed, beside, own, &Ledger::empty(), reads);
-        walks_fields.extend(found.walks_fields);
-        unrolled.extend(found.unrolled);
-    }
-    check_walked::check_walked_unrolling(&walks_fields, &unrolled)
-}
-
 /// Both halves of ADR-023 D8's propagation, against contracts the caller
 /// already has.
 pub fn propagation_against(
