@@ -2847,6 +2847,51 @@ fn checked(rows: Vec[i64]) -> i64 {
 }
 ```
 
+### 5.7. A Call to Itself That Takes No Stack
+
+A function or method that calls itself runs as a loop in two forms. The depth of
+such a recursion is not limited by the stack, in any build.
+
+**The call is the last thing done.** Its value is the function's value,
+unchanged: `return f(x)`, the last expression, the arm of a returned `match` or
+`if`, or the last statement of a function without a value.
+
+```nika
+fn down(n: i64) -> i64 {
+    if n == 0 { return 0 }
+    return down(n - 1)
+}
+```
+
+**The call is one field of the returned value.** The function returns a struct
+or an enum variant, and one field of it, of the function's own type, is the
+call. A field written after the call is a name, a field or a literal.
+
+```nika
+struct Cell { value: i64, next: Cell? }
+
+fn up(c: Cell?) -> Cell? {
+    if c == null { return null }
+    let x = c ?? Cell { value: 0, next: null }
+    return Cell { value: x.value + 1, next: up(x.next) }
+}
+```
+
+Where a later step fails, the error leaves the function and the part already
+built is freed.
+
+The call is an ordinary call, and takes stack, where something is left to do
+after it:
+
+* a value of the function with its own `Drop` or `Cleanup` (6.4) ends after it;
+* it stands inside a `catch`, or in a block that does something when it ends;
+* an argument lends a value the function made itself. The fallback of a `??`
+  whose left side is proved not `null` (2.3) is never made.
+
+It is also an ordinary call where the type arguments differ, where the function
+is reached through a function value or a trait value, and where two functions
+call each other.
+
 ## Chapter 6: Memory and Ownership
 
 Memory is managed by **ownership and borrowing**, which the compiler enforces.

@@ -133,5 +133,6 @@ region keeps today's limit.
 ## 6. What this does not decide
 
 A user's own recursion over such a value (a recursive `fn length`) is the
-program's and stays the question of [ADR-termination-v1](adr-termination-v1.md)
-and of the stack size; it is not rewritten.
+program's: whether it ends is the question of
+[ADR-termination-v1](adr-termination-v1.md), and which of it runs as a loop is
+decided by [ADR-tail-calls-v1](adr-tail-calls-v1.md).
