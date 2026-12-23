@@ -1142,7 +1142,10 @@ pub fn proofs_book_for_worker(book: &ProofsBook) -> ProofsBook {
 
 pub fn proofs_book_found(part: &mut ProofsBook) {
     let mut entries: collections::BTreeMap<String, ProofsEntry> = collections::BTreeMap::new();
-    for (key, entry) in part.entries.iter() { if !part.beneath.entries.contains_key(nikaia_std::index::as_text(&key)) { entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone()); } }
+    for (key, entry) in part.entries.iter() {
+        let held = part.beneath.entries.get(nikaia_std::index::as_text(&key));
+        if held.is_none() || (match held { Some(__nikaia_value) => __nikaia_value, None => return }) != entry { entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone()); }
+    }
     part.entries = entries;
     let mut invariants: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for (place, parts) in part.invariants.iter() {
@@ -1153,7 +1156,12 @@ pub fn proofs_book_found(part: &mut ProofsBook) {
 }
 
 pub fn proofs_book_merge(into: &mut ProofsBook, part: &ProofsBook) {
-    for (key, entry) in part.entries.iter() { if !proofs_book_holds(&into, key) { into.entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone()); } }
+    for (key, entry) in part.entries.iter() {
+        if !proofs_book_holds_entry(&into, key, entry) {
+            into.entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone());
+            into.dropped.remove(nikaia_std::index::as_text(&key));
+        }
+    }
     for key in part.asked.iter() { into.asked.insert(nikaia_std::block::Text::from(key.to_string())); }
     into.searched += part.searched;
     for place in part.searched_at.iter() { into.searched_at.insert(place.clone()); }

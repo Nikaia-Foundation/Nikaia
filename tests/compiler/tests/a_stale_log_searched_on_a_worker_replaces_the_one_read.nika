@@ -1,0 +1,70 @@
+// An entry that no longer checks (D20) is searched again, and the new one
+// replaces it in `nikaia.proofs`, also where a worker thread of a parallel
+// pass searched it. It was dropped there: the stale entry stayed, every
+// build searched it again, and `--locked` refused the file the build wrote
+// (`packages/logic`, whose logs predate the shared Tseitin gates).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+// A check only the engine proves, so it keeps a log: `name`'s twelve
+// numbers, each 1 or -1, never sum to 1.
+fn parity(name: String) -> String {
+	let mut params: Vec[String] = []
+	let mut ones: Vec[String] = []
+	let mut names: Vec[String] = []
+	for i in 0..<12 {
+		params.push(f"{name}{i}: i64")
+		ones.push(f"({name}{i} == 1 || {name}{i} == -1)")
+		names.push(f"{name}{i}")
+	}
+	return f"pub fn {name}({params.join(", ")}) -> i64 sync {{\n\tif {ones.join(" && ")} {{\n\t\tassert({names.join(" + ")} != 1)\n\t\treturn 1\n\t}}\n\treturn 0\n}}\n"
+}
+
+fn program() -> String {
+	let args = "1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1"
+	return f"{parity("odd")}\nfn main() throws {{\n\tprintln(odd({args}))\n\tprintln(even({args}))\n}}\n"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"parity\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, program())
+	fs::write("src/other.nika", p, parity("even"))
+	process::run(nikaia, ["build", "--no-cache"]; dir: p.path().to_text(), env: env.clone())
+	// The last premise of one derived step of every log gets a digit more, as
+	// a log written for other clauses names entries the query has not.
+	let step = "s/,(l[0-9.]+)\\/([0-9.]+),/,\\1\\/\\27,/"
+	process::run("sh", ["-c", f"sed -i -E '/ proved st:/ {step}' nikaia.proofs"]; dir: p.path().to_text())
+	let stale = process::run(
+		nikaia,
+		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
+		env: env.clone(),
+	)
+	println(f"--locked with stale logs refuses: {stale.stderr.contains("commit `nikaia.proofs`")}")
+	let again = process::run(
+		nikaia,
+		["build", "--no-cache"]; dir: p.path().to_text(),
+		env: env.clone(),
+	)
+	println(f"searched again: {again.code}")
+	let locked = process::run(
+		nikaia,
+		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
+		env: env,
+	)
+	println(f"--locked with what the build wrote: {locked.code}")
+}

@@ -1783,16 +1783,19 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 }
 
 /// **A worker's book cut to what it found beyond the shelf beneath it**
-/// (#2931, #4173): an entry the shelf holds is the build's book's too, and
-/// [`proofs_book_merge`] adds none of them, so a part kept until every item
-/// is done holds only what is new. An invariant the worker wrote anew at a
+/// (#2931, #4173): an entry the shelf holds as it is is the build's book's
+/// too, so a part kept until every item is done holds only what is new. An
+/// entry searched again because the shelf's no longer checks (D20) is new:
+/// it replaces the one read, else every build searches it again and a
+/// `--locked` one refuses the file that build wrote. An invariant the worker wrote anew at a
 /// place the shelf holds is new (the rules a type's searches kept, ADR-369
 /// D4 as amended on 2026-12-16), and replaces the one read. Only the
 /// part's own entries and invariants are walked, not the shelf.
 pub fn proofs_book_found(mut part: ProofsBook) {
 	let mut entries: collections::BTreeMap[String, ProofsEntry] = collections::BTreeMap()
 	for (key, entry) in part.entries.iter() {
-		if !part.beneath.entries.contains_key(key) {
+		let held = part.beneath.entries.get(key)
+		if held == null || (held ?? return) != entry {
 			entries.insert(key.clone(), entry.clone())
 		}
 	}
@@ -1813,8 +1816,9 @@ pub fn proofs_book_found(mut part: ProofsBook) {
 /// every question it asks belongs in the build's book all the same (D4).
 pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 	for (key, entry) in part.entries.iter() {
-		if !proofs_book_holds(into, key) {
+		if !proofs_book_holds_entry(into, key, entry) {
 			into.entries.insert(key.clone(), entry.clone())
+			into.dropped.remove(key)
 		}
 	}
 	for key in part.asked.iter() {

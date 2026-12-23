@@ -8,7 +8,6 @@
 // (ADR-304 D6), so the copy's own form is read back out of it.
 
 use std::collections
-use winnow_grammar
 
 /// A key read back: the function's name, its parameters as `keep name: type`
 /// without the `keep`, which of them it keeps, and what follows the bracket.
