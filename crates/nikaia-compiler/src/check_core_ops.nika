@@ -136,6 +136,15 @@ fn check_core_ops_lit_str(value: ref Expr) -> bool sync {
 	}
 }
 
+/// An `if` or a `match`, whose value is one of its ends.
+fn check_core_ops_a_choice(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::If { .. } => true,
+		Expr::Match { .. } => true,
+		else => false,
+	}
+}
+
 /// A `??` itself, as the fallback of another.
 fn check_core_ops_a_coalesce(value: ref Expr) -> bool sync {
 	return match value {
@@ -1472,6 +1481,27 @@ fn check_core_ops_coalesce[H: CheckHost](
 			state.facts.lent_list_reads.insert(id_of(expr) as i64)
 			return check_core_ops_view("str")
 		}
+	}
+	// **So is an `if` or a `match` whose every end is a text literal**
+	// (#4163): `m[k] ?? (if wide { "i64" } else { "" })` beside a map's or a
+	// list's text is the view one literal there is.
+	if nullable && check_core_ops_a_choice(fallback) && ends_in_text(fallback) {
+		let of_a_list = !from_a_map && check_core_ops_index(value)
+		let of_its_owner = inner == check_core_ops_named("String")
+			&& (from_a_map || of_a_list || state.flow.list_ends.contains(id_of(value) as i64))
+		if of_its_owner {
+			state.facts.view_coalesces.insert(id_of(expr) as i64)
+			if of_a_list {
+				state.facts.lent_list_reads.insert(id_of(expr) as i64)
+			}
+			return check_core_ops_view("str")
+		}
+		// A name bound to such a read is a view already; a line a kept
+		// stream found is text of its own (#2975).
+		if inner == check_core_ops_view("str")
+			&& !check_core_ops_a_kept_stream_answer(state, world, value) {
+				state.facts.view_coalesces.insert(id_of(expr) as i64)
+			}
 	}
 	// **An empty list beside a view of a list is a view too** (#812): `&[]`
 	// is as static as a text literal, so `x?.items ?? []` answers the view.
