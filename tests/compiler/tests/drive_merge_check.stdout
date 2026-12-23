@@ -6,11 +6,12 @@ LOCAL GREEN nikaia run scripts/ledgers.nika -- --check
 LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
 LOCAL GREEN nikaia run scripts/unproved.nika -- --check
 LOCAL GREEN nikaia run scripts/workgate.nika
+LOCAL GREEN nikaia test --project packages/logic-sound
 LOCAL GREEN nikaia test --std
 LOCAL GREEN nikaia test of the changed tests, scripts and areas
 CHECK green
 
-exit 0, steps run: 11
+exit 0, steps run: 12
 == red: --lib
 LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --test it
@@ -18,6 +19,7 @@ LOCAL GREEN nikaia run scripts/ledgers.nika -- --check
 LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
 LOCAL GREEN nikaia run scripts/unproved.nika -- --check
 LOCAL GREEN nikaia run scripts/workgate.nika
+LOCAL GREEN nikaia test --project packages/logic-sound
 LOCAL GREEN nikaia test --std
 LOCAL GREEN nikaia test of the changed tests, scripts and areas
 LOCAL RED cargo test -p nikaia --lib:  --lib is red
@@ -25,12 +27,13 @@ CHECK red
 cargo test -p nikaia --lib
 --lib is red
 
-exit 1, steps run: 11
+exit 1, steps run: 12
 == red: --lib workgate unproved
 LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --test it
 LOCAL GREEN nikaia run scripts/ledgers.nika -- --check
 LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+LOCAL GREEN nikaia test --project packages/logic-sound
 LOCAL GREEN nikaia test --std
 LOCAL GREEN nikaia test of the changed tests, scripts and areas
 LOCAL RED cargo test -p nikaia --lib:  --lib is red
@@ -50,12 +53,13 @@ unproved is red
 
 3 steps red: cargo test -p nikaia --lib; nikaia run scripts/workgate.nika; nikaia run scripts/unproved.nika -- --check
 
-exit 1, steps run: 11
+exit 1, steps run: 12
 == red: ledgers.nika unproved
 LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test -p nikaia --lib
 LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+LOCAL GREEN nikaia test --project packages/logic-sound
 LOCAL GREEN nikaia test --std
 LOCAL GREEN nikaia test of the changed tests, scripts and areas
 LOCAL RED nikaia run scripts/ledgers.nika -- --check:  ledgers.nika is red
@@ -72,7 +76,23 @@ unproved is red
 
 2 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/unproved.nika -- --check
 
-exit 1, steps run: 10
+exit 1, steps run: 11
+== red: logic-sound
+LOCAL GREEN cargo test --test it
+LOCAL GREEN cargo test --test it
+LOCAL GREEN cargo test -p nikaia --lib
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check
+LOCAL GREEN nikaia run scripts/workgate.nika
+LOCAL GREEN nikaia test --std
+LOCAL GREEN nikaia test of the changed tests, scripts and areas
+LOCAL RED nikaia test --project packages/logic-sound:  logic-sound is red
+CHECK red
+nikaia test --project packages/logic-sound
+logic-sound is red
+
+exit 1, steps run: 12
 == red: build --lib
 
 CHECK red
@@ -80,3 +100,4 @@ cargo build --profile fast -p nikaia
 build is red
 
 exit 1, steps run: 1
+== a change beside it: logic-sound asked 0 times

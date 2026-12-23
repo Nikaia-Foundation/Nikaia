@@ -377,7 +377,9 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     the changed scripts and the changed tests, and the tests of the areas the
     change touches by `scripts/area-tests.txt` (#4112; `pre-push.nika`'s
     `area-tests` runs the same list before each commit). When a red run on
-    `develop` shows an area the list lacks, the red lane adds its line; A round
+    `develop` shows an area the list lacks, the red lane adds its line; a batch
+    that touches `crates/`, `packages/logic` or `packages/logic-sound` also
+    runs the tests of `packages/logic-sound`, in a copy. A round
     runs every step and names each red one (only a compiler that does not
     build ends it), so QA gets the defects of a batch together; the log has each
     step's verdict when it ends (`LOCAL GREEN`, `LOCAL RED` with the failing
@@ -449,7 +451,7 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   `NIKAIA_CACHE_DIR=$PWD/target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G
   target/fast/nikaia cache prune`, and the same without `NIKAIA_CACHE_DIR` for
   `~/.cache/nikaia`. The driver's own runs follow the free disk: 16G for
-  `~/.cache/nikaia` where 12 GB stay free with it that full, else 2G
+  `~/.cache/nikaia` where it and the free disk come to 40 GB, else 2G
   (`drive_cache_limit`).
 * **Stop hook:** the cloud environment's stop hook (`stop-hook-git-check.sh`,
   not the project's) speaks up when a turn ends with uncommitted, untracked or

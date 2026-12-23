@@ -29,7 +29,7 @@ fn main() throws {
 	let work = tmp.path().to_text()
 	let drive = f"{root()}/scripts/drive.nika"
 	let stub = "#!/bin/sh\necho \"$(basename \"$0\") $*\" >> WORK/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo WORK > \"$NIKAIA_WORK_LOG\"\nfor w in $(cat WORK/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
-	sh(work, "mkdir -p bin target/fast crates tests/compiler/tests; touch red")
+	sh(work, "mkdir -p bin target/fast crates tests/compiler/tests packages/logic packages/logic-sound; touch red")
 	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/"))
 	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
 	sh(
@@ -38,7 +38,7 @@ fn main() throws {
 	)
 	let path = sh(work, "echo $PATH")
 	let cargo = env::var("CARGO") ?? sh(work, "command -v cargo")
-	for red in ["", "--lib", "--lib workgate unproved", "ledgers.nika unproved", "build --lib"] {
+	for red in ["", "--lib", "--lib workgate unproved", "ledgers.nika unproved", "logic-sound", "build --lib"] {
 		println(f"== red: {red}")
 		fs::write("red", tmp, red)
 		sh(work, "rm -f ran target/drive-work*")
@@ -65,4 +65,12 @@ fn main() throws {
 		println(report.join("\n"))
 		println(f"exit {out.code}, steps run: {sh(work, "wc -l < ran")}")
 	}
+	// Nothing logic-sound is built from changed: its tests do not run.
+	fs::write("red", tmp, "")
+	sh(work, "rm -f ran; echo a > notes.nika; git add notes.nika; git commit -q -m script")
+	process::command(
+		toolchain(),
+		["run", drive, "--", "--merge-check", "HEAD~1"],
+	).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
+	println(f"== a change beside it: logic-sound asked {sh(work, "grep -c logic-sound ran || true")} times")
 }
