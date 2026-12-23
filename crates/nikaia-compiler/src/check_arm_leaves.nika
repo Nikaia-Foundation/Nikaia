@@ -1474,6 +1474,56 @@ fn arm_is_a_written_integer(arm: ref Expr) -> bool sync {
 }
 
 impl CheckState {
+	/// **A `comptime` text handed back as `String` is built as a literal is**
+	/// (ADR-text-representation-v2 D2, D4, #4698): the build fixed the text,
+	/// so nothing lends it, and the function's own text is made of it where
+	/// the caller needs one. Whether every value `value` comes to is such a
+	/// name or a literal, and one of them is a name; a result both kinds flow
+	/// into takes the name as the view it is (D14).
+	fn comptime_text_handed_back(
+		ref mut self,
+		world: ref CheckWorld,
+		want: ref Ty,
+		value: ref Expr,
+	) -> bool sync {
+		let wanted: ref Ty = match want {
+			Ty::Nullable(held) => held,
+			else => want,
+		}
+		if !a_plain_string(wanted) || self.flow.expected_either {
+			return false
+		}
+		let leaves = self.value_leaves(world, value)
+		let mut names: Vec[i64] = []
+		let mut literals: Vec[ref Expr] = []
+		for leaf in leaves {
+			if self.a_comptime_text(world, leaf) {
+				names.push(node_key(leaf))
+			} else if arm_leaves_a_text_literal(leaf) {
+				literals.push(leaf)
+			} else {
+				return false
+			}
+		}
+		if names.is_empty() {
+			return false
+		}
+		self.facts.owned_texts.extend(names)
+		for literal in literals {
+			self.text_literal(world, wanted, literal, true)
+		}
+		return true
+	}
+
+	/// Whether an expression is the name of a `comptime` text.
+	fn a_comptime_text(ref self, world: ref CheckWorld, leaf: ref Expr) -> bool sync {
+		return match leaf {
+			Expr::Variable(symbol, _) => self.check_arguments_a_comptime(world, leaf)
+				&& a_plain_str_view(self.lookup(world.words.resolve(symbol)) ?? return false),
+			else => false,
+		}
+	}
+
 	/// **What `expect_kept` refuses at the statement, said at `at`** (#107):
 	/// the refusals it pushes, and the one it leaves waiting on an unsigned
 	/// slot, which stays keyed by the statement (ADR-285 D32).
@@ -1519,6 +1569,9 @@ impl CheckState {
 				return
 			}
 			at = check_span_at(world, whole, span)
+			if what == "returns" && self.comptime_text_handed_back(world, want, whole) {
+				return
+			}
 			if found.is_open() {
 				arms = self.arms_to_ask(world, whole)
 			}
@@ -1563,6 +1616,9 @@ impl CheckState {
 			let mut ty = self.text_literal(world, want, arm, true)
 				?? self.tuple_literal(world, asked.ty, want, arm)
 				?? asked.ty.clone()
+			if what == "returns" && self.comptime_text_handed_back(world, want, arm) {
+				ty = a_string_type()
+			}
 			// **An open-number arm is asked as a number written there** (#600):
 			// `if c { "a" } else { 1 }` under `String` is refused as
 			// `let s: String = 3` is.
