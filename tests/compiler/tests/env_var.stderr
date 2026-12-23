@@ -1,8 +1,8 @@
-warning[NK1308]: `me` reaches the program `process::run` runs, and it comes from outside the program.
+warning[NK1308]: `me` reaches the program `process::command` names, and it comes from outside the program.
    --> tests/env_var.nika:23:5
     |
- 23 |     let out = process::run(me, ["child"]; env: [("NIKAIA_PROBE", "x"), ("NIKAIA_EMPTY", "")])
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 23 |     let out = process::command(me, ["child"]).env("NIKAIA_PROBE", "x").env("NIKAIA_EMPTY", "").run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: `me` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
