@@ -3259,7 +3259,7 @@ pub mod bounds_derived {
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
-    pub use super::{FieldsSeen, BoundsBeside, bounds_beside, bounds_tests_changed};
+    pub use super::{FieldsSeen, BoundsBeside, bounds_beside};
 }
 pub mod bounds_interval {
     #[allow(unused_imports)]
@@ -4207,4 +4207,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e4accdcf4599231df8e2a3c52489e695be8aeee2209e92308b15fe1b38df851d";
+pub const LOWERED_DIGEST: &str = "0d37f21f747582fc8325d293c5d94ed81614508e2dc68e939574eecacb0e14b1";
