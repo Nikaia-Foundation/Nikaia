@@ -2430,7 +2430,9 @@ so.
 or anything a `comptime` may hold (Part II 10.2), such as
 `timeout: time::Duration = 30.seconds()`. It is evaluated once, while the
 package that declares the function is built, and every call that leaves the
-option out receives that value, in the form a `comptime` crosses in. A default
+option out receives that value, in the form a `comptime` crosses in. One default
+is the call's own: `at: meta::Place = meta::here()` is the place of the call that
+leaves `at` out (Part II 10.3). A default
 that cannot be evaluated or cannot cross is refused with the codes a `comptime`
 is.
 

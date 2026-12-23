@@ -425,6 +425,42 @@ carried, and nothing reads them yet. A type's attributes and its fields'
 defaults are in the ledger, so a dependency's types are read as the package's
 own.
 
+**A program asks where it stands** ([ADR-source-place-v1](adr/adr-source-place-v1.md)).
+`meta::here()` is the place it is written at, a `meta::Place` the build fixes:
+
+| Field | Type | Holds |
+| :--- | :--- | :--- |
+| `file` | `String` | the file from its package's root, `src/net/client.nika`; never an absolute path |
+| `line`, `column` | `i64` | where the call begins, from 1 |
+| `function` | `String` | the named function around it, a method with its type, `Client::fetch`; empty at item level |
+| `module` | `String` | `net::client`; empty in the package's root |
+| `package` | `String` | the package's name; empty for a file run without a manifest |
+
+A `meta::Place` is an ordinary value, unlike a `meta::Field`: it is kept,
+returned and read while the program runs, and it copies.
+
+**As an option's whole default it is the place of the call** (Part I 5.1):
+
+```nika
+use std::meta
+
+fn line_file(at: meta::Place = meta::here()) -> String {
+    return f"Line {at.line} of file {at.file}"
+}
+
+fn main() throws {
+    println(line_file())    // Line 8 of file src/main.nika
+}
+```
+
+It reaches one call up; a wrapper hands its own `at` on, `line_file(at: at)`. A
+default that holds `meta::here()` as a part of a larger expression is refused
+with `NK1127`.
+
+`meta::package()` is the package it is written in, a `meta::Package` with `name`
+and `version` as the manifest writes them, both empty for a file run without
+one. As a default it is the declaring package's.
+
 **What cannot be read is printed.** `--comptime` (on `nikaia build` and `nikaia lower`) prints what was
 unrolled, once for the program, for the types actually used, as `--overlaps`,
 `--sharing`, `--tethers` and `--trust` print their own analyses. There is no

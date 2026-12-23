@@ -1023,6 +1023,11 @@ own driver run:
   the issues labelled `sat-search`: the search of the SAT core (#4074):
   modes and phases, minimisation, inprocessing in `sv_inproc.nika`,
   chronological backtracking; propagation and the arena stay sat-core's.
+* **Meta lane, `docs/briefs/meta/`** (owner, 2026-12-23): the issues
+  labelled `meta`: what a program asks about itself while it is built:
+  `meta::here()` and `meta::package()` (ADR-source-place-v1), reflection
+  (`T::fields`, `F::result`, `meta::Field`, attributes) and the `comptime`
+  defects around them. It closes more issues than it files.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose
