@@ -13212,6 +13212,7 @@ trace 9EZEjHJX0.Fb.ng=zfV10{yT[pObdaJ)exWW@dZ5
 9GCp#M/`$3Pv9y7NcAuPja2M:Wm3uF+8~*Xft5gj proved R(h12,h24,c0:1:1:1)
 9GOuYHT}Uu)my:vM9@%nfs0k(meWXU^1CO-E):+6 proved R(h5,h19,c1:1:0:1)
 9GQ#%ZR~OzSK+ylrO6*lk=nrH0*{jf~_tjrYQZd/ refuted b9.800
+trace 9GY-JO8*C.K?Rx?3o$~~g96ZLB1?@0C3B-x=}dI)
 9G^3BpXuxx@Z#w0lxV6X7HKE].[dxh_%Ad96KS($ proved R(h20,h21,c1:1:0:1)
 9G^wQxm@r*`_X#?!6lIak`1$T6dPT=apq@C/OWSs proved R(h8,h43,c1:1:0:1)
 9G_?70xyMBchH9:qVV#3yJou[ak%my`BvM:L$RWQ proved S0[R(h10,h31,h33,c2:1:0:1,c1:1:3:1)|R(h19,h29,h34,c1:1:2:1,c3:1:0:1)]
@@ -13654,6 +13655,7 @@ trace 9q/nt)rTWVIdXm%di_gyy]6a)[uHTWc1gER}{q:C
 9wo]BpQ{zdDv[cE3X}~E*qH}nv-6_0zVM+.m6at_ proved S0[R(h2,h7,c1:1:0:1)|R(h1,h8,c0:1:1:1)]
 9wtS~]~DK!ObkD8oSP:Mq~FprmF}!(dsGDlhgi@Y refuted b8.22
 9w~e}dSd1e5gz^HJb-qj{`}Gv58+2O/V_39ZtFSY proved R(h3,h21,c1:1:0:1)
+9x8QocDNcmdpxvzpIUOlT-751]49:Fo{n-8peO^d invariant bounds_walk.nika:BoundsWalk/rules/found/0490e0e025a51604542a2dfcb066307e89b785374ec2517313f1f9bbaf003235 -
 trace 9x97.wl?(JF4jWSu?:O.[%fUmm}#M9oDW[ps=xdQ
 9xXc)t7$u~mgkR!+Y.Rn+`SWUMH0U9{AZfqe[tuk proved R(h35,h38,c1:1:0:1)
 9x_KMv=8K]f_EWHCGJH=r2lfq+bCQz~Yk{@jOjKp proved R(h8,h60,c1:1:0:1)
@@ -15685,6 +15687,7 @@ trace ?Tsod7VV$T)}Rb`siTpRz8B%1ph1G^4`zu)4xA+L
 ?Y2=?)b_AXy/wH-1}!rVuzXsBKytr.3W^e0.~jdB proved R(h0,h2,h10,c0:1:1:1,c2:1:3:1)
 ?Y8K}A/q7?Y[zUjjC.$E/N+Zjr%(SH17nnna[Ylr unknown fourier-motzkin-3+sv-1
 ?YHH1[gaXfpO~)@?VsHhqf?dULXUbKH`c(32u$JJ proved S0[R(h7,h17,h61,c2:1:0:1,c3:1:1:1)|R(h35,h37,h38,h62,c1:1:3:1,c2:1:4:1,t5,c0:1:6:1)]
+?YV-bqrJ{%cvn$Xb)wPw}G4A}o`p{bLEPNL*j6F0 invariant bounds_walk.nika:BoundsMark/rules/proven/62b80ac56cb219737aa84f7963b44f0e35bcc1362ce211458d74a15d793b2557 -
 ?Yuj2l4Lro8A)Erbg?dd4+??kVhQ4@_Yk%ziPreH refuted d1,-2,-1,1,1,1,1,0,0,0,0,-1,-1,0,0,0,0,1,1
 ?Y{CM]}O9oT7`!x9s}pBYwuT%7D/[XIpRrSfOw8D proved R(h1,h13,c1:1:0:1)
 ?Y{r3e5wlurO)UDQ(C[^9CI[L?Tfud.`?{TG(MUg refuted d1,1,1,2869754043191,-2305843009213693953
@@ -20905,6 +20908,7 @@ F[1]:h5:yqY!frly#Rh@fNd)/gyp{}4fzA(F3:)T proved R(h2,h17,c1:1:0:1)
 F[:=6svB8/1L$GBh0in#1Nf33VhBDnb-5MEdx4#w proved S2[R(h21,h60,c1:1:0:1)|R(h2,h61,c0:1:1:1)]
 F[@U)VER.IxH7rSLmVOf{drhlCm2YhrY:ZGwIwmL proved R(h5,h6,c1:1:0:1)
 trace F[A92W%#n!C81?y?iED$naOW-y/zRAu::8{SAAv-
+F[WvxKfTK`95d15MkFH-^Hq6K!IJnspQU[pa=#s} invariant bounds_walk.nika:BoundsWalk/rules/proven/0490e0e025a51604542a2dfcb066307e89b785374ec2517313f1f9bbaf003235 -
 F[`H_2YUYq}42}jwL+=9g74X`j5!k%UA@R^@IMV5 refuted d0,-1,0
 F[ax)!BC^25#*$%4?g~K}!`hY-9-pU5sVv_1w{4e proved R(h1,h12,h28,c2:1:0:1,c3:1:1:1)
 F[vZ5M+[yw+LJ`M+91B0=@{HZJ+E)sw@x[U`2Vj= proved R(h4,h25,c1:1:0:1)
@@ -21491,7 +21495,6 @@ GMLPBt@iHjm]}A0]gR.J6DBDtSza[SP7BRHmzO?W proved R(h19,h44,c1:1:0:1)
 GMTy38l3T:5-qh6(JovWYW3-5N}~tB-[p[fsO~#! refuted d0,0,1,0,0,4611686018427387904
 GMdSl=bOh08O^EUnr#VPv=tc0on::Y=_ci*Gs}WV proved R(h13,h25,c0:1:1:1)
 GMeVc`@tnLDIlEX31gPA)+vcyRN8)MHd}7UY91/_ proved R(h16,h34,c0:1:1:1)
-trace GMlJ$:[4nY1%/FQGD+Pe/8O2sExM@9B6+dci@cxJ
 GMvo%s(8C~MN7JkzCcvZ{Z%.%Gw7H1u5P4V5b/1l proved R(h8,h15,c1:1:0:1)
 GMws7[gA9Bw:3_{b_?L2Mn*%%OX)S%L2c#poLz[L proved S0[R(h5,h14,c1:1:0:1)|R(h10,h15,c0:1:1:1)]
 GMyM@ZYrinUd:1jR/PJWDksi(YhnclnZ:}d//2Dk refuted d-1,0,0,0,0,1,0

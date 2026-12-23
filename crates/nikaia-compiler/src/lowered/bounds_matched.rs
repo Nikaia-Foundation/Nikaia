@@ -287,6 +287,7 @@ pub(crate) fn bm_changing_params(ledgers: &[&Ledger]) -> collections::BTreeMap<S
     let mut out: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for ledger in ledgers.iter() {
         let ledger = *ledger;
+        for (name, params) in bm_changing_fields(ledger) { changing_params_join(&mut out, nikaia_std::block::Text::from(name.to_string()), &params.copy_owned()); }
         for (key, contract) in ledger.functions.iter() {
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut method = false;
@@ -294,6 +295,24 @@ pub(crate) fn bm_changing_params(ledgers: &[&Ledger]) -> collections::BTreeMap<S
             for (name, _) in signature.params.iter() { if name == "self" { method = true; } else { params.push(nikaia_std::list::contains(&signature.mutable, &name)); } }
             if !method || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |m| { m }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             changing_params_join(&mut out, nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string()), &params);
+        }
+    }
+    out
+}
+
+pub(crate) fn bm_changing_fields(ledger: &Ledger) -> Vec<(String, Vec<bool>)> {
+    let mut out: Vec<(String, Vec<bool>)> = vec![];
+    for (_, contract) in ledger.types.iter() {
+        for field in contract.fields.iter() {
+            let changes: Vec<bool> = match &field.ty {
+                Ty::Fn { params, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| { lent_mut(p).is_some() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
+                Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+                    Ty::Fn { params, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| { lent_mut(p).is_some() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
+                    _ => vec![],
+                } },
+                _ => vec![],
+            };
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match changes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |c| { c }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push((nikaia_std::block::Text::from(field.name.to_string()), changes)); }
         }
     }
     out
@@ -313,6 +332,7 @@ pub(crate) fn bm_changing_methods(ledgers: &[&Ledger]) -> collections::BTreeSet<
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for ledger in ledgers.iter() {
         let ledger = *ledger;
+        for (name, _) in bm_changing_fields(ledger) { out.insert(nikaia_std::block::Text::from(name.to_string())); }
         for (key, contract) in ledger.functions.iter() {
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut method = false;
