@@ -1,4 +1,4 @@
-// #1828: a setting (a parameter after the `;`, ADR-318) is a parameter of
+// #1828: a setting (a parameter after the `;`, ADR-option-default-v1) is a parameter of
 // the body as the positional ones are, so an `assert` on it at the top of
 // the function is a fact the bounds walk reads (ADR-269 D5). The walk took
 // only the positional parameters: a setting was a name it did not know, no

@@ -2257,7 +2257,7 @@ pub struct TypeContract {
 	/// **How a build-time value of a `std` type whose parts this compiler
 	/// cannot walk is written**: its constructor and the parts it takes,
 	/// `time::Duration::new(secs: u64, nanos: u32)`
-	/// ([ADR-318](../../../docs/specification/adr/adr-318.md) D5). Empty
+	/// ([ADR-option-default-v1](../../../docs/specification/adr/adr-option-default-v1.md) D5). Empty
 	/// where the type has none, and then it does not cross.
 	pub constant: String,
 	/// **What its `@meta::Attribute(…)` says**, where it is an attribute

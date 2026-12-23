@@ -641,7 +641,7 @@ pub fn a_literal(expr: &Expr) -> bool {
     nikaia_compiler::ledger_items::a_literal(expr)
 }
 
-/// **A build-time value as the literal the ledger records** (ADR-318 D1-D3):
+/// **A build-time value as the literal the ledger records** (ADR-option-default-v1 D1-D3):
 /// an initialiser of literals is folded, and anything else is compiled and run
 /// where the build has a build-time directory (ADR-321 D1), as the checker computes the
 /// same value; a call is never interpreted (D19). `None` where it cannot be

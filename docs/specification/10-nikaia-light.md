@@ -1738,7 +1738,7 @@ pub struct User {
 ```
 
 **A field may have a default**, a build-time value written after its type
-([ADR-331](adr/adr-331.md) D5, [ADR-318](adr/adr-318.md)):
+([ADR-331](adr/adr-331.md) D5, [ADR-option-default-v1](adr/adr-option-default-v1.md)):
 
 ```nika
 pub struct Page {
@@ -2426,7 +2426,7 @@ out, and the call then takes the default. A parameter that has to be passed
 belongs before the `;`. An option without a default is a parse error that says
 so.
 
-**A default is a build-time value** ([ADR-318](adr/adr-318.md)): a literal,
+**A default is a build-time value** ([ADR-option-default-v1](adr/adr-option-default-v1.md)): a literal,
 or anything a `comptime` may hold (Part II 10.2), such as
 `timeout: time::Duration = 30.seconds()`. It is evaluated once, while the
 package that declares the function is built, and every call that leaves the

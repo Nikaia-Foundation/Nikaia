@@ -186,7 +186,7 @@ fn a_named_constant_type(
 			|| name == "scalar" {
 				return name.clone()
 			}
-		// **A `std` type its ledger gives a `constant` constructor** (ADR-318 D5)
+		// **A `std` type its ledger gives a `constant` constructor** (ADR-option-default-v1 D5)
 		// is a `const` too: the constructor is a `const fn`.
 		let entry = library.types[name]
 		if entry != null {

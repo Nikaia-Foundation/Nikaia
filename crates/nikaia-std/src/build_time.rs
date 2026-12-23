@@ -182,7 +182,7 @@ fn over_memory(bound: usize) -> ! {
 }
 
 /// **A value the compiler cannot walk, taken apart into what its ledger's
-/// `constant` constructor takes** ([ADR-318](../../../docs/specification/adr/adr-318.md)
+/// `constant` constructor takes** ([ADR-option-default-v1](../../../docs/specification/adr/adr-option-default-v1.md)
 /// D5): each part already in the form the compiler reads back, `(i 30)`.
 pub trait Parts {
     fn parts(&self) -> Vec<String>;

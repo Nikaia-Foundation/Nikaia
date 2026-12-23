@@ -7,7 +7,7 @@
 owner's choice of its first direction; D8 how an option gets the place of its
 call (owner, 2026-12-23)
 **Supersedes / Related:**
-ADR-318, whose D1-D7 stand here under their numbers;
+the archived record 318, whose D1-D7 stand here under their numbers;
 [ADR-source-place-v1](adr-source-place-v1.md) D1, D3 (`meta::here()`, and why its default is the call's);
 Part I 5.1 (options and their defaults);
 [ADR-287](adr-287.md) (what a build-time body may do; D10's one evaluator, D13-D14's rule, D18's interpretation);
