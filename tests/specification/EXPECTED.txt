@@ -187,7 +187,7 @@
 30-nikaia-tooling.md #17 lowered (as written)  use std::io
 30-nikaia-tooling.md #18 lowered (as written) [about-a-refusal]  use std::io
 30-nikaia-tooling.md #19 lowered (as written)  use std::io
-30-nikaia-tooling.md #20 refused (a body) [NK1117,NK1171]  io::stdout().whole fn {
+30-nikaia-tooling.md #20 refused (a body) [NK1117]  io::stdout().whole fn {
 30-nikaia-tooling.md #21 refused (a body) [NK1117]  print(f"{name}: ")
 30-nikaia-tooling.md #22 lowered (as written)  use std::time
 30-nikaia-tooling.md #23 lowered (as written)  use http

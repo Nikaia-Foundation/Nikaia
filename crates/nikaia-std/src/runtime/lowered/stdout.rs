@@ -26,6 +26,21 @@ impl Stdout {
         io::out_flush()?;
         Ok(())
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn whole(self, body: &mut impl FnMut() -> Result<(), std::boxed::Box<dyn std::error::Error>>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+        io::out_whole_begin();
+        match body() {
+            Ok(_) => {},
+            Err(error) => {
+                let error: std::boxed::Box<dyn std::error::Error> = error.into();
+                io::out_whole_end()?;
+                return Err(error.into());
+            },
+        };
+        io::out_whole_end()?;
+        Ok(())
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

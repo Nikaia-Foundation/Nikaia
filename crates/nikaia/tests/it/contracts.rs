@@ -742,6 +742,20 @@ fn the_shipped_std_ledger_agrees_with_its_nikaia_sources() {
             let mut shipped_contract = shipped_contract.clone();
             shipped_contract.twin.clear();
             contract.twin.clear();
+            // `in_nikaia` is written by hand on `std`'s entries (Part III
+            // 13.5, #3837): a module's own ledger holds nothing else. Every
+            // entry of a module that takes code carries it.
+            let takes_code = contract.signature.as_ref().is_some_and(|signature| {
+                signature
+                    .params
+                    .iter()
+                    .any(|(_, ty)| matches!(ty, nikaia::testing::contracts::ty::Ty::Fn { .. }))
+            });
+            assert!(
+                shipped_contract.in_nikaia || !takes_code,
+                "`{key}` takes code and `{module}.nika` declares it: add `in_nikaia = true`"
+            );
+            shipped_contract.in_nikaia = false;
             assert_eq!(
                 &shipped_contract, &contract,
                 "std.contracts and {module}.nika disagree about `{key}`"
