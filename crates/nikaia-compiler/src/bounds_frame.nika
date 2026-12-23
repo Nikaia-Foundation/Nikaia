@@ -28,6 +28,35 @@ fn frame_depth() -> i64 {
 	return 4
 }
 
+/// **The function fields that change what they are handed** (#4775): `run:
+/// fn(mut i64) -> i64` of a struct of `program`, by the field's name with
+/// `true` at each `mut` parameter. `s.run(at)` is read as a call of a method
+/// `run`, and changes `at` as one that takes it `mut` does.
+fn changing_fields(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, Vec[bool]] {
+	let mut out: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Struct { fields, .. } => {
+				for field in fields {
+					if field.ty.code == null || !field.ty.generics.iter().any(fn(p) { p.is_mut }) {
+						continue
+					}
+					changing_params_join(
+						out,
+						words.resolve(field.name).clone(),
+						field.ty.generics.iter().map(fn(p) { p.is_mut }).collect(),
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
 /// **What the program around every body says about a call**: each free
 /// function's parameters, `true` where one is `mut`; the methods that take a
 /// parameter `mut`, of this program and of what `ledgers` describe; those
@@ -69,6 +98,10 @@ fn bounds_around(
 		rule_phase: "found",
 		rule_seen: collections::BTreeMap(),
 		rule_unseeded: false,
+	}
+	for (name, params) in changing_fields(program, words) {
+		around.changing_methods.insert(name.clone())
+		changing_params_join(around.changing_params, name.clone(), params.clone())
 	}
 	for item in program.items {
 		match item.node {
@@ -909,6 +942,9 @@ pub fn bounds_beside(
 	let mut changing_receivers: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut changing_params: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
 	beside_methods(program, words, frames, changing_receivers, changing_params)
+	for (name, params) in changing_fields(program, words) {
+		changing_params_join(changing_params, name.clone(), params.clone())
+	}
 	return BoundsBeside {
 		names,
 		called,
