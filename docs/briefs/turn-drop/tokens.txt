@@ -1,0 +1,7 @@
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4637.md 10737991 75 10422393 246946 68542
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4639.md 786564 4 780822 4353 1381
+/home/user/Nikaia/docs/briefs/turn-drop/qa/qa-task.md 469390 11 416846 47992 4530
+/home/user/Nikaia/docs/briefs/turn-drop/qa/qa-task.md 631376 16 600358 24842 6146
+/home/user/Nikaia/docs/briefs/turn-drop/qa/qa-task.md 465514 11 420879 40503 4110
+/home/user/Nikaia/docs/briefs/turn-drop/qa/qa-task.md 2165851 35 2081119 63766 20896
+/home/user/Nikaia/docs/briefs/turn-drop/issue-4640.md 288787 4 280981 5668 2130
