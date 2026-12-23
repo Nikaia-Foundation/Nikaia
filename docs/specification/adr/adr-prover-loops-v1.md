@@ -533,7 +533,7 @@ key, what a version cannot say:
   source; the name of the lowered set does not count.
 * **what the walk reads beyond the plain key**: the package's trees with their
   nodes' numbers, and every fact of the checker. `lower-std` numbers the nodes
-  it builds itself by their file (`node_id::Blocks`), so that they are the same
+  it builds itself by their file (`walker_ids`), so that they are the same
   in each run.
 
 The digest is read from the disk and holds only where the disk is what the

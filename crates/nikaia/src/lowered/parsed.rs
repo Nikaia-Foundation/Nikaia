@@ -56,8 +56,34 @@ impl Parsed {
     pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_> { compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, package: (self.package).as_deref(), spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, weights: &self.weights } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub fn walk_read(&self, words: u32) -> String {
+        match self {
+            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, package_root: _, refused_moves: _, holes: _, kept_calls: _, bounds_beside: _, next_id: _, comments: _, dumped_source: _ } => {
+                let mut said: String = String::from("");
+                match read {
+                    compiler::Program { items, set_aside } => {
+                        for item in items.iter() { said.push_str(&walk_read_hash(&format!("{:#?}", item))); }
+                        said.push('|');
+                        for item in set_aside.iter() { said.push_str(&walk_read_hash(&format!("{:#?}", item))); }
+                    },
+                }
+                said.push_str(&compiler::walker_words(names, words));
+                said.push_str(&walk_read_hash(&format!("{:?}{:?}{:?}{}{:?}{:?}{:?}{:?}{:?}{:?}", called, tiers, views, nikaia_std::index::or(match part_of {
+                    Some(__nikaia_it) => Some(__nikaia_it.quoted()),
+                    None => None,
+                }, || "none".into()), wraps, arms, pushes, lets, spans, weighed)));
+                hash::sha256_hex(said.as_bytes())
+            },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn written_ty(&self, ty: &compiler::Type) -> compiler::Ty { compiler::written_ty(&self.interner, &self.aliases, ty) }
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn walk_read_hash(text: &str) -> String { hash::sha256_hex(text.as_bytes()) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

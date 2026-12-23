@@ -150,7 +150,7 @@ type Kept = (Vec<u64>, Proven);
 
 /// [`proven`] through loops, with the answer kept for the unit's lowering;
 /// a walk the user cache kept for the same question, where it may be read
-/// ([`walk_kept`]). `book_written`: whether this build writes the package's
+/// ([`kept_text`]). `book_written`: whether this build writes the package's
 /// `nikaia.proofs` after.
 pub fn proven_for_lowering(
     parsed: &Parsed,
@@ -165,11 +165,8 @@ pub fn proven_for_lowering(
     let asked = asked_of(facts, ledgers, Some(hashed));
     let key = walk_key_asked(parsed, &asked);
     let own = own_key(key.as_deref(), parsed, facts, hashed);
-    let kept = match own.as_deref() {
-        Some(own) => own_text(own).and_then(|text| walk_of_text(&text)),
-        None => key.as_deref().and_then(|key| walk_kept(key, book_written)),
-    };
-    let out = match kept {
+    let kept = kept_text(own.as_deref(), key.as_deref(), book_written);
+    let out = match kept.and_then(|text| walk_of_text(&text)) {
         Some(kept) => {
             nikaia_compiler::bounds_proven::bounds_work_again(&kept.work);
             kept
@@ -216,46 +213,29 @@ pub fn walk_as(walker: String) {
     let _ = WALKER.set(walker);
 }
 
-/// **The key `lower-std` keeps a walk under for itself** (D19, #4715): the
-/// walker's digest, `key`, and what the walk reads that `key` does not name
-/// or names only by the source it came from: every fact of the checker's, the
-/// package's trees as the compiler left them ([`trees`]), and how many nodes
-/// `parsed` has numbered so far. `None` in every other run, and where a run
-/// walks afresh (`bounds_walks_own`).
+/// The key `lower-std` keeps a walk under for itself (`walker_own_key`,
+/// #4715), by what only the host holds: the run's settings, the package's
+/// trees and the count of the nodes numbered.
 fn own_key(
     key: Option<&str>,
     parsed: &Parsed,
     facts: &crate::check::CheckFacts,
     hashed: &Hashed,
 ) -> Option<String> {
-    let (key, walker) = (key?, WALKER.get()?);
-    if !nikaia_compiler::bounds_proven::bounds_walks_own(
+    nikaia_compiler::walker_kept::walker_own_key(
+        WALKER.get().map(|walker| &**walker),
+        key,
         crate::project::kani_asked(),
         crate::proofs::locked(),
         crate::proofs::searching_unproved(),
-    ) {
-        return None;
-    }
-    let [_, one, two] = hashed.trees.get_or_init(|| trees(hashed.units));
-    let [_, first, second] = hashed_thrice(|out| {
-        use std::fmt::Write as _;
-        // `{:#?}`, as in `trees`: an expression among them with its number.
-        let _ = write!(out, "{facts:#?}");
-    });
-    let numbered = parsed.next_id.get();
-    let text = format!("own 1\n{walker}\n{key}\n{one} {two}\n{first} {second}\n{numbered}\n");
-    Some(nikaia_std::hash::sha256_hex(text.as_bytes()).to_text())
+        &mut || hashed.trees.get_or_init(|| trees(hashed.units)).clone(),
+        facts,
+        parsed.next_id.get(),
+    )
 }
 
-/// What [`own_put`] kept under `own`, always held to the open book
-/// ([`kept_agreed`]).
-fn own_text(own: &str) -> Option<String> {
-    kept_agreed(own, true)
-}
-
-/// Keeps `text` under `own`, the key [`own_key`] gave before the walk; not
-/// where the walk read a hole first (`Parsed::hole`): its nodes got the next
-/// numbers of the file, and a run that takes the walk gives them to others.
+/// Keeps `text` under `own`, the key [`own_key`] gave before the walk, where
+/// `walker_keeps` says so.
 fn own_put(
     own: Option<&str>,
     parsed: &Parsed,
@@ -264,62 +244,23 @@ fn own_put(
     key: &str,
     text: &str,
 ) {
+    let after = own.and_then(|_| own_key(Some(key), parsed, facts, hashed));
     if let Some(own) = own
-        && own_key(Some(key), parsed, facts, hashed).as_deref() == Some(own)
+        && nikaia_compiler::walker_kept::walker_keeps(Some(own), after.as_deref())
     {
         crate::sysroot::kept_put(&walks_root(), own, text);
     }
 }
 
-/// **The trees a package's walks read**, hashed as [`hashed_thrice`] does:
-/// each file's items with every node's number, its words, and what the passes
-/// before the walk left beside the tree. Every field of [`Parsed`] is named,
-/// so that a new one is decided here.
-fn trees(units: &[&Parsed]) -> [u64; 3] {
-    use std::fmt::Write as _;
+/// What each file of a package says to its walks (`Parsed::walk_read`), in
+/// order, each on a thread of its own.
+fn trees(units: &[&Parsed]) -> String {
     let order: Vec<usize> = (0..units.len()).collect();
-    let each = crate::sysroot::in_parallel(&order, None, |at| {
-        let Parsed {
-            program,
-            interner,
-            aliases,
-            text_tiers,
-            text_views,
-            package,
-            hole_wraps,
-            viewed_arms,
-            given_pushes,
-            grown_lets,
-            expr_spans,
-            weights,
-            // Where the package lies, what a refusal says and what is read
-            // on the way: no walk's answer.
-            package_root: _,
-            refused_moves: _,
-            holes: _,
-            kept_calls: _,
-            bounds_beside: _,
-            next_id: _,
-            comments: _,
-            dumped_source: _,
-        } = units[at];
-        hashed_thrice(|out| {
-            // `{:#?}` writes a node's number (`NodeId`), `{:?}` does not.
-            let _ = write!(out, "{program:#?}");
-            for word in 0..interner.len() as u32 {
-                let word = interner.resolve(winnow_grammar::Symbol::from_index(word));
-                let _ = write!(out, "{word:?}");
-            }
-            let _ = write!(
-                out,
-                "{aliases:?}{text_tiers:?}{text_views:?}{package:?}{hole_wraps:?}\
-                 {viewed_arms:?}{given_pushes:?}{grown_lets:?}{expr_spans:?}{weights:?}"
-            );
-        })
-    });
-    hashed_thrice(|out| {
-        let _ = write!(out, "{each:?}");
+    crate::sysroot::in_parallel(&order, None, |at| {
+        units[at].walk_read(units[at].interner.len() as u32)
     })
+    .concat()
+    .into()
 }
 
 /// Whether a kept walk may be taken (`bounds_walks_read`).
@@ -381,13 +322,8 @@ fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
     Some(nikaia_std::hash::sha256_hex(text.as_bytes()).to_text())
 }
 
-/// **The walk the user cache kept under `key`** ([`kept_text`]).
-fn walk_kept(key: &str, book_written: bool) -> Option<Proven> {
-    walk_of_text(&kept_text(key, book_written)?)
-}
-
-/// **What the user cache kept under `key`**, before its line `recorded`,
-/// where this run may take a kept walk ([`walks_read`]). Where the build
+/// **What the user cache kept of a walk**, before its line `recorded`,
+/// where this run may take it (`walker_kept_text`). Where the build
 /// writes the book after (`book_written`), only if the book still holds
 /// every answer the walk asked and none of the questions it left open
 /// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931), and this
@@ -397,8 +333,14 @@ fn walk_kept(key: &str, book_written: bool) -> Option<Proven> {
 /// is trusted by its version (D19), whatever the book holds now; `nikaia
 /// test` walks with the test functions' checker facts, so it asks what the
 /// build's book lacks.
-fn kept_text(key: &str, book_written: bool) -> Option<String> {
-    walks_read().then(|| kept_agreed(key, book_written))?
+fn kept_text(own: Option<&str>, key: Option<&str>, book_written: bool) -> Option<String> {
+    nikaia_compiler::walker_kept::walker_kept_text(
+        own.map(String::from),
+        key.map(String::from),
+        walks_read(),
+        book_written,
+        &mut |key, strict| kept_agreed(key, strict),
+    )
 }
 
 /// What is kept under `key` where its record agrees with the open book, or
@@ -693,10 +635,7 @@ pub fn found(
     use nikaia_compiler::bounds_proven::{bounds_found_of_text, bounds_found_text};
     let key = walk_key(parsed, facts, ledgers, Some(hashed)).map(|key| format!("found-{key}"));
     let own = own_key(key.as_deref(), parsed, facts, hashed);
-    let kept = match own.as_deref() {
-        Some(own) => own_text(own),
-        None => key.as_deref().and_then(|key| kept_text(key, book_written)),
-    };
+    let kept = kept_text(own.as_deref(), key.as_deref(), book_written);
     if let Some(kept) = kept.and_then(|text| bounds_found_of_text(&text)) {
         return kept;
     }
@@ -1092,7 +1031,7 @@ pub struct Hashed<'a> {
     reads: std::sync::OnceLock<ReadsHeld>,
     /// The package's files as its walks read them, and their [`trees`].
     units: &'a [&'a Parsed],
-    trees: std::sync::OnceLock<[u64; 3]>,
+    trees: std::sync::OnceLock<String>,
 }
 
 /// The layers' addresses, each key's part of what is read, and the sum.

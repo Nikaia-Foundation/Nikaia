@@ -38,51 +38,24 @@ const NO_SPAN: u32 = u32::MAX;
 
 static BUILT: AtomicU32 = AtomicU32::new(FIRST_BUILT);
 
-/// How many ids one of [`Blocks`] holds.
-const BLOCK: u32 = 1 << 14;
-
-/// The first id of the [`Blocks`]: the upper half of the built ids, which the
-/// count of all does not reach.
-const BLOCKS: u32 = FIRST_BUILT + FIRST_BUILT / 2;
-
 thread_local! {
-    /// The next id of the block this thread builds in, and the block's end.
-    static IN_BLOCK: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
+    /// The next id this thread was handed, and the end of those ([`within`]).
+    static HANDED: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
 }
 
-/// **Ids by the job and not by the thread that comes first**
-/// (ADR-prover-loops-v1 D19, #4715): each job, a file of a package, builds its
-/// nodes from a block of its own, so its ids are the same in every run. No two
-/// jobs of a package share one; two packages may, as their parsed ids do: a
-/// table is keyed on an id within its file (ADR-340 D1, D2).
-#[derive(Clone, Copy)]
-pub struct Blocks {
-    jobs: usize,
-}
-
-impl Blocks {
-    /// Blocks for `jobs` jobs.
-    pub fn of(jobs: usize) -> Blocks {
-        Blocks { jobs }
-    }
-
-    /// `work` as the job `at`: [`NodeId::fresh`] gives this thread the ids of
-    /// that block, and once it is used up the next ones of all.
-    pub fn within<T>(self, at: usize, work: impl FnOnce() -> T) -> T {
-        /// Puts the thread's block back, where `work` panics too.
-        struct Back((u32, u32));
-        impl Drop for Back {
-            fn drop(&mut self) {
-                IN_BLOCK.set(self.0);
-            }
+/// `work` with [`NodeId::fresh`] giving this thread the ids from `ids.0` to
+/// below `ids.1`, and once they are used up the next ones of all
+/// (ADR-platform-layer-v1 D2; `walker_ids` chooses them, #4715).
+pub fn within<T>(ids: (u32, u32), work: impl FnOnce() -> T) -> T {
+    /// Puts the thread's ids back, where `work` panics too.
+    struct Back((u32, u32));
+    impl Drop for Back {
+        fn drop(&mut self) {
+            HANDED.set(self.0);
         }
-        // Where the ids do not reach for every job, none has a block.
-        let fits = at < self.jobs && self.jobs <= ((u32::MAX - BLOCKS) / BLOCK) as usize;
-        let start = if fits { BLOCKS + at as u32 * BLOCK } else { 0 };
-        let block = (start, if fits { start + BLOCK } else { 0 });
-        let _back = Back(IN_BLOCK.replace(block));
-        work()
     }
+    let _back = Back(HANDED.replace(ids));
+    work()
 }
 
 /// One expression node's id.
@@ -124,11 +97,11 @@ impl NodeId {
     }
 
     /// An id no other node has, for a node made after parsing: the next of
-    /// the thread's block ([`Blocks::within`]), or of all.
+    /// the ids the thread was handed ([`within`]), or of all.
     pub fn fresh() -> NodeId {
-        let (next, end) = IN_BLOCK.get();
+        let (next, end) = HANDED.get();
         if next < end {
-            IN_BLOCK.set((next + 1, end));
+            HANDED.set((next + 1, end));
             return NodeId::numbered(next);
         }
         NodeId::numbered(BUILT.fetch_add(1, Ordering::Relaxed))

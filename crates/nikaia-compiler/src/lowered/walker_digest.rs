@@ -3,6 +3,8 @@
 
 pub(crate) const WALKER_HOST: &str = "nikaia/src/bounds.rs";
 
+pub(crate) const WALKER_UNNAMED: &str = "lower-std: every file's bounds are walked: `crates/` is not what this compiler was built from (#4715)";
+
 pub(crate) const WALKER_WALKS: &[&str] = &["proven_run", "found_walked"];
 
 pub(crate) const WALKER_INDEX: &str = "nikaia-compiler/src/lowered.rs";
@@ -727,7 +729,20 @@ pub(crate) fn walker_listing<H: WalkerHost>(host: &H, within: &str, out: &mut Ve
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn walker_digest<H: WalkerHost>(host: &H, built: &str, lowered: &str, compiler: &str) -> Option<String> {
+pub fn walker_named<H: WalkerHost>(host: &H, built: &str, lowered: &str, compiler: &str) -> Option<String> {
+    let named = walker_digest(host, built, lowered, compiler);
+    if named.is_none() {
+        match nikaia_std::io::eprintln(format_args!("{}", nikaia_std::text::escape_control(&format!("{}", WALKER_UNNAMED)))) {
+            Ok(_) => {},
+            Err(_error) => { },
+        };
+    }
+    named
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn walker_digest<H: WalkerHost>(host: &H, built: &str, lowered: &str, compiler: &str) -> Option<String> {
     let mut paths: Vec<String> = vec![];
     walker_listing(host, "", &mut paths);
     paths.sort();

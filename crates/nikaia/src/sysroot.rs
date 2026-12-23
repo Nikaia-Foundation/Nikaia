@@ -634,14 +634,14 @@ fn read_tools_package(
     // **Each file parsed on its own thread** (#1277): a parse reads only its
     // text and makes its own interner; the largest first, the answers in file
     // order. What it builds is numbered by the file and not by the thread that
-    // comes first (`Blocks`), here and in the refining below: a walk
+    // comes first (`walker_ids`), here and in the refining below: a walk
     // `lower-std` kept is keyed by the numbers (#4715).
-    let blocks = nikaia_std::node_id::Blocks::of(2 * paths.len());
+    let ids =
+        |job: usize| nikaia_compiler::walker_kept::walker_ids(job as i64, 2 * paths.len() as i64);
     let mut order: Vec<usize> = (0..paths.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(sizes[*at]));
     let mut parsed: Vec<crate::parser::Parsed> = in_parallel(&order, None, |at| {
-        blocks
-            .within(at, || crate::parser::parse_unrefined(&texts[at]))
+        nikaia_std::node_id::within(ids(at), || crate::parser::parse_unrefined(&texts[at]))
             .map_err(|e| anyhow::anyhow!("{}: {e}", paths[at].display()))
     })
     .into_iter()
@@ -653,7 +653,7 @@ fn read_tools_package(
         crate::text_tiers::beside_fields(&read)
     };
     for (at, one) in parsed.iter_mut().enumerate() {
-        blocks.within(paths.len() + at, || {
+        nikaia_std::node_id::within(ids(paths.len() + at), || {
             crate::text_tiers::refine_with(one, &beside)
         });
     }
@@ -1638,7 +1638,7 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
     let mut lowered: Vec<(PathBuf, String)> = Vec::new();
     // **Which walker this compiler holds, read before anything is written**
     // (ADR-prover-loops-v1 D19, #4715): the walks an earlier pass kept.
-    if let Some(walker) = nikaia_compiler::walker_digest::walker_digest(
+    if let Some(walker) = nikaia_compiler::walker_digest::walker_named(
         &Crates(sysroot.root().to_path_buf()),
         env!("NIKAIA_SOURCES"),
         nikaia_compiler::LOWERED_DIGEST,

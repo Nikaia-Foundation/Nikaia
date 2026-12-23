@@ -27,6 +27,9 @@ use std::hash
 /// The file of the compiler's own crate the walks are called from.
 comptime WALKER_HOST: ref String = "nikaia/src/bounds.rs"
 
+/// What `lower-std` says where it cannot name its walker.
+comptime WALKER_UNNAMED: ref String = "lower-std: every file's bounds are walked: `crates/` is not what this compiler was built from (#4715)"
+
 /// The functions of [`WALKER_HOST`] that walk, followed as far as names lead.
 comptime WALKER_WALKS: ref Array[ref String] = ["proven_run", "found_walked"]
 
@@ -1055,6 +1058,21 @@ fn walker_listing[H: WalkerHost](host: ref H, within: String, mut out: Vec[Strin
 	}
 }
 
+/// **[`walker_digest`], said on standard error where there is none**: every
+/// walk is then made again, which costs only time and would go unnoticed.
+pub fn walker_named[H: WalkerHost](
+	host: ref H,
+	built: String,
+	lowered: String,
+	compiler: String,
+) -> String? sync {
+	let named = walker_digest(host, built, lowered, compiler)
+	if named == null {
+		eprintln(WALKER_UNNAMED) catch {}
+	}
+	return named
+}
+
 /// **The walker of the compiler that was built from the `crates/` of
 /// `host`** (#4715), or
 /// `null` where that cannot be said, and every walk is made again:
@@ -1068,7 +1086,7 @@ fn walker_listing[H: WalkerHost](host: ref H, within: String, mut out: Vec[Strin
 ///
 /// `compiler` is the fingerprint of what else decides (`rustc`, the
 /// dependencies of `Cargo.lock`).
-pub fn walker_digest[H: WalkerHost](
+fn walker_digest[H: WalkerHost](
 	host: ref H,
 	built: String,
 	lowered: String,
