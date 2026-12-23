@@ -1,0 +1,53 @@
+// What scripts/drive.nika does with a report's `Found:` (owner, 2026-12-23):
+// --found-alike: one an open issue holds word for word is not filed again; one
+// that only shares words is filed and names the issues it is like, up to three,
+// nearest first. --queue-first: the lane's Founds go before its other waiting
+// issues, behind the Founds already waiting, finished lines stay where they
+// are. --found-moved: a Found its lane's session relabelled leaves that lane's
+// batch, one queued by hand in another lane's batch stays.
+use std::env
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn drive(args: Vec[String], stdin: String) throws {
+    let mut all: Vec[String] = ["run", "scripts/drive.nika", "--"]
+    for a in args { all.push(a.clone()) }
+    let out = process::run(toolchain(), all; dir: root(), stdin: process::Input::Text(stdin))
+    if !out.ok { println(f"failed: {out.stderr}") }
+    let shown: Vec[String] = out.stdout.split("\n## To build\n").collect()
+    println(shown[0].trim())
+    println("==")
+}
+
+fn issue(n: String, found: String) -> String {
+    return f"=== #{n} by someone MEMBER ===\nFiled by the driver from the `Found:` of the run of `issue-9` (#9) for the lane `bugs` (owner, 2026-12-23).\n\n## Found\n\n{found}\n\n## To build\n\n- [ ] Reproduce the Found.\n"
+}
+
+fn main() throws {
+    let open = issue("11", "NK1131 refuses a lent field inside a closure of map")
+        + issue("12", "NK1131 refuses a lent field of a struct inside a closure")
+        + issue("13", "the lexer accepts a stray backtick after a number literal")
+        + issue("14", "NK1131 refuses a lent field")
+        + issue("15", "NK1131 refuses every lent field inside a nested closure of filter")
+        + "=== #16 by someone MEMBER ===\nwritten by hand\n\n## Found\n\nNK1131 refuses a lent parameter\n"
+    drive(["--found-alike", "NK1131  refuses a lent field\ninside a closure of Map"], open.clone())
+    drive(["--found-alike", "NK1131 refuses a lent field inside a closure of map and fold"], open)
+    drive(["--found-alike", "NK1131 refuses a lent parameter"], "")
+    let batch = "v43-a.md\n#1\n#20\n#2 retry\n#3\n"
+    drive(["--queue-first", "3,21,4,22", "20,21,22", "20,2,3"], batch)
+    drive(["--queue-first", "4,21", "21", ""], "#1\n")
+    drive(["--queue-first", "4", "21", "3"], "#3\n")
+    let body = "Filed by the driver from the `Found:` of the run of `issue-9` (#9) for the lane `bugs-2` (owner, 2026-12-23)."
+    drive(["--found-moved", "docs/briefs/bugs-2"], f"ready,bugs\n{body}\n")
+    drive(["--found-moved", "docs/briefs/bugs-2"], f"ready,bugs-2\n{body}\n")
+    drive(["--found-moved", "docs/briefs/red"], f"ready,bugs-2\n{body}\n")
+}
