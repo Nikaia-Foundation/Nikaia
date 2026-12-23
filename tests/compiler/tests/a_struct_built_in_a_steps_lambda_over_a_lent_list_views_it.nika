@@ -1,4 +1,4 @@
-// Known defect: a struct built in a step's lambda over a lent list is refused (#3786)
+// A step's lambda over a lent list builds views of its elements (#3786).
 //
 // A struct or a variant's value a lambda builds from an element of
 // `words.iter()` holds a view of it, as one a `for` builds does, so the list

@@ -1,0 +1,30 @@
+// A list of text only lent to a call that fills another list with views of it
+// stays where it is bound: it outlives the list filled, whose `let` names no
+// type (ADR-views-v5 D32, #3786).
+
+struct W { w: String }
+
+fn made(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn fill(mut out: Vec[W], words: Vec[String]) {
+	for w in words {
+		out.push(W { w: w })
+	}
+}
+
+fn main() throws {
+	let ws = [made("a"), made("b")]
+	let mut more: Vec[String] = []
+	more.push(made("c"))
+	let mut out = []
+	fill(out, ws)
+	fill(out, more)
+	for x in out {
+		println(x.w)
+	}
+	println(f"{ws.len()} {more.len()}")
+}
