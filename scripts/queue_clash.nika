@@ -93,33 +93,33 @@ fn clash_generated(path: String) -> bool {
 		|| name == "nikaia.derived"
 }
 
-// The outputs of `git` run with each of CALLS, in their order, as many at
+// What `git merge-tree` says of each of PAIRS, in their order, as many at
 // once as the machine has cores (`task::cores()` is the program's own pool, 1
 // under `nikaia run`).
-fn clash_all(calls: Vec[Vec[String]]) -> Vec[process::Output] throws {
+fn clash_all(pairs: Vec[(String, String)]) -> Vec[process::Output] throws {
 	let wide = text::parse_i64(process::command("nproc", []).run().stdout.trim()) ?? 4
 	let mut running: Vec[process::Child] = []
 	let mut out: Vec[process::Output] = []
-	for args in calls {
+	for (a, b) in pairs {
 		if running.len() >= wide {
 			let mut first = running.remove(0)
 			out.push(first.wait())
 		}
-		running.push(process::command("git", args.clone()).spawn())
+		let args = [
+			"merge-tree",
+			"--write-tree",
+			"--name-only",
+			"--no-messages",
+			clash_operand(a.clone()),
+			clash_operand(b.clone()),
+		]
+		running.push(process::command("git", args).spawn())
 	}
 	for mut child in running { out.push(child.wait()) }
 	return out
 }
 
-// `git merge-tree`'s arguments for merging A and B.
-fn clash_merge(a: String, b: String) -> Vec[String] {
-	let mut args: Vec[String] = ["merge-tree", "--write-tree", "--name-only", "--no-messages"]
-	args.push(a)
-	args.push(b)
-	return args
-}
-
-// What a `clash_merge` said: the merged tree and the files in conflict.
+// What one merge of `clash_all` said: the merged tree and the files in conflict.
 // Exit 1 is a conflict; anything above is git's own failure.
 fn clash_merged(out: process::Output) -> (String, Vec[String]) throws {
 	if out.code != 0 && out.code != 1 {
@@ -273,7 +273,7 @@ fn main() throws {
 	}
 	for r in beside { names.push(r.clone()) }
 	let mut queues: Vec[ClashQueue] = []
-	let mut merges: Vec[Vec[String]] = []
+	let mut merges: Vec[(String, String)] = []
 	for name in names {
 		if name == "" { continue }
 		let tip = clash_operand(clash_git([
@@ -283,7 +283,7 @@ fn main() throws {
 		]))
 		if clash_git(["rev-list", "--count", f"{develop}..{tip}"]) == "0" { continue }
 		let lane = name.strip_prefix("origin/queue/") ?? name.strip_prefix("origin/") ?? name
-		merges.push(clash_merge(develop.clone(), tip.clone()))
+		merges.push((develop.clone(), tip.clone()))
 		queues.push(ClashQueue { lane: lane.clone(), tip: tip, onto: "", conflicts: [] })
 	}
 	for lane in only.iter() {
@@ -306,13 +306,13 @@ fn main() throws {
 
 	// Every pair, the second merged onto the first.
 	let mut pairs: Vec[(ClashQueue, ClashQueue)] = []
-	let mut calls: Vec[Vec[String]] = []
+	let mut calls: Vec[(String, String)] = []
 	let mut seen: Vec[ClashQueue] = []
 	for b in queues.iter() {
 		for a in seen.iter() {
 			let asked = only.is_empty() || only.contains(a.lane) || only.contains(b.lane)
 			if !asked || clash_holds(a.tip, b.tip) { continue }
-			calls.push(clash_merge(a.onto.clone(), b.onto.clone()))
+			calls.push((a.onto.clone(), b.onto.clone()))
 			pairs.push((a.clone(), b.clone()))
 		}
 		seen.push(b.clone())
@@ -324,12 +324,12 @@ fn main() throws {
 	// source both conflict on with develop already.
 	let mut mets: Vec[Vec[String]] = []
 	let mut doubted: Vec[String] = []
-	let mut again: Vec[Vec[String]] = []
+	let mut again: Vec[(String, String)] = []
 	for ((a, b), out) in pairs.iter().zip(clash_all(calls).iter()) {
 		let (_, met) = clash_merged(out)
 		if met.iter().any(fn(f) { clash_twice(a, b, f) }) {
 			doubted.push(f"{a.lane} {b.lane}")
-			again.push(clash_merge(a.tip.clone(), b.tip.clone()))
+			again.push((a.tip.clone(), b.tip.clone()))
 		}
 		mets.push(met)
 	}

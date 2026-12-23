@@ -1,5 +1,5 @@
 // scripts/spec_rows.nika: one line per entry in the code table and in the
-// index of the decision records. In a temp repository with both files in the
+// indexes of the decision records. In a temp repository with the files in the
 // old form: two lanes each add a code to one range, a record and a topic, and
 // git cannot merge them; in the new form the same two additions merge, and
 // two that write one entry still clash. No word of an entry is lost, a second
@@ -60,6 +60,13 @@ fn main() throws {
 		tmp,
 		"## Records\n\n| ADR | Decides | Status | Built |\n| :--- | :--- | :--- | :--- |\n| [wire-v1](adr-wire-v1.md) | wires | Accepted | yes |\n| [cli-v1](adr-cli-v1.md) | options | Accepted | yes |\n| [maps-v1](adr-maps-v1.md) | maps | Accepted | no |\n\n## Topics in use\n\n`cli`, `maps`,\n`wire`\n\n## Reserved numbers\n",
 	)
+	let history = "docs/history/adr/README.md"
+	fs::create_dir("repo/docs/history/adr", tmp; recursive: true)
+	fs::write(
+		f"repo/{history}",
+		tmp,
+		"| ADR | Title | Now | Its decisions there |\n| :--- | :--- | :--- | :--- |\n| [wire-1](adr-wire-1.md) | wires | wire-v1 | D1 |\n| [cli-1](adr-cli-1.md) | options | cli-v1 | D1 |\n\n| Displaced or amended | By | What moved |\n| :--- | :--- | :--- |\n| [wire-1](adr-wire-1.md), whole | wire-v1 | nothing |\n| [cli-1](adr-cli-1.md), a part | cli-v1 | second |\n| [cli-1](adr-cli-1.md), a rest | cli-v1 | first |\n",
+	)
 	sh(
 		repo,
 		"git init -q -b develop .; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git add -A; git commit -q -m base",
@@ -74,6 +81,7 @@ fn main() throws {
 	rows(repo, ["--write"])
 	print(fs::read_to_string(f"repo/{codes}", tmp))
 	print(fs::read_to_string(f"repo/{index}", tmp))
+	print(fs::read_to_string(f"repo/{history}", tmp))
 	rows(repo, ["--write"])
 	rows(repo, [])
 	// The same two additions in the new form, and two that write one entry.
