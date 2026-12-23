@@ -1,0 +1,5 @@
+-- it reads the field: exit 0
+-- it changes the field: exit 1
+error[NK1300]: `assert(r.cols.len() == r.ks.len())`, the precondition of `same`, is not proved: one call does not prove it.
+error[NK1300]: `assert(self.cols.len() == self.ks.len(); message: "the rule of `Row`")` is not proved: nothing before it shows it.
+error[NK1300]: `Row's rule cols.len() == ks.len()` is not proved: `total` takes `ks` as `mut` and may change it, and nothing after it can check it.

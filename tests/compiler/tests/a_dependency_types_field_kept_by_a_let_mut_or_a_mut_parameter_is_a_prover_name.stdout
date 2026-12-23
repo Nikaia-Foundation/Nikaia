@@ -4,9 +4,9 @@ Checked src/main.nika
 error[NK1207]: This write breaks `lib::Piece`'s rule `0 <= start && start <= end` every time it is reached.
 --> src/main.nika:14:5
 -- the other field changed too: exit 1
-error[NK1300]: `lib::Piece's rule 0 <= start && start <= end` is not proved: an argument is not a whole number the prover reads.
+error[NK1300]: `lib::Piece's rule 0 <= start && start <= end` is not proved: nothing before the call shows it.
 --> src/main.nika:14:5
-error[NK1300]: `lib::Piece's rule 0 <= start && start <= end` is not proved: an argument is not a whole number the prover reads.
+error[NK1300]: `lib::Piece's rule 0 <= start && start <= end` is not proved: nothing before the call shows it.
 --> src/main.nika:15:5
 -- a mut parameter's other field changed: exit 1
 error[NK1300]: `lib::Piece's rule 0 <= start && start <= end` is not proved: nothing before the call shows it.

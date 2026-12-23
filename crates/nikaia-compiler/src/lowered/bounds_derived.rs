@@ -1606,6 +1606,10 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) -> Option
         } else { around.derived.answers.insert(node, proved.copy_owned()); }
     }
     around.derived.walked += 1;
+    derived_enter(around)
+}
+
+pub(crate) fn derived_enter(around: &mut Around) -> Option<i64> {
     if around.derived.walked >= around.derived.order.len() as i64 { return None; }
     let next = *(&around.derived.order[nikaia_std::index::at(around.derived.walked)]);
     for (_, function) in around.derived.functions.iter() {
@@ -1615,10 +1619,7 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) -> Option
             let mut everywhere = derived_across_holds(function, k);
             for site in function.sites.iter() {
                 let site = *site;
-                let answer = nikaia_std::index::or(match *nikaia_std::index::get(&around.derived.answers, &site.0) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                }, || collections::BTreeSet::new().into());
+                let answer = match around.derived.answers.get(&site.0) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if !answer.contains(&k) {
                     everywhere = false;
                     break;
@@ -1633,13 +1634,15 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) -> Option
     None
 }
 
-pub(crate) fn derived_renote(around: &mut Around, walked: &BoundsProven) {
+pub(crate) fn derived_renote(around: &mut Around, walked: &BoundsProven, fresh: bool) {
     for (node, proved) in walked.derived.iter() {
         let node = *node;
-        let mut kept = nikaia_std::index::or(match around.derived.answers.get(&node) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || collections::BTreeSet::new().into());
+        let mut kept = if fresh { collections::BTreeSet::new() } else {
+            nikaia_std::index::or(match around.derived.answers.get(&node) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || collections::BTreeSet::new().into())
+        };
         for claim in proved.iter() {
             let claim = *claim;
             kept.insert(claim);
@@ -1648,15 +1651,19 @@ pub(crate) fn derived_renote(around: &mut Around, walked: &BoundsProven) {
     }
 }
 
-pub(crate) fn derived_settle(around: &mut Around) -> Vec<(i64, i64)> {
-    let mut grew: Vec<(i64, i64)> = vec![];
+pub(crate) fn derived_settle(around: &mut Around, first: bool) -> Vec<(i64, i64)> {
+    let mut changed: Vec<(i64, i64)> = vec![];
     for (_, function) in around.derived.functions.iter() {
         let had = nikaia_std::index::or(match around.derived.entry.get(&function.key) {
-            Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || 0);
+        }, || vec![].into());
+        if had.is_empty() && !first { continue; }
+        let mut standing: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for claim in had.iter() { standing.insert(derived_written(claim)); }
         let mut held: Vec<DerivedClaim> = vec![];
         for k in 0..function.claims.len() as i64 {
+            if !first && !standing.contains(nikaia_std::index::as_text(&(derived_written(unsafe { nikaia_std::proven::read(&function.claims, (k) as usize) })))) { continue; }
             let mut everywhere = (!function.sites.is_empty() || function.across.is_some()) && derived_across_holds(function, k);
             for site in function.sites.iter() {
                 let site = *site;
@@ -1671,12 +1678,14 @@ pub(crate) fn derived_settle(around: &mut Around) -> Vec<(i64, i64)> {
             }
             if everywhere { held.push((*unsafe { nikaia_std::proven::read(&function.claims, (k) as usize) }).clone()); }
         }
-        if (held.len() as i64) > had {
-            around.derived.entry.insert(function.key, held);
-            grew.push((function.key, function.position));
+        let mut same = (held.len() as i64) == had.len() as i64;
+        for claim in held.iter() { same = same && standing.contains(nikaia_std::index::as_text(&(derived_written(claim)))); }
+        if !same {
+            if held.is_empty() { around.derived.entry.remove(&function.key); } else { around.derived.entry.insert(function.key, held); }
+            changed.push((function.key, function.position));
         }
     }
-    grew
+    changed
 }
 
 pub(crate) fn derived_across_holds(function: &DerivedFunction, k: i64) -> bool {
