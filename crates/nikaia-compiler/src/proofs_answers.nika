@@ -1330,8 +1330,12 @@ pub struct ProofsSearch {
 /// answer, entry and count of searched questions. Off where `CI` or
 /// `NIKAIA_NO_CACHE` is set, so that CI and its measurements search each.
 fn proofs_search(normal: ref logic::LgNormal, key: String) -> ProofsSearch {
-	let path = proofs_cached_path(key) ?? return proofs_solve(normal)
-	let held = fs::read_to_string(path, fs::Root::Anywhere) catch { null }
+	let cache = proofs_cached_dir() ?? return proofs_solve(normal)
+	let name = hash::base85n_hex(key) ?? return proofs_solve(normal)
+	let shard: String = name.scalars.take(2).collect()
+	let at = fs::Root::Dir(cache.clone())
+	let path = f"{shard}/{name}"
+	let held = fs::read_to_string(path, at) catch { null }
 	if held != null {
 		let text = held ?? ""
 		let entry = proofs_cached_entry(text)
@@ -1347,15 +1351,15 @@ fn proofs_search(normal: ref logic::LgNormal, key: String) -> ProofsSearch {
 	let found = proofs_solve(normal)
 	let entry = found.entry?.clone() ?? return found
 	let (kind, body) = proofs_entry_text(entry)
-	let dir = path.parent() ?? return found
-	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return found }
+	fs::create_dir(cache, fs::Root::Anywhere; recursive: true) catch { return found }
+	fs::create_dir(shard, at; recursive: true) catch { return found }
 	// Written whole or not at all: a build beside this one may read it.
-	let partial: fs::Path = f"{path.display()}.part"
-	fs::write(partial, fs::Root::Anywhere, f"{PROOFS_CACHED_FORMAT}\n{kind} {body}\n") catch {
+	let partial = f"{path}.part"
+	fs::write(partial, at, f"{PROOFS_CACHED_FORMAT}\n{kind} {body}\n") catch {
 		return found
 	}
-	fs::rename(partial, path, fs::Root::Anywhere) catch {
-		fs::remove(partial, fs::Root::Anywhere) catch {}
+	fs::rename(partial, path, at) catch {
+		fs::remove(partial, at) catch {}
 	}
 	return found
 }
@@ -1363,15 +1367,16 @@ fn proofs_search(normal: ref logic::LgNormal, key: String) -> ProofsSearch {
 /// The first line of a file of the user cache's `proofs/`, its format's mark.
 pub comptime PROOFS_CACHED_FORMAT: ref String = "# nikaia.proofs.cached 1"
 
-/// **Where the user cache keeps the answer to `key`**: `$NIKAIA_CACHE_DIR`,
-/// else `$XDG_CACHE_HOME/nikaia`, else `$HOME/.cache/nikaia` (ADR-021 D12),
-/// then `proofs/`, the key's first two hex digits and the key in hex. None
-/// where `CI` or `NIKAIA_NO_CACHE` is set or no directory is known.
-fn proofs_cached_path(key: String) -> fs::Path? {
+/// **Where the user cache keeps its answers**: the directory `proofs/` of
+/// `$NIKAIA_CACHE_DIR`, else `$XDG_CACHE_HOME/nikaia`, else
+/// `$HOME/.cache/nikaia` (ADR-021 D12); an answer lies below it under the
+/// key's first two hex digits and the key in hex. None where `CI` or
+/// `NIKAIA_NO_CACHE` is set or no directory is known. It takes no key, so a
+/// key chooses a name below the directory and never the directory.
+fn proofs_cached_dir() -> String? {
 	if env::var("CI") != null || env::var("NIKAIA_NO_CACHE") != null {
 		return null
 	}
-	let hex = hash::base85n_hex(key) ?? return null
 	let mut dir = env::var("NIKAIA_CACHE_DIR") ?? ""
 	if dir == "" {
 		let xdg = env::var("XDG_CACHE_HOME") ?? ""
@@ -1382,9 +1387,7 @@ fn proofs_cached_path(key: String) -> fs::Path? {
 			dir = f"{home}/.cache/nikaia"
 		}
 	}
-	let shard: String = hex.scalars.take(2).collect()
-	let path: fs::Path = f"{dir}/proofs/{shard}/{hex}"
-	return path
+	return f"{dir}/proofs"
 }
 
 /// The entry a file of the user cache holds, or none where it does not read.

@@ -213,8 +213,6 @@ fn keys(file: &Path) -> std::collections::BTreeSet<String> {
 
 /// **D23**: a dependency's own questions are in its own `nikaia.proofs`, not
 /// in the program's that uses it.
-/// `odd` asks the engine: what the cheap tier decides writes no entry
-/// (ADR-prover-graph-v1 D6).
 #[test]
 fn a_dependencys_questions_are_its_own() {
     let root = common::scratch_dir("proofs-dependency");
@@ -227,15 +225,9 @@ fn a_dependencys_questions_are_its_own() {
     .expect("a manifest");
     std::fs::write(
         package.join("src/lib.nika"),
-        "pub fn total(xs: ref Vec[i64]) -> i64 {\n\
-         \x20   let mut sum = 0\n\
-         \x20   for i in 0..<xs.len() {\n\
-         \x20       sum = sum + xs[i]\n\
-         \x20   }\n\
-         \x20   return sum\n\
-         }\n\
-         \n\
-         pub fn odd(a: i64, b: i64, c: i64) -> i64 {\n\
+        // A parity argument: one the cheap tier leaves to the solver, so the
+        // package's file gets an entry (as `NO_GUESS`).
+        "pub fn even(a: i64, b: i64, c: i64) -> i64 {\n\
          \x20   if (a == 1 || a == -1) && (b == 1 || b == -1) && (c == 1 || c == -1) {\n\
          \x20       assert(a + b + c != 0)\n\
          \x20       return 1\n\
@@ -253,7 +245,7 @@ fn a_dependencys_questions_are_its_own() {
     .expect("a manifest");
     std::fs::write(
         program.join("src/main.nika"),
-        "use sums\n\nfn main() throws {\n    let xs = [1, 2, 3]\n    println(f\"{sums::total(xs)}\")\n}\n",
+        "use sums\n\nfn main() throws {\n    println(f\"{sums::even(1, 1, -1)}\")\n}\n",
     )
     .expect("a source");
     let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))

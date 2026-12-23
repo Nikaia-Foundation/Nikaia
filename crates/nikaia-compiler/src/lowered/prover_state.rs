@@ -754,7 +754,7 @@ pub(crate) fn summed_read(arena: &logic::TermArena, scope: &ProverScope, claim: 
             let fact = *fact;
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut read);
-            if summed_ties(&read, &names) { names.extend(read.iter().cloned()); }
+            if summed_ties(&read, &names) { names.extend(read); }
         }
         for (bound, alts) in scope.summed.iter() {
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -782,7 +782,7 @@ pub(crate) fn leaned_notes(arena: &logic::TermArena, scope: &ProverScope, names:
             let fact = *fact;
             let mut fact_names: collections::BTreeSet<String> = collections::BTreeSet::new();
             arena.variables(fact, &mut fact_names);
-            if summed_ties(&fact_names, &read) { read.extend(fact_names.iter().cloned()); }
+            if summed_ties(&fact_names, &read) { read.extend(fact_names); }
         }
         grown = (read.len() as i64) != before;
     }
@@ -1150,7 +1150,7 @@ pub(crate) fn values_said(values: &collections::BTreeMap<String, i64>, scope: &P
     let mut kept: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (name, value) in values.iter() {
         let value = *value;
-        if !scope.ints.contains(nikaia_std::index::as_text(&(value_key(name)))) { kept.insert(nikaia_std::block::Text::from(name.to_string()), value.clone()); }
+        if !scope.ints.contains(nikaia_std::index::as_text(&(value_key(name)))) { kept.insert(nikaia_std::block::Text::from(name.to_string()), value); }
     }
     if kept.is_empty() && !values.is_empty() { return String::from("the value written before it is not the one it names"); }
     shown(&kept)
