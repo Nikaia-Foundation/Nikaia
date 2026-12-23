@@ -1,0 +1,51 @@
+# The tuned Rust references of the memory benchmarks (`README.md`), one binary
+# each, in a workspace of their own so that they build with the release
+# settings of `README.md` and nothing of the repository's.
+[package]
+name = "memory-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "buffers"
+path = "buffers/rust.rs"
+
+[[bin]]
+name = "binarytrees"
+path = "binarytrees/rust.rs"
+
+[[bin]]
+name = "cfold"
+path = "cfold/rust.rs"
+
+[[bin]]
+name = "deriv"
+path = "deriv/rust.rs"
+
+[[bin]]
+name = "nqueens"
+path = "nqueens/rust.rs"
+
+[[bin]]
+name = "rbtree"
+path = "rbtree/rust.rs"
+
+[[bin]]
+name = "rbtree-ck"
+path = "rbtree-ck/rust.rs"
+
+[[bin]]
+name = "tasks"
+path = "tasks/rust.rs"
+
+[[bin]]
+name = "wordfreq"
+path = "wordfreq/rust.rs"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = false
+
+[workspace]
