@@ -4001,7 +4001,7 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
                     let named = format!("{}", world.words.resolve(one));
                     if together.contains(nikaia_std::index::as_text(&named)) && check_core_a_binding_naming(&state, world, &named, viewed_ty) { viewed = true; }
                 }
-                if viewed {
+                if viewed && !check_core_a_part_is_out(&state, name, unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.span.start as i64) {
                     let key = unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.span.start as i64;
                     let mut rebound = nikaia_std::index::or(match state.facts.view_list_rebinds.get(&key) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -4016,6 +4016,13 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
         }
         later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_part_is_out(state: &CheckState, name: &str, at: i64) -> bool {
+    let bound = state.binding(name).as_ref().map(|__nikaia_it| __nikaia_it.id);
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.handed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(one.path)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) && one.binding == bound && one.at <= at && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.gives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |give| { give.at >= one.from && give.at < at && give.choices == one.choices && (give.path == one.path || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(one.path)), ::core::convert::AsRef::<str>::as_ref(&(give.path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() })) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
