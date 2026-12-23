@@ -35,6 +35,16 @@ push(&mut xs, 7);                   // a full block ends the task, here
   the turn's bytes whole. A full region takes a chunk of whole segments,
   within the budget, given back by the reset past it. Where no turn is open
   a turn cut goes to the pages, outside where no task runs.
+* **A turn has up to four regions** (D21, *Lives that cross take separate
+  regions*): 0 is its own, 1 to 3 hold one chunk or more once cut into.
+  `region(k)` makes `k` the one cuts go to until its guard is dropped, by
+  swapping the block's `turn_*` fields with `k`'s parked ones, so a cut reads
+  nothing about regions; `region_reset(k)` empties `k`. `Lives::start()`
+  opens the part of a turn that uses them: its drop empties what was taken
+  since, on every way out, and what an outer one took is out of its reach.
+  Where `k` cannot be had (an outer `Lives` holds it, or the budget has no
+  room for its first chunk) cuts stay where they went, and the turn's end
+  gives them back. Budget and tally count every region.
 * **A full block refuses** (`AllocError`); `push`, `reserve` and `extend` end
   the task in the cold `full`, outside the allocator (D6). A plain
   `Vec::push` on a refusal would abort the process, so every growth goes
@@ -116,12 +126,15 @@ push(&mut xs, 7);                   // a full block ends the task, here
 | `Boxed::at` | `ptr.write(value)` | fresh memory with `T`'s layout from the place's `allocate`, written once |
 | `Boxed::into_inner`, `Drop for Boxed` | `ptr.read()` or `drop_in_place`, then `free` | the value was written at construction; it is read or dropped once (`into_inner` takes the box into `ManuallyDrop`), and the memory freed once after |
 | `free` (from `Boxed`) | `Where::Turn.deallocate` | it frees by the address (D16): a cut of the turn region goes with its turn (D18), a cut of the running block goes back to it, any other pointer to the global allocator, which allocated it; a placed box is freed while its task is polled (D9) |
-| `Block::bump` | `base.add(at)` | `at + size` is checked against `turn_end`, the length of the space `turn_base` starts: the region's own four pages (a run of the block's) or a chunk of whole segments, both live while a turn is open |
+| `Block::bump` | `base.add(at)` | `at + size` is checked against `turn_end`, the length of the space `turn_base` starts: the region's own four pages (a run of the block's) or a chunk of whole segments, both live while a turn is open; a switch of region swaps the two together (D21) |
 | `Block::chunk` | `System.alloc(run_layout(n))` for a chunk of more than a segment; the chain's `extra`, the block's `chunks` and `turn_numbered` (`UnsafeCell`) as `&mut` | the layout has a non-zero size and a null answer is a refusal; the cells are reached only by the thread that polls the task, each borrow ending before anything reaches the block again |
 | `Block::in_chunk`, `turn_reset`, `give_chunks` | the block's `chunks`, `turn_numbered` and `chain` as `&` or `&mut` | as `Block::chunk`; `give_chunk` touches neither |
+| `Block::regions_made` | `System.alloc(REGIONS_LAYOUT)`, `write` | the layout has a size, a null answer is handed on as "no region", and the memory is written whole before it is read (D21) |
+| `Block::region_to`, `region`, `regions_reset`, `parked_chunks`, `Lives::start` and its `Drop` | the block's `Regions` and `chunks` as `&` or `&mut` | null is asked first; the `Regions` are the block's own, reached only by the thread that polls the task, and each borrow ends before anything reaches the block again; `region_to` moves a region's fields whole, so `turn_base` and `turn_end` always belong together, and a region is emptied only while cuts do not go to it and no outer `Lives` holds it (D21) |
+| `Drop for Block` of the `Regions` | `drop_in_place`, `System.dealloc(.., REGIONS_LAYOUT)` | allocated with that layout by `regions_made` and freed once, with the block, after the parked chunks are given back |
 | `give_chunk` (from `give_chunks`, `Drop for Block`) | `System.dealloc(start, run_layout(n))` | a chunk of more than a segment was allocated with that layout and is given back once: by the reset of the turn that took it, or with the block; a chunk of one segment goes back through `hand_back` |
 | `Where::grow` (a turn cut) | `copy_nonoverlapping(ptr, moved, old)` | a cut grows in place only where it is the last of the open turn (`Block::turn_grow`); any other is copied to a fresh cut of the pages (`Where::Block`), so an inner turn's reset never takes back an outer cut's growth: both are live cuts of at least `old` bytes, and the old cut is not reused before its turn ends |
-| `Where::deallocate` of a turn cut | nothing is freed | a cut of the turn region (`in_turn`: its own space or a chunk of an open turn) goes back whole with its turn (ADR-327 D18); the compiler places in `place::Turn` only what ends with the turn, so nothing reads it after the reset |
+| `Where::deallocate` of a turn cut | nothing is freed | a cut of the turn region (`in_turn`: its own space or a chunk of an open turn, in any of its regions) goes back whole with its turn (ADR-327 D18) or its region (D21); the compiler places in `place::Turn` only what ends with the turn, so nothing reads it after the reset |
 | `empty_at` (`List::new_in`, `Text::new_in`, `split_off`), `grow_exact_at`, `List::try_reserve` of a marked list | `Vec::from_raw_parts_in(mark, 0, 0, Address)`, or the parts of a new `Vec` written over a marked one | a `Vec` with no room allocates nothing and frees nothing, so its pointer only has to be non-null and aligned: a mark is a page-aligned static, given only to a `T` with a size and aligned to a page at most (else the pointer dangles); a marked `Vec` has no elements, so writing a new empty buffer over it drops nothing (D19) |
 | `Where::mark` | `NonNull::new_unchecked` over a static's address | a static's address is never null |
 | `Deref`, `DerefMut for Boxed` | `NonNull::as_ref`, `as_mut` | a live box holds a written value, and the borrow is the box's |
