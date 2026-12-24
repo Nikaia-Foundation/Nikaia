@@ -1,0 +1,4 @@
+/home/user/Nikaia/docs/briefs/meta/issue-4753.md 1288746 23 1171546 101292 15876
+/home/user/Nikaia/docs/briefs/meta/issue-1108.md 1737990 23 1673781 53010 11161
+/home/user/Nikaia/docs/briefs/meta/qa/qa-task.md 256689 4 250520 4338 1823
+/home/user/Nikaia/docs/briefs/meta/issue-4812.md 256322 5 242342 11430 2540
