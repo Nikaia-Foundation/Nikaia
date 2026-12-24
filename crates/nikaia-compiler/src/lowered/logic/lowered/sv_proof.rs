@@ -230,7 +230,7 @@ impl SvSteps {
     // this was written - see `contracts::sync`.
     pub fn at(&self, i: i64) -> SvStep {
         let s = *(&self.starts[nikaia_std::index::at(i)]);
-        let k = *(&self.kinds[nikaia_std::index::at(i)]);
+        let k = *unsafe { nikaia_std::proven::read(&self.kinds, (i) as usize) };
         if k == 0 { return SvStep::Input(*(&self.words[nikaia_std::index::at(s)])); }
         if k == 1 {
             let (lits, next) = self.got(s);
@@ -261,7 +261,7 @@ impl SvSteps {
     }
     pub(crate) fn rich_at(&self, i: i64) -> i64 {
         if *(&self.kinds[nikaia_std::index::at(i)]) != 7 { return -1; }
-        *(&self.words[nikaia_std::index::at(*(&self.starts[nikaia_std::index::at(i)]))]) as i64
+        *(&self.words[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&self.starts, (i) as usize) })]) as i64
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

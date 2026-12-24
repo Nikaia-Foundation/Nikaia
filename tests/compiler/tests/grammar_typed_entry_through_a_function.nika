@@ -1,0 +1,93 @@
+// A function that hands its own type parameter to a grammar's typed entry is
+// copied per type as the entry is (ADR-grammar-typed-read-v2 D10, #4619):
+// `pub fn read[T](text) -> T { return J::read[T](text) }`, so a package offers
+// `lib::read[T]` and may keep its grammar private. Such a function calls
+// another (`hidden[Vec[T]]`), stands in any file, in the program too, and
+// takes several types and an option; a type or bound that does not fit is
+// refused at the call, and so is a call that names no type.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(toolchain(), [command]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 || out.stderr.contains("warning") { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/mid/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"mid/nikaia.toml",
+		tmp,
+		"[package]\nname = \"mid\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\nmid = { path = \"../mid\" }\n",
+	)
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"// a private grammar behind public functions\ngrammar J {\n\trule WS = \"\" -> { }\n\tentry rule read[T] -> T = v:Value[T] eof -> { v }\n\trule Ch -> i64 = x:any if(x != '\"') -> { 1 }\n\trule Key -> String = \"\\\"\" s:text(Ch*) \"\\\"\" \":\" -> { s }\n\trule Value[T] -> T = match T::kind {\n\t\tI64 => d:dec[i64](digit+) -> { step(d) }\n\t\tText => \"\\\"\" s:text(Ch*) \"\\\"\" -> { s }\n\t\tList(A) => \"[\" vs:list(Value[A], \",\") \"]\" -> { vs }\n\t\tStruct(_) => \"{\" m:members[T](Key, Value[_], \",\") \"}\" -> { m }\n\t}\n}\n\nfn step(k: i64) -> i64 { return k + 1 }\n",
+	)
+	fs::write(
+		"lib/src/f.nika",
+		tmp,
+		"/// Reads one.\npub fn read[T](text: String) -> T throws {\n\treturn hidden[T](text)\n}\n\nfn hidden[T](text: String) -> T throws {\n\tlet whole = trimmed(text)\n\tlet v: T = J::read[T](whole)\n\treturn v\n}\n\nfn trimmed(text: String) -> String { return text.trim() }\n\npub fn all[T](text: String) -> Vec[T] throws {\n\treturn hidden[Vec[T]](text)\n}\n\npub fn both[A, B](a: String, b: String; swap: bool = false) -> (A, B) throws {\n\tif swap { return (read[A](b), read[B](a)) }\n\treturn (read[A](a), read[B](b))\n}\n\npub fn one[T: Struct](text: String) -> Vec[T] throws { return [read[T](text)] }\n\npub struct Own { pub n: i64, }\n\npub fn own(text: String) -> Own throws { return read[Own](text) }\n",
+	)
+	fs::write(
+		"mid/src/main.nika",
+		tmp,
+		"use lib\npub fn load[T](text: String) -> T throws { return lib::read[T](text) }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib as l\nuse mid\n\nstruct Point { x: i64, name: String, }\n\nfn mine[T](text: String) -> T throws { return l::read[T](text) }\n\nfn main() throws {\n\tlet p = l::read[Point](\"  {\\\"x\\\":1,\\\"name\\\":\\\"a\\\"} \")\n\tprintln(f\"{p.x} {p.name}\")\n\tlet ps = l::all[Point](\"[{\\\"x\\\":1,\\\"name\\\":\\\"a\\\"},{\\\"x\\\":2,\\\"name\\\":\\\"b\\\"}]\")\n\tprintln(f\"{ps.len()} {ps[1].name}\")\n\tlet (n, q) = l::both[i64, Point](\"{\\\"x\\\":3,\\\"name\\\":\\\"c\\\"}\", \"7\"; swap: true)\n\tprintln(f\"{n} {q.name}\")\n\tprintln(f\"{l::own(\"{\\\"n\\\":8}\").n} {mine[Point](\"{\\\"x\\\":4,\\\"name\\\":\\\"d\\\"}\").x} {mine[Vec[i64]](\"[1,2]\").len()}\")\n\tlet r = other(\" {\\\"x\\\":5,\\\"name\\\":\\\"e\\\"}\")\n\tprintln(f\"{r.x}\")\n\tlet bad = l::read[Point](\"{\\\"x\\\":1}\") catch {\n\t\tfor line in f\"{error}\".split(\"\\n\").take(1) {\n\t\t\tprintln(line)\n\t\t}\n\t\treturn\n\t}\n\tprintln(bad.name)\n}\n\ntest \"in a test\" {\n\tlet n = l::read[i64](\"4\")\n\tassert(n == 5)\n\tlet r = other(\"{\\\"x\\\":6,\\\"name\\\":\\\"f\\\"}\")\n\tassert(r.x == 7)\n}\n",
+	)
+	fs::write(
+		"app/src/other.nika",
+		tmp,
+		"use mid\nfn other(text: String) -> Point throws { return mid::load[Point](text) }\n",
+	)
+	said(tmp, "run")
+	said(tmp, "test")
+	process::command("rm", [f"{at}/app/src/other.nika"]).run()
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tlet n: i64 = lib::read(\"4\")\n\tprintln(f\"{n}\")\n}\n",
+	)
+	said(tmp, "run")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tlet n = lib::read[4](\"4\")\n\tprintln(f\"{n}\")\n}\n",
+	)
+	said(tmp, "run")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tlet n: f64 = lib::read[f64](\"4\")\n\tprintln(f\"{n}\")\n}\n",
+	)
+	said(tmp, "run")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tlet n = lib::one[i64](\"4\").len()\n\tprintln(f\"{n}\")\n}\n",
+	)
+	said(tmp, "run")
+}

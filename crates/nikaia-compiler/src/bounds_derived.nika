@@ -451,8 +451,8 @@ fn derived_of(
 		if gate
 			== "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)"
 			&& !own_values.contains(name) {
-				beside_only.push(name.clone())
-			}
+			beside_only.push(name.clone())
+		}
 	}
 	for name in beside_only {
 		derived.gates.insert(
@@ -780,8 +780,8 @@ fn derived_again(
 	if gate != ""
 		&& gate
 		!= "a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)" {
-			return false
-		}
+		return false
+	}
 	derived.functions.remove(text)
 	derived.gates.remove(text)
 	derived_candidate(
@@ -942,10 +942,10 @@ fn derived_gate(
 				"a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)"
 			} else if (everywhere.calls[text]?.len()
 					?? 0) == 0 && !everywhere.taken.contains_key(text) {
-				"a function no body of the package calls"
-			} else {
-				""
-			}
+						"a function no body of the package calls"
+					} else {
+						""
+					}
 		},
 		else => return "",
 	}
@@ -1192,11 +1192,11 @@ fn derived_claims(
 					|| op == BinaryOp::Le
 					|| op == BinaryOp::Gt
 					|| op == BinaryOp::Ge {
-						names_in(lhs, words, compared)
-						names_in(rhs, words, compared)
-						derived_measured_in(lhs, words, measured)
-						derived_measured_in(rhs, words, measured)
-					}
+					names_in(lhs, words, compared)
+					names_in(rhs, words, compared)
+					derived_measured_in(lhs, words, measured)
+					derived_measured_in(rhs, words, measured)
+				}
 			},
 			Expr::Index { base, index, .. } => {
 				match base {
@@ -1609,8 +1609,8 @@ pub fn derived_floored_params(
 			&& !claim.room
 			&& claim.at == ""
 			&& !claim.flipped {
-				floored.insert(claim.right.clone())
-			}
+			floored.insert(claim.right.clone())
+		}
 	}
 	let mut out: Vec[winnow_grammar::Symbol] = []
 	if floored.is_empty() {
@@ -1623,8 +1623,8 @@ pub fn derived_floored_params(
 			|| !floored.contains(name)
 			|| bound.contains(arg.name)
 			|| pattern_binds(body, name, words) {
-				continue
-			}
+			continue
+		}
 		out.push(arg.name)
 	}
 	return out
@@ -1658,9 +1658,9 @@ fn derived_room_claims(
 					|| op == BinaryOp::Le
 					|| op == BinaryOp::Gt
 					|| op == BinaryOp::Ge {
-						names_in(lhs, words, compared)
-						names_in(rhs, words, compared)
-					}
+					names_in(lhs, words, compared)
+					names_in(rhs, words, compared)
+				}
 			},
 			else => {},
 		}
@@ -1784,8 +1784,8 @@ fn derived_leaves(
 				&& claim.left == c.count.by
 				&& claim.offset == c.count.offset
 				&& (c.count.by == "" || claim.scale == c.count.scale) {
-					room = k as i64
-				}
+				room = k as i64
+			}
 			if !claim.room
 				&& c.count.by != ""
 				&& claim.left == ""
@@ -1796,8 +1796,8 @@ fn derived_leaves(
 				&& claim.fixed == null
 				&& !claim.apart
 				&& claim.offset == 0 {
-					floor = k as i64
-				}
+				floor = k as i64
+			}
 		}
 		if room < 0 || (c.by_signed && floor < 0) {
 			continue
@@ -1858,8 +1858,8 @@ fn derived_only_grows(
 				for j in 0..<args.len() {
 					if derived_names(args[j], list, words)
 						&& counted.iter().any(fn(c) { c.param == j as i64 && c.grows }) {
-							kept += 1
-						}
+						kept += 1
+					}
 				}
 			},
 			else => {},
@@ -1895,8 +1895,8 @@ fn derived_appends_in(
 						|| m == "insert"
 						|| m == "append"
 						|| m == "resize" {
-							return true
-						}
+						return true
+					}
 				}
 				for a in args {
 					if derived_names(a, list, words) {
@@ -2004,8 +2004,8 @@ fn derived_count_times(turns: ref DerivedCount, each: i64) -> DerivedCount? {
 	if each > derived_count_cap()
 		|| turns.scale > derived_count_cap() / each.max(1)
 		|| turns.offset > derived_count_cap() / each.max(1) {
-			return null
-		}
+		return null
+	}
 	return DerivedCount {
 		by: turns.by.clone(),
 		scale: turns.scale * each,
@@ -2111,8 +2111,8 @@ fn derived_counted_of(
 		if arg.ty.generics.is_empty()
 			&& is_whole_number(words.resolve(arg.ty.name))
 			&& !rebinds(body, name, words) {
-				fixed.insert(name.clone())
-			}
+			fixed.insert(name.clone())
+		}
 	}
 	for k in 0..<args.len() {
 		let arg = args[k]
@@ -2285,24 +2285,24 @@ fn derived_tally_expr(
 			if derived_names(receiver, list, words)
 				&& args.len() == 1
 				&& !derived_appends_in(visited_in_expr(args[0]), list, words) {
-					let m = words.resolve(method)
-					let mut added = -1
-					if m == "push" {
-						added = 1
-					} else if m == "extend" {
-						match args[0] {
-							Expr::ListLit { items, .. } => {
-								added = items.len() as i64
-							},
-							else => {},
-						}
-					}
-					if added >= 0 {
-						let count = DerivedCount { by: "", scale: 0, offset: added }
-						next.at = derived_count_add(next.at, count) ?? return null
-						return next
+				let m = words.resolve(method)
+				let mut added = -1
+				if m == "push" {
+					added = 1
+				} else if m == "extend" {
+					match args[0] {
+						Expr::ListLit { items, .. } => {
+							added = items.len() as i64
+						},
+						else => {},
 					}
 				}
+				if added >= 0 {
+					let count = DerivedCount { by: "", scale: 0, offset: added }
+					next.at = derived_count_add(next.at, count) ?? return null
+					return next
+				}
+			}
 		},
 		Expr::Call { func, args, .. } => {
 			let added = derived_call_count(func, args, list, fixed, counts, words) ?? return null
@@ -2374,8 +2374,8 @@ fn derived_call_count(
 		if !derived_names(args[j], list, words) {
 			if derived_mentions(args[j], list, words)
 				|| derived_appends_in(visited_in_expr(args[j]), list, words) {
-					return null
-				}
+				return null
+			}
 			continue
 		}
 		let mut found: DerivedCounted? = null
@@ -2891,8 +2891,8 @@ fn derived_scaled(
 			&& was.right == claim.right
 			&& was.scale == claim.scale
 			&& was.offset == claim.offset {
-				return
-			}
+			return
+		}
 	}
 	scaled.push(claim)
 }
@@ -3222,7 +3222,7 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) -> i64? {
 /// given before the first walk, to the body first in order, which no walk
 /// before it enters (a callee only another file calls, #1402).
 fn derived_enter(mut around: Around) -> i64? {
-	if around.derived.walked >= around.derived.order.len() {
+	if around.derived.walked < 0 || around.derived.walked >= around.derived.order.len() {
 		return null
 	}
 	let next = around.derived.order[around.derived.walked]
