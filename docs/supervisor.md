@@ -431,7 +431,7 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     a compiler test that ran into its time limit runs once more alone, with the
     same limit, and that decides for it (`TIMEOUT under load, alone: ok` or
     `RED`).
-    The long steps (`it`, `--lib`, `ledgers --check`, the unproved checks, the
+    The long steps (`it`, `ledgers --check`, the unproved checks, the
     counted rows) keep a green verdict until something they may have read
     changes (`scripts/kept.nika`, `KEPT <step>` in the log; `target/kept/` holds
     the verdicts, removing it forgets them): a round after a fix to a test, or

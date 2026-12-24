@@ -2,7 +2,7 @@
 // repairs a red develop (`--repair DIR`; the user's tactic of 2026-12-23:
 // on a red develop risk much to get it green). Only the compiler's build,
 // the perf gate's output digests and the tests of what the repair touched
-// run; `it`, `--lib`, `nikaia test --std` and the ratchets are CI's. `cargo`
+// run; `it`, `nikaia test --std` and the ratchets are CI's. `cargo`
 // and the compiler are stubs that note what they were asked and fail where
 // `red` names a word of it.
 use std::env
@@ -39,7 +39,7 @@ fn main() throws {
 	)
 	let path = sh(work, "echo $PATH")
 	let cargo = env::var("CARGO") ?? sh(work, "command -v cargo")
-	for red in ["", "--lib", "lowered_digest", "build"] {
+	for red in ["", "--std", "lowered_digest", "build"] {
 		println(f"== red: {red}")
 		fs::write("red", tmp, red)
 		sh(work, "rm -f ran target/drive-work*")
