@@ -347,9 +347,11 @@ may have passed the call over.
 *Amended 2026-12-24 (#4841):* an `assert` may be proved by such a relation: a
 claim the compiler has the fact for is not refused. The claim prover searches
 none itself; what the bounds walk finds is handed to it, and the claims still
-open are asked once more. A relation found on a walk that took a claim still
-open as a fact is not used, since it could prove the claim it rests on. A
-relation of another package's function proves no claim (`NK1263`).
+open are asked once more. A relation may rest on a claim still open: it speaks
+of a call that has returned, so of claims reached before the one asked. Were a
+claim proved so false, take the first one a run reaches: every claim before it
+held, so did what was found from them, and its proof stands. A relation of
+another package's function proves no claim (`NK1263`).
 
 Which relations are tried is the walk's: those its [ADR-prover-walk-v1](adr-prover-walk-v1.md) D1 queries at the call
 sites need (the result against an argument it is compared with, against

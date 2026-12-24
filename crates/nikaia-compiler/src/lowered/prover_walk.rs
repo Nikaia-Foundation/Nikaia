@@ -23,6 +23,7 @@ pub struct ProverWalk {
     pub free_functions: collections::BTreeSet<String>,
     pub rule_loops: collections::BTreeMap<i64, Vec<i64>>,
     pub reshaped: collections::BTreeSet<i64>,
+    pub related: collections::BTreeMap<String, Vec<PostClaim>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1326,6 +1327,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
                     if target.is_some() {
                         let bound = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                         called_whole = nikaia_std::index::or(target.as_ref().map(|__nikaia_it| __nikaia_it.whole_result), || false);
+                        called_facts = prover_related_of(walk, &c, args, config, &bound, &scope, program, words);
                         called_summed = prover_summed(walk, &c, args, config, &bound, &scope, program, words, &written_of(value));
                         called = true;
                     }
@@ -1659,8 +1661,13 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
             if !target.whole_result { return; }
             let name = call_result_name(expr);
             scope.rebind(&walk.arena, &name);
+            let facts = prover_related_of(walk, &callee, args, config, &name, &scope, program, words);
             scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
             scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
+            for fact in facts.iter() {
+                let fact = *fact;
+                scope.facts.push(fact);
+            }
             let alts = prover_summed(walk, &callee, args, config, &name, &scope, program, words, &written_of(expr));
             if alts.is_some() { scope.summed.insert(name, nikaia_std::index::or(alts, || vec![].into())); }
         },
@@ -6007,10 +6014,24 @@ pub(crate) fn prover_postconditions_of(walk: &mut ProverWalk, callee: &str, args
     if posts.is_some() {
         let function = match free_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         let all = arguments_in_order(&function, args, config, words);
-        return postconditions_for(&mut walk.arena, &nikaia_std::index::or(posts, || vec![].into()), &function.params, &all, bound, scope, words, &walk.state.pinned);
+        let mut out = postconditions_for(&mut walk.arena, &nikaia_std::index::or(posts, || vec![].into()), &function.params, &all, bound, scope, words, &walk.state.pinned);
+        out.extend(prover_related_of(walk, callee, args, config, bound, scope, program, words));
+        return out;
     }
+    if walk.related.contains_key(nikaia_std::index::as_text(&callee)) { return prover_related_of(walk, callee, args, config, bound, scope, program, words); }
     let foreign = match prover_foreign_contract(walk, callee, own, &mut *condition) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     postconditions_for(&mut walk.arena, &foreign.ensures, &foreign.params, args, bound, scope, words, &walk.state.pinned)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prover_related_of(walk: &mut ProverWalk, callee: &str, args: &[Expr], config: &[ConfigArg], bound: &str, scope: &ProverScope, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<i64> {
+    let posts = match match walk.related.get(nikaia_std::index::as_text(&callee)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let function = match prover_summed_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let all = arguments_in_order(&function, args, config, words);
+    postconditions_for(&mut walk.arena, &posts, &function.params, &all, bound, scope, words, &walk.state.pinned)
 }
 
 pub(crate) fn prover_returns_whole(walk: &mut ProverWalk, callee: &str, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {

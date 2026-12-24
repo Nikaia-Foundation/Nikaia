@@ -586,6 +586,12 @@ struct BoundsWalk {
 	/// (`rules_pair_flush`), with `pair_extra`, facts that hold past it.
 	pair_pending: Vec[(String, i64, i64, i64)],
 	pair_extra: Vec[i64],
+	/// **The open row of a span rule a write or a call leaves** (#4803): the
+	/// value, the rule's index and the row, stated once the walk has forgotten
+	/// what changed (`rules_span_flush`).
+	span_pending: Vec[(String, i64, Vec[i64])],
+	/// **The fields of a span rule set to three locals** (`rules_span_moves`).
+	span_moves: collections::BTreeMap[String, (String, i64, String)],
 	/// **The value a builder builds** (`rules_builder`, ADR-prover-found-facts-v1 D6): its
 	/// `length` rules are asked for where it is handed back and before each
 	/// method of its type is called on it, not given; empty in any other
@@ -1433,6 +1439,8 @@ fn bounding_new(
 		rule_loops: [],
 		pair_pending: [],
 		pair_extra: [],
+		span_pending: [],
+		span_moves: collections::BTreeMap(),
 		rule_built: collections::BTreeSet(),
 		rule_built_literal: -1,
 		lists: collections::BTreeSet(),
@@ -1602,6 +1610,7 @@ fn bounding_pass(
 	}
 	// **The rules between list fields** (ADR-369 D4), of `self` and of each
 	// parameter of a type that has them.
+	rules_span_moves(walk, body, words)
 	rules_given(walk, facts, args, words)
 	// The body's statements walked as a block's, but what it ends with is
 	// asked with the facts of its own names still held, as a `return` there
@@ -1829,6 +1838,23 @@ fn bounding_return_relations_with(
 			},
 		}
 		for (least, bound) in relations {
+			// **At most a whole number** (#4841), as a value's own above.
+			if !least {
+				for k in 0..<walk.return_tops.len() {
+					let top = walk.return_tops[k].clone()
+					if top.is_empty() || at_most.contains(k) {
+						continue
+					}
+					let p = walk.arena.var(top)
+					let zero = walk.arena.int(0)
+					let negative = walk.arena.lt(p, zero)
+					let below = walk.arena.le(bound, p)
+					let goal = walk.arena.or([negative, below])
+					if bounding_proves(walk, facts, goal, ask) {
+						at_most.insert(k)
+					}
+				}
+			}
 			let names = if least { walk.return_scalars.clone() } else { walk.return_lens.clone() }
 			for k in 0..<names.len() {
 				if names[k].is_empty() {
@@ -2772,6 +2798,9 @@ fn bounding_name_kind(walk: ref BoundsWalk, name: String) -> String {
 
 /// A rule as `--bounds-trace` writes it: its type, kind and lists.
 fn bounding_rule_text(rule: ref BoundsRule) -> String {
+	if !rule.by.is_empty() {
+		return f"{rule.owner}: {rule.kind} {rule.a} {rule.b} {rule.by}"
+	}
 	return if rule.times == 1 { f"{rule.owner}: {rule.kind} {rule.a} {rule.b}" } else {
 		f"{rule.owner}: {rule.kind} {rule.a} {rule.times}*{rule.b}"
 	}
@@ -2780,7 +2809,7 @@ fn bounding_rule_text(rule: ref BoundsRule) -> String {
 /// Whether the text of a goal reads one of the lists `rule` is about, by
 /// an element or its length.
 fn bounding_rule_named(text: String, rule: ref BoundsRule) -> bool {
-	for list in [rule.a.clone(), rule.b.clone()] {
+	for list in [rule.a.clone(), rule.b.clone(), rule.by.clone()] {
 		if !list.is_empty()
 			&& (text.contains(f".{list}[") || text.contains(f".{list}.len()")) {
 			return true
@@ -10355,6 +10384,7 @@ fn bounding_stmt(
 			}
 			bounding_place(walk, target, facts, context, program, words, ask)
 			rules_pair_write(walk, facts, target, op, value, context, program, words, ask)
+			rules_span_write(walk, facts, target, op, value, context, program, words, ask)
 			rules_element_write(walk, facts, target, op, value, context, program, words, ask)
 			bounding_compound(walk, op, target, value, at, facts, context, program, words, ask)
 			if op == null {
@@ -10437,6 +10467,8 @@ fn bounding_stmt(
 				else => {},
 			}
 			rules_pair_flush(walk, facts)
+			rules_span_flush(walk, facts, ask)
+			rules_span_arrive(walk, facts, target, ask)
 			return false
 		},
 		Stmt::For { .. } => {
@@ -14102,6 +14134,19 @@ fn bounding_turn_bounds(
 	return out
 }
 
+/// Whether one of `facts` says which number the term `e` is (`e == 0`): its
+/// floor beside that says nothing, and would take one of the places a
+/// question has for the facts nearest to it (`bounding_nearest`).
+fn bounding_number_known(walk: ref BoundsWalk, facts: ref Vec[i64], e: i64) -> bool {
+	for fact in facts {
+		let (kind, x, y) = bounding_two_children(walk.arena, fact)
+		if kind == 8 && x == e && bounding_constants_hold(walk.arena, y, y, 4) {
+			return true
+		}
+	}
+	return false
+}
+
 /// **A name for the value `name` has where a loop is reached**, handed
 /// back as a term; what held of that value is pushed onto `facts` (the
 /// facts the loop is reached with, before its changes are taken away). A
@@ -14120,6 +14165,11 @@ fn bounding_entry_value(mut walk: BoundsWalk, mut facts: BoundsFacts, name: Stri
 		if walk.arena.mentions(fact, name) {
 			copies.push(walk.arena.substitute(fact, given))
 		}
+	}
+	// The copy is no list's length by its name, so its floor is a fact.
+	if name.ends_with(".len()") && !bounding_number_known(walk, copies, e) {
+		let zero = walk.arena.int(0)
+		copies.push(walk.arena.ge(e, zero))
 	}
 	for copy in copies {
 		bounding_push(walk, facts, copy)
@@ -16031,7 +16081,7 @@ fn bounding_for(
 	let mut filled: Vec[String] = []
 	// A range whose start may lie past its end runs no turn there: its
 	// lists only grow, at least as long as where the loop was reached
-	// (#2826).
+	// (#2826), and by at least the count, which is below zero there (#4803).
 	let mut grown: Vec[String] = []
 	let mut count = 0
 	if counted && low != null && high != null {
@@ -16053,7 +16103,7 @@ fn bounding_for(
 			lists = filled_once(body, walk.pinned, words)
 		}
 		let not_empty = walk.arena.le(l, h)
-		if !lists.is_empty() && bounding_proves(walk, facts, not_empty, ask) {
+		if !lists.is_empty() {
 			let mut taken = 0
 			if closed {
 				taken = 1
@@ -16061,6 +16111,8 @@ fn bounding_for(
 			let one = walk.arena.int(taken)
 			let span = walk.arena.sub(h, l)
 			count = walk.arena.add(span, one)
+		}
+		if !lists.is_empty() && bounding_proves(walk, facts, not_empty, ask) {
 			filled = lists
 		} else {
 			grown = lists
@@ -16153,6 +16205,14 @@ fn bounding_for(
 		let now = walk.arena.var(length)
 		let above = walk.arena.ge(now, e)
 		bounding_push(walk, facts, above)
+		let moved = walk.arena.sub(now, e)
+		let by_count = walk.arena.ge(moved, count)
+		bounding_push(walk, facts, by_count)
+		if !bounding_number_known(walk, facts.facts, e) {
+			let zero = walk.arena.int(0)
+			let low_e = walk.arena.ge(e, zero)
+			bounding_push(walk, facts, low_e)
+		}
 	}
 	for (x, e) in left {
 		let v = walk.arena.var(x)
@@ -17042,6 +17102,7 @@ fn bounding_if_leaves(
 		bounding_if_join(walk, facts, changed, then_facts, else_facts, ask)
 		bounding_flag_join(walk, facts, changed, then_facts, else_facts, ask)
 		rules_pair_join(walk, facts, then_facts, else_facts, ask)
+		rules_span_join(walk, facts, then_facts, else_facts, ask)
 	}
 	return false
 }
@@ -18124,6 +18185,7 @@ fn bounding_method_call(
 	let frame = called_frame(call, method, context)
 	let receiver_path = path_of(receiver, words)
 	rules_pair_call(walk, facts, receiver_path, method, args, context, program, words, ask)
+	rules_span_call(walk, facts, receiver_path, method, args, context, program, words, ask)
 	if walk.checking {
 		let mut handed: Vec[String] = []
 		let mut hands: Vec[i64] = []
@@ -18160,6 +18222,7 @@ fn bounding_method_call(
 		let known = frame ?? nothing_changed()
 		bounding_by_frame(walk, facts, known, receiver, args, words)
 		let written = frame_at_call(known, receiver_path, frame_handed(args, words))
+		rules_span_flush(walk, facts, ask)
 		rules_after_call(walk, facts, call, path_of(receiver, words), context, false, written)
 		rules_places_given(
 			walk,
@@ -18250,6 +18313,7 @@ fn bounding_method_call(
 			bounding_forget(walk, facts, text)
 		}
 	}
+	rules_span_flush(walk, facts, ask)
 	rules_after_call(walk, facts, call, path_of(receiver, words), context, true, nothing_changed())
 }
 

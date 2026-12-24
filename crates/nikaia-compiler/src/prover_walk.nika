@@ -72,6 +72,10 @@ pub struct ProverWalk {
 	/// statement started with says nothing of the read
 	/// (`prover_reshaped_reads`).
 	pub reshaped: collections::BTreeSet[i64],
+	/// **What the bounds walk found of each function's result** (#4841,
+	/// ADR-prover-found-facts-v1 D8): its relations to the parameters, by the
+	/// ledger's key; empty until a claim is left open without them.
+	pub related: collections::BTreeMap[String, Vec[PostClaim]],
 }
 
 /// **A part of a value sink that reads a parameter** (ADR-raw-sinks-1 D7,
@@ -2889,6 +2893,16 @@ fn prover_let(
 					if target != null {
 						let bound = words.resolve(names[0]).clone()
 						called_whole = target?.whole_result ?? false
+						called_facts = prover_related_of(
+							walk,
+							c,
+							args,
+							config,
+							bound,
+							scope,
+							program,
+							words,
+						)
 						called_summed = prover_summed(
 							walk,
 							c,
@@ -3669,8 +3683,21 @@ fn prover_call_results(
 			}
 			let name = call_result_name(expr)
 			scope.rebind(walk.arena, name)
+			let facts = prover_related_of(
+				walk,
+				callee,
+				args,
+				config,
+				name,
+				scope,
+				program,
+				words,
+			)
 			scope.ints.insert(name.clone())
 			scope.loose.insert(name.clone())
+			for fact in facts {
+				scope.facts.push(fact)
+			}
 			let alts = prover_summed(
 				walk,
 				callee,
@@ -15167,7 +15194,7 @@ fn prover_postconditions_of(
 	if posts != null {
 		let function = free_function(program, words, callee) ?? return []
 		let all = arguments_in_order(function, args, config, words)
-		return postconditions_for(
+		let mut out = postconditions_for(
 			walk.arena,
 			posts ?? [],
 			function.params,
@@ -15177,6 +15204,11 @@ fn prover_postconditions_of(
 			words,
 			walk.state.pinned,
 		)
+		out.extend(prover_related_of(walk, callee, args, config, bound, scope, program, words))
+		return out
+	}
+	if walk.related.contains_key(callee) {
+		return prover_related_of(walk, callee, args, config, bound, scope, program, words)
 	}
 	let foreign = prover_foreign_contract(walk, callee, own, condition) ?? return []
 	return postconditions_for(
@@ -15184,6 +15216,35 @@ fn prover_postconditions_of(
 		foreign.ensures,
 		foreign.params,
 		args,
+		bound,
+		scope,
+		words,
+		walk.state.pinned,
+	)
+}
+
+/// **What the bounds walk found of a call's result** (#4841,
+/// ADR-prover-found-facts-v1 D8), of the name it is bound to: each relation of
+/// this file's function or method with the call's arguments in place of its
+/// parameters.
+fn prover_related_of(
+	mut walk: ProverWalk,
+	callee: String,
+	args: ref Vec[Expr],
+	config: ref Vec[ConfigArg],
+	bound: String,
+	scope: ref ProverScope,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[i64] {
+	let posts = walk.related.get(callee)?.clone() ?? return []
+	let function = prover_summed_function(program, words, callee) ?? return []
+	let all = arguments_in_order(function, args, config, words)
+	return postconditions_for(
+		walk.arena,
+		posts,
+		function.params,
+		all,
 		bound,
 		scope,
 		words,

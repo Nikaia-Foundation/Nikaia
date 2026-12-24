@@ -1,0 +1,81 @@
+/// A field another file of the package writes is named with its type (ADR-369
+/// D4, #4803): `at` of an `Other` is no write of `Walk.at`, so the rule
+/// `0 <= at` found of `Walk` stays and `self.xs[self.at]` is proved. The type
+/// is read off a list's item, a map's value, a call's result, a part of a
+/// tuple and a `match` with an arm that leaves. Each
+/// way is asked twice: `Other.at` written keeps the proof, `Walk.at` written
+/// that way takes it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn walker() -> String {
+	return "use std::collections\n\npub struct Walk { at: i64, xs: Vec[i64] }\n\nimpl Walk {\n\tpub fn step(ref mut self) {\n\t\tif self.at < self.xs.len() { self.at += 1 }\n\t}\n\tpub fn read(ref self) -> i64 {\n\t\tif self.at >= self.xs.len() { return 0 }\n\t\treturn self.xs[self.at]\n\t}\n}\n\npub struct Other { at: i64 }\n\npub struct Held { walks: Vec[Walk], others: Vec[Other], by: collections::BTreeMap[i64, Walk], off: collections::BTreeMap[i64, Other] }\n\npub fn walk() -> Walk { return Walk { at: 0, xs: [1] } }\n\npub fn other() -> Other { return Other { at: 0 } }\n\npub fn walk_two() -> (Walk, i64) { return (walk(), 1) }\n\npub fn other_two() -> (Other, i64) { return (other(), 1) }\n"
+}
+
+fn read_line(write: String) -> String throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"across\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write("src/a.nika", tmp, walker())
+	fs::write("src/b.nika", tmp, write)
+	let got = process::command(
+		toolchain(),
+		["check", "--bounds", "src/a.nika"]).dir(tmp.path().to_text()).env("NIKAIA_FRESH_WALKS",
+			"1").run()
+	for line in got.stdout.lines() {
+		if line.contains("self.xs[self.at]") {
+			return if line.contains(" proved") { "proved" } else { "checked" }
+		}
+	}
+	return f"no row, exit {got.code}: {got.stderr}"
+}
+
+fn both(what: String, other: String, walk: String) throws {
+	println(f"{what}: Other {read_line(other)}, Walk {read_line(walk)}")
+}
+
+fn main() throws {
+	both(
+		"item",
+		"pub fn f(mut h: Held, i: i64) { h.others[i].at = -9 }\n",
+		"pub fn f(mut h: Held, i: i64) { h.walks[i].at = -9 }\n",
+	)
+	both(
+		"popped",
+		"pub fn f(mut h: Held) {\n\tlet mut o = h.others.pop() ?? return\n\to.at = -9\n\th.others.push(o)\n}\n",
+		"pub fn f(mut h: Held) {\n\tlet mut o = h.walks.pop() ?? return\n\to.at = -9\n\th.walks.push(o)\n}\n",
+	)
+	both(
+		"value",
+		"pub fn f(mut h: Held) {\n\tlet mut o = h.off.remove(1) ?? return\n\to.at = -9\n\th.off.insert(1, o)\n}\n",
+		"pub fn f(mut h: Held) {\n\tlet mut o = h.by.remove(1) ?? return\n\to.at = -9\n\th.by.insert(1, o)\n}\n",
+	)
+	both(
+		"called",
+		"pub fn f() -> Other {\n\tlet mut o = other()\n\to.at = -9\n\treturn o\n}\n",
+		"pub fn f() -> Walk {\n\tlet mut o = walk()\n\to.at = -9\n\treturn o\n}\n",
+	)
+	both(
+		"tuple",
+		"pub fn f() -> Other {\n\tlet mut (o, _n) = other_two()\n\to.at = -9\n\treturn o\n}\n",
+		"pub fn f() -> Walk {\n\tlet mut (o, _n) = walk_two()\n\to.at = -9\n\treturn o\n}\n",
+	)
+	both(
+		"match",
+		"pub fn f(ref h: Held) -> i64 {\n\tlet mut o = match h.others.last() {\n\t\tnull => {\n\t\t\treturn 0\n\t\t},\n\t\trow => row.clone(),\n\t}\n\to.at = -9\n\treturn o.at\n}\n",
+		"pub fn f(ref h: Held) -> Walk {\n\tlet mut o = match h.walks.last() {\n\t\tnull => {\n\t\t\treturn walk()\n\t\t},\n\t\trow => row.clone(),\n\t}\n\to.at = -9\n\treturn o\n}\n",
+	)
+}
