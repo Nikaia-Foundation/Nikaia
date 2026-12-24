@@ -3007,8 +3007,7 @@ fn drive_sound_touched(paths: ref Vec[String]) -> bool {
 	return false
 }
 
-// Whether PATHS touch `crates/`: the compiler and std the guide's page
-// examples are built with.
+// Whether PATHS touch `crates/`: the compiler and std the page examples run with.
 fn drive_crates_touched(paths: Vec[String]) -> bool throws {
 	for p in paths {
 		if p.starts_with("crates/") { return true }

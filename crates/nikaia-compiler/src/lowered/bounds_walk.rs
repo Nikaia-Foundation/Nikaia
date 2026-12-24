@@ -3792,7 +3792,6 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
                 let text = words.resolve(name);
                 if facts.ints.contains(nikaia_std::index::as_text(&text)) && bounding_present(&walk, facts, text) { return Some(walk.arena.var(text)); }
             },
-            Expr::MethodCall { .. } => { if bounding_leaves(fallback) { return bounding_lin(walk, held, facts, context, program, words); } },
             _ => { },
         }; },
         Expr::MethodCall { receiver, method, args, .. } => {
@@ -6916,6 +6915,7 @@ pub(crate) fn bounding_loop_proposals<__S0: nikaia_std::hash::Seed>(walk: &mut B
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_while_proposals<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, start: i64, cond: &Expr, bindings: Option<&Vec<winnow_grammar::Symbol>>, body: &Block, entry: &BoundsFacts, changed: &BoundsChanged, context: &BoundsContext, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProposals {
     #[allow(unused_mut)] let mut out = BoundsProposals { ghosts: vec![], fixed: vec![], candidates: vec![] };
+    if leaves_from_a_value(body, &mut |e| { bounding_no_throw(e) }, &mut |e| { bounding_no_holes(e) }, false) { return out; }
     #[allow(unused_mut)] let mut state: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     let mut ints = entry.ints.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
     let constants = walk.shape.constants.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out; #[allow(unused_mut, clippy::redundant_locals)] let mut state = state;
