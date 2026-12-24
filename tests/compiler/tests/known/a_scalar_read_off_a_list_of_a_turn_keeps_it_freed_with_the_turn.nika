@@ -1,0 +1,49 @@
+// Known defect: Reading a scalar field off a long list outside an operator overflows the stack at the end of a loop turn (#5104)
+struct Cell { value: i64, next: Cell? }
+
+fn twice(n: i64) -> i64 sync {
+	return n * 2
+}
+
+fn added() -> i64 sync {
+	let mut total = 0
+	for _ in 0..<3 {
+		let mut head = Cell { value: 0, next: null }
+		for i in 1..<1000000 {
+			head = Cell { value: i, next: head }
+		}
+		total += head.value
+	}
+	return total
+}
+
+fn bound() -> i64 sync {
+	let mut total = 0
+	for _ in 0..<3 {
+		let mut head = Cell { value: 0, next: null }
+		for i in 1..<1000000 {
+			head = Cell { value: i, next: head }
+		}
+		let got = head.value
+		total = total + got
+	}
+	return total
+}
+
+fn handed() -> i64 sync {
+	let mut total = 0
+	for _ in 0..<3 {
+		let mut head = Cell { value: 0, next: null }
+		for i in 1..<1000000 {
+			head = Cell { value: i, next: head }
+		}
+		total = total + twice(head.value)
+	}
+	return total
+}
+
+fn main() throws {
+	println(f"{added()}")
+	println(f"{bound()}")
+	println(f"{handed()}")
+}
