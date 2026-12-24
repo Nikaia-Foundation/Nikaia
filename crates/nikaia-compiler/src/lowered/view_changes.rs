@@ -1140,7 +1140,13 @@ pub(crate) fn vc_lent_parts(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_
     match value {
         Expr::StructLit { fields, .. } => {
             for field in fields.iter() {
-                let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let given = match &field.value {
+                    None => {
+                        if ask.lent_fields.contains(&field_key(value, fields, field)) { out.push(Expr::Variable(field.name, fresh_id())); }
+                        continue;
+                    },
+                    Some(v) => v,
+                };
                 if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } else { vc_lent_parts(given, ask, out); }
             }
         },
@@ -1210,6 +1216,7 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
             },
             _ => { },
         }
+        for view in vc_landed(&at, ask) { views.push(view); }
         for view in vc_stored_views(&stmt.node, &at, &views, ask, &walk) { views.push(view); }
         let mut inner_views = views.copy_owned();
         if looping {
@@ -1222,7 +1229,12 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
             Stmt::For { iter, .. } => {
                 match vc_loop_view(iter, &at, ask) {
                     None => { },
-                    Some(lent) => { inner_views.push(lent); },
+                    Some(lent) => {
+                        let mut lent = lent;
+                        let (roots, _) = vc_through(&nikaia_std::index::or(root_of(ask.names, iter), || "".into()), String::from(""), &views);
+                        for landed in roots.iter() { if vc_last_landed(&views, landed) { lent.roots.insert(nikaia_std::block::Text::from(landed.to_string())); } }
+                        inner_views.push(lent);
+                    },
                 }
             },
             _ => { },
@@ -1346,8 +1358,32 @@ pub(crate) fn vc_assign(block: &Block, j: i64, target: &Expr, whole: bool, at: &
         let bound = nikaia_std::index::or(*nikaia_std::index::get(&walk.lets, &root), || 0);
         walk.give_ups.kept.insert(bound, nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&views, (viewer) as usize) }.name.to_string()));
     }
-    if whole { for view in views.iter_mut() { (*view).roots.remove(nikaia_std::index::as_text(&root)); } }
+    if whole {
+        for view in views.iter_mut() { (*view).roots.remove(nikaia_std::index::as_text(&root)); }
+        let mut kept: Vec<VcView> = vec![];
+        for view in views.iter() { if view.name != root || !vc_is_landed(view) { kept.push(view.clone()); } }
+        *views = kept;
+    }
 }
+
+#[inline(always)]
+pub(crate) fn vc_landed(at: &Span, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<VcView> {
+    let mut out: Vec<VcView> = vec![];
+    let landed = match ask.positions.get(&(unsafe { nikaia_std::proven::sub::<i64>(-1, at.start as i64) })) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    out.reserve(landed.iter().size_hint().0); for (name, place) in landed.iter() {
+        let mut view = match vc_place_view(at, name, place, &vec![], ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        view.lent_only = true;
+        view.from = format!("{}", LANDED_VIEW);
+        out.push(view);
+    }
+    out
+}
+
+pub(crate) const LANDED_VIEW: &str = "landed";
+
+pub(crate) fn vc_is_landed(view: &VcView) -> bool { view.from == LANDED_VIEW }
+
+pub(crate) fn vc_last_landed(views: &[VcView], root: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match views.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |view| { vc_is_landed(view) && view.roots.contains(nikaia_std::index::as_text(&root)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn vc_let(name: &str, value: &Expr, at: &Span, views: &mut Vec<VcView>, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut VcWalk) {
     let mut left: Vec<VcView> = vec![];

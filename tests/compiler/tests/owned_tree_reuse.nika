@@ -1,0 +1,147 @@
+// ADR-views-v5 D36 (#577): a function that rebuilds its tree works in the boxes
+// of the tree where the call is the tree's last use. Counted: a tree rebuilt so
+// makes none. An arm that builds a smaller node drops the rest, one that needs a
+// box more than it holds makes that one, and a failure half way loses nothing.
+// A tree read again is lent. The `pub` functions leave their boxes outside of the
+// task's block (ADR-327 D17), the others in it, so each kind meets its own.
+use std::mem
+
+pub enum Tree { Leaf, Node(Tree, i64, Tree) }
+pub enum Ex { Num(i64), Neg(Ex), Add(Ex, Ex) }
+
+fn inc(t: Tree) -> Tree {
+	return match t {
+		Tree::Leaf => Tree::Leaf,
+		Tree::Node(l, v, r) => Tree::Node(inc(l), v + 1, inc(r)),
+	}
+}
+
+// The parts change places.
+fn mirrored(t: Tree) -> Tree {
+	return match t {
+		Tree::Leaf => Tree::Leaf,
+		Tree::Node(l, v, r) => Tree::Node(mirrored(r), v * 10, mirrored(l)),
+	}
+}
+
+fn build(d: i64) -> Tree {
+	if d == 0 { return Tree::Leaf }
+	return Tree::Node(build(d - 1), d, build(d - 1))
+}
+
+fn total(t: Tree) -> i64 {
+	return match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, v, r) => total(l) + v + total(r),
+	}
+}
+
+fn shown(t: Tree) -> String {
+	return match t {
+		Tree::Leaf => ".",
+		Tree::Node(l, v, r) => f"({shown(l)}{v}{shown(r)})",
+	}
+}
+
+pub fn fold(e: Ex) -> Ex {
+	return match e {
+		Ex::Num(n) => Ex::Num(n + 0),
+		Ex::Add(Ex::Num(a), Ex::Num(b)) => Ex::Num(a + b),
+		Ex::Add(l, r) => Ex::Add(fold(l), fold(r)),
+		Ex::Neg(x) => Ex::Neg(fold(x)),
+	}
+}
+
+pub fn spread(e: Ex) -> Ex {
+	return match e {
+		Ex::Num(n) => Ex::Num(n + 0),
+		Ex::Neg(x) => Ex::Neg(spread(x)),
+		Ex::Add(l, r) => Ex::Add(Ex::Num(1), Ex::Add(spread(l), spread(r))),
+	}
+}
+
+pub fn grown(e: Ex) -> Ex {
+	return match e {
+		Ex::Num(n) => Ex::Neg(Ex::Num(n + 0)),
+		Ex::Neg(x) => Ex::Add(grown(x), Ex::Num(5)),
+		Ex::Add(l, _) => Ex::Neg(grown(l)),
+	}
+}
+
+fn text(e: Ex) -> String {
+	return match e {
+		Ex::Num(n) => f"{n}",
+		Ex::Neg(x) => f"-{text(x)}",
+		Ex::Add(l, r) => f"({text(l)}+{text(r)})",
+	}
+}
+
+pub fn sums(d: i64) -> Ex {
+	if d == 0 { return Ex::Num(d + 1) }
+	return Ex::Add(sums(d - 1), Ex::Neg(sums(d - 1)))
+}
+
+pub fn made(d: i64) -> Tree {
+	if d == 0 { return Tree::Leaf }
+	return Tree::Node(made(d - 1), d, made(d - 1))
+}
+
+pub fn checked(t: Tree, most: i64) -> Tree throws {
+	return match t {
+		Tree::Leaf => Tree::Leaf,
+		Tree::Node(l, v, r) => Tree::Node(checked(l, most), small(v, most), checked(r, most)),
+	}
+}
+
+pub enum Refused { Large }
+
+impl Error for Refused {
+	fn message(ref self) -> String { return "too large" }
+}
+
+fn small(v: i64, most: i64) -> i64 throws {
+	if v > most { throw Refused::Large }
+	return v + 1
+}
+
+fn main() throws {
+	let t = build(10)
+	let start = mem::allocations()
+	let u = inc(t)
+	println(f"inc: {mem::allocations() - start}")
+	println(total(u))
+
+	// Read again: lent, and the tree is as it was.
+	let k = build(10)
+	let v = inc(k)
+	println(f"{total(k)} {total(v)}")
+	println(shown(mirrored(build(3))))
+
+	// `sums(5)` has 32 numbers, 31 sums and 31 signs.
+	let e = sums(5)
+	let before_fold = mem::allocations()
+	let g = fold(e)
+	println(f"fold: {mem::allocations() - before_fold}")
+	println(text(g).bytes.len())
+	println(text(fold(Ex::Add(Ex::Add(Ex::Num(1), Ex::Num(2)), Ex::Neg(Ex::Num(4))))))
+
+	// Each sum needs two boxes more than it has: its own two hold the parts.
+	let s = sums(5)
+	let before_spread = mem::allocations()
+	let wide = spread(s)
+	println(f"spread: {mem::allocations() - before_spread}")
+	println(text(wide).bytes.len())
+	println(text(spread(Ex::Add(Ex::Num(2), Ex::Neg(Ex::Add(Ex::Num(3), Ex::Num(4)))))))
+	println(text(grown(Ex::Add(Ex::Neg(Ex::Num(2)), Ex::Num(3)))))
+
+	let c = made(10)
+	let before_check = mem::allocations()
+	let d = checked(c, 10)
+	println(f"checked: {mem::allocations() - before_check}")
+	println(total(d))
+	let half = checked(made(4), 3) catch {
+		println("failed half way")
+		Tree::Leaf
+	}
+	println(total(half))
+}

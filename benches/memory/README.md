@@ -47,18 +47,20 @@ Rust, and one growth per label (see below).
   idiomatic Rust (`format!` and `entry`: 1,048,410,686 Ir, 1,999,827 allocs);
   the tuned Rust above reuses one buffer for the key.
 * **Behind, by design**: nqueens, rbtree-ck and part of deriv keep old values
-  while building new ones. Nikaia copies a value that is used again
-  (ADR-005 §3, ADR-037 D3, ADR-tether-v1 D3, `docs/automatic-clone.md`);
-  sharing is written with `Shared[T]` / `SharedMut[T]` (ADR-312 D1/D2). The
-  idiomatic programs do not, so they pay the copy.
+  while building new ones. Nikaia never copies behind the program's back: a
+  value used again after it was given away is refused (`NK2105`) until the
+  program writes the copy with `.clone()` (ADR-005 §3, ADR-037 D3,
+  ADR-tether-v1 D3), and then it pays for that copy. Sharing instead is
+  written with `Shared[T]` / `SharedMut[T]` (ADR-312 D1/D2); the idiomatic
+  programs write the clones, so they pay the copies.
 * **Behind, defects** (each with a probe):
   * A boxed child put back unchanged into the rebuilt node keeps its box
     (#4763): rbtree, cfold, deriv.
   * A variant without values in a boxed field costs an allocation (a tree
     allocates for every leaf) (#4768): rbtree, cfold, deriv.
-  * A tree rebuilt by value reuses the memory of the node it replaces (#577):
-    waits for the decision that a function gets its argument's memory at the
-    caller's last use (#4760).
+  * A function that takes its tree by value (rbtree, cfold, deriv) still makes
+    a new box for each node it rebuilds. One that only reads its tree reuses
+    the boxes at the tree's last use (#577).
   * A list that grows past a page in a task block is copied whole at every
     growth (#4771): buffers, 24 % of its instructions in `memcpy`.
   * An f-string's text is not sized ahead, so every f-string with a hole grows

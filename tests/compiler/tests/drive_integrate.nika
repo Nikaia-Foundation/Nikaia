@@ -91,9 +91,6 @@ fn main() throws {
     println("lowered files the worktree's index lacks: " + sh(red, "git -C target/ledger-tree diff --name-only | wc -l"))
     println("== merged again")
     println(named(lane, named(red, drive(nikaia, repo, red, ["--queue-merge-using", "false", "false", "true", "briefs/red", "bugs"]))))
-    println("== once it is published on red/next")
-    sh(red, "git push -q origin HEAD:refs/heads/red/next")
-    println(named(lane, drive(nikaia, repo, red, ["--queue-list"])))
     println("== once it is on develop")
     sh(red, "git push -q origin HEAD:develop")
     println(named(lane, drive(nikaia, repo, red, ["--queue-list"])))
@@ -105,25 +102,25 @@ fn main() throws {
     let red2 = f"{base}/red2"
     let failed = drive(nikaia, repo, red2, ["--queue-merge-using", "true", "false", "true", "briefs/red", "solver"])
     println(named(lane, named(red2, failed)))
-    // A merge publishes nothing: red/next stays where it was, also for a batch
-    // whose ledgers were refreshed green; one whose refresh failed says so.
-    // The short check publishes (drive_red_next.nika).
+    // A batch whose ledger refresh failed says so, one refreshed green does not.
     for fails in [true, false] {
         println(if fails { "== a batch whose ledgers fail" } else { "== the same batch, its ledgers green" })
         let name = if fails { "red3" } else { "red4" }
-        sh(base, f"git clone -q -b develop origin.git {name}; cd {name}; {id}; echo target/ >> .git/info/exclude; git reset -q --hard HEAD~2; mkdir -p scripts; echo stub > scripts/ledgers.nika; git add -A; git commit -q -m 'a ledgers script'; git push -q --force origin HEAD:refs/heads/red/next")
+        sh(base, f"git clone -q -b develop origin.git {name}; cd {name}; {id}; echo target/ >> .git/info/exclude; git reset -q --hard HEAD~2; mkdir -p scripts; echo stub > scripts/ledgers.nika; git add -A; git commit -q -m 'a ledgers script'")
         let at = f"{base}/{name}"
         // The stub `cargo build`: a compiler whose every run ends as asked.
         let code = if fails { "1" } else { "0" }
         sh(base, f"mkdir -p {name}-bin; printf '#!/bin/sh\\nmkdir -p \"$CARGO_TARGET_DIR/fast\"\\nprintf \"#!/bin/sh\\\\nexit {code}\\\\n\" > \"$CARGO_TARGET_DIR/fast/nikaia\"\\nchmod +x \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > {name}-bin/cargo; chmod +x {name}-bin/cargo")
         let path = sh(base, "echo $PATH")
         let real = env::var("CARGO") ?? sh(base, "command -v cargo")
+        // Its own temp directory: after the ledgers the drive removes the
+        // sandboxes of dead runs from it and prints a line where one was.
+        sh(base, "mkdir -p drive-tmp")
         let run = process::command(
             nikaia,
             ["run", f"{repo}/scripts/drive.nika", "--", "--queue-merge-using", "true", "true", "true", "briefs/red", "solver"],
-        ).dir(at).env("NIKAIA_DRIVE_MERGE_WAIT", "0").env("PATH", f"{base}/{name}-bin:{path}").env("CARGO", real).run()
+        ).dir(at).env("NIKAIA_DRIVE_MERGE_WAIT", "0").env("PATH", f"{base}/{name}-bin:{path}").env("CARGO", real).env("TMPDIR", f"{base}/drive-tmp").run()
         let merged = run.stdout.trim().clone()
         println(named(lane, named(at, merged)))
-        println(named(at, sh(at, "git ls-remote origin refs/heads/red/next | cut -f1")))
     }
 }

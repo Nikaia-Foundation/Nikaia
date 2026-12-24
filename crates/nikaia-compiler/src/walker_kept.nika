@@ -7,6 +7,7 @@
 // writes the cache and hands over what only it holds.
 
 use std::hash
+use std::node_id
 use std::winnow_grammar
 
 /// **The key `lower-std` keeps a walk under for itself**: the walker's digest,
@@ -31,10 +32,29 @@ pub fn walker_own_key(
 	if !bounds_walks_own(kani, locked, unproved) {
 		return null
 	}
-	// `{:#?}` writes a node's number (`NodeId`), `{:?}` does not.
-	let read = f"{facts:#?}"
-	let text = f"own 2\n{holds}\n{plain}\n{trees()}\n{hash::sha256_hex(read.bytes().collect())}\n{numbered}\n"
+	return walker_own_text(holds, plain, trees(), facts, numbered)
+}
+
+/// The key of [`walker_own_key`], once a run has one.
+fn walker_own_text(
+	holds: String,
+	plain: String,
+	trees: String,
+	facts: ref CheckFacts,
+	numbered: u32,
+) -> String sync {
+	// `{:+?}` writes a node's number, as in `walker_item`.
+	let read = f"{facts:+?}"
+	let text = f"own 3\n{holds}\n{plain}\n{trees}\n{hash::sha256_hex(read.bytes().collect())}\n{numbered}\n"
 	return hash::sha256_hex(text.bytes().collect())
+}
+
+/// **One item of a tree a walk reads, hashed**: every field of it, and every
+/// node's number, which a walk's answers are keyed on. `{:+?}` writes that
+/// number (`NodeId`) and `{:?}` does not; `{:#?}` writes the same on many
+/// lines, which costs more to write.
+pub fn walker_item(item: ref Spanned[Item]) -> String sync {
+	return hash::sha256_hex(f"{item:+?}".bytes().collect())
 }
 
 /// **What is kept of a walk this run may take**: under `own`, where the run
@@ -146,6 +166,38 @@ test "a walk is kept only where its key is the same after it" {
 	assert(!walker_keeps("a", "b"))
 	assert(!walker_keeps("a", null))
 	assert(!walker_keeps(null, null))
+}
+
+/// A tree of one item for the tests: a constant that is `value`, its node
+/// numbered `number`.
+fn walker_tree(value: bool, number: u32) -> Spanned[Item] sync {
+	return Spanned {
+		node: Item::Comptime {
+			name: winnow_grammar::Symbol::from_index(0),
+			ty: null,
+			value: Expr::LitBool(value, node_id::NodeId::numbered(number)),
+			public: false,
+			bounds: [],
+		},
+		span: Span::nowhere(),
+		doc: null,
+		attributes: [],
+	}
+}
+
+test "a change in the tree discards the walk kept for it" {
+	let facts = CheckFacts::empty()
+	let tree = walker_item(walker_tree(true, 7))
+	let kept = walker_own_text("walker", "plain", tree, facts, 9)
+	let same = walker_item(walker_tree(true, 7))
+	assert(walker_keeps(kept, walker_own_text("walker", "plain", same, facts, 9)))
+	// Another value at the same node, and the same value at another node.
+	let changed = walker_item(walker_tree(false, 7))
+	assert(!walker_keeps(kept, walker_own_text("walker", "plain", changed, facts, 9)))
+	let renumbered = walker_item(walker_tree(true, 8))
+	assert(!walker_keeps(kept, walker_own_text("walker", "plain", renumbered, facts, 9)))
+	// More nodes of the file numbered before the walk.
+	assert(!walker_keeps(kept, walker_own_text("walker", "plain", same, facts, 10)))
 }
 
 test "no two jobs share an id, and too many jobs have none" {

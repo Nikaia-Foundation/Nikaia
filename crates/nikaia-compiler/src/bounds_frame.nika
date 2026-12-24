@@ -52,6 +52,7 @@ fn bounds_around(
 		changing_methods: bm_changing_methods(ledgers),
 		changing_params: bm_changing_params(ledgers),
 		changing_receivers: collections::BTreeSet(),
+		lands: bm_lands(ledgers),
 		frames: collections::BTreeMap(),
 		rules: [],
 		rules_unread: collections::BTreeSet(),
@@ -157,7 +158,8 @@ fn bounds_around(
 	// **The private functions their callers may bound** (ADR-prover-found-facts-v1 D11),
 	// those of the files beside it asked at its calls, and its own taken
 	// with what their calls there proved (#1402).
-	context.around.derived = derived_of(program, beside, foreign, taken, words)
+	let met = derived_met(program, beside, words)
+	context.around.derived = derived_of(program, met, foreign, taken, words)
 	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
 	// their bounds are found by `bounds_fields`, before the bodies' walks.
 	let seen = fields_seen(program, beside, context.around, words)

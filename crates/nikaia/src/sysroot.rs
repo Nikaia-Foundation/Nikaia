@@ -342,9 +342,13 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         said.push_str(&sync_refusals(path, &source, &pauses));
         anyhow::bail!("{said}");
     }
-    let lowered =
-        crate::emit::emit_std_against(&parsed, &beside, &own, &crate::contracts::Ledger::blank())
-            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    let lowered = crate::emit::emit_std_against(
+        &parsed,
+        &beside,
+        &std::sync::Arc::new(own),
+        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+    )
+    .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
     Ok(lowered.rust)
 }
 
@@ -1004,6 +1008,7 @@ fn lower_package_in_book(
     // builds while the ledger is inferred, not alone in a file's check.
     crate::comptime_run::bundle_ahead_for(&parsed);
     let (described, mut library, facts_reusable) = tools_library(manifest)?;
+    let described = std::sync::Arc::new(described);
     // **A path into the crate's own Rust** (ADR-294 D23, ADR-rust-boundary-1
     // D24): where the described ledger is `crate.contracts` (D25), the first
     // word of each entry is a head a file calls without a `use`, and
@@ -1184,7 +1189,15 @@ fn lower_package_in_book(
         if from_cache && all_kept().is_none() {
             continue;
         }
-        break (own, inferred, provenance, graphs, names);
+        // Counted, so that every file is lowered against this one ledger and
+        // none against a copy of it.
+        break (
+            std::sync::Arc::new(own),
+            inferred,
+            provenance,
+            graphs,
+            names,
+        );
     };
     drop(views);
     timer.lap("names");
@@ -1457,10 +1470,10 @@ fn with_tests_as_functions(
 /// against `own` and `library`, as a `sync` promise would check them.
 pub(crate) fn with_test_contracts(
     again: &crate::parser::Parsed,
-    own: &crate::contracts::Ledger,
+    own: &std::sync::Arc<crate::contracts::Ledger>,
     library: &crate::contracts::Ledger,
     count: usize,
-) -> (crate::contracts::Ledger, Vec<bool>) {
+) -> (std::sync::Arc<crate::contracts::Ledger>, Vec<bool>) {
     let names: Vec<String> = (0..count as i64)
         .map(nikaia_compiler::modules::test_function)
         .collect();
@@ -1473,10 +1486,11 @@ pub(crate) fn with_test_contracts(
         library,
         &names,
     );
-    let mut ledger = own.clone();
+    // Copied by the first test that pauses, and shared where none does.
+    let mut ledger = std::sync::Arc::clone(own);
     for (name, pauses) in names.into_iter().zip(&pausing) {
         if *pauses {
-            ledger
+            std::sync::Arc::make_mut(&mut ledger)
                 .functions
                 .insert(name, crate::contracts::FnContract::empty());
         }

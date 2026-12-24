@@ -247,7 +247,7 @@ impl CheckState {
         self.findings.push(check_refusal("NK1228", span, format!("`{}` is a package, and a `dsl` block names a grammar.", name), vec![String::from("A grammar from a package is named with its package, as every name from one is.")], Some(format!("Write `dsl {}::Grammar`, naming the grammar `{}` offers.", name, name))));
         true
     }
-    pub(crate) fn through_a_package_unread(&self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn through_a_package_unread(&self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         let func = match expr {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
             Expr::Path(_, _) => expr,
@@ -282,15 +282,10 @@ pub fn fields_by_base(own: &Ledger, library: &Ledger) -> collections::BTreeMap<S
 pub(crate) fn item_fields_of(ledger: &Ledger, index: &mut collections::BTreeMap<String, Vec<Ty>>) {
     for (key, contract) in ledger.types.iter() {
         let base = item_last_segment(key);
-        let mut held = item_held(&index, &base);
+        let mut held = nikaia_std::index::or(index.remove(nikaia_std::index::as_text(&base)), || vec![].into());
         held.reserve(contract.fields.iter().size_hint().0); for f in contract.fields.iter() { held.push(f.ty.clone()); }
         index.insert(base, held);
     }
-}
-
-pub(crate) fn item_held(index: &collections::BTreeMap<String, Vec<Ty>>, base: &str) -> Vec<Ty> {
-    let found = match index.get(nikaia_std::index::as_text(&base)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-    found.copy_owned()
 }
 
 pub(crate) fn item_has_a_default(ty: &Ty) -> bool {
@@ -447,7 +442,7 @@ pub(crate) fn item_variant_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, 
 }
 
 impl CheckState {
-    pub(crate) fn a_placeholder(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, subject: &Ty) -> Option<String> {
+    pub(crate) fn a_placeholder(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &Ty) -> Option<String> {
         let name = match item_plain_name(subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let declared = item_enum_placeholder_in(&world.here, &name);
         if declared.is_some() { return Some(match declared { Some(__nikaia_value) => __nikaia_value, None => return None }); }
@@ -474,11 +469,11 @@ impl CheckState {
         let joined = nikaia_std::block::Text::from(holes.join(", "));
         Some(format!("{} {{ {} }}", name, joined))
     }
-    pub(crate) fn a_stand_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Option<String> {
+    pub(crate) fn a_stand_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> Option<String> {
         if item_has_a_default(ty) { return Some(String::from("")); }
         self.a_placeholder(world, ty)
     }
-    pub(crate) fn shape_of(&self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &str) -> Option<Vec<FieldContract>> {
+    pub(crate) fn shape_of(&self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &str) -> Option<Vec<FieldContract>> {
         if !self.enums.contains_key(nikaia_std::index::as_text(&on)) { return self.fields_of(world, on); }
         let known = match self.enums.get(nikaia_std::index::as_text(&on)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         #[allow(unused_mut)] let mut variants: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -498,7 +493,7 @@ impl CheckState {
         out.reserve(variants.iter().size_hint().0); for variant in variants.iter() { out.push(FieldContract { name: nikaia_std::block::Text::from(variant.to_string()), ty: Ty::Named { name: String::from("$Variant"), args: vec![], view: false }, public: true, default: String::from(""), attributes: vec![] }); }
         Some(out)
     }
-    pub(crate) fn a_function_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
+    pub(crate) fn a_function_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
         let declared = self.lookup(name).is_some() || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || self.modules.contains(nikaia_std::index::as_text(&name)) || self.grammars.contains_key(nikaia_std::index::as_text(&name)) || self.foreign_names.contains(nikaia_std::index::as_text(&name)) || self.variant_parts.contains_key(nikaia_std::index::as_text(&name)) || is_hull(name) || name == "access_all" || name == "update_all" || name == "panic" || name == "asset" || name == "assert" || name == "assume" || name == "@likely" || name == "@unlikely" || imports_a_package(view, name);
         if declared { return; }
         let mut known: Vec<String> = vec![];
@@ -513,7 +508,7 @@ impl CheckState {
         }
         self.findings.push(check_refusal("NK1117", span, format!("There's no function called `{}`.", name), vec![String::from("A function called by its name alone is one of yours or one that's always available. A function from a package is called with the package's name in front: `package::name(…)`.")], Some(help)));
     }
-    pub(crate) fn a_trait_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, written: &str, span: &Span) {
+    pub(crate) fn a_trait_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str, span: &Span) {
         let at = nikaia_std::text::find_first(&written, &"::");
         if at.is_some() {
             let head = nikaia_std::block::Text::from({ let __nikaia_at = (match at { Some(__nikaia_value) => __nikaia_value, None => return }.start).byte(); unsafe { nikaia_std::proven::text_cut(&written, 0, __nikaia_at) } }.to_string());
@@ -534,7 +529,7 @@ impl CheckState {
         }
         self.findings.push(check_refusal("NK1117", span, format!("There's no trait called `{}`.", written), vec![because], Some(help)));
     }
-    pub(crate) fn a_head_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, head: &str, written: &str, span: &Span) {
+    pub(crate) fn a_head_nothing_declares(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, head: &str, written: &str, span: &Span) {
         let head = view.unaliased(head);
         let prefix = format!("{}::", head);
         let mut declared = self.structs.contains_key(nikaia_std::index::as_text(&head)) || self.enums.contains_key(nikaia_std::index::as_text(&head));
@@ -732,7 +727,7 @@ pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_
 }
 
 impl CheckState {
-    pub(crate) fn types_that_contain_themselves(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    pub(crate) fn types_that_contain_themselves(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         match world.package {
             None => {
                 let mut files: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_>> = vec![world.here.clone()];

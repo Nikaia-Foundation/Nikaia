@@ -14,6 +14,8 @@ use std::collections
 pub struct CheckUse {
 	pub at: i64,
 	pub path: String,
+	/// Which of `reads_on_paths` it is.
+	pub index: i64,
 }
 
 // One report of parts that are missing at one place: the subject, the place the
@@ -584,6 +586,7 @@ impl CheckState {
 				&& read.binding == taken.binding
 				&& !choices_apart(taken.choices, read.choices)
 				&& before_the_end
+				&& !self.flow.landed_reads.contains(at)
 				&& (read.at >= taken.at || (read.at == taken.from
 					&& read.seq > taken.seq
 					&& !self.read_in_another_arm(read, taken))) {
@@ -610,7 +613,7 @@ impl CheckState {
 					return null
 				}
 		}
-		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone() }
+		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone(), index: best }
 	}
 
 	/// **Whether `read` stands in another arm than the value that was taken**
@@ -1118,7 +1121,9 @@ impl CheckState {
 		let pending = self.flow.pending_concatenations.clone()
 		self.flow.pending_concatenations = []
 		for one in pending {
-			if self.read_beside(one.taken) || self.first_read_after(one.taken) != null {
+			if self.facts.landed_reads.contains_key(one.node)
+				|| self.read_beside(one.taken)
+				|| self.first_read_after(one.taken) != null {
 				self.facts.lent_concatenated.insert(one.node)
 			}
 		}
@@ -1301,7 +1306,8 @@ impl CheckState {
 			if !one.task && self.flow.starts_async {
 				continue
 			}
-			if (!one.task && self.read_later_beside(one.taken))
+			if self.facts.landed_reads.contains_key(one.node)
+				|| (!one.task && self.read_later_beside(one.taken))
 				|| self.first_read_after(one.taken) != null {
 					continue
 				}
@@ -1422,7 +1428,7 @@ impl CheckState {
 				))
 				continue
 			}
-			found.push(check_refusal(
+			let mut finding = check_refusal(
 				"NK2105",
 				Span { start: used.at as u32, end: used.at as u32 },
 				message,
@@ -1431,7 +1437,20 @@ impl CheckState {
 					"Numbers, `bool`s, `scalar`s and views would be fine: they're copied.",
 				],
 				f"If both need it, hand over a copy: `{a_copy_said(name, taken.ty)}`.",
-			))
+			)
+			// **What ended the reading in the list it was pushed onto**
+			// (ADR-views-v5 D37).
+			match landed_said(self, taken, used.index) {
+				null => {},
+				(why, label) => {
+					finding.notes.insert(0, why)
+					finding.labels.push(
+						CheckLabel { span: finding.span.clone(), word: "", text: "", main: true },
+					)
+					finding.labels.push(label)
+				},
+			}
+			found.push(finding)
 		}
 		self.handed = []
 		self.gives = []
@@ -2364,7 +2383,7 @@ impl CheckState {
 		let replaces = self.flow.replaces.clone()
 		self.flow.replaces = []
 		for (one, by) in replaces {
-			if self.a_clone_read_after(one) {
+			if self.facts.landed_reads.contains_key(one.node) || self.a_clone_read_after(one) {
 				continue
 			}
 			let mut lent = false
@@ -2841,7 +2860,7 @@ impl CheckState {
 		self.flow.clone_loans = []
 		self.flow.clone_owners.clear()
 		for one in clones {
-			if self.a_clone_read_after(one) {
+			if self.facts.landed_reads.contains_key(one.node) || self.a_clone_read_after(one) {
 				continue
 			}
 			let mut lent = false

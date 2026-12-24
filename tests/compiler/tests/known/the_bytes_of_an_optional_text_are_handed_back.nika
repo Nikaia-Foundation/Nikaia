@@ -1,0 +1,9 @@
+// Known defect: The bytes of an optional text handed back with `?.bytes` are an internal compiler error (#4869)
+
+fn f(label: String?) -> Bytes? {
+	return label?.bytes
+}
+
+fn main() throws {
+	println(f("abc")?.len() ?? 0)
+}

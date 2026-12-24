@@ -753,7 +753,7 @@ pub struct CheckWorld {
 	pub here_at: i64,
 	/// **The fields of every type in `own` and `library`, by the type's own
 	/// name**: what a cleanup or a teardown a type holds is asked through.
-	pub fields_by_base: collections::BTreeMap[String, Vec[Ty]],
+	pub fields_by_base: ref collections::BTreeMap[String, Vec[Ty]],
 	/// **What each type the package's other files declare is made of**, by
 	/// its name (`check_parts_beside`), read once for the file.
 	pub parts_beside: collections::BTreeMap[String, Vec[Ty]],
@@ -780,8 +780,12 @@ pub struct CheckWorld {
 	pub races: Vec[String],
 	/// **Where each callee is declared** (#4452), by its key (`size`, or
 	/// `Shelf::size` for a method): the first declaration in `here`, then in
-	/// `beside`, as `check_callees` indexes them once for the file.
+	/// `beside`, as `check_callees` indexes them once for the file. With a
+	/// `package` only those of `here`: the others are the package's `callees`.
 	pub callees: collections::BTreeMap[String, CheckCallee],
+	/// The files `package` was made from, in its order, which its `callees`
+	/// point into; empty without one.
+	pub package_files: ref Vec[ParsedView],
 }
 
 /// **Where a callee is declared** (#4452): the file (-1 for `here`, else its
@@ -807,6 +811,9 @@ pub struct CheckPackage {
 	/// The members a type holds itself through, boxed
 	/// (`item_contain_themselves`, ADR-246 D1).
 	pub boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// Where each callee the files declare stands (`check_package_callees`,
+	/// #4452): a check asks its own file's `callees` first.
+	pub callees: collections::BTreeMap[String, CheckCallee],
 }
 
 /// **The names the files of a package read** (#2685): how many files read
