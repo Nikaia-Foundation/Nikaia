@@ -1,0 +1,35 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 14557
+STOP-HOOK watch 2026-12-24T18:43:24Z: emptied in /root, written 3532 s ago, container up 3533 s
+STOP-HOOK start 2026-12-24T18:43:24Z: already empty in /root
+BACKUP cce38fe1 and docs/briefs/nik pushed to drive-backup/nik
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8c5b96a1ed)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8c5b96a1ed)
+WATCH the driver 14557 has ended: started again
+STARTED 15454
+STOP-HOOK start 2026-12-24T18:45:58Z: already empty in /root
+RESUME cce38fe1 from drive-backup/nik: 0 commits, 0 lane files
+BACKUP cce38fe1 and docs/briefs/nik pushed to drive-backup/nik
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 51199 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+SUITE cce38fe1 docs-only, no short checks
+SUITE cce38fe1 short checks green, develop green at 42eb3277: pushed
+QUEUED cce38fe1 on queue/nik, 0 reports
+RELEASE ROWS none
+SUITE cce38fe1 queued for the integration
+CHECK cce38fe1 started: merged with develop, the short checks, docs/briefs/nik/check.log
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 8c5b96a1ed)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 8c5b96a1ed)
+WATCH the driver 15454 has ended: started again
+STARTED 22081
+STOP-HOOK start 2026-12-24T21:15:28Z: already empty in /root
+RESUME cce38fe1 from drive-backup/nik: 0 commits, 0 lane files
+BACKUP cce38fe1 and docs/briefs/nik pushed to drive-backup/nik
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 43244 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, no cache
+ESCALATE drive: merging origin/develop before the suite, merge conflicted in docs/supervisor.md, merge aborted (drive.nika 8c5b96a1ed)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the suite, merge conflicted in docs/supervisor.md, merge aborted (drive.nika 8c5b96a1ed)
+WATCH the driver 22081 has ended: started again
+STARTED 3995
+STOP-HOOK start 2026-12-24T21:36:18Z: already empty in /root
+RESUME cce38fe1 from drive-backup/nik: 0 commits, 0 lane files
