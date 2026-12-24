@@ -42,7 +42,7 @@ pub(crate) fn emit_stmt_indexes_by(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>
 }
 
 pub(crate) fn emit_stmt_first(buf: &str, what: &str, from: i64) -> i64 {
-    let tail = match nikaia_std::bytes::text_of_a_cut(&*buf, nikaia_std::index::get(&buf.as_bytes(), nikaia_std::index::at(from..))) {
+    let tail = match nikaia_std::bytes::text_of_a_cut(&*buf, nikaia_std::index::get(&buf.as_bytes(), nikaia_std::index::part_from(from..))) {
         Ok(value) => value,
         Err(_error) => { return 9223372036854775807i64; },
     };
@@ -1560,7 +1560,7 @@ impl EmitState {
     pub(crate) fn kani_loop(&self, walk: &mut EmitWalk, out: &mut EmitOut, key: i64, mark: i64, span: &Span, contracted: bool, lets: &collections::BTreeMap<String, bool>) {
         let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         let place = format!("<nikaia-at {}>", span.start);
-        let written: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::at(mark..))) {
+        let written: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::part_from(mark..))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };
@@ -1587,7 +1587,7 @@ impl EmitState {
         }
         let mut facts = found.facts.copy_owned();
         if !self.kani_weaken.is_empty() && self.kani_weaken == walk.kani_function && facts.len() > 1 { facts.pop(); }
-        let before: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::at(0..mark))) {
+        let before: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::part(0..mark))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };
