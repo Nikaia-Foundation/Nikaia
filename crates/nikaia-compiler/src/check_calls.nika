@@ -88,17 +88,37 @@ fn bindings_read_off_impls(
 		true => wanted,
 		false => f"{owner}::{wanted}",
 	}
-	let callee = world.callees.get(declared) ?? return unmet
+	match world.callees.get(declared) {
+		null => {
+			// Of the package's other files, from the index made once for all
+			// its file checks.
+			let package = world.package ?? return unmet
+			let callee = package.callees.get(declared) ?? return unmet
+			read_off_callee_in(world, world.package_files, callee, bound, unmet)
+		},
+		callee => read_off_callee_in(world, world.beside, callee, bound, unmet),
+	}
+	return unmet
+}
+
+// `read_off_callee` in the file `callee` stands in: `here`, else its place in
+// `files`, the list it was indexed over.
+fn read_off_callee_in(
+	world: ref CheckWorld,
+	files: ref Vec[ParsedView],
+	callee: ref CheckCallee,
+	mut bound: collections::BTreeMap[String, Ty],
+	mut unmet: Vec[(String, String, String, String)],
+) {
 	if !callee.bounded {
-		return unmet
+		return
 	}
 	if callee.file < 0 {
 		read_off_callee(world, world.here, callee, bound, unmet)
 	} else {
-		let beside = world.beside.get(callee.file) ?? return unmet
-		read_off_callee(world, beside, callee, bound, unmet)
+		let view = files.get(callee.file) ?? return
+		read_off_callee(world, view, callee, bound, unmet)
 	}
-	return unmet
 }
 
 /// **Where each callee of a file is declared, indexed once for its check**
@@ -106,7 +126,8 @@ fn bindings_read_off_impls(
 /// Shelf`), the first declaration in `here`, then in each of `beside` in
 /// order, the same one whether or not its generics carry a bound. What
 /// `bindings_read_off_impls` looks a call's callee up in, where it walked
-/// every file's items by text for each call.
+/// every file's items by text for each call. A check handed the package's own
+/// index (`check_package_callees`) passes no `beside`.
 pub fn check_callees(
 	here: ref ParsedView,
 	beside: ref Vec[ParsedView],
@@ -114,6 +135,20 @@ pub fn check_callees(
 	let mut callees: collections::BTreeMap[String, CheckCallee] = collections::BTreeMap()
 	index_callees(here, -1, callees)
 	for (at, view) in beside.iter().enumerate() {
+		index_callees(view, at, callees)
+	}
+	return callees
+}
+
+/// **Where each callee of a package is declared, indexed once for all its
+/// file checks**: by the same key, the first of `files` that declares it, by
+/// its place there. A file asks its own index first, so what it declares
+/// itself still comes before the package's.
+pub fn check_package_callees(
+	files: ref Vec[ParsedView],
+) -> collections::BTreeMap[String, CheckCallee] {
+	let mut callees: collections::BTreeMap[String, CheckCallee] = collections::BTreeMap()
+	for (at, view) in files.iter().enumerate() {
 		index_callees(view, at, callees)
 	}
 	return callees

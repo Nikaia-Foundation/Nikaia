@@ -357,7 +357,7 @@ pub struct CheckEditPart {
 pub(crate) fn check_refusal(code: &str, span: &Span, message: String, notes: Vec<String>, help: Option<String>) -> CheckFinding { CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: nikaia_std::block::Text::from(code.to_string()), message, notes, help, labels: vec![], edit: None } }
 
 #[derive(Debug, Clone)]
-pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     pub words: &'a winnow_grammar::InternerContext,
     pub own: &'a1 Ledger,
     pub library: &'a2 Ledger,
@@ -366,17 +366,18 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub here: ParsedView<'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5>,
     pub beside: Vec<ParsedView<'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6>>,
     pub here_at: i64,
-    pub fields_by_base: collections::BTreeMap<String, Vec<Ty>>,
+    pub fields_by_base: &'a7 collections::BTreeMap<String, Vec<Ty>>,
     pub parts_beside: collections::BTreeMap<String, Vec<Ty>>,
     pub newly_throws: collections::BTreeMap<String, Vec<String>>,
     pub newly_keeps: collections::BTreeMap<String, Vec<(String, bool, String)>>,
     pub keepers: collections::BTreeMap<String, collections::BTreeMap<String, Vec<String>>>,
-    pub package: Option<&'a7 CheckPackage>,
+    pub package: Option<&'a8 CheckPackage>,
     pub raw_sinks_warn: bool,
     pub races: Vec<String>,
     pub callees: collections::BTreeMap<String, CheckCallee>,
+    pub package_files: &'a9 [ParsedView<'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9>],
 }
-impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
@@ -394,6 +395,7 @@ pub struct CheckPackage {
     pub names_read: CheckNamesRead,
     pub walks_fields: collections::BTreeMap<String, String>,
     pub boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub callees: collections::BTreeMap<String, CheckCallee>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

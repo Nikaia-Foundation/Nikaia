@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Block) {
+pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Block) {
     let outer: Option<Ty> = match state.expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -41,7 +41,7 @@ pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, generics: &[GenericParam], target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam], inherent: bool) {
+pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, generics: &[GenericParam], target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam], inherent: bool) {
     #[allow(unused_mut)] let mut names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| { nikaia_std::block::Text::from(world.words.resolve(g.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     for name in host.impl_parameters(target) { if !nikaia_std::list::contains(&names, &name) { names.push(name); } }
     let mut outer: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
@@ -71,7 +71,7 @@ pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &C
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     check_defaults_item_constants(state, world, host);
     state.types_that_contain_themselves(world);
     check_attributes_all(state, world, host);
@@ -136,7 +136,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_trait_methods(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeMap<String, String> {
+pub(crate) fn check_program_trait_methods(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeMap<String, String> {
     let mut groups: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for item in world.here.items.iter() {
         match &item.node {
@@ -165,7 +165,7 @@ pub(crate) fn check_program_trait_methods(world: &CheckWorld<'_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     if state.flow.harvesting || world.beside.is_empty() { return; }
     let mut mine: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in world.here.items.iter() {
@@ -188,7 +188,7 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_grammars_beside<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+pub(crate) fn check_program_grammars_beside<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     if state.flow.harvesting || world.beside.is_empty() { return; }
     let mut mine: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in world.here.items.iter() {
@@ -230,7 +230,7 @@ pub(crate) fn check_program_grammars_beside<H: CheckHost>(state: &mut CheckState
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, span: &Span, name: &str, on: &str, fields: &[FieldContract]) {
+pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, span: &Span, name: &str, on: &str, fields: &[FieldContract]) {
     for field in fields.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let before = state.findings.len() as i64;
@@ -276,7 +276,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_unroll<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+pub(crate) fn check_program_unroll<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     check_program_copies_called(state, world);
     let mut instantiations: Vec<(String, String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     instantiations.reserve_in(state.facts.unrolled.iter().size_hint().0, nikaia_std::block::place::Block); for ((name, on), fields) in state.facts.unrolled.iter() { instantiations.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()), fields.copy_owned()), nikaia_std::block::place::Block); }
@@ -301,7 +301,7 @@ pub(crate) fn check_program_unroll<H: CheckHost>(state: &mut CheckState, world: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     let mut walked: collections::BTreeSet<(String, String)> = collections::BTreeSet::new();
     loop {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -345,7 +345,7 @@ pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, w
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_program_a_method_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, generics: &[GenericParam], target: &Type, method: &Spanned<Item>, bounds: &[GenericParam], inherent: bool, copy: &CheckValueCopy) {
+pub(crate) fn check_program_a_method_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, generics: &[GenericParam], target: &Type, method: &Spanned<Item>, bounds: &[GenericParam], inherent: bool, copy: &CheckValueCopy) {
     let before = state.findings.len() as i64;
     let outer: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -360,7 +360,7 @@ pub(crate) fn check_program_a_method_copy<H: CheckHost>(state: &mut CheckState, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_a_value_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, span: &Span, copy: &CheckValueCopy) {
+pub(crate) fn check_program_a_value_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, span: &Span, copy: &CheckValueCopy) {
     let before = state.findings.len() as i64;
     let outer: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -410,7 +410,7 @@ pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, c
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_field_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+pub(crate) fn check_program_field_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     let mut walked: collections::BTreeSet<(String, String)> = collections::BTreeSet::new();
     loop {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -438,7 +438,7 @@ pub(crate) fn check_program_field_copies<H: CheckHost>(state: &mut CheckState, w
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     let mut pending: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     pending.reserve_in(state.facts.unrolled.iter().size_hint().0, nikaia_std::block::place::Block); for (key, _) in state.facts.unrolled.iter() { pending.push_in(key.clone(), nikaia_std::block::place::Block); }
     while !pending.is_empty() {
@@ -491,7 +491,7 @@ pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> Vec<String>
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
+pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for item in world.here.items.iter() {
         match &item.node {
@@ -531,7 +531,7 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
 }
 
 #[inline(always)]
-pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     for item in world.here.items.iter() {
         match &item.node {
             Item::Fn { name: written, .. } => {
@@ -558,6 +558,6 @@ pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -
     }
     let mut boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     item_contain_themselves(files, &mut boxed_members);
-    CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members }
+    CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members, callees: check_package_callees(files) }
 }
 
