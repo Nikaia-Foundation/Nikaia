@@ -6926,10 +6926,11 @@ signature = "(n: i64) -> u32"
 
 [fn."logic::sv_dimacs_model_holds"]
 sync = "inferred"
+keeps = ["s"]
 panics = true
 touches = []
 views = ["whole: borrowed", "s: borrowed"]
-signature = "(whole: ref logic::SvQuery?, s: ref logic::SvSat) -> bool"
+signature = "(whole: ref logic::SvQuery?, keep s: ref logic::SvSat) -> bool"
 
 [fn."logic::sv_dimacs_read"]
 pub = true

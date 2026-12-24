@@ -8,6 +8,26 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1812] — 2026-12-24
+
+**A `ParseError` answers what was expected, a span ends where its last part matched, and the solver's proofs are checked from outside (#4785, #4783, #4896, #4032, #4470, #4487, #4633, #4993, #4560, #4764, #4453)**
+- A changing method called through `?.` (`v?.push(x)`) changes the value in place, also over several hops and behind an index; the receiver needs `mut` as with `.`, and a view made through `?.` that is still used refuses the change with NK2305 (#4764).
+- `packages/logic`: the solver checks its proof log while the search runs, so its memory stays small; `keep=0` keeps the whole log (#4453).
+- A `ParseError` answers where the parse stopped (`offset()`), what was expected (`expected()`, `also()`), what stood there (`found()`) and why a `fail` ended it (`reason()`); a guard's text is what was expected, not the reason (#4785, #4896).
+- A `catch` arm that names one of several errors reaches that error's own fields and methods (Part of #4785).
+- A `span(..)`, `text(..)` or `bytes(..)` in a grammar ends where its last part that matched something ended: whitespace skipped before an absent last part is no longer in it (Part of #4781).
+- In a grammar, a labelled `span(..)` that ends in `fail("…")` no longer stops with NK1343, whether or not it binds names (#4032).
+- `Pair(value, 1)`, the constructor of a generic struct, has its arguments' types, an `entry rule` without a type can be called as a statement, and a `match` whose arms each hand over the same name is no longer refused with NK2105 (#4032).
+- The compiler's grammar written in Nikaia refuses with the same words and finds the same comments as the Rust one (#4783).
+- A choice or a sum of a literal and made text is lent from the kept text (Part of #4993).
+- `packages/logic`: the SAT search shrinks a learned clause per decision level (#4487), eliminates variables and works on its clauses between searches (Part of #4435), and `scripts/solver.nika judge` has its answers checked by drat-trim and VeriPB (#4993).
+
+## [0.0.1811] — 2026-12-24
+
+**The emitter's package tables are made once per program (#727)**
+- **Checking a program of many files does less work.** Every file of a program drew the same tables from the package's ledger (reach graphs, map seeds, own methods, result types); now the first file that needs them makes them and the others read them. The output is unchanged (Part of #727).
+- **An index an inner loop counts on is proved again.** The relation between a counter and a length said nothing about the length being a length, so the prover did not know it is at least zero, and an inner loop's counter lost its outer bounds (Part of #4790).
+
 ## [0.0.1810] — 2026-12-24
 
 **The official package `toml`, five wrong bounds proofs gone, more indexes proved, and `retain` for the sets (#4775, #4776, #4737, #4742, #4755, #4739, #4619)**
