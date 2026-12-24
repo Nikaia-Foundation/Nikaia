@@ -29,7 +29,7 @@ fn status_field(text: String, key: String) -> String {
 }
 
 fn status_ci() -> String throws {
-    let runs = process::command("gh", ["api", "repos/:owner/:repo/actions/runs?branch=develop&per_page=10", "--jq", ".workflow_runs[] | [.head_sha[0:8], .status, (.conclusion // \"none\"), (.id|tostring)] | join(\" \")"]).run()
+    let runs = process::command("gh", ["api", "repos/:owner/:repo/actions/workflows/nikaia.yml/runs?event=push&per_page=50", "--jq", ".workflow_runs[] | select(.head_branch == \"develop\" or (.head_branch == \"ci/integrator\" and .conclusion == \"success\")) | [.head_sha[0:8], .status, (.conclusion // \"none\"), (.id|tostring)] | join(\" \")"]).run()
     if !runs.ok { return "CI unknown" }
     let lines = runs.stdout.trim().split("\n").collect()
     if lines.len() == 0 || lines[0] == "" { return "CI unknown" }
