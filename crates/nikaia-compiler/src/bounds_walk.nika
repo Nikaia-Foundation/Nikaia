@@ -380,6 +380,18 @@ struct BoundsWalk {
 	/// by its variable's number: each reading names one of its own, so its
 	/// bounds go only with the questions that read it (`bounding_known`).
 	unnamed: collections::BTreeMap[i64, Vec[i64]],
+	/// **The numbers of its own whose axiom only says what they are**
+	/// (#4576): a `min` or `max`, a `char`'s code, a product within its
+	/// bounds. By the variable's number, the name its axiom has in `axioms`.
+	/// Some number is always what the axiom says, so it says nothing of any
+	/// other name and goes only with the questions that read it
+	/// (`bounding_apart_read`).
+	apart: collections::BTreeMap[i64, String],
+	/// **The results whose axiom may say something of the arguments too**
+	/// (#4576): what a callee ensures or is found to return, by the result's
+	/// number as in `apart`. It goes with the questions that read any name
+	/// of it; the old values the arguments had (`was#N`) few read.
+	ensuring: collections::BTreeMap[i64, String],
 	/// **The calls of the condition being assumed, each by the name of its
 	/// result** (ADR-prover-found-facts-v1 D4, D8, #1785): `bounding_name_calls` binds
 	/// them for the one claim, as a `let` binds a call.
@@ -1350,6 +1362,8 @@ fn bounding_new(
 		nonnegative: nonnegative,
 		codes: 0,
 		unnamed: collections::BTreeMap(),
+		apart: collections::BTreeMap(),
+		ensuring: collections::BTreeMap(),
 		call_names: collections::BTreeMap(),
 		loop_classes: collections::BTreeMap(),
 		shape: shape,
@@ -3791,8 +3805,13 @@ fn bounding_known_of(
 	if !walk.element_links.is_empty() {
 		bounding_linked(walk, asked, all)
 	}
+	// **What a number of its own is goes only with the questions that read
+	// it** (#4576): each walk past `a.max(b)` names a new one, so handed to
+	// every question they pile up, one disjunction each, and a question
+	// asked again never has the facts it had before.
+	let read = bounding_apart_read(walk, asked, all)
 	for (name, axiom) in walk.axioms {
-		if !walk.unsized_names.contains(name) {
+		if !walk.unsized_names.contains(name) && !bounding_apart_unread(walk, name, read) {
 			for fact in axiom {
 				all.push(fact)
 			}
@@ -3820,6 +3839,91 @@ fn bounding_known_of(
 		all.extend(more)
 	}
 	return all
+}
+
+/// **The variables a question reads**, by number (#4576): those of its goal
+/// `asked`, of its facts `all` and of what every question is handed, and
+/// those of each axiom that goes with it: of a number of its own read so
+/// (`apart`), and of a result with any name read so (`ensuring`). Empty
+/// where the walk has neither.
+fn bounding_apart_read(walk: ref BoundsWalk, asked: i64, all: ref Vec[i64]) -> Vec[bool] {
+	if walk.apart.is_empty() && walk.ensuring.is_empty() {
+		return []
+	}
+	let mut read = [false; walk.arena.variable_count()]
+	let mut pending = all.clone()
+	pending.push(asked)
+	for (name, axiom) in walk.axioms {
+		let id = walk.arena.variable_id(name) ?? -1
+		if !walk.apart.contains_key(id) && !walk.ensuring.contains_key(id) {
+			pending.extend(axiom.clone())
+		}
+	}
+	for (_, defined) in walk.defining {
+		pending.extend(defined.clone())
+	}
+	let mut taken: collections::BTreeSet[i64] = collections::BTreeSet()
+	while !pending.is_empty() {
+		while !pending.is_empty() {
+			let fact = pending.pop() ?? break
+			for v in walk.arena.variable_ids(fact) {
+				if read[v] {
+					continue
+				}
+				read[v] = true
+				let name = walk.apart.get(v) ?? continue
+				let axiom = walk.axioms.get(name) ?? continue
+				pending.extend(axiom.clone())
+			}
+		}
+		for (id, name) in walk.ensuring {
+			if taken.contains(id) {
+				continue
+			}
+			let axiom = walk.axioms.get(name) ?? continue
+			let near = read[id]
+				|| axiom.iter().any(fn(fact) {
+					walk.arena.variable_ids(fact).iter().any(fn(v) { read[v] })
+				})
+			if near {
+				taken.insert(id)
+				read[id] = true
+				pending.extend(axiom.clone())
+			}
+		}
+	}
+	return read
+}
+
+/// Whether the axiom `name` is one (`apart`, `ensuring`) that a question
+/// whose variables are `read` (`bounding_apart_read`) leaves out.
+fn bounding_apart_unread(walk: ref BoundsWalk, name: String, read: ref Vec[bool]) -> bool {
+	if read.is_empty() {
+		return false
+	}
+	let id = walk.arena.variable_id(name) ?? return false
+	return !read[id] && (walk.apart.contains_key(id) || walk.ensuring.contains_key(id))
+}
+
+/// The axiom `held` of the number of its own `name`, which says only what
+/// that number is (`apart`).
+fn bounding_apart_axiom(mut walk: BoundsWalk, name: String, held: Vec[i64]) {
+	let id = walk.arena.variable_id(name)
+	if id != null {
+		walk.apart.insert(id ?? 0, name.clone())
+	}
+	walk.axioms.insert(name, held)
+}
+
+/// The axiom `held` of the call result `name`, which may say something of
+/// the arguments too (`ensuring`).
+fn bounding_ensuring_axiom(mut walk: BoundsWalk, name: String, held: Vec[i64]) {
+	let id = walk.arena.variable_id(name)
+	if id != null {
+		walk.apart.remove(id ?? 0)
+		walk.ensuring.insert(id ?? 0, name.clone())
+	}
+	walk.axioms.insert(name, held)
 }
 
 /// **Each element as a name tied to its read where two reads of one list
@@ -6421,7 +6525,7 @@ fn bounding_wide(
 				let most = walk.arena.int(hi)
 				let low = walk.arena.ge(v, least)
 				let high = walk.arena.le(v, most)
-				walk.axioms.insert(name, [low, high])
+				bounding_apart_axiom(walk, name, [low, high])
 				return v
 			}
 		},
@@ -6581,7 +6685,7 @@ fn bounding_lin(
 				walk.codes += 1
 				let result = walk.arena.var(name)
 				let held = min_max_facts(walk.arena, picked, result, a, b)
-				walk.axioms.insert(name, held)
+				bounding_apart_axiom(walk, name, held)
 				return result
 			}
 			// **A call `self.m(…)` to the type's own method has its result
@@ -6834,7 +6938,7 @@ fn bounding_code(mut walk: BoundsWalk) -> i64 {
 	let most = walk.arena.int(1114111)
 	let low = walk.arena.ge(v, zero)
 	let high = walk.arena.le(v, most)
-	walk.axioms.insert(name, [low, high])
+	bounding_apart_axiom(walk, name, [low, high])
 	return v
 }
 
@@ -7092,7 +7196,7 @@ fn bounding_ensured(
 	for condition in read {
 		holds.push(walk.arena.substitute(condition, given))
 	}
-	walk.axioms.insert(name, holds)
+	bounding_ensuring_axiom(walk, name, holds)
 	return result
 }
 
@@ -7143,7 +7247,7 @@ fn bounding_found_axioms(
 		let below = walk.arena.le(result, term)
 		holds.push(walk.arena.or([negative, below]))
 	}
-	walk.axioms.insert(name, holds)
+	bounding_ensuring_axiom(walk, name, holds)
 }
 
 /// Whether a call's receiver is `self` itself.
