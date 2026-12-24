@@ -24,3 +24,7 @@ artifact = "rust-library"
 # paths from outside (D4, D15).
 [allow]
 untrusted-paths-read = true
+
+[dependencies]
+# The parser of a request (its head, its body): `packages/http1`.
+http1 = { path = "../http1" }

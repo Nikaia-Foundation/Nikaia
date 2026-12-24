@@ -150,6 +150,193 @@ panics = false
 touches = []
 signature = "(response: Response, closing: bool) -> String"
 
+[fn."http1::Buffer::discard"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref mut self, count: i64)"
+
+[fn."http1::Buffer::head"]
+pub = true
+sync = true
+throws = ["io::IoError"]
+panics = true
+touches = []
+signature = "(ref self) -> http1::Head"
+
+[fn."http1::Buffer::head_end"]
+pub = true
+sync = true
+throws = ["io::IoError"]
+panics = true
+touches = []
+signature = "(ref self, cap: i64) -> i64"
+
+[fn."http1::Buffer::is_empty"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> bool"
+
+[fn."http1::Buffer::len"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."http1::Buffer::new"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> http1::Buffer"
+
+[fn."http1::Buffer::take"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref mut self, more: Bytes)"
+
+[fn."http1::Buffer::text_between"]
+pub = true
+sync = true
+throws = ["io::IoError"]
+panics = false
+touches = []
+signature = "(ref self, at: i64, end: i64) -> String"
+
+[fn."http1::Buffer::text_from"]
+pub = true
+sync = true
+throws = ["io::IoError"]
+panics = false
+touches = []
+signature = "(ref self, at: i64) -> String"
+
+[fn."http1::Head::header"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["name: borrowed", "<result>: borrowed"]
+signature = "(ref self, name: String) -> String? from self"
+
+[fn."http1::Head::headers"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."http1::Head::keep_alive"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> bool"
+
+[fn."http1::Head::length"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."http1::Head::method"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String from self"
+
+[fn."http1::Head::path"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String from self"
+
+[fn."http1::Head::query"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["name: borrowed", "<result>: borrowed"]
+signature = "(ref self, name: String) -> String? from self"
+
+[fn."http1::Head::size"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."http1::Head::target"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String from self"
+
+[fn."http1::Http1::head"]
+sync = true
+throws = ["ParseError"]
+keeps = ["input"]
+touches = []
+views = ["input: borrowed", "<result>: borrowed"]
+signature = "(keep input: ?) -> http1::Written"
+
+[fn."http1::blank_line"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(bytes: Vec[u8]) -> i64"
+
+[fn."http1::body_text"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = false
+touches = []
+signature = "(bytes: Bytes) -> String"
+
+[fn."http1::count"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["value: borrowed"]
+signature = "(value: String) -> i64"
+
+[fn."http1::has_control"]
+sync = "inferred"
+mixed = ["text"]
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> bool"
+
+[fn."http1::read_head"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = true
+touches = []
+views = ["written: borrowed"]
+signature = "(written: http1::Written, size: i64) -> http1::Head"
+
+[fn."http1::text_of"]
+sync = "inferred"
+throws = ["io::IoError"]
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(bytes: Bytes) -> String from bytes"
+
 [fn."length_of"]
 sync = "inferred"
 panics = false
@@ -272,9 +459,53 @@ copies = true
 [type."Request"]
 pub = true
 fields = ["pub head: http1::Head", "pub body: String"]
+compares = true
+equates = true
+hashes = true
 
 [type."Response"]
 pub = true
 fields = ["pub status: i32", "pub content_type: String", "pub body: Body"]
 compares = true
 equates = true
+
+[type."http1::Buffer"]
+pub = true
+fields = ["bytes: Vec[u8]"]
+compares = true
+equates = true
+hashes = true
+
+[type."http1::Field"]
+fields = ["name: ref String", "value: ref String"]
+compares = true
+equates = true
+hashes = true
+tethered = ["name", "value"]
+
+[type."http1::Head"]
+pub = true
+fields = ["method: String", "target: String", "length: i64", "size: i64", "keep_alive: bool", "headers: Vec[http1::Header]"]
+compares = true
+equates = true
+hashes = true
+
+[type."http1::Header"]
+fields = ["name: String", "value: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."http1::Line"]
+variants = ["Field(http1::Field)", "NoColon"]
+compares = true
+equates = true
+hashes = true
+tethered = ["Field"]
+
+[type."http1::Written"]
+fields = ["words: Vec[ref String]", "lines: Vec[http1::Line]"]
+compares = true
+equates = true
+hashes = true
+tethered = ["words", "lines"]

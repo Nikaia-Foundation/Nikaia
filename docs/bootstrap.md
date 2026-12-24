@@ -120,7 +120,7 @@ Nikaia program runs on: the types the emitter writes calls into
 (`nikaia_std::index::get`, `Bytes`, `Map`; Part I 6.5 excludes the lifetimes
 they are built of), the scheduler and locks below the language (Part II 12.2),
 the calls to the OS and to crates. Its Nikaia half (`text.nika`,
-`supervisor.nika`, `runtime/http1.nika`) stays where it is. The only `std`
+`supervisor.nika`, `runtime/ip_address.nika`) stays where it is. The only `std`
 change is **new** thin entries over Rust that the orchestrator's
 move needs (#920 spawns, #922 sha256, environment, file locks, file times):
 glue by design, the kind point 1 keeps in Rust (D-7).

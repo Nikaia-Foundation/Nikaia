@@ -1,0 +1,13 @@
+POST /a/b /a/b?c=1 1 4
+the head ends where its size says: true
+body abcd
+length 7, stays open true
+length 0, stays open true, body ""
+example.org example.org 7
+authorization none, 2 headers
+accept a
+/a/b /a/b?name=ada&debug ada
+debug "", missing none
+a%20b+c
+/plain /plain none
+/a?b=1 /a [x]

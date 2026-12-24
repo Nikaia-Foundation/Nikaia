@@ -1,0 +1,35 @@
+// Every refusal is the message a server sends back, and starts with its
+// status (ADR-010 D2: these bytes are somebody else's).
+use http1
+
+fn said(asked: Bytes) -> String throws {
+	let mut buffer = http1::Buffer()
+	buffer.take(asked)
+	let head = buffer.head() catch {
+		return f"{error}"
+	}
+	return f"read: {head.target()}"
+}
+
+fn main() throws {
+	println(said("PUT / HTTP/1.1\r\n\r\n".bytes))
+	println(said("GET / HTTP/2.0\r\n\r\n".bytes))
+	println(said("GET /\r\n\r\n".bytes))
+	println(said("GET / HTTP/1.1\r\nContent-Length: none\r\n\r\n".bytes))
+	println(said("GET / HTTP/1.1\r\nContent-Length: -1\r\n\r\n".bytes))
+	// Refused and not ignored: a server that ignored it would read a chunk
+	// header as a body.
+	println(said("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n".bytes))
+	// Two spaces in a row are an empty word between them, so the version is
+	// the fourth word.
+	println(said("GET  / HTTP/1.1\r\n\r\n".bytes))
+	// Asked for before `head_end` said there is one.
+	println(said("GET / HTTP/1.1\r\nHost: x\r\n".bytes))
+
+	let mut odd: Vec[u8] = []
+	odd.extend("GET /".bytes.iter())
+	odd.push(255)
+	odd.push(254)
+	odd.extend(" HTTP/1.1\r\n\r\n".bytes.iter())
+	println(said(odd))
+}

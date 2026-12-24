@@ -296,6 +296,9 @@ copies = true
 [type."http::Request"]
 pub = true
 fields = ["pub head: http1::Head", "pub body: String"]
+compares = true
+equates = true
+hashes = true
 
 [type."http::Response"]
 pub = true

@@ -497,9 +497,23 @@ fn a_name_a_borrowing_call_only_reads_does_not_escape_through_its_result() {
     assert!(
         findings(
             r#"
-use std::http1
+struct Head { names: Vec[String], values: Vec[String] }
 
-struct Request { head: http1::Head }
+impl Head {
+    pub fn query(ref self, name: ref String) -> ref String? {
+        for at in 0..<self.names.len() {
+            if self.names[at] == name {
+                return self.values[at]
+            }
+        }
+        return null
+    }
+    pub fn header(ref self, name: ref String) -> ref String? {
+        return self.query(name)
+    }
+}
+
+struct Request { head: Head }
 
 impl Request {
     pub fn query(ref self, name: ref String) -> ref String? {
@@ -509,7 +523,7 @@ impl Request {
 "#
         )
         .is_empty(),
-        "`http1::Head::query` borrows its receiver, not its argument"
+        "`Head::query` borrows its receiver, not its argument"
     );
 }
 
@@ -523,9 +537,23 @@ impl Request {
 fn a_wrapper_that_keeps_the_name_it_wraps_still_reads_the_callees_column() {
     let refused = findings(
         r#"
-use std::http1
+struct Head { names: Vec[String], values: Vec[String] }
 
-struct Request { head: http1::Head }
+impl Head {
+    pub fn query(ref self, name: ref String) -> ref String? {
+        for at in 0..<self.names.len() {
+            if self.names[at] == name {
+                return self.values[at]
+            }
+        }
+        return null
+    }
+    pub fn header(ref self, name: ref String) -> ref String? {
+        return self.query(name)
+    }
+}
+
+struct Request { head: Head }
 
 impl Request {
     pub fn header(ref self, header: ref String) -> ref String? {

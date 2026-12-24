@@ -13,12 +13,12 @@
 // It speaks `GET` and `POST`, reads a body by `Content-Length`, and keeps a
 // connection open for the client's next request. `listen(at; tls: ...)` serves
 // the same over HTTPS. There is no chunked transfer. The socket is `std::net`
-// and the request parsing is `std::http1`; this package decides what a request
+// and the request parsing is the package `http1`; this one decides what a request
 // means. A program hands it one handler function, not a route table: the
 // handler looks at the path and decides.
 
 use std::net
-use std::http1
+use http1
 use std::io
 use std::fs
 use std::time
@@ -35,7 +35,7 @@ pub enum Method {
 // the connection, so nothing here allocates. A handler that wants to keep a
 // value after it returns has to copy it.
 pub struct Request {
-    // The head as `std::http1` parsed it. It is `pub` so a handler can ask it
+    // The head as `http1` parsed it. It is `pub` so a handler can ask it
     // for things the accessors below do not cover, such as the header count.
     pub head: http1::Head,
     // Filled by `listen`. A handler reads it through `body()`; the field is

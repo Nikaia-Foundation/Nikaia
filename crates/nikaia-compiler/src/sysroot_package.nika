@@ -21,7 +21,6 @@ pub struct SysrootPackageHand {
 
 comptime SYSROOT_PACKAGE_HAND_WRITTEN: ref Array[SysrootPackageHand] = [
 	SysrootPackageHand { file: "ast.nika", names: ["LONGEST_SOURCE", "offset"] },
-	SysrootPackageHand { file: "http1.nika", names: ["written"] },
 	SysrootPackageHand { file: "rust.nika", names: ["file"] },
 ]
 

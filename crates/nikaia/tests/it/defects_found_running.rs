@@ -216,7 +216,7 @@ fn a_graph_over_a_map_of_lists() {
 /// answers `true` or `false` is a `matches!`, and `name: name` in a struct
 /// literal is `name`. Both long forms are what `clippy` refuses in `std`, so a
 /// `.nika` file there had to write around them - `tools/dsl.nika` asked a text
-/// of the set instead of a range, and `tools/http1.nika` wrote the shorthand.
+/// of the set instead of a range, and the HTTP/1.1 head wrote the shorthand.
 #[test]
 fn a_yes_or_no_match_and_a_field_named_as_its_value() {
     let source = "struct P { x: i64, y: i64 }\n\

@@ -1,0 +1,370 @@
+// The `http1` package: HTTP/1.1's text half
+// ([ADR-http-server-v1](../../../docs/specification/adr/adr-http-server-v1.md) D2).
+//
+// **It holds framing**: where a head ends, what its lines say and how many
+// bytes of body the head promised. The `http` package holds meaning: what a
+// path is for, what a handler is, what goes back. It reaches no socket: a
+// program reads bytes with `net` and hands them over, so every function is
+// `sync` and says so, which is what a caller in another package reads.
+//
+// **Two halves.** The grammar says what the head *is written as*: the words of
+// the request line and the lines that have a colon; it reads every head that
+// ended. `read_head` says what it *means* and what is refused, with the
+// message a server sends back: a grammar that refused a `PUT` would refuse it
+// with a parser's.
+//
+// **A head two servers could read differently is refused** (RFC 9112, #4626).
+// A proxy in front of this one that took the other of two lengths, or a line
+// this one skipped, would see one request where this one sees two, and the
+// second is one the proxy never checked (request smuggling).
+use std::io
+use std::text
+
+// The bytes of one request as they arrive, and the questions HTTP/1.1 can ask
+// of them. A caller reads a chunk from a socket, `take`s it, and asks
+// `head_end` again.
+pub struct Buffer {
+	bytes: Vec[u8],
+}
+
+impl Buffer {
+	// Nothing read yet.
+	pub fn() -> Buffer sync {
+		return Buffer { bytes: [] }
+	}
+
+	// Add what the socket just handed over.
+	pub fn take(mut self, more: Bytes) sync {
+		self.bytes.extend(more.iter())
+	}
+
+	// How many bytes have arrived.
+	pub fn len(self) -> i64 sync {
+		return self.bytes.len()
+	}
+
+	// Whether none have.
+	pub fn is_empty(self) -> bool sync {
+		return self.bytes.is_empty()
+	}
+
+	// Where the head ends, or `0` for *not yet*: the blank line that ends a
+	// head has not arrived, so read more and ask again. A head cannot end at
+	// byte zero, so the two readings never collide.
+	//
+	// A head over `cap` fails as soon as the buffer is over it: one that has
+	// not ended and is already too long never will.
+	pub fn head_end(self, cap: i64) -> i64 sync throws {
+		let end = blank_line(self.bytes)
+		if end > cap || (end == 0 && self.bytes.len() > cap) {
+			throw io::IoError::Other("431 a request head over the cap")
+		}
+		return end
+	}
+
+	// What the head says, where `head_end` said there is one. Every failure
+	// is what a server sends back, and starts with the status.
+	pub fn head(self) -> Head sync throws {
+		let size = blank_line(self.bytes)
+		if size == 0 {
+			throw io::IoError::Other("400 a request head that has not ended")
+		}
+		let text = text_of(self.bytes[0..<size]) catch {
+			throw io::IoError::Other("400 a request head that is not text")
+		}
+		let written = Http1::head(text) catch {
+			throw io::IoError::Other("400 a request head this does not read")
+		}
+		return read_head(written, size)
+	}
+
+	// The bytes from `at` on, as text of its own: a body goes into a request
+	// that owns it.
+	pub fn text_from(self, at: i64) -> String sync throws {
+		let start = at.max(0)
+		if start > self.bytes.len() {
+			throw io::IoError::Other("400 a body that starts past its bytes")
+		}
+		return body_text(self.bytes[start..])
+	}
+
+	// The bytes from `at` up to `end`, as text: one request's body where the
+	// next request may already follow it on a kept-alive connection
+	// (ADR-http-server-v1 D7).
+	pub fn text_between(self, at: i64, end: i64) -> String sync throws {
+		let start = at.max(0)
+		let stop = end.max(0)
+		if start > stop || stop > self.bytes.len() {
+			throw io::IoError::Other("400 a body that ends past its bytes")
+		}
+		return body_text(self.bytes[start..<stop])
+	}
+
+	// Forget the first `count` bytes, the request just answered, so what is
+	// left starts the next one (ADR-http-server-v1 D7). More than there are
+	// forgets them all.
+	pub fn discard(mut self, count: i64) sync {
+		let from = count.max(0).min(self.bytes.len())
+		self.bytes = self.bytes[from..].clone()
+	}
+}
+
+// A header as a program asks for it: the name in lower case, the value with
+// its blanks taken off.
+struct Header {
+	name: String,
+	value: String,
+}
+
+// What the head of one request says.
+pub struct Head {
+	method: String,
+	target: String,
+	length: i64,
+	size: i64,
+	keep_alive: bool,
+	headers: Vec[Header],
+}
+
+impl Head {
+	// `GET` or `POST`, as it was written.
+	pub fn method(self) -> String sync {
+		return self.method
+	}
+
+	// The path without the query string (ADR-http-v1 D19), not decoded.
+	pub fn path(self) -> String sync {
+		let (path, _) = self.target.split_once("?") ?? return self.target
+		return path
+	}
+
+	// The whole request target as it was written.
+	pub fn target(self) -> String sync {
+		return self.target
+	}
+
+	// What the query string says under this name, or nothing. Not decoded. A
+	// name with no `=` has an empty value, which is not being absent.
+	pub fn query(self, name: String) -> String? sync {
+		let (_, query) = self.target.split_once("?") ?? return null
+		for pair in query.split("&") {
+			let (written, value) = pair.split_once("=") ?? (pair, "")
+			if written == name {
+				return value
+			}
+		}
+		return null
+	}
+
+	// What `Content-Length` said, or `0` where it said nothing.
+	pub fn length(self) -> i64 sync {
+		return self.length
+	}
+
+	// How many bytes of the buffer the head took: where the body starts.
+	pub fn size(self) -> i64 sync {
+		return self.size
+	}
+
+	// Whether the connection stays open after this request.
+	pub fn keep_alive(self) -> bool sync {
+		return self.keep_alive
+	}
+
+	// What the client sent under this name, whatever case either side wrote,
+	// or nothing. The first, where a client sent the same name twice.
+	pub fn header(self, name: String) -> String? sync {
+		let asked = name.to_lowercase()
+		let found = self.headers.iter().find(fn(h) { h.name == asked }) ?? return null
+		return found.value
+	}
+
+	// How many headers there are.
+	pub fn headers(self) -> i64 sync {
+		return self.headers.len()
+	}
+}
+
+// Where the blank line that ends a head ends itself, or `0` where none is.
+fn blank_line(bytes: Vec[u8]) -> i64 {
+	let found = bytes.windows(4).position(fn(w) { w == "\r\n\r\n".bytes }) ?? return 0
+	return found + 4
+}
+
+fn text_of(bytes: Bytes) -> String throws {
+	return bytes.text()
+}
+
+fn body_text(bytes: Bytes) -> String throws {
+	let text = bytes.text() catch {
+		throw io::IoError::Other("400 a request body that is not text")
+	}
+	return text.clone()
+}
+
+// One line of the head with a colon in it: what is before the first one, and
+// what is after it, blanks and all.
+struct Field {
+	name: String,
+	value: String,
+}
+
+// What a line of the head turned out to be.
+enum Line {
+	Field(Field),
+	NoColon,
+}
+
+// The head as it was written: the request line cut at every space, and the
+// lines after it.
+struct Written {
+	words: Vec[String],
+	lines: Vec[Line],
+}
+
+grammar Http1 {
+
+	// A space is part of what a request line says, so nothing is skipped.
+	rule WS = "" -> { }
+
+	// The head, which ends in an empty line - the only one it has, since the
+	// buffer hands over the text up to the first.
+	entry rule head -> Written =
+		words:list(WORD, " ") "\r\n" lines:line* "\r\n" eof -> {
+			Written { words, lines }
+		}
+
+	// A word of the request line: anything up to a space or the line's end.
+	// Two spaces in a row are an empty word between them, as they were.
+	rule WORD -> String = w:text(WORD_PIECE*) -> { w }
+	rule WORD_PIECE = not(" ") not("\r\n") any -> { }
+
+	rule line -> Line =
+		n:text(NAME_PIECE*) ":" v:text(REST_PIECE*) "\r\n" -> {
+			Line::Field(Field { name: n, value: v })
+		}
+		| OTHER "\r\n" -> { Line::NoColon }
+
+	rule NAME_PIECE = not(":") not("\r\n") any -> { }
+	rule REST_PIECE = not("\r\n") any -> { }
+	// A line with no colon, which is no header: `read_head` refuses it.
+	rule OTHER = REST_PIECE+ -> { }
+}
+
+// Whether `text` holds a control character other than a tab. None belongs in a
+// head, and a lone CR or LF is a line's end to some readers and not to others.
+fn has_control(text: String) -> bool {
+	return text.bytes.iter().any(fn(b) { (b < 32 && b != 9) || b == 127 })
+}
+
+// The count a `Content-Length` says, or `-1` where it says none: digits, with
+// blanks around them and nothing else, so no sign.
+fn count(value: String) -> i64 {
+	if !value.bytes.iter().all(fn(b) { (b >= 48 && b <= 57) || b == 32 || b == 9 }) {
+		return -1
+	}
+	return text::parse_i64(value.trim()) ?? -1
+}
+
+// What a head says, or the message a server sends back instead. The message
+// starts with the status: `501` for a method this does not answer, `400` for
+// every other refusal.
+//
+// `GET` and `POST`, `HTTP/1.x`, at most one `Content-Length` and that a
+// count, one `Host` (HTTP/1.0 may leave it out), and no `Transfer-Encoding` -
+// [ADR-http-v1](../../../docs/specification/adr/adr-http-v1.md) D1's protocol. A
+// head that is wrong twice is refused for the first reason found: the request
+// line, then the lines in their order, then the host.
+fn read_head(written: Written, size: i64) -> Head throws {
+	if written.words.len() < 3 {
+		throw io::IoError::Other("400 a request line that is not three words")
+	}
+	let method = written.words[0]
+	let target = written.words[1]
+	let version = written.words[2]
+	if !version.starts_with("HTTP/1.") || version.bytes.len() != 8 {
+		throw io::IoError::Other("400 a version this does not speak")
+	}
+	if written.words.len() > 3 {
+		throw io::IoError::Other("400 a request line that is not three words")
+	}
+	if has_control(target) {
+		throw io::IoError::Other("400 a control character in the request line")
+	}
+	// **The two methods and no others** (D15). A `PUT` refused by name is a
+	// server saying what it is; one quietly routed as a `GET` is a server
+	// guessing.
+	if method != "GET" && method != "POST" {
+		throw io::IoError::Other("501 a method this does not answer")
+	}
+	let old = version == "HTTP/1.0"
+	let mut length = 0
+	let mut lengths = 0
+	let mut hosts = 0
+	let mut closes = false
+	let mut keeps = false
+	let mut headers: Vec[Header] = []
+	for line in written.lines {
+		let field = match line {
+			Line::Field(f) => f
+			Line::NoColon => throw io::IoError::Other("400 a header line without a colon")
+		}
+		// A blank before the name continues the line above to an old reader,
+		// and one behind it hides the header from a strict one.
+		if field.name.is_empty() || field.name.trim() != field.name {
+			throw io::IoError::Other("400 a header name with a blank beside it, or none")
+		}
+		if has_control(field.name) || has_control(field.value) {
+			throw io::IoError::Other("400 a control character in a header")
+		}
+		// A header's name does not care about case, and its value's
+		// surrounding blanks are not part of it.
+		let name = field.name.to_lowercase()
+		let value = field.value.trim()
+		if name == "content-length" {
+			length = count(field.value)
+			if length < 0 {
+				throw io::IoError::Other("400 a content-length that is not a count")
+			}
+			lengths += 1
+			if lengths > 1 {
+				throw io::IoError::Other("400 more than one content-length")
+			}
+		} else if name == "connection" {
+			// A list, and more than one line of it says the same as one.
+			for option in value.split(",") {
+				let said = option.trim().to_lowercase()
+				if said == "close" {
+					closes = true
+				} else if said == "keep-alive" {
+					keeps = true
+				}
+			}
+		} else if name == "host" {
+			hosts += 1
+		} else if name == "transfer-encoding" {
+			// **Refused and not ignored** (D15: no chunked). A server that
+			// ignored this would read a chunk header as a body.
+			throw io::IoError::Other("400 a transfer-encoding this does not speak")
+		} else if name == "expect" && old {
+			// What an HTTP/1.0 client expects is not heard (RFC 9110, 10.1.1):
+			// it cannot read the `100 Continue` a server would answer with.
+			continue
+		}
+		headers.push(Header { name, value: value.clone() })
+	}
+	if hosts > 1 || (hosts == 0 && !old) {
+		throw io::IoError::Other("400 a head without exactly one host")
+	}
+	// **HTTP/1.1 keeps a connection open unless it is told otherwise, HTTP/1.0
+	// only where it is told to** (ADR-http-server-v1 D7). `close` wins over `keep-alive`.
+	let keep_alive = !closes && (keeps || !old)
+	return Head {
+		method: method.clone(),
+		target: target.clone(),
+		length,
+		size,
+		keep_alive,
+		headers,
+	}
+}

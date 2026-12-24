@@ -439,7 +439,6 @@ crates/nikaia-std/src/bigint.nika NK1261 1
 crates/nikaia-std/src/runtime/abort_lines.nika NK1261 6
 crates/nikaia-std/src/runtime/file_lines.nika NK1261 1
 crates/nikaia-std/src/runtime/fixed.nika NK1261 1
-crates/nikaia-std/src/runtime/http1.nika NK1261 6
 crates/nikaia-std/src/runtime/paths.nika NK1308 3
 crates/nikaia-std/src/runtime/raw_sinks.nika NK1261 2
 crates/nikaia-std/src/runtime/regex_known.nika NK1261 1

@@ -141,7 +141,7 @@ quit-signal = { path = "../unsafe/quit-signal", optional = true }
 # metadata rather than guessing among the copies in the deps directory.
 winnow-grammar = { workspace = true }
 # Named directly because a `grammar` **in this crate** expands to code that
-# writes `winnow::…` (`src/runtime/http1.nika`, ADR-rust-boundary-1 D16). A generated program declares
+# writes `winnow::…` (`src/runtime/ip_address.nika`, ADR-rust-boundary-1 D16). A generated program declares
 # it for the same reason; until `std` held a grammar of its own, this crate
 # reached it only through `winnow-grammar` and never by name.
 winnow = { workspace = true }

@@ -1,12 +1,12 @@
 // #4626, RFC 9112: a request head that two servers could read differently is
 // refused, since the one behind would answer a request the one in front never
-// saw. One row per head: what is sent, and what `std::http1` says to it. The
+// saw. One row per head: what is sent, and what the package says to it. The
 // last rows are heads that must still be read.
-use std::http1
+use http1
 
 fn read(asked: String) -> String throws {
 	let mut buffer = http1::Buffer()
-	buffer.take(asked)
+	buffer.take(asked.bytes)
 	let head = buffer.head()
 	return f"read, body {head.length()}, stays open {head.keep_alive()}, {head.headers()} headers"
 }

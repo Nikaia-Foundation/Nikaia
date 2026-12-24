@@ -1,0 +1,9 @@
+501 a method this does not answer
+400 a version this does not speak
+400 a request line that is not three words
+400 a content-length that is not a count
+400 a content-length that is not a count
+400 a transfer-encoding this does not speak
+400 a version this does not speak
+400 a request head that has not ended
+400 a request head that is not text
