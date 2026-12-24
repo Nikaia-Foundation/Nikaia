@@ -671,7 +671,7 @@ impl CheckState {
 			// A value that landed in a list, read beside the call, is a view of
 			// the list the call would take (ADR-views-v5 D37).
 			if self.flow.landed_reads.iter().any(fn(read) {
-				self.reads_on_paths[read].at == used.at
+				(self.reads_on_paths.get(read) ?? return false).at == used.at
 			}) {
 				continue
 			}

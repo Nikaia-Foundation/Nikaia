@@ -757,7 +757,7 @@ fn rebuild_only_lent(
 						if !state.facts.lent_args.contains(node_key(arg)) {
 							return false
 						}
-						lent += 1
+						lent = lent.wrapping_add(1)
 					}
 				}
 			},
@@ -1025,10 +1025,9 @@ fn rebuild_open_boxes(
 				return
 			}
 			for at in rebuild_own_parts(world.here, tree, func) {
-				if at < args.len() {
-					open.push(args[at])
-					rebuild_open_boxes(world, tree, args[at], open)
-				}
+				let part = args.get(at) ?? continue
+				open.push(args.get(at) ?? continue)
+				rebuild_open_boxes(world, tree, part, open)
 			}
 		},
 		else => {},
@@ -1126,7 +1125,7 @@ impl EmitState {
 					}
 					if looks_in {
 						views.push_str(f"let __nikaia_box{nest} = &{held}; ")
-						nest += 1
+						nest = nest.wrapping_add(1)
 						continue
 					}
 					if !used.contains(at) {
