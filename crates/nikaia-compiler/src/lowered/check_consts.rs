@@ -168,6 +168,14 @@ pub(crate) fn a_view_of_text(ty: &Ty) -> bool {
     }
 }
 
+pub(crate) fn present_value(evaluated: Option<&BuildValue>) -> Option<BuildValue> {
+    let value = match evaluated { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match value {
+        BuildValue::Variant { ty, payload, .. } if ty == "Option" => if payload.len() == 1 { Some((*unsafe { nikaia_std::proven::read(&payload, (0) as usize) }).clone()) } else { None },
+        _ => Some(value.clone()),
+    }
+}
+
 pub(crate) fn text_of_its_own(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, view, .. } => { let view = *view; !view && name == "String" },
@@ -179,6 +187,17 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn crosses_as_fixed(&mut self, found: &Ty, want: &Ty, evaluated: Option<&BuildValue>, span: &Span) -> CheckCrossing {
+        match want {
+            Ty::Nullable(inner) => {
+                let inner = nikaia_std::boxed::open(inner);
+                let held: Ty = match found {
+                    Ty::Nullable(one) => { let one = nikaia_std::boxed::open(one); one.clone() },
+                    _ => found.clone(),
+                };
+                return self.crosses_as_fixed(&held, inner, (present_value(evaluated)).as_ref(), span);
+            },
+            _ => { },
+        }
         let kind = computed_kind(evaluated);
         if is_fixed(want) {
             let args = type_arguments(want);
@@ -312,7 +331,21 @@ pub(crate) fn tuple_spelled(parts: &[String]) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &BuildValue, want: Option<&Ty>, payloads: &mut dyn ::core::ops::FnMut(&str, &str) -> Option<Vec<Ty>>, float_text: &mut dyn ::core::ops::FnMut(f64) -> String) -> Option<String> {
     if want.is_none() { return rust_value(value, &mut &mut *float_text); }
-    let wanted: Ty = nikaia_std::index::or(want.as_ref(), || &Ty::Unknown).clone();
+    let mut wanted: Ty = nikaia_std::index::or(want.as_ref(), || &Ty::Unknown).clone();
+    let mut within: Option<Ty> = None;
+    match wanted {
+        Ty::Nullable(ref inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            within = Some(inner.clone());
+        },
+        _ => { },
+    }
+    if within.is_some() {
+        wanted = nikaia_std::index::or(match within.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Ty::Unknown);
+    }
     match value {
         BuildValue::List(items) => {
             let mut held: Ty = element_of(&wanted);
@@ -349,7 +382,7 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut at: i64 = 0;
             written.reserve_in(payload.iter().size_hint().0, nikaia_std::block::place::Block); for held in payload.iter() {
-                let part_want = nth_type(&declared, at);
+                let part_want: Option<Ty> = if ty == "Option" { Some(wanted.clone()) } else { nth_type(&declared, at) };
                 let text = match written_below(state, world, held, (part_want).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(text, nikaia_std::block::place::Block);
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };

@@ -774,6 +774,21 @@ pub(crate) fn check_core_a_text_option_into_a_view(found: &Ty, expected: &Ty) ->
     }
 }
 
+pub(crate) fn check_core_a_run_option_into_a_view(found: &Ty, expected: &Ty) -> bool {
+    let wanted = match expected {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); slice_element(inner).is_some() },
+        _ => false,
+    };
+    if !wanted { return false; }
+    match found {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+            Ty::Named { name, .. } => name == "Vec" || name == "List" || name == ARRAY,
+            _ => false,
+        } },
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_lambda_held(ty: &Ty) -> Ty {
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
@@ -847,6 +862,10 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || Ty::Unknown)) { state.facts.text_option_results.insert(node_key(given)); }
+        if check_core_a_run_option_into_a_view(&found, &nikaia_std::index::or(match state.expected.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Ty::Unknown)) { state.facts.run_option_results.insert(node_key(given)); }
     }
     state.flow.lambda_expected = None;
     let inside = state.flow.lambda_returns.len() as i64;

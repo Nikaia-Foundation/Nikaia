@@ -1,0 +1,12 @@
+// At the C boundary a `?` on a `ref Array[T]` parameter belongs to what it
+// points at (ADR-c-boundary-v2 D14, #4201): the run is of `i32?`, never absent.
+extern(library: "c") {
+	fn total(rows: ref Array[i32]?, n: i32) -> i32
+}
+
+fn main() throws {
+	let v: Vec[i32] = [1]
+	unsafe {
+		println(f"{total(v, 1)}")
+	}
+}

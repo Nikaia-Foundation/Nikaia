@@ -1486,6 +1486,10 @@ pub struct CheckFacts {
 	/// **A `String?` handed back into a `ref String?` result** (#1666): the
 	/// option of a view of a map's text, written as the option of a text view.
 	pub text_option_results: collections::BTreeSet[i64],
+	/// **A list's or an array's `T?` handed back into a `ref Array[T]?`
+	/// result** (#4201): the option of a view of the holder, written as the
+	/// option of a view of the run.
+	pub run_option_results: collections::BTreeSet[i64],
 	pub view_fallbacks: collections::BTreeSet[i64],
 	/// **A map read that jumps where it finds nothing** (`m[k] ?? return`),
 	/// by the `??`: of a value that moves, the answer is a view of the map
@@ -2063,6 +2067,7 @@ impl CheckFacts {
 			lent_reads: collections::BTreeSet(),
 			lent_option_results: collections::BTreeSet(),
 			text_option_results: collections::BTreeSet(),
+			run_option_results: collections::BTreeSet(),
 			view_fallbacks: collections::BTreeSet(),
 			map_read_views: collections::BTreeSet(),
 			keep_plans: null,

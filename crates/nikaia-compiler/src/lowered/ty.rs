@@ -156,11 +156,7 @@ pub(crate) fn pointed(item: &Ty, slice: bool, mutable: bool) -> String {
         out.push_str(&text(item));
         return out;
     }
-    let written = match item {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("{}[{}]?", ARRAY, text(inner)) },
-        _ => format!("{}[{}]", ARRAY, text(item)),
-    };
-    out.push_str(&written);
+    out.push_str(&format!("{}[{}]", ARRAY, text(item)));
     out
 }
 
@@ -673,6 +669,7 @@ pub(crate) fn pointed_at(viewed: &str) -> Option<Ty> {
     if !mutable && !slice { return None; }
     if !slice { inner = rest; }
     let item = parse(&inner);
+    if absent && slice { return Some(Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice, mutable }))); }
     if absent { return Some(Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item))), slice, mutable }); }
     Some(Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice, mutable })
 }

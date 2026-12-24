@@ -209,6 +209,20 @@ fn a_view_of_text(ty: ref Ty) -> bool {
 	}
 }
 
+/// The value a computed `T?` holds, where it holds one, and any other value
+/// as it is.
+fn present_value(evaluated: ref BuildValue?) -> BuildValue? {
+	let value = evaluated ?? return null
+	return match value {
+		BuildValue::Variant { ty, payload, .. } if ty == "Option" => if payload.len() == 1 {
+			payload[0].clone()
+		} else {
+			null
+		},
+		else => value.clone(),
+	}
+}
+
 /// Whether a type is text of its own.
 fn text_of_its_own(ty: ref Ty) -> bool {
 	return match ty {
@@ -229,6 +243,18 @@ impl CheckState {
 		evaluated: ref BuildValue?,
 		span: ref Span,
 	) -> CheckCrossing sync {
+		// **Where a `T?` is declared, its `T` or a `T?` crosses as the `T`
+		// does** (Part II 10.2, #4201).
+		match want {
+			Ty::Nullable(inner) => {
+				let held: Ty = match found {
+					Ty::Nullable(one) => one.clone(),
+					else => found.clone(),
+				}
+				return self.crosses_as_fixed(held, inner, present_value(evaluated), span)
+			},
+			else => {},
+		}
 		let kind = computed_kind(evaluated)
 		// **A list of pairs crossing as a table** (ADR-311 D8).
 		if is_fixed(want) {
@@ -448,7 +474,16 @@ fn written_below(
 	if want == null {
 		return rust_value(value, float_text)
 	}
-	let wanted: Ty = (want ?? Ty::Unknown).clone()
+	let mut wanted: Ty = (want ?? Ty::Unknown).clone()
+	// **What a `T?` holds is written against its `T`** (#4201).
+	let mut within: Ty? = null
+	match wanted {
+		Ty::Nullable(inner) => { within = inner.clone() },
+		else => {},
+	}
+	if within != null {
+		wanted = within?.clone() ?? Ty::Unknown
+	}
 	match value {
 		// **The one shape the declaration decides.** `slice_element` is
 		// `Some` only for a `&[T]`, so an `Array[T, N]` and a `Vec[T]` come
@@ -497,7 +532,9 @@ fn written_below(
 			let mut written: Vec[String] = []
 			let mut at = 0
 			for held in payload {
-				let part_want = nth_type(declared, at)
+				let part_want: Ty? = if ty == "Option" { wanted.clone() } else {
+					nth_type(declared, at)
+				}
 				let text = written_below(state, world, held, part_want, payloads, float_text)
 					?? return null
 				written.push(text)

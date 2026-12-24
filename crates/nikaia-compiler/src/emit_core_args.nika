@@ -35,6 +35,18 @@ fn emit_arg_opening_of(ty: ref Ty) -> String {
 	}
 }
 
+/// **How an owned `T?` of a list or an array opens into the `ref Array[T]?` a
+/// place declares** (#4201): an `Option<&[T]>`, one of the whole run, whatever
+/// holds it.
+fn emit_run_opening() -> String {
+	return f".as_ref(){emit_run_whole()}"
+}
+
+/// ...and where what is there is an option of a view of the holder already.
+fn emit_run_whole() -> String {
+	return ".map(|__nikaia_run| &__nikaia_run[..])"
+}
+
 fn emit_arg_opening_inside(inner: ref Ty) -> String {
 	if !inner.is_a_view() {
 		return ""
@@ -51,6 +63,7 @@ fn emit_arg_opening_inside(inner: ref Ty) -> String {
 		} else {
 			".as_ref()"
 		},
+		Ty::Pointed { slice, .. } => if slice { emit_run_opening() } else { ".as_ref()" },
 		else => ".as_ref()",
 	}
 }
@@ -1328,6 +1341,8 @@ impl EmitState {
 			if a_map_read {
 				if how == ".as_deref()" {
 					how = ".map(std::ops::Deref::deref)"
+				} else if how == emit_run_opening() {
+					how = emit_run_whole()
 				} else {
 					how = ""
 				}

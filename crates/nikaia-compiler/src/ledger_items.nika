@@ -212,12 +212,10 @@ fn declared_extern(
 		for source in extern_view_of(words, declaration.node) {
 			declared.contract.borrows.push(source)
 		}
-		// **Its `?` is the run's absence** (D15): a null address is `None`.
-		// D14 reads a `?` on a `ref Array[T]` as the elements' where C is
-		// lent one for the call; memory handed back is either a run or none.
-		if declaration.node.ret_len != null {
-			declared.contract.signature = extern_run_result(declared.contract.signature)
-		}
+		// **A parameter's `?` is the elements'** (D14): C is lent a run for
+		// the call, never none. A result's is the run's absence, as anywhere
+		// (D15): a null address is `None`.
+		declared.contract.signature = extern_run_parameters(declared.contract.signature)
 		out.push(DeclaredFn {
 			key: words.resolve(declaration.node.name).clone(),
 			contract: declared.contract,
@@ -238,28 +236,29 @@ fn extern_view_of(
 	}
 }
 
-/// A run's result read as a run that may be absent (ADR-c-boundary-v2 D15):
-/// `Pointed { item: T? }`, as `ref Array[T]?` is read where C is lent one,
-/// becomes `Pointed { item: T }?`.
-fn extern_run_result(signature: Signature?) -> Signature? {
+/// Each `ref Array[T]?` parameter read as a run of `T?` (ADR-c-boundary-v2
+/// D14), where every other declaration reads a run that may be absent.
+fn extern_run_parameters(signature: Signature?) -> Signature? {
 	let mut written = signature ?? return null
-	let result: Ty = written.result?.clone() ?? return written
-	match result {
-		Ty::Pointed { item, slice, mutable } => {
-			match item {
-				Ty::Nullable(element) => {
-					written.result = Ty::Nullable(Ty::Pointed {
-						item: element.clone(),
-						slice: slice,
-						mutable: mutable,
-					})
-				},
-				else => {},
-			}
-		},
-		else => {},
-	}
+	written.params = written.params.iter().map(fn(param) {
+		(param.0.clone(), extern_run_parameter(param.1))
+	}).collect()
 	return written
+}
+
+// One parameter's type, as `extern_run_parameters` reads it.
+fn extern_run_parameter(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Nullable(run) => match run {
+			Ty::Pointed { item, slice, mutable } if slice => Ty::Pointed {
+				item: Ty::Nullable(item.clone()),
+				slice: true,
+				mutable: mutable,
+			},
+			else => ty.clone(),
+		},
+		else => ty.clone(),
+	}
 }
 
 /// **Every `entry` rule of a grammar is an entry** (ADR-grammar-syntax-v1 D6): it is entered

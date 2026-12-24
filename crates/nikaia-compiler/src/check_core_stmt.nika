@@ -613,9 +613,14 @@ fn check_core_stmt_a_name_or_field(value: ref Expr) -> bool sync {
 	}
 }
 
-/// A list or an array of its own under a view of a run of its elements.
+/// A list or an array of its own under a view of a run of its elements, and
+/// one or its `T?` under such a view that may be absent (#4201).
 fn check_core_stmt_a_whole_run_viewed(found: ref Ty, want: ref Ty) -> bool sync {
 	return match want {
+		Ty::Nullable(run) => match found {
+			Ty::Nullable(held) => check_core_stmt_a_whole_run_viewed(held, run),
+			else => check_core_stmt_a_whole_run_viewed(found, run),
+		},
 		Ty::Pointed { item, slice, mutable } => slice
 			&& !mutable
 			&& !found.is_a_view()

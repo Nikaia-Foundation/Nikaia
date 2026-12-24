@@ -1501,7 +1501,11 @@ impl EmitState {
 		// `&Option<String>` the read lends, not the `Option<String>` it would
 		// own. A value wrapped into a nullable slot is left to Rust, as it is
 		// unwritten.
-		if self.facts.lent_lets.contains(at) && !written.starts_with("&") {
+		// **One declared `ref Array[T]?` is the option of a run** (#4201), lent
+		// inside it (`emit_stmt_let`).
+		if self.facts.lent_lets.contains(at)
+			&& !written.starts_with("&")
+			&& !self.emit_stmt_a_run_option(world, own) {
 			if self.facts.nullable_sites.get(at) != null {
 				return ""
 			}
@@ -1511,6 +1515,11 @@ impl EmitState {
 		// body whose positions are parameters every hasher is left to Rust
 		// (`emit_seeds_seeded`, #3752).
 		return f": {emit_seeds_seeded(self.seeds, walk, self.trusted_input, written)}"
+	}
+
+	/// Whether a written type is a view of a run that may be absent.
+	fn emit_stmt_a_run_option(ref self, world: ref EmitWorld, ty: ref Type) -> bool {
+		return ty.is_nullable && self.writes_a_run(world, ty)
 	}
 
 	/// `let`: one name with its keep, a task's packing and its nullable hull,
@@ -1902,8 +1911,14 @@ impl EmitState {
 		// **A `let` over a place is a view of it** (ADR-views-v5 D5); `let y = x`
 		// over a whole variable stays a move, and a call or a literal owns what
 		// it is given.
+		// **An owned `T?` under a `ref Array[T]?` is opened** (#4201), as an
+		// argument of that type is.
+		let run_option = before == "" && self.facts.lent_lets.contains(at) && match ty {
+			null => false,
+			written => self.emit_stmt_a_run_option(world, written),
+		}
 		if self.facts.lent_lets.contains(at) {
-			out.push("&")
+			out.push(if run_option { "(&" } else { "&" })
 		}
 		// **A `let` whose annotation is a number and whose value is a `for`
 		// binding reads the number through the view** (ADR-182 D5).
@@ -1915,6 +1930,15 @@ impl EmitState {
 			else => false,
 		}
 		self.emit_core_operand(world, walk, out, host, value, viewed, depth, flow, inner)
+		if run_option {
+			// A map's read is the option of a view already.
+			let node = node_key(value)
+			let a_view = self.emit_arg_a_map_read(value)
+				|| self.facts.flat_reads.contains(node)
+				|| self.facts.map_gets.contains(node)
+			out.push(")")
+			out.push(if a_view { emit_run_whole() } else { emit_run_opening() })
+		}
 		// **A call another package's ledger lists with a `mixed` result, bound
 		// as text of its own** (ADR-text-representation-v2 D15, D22): made the
 		// name's, as a call of both kinds handed back as owned text is (#1993).

@@ -759,12 +759,13 @@ impl EmitState {
         let own = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut written = self.emit_core_ty_counted(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), own, &EmitLifetimes::Elided, &count);
         if emit_text(world, own.name) == "Vec" && own.generics.len() == 1 && !own.is_nullable && !own.is_slice { written = a_list_read_as_a_slice(written); }
-        if self.facts.lent_lets.contains(&at) && !written.starts_with('&') {
+        if self.facts.lent_lets.contains(&at) && !written.starts_with('&') && !self.emit_stmt_a_run_option(world, own) {
             if self.facts.nullable_sites.get(&at).is_some() { return String::from(""); }
             written = format!("&{}", written);
         }
         format!(": {}", emit_seeds_seeded(&self.seeds, walk, self.trusted_input, written))
     }
+    pub(crate) fn emit_stmt_a_run_option(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool { ty.is_nullable && self.writes_a_run(world, ty) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -980,12 +981,22 @@ impl EmitState {
             out.push(";");
             return Ok(());
         }
-        if self.facts.lent_lets.contains(&at) { out.push("&"); }
+        let run_option = before == "" && self.facts.lent_lets.contains(&at) && match ty {
+            None => false,
+            Some(written) => self.emit_stmt_a_run_option(world, written),
+        };
+        if self.facts.lent_lets.contains(&at) { out.push(&if run_option { String::from("(&") } else { String::from("&") }); }
         let viewed = match value {
             Expr::Variable(name, _) => { let name = *name; self.facts.viewed_numbers.contains(&(flow.statement, emit_text(world, name))) },
             _ => false,
         };
         self.emit_core_operand(world, walk, out, host, value, viewed, depth, flow, &inner)?;
+        if run_option {
+            let node = node_key(value);
+            let a_view = self.emit_arg_a_map_read(value) || self.facts.flat_reads.contains(&node) || self.facts.map_gets.contains(&node);
+            out.push(")");
+            out.push(&if a_view { emit_run_whole() } else { emit_run_opening() });
+        }
         let declared_text = match ty {
             None => false,
             Some(written) => world.words.resolve(written.name) == "String" && !written.is_view && !written.either && !written.is_nullable && written.generics.is_empty(),

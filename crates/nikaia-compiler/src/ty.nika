@@ -361,11 +361,7 @@ fn pointed(item: ref Ty, slice: bool, mutable: bool) -> String {
 		out.push_str(ref text(item))
 		return out
 	}
-	let written = match item {
-		Ty::Nullable(inner) => f"{ARRAY}[{text(inner)}]?",
-		else => f"{ARRAY}[{text(item)}]",
-	}
-	out.push_str(ref written)
+	out.push_str(ref f"{ARRAY}[{text(item)}]")
 	return out
 }
 
@@ -1030,7 +1026,7 @@ pub fn parse(written: String) -> Ty {
 	let is_a_view = viewed != null
 	let marked: String = viewed ?? ""
 	// **The two boundary shapes are read before the `?`** (ADR-c-boundary-v2 D14): on a
-	// `ref mut T` or a `ref Array[T]` the trailing `?` is the pointee's.
+	// `ref mut T` the trailing `?` is the pointee's, on a `ref Array[T]` the view's.
 	if is_a_view {
 		let pointer = pointed_at(marked)
 		if pointer != null {
@@ -1201,7 +1197,8 @@ fn word_off(tail: String, word: String) -> String? {
 /// **What the C boundary lends, read out of its text** (ADR-c-boundary-v2 D5):
 /// `ref mut T`, `ref Array[T]` and the two together. A plain `ref T` is not
 /// one: it is the view every other declaration writes. The `?` at the end is
-/// the pointee's (ADR-c-boundary-v2 D14).
+/// the pointee's (ADR-c-boundary-v2 D14), and a run's is the view's (Part I
+/// 2.3): a run of `T?` is `ref Array[T?]`.
 fn pointed_at(viewed: String) -> Ty? {
 	let mut rest: String = viewed.clone()
 	let mut mutable = false
@@ -1238,6 +1235,9 @@ fn pointed_at(viewed: String) -> Ty? {
 		inner = rest
 	}
 	let item = parse(inner)
+	if absent && slice {
+		return Ty::Nullable(Ty::Pointed { item: item, slice: slice, mutable: mutable })
+	}
 	if absent {
 		return Ty::Pointed { item: Ty::Nullable(item), slice: slice, mutable: mutable }
 	}

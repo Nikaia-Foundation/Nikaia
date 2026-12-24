@@ -291,6 +291,13 @@ impl EmitState {
             out.push(").map(|v| ::core::convert::AsRef::<str>::as_ref(v))");
             return Ok(());
         }
+        if self.facts.run_option_results.contains(&node_key(node)) {
+            out.take_lend();
+            out.push("(");
+            self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(&format!("){}", emit_run_whole()));
+            return Ok(());
+        }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
         Ok(())
     }

@@ -394,6 +394,10 @@ pub(crate) fn check_core_stmt_a_name_or_field(value: &Expr) -> bool { matches!(v
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_whole_run_viewed(found: &Ty, want: &Ty) -> bool {
     match want {
+        Ty::Nullable(run) => { let run = nikaia_std::boxed::open(run); match found {
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); check_core_stmt_a_whole_run_viewed(held, run) },
+            _ => check_core_stmt_a_whole_run_viewed(found, run),
+        } },
         Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; slice && !mutable && !found.is_a_view() && match found {
             Ty::Named { name, args, .. } => (name == ARRAY || name == "Vec" || name == "List") && !args.is_empty() && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).fits(item),
             _ => false,

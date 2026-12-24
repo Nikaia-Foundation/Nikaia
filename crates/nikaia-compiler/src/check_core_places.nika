@@ -845,14 +845,22 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	// **A run this body owns, in a field that views one** (ADR-179 D2):
 	// inside a grammar action anything not already a view, and never inside
 	// a `comptime` (ADR-311 D1).
-	let mut owns_it = match found {
+	let held: Ty = match found {
+		Ty::Nullable(inner) => inner.clone(),
+		else => found.clone(),
+	}
+	let viewed: Ty = match want {
+		Ty::Nullable(inner) => inner.clone(),
+		else => want.clone(),
+	}
+	let mut owns_it = match held {
 		Ty::Named { name, view, .. } => !view && (name == "Vec" || name == "List"),
 		else => false,
 	}
-	if state.inside_an_action != null && !found.is_a_view() {
+	if state.inside_an_action != null && !held.is_a_view() && !check_core_places_a_null(value) {
 		owns_it = true
 	}
-	if slice_element(want) != null && owns_it && !state.flow.inside_a_comptime {
+	if slice_element(viewed) != null && owns_it && !state.flow.inside_a_comptime {
 		state.a_run_this_body_owns(name, field, found.text(), span)
 		return true
 	}
@@ -1339,6 +1347,15 @@ fn check_core_places_a_local_lent(
 		Expr::Field { base, .. } => check_core_places_a_local_lent(state, world, base),
 		Expr::Index { base, index, .. } => check_core_places_a_range(index)
 			&& check_core_places_a_local_lent(state, world, base),
+		else => false,
+	}
+}
+
+/// Whether a field is given `null`, which views nothing.
+fn check_core_places_a_null(value: ref Expr?) -> bool sync {
+	let given: ref Expr = value ?? return false
+	return match given {
+		Expr::LitNull(_) => true,
 		else => false,
 	}
 }

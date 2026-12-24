@@ -1358,6 +1358,26 @@ fn check_core_a_text_option_into_a_view(found: ref Ty, expected: ref Ty) -> bool
 	}
 }
 
+/// **A list's or an array's `T?` handed back into a declared `ref Array[T]?`**
+/// (#4201), as text is above: `Option<&Vec<T>>` below, and the result is an
+/// `Option<&[T]>`.
+fn check_core_a_run_option_into_a_view(found: ref Ty, expected: ref Ty) -> bool {
+	let wanted = match expected {
+		Ty::Nullable(inner) => slice_element(inner) != null,
+		else => false,
+	}
+	if !wanted {
+		return false
+	}
+	return match found {
+		Ty::Nullable(inner) => match inner {
+			Ty::Named { name, .. } => name == "Vec" || name == "List" || name == ARRAY,
+			else => false,
+		},
+		else => false,
+	}
+}
+
 /// What a nullable type holds, or the type itself.
 fn check_core_lambda_held(ty: ref Ty) -> Ty {
 	return match ty {
@@ -1477,6 +1497,9 @@ fn check_core_returns[H: CheckHost](
 			&& check_core_a_text_option_into_a_view(found, state.expected?.clone() ?? Ty::Unknown) {
 				state.facts.text_option_results.insert(node_key(given))
 			}
+		if check_core_a_run_option_into_a_view(found, state.expected?.clone() ?? Ty::Unknown) {
+			state.facts.run_option_results.insert(node_key(given))
+		}
 	}
 	state.flow.lambda_expected = null
 	// **A lambda's `return` is the lambda's** (#758): recorded, and checked

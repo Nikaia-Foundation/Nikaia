@@ -150,6 +150,10 @@ pub(crate) fn check_core_comptime_viewed(declared: &Ty) -> Ty {
             viewed.reserve(parts.iter().size_hint().0); for part in parts.iter() { viewed.push(check_core_comptime_viewed(part)); }
             Ty::Tuple(viewed)
         },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+            Ty::Named { name, args, view } if { let view = *view; name == ARRAY && !view } => Ty::Nullable(nikaia_std::block::Boxed::new(check_core_comptime_viewed(inner))),
+            _ => declared.clone(),
+        } },
         _ => declared.clone(),
     }
 }

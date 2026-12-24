@@ -17,10 +17,15 @@ pub(crate) fn emit_arg_opening_of(ty: &Ty) -> String {
     }
 }
 
+pub(crate) fn emit_run_opening() -> String { format!(".as_ref(){}", emit_run_whole()) }
+
+pub(crate) fn emit_run_whole() -> String { String::from(".map(|__nikaia_run| &__nikaia_run[..])") }
+
 pub(crate) fn emit_arg_opening_inside(inner: &Ty) -> String {
     if !inner.is_a_view() { return String::from(""); }
     match inner {
         Ty::Named { name, .. } => if emit_base(name) == "String" || emit_base(name) == "str" || emit_base(name) == "Bytes" || name == "fs::Path" { String::from(".as_deref()") } else { String::from(".as_ref()") },
+        Ty::Pointed { slice, .. } => { let slice = *slice; if slice { emit_run_opening() } else { String::from(".as_ref()") } },
         _ => String::from(".as_ref()"),
     }
 }
@@ -687,7 +692,7 @@ impl EmitState {
         }
         if has_how {
             let a_map_read = self.emit_arg_a_map_read(arg) || self.facts.flat_reads.contains(&node) || self.facts.map_gets.contains(&node);
-            if a_map_read { if how == ".as_deref()" { how = String::from(".map(std::ops::Deref::deref)"); } else { how = String::from(""); } }
+            if a_map_read { if how == ".as_deref()" { how = String::from(".map(std::ops::Deref::deref)"); } else if how == emit_run_opening() { how = emit_run_whole(); } else { how = String::from(""); } }
         }
         if has_how && self.emit_stmt_a_kept_name(world, &walk, arg) {
             has_how = false;

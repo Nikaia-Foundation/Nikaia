@@ -203,9 +203,10 @@ fn check_core_comptime_items(evaluated: ref BuildValue?) -> Vec[BuildValue] {
 /// **A declared `comptime` type in its view form** (ADR-views-v5 D11, D15,
 /// #3719): text the build fixed is a view of it, and an `Array[T]` with no
 /// length a view of a run, wherever they stand in a list, a table or a pair,
-/// with no `ref` written. A `T?` is left as written: it arrives as its `T`
-/// does (`check_core_comptime_arrives`, #1087). A type the build cannot fix
-/// is left as written, for `NK1167` to name.
+/// with no `ref` written. An `Array[T]?` is the view, which may be absent
+/// (#4201); any other `T?` is left as written: it arrives as its `T` does
+/// (`check_core_comptime_arrives`, #1087). A type the build cannot fix is left
+/// as written, for `NK1167` to name.
 fn check_core_comptime_viewed(declared: ref Ty) -> Ty {
 	return match declared {
 		Ty::Named { name, args, view } => if view {
@@ -229,6 +230,11 @@ fn check_core_comptime_viewed(declared: ref Ty) -> Ty {
 				viewed.push(check_core_comptime_viewed(part))
 			}
 			Ty::Tuple(viewed)
+		},
+		Ty::Nullable(inner) => match inner {
+			Ty::Named { name, args, view } if name == ARRAY
+				&& !view => Ty::Nullable(check_core_comptime_viewed(inner)),
+			else => declared.clone(),
 		},
 		else => declared.clone(),
 	}
