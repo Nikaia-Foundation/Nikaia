@@ -444,7 +444,7 @@ pub fn grammar_types_call(items: &mut Vec<Spanned<Item>>, file: i64, spans: &col
     let mut walk = grammar_types_asking(&package, aliases, false);
     for item in items.iter_mut() { if !grammar_types_hands_on(&(*item).node, &package, words) { grammar_types_walk_item(&mut (*item).node, words, &mut *intern, &mut walk); } }
     if walk.refused_at.is_some() {
-        let at = nikaia_std::index::or(parsed_span_of(spans, nikaia_std::index::or(walk.refused_at, || 0u32)), || Span { start: 0, end: 0 });
+        let at = nikaia_std::index::or(parsed_span_of(spans, nikaia_std::index::or(walk.refused_at, || 0u32)), || Span { start: 0u32, end: 0u32 });
         if walk.refused_untyped { return Some(grammar_types_untyped_refused(&walk.refused_callee, &at)); }
         return Some(grammar_types_value_refused(&walk.refused_callee, &at));
     }
@@ -767,7 +767,7 @@ pub(crate) fn grammar_types_bounds(parameter: &GenericParam, given: &Type, words
 }
 
 pub(crate) fn grammar_types_refuse(work: &mut GrammarTypesWork, code: &str, span: Option<Span>, message: String, note: String, help: String) {
-    let at: Span = nikaia_std::index::or(span, || Span { start: 0, end: 0 });
+    let at: Span = nikaia_std::index::or(span, || Span { start: 0u32, end: 0u32 });
     work.refused.push(GrammarTypesRefusal { code: nikaia_std::block::Text::from(code.to_string()), call: work.from, span: at, message, note, help });
 }
 
@@ -1125,7 +1125,7 @@ pub(crate) fn grammar_types_asked_function(named: String, index: &Expr, walk: &G
     types.reserve(bracket.types.iter().size_hint().0); for ty in bracket.types.iter() { types.push(grammar_types_reworded(ty, words, &walk.aliases, &mut *intern)); }
     let copy = grammar_types_copy_name(words, &grammar_types_function_name(&package, &name), &types);
     let call = GrammarTypesCall { owner: intern(&package), rule: intern(&name), types, function: true };
-    Some(GrammarTypesAsked { call: Some(call), func: Some(Expr::Variable(intern(&copy), fresh_id())), refused: 0, callee: String::from(""), untyped: false })
+    Some(GrammarTypesAsked { call: Some(call), func: Some(Expr::Variable(intern(&copy), fresh_id())), refused: 0u32, callee: String::from(""), untyped: false })
 }
 
 pub(crate) fn grammar_types_asked_of(segments: &[winnow_grammar::Symbol], index: &Expr, walk: &GrammarTypesWalk, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Option<GrammarTypesAsked> {
@@ -1152,7 +1152,7 @@ pub(crate) fn grammar_types_asked_of(segments: &[winnow_grammar::Symbol], index:
     let copy = grammar_types_copy_name(words, words.resolve(rule), &types);
     let func = Expr::Path(vec![intern(&grammar_types_item_name(&named)), intern(&copy)], fresh_id());
     let call = GrammarTypesCall { owner, rule, types, function: false };
-    Some(GrammarTypesAsked { call: Some(call), func: Some(func), refused: 0, callee: String::from(""), untyped: false })
+    Some(GrammarTypesAsked { call: Some(call), func: Some(func), refused: 0u32, callee: String::from(""), untyped: false })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

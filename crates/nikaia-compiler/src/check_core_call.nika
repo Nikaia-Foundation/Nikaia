@@ -806,6 +806,9 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// array** (#4097), as one handed to a parameter is
 		// (`check_arguments`): `IpAddr::V4([a, b, c, d])` lowered a `List`.
 		let found_i = state.array_literal(world, found[i], parts[i], arg, span) ?? found[i].clone()
+		// **A number written into a part is of the part's type** (ADR-285
+		// D24, #4749), as one written into a field is.
+		state.constant_fits(world, arg, parts[i], span)
 		if state.text_literal(world, parts[i], arg, true) == null {
 			// **A part holds what it is given** unless the text tiers made it
 			// a view (ADR-views-v5 D5, #1564), as a field does.

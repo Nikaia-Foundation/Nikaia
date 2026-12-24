@@ -441,6 +441,7 @@ pub(crate) fn check_core_call_variant_parts<H: CheckHost>(state: &mut CheckState
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         if i >= parts.len() as i64 || i >= found.len() as i64 { break; }
         let found_i = nikaia_std::index::or(state.array_literal(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, span), || (*unsafe { nikaia_std::proven::read(&found, (i) as usize) }).clone().into());
+        state.constant_fits(world, arg, Some(&&*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }), span);
         if state.text_literal(world, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, true).is_none() {
             if !(*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }).is_a_view() {
                 state.hands_over(world, arg, &found_i, "put into a variant", span);

@@ -2725,6 +2725,18 @@ fn check_core_call_on_described[H: CheckHost](
 		check_core_places_array_length(state, id_of(args[0]) as i64, found[0])
 		state.facts.list_indices.insert(id_of(receiver) as i64)
 	}
+	// **So is a whole `Bytes`** (#4749), a name's, a call's or a field's, as a
+	// cut of one is: rustc walks no `Bytes` by value.
+	if key == "Vec::extend" && found.len() == 1 && args.len() == 1 {
+		match value_of_a_copy(found[0].unseen()) {
+			Ty::Named { name, args: held, .. } => {
+				if name == "Bytes" && held.len() == 0 {
+					state.facts.slice_extends.insert(id_of(args[0]) as i64)
+				}
+			},
+			else => {},
+		}
+	}
 	state.call_keepers.clear()
 	let mut failed_through = false
 	if through.len() > 0 {

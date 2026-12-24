@@ -373,7 +373,7 @@ pub(crate) fn sv_theory_test_said_by(checked: &SvChecked) -> String {
 pub(crate) fn sv_theory_test_calls() -> String {
     let mut out: String = String::from("");
     let atoms = vec![SvAtom { row: sv_theory_test_row1(&vec![1], -2), rel: SvRel::Le }, SvAtom { row: sv_theory_test_row1(&vec![1], -5), rel: SvRel::Le }, SvAtom { row: sv_theory_test_row1(&vec![-1], 3), rel: SvRel::Le }];
-    let query = SvQuery { atoms, clauses: vec![vec![0], vec![4]], columns: 1, reals: vec![], xors: vec![], apps: vec![] };
+    let query = SvQuery { atoms, clauses: vec![vec![0], vec![4]], columns: 1u32, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no book") };
     let c0 = book.input(0u32);
     let c1 = book.input(1u32);
@@ -415,7 +415,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn sv_theory_test_rewound() -> String {
     let mut out: String = String::from("");
     let atoms = vec![SvAtom { row: sv_theory_test_row1(&vec![1, -1], 0), rel: SvRel::Le }, SvAtom { row: sv_theory_test_row1(&vec![-1, 1], 0), rel: SvRel::Le }, SvAtom { row: sv_theory_test_row1(&vec![1, 1], -4), rel: SvRel::Le }, SvAtom { row: sv_theory_test_row1(&vec![-1], 3), rel: SvRel::Le }];
-    let query = SvQuery { atoms, clauses: vec![vec![0], vec![2], vec![4], vec![6]], columns: 2, reals: vec![], xors: vec![], apps: vec![] };
+    let query = SvQuery { atoms, clauses: vec![vec![0], vec![2], vec![4], vec![6]], columns: 2u32, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no book") };
     let c0 = book.input(0u32);
     let c1 = book.input(1u32);
