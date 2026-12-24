@@ -45,7 +45,7 @@ fn main() throws {
 	package(
 		tmp,
 		"outer",
-		"between = { path = \"../between\" }\n",
+		f"{lib}between = {{ path = \"../between\" }}\n",
 		"use between\n\nfn main() throws { between::show() }\n",
 	)
 	ran(tmp, "wire")

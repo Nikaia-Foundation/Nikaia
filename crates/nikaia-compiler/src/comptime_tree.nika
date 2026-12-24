@@ -1954,8 +1954,15 @@ pub fn comptime_lowered_units[H: ComptimeLowerHost](
 	let mut rust: String = "// Generated: a `comptime`'s program (ADR-321).\n\n"
 	rust.push_str(host.preamble())
 	rust.push('\n')
+	// **The packages' entries are the emitter's too** (#4691), as the
+	// program's own ledger has them: without the declaration of `lib::Name`,
+	// an attribute's text was written `"ex"` where its field owns a text.
+	let mut known = contracts.clone()
+	for (name, own) in packages {
+		absorb_into(known, name, collections::BTreeMap(), own)
+	}
 	for at in beside {
-		let body = host.emit_unit(at, beside, contracts, at == entry, rust.bytes.len()) ?? return null
+		let body = host.emit_unit(at, beside, known, at == entry, rust.bytes.len()) ?? return null
 		rust.push_str(body)
 		rust.push('\n')
 	}
@@ -2560,7 +2567,7 @@ fn comptime_computed[H: ComptimeComputeHost](
 	let others: Vec[i64] = units.iter().filter(fn(u) {
 		host.unit_package(u) != null && host.unit_package(u) != home
 	}).collect()
-	let packages = host.by_package(others)
+	let mut packages = host.by_package(others)
 	for name in packages.keys() {
 		host.trace(f"{name} derived for a build-time run")
 	}
@@ -2603,6 +2610,24 @@ fn comptime_computed[H: ComptimeComputeHost](
 			let callee: String = comptime_forbidden_callee(host, here, value, derived) ?? bound
 			return CheckComputed::Forbidden { callee: callee, because: because }
 		},
+	}
+	// **A trait the run left out is no trait of its program** (#4691): a
+	// package's `use` brings the traits its entries name into Rust's scope,
+	// and one no initialiser reaches is not in the package's module (E0432).
+	for (name, mut own) in packages {
+		let wanted: String? = name.clone()
+		let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+		for at in 0..<units.len() {
+			if host.unit_package(units[at]) != wanted {
+				continue
+			}
+			for (piece, stays) in pieces[at].iter().zip(kept[at].iter()) {
+				if stays {
+					held.extend(piece.names.iter().cloned())
+				}
+			}
+		}
+		own.traits.retain(fn(declared, _) { held.contains(declared) })
 	}
 	let program = match comptime_driven(host, reached, entry, derived, packages, ty) {
 		ComptimeDriven::Program(program) => program,

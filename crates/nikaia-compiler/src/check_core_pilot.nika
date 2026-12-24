@@ -1232,10 +1232,9 @@ fn check_core_field_copies_on(
 ) sync {
 	for on in check_program_reached(state, given) {
 		// A struct of this file, or one another file of the package declares
-		// (#3583), which the ledger knows.
-		let beside = !on.contains("::")
-			&& world.own.types.contains_key(on)
-			&& !state.enums.contains_key(on)
+		// (#3583) or a package this one uses does (#4691, `lib::User`), which
+		// the ledger knows.
+		let beside = world.own.types.contains_key(on) && !state.enums.contains_key(on)
 		if !state.structs.contains_key(on) && !beside {
 			continue
 		}

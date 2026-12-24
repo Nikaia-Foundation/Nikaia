@@ -1172,9 +1172,11 @@ pub fn comptime_lowered_units<H: ComptimeLowerHost>(host: &H, entry: i64, contra
     let mut rust: String = String::from("// Generated: a `comptime`'s program (ADR-321).\n\n");
     rust.push_str(&host.preamble());
     rust.push('\n');
+    let mut known = contracts.clone();
+    for (name, own) in packages.iter() { absorb_into(&mut known, Some(name), &collections::BTreeMap::new(), own); }
     for at in beside.iter() {
         let at = *at;
-        let body = match host.emit_unit(at, &beside, contracts, at == entry, Some(rust.as_bytes().len() as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let body = match host.emit_unit(at, &beside, &known, at == entry, Some(rust.as_bytes().len() as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         rust.push_str(&body);
         rust.push('\n');
     }
@@ -1489,7 +1491,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
     }
     let home = host.unit_package(*(&units[nikaia_std::index::at(here)]));
     let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    let packages = host.by_package(&others);
+    let mut packages = host.by_package(&others);
     for name in packages.keys() { host.trace(&format!("{} derived for a build-time run", name)); }
     match comptime_shipped_disagreement(host, &packages) {
         None => { },
@@ -1514,6 +1516,15 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
             let callee: String = nikaia_std::index::or(comptime_forbidden_callee(host, here, value, &derived).map(String::from), || String::from(bound));
             return CheckComputed::Forbidden { callee, because };
         },
+    }
+    for (name, own) in packages.iter_mut() {
+        let wanted: Option<String> = Some(nikaia_std::block::Text::from(name.to_string()));
+        let mut held: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for at in 0..units.len() as i64 {
+            if host.unit_package(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }) != wanted { continue; }
+            for (piece, stays) in (*(&pieces[(at) as usize])).iter().zip((*unsafe { nikaia_std::proven::read(&kept, (at) as usize) }).iter().copied()) { if stays { held.extend(piece.names.iter().cloned()); } }
+        }
+        (*own).traits.retain(|declared, _| { held.contains(nikaia_std::index::as_text(&declared)) });
     }
     let program = match comptime_driven(host, &reached, entry, &derived, &packages, ty) {
         ComptimeDriven::Program(program) => program,
