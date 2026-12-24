@@ -4,3 +4,6 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
+trace @1KH2A[?x%e?pbD70K1_DJV5UG1qe/~_dHG9g0DS
+X0%ViU*{ezWyYxti%y3CT~$uxVL2F)kN$yp0@=5P refuted d0,0,0,-4611686018427387905,-4611686018427387905
+trace rTsk!WQ0grRin%S~4wSdY?WfWEqXa5GhL!k]Q4H?
