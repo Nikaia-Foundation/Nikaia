@@ -353,6 +353,13 @@ pub(crate) fn emit_type_read(words: &winnow_grammar::InternerContext, ty: &Ty) -
             let n = *n;
             Some(Type { count: Some(n), ..grammar_types_named(words.intern_string(&format!("{}", n)), vec![]) })
         },
+        Ty::Fn { params, result, is_sync, can_throw, .. } => {
+            let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
+            let parts = match emit_types_read(words, params) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let mut back: Option<Type> = None;
+            if result.is_some() { back = Some(match emit_type_read(words, match result { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+            Some(Type { code: nikaia_std::block::Boxed::new(Some(Code { result: nikaia_std::block::Boxed::new(back), is_sync, can_throw, param_names: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { None }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), result_from: vec![], param_keeps: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { true }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) })), ..grammar_types_named(words.intern_string("fn"), parts) })
+        },
         Ty::Unknown => Some(grammar_types_named(words.intern_string("_"), vec![])),
         Ty::Var { view, .. } => {
             let view = *view;

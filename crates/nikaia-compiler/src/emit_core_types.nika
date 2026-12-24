@@ -816,7 +816,7 @@ impl EmitState {
 
 /// The checker's type as a program writes it, its names interned into the
 /// file's table; `_` for a part nothing is said of, and none for a type
-/// without a written form (a sequence, code, an open number).
+/// without a written form (a sequence, an open number).
 fn emit_type_read(words: ref winnow_grammar::InternerContext, ty: ref Ty) -> Type? {
 	return match ty {
 		Ty::Named { name, args, view } => {
@@ -849,6 +849,25 @@ fn emit_type_read(words: ref winnow_grammar::InternerContext, ty: ref Ty) -> Typ
 		},
 		Ty::Count(n) => {
 			grammar_types_named(words.intern_string(f"{n}"), []) with { count: n }
+		},
+		// A parameter of it the code is lent is a view here already
+		// (`code_as_read`), so every one is written as it stands.
+		Ty::Fn { params, result, is_sync, can_throw, .. } => {
+			let parts = emit_types_read(words, params) ?? return null
+			let mut back: Type? = null
+			if result != null {
+				back = emit_type_read(words, result ?? return null) ?? return null
+			}
+			grammar_types_named(words.intern_string("fn"), parts) with {
+				code: Code {
+					result: back,
+					is_sync: is_sync,
+					can_throw: can_throw,
+					param_names: params.iter().map(fn(_) { null }).collect(),
+					result_from: [],
+					param_keeps: params.iter().map(fn(_) { true }).collect(),
+				},
+			}
 		},
 		Ty::Unknown => grammar_types_named(words.intern_string("_"), []),
 		Ty::Var { view, .. } => {
