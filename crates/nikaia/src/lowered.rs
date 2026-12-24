@@ -34,6 +34,8 @@ use nikaia_std::collections;
 #[allow(unused_imports)]
 use nikaia_std::fs;
 #[allow(unused_imports)]
+use nikaia_std::hash;
+#[allow(unused_imports)]
 use nikaia_std::lock;
 #[allow(unused_imports)]
 use nikaia_std::process;
@@ -148,4 +150,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b45e6106e2674a9308901f73609a91ae3ae112270f6b3697bfbaee6cd724dfb7";
+pub const LOWERED_DIGEST: &str = "a560353ea0c032e8a20db7a4b7f7d68f12b0dcfb5effbfce475d04bddccfad48";
