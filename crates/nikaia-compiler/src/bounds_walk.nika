@@ -374,7 +374,9 @@ struct BoundsWalk {
 	/// where the call has returned and nowhere else (`BoundsFacts.ran`).
 	called: collections::BTreeMap[String, i64],
 	/// Names a length was read of where the elements may take no space: a
-	/// name read both ways - one `xs` shadowing another - gets no axiom.
+	/// name read both ways - one `xs` shadowing another - gets no axiom. A
+	/// name bound once that a relation only names is not among them (#4974,
+	/// `bounding_length_stated`).
 	unsized_names: collections::BTreeSet[String],
 	/// **`0 <= len(x)` for those** (#439): a length is never negative, however
 	/// little its elements take - only the upper bound depends on memory. Its
@@ -1949,7 +1951,7 @@ fn bounding_relations_of(
 			|| path_within(name, path) {
 			continue
 		}
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		// Below the length (#1757): at most one less.
 		if found.under.contains(k) {
 			let one = walk.arena.int(1)
@@ -1966,7 +1968,7 @@ fn bounding_relations_of(
 			|| path_within(name, path) {
 			continue
 		}
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		let c = walk.arena.int(found.scale)
 		let top = walk.arena.mul(c, len)
 		let one = walk.arena.int(1)
@@ -3901,7 +3903,7 @@ fn bounding_known_of(
 		}
 	}
 	for (name, floor) in walk.floors {
-		if walk.unsized_names.contains(name) {
+		if walk.unsized_names.contains(name) || !walk.axioms.contains_key(name) {
 			all.push(floor)
 		}
 	}
@@ -7474,7 +7476,7 @@ fn bounding_found_axioms(
 		if walk.pinned.contains(path_root(path)) {
 			continue
 		}
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		holds.push(if found.under.contains(k) { walk.arena.lt(result, len) } else {
 			walk.arena.le(result, len)
 		})
@@ -7484,7 +7486,7 @@ fn bounding_found_axioms(
 		if walk.pinned.contains(path_root(path)) {
 			continue
 		}
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		let c = walk.arena.int(found.scale)
 		let top = walk.arena.mul(c, len)
 		holds.push(walk.arena.lt(result, top))
@@ -8361,7 +8363,7 @@ fn bounding_each(
 			// `item + 1` is proved as after a counted loop (#1465).
 			for (list, sized) in bounding_returned_below(walk, iter, true, context, words) {
 				out.push(walk.arena.ge(item, zero))
-				let len = bounding_length_named(walk, list, sized)
+				let len = bounding_length_stated(walk, list, sized)
 				out.push(walk.arena.lt(item, len))
 			}
 			// And the range D7 found of its values (D24): `lo <= item <= hi`.
@@ -8661,12 +8663,36 @@ fn bounding_length_named(mut walk: BoundsWalk, name: String, sized: bool) -> i64
 		}
 	} else {
 		walk.unsized_names.insert(length.clone())
-		if !walk.floors.contains_key(length) {
-			let zero = walk.arena.int(0)
-			let low = walk.arena.ge(n, zero)
-			walk.floors.insert(length, low)
-		}
+		bounding_floor(walk, length, n)
 	}
+	return n
+}
+
+/// `0 <= n` of the length `n` named `length`, however little its elements
+/// take (`BoundsWalk.floors`).
+fn bounding_floor(mut walk: BoundsWalk, length: String, n: i64) {
+	if !walk.floors.contains_key(length) {
+		let zero = walk.arena.int(0)
+		let low = walk.arena.ge(n, zero)
+		walk.floors.insert(length, low)
+	}
+}
+
+/// **`name.len()` where a relation states it** (#4974): what a callee is
+/// found to return names the caller's list, and knows (`sized`) or does not
+/// know whether its elements take space. Not knowing is not a read of a list
+/// whose elements take none: of a name the body binds once, one list, the
+/// bound a read of its length gave (`axioms`) stays, else one call
+/// `f(data, q)` loses `data.len() <= 2^60` for the whole body. A name bound
+/// twice may be two lists, one of them with no such bound, and gets none.
+fn bounding_length_stated(mut walk: BoundsWalk, name: String, sized: bool) -> i64 {
+	if sized || walk.shape.twice.contains(path_root(name)) {
+		return bounding_length_named(walk, name, sized)
+	}
+	let length = length_of(name)
+	let n = walk.arena.var(length)
+	walk.typed.insert(length.clone(), "i64")
+	bounding_floor(walk, length, n)
 	return n
 }
 
@@ -9875,7 +9901,7 @@ fn bounding_name_call(
 		if walk.pinned.contains(path_root(path)) {
 			continue
 		}
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		held.push(if found.under.contains(k) { walk.arena.lt(n, len) } else {
 			walk.arena.le(n, len)
 		})
@@ -9885,7 +9911,7 @@ fn bounding_name_call(
 		if walk.pinned.contains(path_root(path)) {
 			continue
 		}
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		let c = walk.arena.int(found.scale)
 		let top = walk.arena.mul(c, len)
 		held.push(walk.arena.lt(n, top))
@@ -15727,7 +15753,7 @@ fn bounding_for(
 				&& !text.contains(".")
 				&& !changed.values.contains(text)
 				&& !changed.lengths.contains(text) {
-				let length = bounding_length_named(walk, text, false)
+				let length = bounding_length_stated(walk, text, false)
 				limit = walk.arena.lt(t, length)
 			}
 		}
@@ -21044,7 +21070,7 @@ fn bounding_return_lengths(
 	}
 	for (m, asked) in walk.return_wanted.clone() {
 		let path = if m.is_empty() { base.clone() } else { f"{base}.{m}" }
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		let before = walk.return_lengths?.get(m)?.clone()
 		let before_reach = walk.return_reaches?.get(m)?.clone()
 		let mut equal: collections::BTreeSet[i64] = collections::BTreeSet()
@@ -21060,7 +21086,7 @@ fn bounding_return_lengths(
 			}
 			let source = walk.return_sources[k].clone()
 			let term = if walk.return_listed.contains(k) {
-				bounding_length_named(walk, source, false)
+				bounding_length_stated(walk, source, false)
 			} else {
 				walk.arena.var(source)
 			}
@@ -21087,8 +21113,8 @@ fn bounding_return_lengths(
 		if parts.len() != 2 {
 			continue
 		}
-		let a = bounding_length_named(walk, f"{base}.{parts[0]}", false)
-		let b = bounding_length_named(walk, f"{base}.{parts[1]}", false)
+		let a = bounding_length_stated(walk, f"{base}.{parts[0]}", false)
+		let b = bounding_length_stated(walk, f"{base}.{parts[1]}", false)
 		let goal = walk.arena.equal(a, b)
 		if bounding_proves(walk, given, goal, ask) {
 			alike.insert(pair.clone())
@@ -21101,7 +21127,7 @@ fn bounding_return_lengths(
 			continue
 		}
 		let path = if m.is_empty() { base.clone() } else { f"{base}.{m}" }
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		let one = walk.arena.int(1)
 		let goal = walk.arena.ge(len, one)
 		let ok = bounding_proves(walk, given, goal, ask)
@@ -21122,7 +21148,7 @@ fn bounding_return_lengths(
 		}
 		let n = size ?? continue
 		let path = if m.is_empty() { base.clone() } else { f"{base}.{m}" }
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		let c = walk.arena.int(n)
 		let goal = walk.arena.equal(len, c)
 		if bounding_proves(walk, given, goal, ask) {
@@ -21298,14 +21324,14 @@ fn bounding_measured(
 		let sets = if at_least { found.reaches.clone() } else { found.lengths.clone() }
 		for (m, positions) in sets {
 			let path = if m.is_empty() { name.clone() } else { f"{name}.{m}" }
-			let len = bounding_length_named(walk, path, false)
+			let len = bounding_length_stated(walk, path, false)
 			for k in positions {
 				let term = if found.listed.contains(k) {
 					let arg = bounding_found_path(value, found, k, words) ?? continue
 					if walk.pinned.contains(path_root(arg)) {
 						continue
 					}
-					bounding_length_named(walk, arg, false)
+					bounding_length_stated(walk, arg, false)
 				} else {
 					bounding_found_term(walk, value, k, facts, context, program, words) ?? continue
 				}
@@ -21321,14 +21347,14 @@ fn bounding_measured(
 	// Not empty holds whatever the arguments (#2826): stated unguarded.
 	for m in found.filled {
 		let path = if m.is_empty() { name.clone() } else { f"{name}.{m}" }
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		let one = walk.arena.int(1)
 		out.push(walk.arena.ge(len, one))
 	}
 	// So does a constant length (#3008).
 	for (m, n) in found.fixed {
 		let path = if m.is_empty() { name.clone() } else { f"{name}.{m}" }
-		let len = bounding_length_named(walk, path, false)
+		let len = bounding_length_stated(walk, path, false)
 		let c = walk.arena.int(n)
 		out.push(walk.arena.equal(len, c))
 	}
@@ -21354,8 +21380,8 @@ fn bounding_measured(
 	}
 	for (field, _) in parent.clone() {
 		let root = bounding_alike_root(parent, field)
-		let a = bounding_length_named(walk, f"{name}.{root}", false)
-		let b = bounding_length_named(walk, f"{name}.{field}", false)
+		let a = bounding_length_stated(walk, f"{name}.{root}", false)
+		let b = bounding_length_stated(walk, f"{name}.{field}", false)
 		stated.push(walk.arena.equal(a, b))
 	}
 	for fact in stated {
@@ -21706,7 +21732,7 @@ fn bounding_returned_facts(
 	let low = walk.arena.ge(n, zero)
 	bounding_push(walk, facts, low)
 	for (list, sized) in lists {
-		let len = bounding_length_named(walk, list, sized)
+		let len = bounding_length_stated(walk, list, sized)
 		let high = walk.arena.lt(n, len)
 		bounding_push(walk, facts, high)
 	}

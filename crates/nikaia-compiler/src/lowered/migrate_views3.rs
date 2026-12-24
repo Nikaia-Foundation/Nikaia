@@ -104,8 +104,8 @@ impl MigrateLexer {
         self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) };
         if c == '(' || c == '[' || c == '{' { return MigrateKind::Open; }
         if c == ')' || c == ']' || c == '}' { return MigrateKind::Close; }
-        if c == ':' && d == ':' { self.at += 1; }
-        if c == '-' && d == '>' { self.at += 1; }
+        if c == ':' && d == ':' { self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) }; }
+        if c == '-' && d == '>' { self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) }; }
         MigrateKind::Punct
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -386,7 +386,7 @@ pub(crate) fn migrate_from_of_a_declaration(tokens: &[MigrateToken], k: i64, suf
     let mut takes_one = false;
     let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut depth = 0;
-    for j in open + 1..close {
+    for j in unsafe { nikaia_std::proven::add::<i64>(open, 1) }..close {
         if migrate_a_ref_code(tokens, j, false) { takes_one = true; }
         match unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.kind {
             MigrateKind::Open => { depth += 1; },
@@ -421,7 +421,7 @@ pub(crate) fn migrate_trait_result(tokens: &[MigrateToken], k: i64) -> (i64, i64
     let mut lent_self = false;
     #[allow(unused_mut)] let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut depth = 0;
-    for j in open + 1..close {
+    for j in unsafe { nikaia_std::proven::add::<i64>(open, 1) }..close {
         match unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.kind {
             MigrateKind::Open => { depth += 1; },
             MigrateKind::Close => { depth -= 1; },
