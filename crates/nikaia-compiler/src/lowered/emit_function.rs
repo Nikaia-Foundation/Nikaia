@@ -838,6 +838,7 @@ impl EmitState {
                 walk.unpinned = ended.hidden > 0 || begun.in_seeded_impl;
                 let outer_returned = walk.returned_names.copy_owned();
                 let outer_pinned = walk.pinned_values.copy_owned();
+                let outer_fills = walk.open_fills.copy_owned();
                 walk.returned_names = collections::BTreeSet::new();
                 walk.pinned_values = collections::BTreeSet::new();
                 if walk.unpinned {
@@ -862,6 +863,7 @@ impl EmitState {
                         }
                         emit_seeds_returned_names(&self.seeds, &flows, world.words, body, true, &mut walk.returned_names);
                         emit_seeds_flowing(&self.seeds, &flows, world.words, body, &mut walk.returned_names);
+                        emit_seeds_tail_calls(&flows, world.words, body, &mut walk.open_fills);
                     }
                     emit_seeds_pinned(world.words, body, &walk.returned_names, &mut walk.pinned_values);
                 }
@@ -1030,6 +1032,7 @@ impl EmitState {
                 }
                 walk.unpinned = outer_unpinned;
                 walk.returned_names = outer_returned;
+                walk.open_fills = outer_fills;
                 walk.pinned_values = outer_pinned;
                 walk.here_block = outer_here;
                 match pending {

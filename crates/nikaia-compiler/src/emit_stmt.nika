@@ -730,7 +730,9 @@ impl EmitState {
 		walk: ref EmitWalk,
 		node: ref Stmt,
 	) -> collections::BTreeSet[i64] {
-		let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+		// What the statement around it opened stays open: the ends of the
+		// `if` or the `match` it writes (#3815).
+		let mut out = walk.open_fills.clone()
 		match node {
 			Stmt::Let { names, ty, value, .. } => {
 				let one = names.len() == 1
@@ -802,7 +804,11 @@ impl EmitState {
 					self.emit_stmt_open_calls(world, v, out)
 				}
 			},
-			else => {},
+			else => {
+				for end in emit_seeds_ends(value) {
+					self.emit_stmt_open_calls(world, end, out)
+				}
+			},
 		}
 	}
 

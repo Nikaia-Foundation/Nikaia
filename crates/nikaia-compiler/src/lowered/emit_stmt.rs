@@ -372,7 +372,7 @@ impl EmitState {
         Ok(())
     }
     pub(crate) fn emit_stmt_fills_open(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, node: &Stmt) -> collections::BTreeSet<i64> {
-        let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        let mut out = walk.open_fills.copy_owned();
         match node {
             Stmt::Let { names, ty, value, .. } => {
                 let one = names.len() == 1;
@@ -423,7 +423,7 @@ impl EmitState {
                     self.emit_stmt_open_calls(world, v, out);
                 }
             },
-            _ => { },
+            _ => { for end in emit_seeds_ends(value) { self.emit_stmt_open_calls(world, end, out); } },
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

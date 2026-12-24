@@ -1242,21 +1242,119 @@ fn emit_seeds_handed(
 		// A call hands on the arguments its callee's shape takes into its
 		// result (#3783), and no other.
 		Expr::Call { func, args, .. } => {
-			let callee: String = match func {
-				Expr::Variable(n, _) => words.resolve(n).clone(),
-				Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
-					words.resolve(segments[segments.len() - 1]).clone()
-				},
-				else => "",
-			}
-			let into = flows[callee] ?? return
+			let into = flows[emit_seeds_called(words, func)] ?? return
 			for i in into {
 				if i >= 0 && i < args.len() {
 					emit_seeds_handed(tables, flows, words, args[i], out)
 				}
 			}
 		},
+		// A choice hands on what each of its ends does (#3815).
+		else => {
+			for end in emit_seeds_ends(value) {
+				emit_seeds_handed(tables, flows, words, end, out)
+			}
+		},
+	}
+}
+
+/// **The values a choice ends in** (#3815): the last value of either side of
+/// an `if`, of each arm of a `match`, of a block and of a `catch`, and both
+/// sides of a `??`. Nothing for any other form.
+fn emit_seeds_ends(value: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			emit_seeds_block_end(then_branch, out)
+			match else_branch {
+				null => {},
+				other => emit_seeds_block_end(other, out),
+			}
+		},
+		Expr::Block(block, _) => emit_seeds_block_end(block, out),
+		Expr::Match { arms, .. } => {
+			for each in arms {
+				out.push(each.body)
+			}
+		},
+		Expr::Coalesce { value: left, fallback, .. } => {
+			out.push(left)
+			out.push(fallback)
+		},
+		Expr::TryCatch { expr, handler, .. } => {
+			out.push(expr)
+			emit_seeds_block_end(handler, out)
+		},
 		else => {},
+	}
+	return out
+}
+
+/// The value a block ends in, where its last statement is one.
+fn emit_seeds_block_end(block: ref Block, mut out: Vec[ref Expr]) {
+	if block.stmts.len() == 0 {
+		return
+	}
+	match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(value) => out.push(value),
+		else => {},
+	}
+}
+
+/// **The calls whose value a function's tail hands back** (#3815): the last
+/// value of its body itself, or the ends of the choice it is, and what each
+/// takes into its result. They are filled by the result, as a `return`'s are.
+pub fn emit_seeds_tail_calls(
+	flows: ref collections::BTreeMap[String, Vec[i64]],
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	mut out: collections::BTreeSet[i64],
+) {
+	let mut ends: Vec[ref Expr] = []
+	emit_seeds_block_end(body, ends)
+	for end in ends {
+		emit_seeds_handed_calls(flows, words, end, out)
+	}
+}
+
+fn emit_seeds_handed_calls(
+	flows: ref collections::BTreeMap[String, Vec[i64]],
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	mut out: collections::BTreeSet[i64],
+) {
+	match value {
+		Expr::Call { func, args, .. } => {
+			out.insert(node_key(func))
+			let into = flows[emit_seeds_called(words, func)] ?? return
+			for i in into {
+				if i >= 0 && i < args.len() {
+					emit_seeds_handed_calls(flows, words, args[i], out)
+				}
+			}
+		},
+		Expr::StructLit { fields, .. } => {
+			for f in fields {
+				let v = f.value ?? continue
+				emit_seeds_handed_calls(flows, words, v, out)
+			}
+		},
+		else => {
+			for end in emit_seeds_ends(value) {
+				emit_seeds_handed_calls(flows, words, end, out)
+			}
+		},
+	}
+}
+
+/// The last name of what a call names, "" where it names nothing.
+fn emit_seeds_called(words: ref winnow_grammar::InternerContext, func: ref Expr) -> String {
+	return match func {
+		Expr::Variable(n, _) => words.resolve(n).clone(),
+		Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
+			words.resolve(segments[segments.len() - 1]).clone()
+		},
+		else => "",
 	}
 }
 
@@ -1359,13 +1457,7 @@ fn emit_seeds_makes_a_map(words: ref winnow_grammar::InternerContext, value: ref
 			if args.len() != 0 {
 				return false
 			}
-			let name = match func {
-				Expr::Variable(n, _) => words.resolve(n).clone(),
-				Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
-					words.resolve(segments[segments.len() - 1]).clone()
-				},
-				else => "",
-			}
+			let name = emit_seeds_called(words, func)
 			name == "HashMap" || name == "HashSet"
 		},
 		else => false,

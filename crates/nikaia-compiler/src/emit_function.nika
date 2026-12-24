@@ -1873,6 +1873,7 @@ impl EmitState {
 				walk.unpinned = ended.hidden > 0 || begun.in_seeded_impl
 				let outer_returned = walk.returned_names.clone()
 				let outer_pinned = walk.pinned_values.clone()
+				let outer_fills = walk.open_fills.clone()
 				walk.returned_names = collections::BTreeSet()
 				walk.pinned_values = collections::BTreeSet()
 				if walk.unpinned {
@@ -1911,6 +1912,9 @@ impl EmitState {
 							body,
 							walk.returned_names,
 						)
+						// The value the body ends in is handed back as a
+						// `return`'s is (#3815).
+						emit_seeds_tail_calls(flows, world.words, body, walk.open_fills)
 					}
 					emit_seeds_pinned(world.words, body, walk.returned_names, walk.pinned_values)
 				}
@@ -2267,6 +2271,7 @@ impl EmitState {
 				}
 				walk.unpinned = outer_unpinned
 				walk.returned_names = outer_returned
+				walk.open_fills = outer_fills
 				walk.pinned_values = outer_pinned
 				walk.here_block = outer_here
 				// The brace that closes a copy's checks around its body.
