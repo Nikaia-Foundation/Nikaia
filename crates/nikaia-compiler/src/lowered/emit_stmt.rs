@@ -540,6 +540,7 @@ impl EmitState {
                 if found.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` has no value computed at build time. This is a compiler bug: the check should have reported it first.", bound), at: Some(at) }, &"emit_stmt_a_stmt")); }
                 let (below, written) = match found { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 if self.facts.folded_comptimes.contains(nikaia_std::index::as_text(&bound)) { out.push("#[allow(dead_code)]\n"); }
+                if names_a_lower_case(&bound) { out.push("#[allow(non_upper_case_globals)]\n"); }
                 out.push(&format!("const {}: {} = {};", bound, below, written));
             },
             Stmt::Assign { target, op, value } => {

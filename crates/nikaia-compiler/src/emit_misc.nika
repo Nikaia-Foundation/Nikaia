@@ -53,6 +53,12 @@ fn escaped_name(name: String) -> String {
 	return name.clone()
 }
 
+/// Whether a constant of this name is one Rust's `non_upper_case_globals`
+/// warns of: Nikaia asks for no upper case in a `comptime`'s name (#1110).
+fn names_a_lower_case(name: String) -> bool {
+	return name.scalars.any(fn(c) { c.is_lowercase() })
+}
+
 /// **A binding's name as the language below writes it** (#703): one that
 /// shadows a `comptime` of the package is written under a name of its own,
 /// because the language below reads a binding named like a constant as the

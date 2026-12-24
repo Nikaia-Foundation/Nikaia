@@ -1,0 +1,27 @@
+// A `comptime` takes a name of any case: rustc's `non_upper_case_globals` on
+// the constant it becomes reaches nobody, in a file, a body, a copy or a turn (#1110).
+struct Contact { name: String, age: i64 = 7, }
+
+comptime top = 5
+
+fn over[T: Struct]() -> i64 sync {
+	let mut n = 0
+	for f in T::fields {
+		comptime d = f.name
+		n += d.bytes.len()
+	}
+	n
+}
+
+fn copied(comptime n: i64) -> i64 {
+	comptime m = n * 2
+	m + 1
+}
+
+fn main() throws {
+	comptime d = 3 + 4
+	comptime mixedCase = "x"
+	println(f"{d} {mixedCase} {top} {copied(3)}")
+	let c = Contact { name: "Ada" }
+	println(f"{c.name} {over[Contact]()}")
+}

@@ -452,6 +452,7 @@ impl EmitState {
                 let value = nikaia_std::index::or(found, || ("".into(), "".into()));
                 let vis = if public || self.every_item_public { "pub " } else { "" };
                 if self.facts.folded_comptimes.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) { out.push("#[allow(dead_code)]\n"); }
+                if names_a_lower_case(&bound) { out.push("#[allow(non_upper_case_globals)]\n"); }
                 out.push(&format!("{}const {}: {} = {};\n", vis, bound, value.0, value.1));
             },
             Item::Extern { abi, declarations, opaque, .. } => {

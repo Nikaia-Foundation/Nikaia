@@ -8,6 +8,8 @@ pub(crate) fn escaped_name(name: &str) -> String {
     nikaia_std::block::Text::from(name.to_string())
 }
 
+pub(crate) fn names_a_lower_case(name: &str) -> bool { name.chars().any(|c| { c.is_lowercase() }) }
+
 pub(crate) fn emit_local_name(comptimes: &collections::BTreeSet<String>, name: &str) -> String {
     if comptimes.contains(nikaia_std::index::as_text(&name)) { return format!("{}__nikaia_local", name); }
     escaped_name(name)
