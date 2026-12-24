@@ -956,11 +956,11 @@ pub(crate) fn lent_to_a_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here:
     match call {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            lent_to_the_method(unit, asked, here, receiver, asked.names.resolve(method), at)
+            lent_to_the_method(unit, asked, here, receiver, method, at)
         },
         Expr::SafeMethod { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            lent_to_the_method(unit, asked, here, receiver, asked.names.resolve(method), at)
+            lent_to_the_method(unit, asked, here, receiver, method, at)
         },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Path(segments, _) => lent_to_the_known(unit, asked, &joined_path(asked, segments), at),
@@ -970,17 +970,22 @@ pub(crate) fn lent_to_a_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here:
     }
 }
 
-pub(crate) fn lent_to_the_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: &str, at: i64) -> bool {
-    let by_name = unit.package.lent_by_name.contains(nikaia_std::index::as_text(&(format!("{}#{}", method, at))));
+pub(crate) fn lent_to_the_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: winnow_grammar::Symbol, at: i64) -> bool {
+    let callee = method_of(unit, asked, here, receiver, method);
+    if callee == "" { return unit.package.lent_by_name.contains(nikaia_std::index::as_text(&(format!("{}#{}", asked.names.resolve(method), at)))); }
+    lent_to_the_known(unit, asked, &callee, at)
+}
+
+pub(crate) fn method_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: winnow_grammar::Symbol) -> String {
     match receiver {
         Expr::Variable(name, _) => {
             let name = *name;
-            if here.rebound.contains(&name) { return by_name; }
+            if here.rebound.contains(&name) { return String::from(""); }
         },
         _ => { },
     }
-    let owner = match text_of(asked, (type_of(unit, asked, here, receiver)).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return by_name };
-    lent_to_the_known(unit, asked, &format!("{}::{}", owner, method), at)
+    let owner = match text_of(asked, (type_of(unit, asked, here, receiver)).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    format!("{}::{}", owner, asked.names.resolve(method))
 }
 
 pub(crate) fn lent_to_the_known(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, callee: &str, at: i64) -> bool {
@@ -1207,7 +1212,7 @@ pub(crate) fn stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Expr, sp
         },
         Expr::Spawn { body, .. } => {
             let body = nikaia_std::boxed::open(body);
-            if mentions(unit, asked, &here, body) { here.found.push((span.clone(), Destination::Task)); }
+            if mentions(unit, asked, &here, expr) { here.found.push((span.clone(), Destination::Task)); }
             descend(unit, asked, expr, span, &mut &mut *own_buffer, here);
         },
         _ => { descend(unit, asked, expr, span, &mut &mut *own_buffer, here); },
@@ -1417,8 +1422,8 @@ pub(crate) fn mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, 
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match node {
         Expr::Variable(name, _) => { let name = *name; here.carriers.contains(nikaia_std::index::as_text(&(asked.names.resolve(name)))) },
-        Expr::MethodCall { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); mentions(unit, asked, here, receiver) || any_mentions(unit, asked, here, args) || config_mentions(unit, asked, here, config) },
-        Expr::SafeMethod { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); mentions(unit, asked, here, receiver) || any_mentions(unit, asked, here, args) || config_mentions(unit, asked, here, config) },
+        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (mentions(unit, asked, here, receiver) || any_mentions(unit, asked, here, args) || config_mentions(unit, asked, here, config)) && !a_result_of_its_own(asked, &method_of(unit, asked, here, receiver, method)) },
+        Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (mentions(unit, asked, here, receiver) || any_mentions(unit, asked, here, args) || config_mentions(unit, asked, here, config)) && !a_result_of_its_own(asked, &method_of(unit, asked, here, receiver, method)) },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); mentions(unit, asked, here, func) || call_args_mention(unit, asked, here, func, args) || config_mentions(unit, asked, here, config) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
@@ -1426,10 +1431,10 @@ pub(crate) fn mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, 
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); mentions(unit, asked, here, lhs) || mentions(unit, asked, here, rhs) },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); mentions(unit, asked, here, inner) || a_call_captures(unit, asked, here, inner) },
         Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again body },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); mentions(unit, asked, here, body) || a_call_captures(unit, asked, here, body) },
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); mentions(unit, asked, here, value) || mentions(unit, asked, here, fallback) },
         Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); mentions(unit, asked, here, start) || mentions(unit, asked, here, end) },
         Expr::Tuple(parts, _) => any_mentions(unit, asked, here, parts),
@@ -1443,7 +1448,7 @@ pub(crate) fn mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, 
         Expr::Block(block, _) => block_mentions(unit, asked, here, block),
         Expr::AsyncGroup(block, _, _, _, _) => block_mentions(unit, asked, here, block),
         Expr::Unsafe(block, _) => block_mentions(unit, asked, here, block),
-        Expr::Closure { body, .. } => block_mentions(unit, asked, here, body),
+        Expr::Closure { body, .. } => block_mentions(unit, asked, here, body) || a_call_captures(unit, asked, here, node),
         Expr::Select(arms, _, _, _, _, _) => select_mentions(unit, asked, here, arms),
         Expr::TryCatch { expr, handler, .. } => { let expr = nikaia_std::boxed::open(expr); mentions(unit, asked, here, expr) || block_mentions(unit, asked, here, handler) },
         Expr::Break(_) => false,
@@ -1468,6 +1473,70 @@ pub(crate) fn mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, 
     }
 }
 
+pub(crate) fn a_call_captures(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, node: &Expr) -> bool {
+    let mut holes: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for each in visited_in_expr(node) {
+        match each {
+            Expr::LitInterpolated { parts, .. } => {
+                for part in parts.iter() {
+                    match part {
+                        FPart::Hole { expr, .. } => { for inner in visited_in_expr(expr) { holes.insert(node_key(inner)); } },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+        let handed = match each {
+            Expr::Call { args, config, .. } => any_mentions(unit, asked, here, args) || config_mentions(unit, asked, here, config),
+            Expr::MethodCall { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); mentions(unit, asked, here, receiver) || any_mentions(unit, asked, here, args) || config_mentions(unit, asked, here, config) },
+            Expr::SafeMethod { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); mentions(unit, asked, here, receiver) || any_mentions(unit, asked, here, args) || config_mentions(unit, asked, here, config) },
+            _ => false,
+        };
+        if handed && !holes.contains(&node_key(each)) { return true; }
+    }
+    false
+}
+
+pub(crate) fn a_result_of_its_own(asked: &Asked<'_, '_, '_>, key: &str) -> bool {
+    let contract = match *nikaia_std::index::get(&asked.own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+    let result = match match contract.signature.as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+    owns_its_parts(asked, &result, &mut seen)
+}
+
+pub(crate) fn owns_its_parts(asked: &Asked<'_, '_, '_>, ty: &Ty, seen: &mut collections::BTreeSet<String>) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match ty {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            if view || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { owns_its_parts(asked, arg, seen) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
+            if name == "String" || name == "str" { return false; }
+            let described = match asked.own.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_plain_name(name) };
+            if !described.tethered.is_empty() { return false; }
+            if !seen.insert(nikaia_std::block::Text::from(name.to_string())) { return true; }
+            for field in described.fields.iter() { if !owns_its_parts(asked, &field.ty, seen) { return false; } }
+            for variant in described.variants.iter() { for part in variant.holds.iter() { if !owns_its_parts(asked, &part.ty, seen) { return false; } } }
+            true
+        },
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { owns_its_parts(asked, part, seen) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
+}
+
 #[inline(always)]
 pub(crate) fn call_args_mention(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, func: &Expr, args: &[Expr]) -> bool {
     let mut key: String = String::from("");
@@ -1486,6 +1555,7 @@ pub(crate) fn call_args_mention(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return any_mentions(unit, asked, here, args) };
+    if a_result_of_its_own(asked, &key) { return false; }
     if contract.borrows.is_empty() || !contract.stores.is_empty() || !signature.mutable.is_empty() { return any_mentions(unit, asked, here, args); }
     for i in 0..args.len() as i64 { if mentions(unit, asked, here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { if ((i) as usize) >= signature.params.len() || nikaia_std::list::contains(&contract.borrows, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) { return true; } } }
     false

@@ -1,0 +1,88 @@
+// A call's result whose type holds no view and no text is no part of what the
+// call was lent: handing it on, or storing it, stores none of the arguments
+// (ADR-views-v5 D5). `Judge::filled` implements a trait, whose signature lends
+// `names` and `turns` for the call, and its own may not ask for more.
+struct Node {
+	n: i64,
+}
+
+struct Name {
+	from: ref Node?,
+}
+
+struct Call {
+	node: i64,
+	args: Vec[i64],
+}
+
+struct State {
+	k: i64,
+}
+
+trait Sites {
+	fn filled(mut self, names: ref Vec[Name], turns: ref Vec[i64])
+}
+
+struct Judge {
+	state: ref State,
+	seen: Vec[i64],
+	calls: Vec[Call],
+}
+
+impl Sites for Judge {
+	fn filled(mut self, names: ref Vec[Name], turns: ref Vec[i64]) {
+		let one = self.state.answer(names, turns) ?? return
+		let hole = self.state.placed(self.seen, one)
+		self.calls.push(hole)
+	}
+}
+
+impl State {
+	fn answer(ref self, names: ref Vec[Name], turns: ref Vec[i64]) -> Call? {
+		if names.is_empty() {
+			return null
+		}
+		return Call { node: names.len() + self.k, args: turns.clone() }
+	}
+
+	fn placed(ref self, mut seen: Vec[i64], answer: Call) -> Call {
+		seen.push(answer.node)
+		return Call { node: seen.len() + self.k, args: answer.args.clone() }
+	}
+}
+
+fn walk[S: Sites](names: ref Vec[Name], turns: ref Vec[i64], mut to: S) {
+	to.filled(names, turns)
+	to.filled([], turns)
+}
+
+// A result that holds the view is a part of the argument: what stores it
+// ties the argument to the struct it goes into.
+struct Shelf {
+	k: i64,
+	names: Vec[Name],
+}
+
+impl Shelf {
+	fn named(ref self, node: ref Node) -> Name {
+		return Name { from: node }
+	}
+
+	fn put(ref mut self, node: ref Node) {
+		let one = self.named(node)
+		self.names.push(one)
+	}
+}
+
+fn main() throws {
+	let state = State { k: 4 }
+	let node = Node { n: 3 }
+	let mut judge = Judge { state: state, seen: [], calls: [] }
+	walk([Name { from: node }], [1, 2], judge)
+	println(judge.calls.len())
+	println(judge.calls[0].args.len())
+	println(judge.seen[0])
+	let mut shelf = Shelf { k: 1, names: [] }
+	shelf.put(node)
+	println(shelf.names[0].from?.n ?? 0)
+}

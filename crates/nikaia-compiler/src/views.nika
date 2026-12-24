@@ -1659,10 +1659,10 @@ fn lent_to_a_method(
 ) -> bool {
 	return match call {
 		Expr::MethodCall { receiver, method, .. } => {
-			lent_to_the_method(unit, asked, here, receiver, asked.names.resolve(method), at)
+			lent_to_the_method(unit, asked, here, receiver, method, at)
 		}
 		Expr::SafeMethod { receiver, method, .. } => {
-			lent_to_the_method(unit, asked, here, receiver, asked.names.resolve(method), at)
+			lent_to_the_method(unit, asked, here, receiver, method, at)
 		}
 		Expr::Call { func, .. } => match func {
 			Expr::Path(segments, _) => lent_to_the_known(
@@ -1682,20 +1682,35 @@ fn lent_to_the_method(
 	asked: ref Asked,
 	here: ref Here,
 	receiver: ref Expr,
-	method: String,
+	method: winnow_grammar::Symbol,
 	at: i64,
 ) -> bool {
-	let by_name = unit.package.lent_by_name.contains(f"{method}#{at}")
+	let callee = method_of(unit, asked, here, receiver, method)
+	if callee == "" {
+		return unit.package.lent_by_name.contains(f"{asked.names.resolve(method)}#{at}")
+	}
+	return lent_to_the_known(unit, asked, callee, at)
+}
+
+// The method a call names, as the ledgers key it; empty where the type of the
+// receiver is not known, or its name is one the body binds again.
+fn method_of(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+) -> String {
 	match receiver {
 		Expr::Variable(name, _) => {
 			if here.rebound.contains(name) {
-				return by_name
+				return ""
 			}
 		},
 		else => {},
 	}
-	let owner = text_of(asked, type_of(unit, asked, here, receiver)) ?? return by_name
-	return lent_to_the_known(unit, asked, f"{owner}::{method}", at)
+	let owner = text_of(asked, type_of(unit, asked, here, receiver)) ?? return ""
+	return f"{owner}::{asked.names.resolve(method)}"
 }
 
 // The same of the method `callee`. **What a method stores in its own `self`**
@@ -2075,7 +2090,7 @@ fn stores(
 			descend(unit, asked, expr, span, own_buffer, here)
 		}
 		Expr::Spawn { body, .. } => {
-			if mentions(unit, asked, here, body) {
+			if mentions(unit, asked, here, expr) {
 				here.found.push((span.clone(), Destination::Task))
 			}
 			descend(unit, asked, expr, span, own_buffer, here)
@@ -2421,12 +2436,24 @@ fn a_variable_root(
 fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) -> bool {
 	return match node {
 		Expr::Variable(name, _) => here.carriers.contains(asked.names.resolve(name)),
-		Expr::MethodCall { receiver, args, config, .. } => mentions(unit, asked, here, receiver)
-			|| any_mentions(unit, asked, here, args)
-			|| config_mentions(unit, asked, here, config),
-		Expr::SafeMethod { receiver, args, config, .. } => mentions(unit, asked, here, receiver)
-			|| any_mentions(unit, asked, here, args)
-			|| config_mentions(unit, asked, here, config),
+		Expr::MethodCall { receiver, method, args, config, .. } => (mentions(
+			unit,
+			asked,
+			here,
+			receiver,
+		)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config))
+			&& !a_result_of_its_own(asked, method_of(unit, asked, here, receiver, method)),
+		Expr::SafeMethod { receiver, method, args, config, .. } => (mentions(
+			unit,
+			asked,
+			here,
+			receiver,
+		)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config))
+			&& !a_result_of_its_own(asked, method_of(unit, asked, here, receiver, method)),
 		Expr::Call { func, args, config, .. } => mentions(unit, asked, here, func)
 			|| call_args_mention(unit, asked, here, func, args)
 			|| config_mentions(unit, asked, here, config),
@@ -2438,10 +2465,12 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
 			|| mentions(unit, asked, here, rhs),
 		Expr::Unary { expr, .. } => mentions(unit, asked, here, expr),
 		Expr::Try(inner, _) => mentions(unit, asked, here, inner),
-		Expr::Async(inner, _, _, _, _) => mentions(unit, asked, here, inner),
+		Expr::Async(inner, _, _, _, _) => mentions(unit, asked, here, inner)
+			|| a_call_captures(unit, asked, here, inner),
 		Expr::Throw(inner, _) => mentions(unit, asked, here, inner),
 		Expr::Cast { expr, .. } => mentions(unit, asked, here, expr),
-		Expr::Spawn { body, .. } => mentions(unit, asked, here, body),
+		Expr::Spawn { body, .. } => mentions(unit, asked, here, body)
+			|| a_call_captures(unit, asked, here, body),
 		Expr::Coalesce { value, fallback, .. } => mentions(unit, asked, here, value)
 			|| mentions(unit, asked, here, fallback),
 		Expr::Range { start, end, .. } => mentions(unit, asked, here, start)
@@ -2463,7 +2492,8 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
 		Expr::Block(block, _) => block_mentions(unit, asked, here, block),
 		Expr::AsyncGroup(block, _, _, _, _) => block_mentions(unit, asked, here, block),
 		Expr::Unsafe(block, _) => block_mentions(unit, asked, here, block),
-		Expr::Closure { body, .. } => block_mentions(unit, asked, here, body),
+		Expr::Closure { body, .. } => block_mentions(unit, asked, here, body)
+			|| a_call_captures(unit, asked, here, node),
 		// An arm holds both: what is raced is an expression, and what runs if
 		// it wins is a block (ADR-292 D12).
 		Expr::Select(arms, _, _, _, _, _) => select_mentions(unit, asked, here, arms),
@@ -2483,6 +2513,106 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
 		// `null` holds nothing, so it borrows nothing.
 		Expr::LitNull(_) => false,
 		Expr::TypeArgument(_, _) => false,
+	}
+}
+
+// **What a call inside a lambda or a task is handed is captured there**, where
+// the call's own result is none of it: `async(detached) fn { count(held) }`
+// holds `held`. What stands in a hole of a text is not asked, as in `mentions`.
+fn a_call_captures(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) -> bool {
+	let mut holes: collections::BTreeSet[i64] = collections::BTreeSet()
+	for each in visited_in_expr(node) {
+		match each {
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Hole { expr, .. } => {
+							for inner in visited_in_expr(expr) {
+								holes.insert(node_key(inner))
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+		let handed = match each {
+			Expr::Call { args, config, .. } => any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config),
+			Expr::MethodCall { receiver, args, config, .. } => mentions(
+				unit,
+				asked,
+				here,
+				receiver,
+			)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config),
+			Expr::SafeMethod { receiver, args, config, .. } => mentions(
+				unit,
+				asked,
+				here,
+				receiver,
+			)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config),
+			else => false,
+		}
+		if handed && !holes.contains(node_key(each)) {
+			return true
+		}
+	}
+	return false
+}
+
+// **Whether the function `key` hands back a value nothing else holds a part
+// of**: no view stands in its type, and no text, which may be a view of an
+// argument (ADR-text-representation-v2 D5). Such a value is none of what the
+// call was lent, so storing it stores no argument.
+fn a_result_of_its_own(asked: ref Asked, key: String) -> bool {
+	let contract = asked.own.functions[key] ?? asked.library.functions[key] ?? return false
+	let result = contract.signature?.result?.clone() ?? return false
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	return owns_its_parts(asked, result, seen)
+}
+
+fn owns_its_parts(
+	asked: ref Asked,
+	ty: ref Ty,
+	mut seen: collections::BTreeSet[String],
+) -> bool {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			if view || !args.iter().all(fn(arg) { owns_its_parts(asked, arg, seen) }) {
+				return false
+			}
+			if name == "String" || name == "str" {
+				return false
+			}
+			let described = asked.own.types.get(name) ?? return rsrc_plain_name(name)
+			if described.tethered.len() > 0 {
+				return false
+			}
+			if !seen.insert(name.clone()) {
+				return true
+			}
+			for field in described.fields {
+				if !owns_its_parts(asked, field.ty, seen) {
+					return false
+				}
+			}
+			for variant in described.variants {
+				for part in variant.holds {
+					if !owns_its_parts(asked, part.ty, seen) {
+						return false
+					}
+				}
+			}
+			true
+		},
+		Ty::Tuple(parts) => parts.iter().all(fn(part) { owns_its_parts(asked, part, seen) }),
+		Ty::Nullable(inner) => owns_its_parts(asked, inner, seen),
+		else => false,
 	}
 }
 
@@ -2519,6 +2649,9 @@ fn call_args_mention(
 		?? asked.library.functions[key]
 		?? return any_mentions(unit, asked, here, args)
 	let signature = contract.signature?.clone() ?? return any_mentions(unit, asked, here, args)
+	if a_result_of_its_own(asked, key) {
+		return false
+	}
 	if contract.borrows.len() == 0 || contract.stores.len() > 0 || signature.mutable.len() > 0 {
 		return any_mentions(unit, asked, here, args)
 	}
