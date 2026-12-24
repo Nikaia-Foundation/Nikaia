@@ -205,8 +205,13 @@ pub struct CheckPartOut {
 	/// Which binding the subject's first name is: an assignment to another of
 	/// the same name gives nothing back (#4806).
 	pub subject_binding: i64?,
-	/// The hand-over that took it.
+	/// The hand-over that took it, -1 where `given_out` did.
 	pub handed: i64,
+	/// The `return` or the late read that took it (#4969).
+	pub given_out: CheckTaken?,
+	/// Where the arm that took it ends, where that arm leaves the function:
+	/// no way out after it follows the taking. `null` for any other arm.
+	pub until: i64?,
 	/// **What the subject is a view of**, for the message (ADR-views-v5 D19): the
 	/// view of a place, or the element of a list; empty for a parameter.
 	pub view: String,

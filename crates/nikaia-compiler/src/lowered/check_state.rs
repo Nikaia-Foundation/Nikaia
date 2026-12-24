@@ -94,6 +94,8 @@ pub struct CheckPartOut {
     pub binding: i64,
     pub subject_binding: Option<i64>,
     pub handed: i64,
+    pub given_out: Option<CheckTaken>,
+    pub until: Option<i64>,
     pub view: String,
     pub frame: i64,
     pub ends: i64,

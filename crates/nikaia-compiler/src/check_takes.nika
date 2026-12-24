@@ -1055,6 +1055,8 @@ impl CheckState {
 			binding: local.id,
 			subject_binding: local.id,
 			handed: handed,
+			given_out: null,
+			until: null,
 			view: view,
 			frame: frame,
 			ends: -1,
@@ -1653,10 +1655,7 @@ impl CheckState {
 		let mut reports: Vec[CheckMissing] = []
 		for index in 0..<outs.len() {
 			let out = outs[index].clone()
-			if out.handed < 0 || out.handed >= self.handed.len() {
-				continue
-			}
-			let taken = self.handed[out.handed].clone()
+			let taken = self.what_took(out) ?? continue
 			if (taken.binding ?? -1) != out.binding {
 				continue
 			}
@@ -1665,9 +1664,13 @@ impl CheckState {
 			let mut from = taken.from
 			let mut seq = taken.seq
 			let mut taking_choices = taken.choices.clone()
+			let mut until = taken.until
 			if out.from >= 0 {
 				from = out.from
 				seq = 0
+				// Nor does the part come back where the branch that handed it
+				// on ends (#4969): the other branches run without it.
+				until = out.until
 				taking_choices = out.choices.clone()
 			}
 			// The ways out after the taking, as (at, seq, index in `ways`), and
@@ -1682,7 +1685,7 @@ impl CheckState {
 			for at in 0..<ways.len() {
 				let way = ways[at].clone()
 				let after = way.at > from || (way.at == from && way.seq >= seq)
-				let before_the_end = (taken.until == null || way.at < (taken.until ?? 0))
+				let before_the_end = (until == null || way.at < (until ?? 0))
 					&& way.at < ends
 				let a_jump = way.how == "break" || way.how == "continue"
 				let leaves = !a_jump
@@ -1694,7 +1697,7 @@ impl CheckState {
 						ahead.push((way.at, way.seq, at))
 					}
 			}
-			if taken.until == null {
+			if until == null {
 				ahead.push((ends, 0, -1))
 			}
 			let places = by_position(ahead)
@@ -1756,6 +1759,18 @@ impl CheckState {
 		}
 	}
 
+	/// What took a part out: the hand-over, or the `return` or late read an
+	/// arm gave it out by (#4969).
+	fn what_took(ref self, out: ref CheckPartOut) -> CheckTaken? sync {
+		if out.given_out != null {
+			return out.given_out?.clone()
+		}
+		if out.handed < 0 || out.handed >= self.handed.len() {
+			return null
+		}
+		return self.handed[out.handed].clone()
+	}
+
 	// The report of one place the parts are missing at (`NK2108`).
 	fn a_part_is_missing(
 		ref self,
@@ -1765,7 +1780,8 @@ impl CheckState {
 	) -> CheckFinding {
 		assert(report.parts.len() > 0)
 		let out = outs[report.parts[0]]
-		let taken = self.handed[out.handed]
+		let taken = self.what_took(out)
+			?? return check_refusal("NK2108", Span { start: 0, end: 0 }, "", [], "")
 		let subject = out.subject.clone()
 		let mut names: Vec[String] = []
 		for index in report.parts {

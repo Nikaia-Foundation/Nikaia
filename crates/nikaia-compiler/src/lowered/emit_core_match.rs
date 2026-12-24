@@ -1036,7 +1036,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 let mut place = EmitOut::empty();
                 self.emit_expr(world, walk, &mut place, host, value, depth, flow, scope)?;
                 let mut place_text = nikaia_std::block::Text::from(place.buf.to_string());
-                if !emit_match_is_variable(value) { place_text = format!("&mut {}", place.buf); }
+                if !emit_match_is_variable(value) || place.buf.starts_with('*') { place_text = format!("&mut {}", place.buf); }
                 let mut bound = EmitOut::empty();
                 self.emit_core_arm_pattern_written(world, walk, &mut bound, host, arm, false, -1, boxed, depth + 1, flow, scope)?;
                 let mut taken = nikaia_std::block::Text::from(bound.buf.to_string());
