@@ -19,6 +19,7 @@
 //! pass reads it with [`NodeId::span`] into the file's span table and gives the
 //! number with [`NodeId::numbered`], which carries no span.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The first id a node the compiler builds takes. The parser gives the ids
@@ -36,6 +37,26 @@ pub const PARSED: u32 = FIRST_BUILT - 1;
 const NO_SPAN: u32 = u32::MAX;
 
 static BUILT: AtomicU32 = AtomicU32::new(FIRST_BUILT);
+
+thread_local! {
+    /// The next id this thread was handed, and the end of those ([`within`]).
+    static HANDED: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
+}
+
+/// `work` with [`NodeId::fresh`] giving this thread the ids from `ids.0` to
+/// below `ids.1`, and once they are used up the next ones of all
+/// (ADR-platform-layer-v1 D2; `walker_ids` chooses them, #4715).
+pub fn within<T>(ids: (u32, u32), work: impl FnOnce() -> T) -> T {
+    /// Puts the thread's ids back, where `work` panics too.
+    struct Back((u32, u32));
+    impl Drop for Back {
+        fn drop(&mut self) {
+            HANDED.set(self.0);
+        }
+    }
+    let _back = Back(HANDED.replace(ids));
+    work()
+}
 
 /// One expression node's id.
 ///
@@ -75,8 +96,14 @@ impl NodeId {
         NodeId::numbered(PARSED)
     }
 
-    /// An id no other node has, for a node made after parsing.
+    /// An id no other node has, for a node made after parsing: the next of
+    /// the ids the thread was handed ([`within`]), or of all.
     pub fn fresh() -> NodeId {
+        let (next, end) = HANDED.get();
+        if next < end {
+            HANDED.set((next + 1, end));
+            return NodeId::numbered(next);
+        }
         NodeId::numbered(BUILT.fetch_add(1, Ordering::Relaxed))
     }
 
