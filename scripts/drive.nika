@@ -2239,8 +2239,8 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // verdict (drive_ledgers_refresh_on: a failed refresh is red), where the
 // batch can change the prover's work (drive_work_touched) CI's
 // `ledgers.nika -- --check` and the work gate on the work it logged (#2897,
-// `scripts/workgate.nika`) and, where the batch touched
-// `crates/`, the ratchet of std's unproved checks (#4102,
+// `scripts/workgate.nika`) and, where the batch can change its counts
+// (drive_unproved_touched), the ratchet of std's unproved checks (#4102,
 // `scripts/unproved.nika -- --check`, about 4 minutes); where it touched
 // `crates/`, packages/logic or packages/logic-sound, the tests of
 // packages/logic-sound (drive_sound_touched). What only CI found and costs
@@ -2339,7 +2339,7 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	let mut beside: Vec[DriveBeside] = []
 	// Theirs go last in the report, whenever they end.
 	let mut late: Vec[(String, String)] = []
-	if drive_crates_touched(paths) {
+	if drive_unproved_touched(paths) {
 		drive_log("LOCAL unproved checks")
 		beside.push(drive_beside_start(
 			"unproved",
@@ -2703,11 +2703,28 @@ fn drive_sound_touched(paths: ref Vec[String]) -> bool {
 	return false
 }
 
-// Whether PATHS touch `crates/`: the compiler and std whose unproved checks
-// scripts/unproved.nika counts (#4102).
+// Whether PATHS touch `crates/`: the compiler and std the page examples run with.
 fn drive_crates_touched(paths: Vec[String]) -> bool throws {
 	for p in paths {
 		if p.starts_with("crates/") { return true }
+	}
+	return false
+}
+
+// Whether PATHS can change what scripts/unproved.nika counts (#4102): the
+// four packages it checks (under crates/nikaia-std/src/ and
+// crates/nikaia-compiler/src/, their ledgers with them), a Cargo manifest or
+// lock (the grammar pin) and the prover's and checker's Rust in
+// crates/nikaia/src/ (`bounds*`, `prove*`, `check/`). The rest of crates/
+// (the command line, the project reader, the orchestrator, crates/unsafe)
+// counts nothing: a batch that touched only it ran the four minutes for a
+// verdict known before (2026-12-23). CI's suite runs the check on every push
+// to develop all the same.
+fn drive_unproved_touched(paths: Vec[String]) -> bool throws {
+	if drive_perf_touched(paths) { return true }
+	for p in paths {
+		if p.starts_with("crates/nikaia/src/bounds") || p.starts_with("crates/nikaia/src/prove") { return true }
+		if p.starts_with("crates/nikaia/src/check/") { return true }
 	}
 	return false
 }
