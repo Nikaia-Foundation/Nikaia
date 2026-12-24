@@ -5305,14 +5305,20 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	// This script, not the one of the commit: a stranded branch has an old one.
 	let script = process::command("realpath", ["scripts/drive.nika"]).run().stdout.trim().clone()
 	let abs = drive_abs(wt)
-	// The merge writes the generated files again with the compiler of SHA.
 	let fetched = process::command("git", ["-C", wt.clone(), "fetch", "-q", "origin", "+refs/heads/develop:refs/remotes/origin/develop"]).run()
 	if !fetched.ok { return ("incomplete", sha, f"develop not fetched: {fetched.stderr.trim()}") }
 	let develop = drive_operand(process::command("git", ["-C", wt.clone(), "rev-parse", "FETCH_HEAD"]).run().stdout.trim().clone())
 	if !process::command("git", ["merge-base", "--is-ancestor", develop.clone(), sha.clone()]).run().ok {
 		let how = drive_merge_how(sha.clone(), develop.clone())
 		if how.starts_with("conflicts in ") { return ("conflict", sha, f"merging develop {how}") }
-		let merge = f"'{abs}/target/fast/nikaia' run '{script}' -- --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/target' {build}\" 'python3 scripts/badges.py'"
+		// The merge is this script's, run by the compiler this driver runs on: a
+		// branch from before an API of std cannot compile it (NK1171). A copy,
+		// so a rebuild cannot take it away (as drive_known_own). The compiler
+		// of SHA only writes the generated files again (`lower-std`).
+		let own = drive_abs(drive_check_claim()) + "/nikaia"
+		let copied = process::command("cp", [env::current_exe()?.display() ?? drive_exe(), own.clone()]).run()
+		if !copied.ok { return ("incomplete", sha, f"copying the compiler: {copied.stderr.trim()}") }
+		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/target' {build}\" 'python3 scripts/badges.py'"
 		let code = drive_check_run(f"{build} && {merge}", log)
 		if code != "0" {
 			if code.starts_with("stopped: ") { return ("incomplete", sha, code) }
