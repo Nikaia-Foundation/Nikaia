@@ -175,8 +175,8 @@ several runs: take as much of its *To build* as the run holds, in order.
 * **Cheap checks only; the driver runs the suite and pushes** (owner,
   2026-10-31, replacing the gate at the end of 2026-10-28). Run only the tests
   the brief names and the ones your change touches (one program, one `it`
-  filter: `nikaia test --filter TEXT`, never a positional filter; with an `it` filter such as `package` add `--skip
-  nikaia_test::the_compiler_test_package`, ten minutes of `--both-settings`).
+  filter: `nikaia test --filter TEXT`, never a positional
+  filter; `nikaia test` has no `--skip`, so choose a TEXT that names few tests).
   Before committing: the build (`cargo build --profile fast -p nikaia`),
   `lower-std` and its fixpoint when a `tools/*.nika` changed, `cargo fmt --all`,
   `cargo clippy --all-targets -- -D warnings` when Rust changed, and
