@@ -1,0 +1,317 @@
+// packages/logic/src/sv_sat_walk.nika
+//
+// **The local walk of rephasing** (#4496): in the stable mode the search now
+// and then starts from the phases a ProbSAT walk (Balint and Schöning, SAT
+// 2012) reaches, after `walk.c` of kissat 4.0.5.
+//
+// * **The formula** is the irredundant clauses at level zero, without those
+//   a level-zero literal satisfies and without the false literals.
+// * **A step** takes one clause the assignment leaves false, goes through
+//   them in turn, and flips one of its variables, drawn with weight
+//   `cb^-breaks`, where `breaks` counts the clauses the flip makes false.
+//   `cb` is 2.0 in every other walk, else the one for the formula's average
+//   clause length.
+// * **The end** is the walk's share of the search's ticks or no false
+//   clause. The assignment with the fewest false clauses becomes the saved
+//   phases, where it has fewer than the walk started with.
+//
+// The walk writes phases and nothing else: it derives no clause and answers
+// nothing. A model it finds is one the search decides its way into and
+// checks as any other.
+
+/// The walk's settings, and what the walks of a search did.
+pub struct SvPhaseWalk {
+	/// The ticks a walk may spend per mille of the propagations since the
+	/// last walk (`0`: no walk), and the least it may spend.
+	pub effort: i64,
+	pub floor: i64,
+	/// The propagations at the end of the last walk.
+	propagated: i64,
+	rng: SvRandom,
+	/// Walks run, those that lowered the number of false clauses, and
+	/// variables flipped.
+	pub walks: i64,
+	pub improved: i64,
+	pub flips: i64,
+}
+
+/// The walk's settings by default.
+fn sv_phase_walk() -> SvPhaseWalk {
+	return SvPhaseWalk {
+		effort: 400,
+		floor: 500000,
+		propagated: 0,
+		rng: sv_random(1),
+		walks: 0,
+		improved: 0,
+		flips: 0,
+	}
+}
+
+/// The state of one walk. Clause `c` has the literals
+/// `lits[starts[c]..<starts[c + 1]]`, literal `l` is in the clauses
+/// `occurs[from[l]..<from[l + 1]]`.
+struct SvPhaseWalkState {
+	lits: Vec[u32],
+	starts: Vec[u32],
+	from: Vec[u32],
+	occurs: Vec[u32],
+	/// Per clause: how many of its literals are true, and its place in
+	/// `broken` where none is.
+	trues: Vec[u32],
+	place: Vec[u32],
+	/// The clauses with no true literal.
+	broken: Vec[u32],
+	ticks: i64,
+}
+
+impl SvPhaseWalkState {
+	/// The clauses flipping the false literal `l` to true makes false.
+	fn breaks(ref mut self, l: u32) -> i64 {
+		let n = (l ^ 1) as i64
+		let from = self.from[n] as i64
+		let to = self.from[n + 1] as i64
+		self.ticks += 1 + to - from
+		let mut out: i64 = 0
+		for i in from..<to {
+			if self.trues[self.occurs[i] as i64] == 1 {
+				out += 1
+			}
+		}
+		return out
+	}
+
+	/// Makes the false literal `l` true.
+	fn flip(ref mut self, l: u32) {
+		let p = l as i64
+		let n = (l ^ 1) as i64
+		self.ticks += 2 + (self.from[p + 1] - self.from[p]) as i64
+			+ (self.from[n + 1] - self.from[n]) as i64
+		for i in (self.from[p] as i64)..<(self.from[p + 1] as i64) {
+			let c = self.occurs[i] as i64
+			self.trues[c] += 1
+			if self.trues[c] == 1 {
+				self.mend(c)
+			}
+		}
+		for i in (self.from[n] as i64)..<(self.from[n + 1] as i64) {
+			let c = self.occurs[i] as i64
+			self.trues[c] -= 1
+			if self.trues[c] == 0 {
+				self.place[c] = self.broken.len() as u32
+				self.broken.push(c as u32)
+			}
+		}
+	}
+
+	/// Takes clause `c` out of `broken`.
+	fn mend(ref mut self, c: i64) {
+		let at = self.place[c] as i64
+		let last = self.broken.pop() ?? return
+		if last as i64 != c {
+			self.broken[at] = last
+			self.place[last as i64] = at as u32
+		}
+	}
+}
+
+/// The base `cb` in hundredths for clauses of `lits / clauses` literals on
+/// average: the values ProbSAT's authors fitted for uniform random
+/// formulas, straight lines between them and beyond.
+fn sv_phase_walk_base(lits: i64, clauses: i64) -> i64 {
+	let sizes: Vec[i64] = [0, 3, 4, 5, 6, 7]
+	let bases: Vec[i64] = [200, 250, 285, 370, 510, 740]
+	let mut i: i64 = 0
+	while i < 4 && lits > sizes[i + 1] * clauses {
+		i += 1
+	}
+	let rise = bases[i + 1] - bases[i]
+	return bases[i] + (lits - sizes[i] * clauses) * rise / ((sizes[i + 1] - sizes[i]) * clauses)
+}
+
+/// The weight of a flip by the clauses it breaks, `2^20 / cb^breaks`, down
+/// to the last one above zero; more breaks weigh as much as that.
+fn sv_phase_walk_weights(base: i64) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	let mut w: i64 = 1048576
+	while w > 0 {
+		out.push(w)
+		w = w * 100 / base
+	}
+	return out
+}
+
+impl SvSat {
+	/// The walk's formula and its start, the saved phases.
+	fn phase_walk_state(ref self) -> SvPhaseWalkState {
+		let vars = self.var_count()
+		let mut lits: Vec[u32] = []
+		let mut starts: Vec[u32] = [0]
+		let mut from: Vec[u32] = []
+		for _ in 0..<(2 * vars + 2) {
+			from.push(0)
+		}
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if (self.arena[c + 1] & 3) == 0 {
+				let start = lits.len()
+				let mut open = true
+				for k in 0..<size {
+					let l = self.arena[c + 3 + k]
+					let v = self.lit_value(l)
+					if v > 0 {
+						open = false
+						break
+					}
+					if v == 0 {
+						lits.push(l)
+					}
+				}
+				if open {
+					for k in start..<lits.len() {
+						from[lits[k] as i64 + 2] += 1
+					}
+					starts.push(lits.len() as u32)
+				} else {
+					lits.truncate(start)
+				}
+			}
+			c += size + 3
+		}
+		// `from[l + 1]` is where literal `l`'s next clause goes, so that it
+		// ends as where those of `l + 1` start.
+		for l in 2..<from.len() {
+			from[l] += from[l - 1]
+		}
+		let mut occurs: Vec[u32] = []
+		for _ in 0..<lits.len() {
+			occurs.push(0)
+		}
+		let mut trues: Vec[u32] = []
+		let mut place: Vec[u32] = []
+		let mut broken: Vec[u32] = []
+		for i in 0..<(starts.len() - 1) {
+			let mut n: u32 = 0
+			for k in (starts[i] as i64)..<(starts[i + 1] as i64) {
+				let l = lits[k]
+				let at = l as i64 + 1
+				occurs[from[at] as i64] = i as u32
+				from[at] += 1
+				if self.phase[sv_sat_var(l)] == (l % 2 == 0) {
+					n += 1
+				}
+			}
+			trues.push(n)
+			place.push(broken.len() as u32)
+			if n == 0 {
+				broken.push(i as u32)
+			}
+		}
+		return SvPhaseWalkState {
+			lits: lits,
+			starts: starts,
+			from: from,
+			occurs: occurs,
+			trues: trues,
+			place: place,
+			broken: broken,
+			ticks: 0,
+		}
+	}
+
+	/// Walks from the saved phases, at level zero, and saves the phases with
+	/// the fewest false clauses met where these are fewer than at the start.
+	fn phase_walk(ref mut self) {
+		let mut s = self.phase_walk_state()
+		let clauses = s.starts.len() - 1
+		let spent = self.stats.propagations - self.walk.propagated
+		self.walk.propagated = self.stats.propagations
+		let even = self.walk.walks % 2 == 0
+		self.walk.walks += 1
+		if clauses == 0 || s.broken.len() == 0 {
+			return
+		}
+		let share = spent * self.walk.effort / 1000
+		let limit = if share > self.walk.floor { share } else { self.walk.floor }
+		let weights = sv_phase_walk_weights(
+			if even { 200 } else { sv_phase_walk_base(s.lits.len(), clauses) },
+		)
+		let start = s.broken.len()
+		let mut least = start
+		// The variables flipped since the least was met, which `phase` holds.
+		let mut since: Vec[u32] = []
+		let mut weight: Vec[i64] = []
+		let mut turn: i64 = 0
+		while least > 0 && s.ticks < limit {
+			let c = s.broken[turn % s.broken.len()] as i64
+			turn += 1
+			let from = s.starts[c] as i64
+			let to = s.starts[c + 1] as i64
+			weight.truncate(0)
+			let mut sum: i64 = 0
+			for k in from..<to {
+				let b = s.breaks(s.lits[k])
+				let w = weights[if b < weights.len() { b } else { weights.len() - 1 }]
+				weight.push(w)
+				sum += w
+			}
+			// A number below `sum` from 30 random bits.
+			let mut left = self.walk.rng.below(1073741824 - 1) * sum / 1073741824
+			let mut k: i64 = 0
+			while k < weight.len() - 1 && left >= weight[k] {
+				left -= weight[k]
+				k += 1
+			}
+			let l = s.lits[from + k]
+			s.flip(l)
+			self.walk.flips += 1
+			since.push(l)
+			if s.broken.len() < least {
+				least = s.broken.len()
+				for f in since {
+					self.phase[sv_sat_var(f)] = f % 2 == 0
+				}
+				since.truncate(0)
+			}
+		}
+		if least < start {
+			self.walk.improved += 1
+		}
+	}
+}
+
+test "the walk's best assignment becomes the saved phases" {
+	// (not xi or xi+1) and (x0 or xi+1): all false breaks the seven
+	// clauses with x0.
+	let mut clauses: Vec[Vec[u32]] = []
+	for v in 0..<7 {
+		let next = v as u32 + 1
+		clauses.push([sv_lit(v as u32, true), sv_lit(next, false)])
+		clauses.push([sv_lit(0, false), sv_lit(next, false)])
+	}
+	let q = sv_sat_test_query(8, clauses)
+	let mut s = sv_sat_of(q) ?? return
+	let before = s.phase_walk_state().broken.len()
+	assert(before == 7)
+	s.phase_walk()
+	assert(s.phase_walk_state().broken.len() == 0)
+	assert(s.walk.walks == 1 && s.walk.improved == 1 && s.walk.flips > 0)
+}
+
+test "a walk that finds nothing better leaves the saved phases" {
+	// Every assignment breaks exactly one of the four clauses.
+	let mut clauses: Vec[Vec[u32]] = []
+	for a in [false, true] {
+		for b in [false, true] {
+			clauses.push([sv_lit(0, a), sv_lit(1, b)])
+		}
+	}
+	let q = sv_sat_test_query(2, clauses)
+	let mut s = sv_sat_of(q) ?? return
+	s.phase = [true, false]
+	s.walk.floor = 100
+	s.phase_walk()
+	assert(s.phase[0] && !s.phase[1])
+	assert(s.walk.walks == 1 && s.walk.improved == 0 && s.walk.flips > 0)
+}

@@ -1,9 +1,10 @@
 // #4434 step 3: in the stable mode the search resets its saved phases at a
 // restart every `rephase_int` (1000) conflicts times the rephasings so far
-// plus one, cycling original (all false), inverted, best, flipped, best
-// (kissat's local walk left out). The stats line counts the rephasings;
-// the package's test "rephasing cycles original, inverted, best, flipped,
-// best" (`sv_sat.nika`) shows the phases each kind sets.
+// plus one, cycling original (all false), inverted, best, local walk
+// (#4496), flipped, best, local walk. The stats line counts the rephasings
+// and the walks, those that found fewer false clauses, and their flips;
+// the package's tests in `sv_sat.nika` and `sv_sat_walk.nika` show the
+// phases each kind sets.
 use logic
 
 // `m` clauses of three distinct variables of `n`, from `seed`.

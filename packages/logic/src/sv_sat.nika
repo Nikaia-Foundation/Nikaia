@@ -205,6 +205,8 @@ pub struct SvSat {
 	pub pb: SvPb,
 	/// Inprocessing between restarts (`sv_inproc.nika`, #4435).
 	pub inproc: SvInproc,
+	/// The local walk of rephasing (`sv_sat_walk.nika`, #4496).
+	pub walk: SvPhaseWalk,
 }
 
 /// How many reasons deep a minimization walk goes before it keeps the
@@ -331,6 +333,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		gauss: sv_gauss(),
 		pb: sv_pb(),
 		inproc: sv_inproc(),
+		walk: sv_phase_walk(),
 	}
 	let mut v: u32 = 0
 	while v < vars {
@@ -1231,16 +1234,26 @@ impl SvSat {
 	}
 
 	/// Resets the saved phases, cycling original (all false), inverted
-	/// (all true), best, flipped (each saved phase negated), best; the
-	/// targets start from them, the target and the best trail anew. The
-	/// local walk of kissat's cycle is left out.
+	/// (all true), best, walk (`phase_walk`), flipped (each saved phase
+	/// negated), best, walk, the walks left out where they are off
+	/// (`walk.effort`); the targets start from them, the target and the
+	/// best trail anew.
 	fn rephase(ref mut self) {
-		let kind = self.stats.rephases % 5
+		// 0 original, 1 inverted, 2 best, 3 flipped, 4 walk.
+		let cycle: Vec[i64] = if self.walk.effort > 0 { [0, 1, 2, 4, 3, 2, 4] } else {
+			[0, 1, 2, 3, 2]
+		}
+		let kind = cycle[self.stats.rephases % cycle.len()]
+		if kind == 4 {
+			self.phase_walk()
+		}
 		for v in 0..<self.phase.len() {
-			let p = if kind == 0 { false } else if kind == 1 { true } else if kind == 3 {
+			let p = if kind == 0 { false } else if kind == 1 { true } else if kind == 2 {
+				self.best[v]
+			} else if kind == 3 {
 				!self.phase[v]
 			} else {
-				self.best[v]
+				self.phase[v]
 			}
 			self.phase[v] = p
 			self.target[v] = p
@@ -2000,13 +2013,15 @@ test "the stable mode decides by the target phase" {
 	assert(focused.contains(sv_sat_test_neg(0)))
 }
 
-test "rephasing cycles original, inverted, best, flipped, best" {
-	let q = sv_sat_test_query(4, [])
+test "rephasing cycles original, inverted, best, walk, flipped, best, walk" {
+	// The walk finds one false clause, (not 1 or 2), in the best phases and
+	// flips a variable of it.
+	let q = sv_sat_test_query(4, [[sv_sat_test_neg(0), sv_sat_test_pos(1)]])
 	let mut s = sv_sat_of(q) ?? return
 	s.best = [true, false, true, false]
 	s.phase = [true, true, false, false]
 	let mut seen: Vec[String] = []
-	for _ in 0..<5 {
+	for _ in 0..<7 {
 		s.rephase()
 		let mut text = ""
 		for v in 0..<4 {
@@ -2016,5 +2031,6 @@ test "rephasing cycles original, inverted, best, flipped, best" {
 		seen.push(text)
 	}
 	assert(seen.join(" ") == "0000 1111 1010 0101 1010")
-	assert(s.stats.rephases == 5 && s.next_rephase == 6000)
+	assert(s.stats.rephases == 7 && s.next_rephase == 8000)
+	assert(s.walk.walks == 2 && s.walk.improved == 2 && s.walk.flips == 2)
 }
