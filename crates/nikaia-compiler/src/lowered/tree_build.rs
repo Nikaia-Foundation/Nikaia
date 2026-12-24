@@ -81,9 +81,9 @@ pub fn params_of(receiver: Option<Receiver>, args: Vec<FnArg>, zone: Option<Conf
 
 pub fn guarded(jump: Stmt, cond: Expr, span: Span) -> Stmt { Stmt::Expr(Expr::If { cond: nikaia_std::block::Boxed::new(cond), then_branch: Block { stmts: vec![Spanned { node: jump, span, doc: None, attributes: vec![] }] }, else_branch: None, id: node_id::NodeId::parsed() }) }
 
-pub fn fold_binary(head: Expr, tail: Vec<(BinaryOp, Expr, Span)>) -> Expr {
+pub fn fold_binary(head: Expr, start: u32, tail: Vec<(BinaryOp, Expr, Span, u32)>) -> Expr {
     let mut lhs = head;
-    for step in tail.into_iter() { lhs = Expr::Binary { op: step.0, lhs: nikaia_std::block::Boxed::new(lhs), rhs: nikaia_std::block::Boxed::new(step.1), span: step.2, grouped: false, id: node_id::NodeId::parsed() }; }
+    for step in tail.into_iter() { lhs = Expr::Binary { op: step.0, lhs: nikaia_std::block::Boxed::new(lhs), rhs: nikaia_std::block::Boxed::new(step.1), span: step.2, grouped: false, id: node_id::NodeId::parsed().at(start, step.3) }; }
     lhs
 }
 
