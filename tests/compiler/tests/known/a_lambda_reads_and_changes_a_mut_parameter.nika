@@ -1,0 +1,71 @@
+// Known defect: A lambda that reads or changes a `mut` parameter is an internal compiler error (#4971)
+//
+// Code that only runs reads and changes the parameter where it stands: the
+// caller sees what the lambda wrote (ADR-views-v5 D3).
+
+struct Point { x: i64, label: String }
+
+fn each(list: Vec[i64], run: fn(i64)) {
+	for x in list {
+		run(x)
+	}
+}
+
+fn move_by_one(mut p: Point) {
+	p.x += 1
+}
+
+fn add(mut n: i64) {
+	n += 1
+}
+
+fn a_number(mut n: i64, list: Vec[i64]) -> i64 {
+	n += 1
+	let more = fn(x: i64) { x + n }
+	let mut sum = more(1)
+	for y in list.iter().filter(fn(x) { x > n }).map(fn(x) { x.max(n) + n }).collect() {
+		sum += y
+	}
+	return sum
+}
+
+fn changed(mut n: i64, list: Vec[i64]) {
+	each(list, fn(x) { n += x })
+	each(list, fn(x) { n = n + x })
+	each(list, fn(_) { add(n) })
+}
+
+fn a_struct(mut p: Point, list: Vec[i64]) {
+	each(list, fn(x) { p.x += x })
+	each(list, fn(_) { move_by_one(p) })
+	each(list, fn(x) { p = Point { x: p.x + x, label: "new" } })
+}
+
+fn a_text(mut text: String, list: Vec[i64]) {
+	each(list, fn(x) { text.push_str(f"{x}") })
+	each(list, fn(_) { text += "!" })
+	each(list, fn(x) { text = f"{text}{x}" })
+}
+
+fn a_list(mut own: Vec[i64], list: Vec[i64]) {
+	each(list, fn(x) { own = [x] })
+	each(list, fn(x) { own.push(x) })
+	each(list, fn(x) { own[0] = x + 4 })
+}
+
+fn main() throws {
+	let list = [1, 2, 3, 4]
+	let mut n = 1
+	println(f"{a_number(n, list)} {n}")
+	changed(n, list)
+	println(f"{n}")
+	let mut p = Point { x: 1, label: "old" }
+	a_struct(p, list)
+	println(f"{p.x} {p.label}")
+	let mut text = String()
+	a_text(text, list)
+	println(text)
+	let mut own = [0]
+	a_list(own, list)
+	println(f"{own.len()} {own[0]} {own[4]}")
+}
