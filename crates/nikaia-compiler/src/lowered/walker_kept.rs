@@ -58,9 +58,9 @@ pub(crate) fn walker_asked(key: &str, strict: bool) -> Option<String> { Some(for
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let own = walker_kept_text(Some(String::from("own")), Some(String::from("plain")), true, false, &mut |key, strict| { walker_asked(key, strict) });
-    if !(nikaia_std::index::or(own.as_deref(), || "") == "own true") { nikaia_std::abort::assertion_failed("assert((own ?? \"\") == \"own true\")", None, &[("own ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(own.as_deref(), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(own.as_deref(), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "own true") { nikaia_std::abort::assertion_failed("assert((own ?? \"\") == \"own true\")", None, &[("own ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let plain = walker_kept_text(None, Some(String::from("plain")), true, false, &mut |key, strict| { walker_asked(key, strict) });
-    if !(nikaia_std::index::or(plain.as_deref(), || "") == "plain false") { nikaia_std::abort::assertion_failed("assert((plain ?? \"\") == \"plain false\")", None, &[("plain ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(plain.as_deref(), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(plain.as_deref(), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "plain false") { nikaia_std::abort::assertion_failed("assert((plain ?? \"\") == \"plain false\")", None, &[("plain ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let unread = walker_kept_text(None, Some(String::from("plain")), false, true, &mut |key, strict| { walker_asked(key, strict) });
     if !(unread.is_none()) { nikaia_std::abort::assertion_failed("assert(unread == null)", None, &[("unread", (&&nikaia_std::abort::Operand(&(unread))).shown()), ]) };
     let missing = walker_kept_text(Some(String::from("own")), Some(String::from("plain")), true, false, &mut |key, strict| { if key == "own" { None } else { walker_asked(key, strict) } });
@@ -80,10 +80,10 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let (first, end) = walker_ids(0, 3);
     let (next, _) = walker_ids(1, 3);
     if !(first == 3221225472u32 && end == next) { nikaia_std::abort::assertion_failed("assert(first == 3221225472 && end == next)", None, &[]) };
-    if !(walker_ids(3, 3) == (0, 0)) { nikaia_std::abort::assertion_failed("assert(walker_ids(3, 3) == (0, 0))", None, &[("walker_ids(3, 3)", (&&nikaia_std::abort::Operand(&(walker_ids(3, 3)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((0, 0)))).shown()), ]) };
+    match (&(walker_ids(3, 3)), &((0, 0)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(walker_ids(3, 3) == (0, 0))", None, &[("walker_ids(3, 3)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let (_, last) = walker_ids(65534, 65535);
     if !((last as i64) < WALKER_IDS_END) { nikaia_std::abort::assertion_failed("assert((…) < WALKER_IDS_END)", None, &[("…", (&&nikaia_std::abort::Operand(&(last as i64))).shown()), ("WALKER_IDS_END", (&&nikaia_std::abort::Operand(&(WALKER_IDS_END))).shown()), ]) };
-    if !(walker_ids(0, 65536) == (0, 0)) { nikaia_std::abort::assertion_failed("assert(walker_ids(0, 65536) == (0, 0))", None, &[("walker_ids(0, 65536)", (&&nikaia_std::abort::Operand(&(walker_ids(0, 65536)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((0, 0)))).shown()), ]) };
+    match (&(walker_ids(0, 65536)), &((0, 0)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(walker_ids(0, 65536) == (0, 0))", None, &[("walker_ids(0, 65536)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("(0, 0)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
