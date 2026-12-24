@@ -1794,12 +1794,12 @@ pub(crate) fn tr_leaving(expr: &mut Expr, words: &winnow_grammar::InternerContex
     let at = tr_at(spans, id_of(&expr), span);
     let mut stmts = tr_leaving_asserts(words, &mut *intern, &mut *renew, checked, kept, type_name, base, &tr_span(&at));
     match expr {
-        Expr::MethodCall { .. } => {
+        Expr::MethodCall { receiver: _, method: _, types: _, args: _, config: _, id: _ } => {
             let Expr::MethodCall { receiver, method, types, args, config, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
             stmts.push(Spanned::new(Stmt::Expr(Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver), method, types, args, config, id }), at));
             *expr = Expr::Block(Block { stmts }, node_id::NodeId::fresh());
         },
-        Expr::Call { .. } => {
+        Expr::Call { func: _, args: _, config: _, id: _ } => {
             let Expr::Call { func, args, config, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let func = nikaia_std::boxed::open(func);
             stmts.push(Spanned::new(Stmt::Expr(Expr::Call { func: nikaia_std::block::Boxed::new(func), args, config, id }), at));
             *expr = Expr::Block(Block { stmts }, node_id::NodeId::fresh());
@@ -1832,7 +1832,7 @@ pub(crate) fn tr_literal(expr: &mut Expr, words: &winnow_grammar::InternerContex
         _ => None,
     };
     match expr {
-        Expr::StructLit { .. } => {
+        Expr::StructLit { name: _, fields: _, id: _ } => {
             let Expr::StructLit { name, fields, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             let literal = Expr::StructLit { name, fields, id };
             *expr = Expr::Block(Block { stmts: tr_checked_literal(words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span, rules, &type_name, literal, values, &at) }, node_id::NodeId::fresh());

@@ -267,7 +267,7 @@ pub(crate) fn ov_rewrite(expr: &mut Expr, words: &winnow_grammar::InternerContex
         None => { },
         Some(head) => {
             match expr {
-                Expr::Call { id: _, .. } => {
+                Expr::Call { args: _, config: _, id: _, .. } => {
                     let Expr::Call { args, config, id: at, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
                     *expr = Expr::Call { func: nikaia_std::block::Boxed::new(head), args, config, id: at };
                 },
@@ -280,7 +280,7 @@ pub(crate) fn ov_rewrite(expr: &mut Expr, words: &winnow_grammar::InternerContex
         None => { },
         Some(long) => {
             match expr {
-                Expr::StructLit { id: _, .. } => {
+                Expr::StructLit { fields: _, id: _, .. } => {
                     let Expr::StructLit { fields, id: at, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
                     *expr = Expr::StructLit { name: long, fields, id: at };
                 },

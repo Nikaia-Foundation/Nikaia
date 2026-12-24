@@ -1530,6 +1530,28 @@ fn check_core_flow_copied_parts(
 	}
 }
 
+/// **A boxed part looked into in a field of a `mut` place** is bound `ref mut`
+/// and opened where it is (ADR-246 D5): a number bound inside it is behind that
+/// reference, and is copied out at the head of the arm.
+fn check_core_flow_boxes_in_place(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arm: ref MatchArm,
+) sync {
+	let at = id_of(arm.body) as i64
+	state.facts.in_place_boxes.insert(at)
+	let mut inside: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	state.typed_inside_boxes(world, arm.pattern, inside)
+	for (name, ty) in inside {
+		let copies = state.copied(world, ty)
+			|| check_core_flow_a_copied_option(state, world, ty)
+			|| ty.is_a_view()
+		if copies && !check_core_flow_a_slice(ty) {
+			state.facts.copied_bindings.insert((at, name.clone()))
+		}
+	}
+}
+
 /// **A part copied out of a view a tuple holds** (the fix forward of
 /// 43312d30): `match (a, b) { (T::N { view: x }, ..) => .. }` over two
 /// `ref T` takes each `ref T` apart as the arm over one does, so a number or
@@ -1796,16 +1818,14 @@ fn check_core_flow_parts_handed_on_in_place(
 /// **A part an arm keeps in place out of a field of a `mut` parameter**
 /// (#1139): `match h.node` is a place, not a reference as `match h` is, so a
 /// part neither copied nor lent nor taken out is bound `ref mut`, the `&mut`
-/// of the part the arm changes in place.
+/// of the part the arm changes in place. An arm that takes the parts out binds
+/// them so for its guard alone, which is asked before the taking (#1136).
 fn check_core_flow_kept_in_place(
 	mut state: CheckState,
 	body: ref Expr,
 	in_place: ref collections::BTreeSet[i64],
 ) sync {
 	let at = id_of(body) as i64
-	if state.facts.taking_arms.contains_key(at) {
-		return
-	}
 	let frame = state.scope.last()?.clone() ?? return
 	let lent: collections::BTreeSet[String] = state.facts.lent_bindings.get(at)?.clone()
 		?? collections::BTreeSet()
@@ -1956,6 +1976,9 @@ fn check_core_flow_arm[H: CheckHost](
 			typed,
 			arm.body,
 		)
+	}
+	if mut_subject != null && !through_the_reference {
+		check_core_flow_boxes_in_place(state, world, arm)
 	}
 	let lent_parts = !lendable && (typed.is_a_view() || listed)
 	let mut owned_text: collections::BTreeSet[String] = collections::BTreeSet()
@@ -2145,6 +2168,16 @@ fn check_core_flow_subject_taken(
 	}
 }
 
+/// Whether a `match` over a value of this type binds the value itself, out of
+/// a `mut` place too: a number, a `bool`, a `scalar`, one whose type its uses
+/// decide (ADR-285), and an option of one of those.
+fn check_core_flow_read_out(on: ref Ty) -> bool {
+	return match on {
+		Ty::Nullable(inner) => inner.is_open(),
+		else => on.is_open() || a_copy_by_value(on),
+	}
+}
+
 /// `error` in a handler, untyped at its binding, read as the one type that
 /// arrived.
 fn check_core_flow_caught(
@@ -2210,12 +2243,25 @@ fn check_core_flow_match[H: CheckHost](
 	if null_arm {
 		typed = check_core_flow_inside(typed)
 	}
+	// **A `match` over a `mut` parameter, or a place in one** (#576), and over
+	// a `for mut` element or a `let mut` view, which take and give back as a
+	// `mut` parameter does (ADR-views-v5 D18, D28, #1138).
+	// **A number, or a value nothing typed yet**, has no part to change: the
+	// arms bind the value, read out of the place.
+	let read_out = check_core_flow_read_out(on)
+	let mut_subject: String? = if read_out { null } else { state.a_changed_place(world, value) }
+	let a_type_of_its_own = match typed {
+		Ty::Named { .. } => !typed.is_a_view(),
+		else => false,
+	}
 	let lendable = state.an_owned_place(world, value, typed)
-	// **A `match` over a `mut` parameter, or a place in one** (#576).
-	let mut_subject: String? = state.a_mut_parameter_place(world, value)
+		|| (mut_subject != null && a_type_of_its_own)
 	let a_variable = match value {
 		Expr::Variable(_, _) => true,
 		else => false,
+	}
+	if mut_subject != null && a_variable {
+		state.facts.matched_references.insert(id_of(value) as i64)
 	}
 	// A name an outer arm bound in place out of a `mut` parameter is a `&mut`
 	// of the part: its own arms bind through it as well.
@@ -2264,7 +2310,7 @@ fn check_core_flow_match[H: CheckHost](
 	let an_element = mut_subject == null
 		&& check_core_flow_reads_an_element(value)
 		&& !state.flow.map_read_sites.contains(id_of(value) as i64)
-	if (through_a_view || an_element)
+	if ((through_a_view && mut_subject == null) || an_element)
 		&& !typed.is_a_view()
 		&& (state.takes_away(world, typed) || a_lent_copy) {
 			state.facts.lent_scrutinees.insert(id_of(value) as i64)
@@ -2302,8 +2348,8 @@ fn check_core_flow_match[H: CheckHost](
 	}
 	// **And so is a name lent to this function's walk**, and a `let` over a
 	// place (#567).
-	let lent_name = check_core_flow_a_lent_name(state, world, value)
-		|| state.a_lent_let(world, value)
+	let lent_name = mut_subject == null
+		&& (check_core_flow_a_lent_name(state, world, value) || state.a_lent_let(world, value))
 	if lent_name && !typed.is_a_view() && state.takes_away(world, typed) {
 		typed = a_view_of_type(typed) ?? typed
 	}
@@ -2380,7 +2426,6 @@ fn check_core_flow_match[H: CheckHost](
 	}
 	state.stamped_condition = outer_condition
 	check_core_flow_lent_options_beside_null(state, world, arms, answered)
-	check_core_flow_changed_through_a_mut_element(state, world, value, arms)
 	let over = check_core_flow_caught(state, world, on, value)
 	state.a_match_over_several_error_types(world, over, value, arms, span)
 	let over_error = subject == "error"
@@ -2465,61 +2510,6 @@ fn check_core_flow_lent_options_beside_null(
 		if lent {
 			state.facts.lent_option_results.insert(node_key(tail))
 		}
-	}
-}
-
-/// **A field of a `for mut` element is matched through `&mut` where an arm
-/// changes a part** (#1267): the element is the list's own (ADR-views-v5 D25),
-/// so `match w.node` with an arm that pushes to a part it binds changes that
-/// part in place. Lent as `&subject` the part would be behind a `&`; the arm
-/// opens no `let mut` copy of it either, since the part is a `&mut` already.
-fn check_core_flow_changed_through_a_mut_element(
-	mut state: CheckState,
-	world: ref CheckWorld,
-	value: ref Expr,
-	arms: ref Vec[MatchArm],
-) sync {
-	let at = id_of(value) as i64
-	if !state.facts.lent_scrutinees.contains(at) || state.facts.text_scrutinees.contains(at) {
-		return
-	}
-	let name = check_core_flow_field_root(world, value)
-	if name == "" {
-		return
-	}
-	let local: CheckLocal = state.binding(name) ?? return
-	if local.view_of == "" {
-		return
-	}
-	let mut bodies: collections::BTreeSet[i64] = collections::BTreeSet()
-	for arm in arms {
-		bodies.insert(id_of(arm.body) as i64)
-	}
-	let mut changed: Vec[(i64, String)] = []
-	for one in state.facts.changed_bindings {
-		if bodies.contains(one.0) {
-			changed.push(one.clone())
-		}
-	}
-	if changed.is_empty() {
-		return
-	}
-	for one in changed {
-		state.facts.changed_bindings.remove(one)
-	}
-	state.facts.changed_scrutinees.insert(at)
-}
-
-/// The name a chain of fields `w.a.b` starts at, or empty where it is no
-/// such chain.
-fn check_core_flow_field_root(world: ref CheckWorld, value: ref Expr) -> String sync {
-	return match value {
-		Expr::Field { base, .. } => match base {
-			Expr::Variable(name, _) => f"{world.words.resolve(name)}",
-			Expr::Field { .. } => check_core_flow_field_root(world, base),
-			else => "",
-		},
-		else => "",
 	}
 }
 

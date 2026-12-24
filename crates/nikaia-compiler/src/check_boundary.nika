@@ -584,6 +584,33 @@ impl CheckState {
 		}
 		return null
 	}
+
+	/// The place a `match` is over where a change through it reaches somebody
+	/// else's value: a `mut` parameter, **the element of a `for mut` and a
+	/// `let mut` view of a place** (ADR-views-v5 D18, D28), or a place in one.
+	/// Each is a `&mut` below, so an arm changes a part it binds in place, and
+	/// gives back one it takes out. Not a `let mut` name that holds a view: it
+	/// is given another view, and what it points to is only read. Nor a view
+	/// from outside the lambda around it, a function of its own.
+	fn a_changed_place(ref self, world: ref CheckWorld, subject: ref Expr) -> String? sync {
+		let given = self.a_mut_parameter_place(world, subject)
+		if given != null {
+			return given
+		}
+		let path = dotted_path(world, subject) ?? return null
+		let root = a_root_segment(path)
+		let found = self.binding(root) ?? return null
+		if !self.a_changing_view(root) || found.ty.is_a_view() {
+			return null
+		}
+		let bound = self.frame_of(root)
+		for repeat in self.repeats {
+			if repeat.what == "lambda" && bound < repeat.frame {
+				return null
+			}
+		}
+		return path
+	}
 }
 
 /// What an `Array[T, N]` holds, and the type itself where it is not one.

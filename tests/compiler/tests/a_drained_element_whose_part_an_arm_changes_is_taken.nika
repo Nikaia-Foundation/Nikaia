@@ -1,0 +1,26 @@
+// An arm that changes a part it binds takes it, and an element out of `drain`
+// is the turn's own, so it is gone after the `match` (Part I 3.4, ADR-291 D23,
+// #1138): handing the part to a `mut` parameter changes it.
+enum Item { Num(i64), Many(Vec[i64]) }
+
+fn grow(mut xs: Vec[i64]) {
+	xs.push(9)
+}
+
+fn whole(mut it: Item) {
+	match it {
+		Item::Many(xs) => xs.push(1),
+		else => {},
+	}
+}
+
+fn main() {
+	let mut v = [Item::Num(1), Item::Many([1])]
+	for mut it in v.drain() {
+		match it {
+			Item::Many(xs) => grow(xs),
+			else => {},
+		}
+		whole(it)
+	}
+}

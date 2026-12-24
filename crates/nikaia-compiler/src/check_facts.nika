@@ -747,7 +747,19 @@ pub struct CheckFacts {
 	/// parameter**, by the arm's body (#1139): `match h.node` binds them
 	/// `ref mut`, so the arm changes the part where it is.
 	pub in_place_bindings: collections::BTreeMap[i64, collections::BTreeSet[String]],
+	/// **The names a `match` is over that are a `&mut` below**, by the
+	/// subject (#1138): a `mut` parameter, a `for mut` element, a `let mut`
+	/// view. The `match` is over the name, never `*name`, so each arm binds
+	/// its parts through the reference.
+	pub matched_references: collections::BTreeSet[i64],
+	/// **The arms over a field of such a name**, by the arm's body: the place
+	/// is no reference, so a boxed part looked into is bound `ref mut`.
+	pub in_place_boxes: collections::BTreeSet[i64],
 	pub taking_arms: collections::BTreeMap[i64, String],
+	/// **The parts a taking arm's guard copies out**, by the arm's body
+	/// (#1136): the guard is asked before the parts are taken, so it reads
+	/// them through the reference, where the arm holds the values.
+	pub taking_guard_copies: collections::BTreeMap[i64, collections::BTreeSet[String]],
 	/// **A part taken out of a `mut` parameter or a `let mut` view** to be
 	/// given back (ADR-views-v5 D20), by the field's node: what stands in its
 	/// place meanwhile, empty where the type's empty value does
@@ -767,10 +779,6 @@ pub struct CheckFacts {
 	/// node: each is written under the binding's own name.
 	pub shadowing_reads: collections::BTreeSet[i64],
 	pub lent_scrutinees: collections::BTreeSet[i64],
-	/// **Of those, a field of a `for mut` element whose arms change a part**,
-	/// by the subject (#1267): it is written `&mut subject`, so the parts the
-	/// arms bind are `&mut` of the element's own and change it in place.
-	pub changed_scrutinees: collections::BTreeSet[i64],
 	/// **A `match` over an owned `String` with a text literal among its
 	/// patterns**, by the subject (#704): the language below matches a
 	/// literal against a `&str`, so the subject is written as one.
@@ -1785,7 +1793,10 @@ impl CheckFacts {
 			counted: collections::BTreeSet(),
 			lent_bindings: collections::BTreeMap(),
 			in_place_bindings: collections::BTreeMap(),
+			matched_references: collections::BTreeSet(),
+			in_place_boxes: collections::BTreeSet(),
 			taking_arms: collections::BTreeMap(),
+			taking_guard_copies: collections::BTreeMap(),
 			taken_parts: collections::BTreeMap(),
 			views_handed_on: collections::BTreeSet(),
 			comptime_uses: collections::BTreeMap(),
@@ -1793,7 +1804,6 @@ impl CheckFacts {
 			folded_comptimes: collections::BTreeSet(),
 			shadowing_reads: collections::BTreeSet(),
 			lent_scrutinees: collections::BTreeSet(),
-			changed_scrutinees: collections::BTreeSet(),
 			text_scrutinees: collections::BTreeSet(),
 			viewed_text_scrutinees: collections::BTreeSet(),
 			text_parts: collections::BTreeMap(),

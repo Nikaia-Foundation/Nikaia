@@ -654,8 +654,12 @@ impl CheckState {
 		handed_from: i64,
 		from: i64,
 	) sync {
+		let root = a_root_segment(path)
+		let given = self.binding(root)?.changing ?? false
+		let a_view = !given && self.a_changing_view(root)
+		// A view matched here is the lambda's own (`a_changed_place`).
 		for repeat in self.repeats {
-			if repeat.what == "lambda" {
+			if repeat.what == "lambda" && !a_view {
 				return
 			}
 		}
@@ -671,6 +675,14 @@ impl CheckState {
 					break
 				}
 			}
+		}
+		// **Of a `for mut` element or a `let mut` view, by the end of its block**
+		// (ADR-views-v5 D19, D28), as `a_part_out` files a field of one.
+		let mut view: String = ""
+		let mut around: i64 = -1
+		if a_view {
+			view = self.a_view_described(root)
+			around = self.frame_of(root)
 		}
 		let mut any = false
 		for (part, binding) in found {
@@ -690,8 +702,8 @@ impl CheckState {
 				part: part.clone(),
 				binding: binding,
 				handed: at,
-				view: "",
-				frame: -1,
+				view: view.clone(),
+				frame: around,
 				ends: -1,
 				from: from,
 				choices: self.branch.clone(),
@@ -701,8 +713,6 @@ impl CheckState {
 			return
 		}
 		let node = id_of(body) as i64
-		// The guard and a pattern that looks inside a box keep the arm as it
-		// was: both are read before the arm opens anything.
 		let placeholder = self.a_placeholder(world, subject) ?? return
 		self.facts.taking_arms.insert(node, placeholder)
 		// The parts are values here, not references: nothing to copy out.
@@ -716,10 +726,19 @@ impl CheckState {
 			}
 		}
 		let mut kept: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+		// **A guard is asked before they are taken** (#1136): it still reads
+		// them through the reference, so what it copies out is kept for it.
+		let mut guarded: collections::BTreeSet[String] = collections::BTreeSet()
 		for one in self.facts.copied_bindings {
+			if one.0 == node {
+				guarded.insert(one.1.clone())
+			}
 			if one.0 != node && !nested.contains(one.0) {
 				let added = kept.insert(one.clone())
 			}
+		}
+		if !guarded.is_empty() {
+			self.facts.taking_guard_copies.insert(node, guarded)
 		}
 		self.facts.copied_bindings = kept
 	}
