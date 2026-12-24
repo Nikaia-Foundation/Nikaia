@@ -142,13 +142,19 @@ two walks may run at the same time. A walk says so with three numbers:
 
 | Field | What it says |
 | :--- | :--- |
-| `worker` | who made the walk, counted from 0; two walks of one worker never overlap |
+| `worker` | who made the walk, counted from 0; two walks of one worker are either apart or one lies wholly inside the other |
 | `began`, `ended` | its place in the order of the whole command: one count, raised each time a walk begins or ends |
 
-Two walks ran at the same time where each began before the other ended. The
-count is an order and no time: how long a walk was is seen in its steps. The
-three numbers depend on the machine and may differ from run to run; the walks of
-a file, their order and their steps do not. A program checked by one worker has
+Two walks of different workers ran at the same time where each began before the
+other ended. A walk inside another walk of the same worker is a detour: a file
+whose function walks a type's fields asks every other file which types it is
+used with, so an `instantiations` walk over those files happens in the middle of
+its own walk. The outer walk stands still meanwhile and goes on afterwards.
+
+The count is an order and no time: how long a walk was is seen in its steps. The
+three numbers depend on the machine and may differ from run to run, and with
+them the order of a file's walks where another file's detour is among them.
+Which walks a file has and their steps do not differ. A program checked by one worker has
 the same fields, with `worker` 0 throughout.
 
 ### D8: The compiler's own package
