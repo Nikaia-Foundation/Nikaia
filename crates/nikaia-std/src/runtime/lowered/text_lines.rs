@@ -43,11 +43,11 @@ impl<'a> TextLines<'a> {
         Some(line)
     }
 }
-impl<'a> Iterator for TextLines<'a> {
+impl<'a> ::core::iter::Iterator for TextLines<'a> {
     type Item = &'a str;
     fn next(&mut self) -> Option<&'a str> { TextLines::next(self) }
 }
-impl<'a> DoubleEndedIterator for TextLines<'a> {
+impl<'a> ::core::iter::DoubleEndedIterator for TextLines<'a> {
     fn next_back(&mut self) -> Option<&'a str> { TextLines::next_back(self) }
 }
 

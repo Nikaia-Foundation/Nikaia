@@ -123,7 +123,7 @@ pub fn exported(at: String, text: String) -> Vec[Export] {
 	let p: Vec[scalar] = path.scalars.collect()
 	let cut = find_last_text(p, "::")
 	let mut prefix: String = ""
-	let mut name = path.clone()
+	let mut name = path
 	if cut >= 0 {
 		prefix = slice(p, 0, cut)
 		let rest = slice(p, cut + 2, p.len())

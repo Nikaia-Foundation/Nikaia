@@ -82,7 +82,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(ref self, name: ref String) -> String"
+signature = "(ref self, name: String) -> String"
 
 [fn."LgNormal::text"]
 pub = true
@@ -4161,7 +4161,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> LgParsed?"
+signature = "(text: String) -> LgParsed?"
 
 [fn."lg_certificate_of"]
 pub = true
@@ -4169,7 +4169,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> LgCertificate?"
+signature = "(text: String) -> LgCertificate?"
 
 [fn."lg_certificate_text"]
 pub = true
@@ -4407,7 +4407,7 @@ panics = true
 places = true
 touches = []
 views = ["arena: borrowed", "parts: borrowed", "first: borrowed"]
-signature = "(arena: ref TermArena, parts: ref Vec[i64], first: ref String) -> String"
+signature = "(arena: ref TermArena, parts: ref Vec[i64], first: String) -> String"
 
 [fn."lg_horn_write"]
 pub = true
@@ -4602,7 +4602,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> LgModel?"
+signature = "(text: String) -> LgModel?"
 
 [fn."lg_model_text"]
 pub = true
@@ -4685,10 +4685,11 @@ signature = "(mut now: LgNow, held: ref Vec[LgHeld], rank: i64) -> Vec[i64]"
 
 [fn."lg_number"]
 sync = "inferred"
+mixed = ["word"]
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: ref String) -> i64?"
+signature = "(word: String) -> i64?"
 
 [fn."lg_numeral"]
 sync = "inferred"
@@ -4746,7 +4747,7 @@ sync = true
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: ref String) -> String"
+signature = "(name: String) -> String"
 
 [fn."lg_proved"]
 pub = true
@@ -5076,7 +5077,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed"]
-signature = "(op: ref String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String)"
+signature = "(op: String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String)"
 
 [fn."lg_write_int"]
 pub = true
@@ -5090,7 +5091,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed", "parts: borrowed"]
-signature = "(op: ref String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
+signature = "(op: String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
 
 [fn."merged_ids"]
 sync = "inferred"
@@ -9157,12 +9158,13 @@ signature = "(cnf: ref SvCnf, ids: ref Vec[u32], mut book: SvBook, mut units: Ve
 
 [fn."sv_smt_ended"]
 sync = "inferred"
+keeps = ["end"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "arena: borrowed", "facts: borrowed"]
-signature = "[T: SvTh](mut s: SvSmt[T], end: SvSmtEnd, cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> SvEngineRun"
+signature = "[T: SvTh](mut s: SvSmt[T], keep end: SvSmtEnd, cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> SvEngineRun"
 
 [fn."sv_smt_engine"]
 sync = "inferred"
@@ -9848,8 +9850,9 @@ signature = "(checked: ref SvChecked) -> String"
 
 [fn."sv_tidy"]
 sync = "inferred"
+keeps = ["h"]
 panics = true
-signature = "(h: SvHeld, mut book: SvBook) -> SvHeld?"
+signature = "(keep h: SvHeld, mut book: SvBook) -> SvHeld?"
 
 [fn."sv_trim"]
 sync = "inferred"
@@ -10361,7 +10364,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["op: borrowed"]
-signature = "(op: ref String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
+signature = "(op: String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
 
 [fn."term_inner"]
 sync = "inferred"
@@ -10378,7 +10381,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["op: borrowed", "parts: borrowed"]
-signature = "(op: ref String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
+signature = "(op: String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
 
 [fn."term_ledger_text"]
 pub = true

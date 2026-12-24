@@ -72,7 +72,7 @@ impl CheckState {
     }
 }
 
-pub fn declared_site(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], here_at: i64, facts: &CheckFacts, offset: i64) -> Option<(i64, Span, String)> {
+pub fn declared_site(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], here_at: i64, facts: &CheckFacts, offset: i64) -> Option<(i64, Span, String)> {
     if here_at < 0 || here_at >= units.len() as i64 { return None; }
     let here = unsafe { nikaia_std::proven::read(&units, (here_at) as usize) };
     let mut best: Option<CheckDeclared> = None;
@@ -115,18 +115,18 @@ pub(crate) fn site_named(place: Option<(i64, Span)>, name: &str) -> Option<(i64,
     Some((found.0, found.1, nikaia_std::block::Text::from(name.to_string())))
 }
 
-pub(crate) fn site_package_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> String {
-    match unit.package {
+pub(crate) fn site_package_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> String {
+    match &unit.package {
         None => String::from(""),
         Some(named) => nikaia_std::block::Text::from(named.to_string()),
     }
 }
 
-pub(crate) fn site_split<'k>(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], package: &str, name: &'k str, __keep: &'k nikaia_std::tether::Keep) -> (nikaia_std::either_text::EitherText<'k>, Vec<nikaia_std::either_text::EitherText<'k>>) {
+pub(crate) fn site_split<'k>(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], package: &str, name: &'k str, __keep: &'k nikaia_std::tether::Keep) -> (nikaia_std::either_text::EitherText<'k>, Vec<nikaia_std::either_text::EitherText<'k>>) {
     let parts: Vec<nikaia_std::either_text::EitherText<'_>> = name.split("::").either_items().collect::<Vec<_>>();
     if parts.len() >= 2 {
         let head = __keep.put_viewed(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string()));
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |unit| { AsRef::<str>::as_ref(&(site_package_of(unit))) == AsRef::<str>::as_ref(&(head)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |unit| { ::core::convert::AsRef::<str>::as_ref(&(site_package_of(unit))) == ::core::convert::AsRef::<str>::as_ref(&(head)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             let rest: Vec<nikaia_std::either_text::EitherText<'_>> = parts.iter().skip(1).map(|part| { nikaia_std::block::Text::from(part.to_string()) }).either_items().collect::<Vec<_>>();
             return (head.into_either(), rest);
         }
@@ -134,14 +134,14 @@ pub(crate) fn site_split<'k>(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>
     (nikaia_std::block::Text::from(package.to_string()).into_either(), parts)
 }
 
-pub(crate) fn site_typed(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], package: &str, ty: &str, member: &str, what: i64) -> Option<(i64, Span)> {
-    let __keep_7086 = nikaia_std::tether::Keep::new();
-    let (owner, parts) = site_split(units, package, ty, &__keep_7086);
+pub(crate) fn site_typed(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], package: &str, ty: &str, member: &str, what: i64) -> Option<(i64, Span)> {
+    let __keep_7082 = nikaia_std::tether::Keep::new();
+    let (owner, parts) = site_split(units, package, ty, &__keep_7082);
     if parts.len() != 1 { return None; }
     site_member(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, member, what)
 }
 
-pub(crate) fn site_function(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], package: &str, name: &str) -> Option<(i64, Span)> {
+pub(crate) fn site_function(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], package: &str, name: &str) -> Option<(i64, Span)> {
     let mut at = -1;
     for unit in units.iter() {
         at += 1;
@@ -160,7 +160,7 @@ pub(crate) fn site_function(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]
     None
 }
 
-pub(crate) fn site_member(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], package: &str, ty: &str, member: &str, what: i64) -> Option<(i64, Span)> {
+pub(crate) fn site_member(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], package: &str, ty: &str, member: &str, what: i64) -> Option<(i64, Span)> {
     let mut at = -1;
     for unit in units.iter() {
         at += 1;

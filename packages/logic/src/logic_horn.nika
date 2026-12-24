@@ -78,7 +78,7 @@ impl LgLoopVerdict {
 }
 
 /// A state name after a turn, or as a way out leaves it: `i'`.
-pub fn lg_primed(name: ref String) -> String sync {
+pub fn lg_primed(name: String) -> String sync {
     return f"{name}'"
 }
 
@@ -251,7 +251,7 @@ pub fn lg_horn_write(mut arena: TermArena, problem: ref LgLoop) -> String sync {
 }
 
 /// `(and ...)` of `first`, where it is not empty, and the terms.
-fn lg_horn_and(arena: ref TermArena, parts: ref Vec[i64], first: ref String) -> String {
+fn lg_horn_and(arena: ref TermArena, parts: ref Vec[i64], first: String) -> String {
     let mut written: Vec[String] = []
     if !first.is_empty() {
         written.push(first.clone())

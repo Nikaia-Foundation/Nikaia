@@ -1204,7 +1204,7 @@ pub(crate) fn toml_path(ks: &[String]) -> String { nikaia_std::block::Text::from
 
 pub(crate) fn toml_parent(ks: &[String]) -> String {
     let mut p: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ks.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(ks.len() as i64, 1) }); for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ks.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(ks.len() as i64, 1) }); for __nikaia_item in __nikaia_cursor {
         if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let k = __nikaia_item; 
         p.push_in(nikaia_std::block::Text::from(k.to_string()), nikaia_std::block::place::Block);
     } } } }
@@ -1213,7 +1213,7 @@ pub(crate) fn toml_parent(ks: &[String]) -> String {
 
 pub(crate) fn toml_grand(ks: &[String]) -> String {
     let mut p: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ks.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(ks.len() as i64, 2) }); for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ks.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(ks.len() as i64, 2) }); for __nikaia_item in __nikaia_cursor {
         if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let k = __nikaia_item; 
         p.push_in(nikaia_std::block::Text::from(k.to_string()), nikaia_std::block::place::Block);
     } } } }

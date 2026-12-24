@@ -1,0 +1,17 @@
+/201: HTTP/1.1 201 Created|content-type: text/plain|content-length: 4|connection: close||body
+/302: HTTP/1.1 302 Found|content-type: text/plain|content-length: 4|connection: close||body
+/299: HTTP/1.1 299 |content-type: text/plain|content-length: 4|connection: close||body
+http: an answer was sent as a 500: 700 is not a status an answer can have
+/700: HTTP/1.1 500 Internal Server Error|content-type: text/plain|content-length: 25|connection: close||500 Internal Server Error
+http: an answer was sent as a 500: 199 is not a status an answer can have
+/199: HTTP/1.1 500 Internal Server Error|content-type: text/plain|content-length: 25|connection: close||500 Internal Server Error
+/204: HTTP/1.1 204 No Content|connection: close||
+/304: HTTP/1.1 304 Not Modified|connection: close||
+http: an answer was sent as a 500: the content type holds a line break
+/cr: HTTP/1.1 500 Internal Server Error|content-type: text/plain|content-length: 25|connection: close||500 Internal Server Error
+http: an answer was sent as a 500: the content type holds a line break
+/lf: HTTP/1.1 500 Internal Server Error|content-type: text/plain|content-length: 25|connection: close||500 Internal Server Error
+kept open: HTTP/1.1 204 No Content||HTTP/1.1 201 Created|content-type: text/plain|content-length: 4|connection: close||body
+HTTP/1.1 500 Internal Server Error|content-type: text/plain|content-length: 25||500 Internal Server Error
+HTTP/1.1 204 No Content||
+exit 0

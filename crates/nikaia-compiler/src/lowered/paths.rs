@@ -17,7 +17,7 @@ pub struct Named {
 pub fn after(path: &str, word: &str) -> Option<String> {
     if path == word { return Some(String::from("")); }
     let lead = format!("{}::", word);
-    if !path.starts_with(AsRef::<str>::as_ref(&lead)) { return None; }
+    if !path.starts_with(::core::convert::AsRef::<str>::as_ref(&lead)) { return None; }
     let c: Vec<scalar> = nikaia_std::list::scalars(path.chars());
     let w: Vec<scalar> = nikaia_std::list::scalars(lead.chars());
     Some(slice(&c, w.len() as i64, c.len() as i64))
@@ -72,7 +72,7 @@ pub fn exported(at: &str, text: &str) -> Vec<Export> {
     let p: Vec<scalar> = nikaia_std::list::scalars(path.chars());
     let cut = find_last_text(&p, "::");
     let mut prefix: String = String::from("");
-    let mut name = nikaia_std::block::Text::from(path.to_string());
+    let mut name = path;
     if cut >= 0 {
         prefix = slice(&p, 0, cut);
         let rest = slice(&p, unsafe { nikaia_std::proven::add::<i64>(cut, 2) }, p.len() as i64);

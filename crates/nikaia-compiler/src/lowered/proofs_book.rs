@@ -8,16 +8,16 @@ pub struct PbLine {
     pub body: String,
 }
 
-pub(crate) fn pb_read(text: &str, long: &mut impl FnMut(&str) -> Option<String>) -> Vec<PbLine> {
+pub(crate) fn pb_read(text: &str, long: &mut impl ::core::ops::FnMut(&str) -> Option<String>) -> Vec<PbLine> {
     let mut out: Vec<PbLine> = vec![];
     let mut first = true;
     for line in nikaia_std::text::text_lines(&text) {
         if first {
-            if AsRef::<str>::as_ref(&(line)) != AsRef::<str>::as_ref(&(PB_FORMAT)) { return out; }
+            if ::core::convert::AsRef::<str>::as_ref(&(line)) != ::core::convert::AsRef::<str>::as_ref(&(PB_FORMAT)) { return out; }
             first = false;
             continue;
         }
-        if line.starts_with("# ") || AsRef::<str>::as_ref(&(line)) == AsRef::<str>::as_ref(&("#")) || line.trim().is_empty() { continue; }
+        if line.starts_with("# ") || ::core::convert::AsRef::<str>::as_ref(&(line)) == ::core::convert::AsRef::<str>::as_ref(&("#")) || line.trim().is_empty() { continue; }
         let words: Vec<&str> = line.split(' ').collect::<Vec<_>>();
         if words.len() == 2 && *unsafe { nikaia_std::proven::read(&words, (0) as usize) } == "trace" {
             out.push(PbLine { key: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string()), kind: String::from("trace"), body: String::from("") });

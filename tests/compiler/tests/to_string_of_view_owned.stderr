@@ -1,0 +1,8 @@
+warning[NK1350]: `text` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/to_string_of_view_owned.nika:71:28
+    |
+ 71 |     for full in host.names(text.clone()) {
+    |                            ^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.

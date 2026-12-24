@@ -46,7 +46,7 @@ fn case_with(nikaia: String, repo: String, tmp: ref fs::Root, lane: String, name
     // The driver's log (#3069), then what it printed on standard output: only
     // the WAKE lines but PUSHED and a dry run's last DRY-RUN line.
     let log = fs::read_to_string("drive.log", tmp) catch { "" }
-    println(shown(log.trim().clone(), tmp, lane.clone()))
+    println(shown(log.trim().clone(), tmp, lane))
     println("-- stdout")
     println(shown(out.stdout.trim().clone(), tmp, lane))
 }
@@ -78,21 +78,21 @@ fn main() throws {
     let repo = root()
     let lane = test_lane(repo.clone(), "drive_actions")
     let tmp = fs::Root::Dir(f"{repo}/{lane}")
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     fs::write("b1.md", tmp, "x\n")
     fs::write("b1.md.report.md", tmp, "Result: done\n")
     fs::write("b1.md.run.json", tmp, "{}\n")
     fs::write("cost.txt", tmp, "2026-10-26 1.0\n")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "next", "CI aaaa1111 green\nNEXT %T/b1.md builder sonnet 80 12\nBUMP pending 2 changelog lines")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "batch done", "CI aaaa1111 green\nBATCH DONE")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "cut", "CI aaaa1111 running\nCUT b1: too big -> SUPERVISOR")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "red", "CI aaaa1111 red\nRED aaaa1111 test -> SUPERVISOR\nNEXT %T/b1.md builder sonnet 80 12")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "red, nothing queued", "CI aaaa1111 red\nRED aaaa1111 test -> SUPERVISOR\nBATCH DONE")
-    case_with(nikaia.clone(), repo.clone(), tmp, lane.clone(), "red ignored", "CI aaaa1111 red\nRED aaaa1111 test -> SUPERVISOR\nNEXT %T/b1.md builder sonnet 80 12", "--ignore-ci-red")
+    case(nikaia, repo, tmp, lane, "next", "CI aaaa1111 green\nNEXT %T/b1.md builder sonnet 80 12\nBUMP pending 2 changelog lines")
+    case(nikaia, repo, tmp, lane, "batch done", "CI aaaa1111 green\nBATCH DONE")
+    case(nikaia, repo, tmp, lane, "cut", "CI aaaa1111 running\nCUT b1: too big -> SUPERVISOR")
+    case(nikaia, repo, tmp, lane, "red", "CI aaaa1111 red\nRED aaaa1111 test -> SUPERVISOR\nNEXT %T/b1.md builder sonnet 80 12")
+    case(nikaia, repo, tmp, lane, "red, nothing queued", "CI aaaa1111 red\nRED aaaa1111 test -> SUPERVISOR\nBATCH DONE")
+    case_with(nikaia, repo, tmp, lane, "red ignored", "CI aaaa1111 red\nRED aaaa1111 test -> SUPERVISOR\nNEXT %T/b1.md builder sonnet 80 12", "--ignore-ci-red")
     // The integrator releases (#3826); a lane that queues its work drops the BUMP line.
-    case_with(nikaia.clone(), repo.clone(), tmp, lane.clone(), "bump green", "CI aaaa1111 green\nBATCH DONE\nBUMP pending 3 changelog lines", "--integrate")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "bump green, a queuing lane", "CI aaaa1111 green\nBATCH DONE\nBUMP pending 3 changelog lines")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "owner", "CI aaaa1111 green\nNEXT %T/b1.md builder sonnet 80 12\nOWNER b0: which model?")
-    case(nikaia.clone(), repo.clone(), tmp, lane.clone(), "unknown", "CI aaaa1111 green\nBATCH none (no batch.txt)")
+    case_with(nikaia, repo, tmp, lane, "bump green", "CI aaaa1111 green\nBATCH DONE\nBUMP pending 3 changelog lines", "--integrate")
+    case(nikaia, repo, tmp, lane, "bump green, a queuing lane", "CI aaaa1111 green\nBATCH DONE\nBUMP pending 3 changelog lines")
+    case(nikaia, repo, tmp, lane, "owner", "CI aaaa1111 green\nNEXT %T/b1.md builder sonnet 80 12\nOWNER b0: which model?")
+    case(nikaia, repo, tmp, lane, "unknown", "CI aaaa1111 green\nBATCH none (no batch.txt)")
     fs::remove(lane, fs::Root::Dir(repo); recursive: true)
 }

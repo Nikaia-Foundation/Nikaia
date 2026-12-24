@@ -266,7 +266,7 @@ fn a_loop_over_standard_input_binds_a_string_and_still_costs_throws() {
 ///
 /// **63 at 0.0.175**, and the twelfth is the eleventh again, one accessor over:
 /// `request.head.query("name")` in the same handler, reaching
-/// [ADR-289](../../../docs/specification/adr/adr-289.md) D20's query string
+/// [ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md) D19's query string
 /// through the head the request holds. Same lambda parameter, same package next
 /// door, same one-file sweep.
 ///

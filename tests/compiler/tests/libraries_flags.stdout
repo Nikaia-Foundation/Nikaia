@@ -1,5 +1,10 @@
 -L/opt/x/lib -lx -pthread
 -L native=/opt/x/lib -Clink-arg=-lx -Clink-arg=-pthread
+zlibVersion in libzed.a
+zlibVersion in libzed.a
+nothing in no archive
+nothing in no archive
+nothing in no archive
 error[NK1225]: `pkg-config --libs x` for package `p` says `-Wl,-plugin,/x.so`, which is not a flag the build hands the linker.
   = note: Only `-l`, `-L`, `-pthread`, and on macOS `-framework` and `-F`, are taken (Part III 13.4).
   = help: Check `x.pc`: a library's linker flags may not run anything.

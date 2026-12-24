@@ -3,11 +3,11 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn term_text(id: i64, term_of: &mut impl FnMut(i64) -> SolverTerm) -> String { term_whole(id, true, &mut *term_of) }
+pub fn term_text(id: i64, term_of: &mut impl ::core::ops::FnMut(i64) -> SolverTerm) -> String { term_whole(id, true, &mut *term_of) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn term_ledger_text(id: i64, term_of: &mut impl FnMut(i64) -> SolverTerm) -> String { term_whole(id, false, &mut *term_of) }
+pub fn term_ledger_text(id: i64, term_of: &mut impl ::core::ops::FnMut(i64) -> SolverTerm) -> String { term_whole(id, false, &mut *term_of) }
 
 pub(crate) fn term_rank(term: &SolverTerm, arrow: bool) -> i64 {
     match term {
@@ -30,15 +30,15 @@ pub(crate) fn term_rank(term: &SolverTerm, arrow: bool) -> i64 {
     }
 }
 
-pub(crate) fn term_inner(id: i64, at_least: i64, arrow: bool, term_of: &mut dyn FnMut(i64) -> SolverTerm) -> String {
+pub(crate) fn term_inner(id: i64, at_least: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String {
     let text = term_whole(id, arrow, &mut &mut *term_of);
     if term_rank(&term_of(id), arrow) < at_least { return format!("({})", text); }
     text
 }
 
-pub(crate) fn term_binary(op: &str, a: i64, b: i64, r: i64, arrow: bool, term_of: &mut dyn FnMut(i64) -> SolverTerm) -> String { format!("{} {} {}", term_inner(a, r, arrow, &mut &mut *term_of), op, term_inner(b, r + 1, arrow, &mut &mut *term_of)) }
+pub(crate) fn term_binary(op: &str, a: i64, b: i64, r: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String { format!("{} {} {}", term_inner(a, r, arrow, &mut &mut *term_of), op, term_inner(b, r + 1, arrow, &mut &mut *term_of)) }
 
-pub(crate) fn term_joined(op: &str, parts: &[i64], r: i64, arrow: bool, term_of: &mut dyn FnMut(i64) -> SolverTerm) -> String {
+pub(crate) fn term_joined(op: &str, parts: &[i64], r: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String {
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = *part;
@@ -47,7 +47,7 @@ pub(crate) fn term_joined(op: &str, parts: &[i64], r: i64, arrow: bool, term_of:
     nikaia_std::block::Text::from(written.join(op))
 }
 
-pub(crate) fn term_whole(id: i64, arrow: bool, term_of: &mut dyn FnMut(i64) -> SolverTerm) -> String {
+pub(crate) fn term_whole(id: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String {
     let term = term_of(id);
     let r = term_rank(&term, arrow);
     match term {

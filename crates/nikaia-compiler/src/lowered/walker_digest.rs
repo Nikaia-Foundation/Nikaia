@@ -405,7 +405,7 @@ pub(crate) fn walker_rust(files: Vec<WalkerFile>) -> WalkerRust {
     let mut globs: Vec<bool> = vec![];
     let mut stems: collections::BTreeSet<String> = collections::BTreeSet::new();
     let renamed = walker_renamed(&files);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (index, file) = __nikaia_item; 
         stems.insert(nikaia_std::block::Text::from(file.stem.to_string()));
         let mut brought: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
@@ -475,7 +475,7 @@ pub(crate) fn walker_compilers(words: &collections::BTreeSet<String>) -> bool { 
 #[inline(always)]
 pub(crate) fn walker_passes_on(rust: &WalkerRust, name: &str, stem: &str) -> bool {
     let mut found = false;
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rust.files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rust.files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, file) = __nikaia_item; 
         if file.stem != stem { continue; }
         found = true;
@@ -498,16 +498,16 @@ pub(crate) fn walker_meant(rust: &WalkerRust, name: &str, before: &str, from: i6
     if all.is_empty() { return vec![]; }
     if before != "" {
         if before == "super" || before == "self" || before == "crate" { return all; }
-        let there: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, move |&at| { nikaia_std::index::or(rust.items.get(nikaia_std::count::of(at)).map(|__nikaia_it| __nikaia_it.stem.as_str()), || "") == before }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let there: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, move |&at| { nikaia_std::index::or(rust.items.get(nikaia_std::count::of(at)).map(|__nikaia_it| __nikaia_it.stem.as_str()), || "") == before }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         if !there.is_empty() { return there; }
         if walker_passes_on(rust, name, before) { return vec![]; }
-        let ours = rust.stems.contains(nikaia_std::index::as_text(&before)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::or(match *nikaia_std::index::get(&rust.renamed, before) {
+        let ours = rust.stems.contains(nikaia_std::index::as_text(&before)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::or(match *nikaia_std::index::get(&rust.renamed, before) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || collections::BTreeSet::new().into()).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { rust.stems.contains(nikaia_std::index::as_text(&was)) || AsRef::<str>::as_ref(&(was)) == AsRef::<str>::as_ref(&("self")) || AsRef::<str>::as_ref(&(was)) == AsRef::<str>::as_ref(&("super")) || AsRef::<str>::as_ref(&(was)) == AsRef::<str>::as_ref(&("crate")) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        }, || collections::BTreeSet::new().into()).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { rust.stems.contains(nikaia_std::index::as_text(&was)) || ::core::convert::AsRef::<str>::as_ref(&(was)) == ::core::convert::AsRef::<str>::as_ref(&("self")) || ::core::convert::AsRef::<str>::as_ref(&(was)) == ::core::convert::AsRef::<str>::as_ref(&("super")) || ::core::convert::AsRef::<str>::as_ref(&(was)) == ::core::convert::AsRef::<str>::as_ref(&("crate")) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         return if ours { all } else { vec![] };
     }
-    let own: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, move |&at| { nikaia_std::index::or(rust.items.get(nikaia_std::count::of(at)).map(|__nikaia_it| __nikaia_it.file), || -1) == from }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let own: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, move |&at| { nikaia_std::index::or(rust.items.get(nikaia_std::count::of(at)).map(|__nikaia_it| __nikaia_it.file), || -1) == from }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if !own.is_empty() { return own; }
     let glob = nikaia_std::index::or(rust.globs.get(nikaia_std::count::of(from)).copied(), || true);
     let uses = match rust.uses.get(nikaia_std::count::of(from)) { Some(__nikaia_value) => __nikaia_value, None => return all };
@@ -515,7 +515,7 @@ pub(crate) fn walker_meant(rust: &WalkerRust, name: &str, before: &str, from: i6
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return if glob { all } else { vec![] } };
-    let there: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&at| { brought.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(rust.items.get(nikaia_std::count::of(at)).map(|__nikaia_it| __nikaia_it.stem.as_str()), || "")))) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let there: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&at| { brought.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(rust.items.get(nikaia_std::count::of(at)).map(|__nikaia_it| __nikaia_it.stem.as_str()), || "")))) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if !there.is_empty() { return there; }
     let ours = brought.contains("crate") || brought.contains("super") || brought.contains("self");
     if ours { all } else { vec![] }
@@ -527,23 +527,23 @@ pub(crate) fn walker_of_type(rust: &WalkerRust, one: i64, declared: i64) -> bool
     let name = match rust.items.get(nikaia_std::count::of(declared)).map(|__nikaia_it| __nikaia_it.name.as_str()) { Some(__nikaia_value) => __nikaia_value, None => return true };
     let mut before: String = String::from("");
     for word in item.owner.iter() {
-        if AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&(name)) {
+        if ::core::convert::AsRef::<str>::as_ref(&(word)) == ::core::convert::AsRef::<str>::as_ref(&(name)) {
             let meant = walker_meant(rust, name, &before, item.file);
             if meant.is_empty() || meant.contains(&declared) { return true; }
         }
-        let leads = rust.stems.contains(nikaia_std::index::as_text(&word)) || AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&("crate")) || AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&("super")) || AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&("self"));
+        let leads = rust.stems.contains(nikaia_std::index::as_text(&word)) || ::core::convert::AsRef::<str>::as_ref(&(word)) == ::core::convert::AsRef::<str>::as_ref(&("crate")) || ::core::convert::AsRef::<str>::as_ref(&(word)) == ::core::convert::AsRef::<str>::as_ref(&("super")) || ::core::convert::AsRef::<str>::as_ref(&(word)) == ::core::convert::AsRef::<str>::as_ref(&("self"));
         before = if leads { nikaia_std::block::Text::from(word.to_string()) } else { String::from("") };
     }
     false
 }
 
 pub(crate) fn walker_unnamed(rust: &WalkerRust, item: &WalkerItem) -> bool {
-    if item.kind == "impl" { return !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match item.owner.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |owner| { rust.named.contains_key(nikaia_std::index::as_text(&owner)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !walker_by_method(rust, item); }
+    if item.kind == "impl" { return !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match item.owner.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |owner| { rust.named.contains_key(nikaia_std::index::as_text(&owner)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !walker_by_method(rust, item); }
     item.name == "" && item.kind != "include" && item.kind != "thread_local"
 }
 
 pub(crate) fn walker_by_method(rust: &WalkerRust, item: &WalkerItem) -> bool {
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match item.owner.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |owner| { rust.named.contains_key(nikaia_std::index::as_text(&owner)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match item.owner.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |owner| { rust.named.contains_key(nikaia_std::index::as_text(&owner)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     let file = match rust.files.get(nikaia_std::count::of(item.file)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     for k in item.from..item.to {
         let word = walker_word(file, k, item.to);
@@ -563,7 +563,7 @@ pub(crate) fn walker_rust_words(rust: &WalkerRust) -> Option<collections::BTreeS
     let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut queue: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut found: i64 = 0;
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rust.items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rust.items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, item) = __nikaia_item; 
         if walker_unnamed(rust, item) {
             seen.insert(at);
@@ -646,7 +646,7 @@ pub(crate) fn walker_rust_words(rust: &WalkerRust) -> Option<collections::BTreeS
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || vec![].into());
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match reached.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { walker_of_type(rust, at, one) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && seen.insert(at) { queue.push_in((at, -1), nikaia_std::block::place::Block); }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match reached.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { walker_of_type(rust, at, one) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && seen.insert(at) { queue.push_in((at, -1), nikaia_std::block::place::Block); }
             }
         }
         for name in called.iter() {
@@ -671,7 +671,7 @@ pub(crate) fn walker_module_of(name: &str) -> Option<String> {
 
 pub(crate) fn walker_reached(files: &[WalkerFile], words: &collections::BTreeSet<String>) -> Option<String> {
     let mut items: Vec<WalkerItem> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (index, file) = __nikaia_item; 
         items.extend_in(walker_items(file, index, 0, file.tokens.len() as i64), nikaia_std::block::place::Block);
     } } } }
@@ -680,7 +680,7 @@ pub(crate) fn walker_reached(files: &[WalkerFile], words: &collections::BTreeSet
     let mut named: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
     let mut queue: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut seen: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, item) = __nikaia_item; 
         if item.kind == "impl" {
             let mut owned = false;
@@ -693,7 +693,7 @@ pub(crate) fn walker_reached(files: &[WalkerFile], words: &collections::BTreeSet
             if owned { continue; }
         } else if item.kind == "mod" { continue; } else if item.kind == "use" {
             let file = match files.get(nikaia_std::count::of(item.file)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walker_item_words(file, item).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { word.ends_with("_lowered") }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walker_item_words(file, item).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { word.ends_with("_lowered") }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         } else if item.name != "" {
             walker_listed(&mut named, &item.name, at);
             continue;
@@ -702,7 +702,7 @@ pub(crate) fn walker_reached(files: &[WalkerFile], words: &collections::BTreeSet
         queue.push_in(at, nikaia_std::block::place::Block);
     } } } }
     let mut asked: collections::BTreeSet<String> = words.copy_owned();
-    let mut fresh: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match words.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |word| { nikaia_std::block::Text::from(word.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut fresh: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match words.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |word| { nikaia_std::block::Text::from(word.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut next: i64 = 0;
     loop {
         for word in fresh.iter() {
@@ -725,7 +725,7 @@ pub(crate) fn walker_reached(files: &[WalkerFile], words: &collections::BTreeSet
         stems.insert(nikaia_std::block::Text::from(item.stem.to_string()));
     }
     let mut out: String = String::from("");
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, item) = __nikaia_item; 
         let file = match files.get(nikaia_std::count::of(item.file)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut counts = seen.contains(&at);
@@ -734,7 +734,7 @@ pub(crate) fn walker_reached(files: &[WalkerFile], words: &collections::BTreeSet
             let whole = held.is_none() && walker_item_words(file, item).contains("include");
             counts = whole || stems.contains(nikaia_std::index::or(held.as_deref(), || ""));
         }
-        if counts && !(file.path == WALKER_INDEX && walker_item_text(file, item).starts_with(AsRef::<str>::as_ref(WALKER_SET))) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}\n{}\n", file.path, walker_item_text(file, item))); }; }
+        if counts && !(file.path == WALKER_INDEX && walker_item_text(file, item).starts_with(::core::convert::AsRef::<str>::as_ref(WALKER_SET))) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}\n{}\n", file.path, walker_item_text(file, item))); }; }
     } } } }
     Some(out)
 }
@@ -780,8 +780,8 @@ pub(crate) fn walker_digest<H: WalkerHost>(host: &H, built: &str, lowered: &str,
         let text = match host.text(path) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let line = format!("{} {}\n", path, hash::sha256_hex(text.as_bytes()));
         said.push_str(&line);
-        let set = path == WALKER_INDEX || path.starts_with(AsRef::<str>::as_ref(WALKER_LOWERED));
-        if path == WALKER_INDEX && !::core::convert::identity(match (AsRef::<str>::as_ref(&(text)), AsRef::<str>::as_ref(&(WALKER_SET)), AsRef::<str>::as_ref(&(lowered)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find(__nikaia_f0) { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + __nikaia_f0.len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("\"")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { return None; }
+        let set = path == WALKER_INDEX || path.starts_with(::core::convert::AsRef::<str>::as_ref(WALKER_LOWERED));
+        if path == WALKER_INDEX && !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(text)), ::core::convert::AsRef::<str>::as_ref(&(WALKER_SET)), ::core::convert::AsRef::<str>::as_ref(&(lowered)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find(__nikaia_f0) { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + __nikaia_f0.len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("\"")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { return None; }
         if !set { whole.push_str(&line); }
         if !path.ends_with(".rs") || !(set || path.starts_with("nikaia/src/")) { continue; }
         let tokens = walker_tokens(&text);

@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** December 18, 2026 (owner)
 **Answers:** can a program that reads standard input line by line give back its last byte faithfully, and is it safe from a line too long to hold? ([#4053](https://github.com/Nikaia-Foundation/Nikaia/issues/4053), first reported in [#4049](https://github.com/Nikaia-Foundation/Nikaia/issues/4049))
-**Supersedes / Related:** [ADR-not-text-v1](adr-not-text-v1.md) Option D (`io::byte_lines()` hands out every line as `Bytes`, and fails only where the input cannot be read; this record changes what a step hands out and adds a failure); [ADR-loop-failure-v2](adr-loop-failure-v2.md) D8 (a `catch` at a loop's end handles a failed step, and a step that `resumes` reads on); [ADR-289](adr-289.md) D13 (a limit is an option with a safe default, named `_cap`); [ADR-023](adr-023.md) D4 (the variants of `io::IoError` are closed); [ADR-external-waits-v1](adr-external-waits-v1.md) (`within:` on the same walk)
+**Supersedes / Related:** [ADR-not-text-v1](adr-not-text-v1.md) Option D (`io::byte_lines()` hands out every line as `Bytes`, and fails only where the input cannot be read; this record changes what a step hands out and adds a failure); [ADR-loop-failure-v2](adr-loop-failure-v2.md) D8 (a `catch` at a loop's end handles a failed step, and a step that `resumes` reads on); [ADR-http-server-v1](adr-http-server-v1.md) D2 (a limit is an option with a safe default, named `_cap`); [ADR-023](adr-023.md) D4 (the variants of `io::IoError` are closed); [ADR-external-waits-v1](adr-external-waits-v1.md) (`within:` on the same walk)
 
 ## 1. Question
 

@@ -81,7 +81,7 @@ pub(crate) fn sv_walk_to_le(v: i64, k: i64) -> Option<i64> {
         return Some(-(up / k));
     }
     let m = match k.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let up = match v.checked_add(m - 1) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let up = match v.checked_add(unsafe { nikaia_std::proven::sub::<i64>(m, 1) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(up / m)
 }
 
@@ -308,7 +308,7 @@ pub(crate) fn sv_walk_test_smt(status: &str, sort: &str, names: &[&'static str],
 #[inline(always)]
 pub(crate) fn sv_walk_test_each(name: &str, source: &str) -> String {
     let mut reals: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let script = match sv_smtlib_script(&nikaia_std::block::Text::from(source.to_string())) {
+    let script = match sv_smtlib_script(source) {
         SvSmtRead::Script(ref s, ref sorts) => {
             reals = sorts.reals.copy_owned();
             s.clone()

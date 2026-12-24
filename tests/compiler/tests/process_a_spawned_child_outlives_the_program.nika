@@ -29,6 +29,6 @@ fn main() throws {
 	}
 	let alive = process::command("kill", ["-0", pid.clone()]).run()
 	println(f"alive after the program ended: {alive.ok}")
-	let killed = process::command("kill", ["-9", pid.clone()]).run()
+	let killed = process::command("kill", ["-9", pid]).run()
 	println(f"killed: {killed.ok}")
 }

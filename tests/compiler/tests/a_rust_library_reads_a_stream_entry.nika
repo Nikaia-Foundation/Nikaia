@@ -54,13 +54,13 @@ fn shown(made: ref fs::Root) throws {
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     let from = f"{repo}/tests/compiler/rust_library_stream"
     process::command("cp", ["-r", f"{from}/lines", f"{from}/user", f"{from}/private", tmp.path().to_text()]).run()
     process::command("rm", ["-rf", f"{tmp.path().to_text()}/lines/target"]).run()
     let mut env: Vec[(String, String)] = []
-    env.push(("CARGO_TARGET_DIR", cache_entry(repo.clone(), nikaia.clone(), "rust-library-user")))
+    env.push(("CARGO_TARGET_DIR", cache_entry(repo, nikaia.clone(), "rust-library-user")))
     env.push(("CARGO_NET_OFFLINE", "true"))
     env.push(("CARGO_TERM_COLOR", "never"))
     let made = tmp.join("lines/target/rust-library/nikaia_lines")

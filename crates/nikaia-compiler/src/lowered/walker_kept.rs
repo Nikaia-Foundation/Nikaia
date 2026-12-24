@@ -4,7 +4,7 @@
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn walker_own_key(walker: Option<&str>, key: Option<&str>, kani: bool, locked: bool, unproved: bool, trees: &mut impl FnMut() -> String, facts: &CheckFacts, numbered: u32) -> Option<String> {
+pub fn walker_own_key(walker: Option<&str>, key: Option<&str>, kani: bool, locked: bool, unproved: bool, trees: &mut impl ::core::ops::FnMut() -> String, facts: &CheckFacts, numbered: u32) -> Option<String> {
     let holds = match walker { Some(__nikaia_value) => __nikaia_value, None => return None };
     let plain = match key { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !bounds_walks_own(kani, locked, unproved) { return None; }
@@ -15,7 +15,7 @@ pub fn walker_own_key(walker: Option<&str>, key: Option<&str>, kani: bool, locke
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn walker_kept_text(own: Option<String>, key: Option<String>, reads: bool, book_written: bool, kept: &mut impl FnMut(&str, bool) -> Option<String>) -> Option<String> {
+pub fn walker_kept_text(own: Option<String>, key: Option<String>, reads: bool, book_written: bool, kept: &mut impl ::core::ops::FnMut(&str, bool) -> Option<String>) -> Option<String> {
     let mine = nikaia_std::index::or(own, || "".into());
     if !mine.is_empty() { return kept(&mine, true); }
     let plain = match key { Some(__nikaia_value) => __nikaia_value, None => return None };

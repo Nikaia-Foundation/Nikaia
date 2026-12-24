@@ -1,0 +1,57 @@
+// #4565 (ADR-prover-loops-v1 D5, D10): the loop on `later` proves no open
+// goal by itself, but what it holds of `named` carries the guess of the
+// loop on `i`, which proves `xs[last]`. The search past a loop tries such an
+// invariant as long as the body took few walks (`PAST_FREE_WALKS`); asking
+// each for an open goal at once left `xs[last]` checked.
+fn lent(xs: ref Vec[String], k: i64, name: String) -> bool {
+	return xs[k] == name && k > 3
+}
+
+pub fn ends(xs: ref Vec[String]) -> i64 {
+	let count = xs.len() as i64
+	let mut at = 0
+	let mut sum = 0
+	for stmt in xs {
+		match stmt.bytes.len() {
+			3 => {
+				for one in xs {
+					let name = f"{one}"
+					let mut named: Vec[i64] = []
+					let mut later = at + 1
+					while later < count {
+						if lent(xs, later, name) {
+							named.push(later)
+						}
+						later += 1
+					}
+					let mut last = at
+					let mut kept = false
+					let mut i = named.len() as i64 - 1
+					while i >= 0 {
+						let one = named[i]
+						if xs[one] == name {
+							kept = true
+							break
+						}
+						if xs[one].bytes.len() > 4 {
+							last = one
+							break
+						}
+						i -= 1
+					}
+					if kept || last == at || last == count - 1 {
+						continue
+					}
+					sum += xs[last].bytes.len() % 7
+				}
+			},
+			else => {},
+		}
+		at += 1
+	}
+	return sum
+}
+
+fn main() throws {
+	println(f"{ends(["abc", "abcde", "abc", "abcde", "abcdefg", "x"])}")
+}
