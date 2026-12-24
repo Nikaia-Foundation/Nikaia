@@ -218,7 +218,7 @@ pub(crate) fn project_lower_walks<H: ProjectLowerHost>(host: &H, units: &[CheckU
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
         let at = at as i64;
-        files.push(match check_steps_file(&unit.path, &host.unit_source(at), host.unit_number(at), &all) { Some(__nikaia_value) => __nikaia_value, None => continue });
+        files.push(match check_steps_file(&unit.path, &host.unit_source(at), &vec![host.unit_number(at)], &all, true) { Some(__nikaia_value) => __nikaia_value, None => continue });
     } } } }
     nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_steps_document(&files)))), false, false)?;
     Ok(())

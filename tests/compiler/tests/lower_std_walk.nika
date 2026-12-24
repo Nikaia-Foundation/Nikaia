@@ -1,0 +1,175 @@
+// ADR-check-walk-v1 D8: `nikaia lower-std --walk` prints the document
+// of `check --walk` for the compiler's own package: every walk the check and
+// the lowering made, no `code`, and nothing written, neither a lowered file
+// nor a cache. Here on a sysroot of three small files; `named.nika` holds a
+// `test`, so it is lowered from a parse of its own.
+use std::collections
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The part of `line` between `before` and the next `after`.
+fn between(line: String, before: String, after: String) -> String? {
+	let start = line.find(before) ?? return null
+	let rest = line.after(start.end)
+	let stop = rest.find(after) ?? return null
+	return rest.before(stop.start).clone()
+}
+
+/// `nikaia` with `args` in the directory `dir`, on one worker, so the passes
+/// stand in the same order in every run.
+fn ran(nikaia: String, dir: String, tmp: String, args: Vec[String]) -> process::Output throws {
+	return process::command(nikaia, args).dir(dir).env("NIKAIA_CACHE_DIR", f"{tmp}/cache").env(
+		"NIKAIA_LOWER_THREADS",
+		"1",
+	).run()
+}
+
+/// What each walk over each file was for, and its steps.
+fn shown(text: String) throws {
+	let mut steps = 0
+	let mut inside = false
+	for line in text.lines() {
+		let file = between(line, "{\"file\": \"", "\"")
+		if file != null {
+			println(file)
+		}
+		let made_for = between(line, "{\"for\": \"", "\"")
+		if made_for != null {
+			print(f"\t{made_for}")
+			steps = 0
+			inside = true
+		}
+		if line.starts_with("{\"step\": ") {
+			steps += 1
+		}
+		if inside && line.starts_with("]}") {
+			println(f": {steps}")
+			inside = false
+		}
+	}
+}
+
+/// The last part of `path`.
+fn file_name(path: String) -> String {
+	return (path.split("/").last() ?? "").clone()
+}
+
+/// The place of each numbered node by the file's name and the number.
+fn places(text: String) -> collections::BTreeMap[String, String] {
+	let mut found: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut name: String = ""
+	for line in text.lines() {
+		if line.starts_with("{\"file\": ") {
+			name = file_name(between(line, "{\"file\": \"", "\"") ?? "")
+		}
+		let node = between(line, "\"node\": ", ",") ?? continue
+		if node != "null" {
+			let start = between(line, "\"start\": ", ",") ?? ""
+			let end = between(line, "\"end\": ", ",") ?? ""
+			let kind = between(line, "\"kind\": \"", "\"") ?? ""
+			found.insert(f"{name} {node}", f"{start}..{end} {kind}")
+		}
+	}
+	return found
+}
+
+/// Every file below `tmp` with the digest of its text.
+fn files(tmp: String) -> String throws {
+	return process::command(
+		"sh",
+		["-c", "find . -type f -exec sha256sum {} + | LC_ALL=C sort -k 2"],
+	).dir(tmp).run().stdout.clone()
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	let nikaia = toolchain()
+	let dir = scratch.join("crates/nikaia-compiler/src")
+	process::command(
+		"mkdir",
+		["-p", dir.path().to_text(), f"{tmp}/crates/nikaia-std/src", f"{tmp}/cache"],
+	).run()
+	fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
+	fs::write("base.nika", dir, "pub fn one(n: i64) -> i64 sync {\n\treturn n + 1\n}\n")
+	fs::write(
+		"more.nika",
+		dir,
+		"pub fn most(n: i64) -> i64 sync {\n\treturn if n > 2 { one(n) } else { 0 }\n}\n",
+	)
+	fs::write(
+		"named.nika",
+		dir,
+		"pub fn named(n: i64) -> String sync {\n\treturn f\"{one(n)}\"\n}\n\ntest \"a name\" {\n\tassert(named(1) == \"2\")\n}\n",
+	)
+
+	let before = files(tmp)
+	let walked = ran(nikaia, tmp.clone(), tmp, ["lower-std", "--walk", "--sysroot", f"{tmp}/crates"])
+	println(f"== the package: exit {walked.code}")
+	print(walked.stderr)
+	shown(walked.stdout)
+	println(f"holds code: {walked.stdout.contains("\"code\"")}")
+	println(f"nothing written: {before == files(tmp)}")
+
+	// The same numbers as `check --walk`'s for the same source.
+	let checked = ran(
+		nikaia,
+		tmp.clone(),
+		tmp,
+		["check", "--walk", "crates/nikaia-compiler/src/named.nika"],
+	)
+	println(f"== check: exit {checked.code}")
+	let theirs = places(checked.stdout)
+	let mut same = 0
+	for (node, place) in places(walked.stdout) {
+		// `check` leaves the body of a `test` alone.
+		let other = theirs.get(node) ?? "not visited"
+		if other == place {
+			same += 1
+		} else {
+			println(f"{node}: {place}, in check {other}")
+		}
+	}
+	println(f"nodes at the same place: {same}")
+
+	// A path outside the directory the command runs in.
+	let beside = ran(
+		nikaia,
+		f"{tmp}/cache",
+		tmp,
+		["lower-std", "--walk", "--sysroot", f"{tmp}/crates"],
+	)
+	for line in beside.stdout.lines() {
+		println(between(line, "{\"file\": \"", "\"") ?? continue)
+	}
+
+	// Another report beside it.
+	let both = ran(
+		nikaia,
+		tmp.clone(),
+		tmp,
+		["lower-std", "--walk", "--bounds", "--sysroot", f"{tmp}/crates"],
+	)
+	println(f"== with --bounds: exit {both.code}")
+	print(both.stdout)
+	println(both.stderr.trim())
+
+	// A refused package: its walks, then what `lower-std` says of it.
+	fs::write("more.nika", dir, "pub fn most(n: i64) -> String sync {\n\treturn one(n)\n}\n")
+	let refused = ran(nikaia, tmp.clone(), tmp, ["lower-std", "--walk", "--sysroot", f"{tmp}/crates"])
+	println(f"== refused: exit {refused.code}")
+	shown(refused.stdout)
+	let plain = ran(nikaia, tmp.clone(), tmp, ["lower-std", "--sysroot", f"{tmp}/crates"])
+	// Without the switch a line on the walks it keeps stands before them.
+	let same_findings = plain.stderr.ends_with(refused.stderr) && refused.stderr.starts_with("Error: ")
+	println(f"as without the switch: {refused.code == plain.code && same_findings}")
+}

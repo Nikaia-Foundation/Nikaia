@@ -470,8 +470,9 @@ fn project_lower_walks[H: ProjectLowerHost](host: ref H, units: ref Vec[CheckUni
 		files.push(check_steps_file(
 			unit.path,
 			host.unit_source(at),
-			host.unit_number(at),
+			[host.unit_number(at)],
 			all,
+			true,
 		) ?? continue)
 	}
 	print(check_steps_document(files))

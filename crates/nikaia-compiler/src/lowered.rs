@@ -3620,7 +3620,7 @@ pub mod check_state {
 }
 pub mod check_steps {
     #[allow(unused_imports)]
-    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckWalks};
+    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
 }
 pub mod check_takes {
     #[allow(unused_imports)]
@@ -3658,7 +3658,7 @@ pub mod check_words {
 pub mod claim_names {}
 pub mod cli_commands {
     #[allow(unused_imports)]
-    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_bind_refusal, cli_commands_bind_target_refusal};
+    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_walk_refusal, cli_commands_bind_refusal, cli_commands_bind_target_refusal};
 }
 pub mod comptime_bundle {
     #[allow(unused_imports)]
@@ -4330,4 +4330,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "29ccf1383f75b936d4eacbcedfe5c081cb7092d0d9f77d7990645388ce4a4315";
+pub const LOWERED_DIGEST: &str = "853a303502ffe95b3c56de88faa5c84a153ee392099b3910dbadfbab578c7851";

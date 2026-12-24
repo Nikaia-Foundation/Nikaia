@@ -6,8 +6,11 @@
 // asked for (D5); `check_core_expr` enters and leaves a step, and so does the
 // one place that types an expression without it (a run lambda's `async`).
 // `CheckWalks` holds every walk of one command, whichever worker made it.
+// `nikaia lower-std --walk` prints the same document for the compiler's own
+// package (D8), its files written by `CheckWalks::written`.
 
 use std::collections
+use std::fs
 
 /// **One thing worked out at a step** (D3), each type as a message prints it.
 pub enum CheckCalc {
@@ -269,12 +272,23 @@ pub struct CheckWalks {
 	pub count: i64,
 	/// In the order they ended.
 	pub walks: Vec[CheckWalk],
+	/// Whether `written` printed a file already.
+	pub printed: bool,
+}
+
+/// **A file of the compiler's package**, as `lower-std --walk` shows it (D8).
+pub struct CheckWalked {
+	pub path: String,
+	pub source: String,
+	/// The numbers its walks name it by: its parse, and the one with its
+	/// tests as functions, which is numbered as the first.
+	pub units: Vec[i64],
 }
 
 impl CheckWalks {
 	/// A command that has made no walk yet.
 	pub fn none() -> CheckWalks {
-		return CheckWalks { count: 0, walks: [] }
+		return CheckWalks { count: 0, walks: [], printed: false }
 	}
 
 	/// **A walk begins, or ends**: its number in the count.
@@ -303,15 +317,69 @@ impl CheckWalks {
 			made: made,
 		})
 	}
+
+	/// **The entries of `files`, printed in their order** (D8), without
+	/// `code`; a file's steps are let go once its entry is out.
+	pub fn written(mut self, files: ref Vec[CheckWalked]) throws {
+		for file in files {
+			let entry = check_steps_file(file.path, file.source, file.units, self, false)
+			let units = file.units
+			self.walks.retain(fn(walk) { !units.contains(walk.unit) })
+			let entry = entry ?? continue
+			if self.printed {
+				print(",\n")
+			}
+			self.printed = true
+			print(entry)
+		}
+	}
+}
+
+/// What stands before the files' entries, and after them (D1).
+pub fn check_steps_opening() -> String sync {
+	return "{\"files\": [\n"
+}
+
+pub fn check_steps_closing() -> String sync {
+	return "\n]}\n"
+}
+
+/// **`path` from the directory `from`** (D8), with a `..` for each directory
+/// it lies outside of; as it is written where the two share no root.
+pub fn check_steps_path(path: ref fs::Path, from: ref fs::Path) -> String sync {
+	let there = path.parts()
+	let here = from.parts()
+	let mut shared = 0
+	while shared < there.len() && shared < here.len() && there[shared] == here[shared] {
+		shared += 1
+	}
+	if shared == 0 {
+		return path.display()
+	}
+	let mut out: Vec[String] = []
+	for _ in shared..<here.len() {
+		out.push("..")
+	}
+	for part in there[shared..] {
+		out.push(part.display())
+	}
+	return out.join("/")
 }
 
 /// **The document's entry for one file** (D1, D2): its path, its functions
 /// and every walk made over it, in the order they began, one step per line;
-/// `null` where none was.
-fn check_steps_file(path: String, source: String, unit: i64, all: ref CheckWalks) -> String? {
+/// `null` where none was. `units` are the numbers the walks name the file by,
+/// and `code` says whether a step holds its source.
+fn check_steps_file(
+	path: String,
+	source: String,
+	units: ref Vec[i64],
+	all: ref CheckWalks,
+	code: bool,
+) -> String? {
 	let mut order: Vec[(i64, i64)] = []
 	for (at, walk) in all.walks.iter().enumerate() {
-		if walk.unit == unit {
+		if units.contains(walk.unit) {
 			order.push((walk.began, at as i64))
 		}
 	}
@@ -345,7 +413,7 @@ fn check_steps_file(path: String, source: String, unit: i64, all: ref CheckWalks
 		}
 		let separator = if walks.is_empty() { "" } else { ",\n" }
 		walks.push_str(f"{separator}{{\"for\": {project_check_json(walk.made_for)}, \"worker\": {walk.worker}, \"began\": {walk.began}, \"ended\": {walk.ended}, \"steps\": [\n")
-		check_steps_lines(walks, source, starts, places, walk.made)
+		check_steps_lines(walks, source, starts, places, walk.made, code)
 		walks.push_str("\n]}")
 	}
 	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions}], \"walks\": [{walks}]}}"
@@ -359,6 +427,7 @@ fn check_steps_lines(
 	starts: ref Vec[i64],
 	places: ref Vec[i64],
 	walk: ref CheckSteps,
+	code: bool,
 ) {
 	for (at, step) in walk.steps.iter().enumerate() {
 		let separator = if at == 0 { "" } else { ",\n" }
@@ -368,13 +437,17 @@ fn check_steps_lines(
 		// A number from `node_id::FIRST_BUILT` on is a node the compiler built.
 		let node = if step.node < 2147483648 { f"{step.node}" } else { "null" }
 		let line = constructs_line_at(starts, start)
-		let code = project_check_json(fix_cut(source, start, end) ?? "")
+		let code = if code {
+			f"\"code\": {project_check_json(fix_cut(source, start, end) ?? "")}, "
+		} else {
+			""
+		}
 		let function = if step.function < 0 {
 			"null"
 		} else {
 			check_steps_number(places.get(step.function)?.clone() ?? -1)
 		}
-		out.push_str(f"{separator}{{\"step\": {at}, \"up\": {up}, \"pass\": {step.pass}, \"node\": {node}, \"start\": {start}, \"end\": {end}, \"line\": {line}, \"code\": {code}, \"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": [{check_steps_calc(step.calc)}]}}")
+		out.push_str(f"{separator}{{\"step\": {at}, \"up\": {up}, \"pass\": {step.pass}, \"node\": {node}, \"start\": {start}, \"end\": {end}, \"line\": {line}, {code}\"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": [{check_steps_calc(step.calc)}]}}")
 	}
 }
 
@@ -414,5 +487,5 @@ fn check_steps_number(n: i64) -> String {
 
 /// **The document** (D1) of the program's files, each `check_steps_file`'s.
 fn check_steps_document(files: ref Vec[String]) -> String {
-	return f"{{\"files\": [\n{files.join(",\n")}\n]}}\n"
+	return f"{check_steps_opening()}{files.join(",\n")}{check_steps_closing()}"
 }

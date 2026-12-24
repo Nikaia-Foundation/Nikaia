@@ -15,7 +15,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use nikaia_compiler::check_steps::{CheckSteps, CheckWalks};
+use nikaia_compiler::check_steps::{CheckSteps, CheckWalked, CheckWalks};
 use nikaia_compiler::logic::prover_arena::TermArena;
 use nikaia_compiler::proofs_answers::{self as answers, ProofsBook, ProofsThread};
 use nikaia_std::rt::exec::block_on;
@@ -170,6 +170,15 @@ pub fn walks_asked() -> bool {
 /// The walks recorded so far, taken out of the record.
 pub fn walks_taken() -> CheckWalks {
     of_walks(|walks| std::mem::replace(walks, CheckWalks::none())).unwrap_or_else(CheckWalks::none)
+}
+
+/// `files`' entries of `lower-std --walk`'s document printed, where walks are
+/// recorded (`CheckWalks::written`, ADR-check-walk-v1 D8).
+pub(crate) fn walks_written(files: &[CheckWalked]) -> anyhow::Result<()> {
+    of_walks(|walks| walks.written(files))
+        .transpose()
+        .map(|_| ())
+        .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 /// A walk begins: its place in the command's count, `None` where none is

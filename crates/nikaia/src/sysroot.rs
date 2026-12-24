@@ -460,6 +460,7 @@ impl ToolsManifest {
                     name: name.clone(),
                     root: dir.join(path),
                     lowered: read.dependency_crate(name),
+                    ledger: None,
                 }),
                 _ => Err(anyhow::anyhow!(
                     "{}: `{name}` is not a Nikaia package named by `path`, the only kind the \
@@ -509,6 +510,9 @@ struct ToolsDependency {
     /// package, its manifest beside its files in `root`, as `lower-std`
     /// lowers it first.
     lowered: Option<String>,
+    /// Its ledger, where this run inferred it already and keeps no cache
+    /// ([`walk_std`]).
+    ledger: Option<std::sync::Arc<crate::contracts::Ledger>>,
 }
 
 impl ToolsDependency {
@@ -909,6 +913,9 @@ fn lowered_elsewhere_ledger(
     threads: Option<usize>,
     cache: &LoweredBefore,
 ) -> Result<crate::contracts::Ledger> {
+    if let Some(known) = &dependency.ledger {
+        return Ok((**known).clone());
+    }
     let sources = dependency.sources()?;
     let key = tools_inputs(&dependency.root, &sources)
         .ok()
@@ -955,6 +962,7 @@ pub fn lowered_elsewhere_ledger_at(
         name: name.to_text(),
         root: root.to_path_buf(),
         lowered: Some(lowered.to_text()),
+        ledger: None,
     };
     lowered_elsewhere_ledger(&dependency, tools_build(), None, &LoweredBefore::open())
 }
@@ -992,11 +1000,11 @@ fn lower_package_in_book(
             dependencies: Vec::new(),
             ..dependency.manifest()?
         };
-        let (package, ledger) =
+        // Its walks are its own package's, not this one's (ADR-check-walk-v1 D8).
+        let (package, ledger) = crate::proofs::without_walks(|| {
             lower_package(&sources, &theirs_said, build, threads, cache, &mut 0, false)
-                .with_context(|| {
-                    format!("lowering the dependency `{name}` ({})", root.display())
-                })?;
+        })
+        .with_context(|| format!("lowering the dependency `{name}` ({})", root.display()))?;
         theirs.push((name.clone(), package.files));
         ledgers.push((name.clone(), ledger));
     }
@@ -1366,6 +1374,21 @@ fn lower_package_in_book(
     // On the book's copies, merged after (ADR-270 D4).
     let results = crate::proofs::in_parallel_deep(&order, threads, true, lower_one);
     timer.lap("files");
+    // **`--walk`'s document**, a refused file's walks too (ADR-check-walk-v1 D8).
+    if crate::proofs::walks_asked() {
+        let here = std::env::current_dir().context("finding the working directory")?;
+        let walked: Vec<_> = (0..paths.len())
+            .map(|at| nikaia_compiler::check_steps::CheckWalked {
+                path: nikaia_compiler::check_steps::check_steps_path(&paths[at], &here),
+                source: texts[at].clone(),
+                units: std::iter::once(&parsed[at])
+                    .chain(proved_as[at])
+                    .map(crate::proofs::walk_unit)
+                    .collect(),
+            })
+            .collect();
+        crate::proofs::walks_written(&walked)?;
+    }
 
     // **Every refused file is said, in file order** (#1508): each was checked
     // on its own, and a refusal in one may be what another's follows from (an
@@ -1672,6 +1695,18 @@ pub fn tools_lowered_path(dir: &Path) -> PathBuf {
     dir.join(TOOLS_PACKAGE)
 }
 
+/// Whether the sysroot holds this toolchain package; refused where it does
+/// and the package says nothing of itself (#1976).
+fn stands(package: &Path) -> Result<bool> {
+    if package.is_dir() && !package.join(TOOLS_MANIFEST).is_file() {
+        anyhow::bail!(
+            "{}: a toolchain package has no {TOOLS_MANIFEST}",
+            package.display()
+        );
+    }
+    Ok(package.is_dir())
+}
+
 /// Re-lower every Nikaia module in the sysroot's `std`, writing the `.rs` beside
 /// the `.nika`. Returns the files that changed.
 ///
@@ -1711,14 +1746,8 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
     // others' names. Each says what it is in its manifest (#1976), read as a
     // project's is.
     for package in sysroot.toolchain_packages() {
-        if !package.is_dir() {
+        if !stands(&package)? {
             continue;
-        }
-        if !package.join(TOOLS_MANIFEST).is_file() {
-            anyhow::bail!(
-                "{}: a toolchain package has no {TOOLS_MANIFEST}",
-                package.display()
-            );
         }
         // **Keyed per file** (#667): see `lower_package`.
         let paths = tools_sources(&package)?;
@@ -1796,6 +1825,55 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
     // A bundle started ahead and never asked for ends with the run.
     crate::comptime_run::ahead_ended();
     Ok(changed)
+}
+
+/// **`nikaia lower-std --walk`** (ADR-check-walk-v1 D8): everything
+/// [`lower_std`] checks and lowers, with the walks over the compiler's package
+/// printed as one document; no cache is read or kept and no file written. The
+/// first refusal is the one `lower-std` says, and the package is walked
+/// though `std`'s own modules are refused.
+pub fn walk_std(sysroot: &Sysroot) -> Result<()> {
+    use nikaia_compiler::check_steps::{check_steps_closing, check_steps_opening};
+    UNKEPT.store(true, std::sync::atomic::Ordering::Relaxed);
+    let modules = sysroot.std_modules().and_then(|modules| {
+        modules
+            .iter()
+            .try_for_each(|nika| lower_std_module(nika).map(|_| ()))
+    });
+    let lower = |package: &Path, known: Option<&std::sync::Arc<crate::contracts::Ledger>>| {
+        if !stands(package)? {
+            return Ok(None);
+        }
+        let mut manifest = ToolsManifest::of(package)?;
+        for dependency in &mut manifest.dependencies {
+            if dependency.lowered.is_some() {
+                dependency.ledger = known.cloned();
+            }
+        }
+        lower_package(
+            &tools_sources(package)?,
+            &manifest,
+            tools_build(),
+            None,
+            &LoweredBefore::none(),
+            &mut 0,
+            true,
+        )
+        .map(|(_, ledger)| Some(std::sync::Arc::new(ledger)))
+    };
+    let tools = sysroot.tools_dir();
+    print!("{}", check_steps_opening());
+    let walked = crate::proofs::with_walks(true, || lower(&tools, None));
+    print!("{}", check_steps_closing());
+    modules?;
+    let ledger = walked?;
+    for package in sysroot.toolchain_packages() {
+        if package != tools {
+            lower(&package, ledger.as_ref())?;
+        }
+    }
+    crate::comptime_run::ahead_ended();
+    Ok(())
 }
 
 /// **What `lower-std` wrote before, by everything it read to write it**
@@ -1878,10 +1956,17 @@ impl LoweredBefore {
     }
 }
 
+/// Whether this run neither reads nor writes what [`kept_get`] and
+/// [`kept_put`] hold ([`walk_std`], ADR-check-walk-v1 D8).
+static UNKEPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// **A text the user cache holds under `root` by `key`**, marked as used
 /// (`sysroot_lowered_get`): a file's walk kept across compilers of one walk
 /// version (ADR-prover-loops-v1 D19, `bounds::proven_for_lowering`).
 pub(crate) fn kept_get(root: &std::path::Path, key: &str) -> Option<String> {
+    if UNKEPT.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
     block_on(sysroot_cache::sysroot_lowered_get(
         root,
         true,
@@ -1893,6 +1978,9 @@ pub(crate) fn kept_get(root: &std::path::Path, key: &str) -> Option<String> {
 /// Keeps `text` under `root` by `key`, whole or not at all
 /// (`sysroot_lowered_put`).
 pub(crate) fn kept_put(root: &std::path::Path, key: &str, text: &str) {
+    if UNKEPT.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     block_on(sysroot_cache::sysroot_lowered_put(
         root,
         true,
