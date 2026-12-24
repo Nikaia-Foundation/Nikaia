@@ -188,6 +188,20 @@ pub(crate) fn check_core_stmt_got_compared(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_put_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty) -> Ty {
+    if check_core_stmt_got_compared(state, world, value, found) { return nikaia_std::index::or(a_view_of_type(found), || found.clone().into()); }
+    found.clone()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_lent_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty) -> Ty {
+    if is_text_type(found) && check_core_ops_lent_text_item(state, world, value) { return view_of_type(found); }
+    found.clone()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_kept_read(state: &CheckState, read: &Expr) -> bool {
     let node = id_of(read) as i64;
     if state.flow.std_gets.contains(&node) || state.flow.map_read_sites.contains(&node) { return true; }
@@ -1815,6 +1829,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         };
         if check_core_stmt_binds_an_element(&state, world, value, text) { if text { state.flow.lent_text_params.insert(id); } else { state.flow.got_elements.insert(id); } }
     }
+    if names.len() == 1 && shape.is_empty() && check_core_ops_holds_lent_text(&state, world, value) { state.flow.lent_text_lists.insert(id); }
     if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && state.an_element_of_a_made_list(world, value) { state.flow.made_elements.insert(local.id); }
     if ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_shares_a_number(&state, world, &local.ty, value) { state.flow.shared_numbers.insert(local.id); }
     if ty.is_none() && names.len() == 1 && shape.is_empty() && local.ty.is_open() && check_core_stmt_a_lambda(value) { state.flow.untyped_lambdas.insert(local.id); }

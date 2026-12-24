@@ -221,7 +221,15 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_side_is_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { !ty.is_open() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty) && !check_core_stmt_got_compared(self, world, side, ty) && !self.a_narrowed_read_lent(side) && !self.a_lent_arm_part(world, side) }
+    pub(crate) fn a_side_is_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { !ty.is_open() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty) && !check_core_stmt_got_compared(self, world, side, ty) && !self.a_narrowed_read_lent(side) && !self.a_lent_arm_part(world, side) && !self.a_read_option(side, ty) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_read_option(&self, side: &Expr, ty: &Ty) -> bool {
+        match ty {
+            Ty::Nullable(_) => check_core_stmt_a_kept_read(self, side),
+            _ => false,
+        }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_view_compared_with_a_value(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, lhs: &Expr, left: &Ty, rhs: &Expr, right: &Ty, at: &Span) {

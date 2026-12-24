@@ -2718,11 +2718,13 @@ fn check_core_tuple[H: CheckHost](
 ) -> Ty sync {
 	let mut found: Vec[Ty] = []
 	for part in parts {
-		found.push(check_core_expr(state, world, host, part, span))
+		let read = check_core_expr(state, world, host, part, span)
+		found.push(check_core_stmt_put_in(state, world, part, read))
 	}
 	let mut i = 0
 	for part in parts {
-		state.hands_over(world, part, found[i], "put into a tuple", span)
+		let handed = check_core_stmt_lent_in(state, world, part, found[i])
+		state.hands_over(world, part, handed, "put into a tuple", span)
 		check_core_places_give_handle(state, world, part, found[i], span)
 		i += 1
 	}

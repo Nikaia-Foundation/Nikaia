@@ -61,6 +61,55 @@ pub(crate) fn emit_flow_called_on(node: &Expr) -> i64 {
     }
 }
 
+pub(crate) fn emit_flow_parts_compared(op: &BinaryOp, how: &FactCompared) -> String {
+    let order = match op {
+        BinaryOp::Lt => "lt",
+        BinaryOp::Le => "le",
+        BinaryOp::Gt => "gt",
+        BinaryOp::Ge => "ge",
+        _ => return emit_flow_part_equal(how, "__left", "__right", 0),
+    };
+    let (left, right) = match how {
+        FactCompared::List(item) => { let item = nikaia_std::boxed::open(item); match item {
+            FactCompared::Text => ("::core::convert::AsRef::<str>::as_ref(__x)", "::core::convert::AsRef::<str>::as_ref(__x)"),
+            FactCompared::Left => ("&**__x", "__x"),
+            FactCompared::Right => ("__x", "&**__x"),
+            _ => ("__x", "__x"),
+        } },
+        _ => ("__x", "__x"),
+    };
+    format!("::core::iter::Iterator::{}(__left.iter().map(|__x| {}), __right.iter().map(|__x| {}))", order, left, right)
+}
+
+pub(crate) fn emit_flow_part_equal(how: &FactCompared, left: &str, right: &str, depth: i64) -> String {
+    let x = format!("__x{}", depth);
+    let y = format!("__y{}", depth);
+    match how {
+        FactCompared::Same => format!("{} == {}", left, right),
+        FactCompared::Text => format!("::core::convert::AsRef::<str>::as_ref({}) == ::core::convert::AsRef::<str>::as_ref({})", left, right),
+        FactCompared::Left => format!("({{ let [__q, __p] = [{}, {}]; __p == __q }})", right, left),
+        FactCompared::Right => format!("({{ let [__p, __q] = [{}, {}]; __p == __q }})", left, right),
+        FactCompared::List(item) => {
+            let item = nikaia_std::boxed::open(item);
+            let inner = emit_flow_part_equal(item, &x, &y, depth + 1);
+            format!("{}.len() == {}.len() && {}.iter().zip({}.iter()).all(|({}, {})| {})", left, right, left, right, x, y, inner)
+        },
+        FactCompared::Held(held) => {
+            let held = nikaia_std::boxed::open(held);
+            let inner = emit_flow_part_equal(held, &x, &y, depth + 1);
+            format!("(match ({}, {}) {{ (Some({}), Some({})) => {}, (None, None) => true, _ => false }})", left, right, x, y, inner)
+        },
+        FactCompared::Tuple(places) => {
+            let mut each: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match places.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, place) = __nikaia_item; 
+                each.push_in(emit_flow_part_equal(place, &format!("(&{}.{})", left, at), &format!("(&{}.{})", right, at), depth + 1), nikaia_std::block::place::Block);
+            } } } }
+            nikaia_std::block::Text::from(each.join(" && "))
+        },
+    }
+}
+
 pub(crate) fn emit_flow_is_cut(node: &Expr) -> bool {
     match node {
         Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); matches!(index, Expr::Range { .. }) },
@@ -444,6 +493,18 @@ impl EmitState {
         if op.is_comparison() {
             let compared = self.emit_core_against_a_length(world, walk, out, host, op, lhs, rhs, depth, wide, scope)?;
             if compared { return Ok(()); }
+        }
+        let parts = self.facts.compared_parts.get(&site);
+        if parts.is_some() {
+            let how = match parts { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            if op == BinaryOp::Ne { out.push("!"); }
+            out.push("(match (&(");
+            self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
+            out.push("), &(");
+            self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)?;
+            let compared = emit_flow_parts_compared(&op, how);
+            out.push(&format!(")) {{ (__left, __right) => {} }})", compared));
+            return Ok(());
         }
         let kept_side = self.emit_stmt_a_kept_name(world, &walk, lhs) || self.emit_stmt_a_kept_name(world, &walk, rhs);
         if self.facts.ordered_texts.contains(&site) || (op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(&site) {

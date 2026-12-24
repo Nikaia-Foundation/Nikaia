@@ -745,11 +745,12 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         } else { state.flow.lambda_expected = check_simd_wanted(world, item, (check_simd_element((declared).as_ref())).as_ref()); }
         let found = check_core_expr(state, world, host, item, span);
         state.flow.lambda_expected = None;
-        walked.push(found);
+        walked.push(check_core_stmt_put_in(&state, world, item, &found));
     }
     let mut at: i64 = 0;
     for item in items.iter() {
-        state.hands_over(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, "put into a list", span);
+        let handed = check_core_stmt_lent_in(&state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
+        state.hands_over(world, item, &handed, "put into a list", span);
         check_core_places_store_handle(state, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
         if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };

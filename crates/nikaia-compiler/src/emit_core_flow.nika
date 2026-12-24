@@ -91,6 +91,68 @@ fn emit_flow_called_on(node: ref Expr) -> i64 {
 	}
 }
 
+/// **Two sides compared part by part** (#4990), `__left` and `__right` each a
+/// reference to one: `==` and `!=` ask whether every part is equal, an order
+/// asks it of a list's elements, read as one kind on both sides.
+fn emit_flow_parts_compared(op: BinaryOp, how: ref FactCompared) -> String {
+	let order = match op {
+		BinaryOp::Lt => "lt",
+		BinaryOp::Le => "le",
+		BinaryOp::Gt => "gt",
+		BinaryOp::Ge => "ge",
+		else => return emit_flow_part_equal(how, "__left", "__right", 0),
+	}
+	let (left, right) = match how {
+		FactCompared::List(item) => match item {
+			FactCompared::Text => (
+				"::core::convert::AsRef::<str>::as_ref(__x)",
+				"::core::convert::AsRef::<str>::as_ref(__x)",
+			),
+			FactCompared::Left => ("&**__x", "__x"),
+			FactCompared::Right => ("__x", "&**__x"),
+			else => ("__x", "__x"),
+		},
+		else => ("__x", "__x"),
+	}
+	return f"::core::iter::Iterator::{order}(__left.iter().map(|__x| {left}), __right.iter().map(|__x| {right}))"
+}
+
+/// One part equal to the other: `left` and `right` are each a reference to
+/// one, and `depth` numbers the names a level binds.
+fn emit_flow_part_equal(how: ref FactCompared, left: String, right: String, depth: i64) -> String {
+	let x = f"__x{depth}"
+	let y = f"__y{depth}"
+	return match how {
+		FactCompared::Same => f"{left} == {right}",
+		FactCompared::Text => f"::core::convert::AsRef::<str>::as_ref({left}) == ::core::convert::AsRef::<str>::as_ref({right})",
+		// The value stands first in the array: its type is the array's, and the
+		// other side is read through its reference to it, or is one already
+		// where the read below copied a number or a word out.
+		FactCompared::Left => f"({{ let [__q, __p] = [{right}, {left}]; __p == __q }})",
+		FactCompared::Right => f"({{ let [__p, __q] = [{left}, {right}]; __p == __q }})",
+		FactCompared::List(item) => {
+			let inner = emit_flow_part_equal(item, x, y, depth + 1)
+			f"{left}.len() == {right}.len() && {left}.iter().zip({right}.iter()).all(|({x}, {y})| {inner})"
+		}
+		FactCompared::Held(held) => {
+			let inner = emit_flow_part_equal(held, x, y, depth + 1)
+			f"(match ({left}, {right}) {{ (Some({x}), Some({y})) => {inner}, (None, None) => true, _ => false }})"
+		}
+		FactCompared::Tuple(places) => {
+			let mut each: Vec[String] = []
+			for (at, place) in places.iter().enumerate() {
+				each.push(emit_flow_part_equal(
+					place,
+					f"(&{left}.{at})",
+					f"(&{right}.{at})",
+					depth + 1,
+				))
+			}
+			each.join(" && ")
+		},
+	}
+}
+
 /// Whether an expression is a cut, `x[i..<j]`.
 fn emit_flow_is_cut(node: ref Expr) -> bool {
 	return match node {
@@ -924,6 +986,22 @@ impl EmitState {
 			if compared {
 				return
 			}
+		}
+		// **Lists, tuples and options held another way on each side** (#4990)
+		// are compared part by part, each side read once.
+		let parts = self.facts.compared_parts.get(site)
+		if parts != null {
+			let how = parts ?? return
+			if op == BinaryOp::Ne {
+				out.push("!")
+			}
+			out.push("(match (&(")
+			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
+			out.push("), &(")
+			self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
+			let compared = emit_flow_parts_compared(op, how)
+			out.push(f")) {{ (__left, __right) => {compared} }})")
+			return
 		}
 		// **Text ordered against text** (#733): `&str < String` does not exist
 		// below, so both sides are read as `str`, whichever tier each lowered to.

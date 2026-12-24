@@ -266,6 +266,34 @@ fn check_core_stmt_got_compared(
 	}
 }
 
+/// **The type of a value put into a list or a tuple** (#4990): an element read
+/// past a jump is the reference below, so what it is put into holds a view.
+fn check_core_stmt_put_in(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	found: ref Ty,
+) -> Ty sync {
+	if check_core_stmt_got_compared(state, world, value, found) {
+		return a_view_of_type(found) ?? found.clone()
+	}
+	return found.clone()
+}
+
+/// **What such a value is handed over as** (#4990): text read so is a
+/// reference too, copied into the list, and its name is read again.
+fn check_core_stmt_lent_in(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	found: ref Ty,
+) -> Ty sync {
+	if is_text_type(found) && check_core_ops_lent_text_item(state, world, value) {
+		return view_of_type(found)
+	}
+	return found.clone()
+}
+
 /// A read of a `std` list's or map's element, which hands back a reference to
 /// what the container keeps: `get`, `first`, `last` or the brackets of a map.
 fn check_core_stmt_a_kept_read(state: ref CheckState, read: ref Expr) -> bool sync {
@@ -3131,6 +3159,9 @@ fn check_core_stmt_let[H: CheckHost](
 				state.flow.got_elements.insert(id)
 			}
 		}
+	}
+	if names.len() == 1 && shape.len() == 0 && check_core_ops_holds_lent_text(state, world, value) {
+		state.flow.lent_text_lists.insert(id)
 	}
 	if !mutable
 		&& ty == null

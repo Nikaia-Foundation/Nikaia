@@ -421,6 +421,16 @@ impl CheckState {
 			&& !check_core_stmt_got_compared(self, world, side, ty)
 			&& !self.a_narrowed_read_lent(side)
 			&& !self.a_lent_arm_part(world, side)
+			&& !self.a_read_option(side, ty)
+	}
+
+	/// Whether `side` is the option a container's read hands back, which holds
+	/// a reference and is none itself (#4990).
+	fn a_read_option(ref self, side: ref Expr, ty: ref Ty) -> bool sync {
+		return match ty {
+			Ty::Nullable(_) => check_core_stmt_a_kept_read(self, side),
+			else => false,
+		}
 	}
 
 	/// **A view compared with a value** (ADR-081 D1): `*op == UnaryOp::Neg` is

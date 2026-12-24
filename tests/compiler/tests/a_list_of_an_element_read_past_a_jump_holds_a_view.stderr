@@ -1,0 +1,15 @@
+error[NK1104]: You're returning a `Vec[E]` whose items are views, but the function is declared to return a `Vec[E]` whose items are their own.
+   --> tests/a_list_of_an_element_read_past_a_jump_holds_a_view.nika:10:9
+    |
+ 10 | 	return [v]
+    |         ^^^
+    |
+    = help: Make it a `Vec[E]` whose items are their own.
+error[NK1106]: `Held.all` holds a `Vec[E]` whose items are their own, but you're giving it a `Vec[E]` whose items are views.
+   --> tests/a_list_of_an_element_read_past_a_jump_holds_a_view.nika:15:25
+    |
+ 15 | 	let held = Held { all: [v] }
+    |                         ^^^
+    |
+    = help: Make it a `Vec[E]` whose items are their own.
+2 type errors

@@ -564,6 +564,9 @@ pub struct CheckFlow {
 	/// binding: a reference below, though the name is typed the element here.
 	/// Text is in `lent_text_params`.
 	pub got_elements: collections::BTreeSet[i64],
+	/// **The names a `let` binds to a list or tuple holding such text**
+	/// (#4990), by binding: typed `Vec[String]` here, references below.
+	pub lent_text_lists: collections::BTreeSet[i64],
 	/// **The names a `for` over a stream's call binds** (ADR-stream-buffers-v1
 	/// D10), by binding: each a view of the stream's pool, which a name that
 	/// holds a `String` keeps by the loop's count.
@@ -965,6 +968,7 @@ impl CheckFlow {
 			lent_params: collections::BTreeSet(),
 			lent_text_params: collections::BTreeSet(),
 			got_elements: collections::BTreeSet(),
+			lent_text_lists: collections::BTreeSet(),
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
 			lambda_expected: null,

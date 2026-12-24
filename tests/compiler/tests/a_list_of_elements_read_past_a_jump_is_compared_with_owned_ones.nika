@@ -1,4 +1,10 @@
 // Known defect: a list literal holding an element read past a jump is compared with a list of owned values (#4990)
+//
+// **A list, a tuple or an option is compared by what its parts are** (ADR-081
+// D1): an element read past a jump, walked over or handed back by `get` is a
+// reference below, and one put into a list is a view, which its name still
+// reads afterwards.
+use std::collections
 
 struct S { t: Vec[i64] }
 
@@ -65,7 +71,14 @@ fn options(all: ref Vec[S]) -> bool {
 	let a = all.get(0)
 	let b: S? = s(1)
 	let none: S? = null
-	return a == b && b == a && a != none && all.get(7) == none
+	return a == b && b == a && a != none && all.get(7) == none && all.first() == b
+}
+
+fn out_of_a_map(m: ref collections::HashMap[i64, S], n: ref collections::HashMap[i64, i64]) -> bool {
+	let a = m[1]
+	let b: S? = s(1)
+	let one: i64? = 1
+	return m[1] == b && [m.get(1)] == [b] && (n[1], 2) == (one, 2) && a == m.get(1)
 }
 
 fn collected(all: ref Vec[S]) -> bool {
@@ -98,8 +111,9 @@ fn texts_by_name(all: ref Vec[String]) -> bool {
 }
 
 fn walked_texts(all: ref Vec[String]) -> bool {
+	let own = [made("x")]
 	for v in all {
-		return [v] == [made("x")]
+		return [v] == own
 	}
 	return false
 }
@@ -131,6 +145,11 @@ fn main() throws {
 	println(nested(all))
 	println(in_a_tuple(all))
 	println(options(all))
+	let mut m: collections::HashMap[i64, S] = collections::HashMap()
+	m.insert(1, s(1))
+	let mut n: collections::HashMap[i64, i64] = collections::HashMap()
+	n.insert(1, 1)
+	println(out_of_a_map(m, n))
 	println(collected(all))
 	println(enums([E::B(made("k"))]))
 	println(lists([[1, 2]]))
