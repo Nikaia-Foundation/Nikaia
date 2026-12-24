@@ -138,6 +138,18 @@ from outside; and the decision for a registry of Nikaia's own
 * **Safety under load**: "ADR-327 D4-D11: memory budgets per task and per
   shared value" ([#490](https://github.com/Nikaia-Foundation/Nikaia/issues/490); the task block, `task::OverBudget` and counting a
   handed-over value against its receiver are built).
+* **Memory without a collector, decided at compile time**: the target is that a
+  dead value's memory is reused where it lies, what lives and dies together is
+  freed at once, a value still in use is pointed at rather than copied, and a
+  recursion does not end the program, with no count tested at run time. 6 of its
+  22 parts are built; being built now are "A boxed child put back unchanged into
+  the rebuilt node keeps its box" ([#4763](https://github.com/Nikaia-Foundation/Nikaia/issues/4763)), "A tree whose nodes carry a
+  scalar variable is not walked at its turn's end" ([#4777](https://github.com/Nikaia-Foundation/Nikaia/issues/4777)), "A named list
+  that is walked only once is not built" ([#4770](https://github.com/Nikaia-Foundation/Nikaia/issues/4770)), "A recursive call inside
+  the returned constructor, and a plain `return f(x)`, run in constant stack"
+  ([#4761](https://github.com/Nikaia-Foundation/Nikaia/issues/4761)) and "A recursion never ends the program" ([#4786](https://github.com/Nikaia-Foundation/Nikaia/issues/4786)). Every part
+  and the measurements, losses included, are on the
+  [memory page](https://nikaia-lang.org/fast/no-garbage-collector.html).
 * **Safety against outside data** (safety lane): an index, a divisor or an
   overflow that data from outside reaches is proved or refused, `NK1302` and
   `NK1303` ([ADR-prover-refusals-v1](specification/adr/adr-prover-refusals-v1.md)).
