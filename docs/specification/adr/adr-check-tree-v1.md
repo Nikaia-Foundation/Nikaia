@@ -151,9 +151,19 @@ tree and change with it, without a new `format`.
 The tree is printed, not handed to programs as a type of `std`: every change
 of the compiler's tree would break them (#3666).
 
+### D8: The compiler's own package through `lower-std`
+
+`nikaia check` does not check the compiler's package. `nikaia lower-std --tree`
+prints the same document for it: every file of
+`crates/nikaia-compiler/src`, in the order of their names, `file` as the path
+from the directory the command runs in. It reads the files and no more: it
+checks nothing, lowers nothing, writes no file and uses no cache. The document
+is written file by file, so that the memory it takes is that of the largest
+file and not of the package.
+
 ## 5. Consequences
 
 * The walk that prints the tree is Nikaia, a file of its own. A new variant of
   the tree does not build until the walk names it.
-* The Rust added is the switch and its field.
+* The Rust added is the two switches and what passes them on.
 * A compiler's tree this complete is large: several hundred bytes a node.
