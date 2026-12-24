@@ -6,7 +6,7 @@
 pub(crate) fn emit_leaf_wrapped(sites: &collections::BTreeMap<i64, FactWrap>, at: i64) -> Result<(String, String), nikaia_std::error::Thrown<EmitRefused>> {
     if !sites.contains_key(&at) { return Ok(emit_two("", "")); }
     let held = match sites.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(emit_two("", "")) };
-    Ok(emit_around_held(&held)?)
+    Ok(emit_around_held(held)?)
 }
 
 pub(crate) fn emit_leaf_bare_key(index: &Expr) -> bool { matches!(index, Expr::Variable(_, _) | Expr::Field { .. } | Expr::LitInt { .. } | Expr::LitChar(_, _) | Expr::LitBool(_, _)) }
@@ -701,7 +701,7 @@ impl EmitState {
                     }
                     let parsed = match self.template_holes.get(&(site, nikaia_std::block::Text::from(expr.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                     out.push(&format!("{}__html.push_str(&::nikaia_std::html::Render::render(&", pad));
-                    self.emit_expr(world, walk, out, host, &parsed, depth, flow, scope)?;
+                    self.emit_expr(world, walk, out, host, parsed, depth, flow, scope)?;
                     out.push("));\n");
                 },
                 Segment::For { binding, collection, body } => {

@@ -102,7 +102,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_place_around(&self, node: &Expr, field: &str) -> Result<(String, String), nikaia_std::error::Thrown<EmitRefused>> {
         let held = match self.facts.nullable_fields.get(&(node_key(node), nikaia_std::block::Text::from(field.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return Ok((String::from(""), String::from(""))) };
-        Ok(emit_around_held(&held)?)
+        Ok(emit_around_held(held)?)
     }
     pub(crate) fn a_list_read(&self, node: &Expr) -> bool {
         match node {

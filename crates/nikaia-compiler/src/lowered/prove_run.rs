@@ -102,7 +102,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |call| { nikaia_std::block::Te
             let key = (nikaia_std::block::Text::from(callee.to_string()), args.copy_owned());
             let came = match answered.get(&key) {
                 None => {
-                    let fresh = run.as_ref().unwrap()(&site, &callee, &args);
+                    let fresh = run.as_ref().unwrap()(site, &callee, &args);
                     answered.insert(key, fresh.clone());
                     fresh
                 },

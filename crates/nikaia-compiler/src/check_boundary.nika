@@ -40,8 +40,8 @@ impl CheckState {
 		if !view
 			&& args.len() == 0
 			&& (self.fields_of(world, name) != null || self.enums.contains_key(name)) {
-				return name.clone()
-			}
+			return name.clone()
+		}
 		if !view && name == "Array" && args.len() == 2 {
 			return match args[1] {
 				Ty::Count(n) => self.a_run_of(world, args[0], "[", f"; {n}]"),
@@ -86,18 +86,18 @@ impl CheckState {
 		for field in fields {
 			if rust_constant_type(world.library, field.ty) != null
 				|| self.declared_below(world, field.ty) != null {
-					let inner = self.unwritable_field(world, element_of(field.ty))
-					if inner.len() > 0 {
-						return inner
-					}
-					continue
+				let inner = self.unwritable_field(world, element_of(field.ty))
+				if inner.len() > 0 {
+					return inner
 				}
+				continue
+			}
 			// A field that is itself a declared `struct` is fine where *its*
 			// fields are, which is the same question one level in.
 			if self.names_a_struct(world, field.ty)
 				&& self.unwritable_field(world, field.ty).len() == 0 {
-					continue
-				}
+				continue
+			}
 			return [field.name.clone(), field.ty.text()]
 		}
 		return []
@@ -420,6 +420,11 @@ impl CheckState {
 			},
 			// `return m[k]` out of a map (#1711).
 			Expr::Index { base, .. } => self.a_lent_container(world, base, true, false),
+			// `return g` after `let g = xs.get(0) ?? return null` (#4980).
+			Expr::Variable(name, _) => {
+				let found = self.binding(world.words.resolve(name)) ?? return false
+				self.flow.got_off_a_loan.contains(found.id)
+			},
 			else => false,
 		}
 	}
@@ -577,7 +582,11 @@ impl CheckState {
 	/// in place**, as a path: a `mut` parameter or a place in one, and the
 	/// element of a `for mut` or a `let mut` view, or a place in one
 	/// (ADR-views-v5 D3, D18, D25): each is a `&mut` of the owner's value.
-	fn a_place_matched_in_place(ref self, world: ref CheckWorld, subject: ref Expr) -> String? sync {
+	fn a_place_matched_in_place(
+		ref self,
+		world: ref CheckWorld,
+		subject: ref Expr,
+	) -> String? sync {
 		let path = dotted_path(world, subject) ?? return null
 		let parts: Vec[ref String] = path.split(".").collect()
 		let a_view = self.a_changing_view(parts[0])

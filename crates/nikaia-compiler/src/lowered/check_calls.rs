@@ -129,7 +129,7 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
                 let one = match given.get(nikaia_std::count::of(n)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if !one.is_unknown() {
                     let pattern = written_ty(view.words, view.aliases, t).parameterise(&parameters);
-                    bind(&pattern, &one, bound);
+                    bind(&pattern, one, bound);
                 }
             } } } }
         } } } }

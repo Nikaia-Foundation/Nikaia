@@ -1669,6 +1669,53 @@ fn check_core_stmt_a_lent_struct(state: ref CheckState, ty: ref Ty) -> bool sync
 	}
 }
 
+/// An enum of the program that does not copy: a read lends it as it lends a
+/// struct (ADR-views-v5 D5, #4980). One that copies is copied out.
+fn check_core_stmt_a_lent_enum(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => !view
+			&& args.len() == 0
+			&& state.enums.contains_key(name)
+			&& state.does_not_copy(world, ty),
+		else => false,
+	}
+}
+
+/// **Text read past a jump off a parameter that is lent** (ADR-views-v5 D12,
+/// #4980): `xs.get(0) ?? return null` of `xs: Vec[String]`. The name stays
+/// text, which a place that keeps it copies (#947); handed back where a view
+/// is declared, it is the caller's element.
+fn check_core_stmt_a_text_got_off_a_loan(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let read = match value {
+		Expr::Coalesce { value: read, .. } => read,
+		else => return false,
+	}
+	let held = match read {
+		Expr::Index { base, .. } => dotted_path(world, base) ?? return false,
+		Expr::MethodCall { receiver, .. } => dotted_path(world, receiver) ?? return false,
+		else => return false,
+	}
+	let root = a_root_segment(held)
+	if root == "self" {
+		return state.borrowing_self
+	}
+	let found = state.binding(root) ?? return false
+	let shown = found.without_mut ?? return false
+	if shown.kind != CheckKind::Parameter {
+		return false
+	}
+	let key = state.current?.clone() ?? return false
+	return found.ty.is_a_view() || !check_function_keeps(world, key).contains(root)
+}
+
 /// **`let`** (Part I 2.1).
 // A value that is code where it is written: a lambda, or a name.
 fn check_core_stmt_code_given(value: ref Expr) -> bool {
@@ -2860,10 +2907,14 @@ fn check_core_stmt_let[H: CheckHost](
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& check_core_stmt_an_element_past_a_jump(state, world, value)
-		&& check_core_stmt_a_lent_struct(state, bound) {
-		bound = view_of_type(bound)
-		viewed_past_a_jump = true
-	}
+		&& (check_core_stmt_a_lent_struct(state, bound) || check_core_stmt_a_lent_enum(
+			state,
+			world,
+			bound,
+		)) {
+			bound = view_of_type(bound)
+			viewed_past_a_jump = true
+		}
 	let copied_word = ty == null
 		&& jumped
 		&& !copied_read
@@ -2983,6 +3034,15 @@ fn check_core_stmt_let[H: CheckHost](
 		&& shape.len() == 0
 		&& state.an_element_of_a_made_list(world, value) {
 		state.flow.made_elements.insert(local.id)
+	}
+	if got
+		&& !mutable
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_owned_text(local.ty)
+		&& check_core_stmt_a_text_got_off_a_loan(state, world, value) {
+		state.flow.got_off_a_loan.insert(local.id)
 	}
 	// **A shared value made of a number nothing typed holds a number**
 	// (ADR-285, #3090): `SharedMut(0)` is `SharedMut[?]` here, and a pool

@@ -51,7 +51,7 @@ impl CheckState {
         let wanted = match self.bounds_wanted(world, key) { Some(__nikaia_value) => __nikaia_value, None => return };
         for (parameter, traits) in wanted.iter() {
             let held = match bound.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let actual = match a_named_type(&held) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let actual = match a_named_type(held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let of_the_caller = self.type_parameters.contains_key(nikaia_std::index::as_text(&actual));
             for trait_name in traits.iter() {
                 if self.answers_for(world, &actual, trait_name) { continue; }

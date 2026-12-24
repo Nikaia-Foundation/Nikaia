@@ -1184,7 +1184,7 @@ pub fn proofs_book_merge(into: &mut ProofsBook, part: &ProofsBook) {
     }
     for key in part.dropped.iter() {
         let shelf = match part.beneath.entries.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if proofs_book_holds_entry(&into, key, &shelf) {
+        if proofs_book_holds_entry(&into, key, shelf) {
             into.entries.remove(nikaia_std::index::as_text(&key));
             if into.beneath.entries.contains_key(nikaia_std::index::as_text(&key)) { into.dropped.insert(nikaia_std::block::Text::from(key.to_string())); }
         }
@@ -1408,7 +1408,7 @@ pub async fn proofs_book_covered(book: &ProofsBook, root: &std::path::Path) -> b
     for (key, entry) in book.entries.iter() {
         if !book.asked.contains(nikaia_std::index::as_text(&key)) { continue; }
         let theirs = match held.entries.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if proofs_entry_text(&theirs) != proofs_entry_text(entry) { return false; }
+        if proofs_entry_text(theirs) != proofs_entry_text(entry) { return false; }
     }
     for (place, parts) in book.invariants.iter() {
         if !book.used.contains(nikaia_std::index::as_text(&place)) { continue; }

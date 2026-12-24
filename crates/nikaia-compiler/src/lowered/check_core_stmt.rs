@@ -1095,6 +1095,39 @@ pub(crate) fn check_core_stmt_a_lent_struct(state: &CheckState, ty: &Ty) -> bool
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_lent_enum(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && state.enums.contains_key(nikaia_std::index::as_text(&name)) && state.does_not_copy(world, ty) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_text_got_off_a_loan(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let read = match value {
+        Expr::Coalesce { value: read, .. } => { let read = nikaia_std::boxed::open(read); read },
+        _ => return false,
+    };
+    let held = match read {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return false } },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); match dotted_path(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return false } },
+        _ => return false,
+    };
+    let root = a_root_segment(&held);
+    if root == "self" { return state.borrowing_self; }
+    let found = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let shown = match found.without_mut { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if shown.kind != CheckKind::Parameter { return false; }
+    let key = match match state.current.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    found.ty.is_a_view() || !nikaia_std::list::contains(&check_function_keeps(world, &key), &root)
+}
+
 pub(crate) fn check_core_stmt_code_given(value: &Expr) -> bool {
     match value {
         Expr::Closure { .. } => return true,
@@ -1668,7 +1701,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let copied_read = a_copy_by_value(&bound) && check_core_stmt_a_read_that_leaves(&state, world, value);
     if copied_read { check_core_stmt_copied_jump_reads(state, value); }
     let mut viewed_past_a_jump = false;
-    if ty.is_none() && !mutable && names.len() == 1 && shape.is_empty() && check_core_stmt_an_element_past_a_jump(&state, world, value) && check_core_stmt_a_lent_struct(&state, &bound) {
+    if ty.is_none() && !mutable && names.len() == 1 && shape.is_empty() && check_core_stmt_an_element_past_a_jump(&state, world, value) && (check_core_stmt_a_lent_struct(&state, &bound) || check_core_stmt_a_lent_enum(&state, world, &bound)) {
         bound = view_of_type(&bound);
         viewed_past_a_jump = true;
     }
@@ -1716,6 +1749,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let mut local = CheckLocal::free(name, bound, id);
     if !mutable && element_read.is_some() && (state.does_not_copy(world, &local.ty) || viewed_past_a_jump) { local.view_of = nikaia_std::block::Text::from(nikaia_std::index::or(element_read.as_deref(), || "").to_string()); }
     if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && state.an_element_of_a_made_list(world, value) { state.flow.made_elements.insert(local.id); }
+    if got && !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && check_owned_text(&local.ty) && check_core_stmt_a_text_got_off_a_loan(&state, world, value) { state.flow.got_off_a_loan.insert(local.id); }
     if ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_shares_a_number(&state, world, &local.ty, value) { state.flow.shared_numbers.insert(local.id); }
     if ty.is_none() && names.len() == 1 && shape.is_empty() && local.ty.is_open() && check_core_stmt_a_lambda(value) { state.flow.untyped_lambdas.insert(local.id); }
     local.constant = constant;

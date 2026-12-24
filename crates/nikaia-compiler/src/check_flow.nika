@@ -578,6 +578,9 @@ pub struct CheckFlow {
 	/// The bindings a `let` bound to an element of a list this body made,
 	/// read whole (`let e = xs[0]`), by their ids (#1368).
 	pub made_elements: collections::BTreeSet[i64],
+	/// Names of text read past a jump off a lent parameter (#4980), by
+	/// binding: a view where the result is one.
+	pub got_off_a_loan: collections::BTreeSet[i64],
 	/// The bindings a `let` bound to a `Shared`, `SharedMut` or `Locked`
 	/// made of a number nothing typed (`SharedMut(0)`), by their ids: its
 	/// content is a number whatever its uses make it (ADR-285), which a pool
@@ -951,6 +954,7 @@ impl CheckFlow {
 			let_lambda_use: null,
 			lent_tail_leaves: collections::BTreeSet(),
 			made_elements: collections::BTreeSet(),
+			got_off_a_loan: collections::BTreeSet(),
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),

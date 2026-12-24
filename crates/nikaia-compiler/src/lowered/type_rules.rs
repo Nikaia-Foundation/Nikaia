@@ -2314,7 +2314,7 @@ pub(crate) fn tr_field_read(expr: &mut Expr, words: &winnow_grammar::InternerCon
         _ => return,
     };
     let value = match values.get(nikaia_std::index::as_text(&field)) { Some(__nikaia_value) => __nikaia_value, None => return };
-    *expr = tr_renumbered(&value, &mut *renew);
+    *expr = tr_renumbered(value, &mut *renew);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2488,7 +2488,7 @@ pub(crate) fn tr_sized_item(words: &winnow_grammar::InternerContext, intern: &mu
             }, || collections::BTreeSet::new().into());
             for method in methods.iter_mut() {
                 let at = tr_span(&(*method).span);
-                tr_sized_method(words, &mut *intern, &mut *renew, spans, &type_name, &len, &plain, &mut (*method).node, &at);
+                tr_sized_method(words, &mut *intern, &mut *renew, spans, &type_name, len, &plain, &mut (*method).node, &at);
             }
         },
         _ => { },

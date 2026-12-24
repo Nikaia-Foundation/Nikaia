@@ -940,7 +940,7 @@ pub(crate) fn property_given(rest: &str, params: &[String], args: &[Expr], words
         for j in 0..params.len() as i64 {
             if ::core::convert::AsRef::<str>::as_ref(&(part)) == ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&params, (j) as usize) })) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(part)), ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&params, (j) as usize) })), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) {
                 let arg = match args.get(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                let on = match path_of(&arg, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let on = match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 given = format!("{}{}", on, nikaia_std::index::or(part.strip_prefix(&**unsafe { nikaia_std::proven::read(&params, (j) as usize) }), || ""));
                 break;
             }

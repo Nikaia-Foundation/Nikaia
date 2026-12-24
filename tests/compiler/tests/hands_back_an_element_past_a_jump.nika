@@ -1,0 +1,70 @@
+// `xs.get(0) ?? return null`, bound by a `let` and handed back, is a view of
+// the parameter's element, whatever the element is: a struct, an enum or text
+// (ADR-views-v5 D5, D12, #4980).
+
+enum Kind {
+	Word(String),
+	Empty,
+}
+
+struct Holder {
+	names: Vec[String],
+	kinds: Vec[Kind],
+}
+
+enum Tree {
+	List { items: Vec[Kind] },
+	Leaf,
+}
+
+fn first_kind(kinds: Vec[Kind]) -> ref Kind? {
+	let found = kinds.get(0) ?? return null
+	return found
+}
+
+fn first_name(names: Vec[String]) -> ref String? {
+	let found = names.first() ?? return null
+	return found
+}
+
+fn held_kind(holder: Holder, at: i64) -> ref Kind? {
+	let found = holder.kinds.get(at) ?? return null
+	return found
+}
+
+fn held_name(holder: ref Holder, at: i64) -> ref String? {
+	let found = holder.names.get(at) ?? return null
+	return found
+}
+
+fn in_an_arm(tree: Tree) -> ref Kind? {
+	match tree {
+		Tree::List { items, .. } => {
+			let found = items.get(0) ?? return null
+			return found
+		},
+		else => return null,
+	}
+}
+
+fn shown(kind: ref Kind?) -> String {
+	let there = kind ?? return "none"
+	return match there {
+		Kind::Word(text) => f"word {text}",
+		Kind::Empty => "empty",
+	}
+}
+
+fn main() throws {
+	let holder = Holder { names: ["a", "b"], kinds: [Kind::Word("w"), Kind::Empty] }
+	println(shown(first_kind(holder.kinds)))
+	println(first_name(holder.names) ?? "none")
+	println(shown(held_kind(holder, 1)))
+	println(shown(held_kind(holder, 2)))
+	println(held_name(holder, 1) ?? "none")
+	println(held_name(holder, 2) ?? "none")
+	let tree = Tree::List { items: [Kind::Word("t")] }
+	println(shown(in_an_arm(tree)))
+	println(shown(in_an_arm(Tree::Leaf)))
+	println(holder.names.len())
+}

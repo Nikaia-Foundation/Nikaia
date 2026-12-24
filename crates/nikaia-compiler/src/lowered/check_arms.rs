@@ -245,7 +245,7 @@ impl CheckState {
             for i in 0..rows.len() as i64 {
                 let start = match starts.get(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let part = match deeper.get(nikaia_std::count::of(start)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                tuple_part_set(&mut (*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }), p, &part);
+                tuple_part_set(&mut (*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }), p, part);
             }
         }
         if !any { return None; }
