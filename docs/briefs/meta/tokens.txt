@@ -1,0 +1,9 @@
+/home/user/Nikaia/docs/briefs/meta/issue-4753.md 1288746 23 1171546 101292 15876
+/home/user/Nikaia/docs/briefs/meta/issue-1108.md 1737990 23 1673781 53010 11161
+/home/user/Nikaia/docs/briefs/meta/qa/qa-task.md 256689 4 250520 4338 1823
+/home/user/Nikaia/docs/briefs/meta/issue-4812.md 256322 5 242342 11430 2540
+/home/user/Nikaia/docs/briefs/meta/issue-4816.md 355018 3 346194 7944 874
+/home/user/Nikaia/docs/briefs/meta/issue-4817.md 483611 4 475598 6753 1252
+/home/user/Nikaia/docs/briefs/meta/issue-4690.md 1350266 26 1270877 64011 15340
+/home/user/Nikaia/docs/briefs/meta/qa/qa-task.md 3073968 41 2944950 102467 26473
+/home/user/Nikaia/docs/briefs/meta/issue-4712.md 362225 9 309306 49472 3433
