@@ -1575,8 +1575,9 @@ impl CheckState {
             let last_seq = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (last) as usize) }.seq;
             let mut needed = false;
             for held in self.flow.clones.iter() { if held.binding == one.binding { needed = true; } }
+            let handed_back = one.site >= 0;
             let owner: i64 = nikaia_std::index::or(one.whole, || -1);
-            if owner >= 0 {
+            if owner >= 0 && !handed_back {
                 let mut each = one.reads;
                 while each < self.reads_on_paths.len() as i64 {
                     if nikaia_std::index::or((&self.reads_on_paths[nikaia_std::index::at(each)]).binding, || -2) == owner && (unsafe { nikaia_std::proven::read(&self.reads_on_paths, (each) as usize) }.path == one.root || path_within(&unsafe { nikaia_std::proven::read(&self.reads_on_paths, (each) as usize) }.path, &one.path) || path_within(&one.path, &unsafe { nikaia_std::proven::read(&self.reads_on_paths, (each) as usize) }.path)) { needed = true; }
@@ -1585,12 +1586,12 @@ impl CheckState {
             }
             for change in changes.iter() {
                 if change.0 == one.name && change.1 >= one.reads { needed = true; }
-                if change.0 == one.root && change.1 >= one.reads && change.1 <= last { needed = true; }
+                if change.0 == one.root && change.1 >= one.reads && (handed_back || change.1 <= last) { needed = true; }
                 if change.0 == one.root && change.1 >= one.reads && change.2 > one.repeats { needed = true; }
             }
             for taken in self.handed.iter() {
                 if taken.binding == one.binding { needed = true; }
-                if a_root_segment(&taken.path) == one.root && taken.seq > one.seq && taken.seq <= last_seq { needed = true; }
+                if a_root_segment(&taken.path) == one.root && taken.seq > one.seq && (handed_back || taken.seq <= last_seq) { needed = true; }
             }
             if one.site >= 0 {
                 if needed { self.flow.hand_backs.taken.insert(one.site); } else { self.flow.hand_backs.read_only.insert(one.site); }

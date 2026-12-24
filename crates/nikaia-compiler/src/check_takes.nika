@@ -3077,8 +3077,13 @@ impl CheckState {
 					needed = true
 				}
 			}
+			// **A copy a function hands back** (#4980): a read of the argument
+			// harms no view (ADR-views-v5 D9), and a change or a taking of it
+			// counts to the body's end, because another name may still see the
+			// result after its own last read.
+			let handed_back = one.site >= 0
 			let owner: i64 = one.whole ?? -1
-			if owner >= 0 {
+			if owner >= 0 && !handed_back {
 				let mut each = one.reads
 				while each < self.reads_on_paths.len() as i64 {
 					if (self.reads_on_paths[each].binding ?? -2) == owner
@@ -3094,7 +3099,9 @@ impl CheckState {
 				if change.0 == one.name && change.1 >= one.reads {
 					needed = true
 				}
-				if change.0 == one.root && change.1 >= one.reads && change.1 <= last {
+				if change.0 == one.root
+					&& change.1 >= one.reads
+					&& (handed_back || change.1 <= last) {
 					needed = true
 				}
 				// **A change of the root in a loop the `let` stands
@@ -3109,7 +3116,7 @@ impl CheckState {
 				}
 				if a_root_segment(taken.path) == one.root
 					&& taken.seq > one.seq
-					&& taken.seq <= last_seq {
+					&& (handed_back || taken.seq <= last_seq) {
 					needed = true
 				}
 			}

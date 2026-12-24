@@ -13810,7 +13810,13 @@ fn hb_fn(
 				hb_enter(name, sources, words, views, free)
 				return
 			}
-			let own: String? = if free { hb_own_name(name, body, args, words) } else { null }
+			let own: String? = if free {
+				hb_own_name(name, body, args, words)
+			} else if receiver != null {
+				hb_own_method(name, words)
+			} else {
+				null
+			}
 			let roots = hb_roots_of_fn(
 				own,
 				body,
@@ -14806,6 +14812,17 @@ fn hb_own_name(
 	return own.clone()
 }
 
+/// The name a method calls itself by on `self`, `.name`.
+fn hb_own_method(
+	name: ref winnow_grammar::Symbol?,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	return match name {
+		null => null,
+		n => f".{words.resolve(n)}",
+	}
+}
+
 fn hb_a_null(way: ref Expr) -> bool {
 	return match way {
 		Expr::LitNull(_) => true,
@@ -15108,19 +15125,26 @@ fn hb_let_value(
 
 /// **The arguments a call of a function of the file hands to the parameters
 /// its result is a view of** (D8, #1266): `xs` of `rest(xs)` and of
-/// `rest(rest(xs))`. `null` where `expr` is no such call, or one of those
-/// arguments is neither a place nor such a call.
+/// `rest(rest(xs))`. A method that calls itself stands in `views` as `.name`.
+/// `null` where `expr` is no such call, or one of those arguments is neither a
+/// place nor such a call.
 fn hb_call_sources(
 	expr: ref Expr,
 	words: ref winnow_grammar::InternerContext,
 	views: ref collections::BTreeMap[String, Vec[i64]],
 ) -> Vec[ref Expr]? {
-	let (func, given) = match expr {
-		Expr::Call { func, args, .. } => (func, args),
-		else => return null,
-	}
-	let callee = match func {
-		Expr::Variable(name, _) => words.resolve(name).clone(),
+	let (callee, given) = match expr {
+		Expr::Call { func, args, .. } => match func {
+			Expr::Variable(name, _) => (words.resolve(name).clone(), args),
+			else => return null,
+		},
+		// A method calls itself on `self`; another receiver may be of a type
+		// whose method of that name does something else.
+		Expr::MethodCall { receiver, method, args, .. } => if is_variable(receiver, "self", words) {
+			(f".{words.resolve(method)}", args)
+		} else {
+			return null
+		},
 		else => return null,
 	}
 	let sources = views.get(callee) ?? return null
@@ -15472,6 +15496,12 @@ pub fn own_calls_handed_back(
 					if words.resolve(name) == own { found.insert(id.get() as i64) }
 				},
 				else => {},
+			},
+			Expr::MethodCall { receiver, method, id, .. } => {
+				if is_variable(receiver, "self", words)
+					&& f".{words.resolve(method)}" == own {
+					found.insert(id.get() as i64)
+				}
 			},
 			else => {},
 		}

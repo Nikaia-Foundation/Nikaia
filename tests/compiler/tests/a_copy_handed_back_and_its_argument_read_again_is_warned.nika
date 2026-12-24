@@ -1,0 +1,37 @@
+// The caller reads the argument again while the result lives, or after it: a
+// read harms no view (ADR-views-v5 D9), so `NK1350` names the copy (#4980).
+
+struct Node {
+	name: String,
+	size: i64,
+}
+
+fn read_after(node: Node) -> Node {
+	return node.clone()
+}
+
+fn read_between(node: Node) -> Node {
+	return node.clone()
+}
+
+fn read_in_a_loop(node: Node) -> Node {
+	return node.clone()
+}
+
+fn is_named(node: Node, name: String) -> bool {
+	return node.name == name
+}
+
+fn main() throws {
+	let node = Node { name: "n", size: 2 }
+	let first = read_after(node)
+	println(first.size)
+	println(is_named(node, "n"))
+	let second = read_between(node)
+	println(node.size)
+	println(second.name)
+	for turn in 0..2 {
+		let third = read_in_a_loop(node)
+		println(third.size + node.size + turn)
+	}
+}

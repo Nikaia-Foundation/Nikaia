@@ -103,7 +103,7 @@ fn renamed(mut node: Node) -> String {
 }
 
 fn main() throws {
-	let mut node = Node { name: "n", size: 2 }
+	let mut node = Node { name: f"n", size: 2 }
 	let mut kept: Vec[Node] = []
 	let mut names: Vec[String] = []
 	println(or_new(node).name)

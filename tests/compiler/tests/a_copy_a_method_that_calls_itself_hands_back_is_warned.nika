@@ -1,0 +1,55 @@
+// A method that calls itself hands back a copy of its parameter, or of a part
+// of it, that every caller only reads: `NK1350` names it (#4980).
+
+enum Node {
+	Hole { inner: Node },
+	Add { lhs: Node, rhs: Node, op: i64 },
+	Name(String),
+}
+
+struct Proof {
+	empty: String,
+}
+
+impl Proof {
+	fn first_part(ref self, value: ref Node) -> Node? {
+		match value {
+			Node::Hole { inner, .. } => return self.first_part(inner),
+			Node::Add { op, lhs, rhs, .. } => {
+				if op != 1 { return value.clone() }
+				if self.starts_nothing(lhs) { return self.first_part(rhs) }
+				return self.first_part(lhs)
+			},
+			else => return value.clone(),
+		}
+	}
+
+	fn unwrapped(ref self, value: Node) -> Node {
+		match value {
+			Node::Hole { inner, .. } => return self.unwrapped(inner),
+			else => return value.clone(),
+		}
+	}
+
+	fn starts_nothing(ref self, value: ref Node) -> bool {
+		return match value {
+			Node::Name(name) => name == self.empty,
+			else => false,
+		}
+	}
+
+	fn proved(ref self, value: ref Node) -> bool {
+		let first = self.first_part(value) ?? return true
+		return self.starts_nothing(first)
+	}
+}
+
+fn main() throws {
+	let proof = Proof { empty: "e" }
+	let node = Node::Add { op: 1, lhs: Node::Name("e"), rhs: Node::Name("x") }
+	println(f"{proof.proved(node)}")
+	let hole = Node::Hole { inner: Node::Name("e") }
+	let name = proof.unwrapped(hole)
+	println(f"{proof.starts_nothing(name)}")
+	println(f"{proof.starts_nothing(hole)}")
+}

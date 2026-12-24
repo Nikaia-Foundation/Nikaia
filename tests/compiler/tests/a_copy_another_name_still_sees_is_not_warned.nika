@@ -1,0 +1,104 @@
+// Another name may still see the result when the argument is changed or handed
+// over, so the copy stays without a warning (ADR-views-v5 D9, #4980).
+
+struct Node {
+	name: String,
+	items: Vec[String],
+	size: i64,
+}
+
+fn node_of(turn: i64) -> Node {
+	return Node { name: f"n{turn}", items: ["a", "b"], size: turn }
+}
+
+fn same(node: Node) -> Node {
+	return node
+}
+
+fn copied_1(node: Node) -> Node {
+	return node.clone()
+}
+
+fn copied_2(node: Node) -> Node {
+	return node.clone()
+}
+
+fn copied_3(node: Node) -> Node {
+	return node.clone()
+}
+
+fn copied_4(node: Node) -> Node {
+	return node.clone()
+}
+
+fn copied_5(node: Node) -> Node {
+	return node.clone()
+}
+
+fn copied_6(node: Node) -> Node {
+	return node.clone()
+}
+
+fn through_a_function() throws {
+	let mut node = node_of(1)
+	let three = copied_1(node)
+	let view = same(three)
+	node.items.push("c")
+	println(view.items.len())
+}
+
+fn a_part_of_it() throws {
+	let mut node = node_of(2)
+	let three = copied_2(node)
+	let part = same(three)
+	let view = part.items
+	node.items.push("c")
+	println(view.len())
+}
+
+fn an_iterator() throws {
+	let mut node = node_of(3)
+	let three = copied_3(node)
+	let mut view = three.items.iter()
+	node.items.push("c")
+	println(view.next() ?? "x")
+}
+
+fn in_an_arm() throws {
+	let mut node = node_of(4)
+	let three = copied_4(node)
+	match three.items.get(0) {
+		null => {}
+		view => {
+			node.items.clear()
+			println(view)
+		}
+	}
+}
+
+fn in_a_loop() throws {
+	let mut node = node_of(5)
+	let three = copied_5(node)
+	for view in three.items {
+		node.items.push(f"{view}!")
+		println(view)
+	}
+	println(node.items.len())
+}
+
+fn handed_over() throws {
+	let node = node_of(6)
+	let three = copied_6(node)
+	println(three.size)
+	let kept = [node]
+	println(kept.len())
+}
+
+fn main() throws {
+	through_a_function()
+	a_part_of_it()
+	an_iterator()
+	in_an_arm()
+	in_a_loop()
+	handed_over()
+}

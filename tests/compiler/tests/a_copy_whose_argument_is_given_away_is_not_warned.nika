@@ -1,0 +1,63 @@
+// The caller gives the argument, or a part of it, away while the result lives:
+// a view into it would refuse the program, so `NK1350` is silent (#4980).
+
+struct Node {
+	name: String,
+	size: i64,
+}
+
+struct Pair {
+	node: Node,
+	size: i64,
+}
+
+fn stored(node: Node) -> Node {
+	return node.clone()
+}
+
+fn stored_part(node: Node) -> Node {
+	return node.clone()
+}
+
+fn built_in(node: Node) -> Node {
+	return node.clone()
+}
+
+fn renamed(node: Node) -> Node {
+	return node.clone()
+}
+
+fn handed_back(node: Node) -> Node {
+	return node.clone()
+}
+
+fn sized(size: i64) -> (Node, i64) {
+	let node = Node { name: "t", size: size }
+	let first = handed_back(node)
+	return (node, first.size)
+}
+
+fn main() throws {
+	let mut kept: Vec[Node] = []
+	let mut names: Vec[String] = []
+	let a = Node { name: "a", size: 1 }
+	let of_a = stored(a)
+	kept.push(a)
+	println(of_a.name)
+	let b = Node { name: f"b{kept.len()}", size: 2 }
+	let of_b = stored_part(b)
+	names.push(b.name)
+	println(of_b.name)
+	let c = Node { name: "c", size: 3 }
+	let of_c = built_in(c)
+	let pair = Pair { node: c, size: of_c.size }
+	println(pair.node.name)
+	println(pair.size)
+	let d = Node { name: "d", size: 4 }
+	let of_d = renamed(d)
+	let other = d
+	println(f"{of_d.name} {other.size}")
+	let (made, size) = sized(5)
+	println(f"{made.name} {size}")
+	println(kept.len() + names.len())
+}

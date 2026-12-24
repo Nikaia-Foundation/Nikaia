@@ -8580,7 +8580,7 @@ pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, pl
                 hb_enter((name).as_ref(), sources, words, views, free);
                 return;
             }
-            let own: Option<String> = if free { hb_own_name((name).as_ref(), body, &args, words) } else { None };
+            let own: Option<String> = if free { hb_own_name((name).as_ref(), body, &args, words) } else if receiver.is_some() { hb_own_method((name).as_ref(), words) } else { None };
             let roots = match hb_roots_of_fn((own).as_deref(), body, &args, hb_plain_self((receiver).as_ref()), words, views, false) { Some(__nikaia_value) => __nikaia_value, None => return };
             if roots.is_empty() { return; }
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -9051,7 +9051,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_477733 = nikaia_std::tether::Keep::new();
+    let __keep_477810 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
@@ -9134,6 +9134,13 @@ pub(crate) fn hb_own_name(name: Option<&winnow_grammar::Symbol>, body: &Block, a
     };
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == own }) { __nikaia_found = true; break; } } __nikaia_found } } }) || rebinds(body, own, words) { return None; }
     Some(nikaia_std::block::Text::from(own.to_string()))
+}
+
+pub(crate) fn hb_own_method(name: Option<&winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext) -> Option<String> {
+    match name {
+        None => None,
+        Some(n) => Some(format!(".{}", words.resolve(*n))),
+    }
 }
 
 pub(crate) fn hb_a_null(way: &Expr) -> bool { matches!(way, Expr::LitNull(_)) }
@@ -9291,13 +9298,13 @@ pub(crate) fn hb_let_value<'r>(body: &'r Block, name: &str, words: &winnow_gramm
     found
 }
 
-pub(crate) fn hb_call_sources<'r>(expr: &'r Expr, words: &winnow_grammar::InternerContext, views: &collections::BTreeMap<String, Vec<i64>>) -> Option<Vec<&'r Expr>> {
-    let (func, given) = match expr {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
-        _ => return None,
-    };
-    let callee = match func {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+pub(crate) fn hb_call_sources<'r>(expr: &'r Expr, words: &'r winnow_grammar::InternerContext, views: &collections::BTreeMap<String, Vec<i64>>) -> Option<Vec<&'r Expr>> {
+    let (callee, given) = match expr {
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); match func {
+            Expr::Variable(name, _) => { let name = *name; (nikaia_std::block::Text::from(words.resolve(name).to_string()), args) },
+            _ => return None,
+        } },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if is_variable(receiver, "self", words) { (format!(".{}", words.resolve(method)), args) } else { return None; } },
         _ => return None,
     };
     let sources = match views.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -9552,6 +9559,10 @@ pub fn own_calls_handed_back(own: &str, body: &Block, words: &winnow_grammar::In
                 },
                 _ => { },
             }; },
+            Expr::MethodCall { receiver, method, id, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let id = *id; let method = *method;
+                if is_variable(receiver, "self", words) && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(words.resolve(method))), ::core::convert::AsRef::<str>::as_ref(&(own)), ) { (__nikaia_f1, __nikaia_t, ) => __nikaia_t.len() == ".".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix(".").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }) { found.insert(id.get() as i64); }
+            },
             _ => { },
         }
     }
