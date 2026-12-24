@@ -26,7 +26,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
 	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
 	return out.stdout.trim().clone()
 }
@@ -34,7 +34,7 @@ fn sh(dir: String, script: String) -> String throws {
 // The lines of the two new checks of a builder's pre-push run, and what they
 // say, without hashes, and its exit code.
 fn steps(nikaia: String, work: ref fs::Root) -> String throws {
-	let out = process::run(
+	let out = process::command(
 		nikaia,
 		[
 			"run",
@@ -42,8 +42,8 @@ fn steps(nikaia: String, work: ref fs::Root) -> String throws {
 			"--",
 			"--only",
 			"lowered-digest,derived",
-		]; dir: work.path().to_text(),
-	)
+		],
+	).dir(work.path().to_text()).run()
 	let mut lines = String()
 	for line in out.stdout.lines() {
 		let shown = line.find(": hashes ")?.start
@@ -75,32 +75,32 @@ fn main() throws {
 	let source = "tests/compiler/src/list_beside_caller.nika"
 	// As pre_push_staged_only.nika: this checkout's objects, HEAD's tree in
 	// the index, only the files the test changes written out.
-	let objects = sh(repo.clone(), "realpath $(git rev-parse --git-path objects)")
+	let objects = sh(repo, "realpath $(git rev-parse --git-path objects)")
 	sh(
 		tmp.path().to_text(),
 		f"git init -q -b develop work; echo {objects} > work/.git/objects/info/alternates",
 	)
 	sh(
-		dir.clone(),
+		dir,
 		f"git read-tree $(git -C {repo} rev-parse HEAD^{{tree}}); git checkout-index README.md {tool} {lowered} {source}; mkdir -p scripts; s=\"scripts/pre-push.nika scripts/slot.nika scripts/check-adr-refs.nika scripts/bump.py scripts/badges.py scripts/self_hosting.py\"; for f in $s; do cp {repo}/$f $f; done; {id}; git add $s; git commit -q -m base",
 	)
-	sh(dir.clone(), "echo note >> README.md; git add README.md")
+	sh(dir, "echo note >> README.md; git add README.md")
 	println("a docs file staged:")
-	println(steps(nikaia.clone(), work))
-	sh(dir.clone(), f"echo '// a comment' >> {tool}; git add {tool}")
+	println(steps(nikaia, work))
+	sh(dir, f"echo '// a comment' >> {tool}; git add {tool}")
 	println("a compiler source staged, the lowered set as it is:")
-	println(steps(nikaia.clone(), work))
-	sh(dir.clone(), f"echo '// a comment' >> {lowered}; git add {lowered}")
+	println(steps(nikaia, work))
+	sh(dir, f"echo '// a comment' >> {lowered}; git add {lowered}")
 	println("a lowered file changed and staged:")
-	println(steps(nikaia.clone(), work))
+	println(steps(nikaia, work))
 	sh(
-		dir.clone(),
+		dir,
 		f"git reset -q HEAD -- {tool} {lowered}; echo '// a comment' >> {source}; git add {source}",
 	)
 	println("a source of tests/compiler changed and staged:")
-	println(steps(nikaia.clone(), work))
+	println(steps(nikaia, work))
 	sh(
-		dir.clone(),
+		dir,
 		f"git reset -q HEAD -- {source}; echo 'fn f() {{}}' > tests/compiler/src/added.nika; git add tests/compiler/src/added.nika",
 	)
 	println("a new source of tests/compiler staged:")

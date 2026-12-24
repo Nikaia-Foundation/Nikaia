@@ -32,7 +32,7 @@ fn main() throws {
     fs::write(
         "convert.nika",
         root,
-        "use std::cli\nuse std::text\n\nfn main() throws {\n    let mut args: Vec[String] = []\n    for a in cli::args() { args.push(a) }\n    if args.len() < 2 { return }\n    let into = args[args.len() - 2].clone()\n    let value = text::parse_f64(args[args.len() - 1]) ?? 0.0\n    if into == \"i32\" { println(value as i32) }\n    if into == \"i64\" { println(value as i64) }\n    if into == \"u64\" { println(value as u64) }\n    if into == \"f32\" { println(value as f32) }\n}\n",
+        f"use std::cli\nuse std::text\n\nfn main() throws {{\n    let mut args: Vec[String] = []\n    for a in cli::args() {{ args.push(a) }}\n    if args.len() < 2 {{ return }}\n    let into = args[args.len() - 2].clone()\n    let value = text::parse_f64(args[args.len() - 1]) ?? 0.0\n    if into == \"i32\" {{ println(value as i32) }}\n    if into == \"i64\" {{ println(value as i64) }}\n    if into == \"u64\" {{ println(value as u64) }}\n    if into == \"f32\" {{ println(value as f32) }}\n}}\n",
     )
     let cases = [
         ("i32", "1e20"), ("i32", "-1e20"), ("i32", "nan"),
@@ -41,10 +41,10 @@ fn main() throws {
         ("f32", "1e300"),
     ]
     for (into, value) in cases {
-        let out = process::run(
+        let out = process::command(
             "sh",
-            ["-c", f"\"$0\" run convert.nika -- {into} {value}", toolchain()]; dir: tmp.clone(),
-        )
+            ["-c", f"\"$0\" run convert.nika -- {into} {value}", toolchain()],
+        ).dir(tmp).run()
         println(f"{into} {value}: exit {out.code}, {out.stdout.trim()}{stops(out.stderr)}")
     }
 }

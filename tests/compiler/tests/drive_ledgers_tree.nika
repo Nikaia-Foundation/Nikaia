@@ -6,6 +6,11 @@
 // ledger and stays uncommitted, though BUILD (the driver's own build, the
 // stub too) puts a compiler of it in the checkout's `target/fast`; a
 // committed change refreshes the ledger and commits it.
+//
+// A landing does not refresh again what the last green refresh left
+// (`--queue-merge` refreshed the merged batch before it): the second
+// `--ledgers` on the same tree runs no compiler, a committed change after it
+// refreshes again, and a refresh that failed settles nothing.
 use std::env
 use std::fs
 use std::process
@@ -24,11 +29,11 @@ fn root() -> String throws {
 // the drive's `cargo`, never the compiler's, which builds drive.nika with
 // `CARGO` whenever its run bundle's record is stale (#3256).
 fn real_cargo() -> String throws {
-    return env::var("CARGO") ?? process::run("sh", ["-c", "command -v cargo"]).stdout.trim().clone()
+    return env::var("CARGO") ?? process::command("sh", ["-c", "command -v cargo"]).run().stdout.trim().clone()
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -46,26 +51,60 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, committed
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
     let src = "crates/nikaia-compiler/src/bounds_a.nika"
     sh(tmp.path().to_text(), f"git init -q -b develop {work}")
-    sh(work.clone(), f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-1 > examples/a/nikaia.proofs; echo stub > scripts/ledgers.nika; printf 'target/\\nbin/\\n' > .git/info/exclude; git add -A; git commit -q -m base")
+    sh(work, f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-1 > examples/a/nikaia.proofs; echo stub > scripts/ledgers.nika; printf 'target/\\nbin/\\n' > .git/info/exclude; git add -A; git commit -q -m base")
     fs::write(f"{name.replace(" ", "-")}/bin/cargo", tmp, stub_cargo())
-    sh(work.clone(), "chmod +x bin/cargo")
+    sh(work, "chmod +x bin/cargo")
     if committed {
-        sh(work.clone(), f"echo walk-2 > {src}; git commit -q -am 'the walk changes'")
+        sh(work, f"echo walk-2 > {src}; git commit -q -am 'the walk changes'")
     } else {
-        sh(work.clone(), f"echo walk-2 > {src}")
+        sh(work, f"echo walk-2 > {src}")
     }
-    let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "cargo build -q --profile fast -p nikaia"]; dir: work.clone(), env: [("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo())])
+    let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "cargo build -q --profile fast -p nikaia"]).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", real_cargo()).run()
     println(f"== {name}")
     println(out.stdout.trim())
     println(f"exit ok: {out.ok}")
     println(sh(work, "git log --format=%s -1; git status --porcelain --untracked-files=all; git show --format= --name-only HEAD; git show HEAD:examples/a/nikaia.proofs; cat examples/a/nikaia.proofs"))
 }
 
+// The refresh after a refresh: RUNS counts the stub compiler's starts, which
+// fails while `red` exists.
+fn again(nikaia: String, repo: String, tmp: ref fs::Root) throws {
+    let work = f"{tmp.path().to_text()}/again"
+    let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
+    let src = "crates/nikaia-compiler/src/bounds_a.nika"
+    sh(tmp.path().to_text(), f"git init -q -b develop {work}")
+    sh(
+        work,
+        f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-0 > examples/a/nikaia.proofs; echo stub > scripts/ledgers.nika; printf 'target/\\nbin/\\nruns\\nred\\n' > .git/info/exclude; git add -A; git commit -q -m base",
+    )
+    let counted = stub_cargo().replace(
+        "#!/bin/sh\\nf=",
+        f"#!/bin/sh\\necho run >> {work}/runs; [ ! -e {work}/red ] || exit 1\\nf=",
+    )
+    fs::write("again/bin/cargo", tmp, counted)
+    sh(work, "chmod +x bin/cargo")
+    let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+    println("== a refresh after a refresh")
+    for step in ["first", "same tree", "changed compiler, refresh fails", "same tree after a failure", "same tree again"] {
+        if step.starts_with("changed") {
+            sh(
+                work,
+                f"touch red; echo walk-2 > {src}; git commit -q -am 'the walk changes'",
+            )
+        }
+        if step == "same tree after a failure" { sh(work, "rm red") }
+        sh(work, ": > runs")
+        process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "true"]).dir(work).envs([("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo())]).run()
+        println(f"{step}: {sh(work, "grep -c run runs || true")} runs, ledger {sh(work, "git show HEAD:examples/a/nikaia.proofs")}")
+    }
+}
+
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    case(nikaia.clone(), repo.clone(), tmp, "uncommitted compiler source", false)
+    case(nikaia, repo, tmp, "uncommitted compiler source", false)
     case(nikaia, repo, tmp, "committed compiler source", true)
+    again(nikaia, repo, tmp)
 }

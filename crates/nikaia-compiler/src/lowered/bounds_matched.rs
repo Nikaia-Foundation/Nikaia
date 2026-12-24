@@ -130,13 +130,20 @@ pub(crate) fn bm_most(rep: &Repeat) -> Option<i64> {
     }
 }
 
-pub(crate) fn bm_ensured(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
+pub(crate) fn bm_met(key: &str, signature: &Signature, types: &collections::BTreeSet<String>) -> bool {
+    let (owner, _) = match key.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return true };
+    types.contains(nikaia_std::index::as_text(&owner)) || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { p.0 == "self" }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub(crate) fn bm_ensured(ledgers: &[&Ledger], types: &collections::BTreeSet<String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
+    let mut before: collections::BTreeMap<String, Vec<logic::SolverTerm>> = collections::BTreeMap::new();
     for ledger in ledgers.iter() {
         let ledger = *ledger;
         for (key, contract) in ledger.functions.iter() {
             if contract.ensures.is_empty() || out.contains_key(nikaia_std::index::as_text(&key)) { continue; }
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !bm_met(key, signature, types) { continue; }
             #[allow(unused_mut)] let mut params: Vec<String> = vec![];
             let mut chars: Vec<bool> = vec![];
             for (name, ty) in signature.params.iter() {
@@ -148,9 +155,18 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &colle
             let mut names: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
             names.extend(params.iter().cloned());
             names.insert(String::from("result"));
+            names.insert(String::from("self"));
+            names.insert(String::from("self.len()"));
+            let over = nikaia_std::block::Text::from(params.join(","));
             let mut conditions: Vec<Vec<logic::SolverTerm>> = vec![];
             for text in contract.ensures.iter() {
-                let nodes = read(text, &names);
+                let said = nikaia_std::index::or(text.strip_prefix("result == null || "), || std::convert::AsRef::<str>::as_ref(text));
+                let same = format!("{}|{}", over, said);
+                let nodes = match match before.get(nikaia_std::index::as_text(&same)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => read(said, &names) };
+                before.insert(same, nodes.copy_owned());
                 if !nodes.is_empty() { conditions.push(nodes); }
             }
             if conditions.is_empty() { continue; }
@@ -160,7 +176,7 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &colle
     out
 }
 
-pub(crate) fn bm_collected(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
+pub(crate) fn bm_collected(ledgers: &[&Ledger], types: &collections::BTreeSet<String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
     let counted = length_of("result");
     for ledger in ledgers.iter() {
@@ -168,6 +184,7 @@ pub(crate) fn bm_collected(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &col
         for (key, contract) in ledger.functions.iter() {
             if contract.ensures.is_empty() || out.contains_key(nikaia_std::index::as_text(&key)) { continue; }
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !bm_met(key, signature, types) { continue; }
             #[allow(unused_mut)] let mut params: Vec<String> = vec![];
             let mut chars: Vec<bool> = vec![];
             for (name, ty) in signature.params.iter() {
@@ -192,7 +209,7 @@ pub(crate) fn bm_collected(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &col
     out
 }
 
-pub(crate) fn bm_required(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
+pub(crate) fn bm_required(ledgers: &[&Ledger], types: &collections::BTreeSet<String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     for ledger in ledgers.iter() {
@@ -201,6 +218,7 @@ pub(crate) fn bm_required(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &coll
             if contract.requires.is_empty() || seen.contains(nikaia_std::index::as_text(&key)) { continue; }
             seen.insert(nikaia_std::block::Text::from(key.to_string()));
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !bm_met(key, signature, types) { continue; }
             let mut params: Vec<String> = vec![];
             let mut chars: Vec<bool> = vec![];
             for (name, ty) in signature.params.iter() {
@@ -227,13 +245,14 @@ pub(crate) fn bm_required(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &coll
     out
 }
 
-pub(crate) fn bm_each(ledgers: &[&Ledger], read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
+pub(crate) fn bm_each(ledgers: &[&Ledger], types: &collections::BTreeSet<String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
     for ledger in ledgers.iter() {
         let ledger = *ledger;
         for (key, contract) in ledger.functions.iter() {
             if contract.ensures_each.is_empty() || out.contains_key(nikaia_std::index::as_text(&key)) { continue; }
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !bm_met(key, signature, types) { continue; }
             #[allow(unused_mut)] let mut params: Vec<String> = vec![];
             let mut chars: Vec<bool> = vec![];
             let mut names: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
@@ -273,7 +292,7 @@ pub(crate) fn bm_changing_params(ledgers: &[&Ledger]) -> collections::BTreeMap<S
             let mut method = false;
             let mut params: Vec<bool> = vec![];
             for (name, _) in signature.params.iter() { if name == "self" { method = true; } else { params.push(nikaia_std::list::contains(&signature.mutable, &name)); } }
-            if !method || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |m| { m }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            if !method || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |m| { m }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             changing_params_join(&mut out, nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string()), &params);
         }
     }
@@ -325,7 +344,6 @@ pub fn bm_names_text(ledger: &Ledger) -> bool {
     false
 }
 
-#[inline(always)]
 pub(crate) fn bm_read_params(contract: &FnContract) -> (Vec<(String, bool)>, Vec<(String, String)>) {
     #[allow(unused_mut)] let mut params: Vec<(String, bool)> = vec![];
     let mut options: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
@@ -353,6 +371,87 @@ pub(crate) fn bm_free_functions(ledgers: &[&Ledger]) -> collections::BTreeMap<St
     }
     out
 }
+
+pub fn bm_key_reads(key: &str, entries: &[&FnContract]) -> String {
+    let mut out = String::new();
+    let mut required = false;
+    let mut free = String::new();
+    let mut shared: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let last = nikaia_std::index::or(key.rsplit("::").next(), || "");
+    for at in 0..entries.len() as i64 {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let contract = *unsafe { nikaia_std::proven::read(&entries, (at) as usize) };
+        if !required && !contract.requires.is_empty() {
+            required = true;
+            out.push_str("r");
+            bm_params_said(&mut out, contract);
+            for text in contract.requires.iter() { bm_said(&mut out, text); }
+        }
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !contract.ensures.is_empty() && !bm_held_before(entries, at, false) {
+            out.push_str("e");
+            bm_params_said(&mut out, contract);
+            for text in contract.ensures.iter() { bm_said(&mut out, text); }
+        }
+        if !contract.ensures_each.is_empty() && !bm_held_before(entries, at, true) {
+            out.push_str("h");
+            bm_params_said(&mut out, contract);
+            for text in contract.ensures_each.iter() { bm_said(&mut out, text); }
+        }
+        let mut method = false;
+        let mut flags = String::new();
+        let mut changing = nikaia_std::block::Text::new_in(nikaia_std::block::place::Turn);
+        for (name, _) in signature.params.iter() {
+            let changes = nikaia_std::list::contains(&signature.mutable, &name);
+            flags.push_str(if changes { "1" } else { "0" });
+            if name == "self" { method = true; } else { changing.push_str_in(if changes { "1" } else { "0" }, nikaia_std::block::place::Block); }
+        }
+        if method {
+            if changing.contains('1') { shared.insert(format!("p{}:{}{}", last.as_bytes().len() as i64, last, changing)); }
+            for name in signature.mutable.iter() { if name != "self" { shared.insert(format!("m{}:{}", last.as_bytes().len() as i64, last)); } }
+        } else if !key.contains("::") { free = flags; }
+    }
+    if !free.is_empty() {
+        out.push_str("f");
+        bm_said(&mut out, &free);
+    }
+    for word in shared.iter() { bm_said(&mut out, word); }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn bm_held_before(entries: &[&FnContract], at: i64, each: bool) -> bool {
+    let mine = *unsafe { nikaia_std::proven::read(&entries, (at) as usize) };
+    let params = bm_read_params(mine);
+    for k in 0..at {
+        let earlier = *unsafe { nikaia_std::proven::read(&entries, (k) as usize) };
+        if earlier.signature.is_none() || bm_read_params(earlier) != params { continue; }
+        let held = match each {
+            true => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mine.ensures_each.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures_each, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+            false => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mine.ensures.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { nikaia_std::list::contains(&earlier.ensures, &c) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        };
+        if held { return true; }
+    }
+    false
+}
+
+pub(crate) fn bm_params_said(out: &mut String, contract: &FnContract) {
+    let (params, options) = bm_read_params(contract);
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("({}", params.len() as i64)); };
+    for (name, char) in params.iter() {
+        let char = *char;
+        bm_said(out, name);
+        out.push_str(if char { "c" } else { "-" });
+    }
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("|{}", options.len() as i64)); };
+    for (name, default) in options.iter() {
+        bm_said(out, name);
+        bm_said(out, default);
+    }
+    out.push_str(")");
+}
+
+pub(crate) fn bm_said(out: &mut String, text: &str) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}:{}", text.as_bytes().len() as i64, text)); }; }
 
 pub(crate) fn bm_char(ty: &Ty) -> bool {
     match ty {

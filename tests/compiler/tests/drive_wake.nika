@@ -53,10 +53,10 @@ fn main() throws {
     ]
     let mut argv: Vec[String] = ["run", "scripts/drive.nika", "--", "--wake", lane.clone()]
     for l in lines { argv.push(l.clone()) }
-    let out = process::run(nikaia, argv; dir: repo)
+    let out = process::command(nikaia, argv).dir(repo).run()
     println(out.stdout.trim().replace(f"{repo}/{lane}", "T").replace(lane.clone(), "T"))
     // Where the lane is not known (the time limit), nothing names a file.
-    let none = process::run(nikaia, ["run", "scripts/drive.nika", "--", "--wake", "", "ESCALATE CUT b1.md: Result: partial"]; dir: repo)
+    let none = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--wake", "", "ESCALATE CUT b1.md: Result: partial"]).dir(repo).run()
     println(none.stdout.trim())
     fs::remove(lane, fs::Root::Dir(repo); recursive: true)
 }

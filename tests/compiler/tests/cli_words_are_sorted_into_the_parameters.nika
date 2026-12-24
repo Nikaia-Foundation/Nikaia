@@ -21,7 +21,7 @@ fn main() throws {
     fs::write(
         "p.nika",
         tmp,
-        "use std::cli\n\n/// Multiplies.\nfn main(a: i64, rest: Vec[String]; times: i64 = 4, be_loud: bool = false, small: u8 = 0, big: u64 = 0, rate: f64 = 0.0, maybe: i32? = null) throws {\n    assert(a > 0)\n    println(f\"a {a} times {times} loud {be_loud} rest [{rest.iter().join(\", \")}] small {small} big {big} rate {rate} maybe {maybe ?? -1}\")\n    let at: i64 = 0\n    println(f\"{cli::args().nth(at) != null} {cli::args().nth(-1) == null} {cli::args().nth(9223372036854775807) == null}\")\n}\n",
+        f"use std::cli\n\n/// Multiplies.\nfn main(a: i64, rest: Vec[String]; times: i64 = 4, be_loud: bool = false, small: u8 = 0, big: u64 = 0, rate: f64 = 0.0, maybe: i32? = null) throws {{\n    assert(a > 0)\n    println(f\"a {{a}} times {{times}} loud {{be_loud}} rest [{{rest.iter().join(\", \")}}] small {{small}} big {{big}} rate {{rate}} maybe {{maybe ?? -1}}\")\n    let at: i64 = 0\n    println(f\"{{cli::args().nth(at) != null}} {{cli::args().nth(-1) == null}} {{cli::args().nth(9223372036854775807) == null}}\")\n}}\n",
     )
     let cases = [
         "--times=3 5 --be-loud x",
@@ -41,10 +41,10 @@ fn main() throws {
         "1 -h",
     ]
     for case in cases {
-        let out = process::run(
+        let out = process::command(
             "sh",
-            ["-c", f"\"$0\" run --unproved-claims=warn p.nika -- {case}", toolchain()]; dir: tmp.path().to_text(),
-        )
+            ["-c", f"\"$0\" run --unproved-claims=warn p.nika -- {case}", toolchain()],
+        ).dir(tmp.path().to_text()).run()
         println(f"== {case}: exit {out.code}")
         print(out.stdout)
         for line in out.stderr.lines() {

@@ -10,7 +10,7 @@ pub(crate) struct SvRun {
 pub(crate) fn sv_fm_check(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvRun {
     let mut why = lg_why();
     let read = lg_indexed(arena, facts, goal, &mut why);
-    if read.is_none() { return SvRun { answer: LgAnswer::Unknown { why: why.unknown.clone() }, work: 0 }; }
+    if read.is_none() { return SvRun { answer: LgAnswer::Unknown { why: why.unknown }, work: 0 }; }
     let indexed = match read { Some(__nikaia_value) => __nikaia_value, None => return SvRun { answer: LgAnswer::Unknown { why: LgUnknown::NoContradiction }, work: 0 } };
     let mut state = LgBranch { held_atoms: vec![], held_why: vec![], open_ors: vec![], open_why: vec![] };
     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -20,7 +20,7 @@ pub(crate) fn sv_fm_check(arena: &TermArena, facts: &[i64], goal: i64, budget: &
     let answer = match found {
         LgSearched::Done { ref certificate, .. } => LgAnswer::Proved { certificate: certificate.clone() },
         LgSearched::Consistent { found, ref values } => lg_consistent_answer(arena, facts, goal, found, values),
-        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not.clone() },
+        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not },
     };
     SvRun { answer, work: work.n }
 }
@@ -158,7 +158,7 @@ pub(crate) fn sv_xor_line(source: &str, settings: &str, stats: bool) -> String {
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_euf_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, apps: &[SvUfTerm], unames: &collections::BTreeSet<String>, arrays: &collections::BTreeMap<String, SvArraySort>) -> String {
-    let done = match sv_euf_engine(arena, facts, goal, budget, theory, reals, &nikaia_std::block::Text::from(settings.to_string()), apps, unames, arrays) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
+    let done = match sv_euf_engine(arena, facts, goal, budget, theory, reals, settings, apps, unames, arrays) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
     let run = &done.run;
     if done.why == "budget" { return format!("unknown (combination, budget) {}", run.work); }
     let answer = match &run.driven {
@@ -206,8 +206,8 @@ pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_nl_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> String {
-    let __keep_15449 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_15449) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
+    let __keep_15425 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_15425) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
     let run = nl.run.clone();
     if nl.why == "budget" { return format!("unknown (non-linear, budget) {}", run.work); }
     if nl.why == "overflow" { return format!("unknown (overflow) {}", run.work); }

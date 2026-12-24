@@ -1,0 +1,62 @@
+// A local list that holds views leaves the function where the call it is
+// handed to keeps it, puts it into a `mut` argument or hands it back inside a
+// value: the parameter its views point into is kept (ADR-views-v5 D2, #1164).
+struct Node {
+	n: i64,
+}
+
+struct Arm {
+	tail: ref Node,
+}
+
+fn moved(arms: Vec[Arm], mut all: Vec[Vec[Arm]]) {
+	all.push(arms)
+}
+
+fn into_a_mut(nodes: ref Vec[Node], mut all: Vec[Vec[Arm]]) {
+	let mut arms: Vec[Arm] = []
+	for node in nodes {
+		arms.push(Arm { tail: node })
+	}
+	moved(arms, all)
+}
+
+fn copied(arms: ref Vec[Arm], mut out: Vec[Arm]) {
+	for arm in arms {
+		out.push(Arm { tail: arm.tail })
+	}
+}
+
+fn copied_into_a_mut(nodes: ref Vec[Node], mut out: Vec[Arm]) {
+	let mut arms: Vec[Arm] = []
+	for node in nodes {
+		arms.push(Arm { tail: node })
+	}
+	copied(arms, out)
+}
+
+struct Held {
+	first: ref Node,
+}
+
+fn first(arms: ref Vec[Arm]) -> Held {
+	return Held { first: arms[0].tail }
+}
+
+fn handed_back(nodes: ref Vec[Node]) -> Held {
+	let mut arms: Vec[Arm] = []
+	for node in nodes {
+		arms.push(Arm { tail: node })
+	}
+	return first(arms)
+}
+
+fn main() throws {
+	let nodes = [Node { n: 1 }]
+	let mut all: Vec[Vec[Arm]] = []
+	into_a_mut(nodes, all)
+	let mut out: Vec[Arm] = []
+	copied_into_a_mut(nodes, out)
+	println(handed_back(nodes).first.n)
+	println(f"{all.len()} {out.len()}")
+}

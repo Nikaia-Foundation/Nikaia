@@ -184,7 +184,7 @@ question the page was written to answer is no longer open.
   `match` against a perfect hash; the crossover
   [ADR-311](specification/adr/adr-311.md) D9 rests on.
 * [`zero-copy-send.md`](history/zero-copy-send.md) — what it costs to answer a
-  request with a file; [ADR-289](specification/adr/adr-289.md)'s evidence.
+  request with a file; [ADR-http-v1](specification/adr/adr-http-v1.md)'s evidence.
 * [`foreign-runtime.md`](history/foreign-runtime.md) — a Nikaia program that
   starts `hyper`; the finding changed no decision under
   [ADR-303](specification/adr/adr-303.md) D7.

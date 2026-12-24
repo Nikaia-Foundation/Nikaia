@@ -22,7 +22,7 @@ fn said(nikaia: String, tmp: ref fs::Root, label: String, manifest: String, sour
     fs::write("p.nika", tmp, source)
     let mut args = verb.clone()
     args.push("p.nika")
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
     println(f"-- {label}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         let kept = line.starts_with("error") || line.starts_with("Checked") || line.starts_with("input provenance") || line.starts_with("    ") && line.contains(" is ") || line.contains("= help: Check it where it arrives")
@@ -56,7 +56,7 @@ fn main() throws {
     said(nikaia, tmp, "a parameter of main", "", param, ["lower", "--trust", "-o", "p.rs"])
     said(nikaia, tmp, "a parameter of main, args = true", args, param, ["lower", "--trust", "-o", "p.rs"])
     fs::remove("nikaia.toml", tmp)
-    let ran = process::run(nikaia, ["run", "p.nika", "--", "0"]; dir: tmp.path().to_text())
+    let ran = process::command(nikaia, ["run", "p.nika", "--", "0"]).dir(tmp.path().to_text()).run()
     println(f"-- main(0) exits with {ran.code}")
     for line in ran.stderr.lines() {
         println(line)

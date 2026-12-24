@@ -16,20 +16,20 @@ fn toolchain() -> String throws {
 }
 
 fn ran(nikaia: String, app: ref fs::Root) -> String throws {
-	let out = process::run(nikaia, ["run"]; dir: app.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let out = process::command(nikaia, ["run"]).dir(app.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	return f"{out.stdout.trim()} (exit {out.code})"
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
 	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
 	fs::write("lib/src/main.nika", tmp, "pub fn base(n: i64) -> i64 sync {\n\treturn n * 2\n}\n")
 	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
 	fs::write("app/src/main.nika", tmp, "use lib\n\ncomptime V: i64 = lib::base(21)\n\nfn main() throws {\n\tprintln(V)\n}\n")
 	let app = tmp.join("app")
 	println(f"first: {ran(nikaia, app)}")
-	process::run("sed", ["-i", "s/n \\* 2/n * 3/", "src/main.nika"]; dir: f"{tmp.path().to_text()}/lib")
+	process::command("sed", ["-i", "s/n \\* 2/n * 3/", "src/main.nika"]).dir(f"{tmp.path().to_text()}/lib").run()
 	println(f"dependency changed: {ran(nikaia, app)}")
 }

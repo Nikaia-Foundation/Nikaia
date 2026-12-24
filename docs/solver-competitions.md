@@ -104,9 +104,9 @@ the container.
 
 ## 4. What a person has to do
 
-* Ask the SAT organisers which track a solver written with AI help enters.
-* Register by e-mail, naming VeriPB as the checker; sign the description;
-  choose the 20 benchmark files.
+* Register by e-mail for the AI track, naming VeriPB as the checker. The
+  solver is written entirely by an AI, and the signed description says so.
+* Choose the 20 benchmark files.
 * For SMT-COMP: publish the archive on Zenodo and open the pull request.
 
 ## 5. How far the first place is

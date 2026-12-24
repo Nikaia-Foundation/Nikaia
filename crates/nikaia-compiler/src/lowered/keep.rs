@@ -130,7 +130,7 @@ pub(crate) fn std_method_result_type(library: &Ledger, methods: &MethodIndex, me
     found
 }
 
-pub(crate) fn keeping_method_key(ledger: &Ledger, methods: &MethodIndex, target: Option<&str>, on_self: bool, method: &str) -> Option<String> {
+pub(crate) fn keeping_method_key(ledger: &Ledger, methods: &MethodIndex, target: Option<&str>, on_self: bool, method: &str, owner: Option<&str>) -> Option<String> {
     if on_self && target.is_some() {
         let owner = nikaia_std::index::or(target, || "");
         let key = format!("{}::{}", owner, method);
@@ -138,9 +138,15 @@ pub(crate) fn keeping_method_key(ledger: &Ledger, methods: &MethodIndex, target:
         if takes_a_keep(contract) { return Some(key); }
         return None;
     }
+    let typed = nikaia_std::index::or(match owner {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into());
+    let narrowed = if owner.is_some() { methods_of(methods, method, &typed) } else { vec![] };
+    let keys = if !narrowed.is_empty() { narrowed } else { method_keys(methods, method) };
     let mut found: Option<String> = None;
-    for key in method_keys(methods, method) {
-        let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+    for key in keys.iter() {
+        let contract = match *nikaia_std::index::get(&ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if takes_a_keep(contract) {
             if found.is_some() { return None; }
             found = Some(nikaia_std::block::Text::from(key.to_string()));
@@ -149,7 +155,7 @@ pub(crate) fn keeping_method_key(ledger: &Ledger, methods: &MethodIndex, target:
     found
 }
 
-pub fn written_callee(names: &winnow_grammar::InternerContext, func: &Expr, unaliased: &mut impl FnMut(&str) -> String) -> Option<String> {
+pub fn written_callee(names: &winnow_grammar::InternerContext, func: &Expr, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<String> {
     match func {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
         Expr::Path(segments, _) => Some(unaliased(&joined_segments(segments, names))),

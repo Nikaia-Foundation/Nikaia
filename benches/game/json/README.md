@@ -33,41 +33,30 @@ and no data file is kept here:
 
 ## The table
 
-Nikaia 0.0.1557, rustc 1.97.0, serde_json 1.0.154 (the `Cargo.lock` of the
-commit *benches/game: k-nucleotide counted against Rust #3 (hashbrown, std
-threads) instead of #7*, 898eb049c); an Intel Xeon at 2.10 GHz, 2026-11-23.
-Instructions and mispredicted branches per byte of input; the last column is
-the instructions with checks off over serde_json's.
+Nikaia 0.0.1800, rustc 1.100.1, serde_json 1.0.154; an Intel Xeon at
+2.30 GHz, 2026-12-22. Instructions and mispredicted branches per byte of
+input. `Nikaia` is Nikaia's default build at `--cpu=x86-64-v3`, which keeps
+its overflow checks but those the compiler proves; `checks off` is the same
+program built with `-C overflow-checks=off`. serde_json is built by Cargo's
+release default (no overflow checks) at `target-cpu=x86-64`. Both are linked
+statically with glibc.
 
-| input | program | instructions, checks on | mispredicted, on | instructions, checks off | mispredicted, off | off / serde_json | tokens |
-|---|---|---:|---:|---:|---:|---:|---:|
-| small | serde_json, `target-cpu=x86-64` | 495.2 | 8.698 | 492.8 | 8.750 | 1.00 | 148 |
-| small | Nikaia, `--cpu=x86-64` | 594.5 | 10.847 | 591.2 | 10.827 | 1.20 | 55 |
-| small | Nikaia, `--cpu=x86-64-v3` | 595.3 | 10.918 | 590.0 | 10.967 | 1.20 | |
-| large | serde_json, `target-cpu=x86-64` | 137.4 | 1.003 | 136.6 | 1.040 | 1.00 | 148 |
-| large | Nikaia, `--cpu=x86-64` | 123.9 | 1.144 | 121.6 | 1.070 | 0.89 | 55 |
-| large | Nikaia, `--cpu=x86-64-v3` | 122.8 | 1.129 | 120.5 | 1.146 | 0.88 | |
-| deep | serde_json, `target-cpu=x86-64` | 386.6 | 0.900 | 382.4 | 0.900 | 1.00 | 148 |
-| deep | Nikaia, `--cpu=x86-64` | 321.7 | 0.534 | 316.8 | 0.531 | 0.83 | 55 |
-| deep | Nikaia, `--cpu=x86-64-v3` | 318.3 | 0.529 | 313.7 | 0.530 | 0.82 | |
+| input | program | instructions | mispredicted | / serde_json | tokens |
+|---|---|---:|---:|---:|---:|
+| small | serde_json | 313.2 | 5.688 | 1.00 | 148 |
+| small | Nikaia | 314.3 | 6.053 | 1.00 | 55 |
+| small | Nikaia, checks off | 312.4 | 6.107 | 1.00 | |
+| large | serde_json | 134.9 | 1.055 | 1.00 | 148 |
+| large | Nikaia | 64.9 | 0.672 | 0.48 | 55 |
+| large | Nikaia, checks off | 63.6 | 0.696 | 0.47 | |
+| deep | serde_json | 379.2 | 0.897 | 1.00 | 148 |
+| deep | Nikaia | 144.1 | 0.675 | 0.38 | 55 |
+| deep | Nikaia, checks off | 143.2 | 0.681 | 0.38 | |
 
-The small input is mostly the start of the process: serde_json counts 0.52
-million instructions on it and Nikaia 0.62 million.
-
-Of that start, the dynamic loader binds the symbols a binary imports, each
-looked up at every start. On 2026-12-21 (#4515; `--cpu=x86-64-v3`, checks
-off, callgrind with an empty environment), Nikaia imported 77 symbols and
-serde_json 70; with `task-block`'s `mmap` bound to `mmap64` and `isatty`
-asked through `rustix`, Nikaia imports 75. The loader counts 151,088
-instructions for Nikaia before, 149,250 after, and 145,812 for serde_json;
-the whole small run 397,015 before, 395,871 after, and 395,737 for
-serde_json. The six symbols left over serde_json's come from Rust's `std`
-as the runtime uses it: `exit`, `clock_gettime`, `sched_yield` (its
-channels), `pthread_detach` (a dropped thread handle), and
-`_Unwind_GetCFA` with `_Unwind_FindEnclosingFunction` (`Backtrace`); serde_json
-imports `getrandom`, which Nikaia does not. `game.nika -- json-small` after
-the change, Nikaia 0.0.1800, rustc 1.100.1: 509.1 instructions a byte
-against serde_json's 506.8, 1.00.
+The small input is mostly the start of the process: of its about 328,000
+instructions a run, `main` counts 98,000 in serde_json's program and 92,000 in
+Nikaia's. The rest is glibc's and Rust's start, 137,000 of it glibc reading
+its tunables from the environment (`__tunables_init`), on both sides.
 
 ## Where json was behind
 
@@ -88,5 +77,5 @@ serde_json's 1.37 billion):
   it* it reads the bytes in place.
 
 Now json counts fewer instructions than serde_json on the large and deep
-inputs and 1.20 times as many on the small one, whose count is mostly the
-start of the process. Those 1.20 have not been attributed yet.
+inputs and as many on the small one, whose count is mostly the start of the
+process.

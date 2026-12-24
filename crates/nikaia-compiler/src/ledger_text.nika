@@ -394,6 +394,9 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.step_throws.len() > 0 {
 		out.push_str(f"step_throws = [{quoted_all(contract.step_throws)}]\n")
 	}
+	if contract.throws_sum.len() > 0 {
+		out.push_str(f"throws_sum = [{quoted_all(contract.throws_sum)}]\n")
+	}
 	if contract.resumes.len() > 0 {
 		out.push_str(f"resumes = [{quoted_all(contract.resumes)}]\n")
 	}
@@ -457,8 +460,9 @@ fn type_text(contract: ref TypeContract) -> String {
 			out.push_str(f"field_attributes = [{quoted_all(attributes)}]\n")
 		}
 	}
-	// **Its written rules** (ADR-369 D1, ADR-269 D18), as written.
-	if contract.rules.len() > 0 {
+	// **Its written rules** (ADR-369 D1, ADR-269 D18), as written: a private
+	// type's are the package's own.
+	if contract.public && contract.rules.len() > 0 {
 		let mut escaped: Vec[String] = []
 		for rule in contract.rules {
 			escaped.push(ledger_escaped(rule))

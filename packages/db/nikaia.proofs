@@ -4,14 +4,11 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
-5bk~rI1PO@4@TG(=_T+w39P}efm1J?kFCMXj31eb unknown fourier-motzkin-2+sv-1
 ?Qv+k^2X)(wN`sgz7Ju2KqD`K^F@^V(R]l:DJ2B. proved R(h0,h11,h21,c1:1:0:1,c3:1:2:1)
-J6hVu9]`d+Uwy9B7Dso$zuLn/RHGjXDvlEXHX/d` unknown fourier-motzkin-2+sv-1
 JxWf$PzbCCw3dw4LDjLZFfY=sPCeSLd}y(YycI9s refuted d0,0,0,-1,-1
 SQ[8wv$aAJgFgqrD%nkbd/BP=eb:}50/sM9iV#I6 refuted b5.30
 TmpQokdK-fO^Y*-O^xw)z*shf6V+YTdH1erE$~=? refuted b6.30
 WH=[a2/CQg[9td*OJBaWT=?KL9S6ZL.j4vM_q@Mo refuted d0,0,-1,-1
-trace YBmwMVyC*:LK+p-8[w=T~~p/ME!pUR0AAT1OLEaC
 trace YFu?Jfm_RX~?p6GSZbdwz+Zt!4un4`d[Ab9xq=g+
 trace Z%CtW[!T)*!EE[YG/jzmO!/?mUZQg*t^%.90GCB[
 ]Q$L7rgF=YVik/s[LfP/Ea#~nLjQ=MCI$*GIfkp% refuted b5.30

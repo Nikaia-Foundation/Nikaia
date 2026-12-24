@@ -16,19 +16,19 @@ fn toolchain(repo: String) -> String throws {
 }
 
 fn added(nikaia: String, repo: String, label: String, old: String, new: String) throws {
-    let out = process::run(nikaia, ["run", "scripts/release.nika", "--", "--rows-added", old, new]; dir: repo).stdout.trim().clone()
+    let out = process::command(nikaia, ["run", "scripts/release.nika", "--", "--rows-added", old, new]).dir(repo).run().stdout.trim().clone()
     println(f"{label}: {out}")
 }
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let old = "# T\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n\n## After\n"
-    added(nikaia.clone(), repo.clone(), "unchanged", old.clone(), old.clone())
-    added(nikaia.clone(), repo.clone(), "a row added", old.clone(), "# T\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n| 3 | 4 |\n\n## After\n")
-    added(nikaia.clone(), repo.clone(), "a row changed", old.clone(), "# T\n\n## Runs\n\n| a | b |\n| 1 | 9 |\n\n## After\n")
-    added(nikaia.clone(), repo.clone(), "a row removed", old.clone(), "# T\n\n## Runs\n\n| a | b |\n\n## After\n")
-    added(nikaia.clone(), repo.clone(), "a row above Runs", old.clone(), "# T\n| x |\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n\n## After\n")
-    added(nikaia.clone(), repo.clone(), "a row below Runs", old.clone(), "# T\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n\n## After\n| y |\n")
+    added(nikaia, repo, "unchanged", old.clone(), old.clone())
+    added(nikaia, repo, "a row added", old.clone(), "# T\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n| 3 | 4 |\n\n## After\n")
+    added(nikaia, repo, "a row changed", old.clone(), "# T\n\n## Runs\n\n| a | b |\n| 1 | 9 |\n\n## After\n")
+    added(nikaia, repo, "a row removed", old.clone(), "# T\n\n## Runs\n\n| a | b |\n\n## After\n")
+    added(nikaia, repo, "a row above Runs", old.clone(), "# T\n| x |\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n\n## After\n")
+    added(nikaia, repo, "a row below Runs", old.clone(), "# T\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n\n## After\n| y |\n")
     added(nikaia, repo, "a prose line added", old, "# T\n\n## Runs\n\nmore\n| a | b |\n| 1 | 2 |\n\n## After\n")
 }

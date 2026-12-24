@@ -23,17 +23,17 @@ fn main() throws {
     let id = fs::scratch().path().file_name()?.to_text() ?? "run"
     let lane = f"target/drive-test/queued/{id}"
     let at = fs::Root::Dir(repo.clone())
-    fs::create_dir(lane.clone(), at; recursive: true)
+    fs::create_dir(lane, at; recursive: true)
     fs::write(f"{lane}/batch.txt", at, "v43-a.md\n#10\n#11 retry\n#12\n#10\n#13\n")
     // #12 has run: its report is there.
     fs::write(f"{lane}/issue-12.md.report.md", at, "Result: done\n")
-    case(nikaia.clone(), repo.clone(), "nothing flagged", ["run", "scripts/drive.nika", "--", "--queued-diff", lane.clone()])
-    case(nikaia.clone(), repo.clone(), "all flagged", ["run", "scripts/drive.nika", "--", "--queued-diff", lane.clone(), "10", "11", "13"])
+    case(nikaia, repo, "nothing flagged", ["run", "scripts/drive.nika", "--", "--queued-diff", lane.clone()])
+    case(nikaia, repo, "all flagged", ["run", "scripts/drive.nika", "--", "--queued-diff", lane.clone(), "10", "11", "13"])
     case(nikaia, repo, "a run's issue and one gone", ["run", "scripts/drive.nika", "--", "--queued-diff", lane, "10", "12", "20", "--", "11", "12"])
 }
 
 fn case(nikaia: String, repo: String, name: String, args: Vec[String]) throws {
-    let out = process::run(nikaia, args; dir: repo)
+    let out = process::command(nikaia, args).dir(repo).run()
     println(f"== {name} (exit {out.code})")
     println(out.stdout.trim())
 }

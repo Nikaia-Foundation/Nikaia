@@ -297,6 +297,17 @@ pub fn artifact(word: String) -> String throws {
 	}
 }
 
+/// `[build] symbol-prefix` (ADR-284 D13): a C identifier, or the build refuses
+/// it, naming the character.
+pub fn symbol_prefix(word: ref String) throws {
+	let first = word.scalars.next() ?? ' '
+	let bad = word.scalars.find(fn(c) { !(c.is_ascii_alphanumeric() || c == '_') }) ?? first
+	if bad == first && (first.is_ascii_alphabetic() || first == '_') {
+		return
+	}
+	throw ProjectSettingsRefusal::Refused(f"`symbol-prefix` `{word}` is not a C identifier: `{bad}` cannot stand there. Write letters, digits and `_`, not beginning with a digit.")
+}
+
 /// What Cargo is told for the CPU level: `-C target-cpu` for every crate
 /// built for the target, the program's and `std`'s, through Cargo's own
 /// configuration rather than the user's `RUSTFLAGS` (ADR-002 D6, ADR-325).
@@ -500,7 +511,7 @@ comptime PROJECT_SETTINGS_KANI_VAR: ref String = "NIKAIA_KANI"
 /// (`crate::sysroot::native_cpu`).
 pub trait ProjectSettingsHost {
 	/// The variable `name`, where it is set and is text.
-	fn env_var(ref self, name: ref String) -> String? sync
+	fn env_var(ref self, name: String) -> String? sync
 	/// The CPU `rustc` finds on this machine for `triple`.
 	fn native_cpu(ref self, triple: String) -> String sync throws
 	/// Whether `to` became a hard link to `from`.
@@ -811,7 +822,7 @@ pub fn project_settings_cpu_rustflags[H: ProjectSettingsHost](
 	let mut extra = target_rustflags(triple)
 	if words.cpu != null {
 		extra.push("-C")
-		extra.push(f"target-cpu={project_settings_cpu_key(words, triple.clone(), host)}")
+		extra.push(f"target-cpu={project_settings_cpu_key(words, triple, host)}")
 	}
 	if extra.is_empty() {
 		return null

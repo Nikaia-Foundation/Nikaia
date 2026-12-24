@@ -15,10 +15,10 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\n")
 	fs::write("src/main.nika", tmp, "fn main() {\n\tprintln(\"hello\")\n}\n")
-	let ran = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	let ran = process::command(toolchain(), ["build"]).dir(dir).env("RUST_BACKTRACE", "0").run()
 	println(f"exit {ran.code}")
 	for line in ran.stderr.lines() {
 		if line.contains("wasm32") {

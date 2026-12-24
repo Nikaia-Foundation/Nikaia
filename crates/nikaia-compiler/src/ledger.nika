@@ -44,7 +44,7 @@ pub enum LedgerLine {
 	/// A table header that opens and does not close.
 	Unterminated,
 	/// A line that is none of these.
-	Bad(ref String),
+	Bad(String),
 }
 
 /// Why a ledger is refused, in the words the compiler reports.
@@ -238,6 +238,7 @@ pub fn read(written: ref String) -> Ledger throws {
 					ledger_borrows_in_order(function)
 					ledger_step_errors(function)
 					ledger_pauses_on_checked(function, current)
+					ledger_throws_sum_checked(function, current)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -286,6 +287,7 @@ pub fn read(written: ref String) -> Ledger throws {
 					ledger_borrows_in_order(function)
 					ledger_step_errors(function)
 					ledger_pauses_on_checked(function, current)
+					ledger_throws_sum_checked(function, current)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -360,6 +362,7 @@ pub fn read(written: ref String) -> Ledger throws {
 		ledger_borrows_in_order(function)
 		ledger_step_errors(function)
 		ledger_pauses_on_checked(function, current)
+		ledger_throws_sum_checked(function, current)
 		ledger.functions.insert(current.clone(), function)
 	}
 	if section == Section::Kind {
@@ -657,6 +660,8 @@ fn function_key(
 		entry.streams = true
 	} else if key == "step_throws" {
 		entry.step_throws = entries(value, n)
+	} else if key == "throws_sum" {
+		entry.throws_sum = entries(value, n)
 	} else if key == "resumes" {
 		entry.resumes = entries(value, n)
 	} else if key == "consumers" {
@@ -919,6 +924,24 @@ fn ledger_step_errors(mut entry: FnContract) {
 		else => return,
 	}
 	entry.signature = signature
+}
+
+/// **The member of `throws` or `step_throws` a member of `throws_sum` is**
+/// (#4313): the same name, or the one its module stands before.
+fn ledger_sum_member(entry: ref FnContract, theirs: String) -> String? {
+	return entry.fails_with.iter().chain(entry.step_throws.iter()).find(fn(ours) {
+		ours == theirs || ours.ends_with(f"::{theirs}")
+	})?.clone()
+}
+
+// **A `throws_sum` names members of the entry's own set**: another name is a
+// sum no caller could take apart.
+fn ledger_throws_sum_checked(entry: ref FnContract, key: String) throws {
+	for theirs in entry.throws_sum {
+		if ledger_sum_member(entry, theirs) == null {
+			throw Refused::Because(f"`{key}`: `throws_sum` names `{theirs}`, which neither `throws` nor `step_throws` does")
+		}
+	}
 }
 
 // **A per-view `returns` names its parameters in the order of its paths**;
@@ -1238,8 +1261,9 @@ enum Piece {
 	/// receiver in the spelling before ADR-251.
 	Typed { ty: ref String, mutates: bool, kept: bool },
 	/// `name: T`, `mut name: T` or `keep name: T` (ADR-views-v5 D2, D10), or
-	/// `comptime name: T`, handed a value the build knows (ADR-333 D3).
-	Named { name: ref String, ty: ref String, mutable: bool, kept: bool, known: bool },
+	/// `comptime name: T`, handed a value the build knows (ADR-333 D3), or
+	/// `ref name: T`, a handle a C declaration only reads (ADR-c-boundary-v2 D20).
+	Named { name: ref String, ty: ref String, mutable: bool, kept: bool, known: bool, reads: bool },
 }
 
 /// One entry of the bracket list: a type variable, and its bounds.
@@ -1289,16 +1313,19 @@ grammar SignatureText {
 		| SELF COLON t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 		| SELF -> { Piece::Owner { view: false, mutates: false, kept: false } }
 		| MUT n:raw_ident COLON t:TYPE -> {
-			Piece::Named { name: n, ty: t, mutable: true, kept: false, known: false }
+			Piece::Named { name: n, ty: t, mutable: true, kept: false, known: false, reads: false }
 		}
 		| KEEP n:raw_ident COLON t:TYPE -> {
-			Piece::Named { name: n, ty: t, mutable: false, kept: true, known: false }
+			Piece::Named { name: n, ty: t, mutable: false, kept: true, known: false, reads: false }
+		}
+		| REF n:raw_ident COLON t:TYPE -> {
+			Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false, reads: true }
 		}
 		| COMPTIME n:raw_ident COLON t:TYPE -> {
-			Piece::Named { name: n, ty: t, mutable: false, kept: false, known: true }
+			Piece::Named { name: n, ty: t, mutable: false, kept: false, known: true, reads: false }
 		}
 		| n:raw_ident COLON t:TYPE -> {
-			Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false }
+			Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false, reads: false }
 		}
 		| t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
@@ -1355,7 +1382,7 @@ grammar SignatureText {
 	// One unit of a type: a bracket group with what is inside it, a quoted
 	// string, or one character.
 	// A brace group too: a default may be a struct, `Point { x: 1, y: 2 }`
-	// (ADR-318 D3), whose commas are its own.
+	// (ADR-option-default-v1 D3), whose commas are its own.
 	rule SPAN = PARENS -> { } | BRACKETS -> { } | BRACES -> { } | STRING -> { } | any -> { }
 	rule PARENS = "(" IN_PARENS* ")" -> { }
 	rule BRACES = "{" IN_BRACES* "}" -> { }
@@ -1391,6 +1418,7 @@ fn spelled_signature(written: ref String, key: String) -> Spelling throws {
 	}
 	let mut params: Vec[(String, Ty)] = []
 	let mut changed: Vec[String] = []
+	let mut read: Vec[String] = []
 	let mut order: Vec[String] = []
 	let mut receiver_changes = false
 	let mut keeps: Vec[String] = []
@@ -1425,7 +1453,7 @@ fn spelled_signature(written: ref String, key: String) -> Spelling throws {
 					order.push(a_receiver())
 				}
 			}
-			Piece::Named { name, ty, mutable, kept, known: at_build } => {
+			Piece::Named { name, ty, mutable, kept, known: at_build, reads } => {
 				if kept {
 					keeps.push(name.clone())
 				}
@@ -1448,6 +1476,9 @@ fn spelled_signature(written: ref String, key: String) -> Spelling throws {
 				params.push(a_param(name, param_ty))
 				if mutable {
 					changed.push(name.clone())
+				}
+				if reads {
+					read.push(name.clone())
 				}
 				order.push(name.clone())
 			}
@@ -1491,6 +1522,7 @@ fn spelled_signature(written: ref String, key: String) -> Spelling throws {
 			bounds: bounds,
 			params: params,
 			mutable: changed,
+			reads: read,
 			config: config,
 			result: result,
 			pos_from: sourced,
@@ -1891,10 +1923,11 @@ fn top_level_from(text: String) -> i64 {
 	return found
 }
 
-// The name of a parameter written `name: T` or `mut name: T`.
+// The name of a parameter written `name: T`, `mut name: T` or `ref name: T`
+// (ADR-c-boundary-v2 D20).
 fn parameter_name(part: String) -> String {
 	let mut rest = trimmed(part)
-	while rest.starts_with("mut ") {
+	while rest.starts_with("mut ") || rest.starts_with("ref ") {
 		rest = from_char(rest, 4)
 	}
 	let c: Vec[scalar] = rest.scalars.collect()
@@ -1930,10 +1963,11 @@ fn receiver(written: String, key: String, mutates: bool) -> String {
 	return f"self: {written}"
 }
 
-// `name: T` or `mut name: T`, and not a bare type - which may hold a `::`.
+// `name: T`, `mut name: T` or `ref name: T`, and not a bare type - which may
+// hold a `::`, or be a view, `ref str`, whose word after `ref` no `:` follows.
 fn is_named(part: String) -> bool {
 	let mut rest = trimmed(part)
-	while rest.starts_with("mut ") {
+	while rest.starts_with("mut ") || rest.starts_with("ref ") {
 		rest = from_char(rest, 4)
 	}
 	let c: Vec[scalar] = rest.scalars.collect()

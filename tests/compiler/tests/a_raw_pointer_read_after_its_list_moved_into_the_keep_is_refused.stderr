@@ -1,0 +1,14 @@
+error[NK2306]: `xs` moves into the keep after this statement, but the raw pointer `p` into it is used later.
+   --> tests/a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused.nika:10:2
+    |
+  9 | 	let p = unsafe { raw::address_mut(xs[0]) }
+    |      - `p` is taken here, a pointer into `xs`
+ 10 | 	unsafe { p.write(7) }
+    |  ^ `xs` moves into the keep after this statement, since a view of it is handed back
+    ...
+ 12 | 	let v = unsafe { p.read() }
+    |                   - `p` is used here, after it
+    |
+    = note: The compiler moves `xs` into the keep after its last change, since a view of it is handed back (ADR-tether-v1 D23), and a pointer into `xs` holds until `xs` is moved, changed other than through the pointer, or ends.
+    = help: Use `p` before `xs` moves, in the statement of its last change or before it, or take a new pointer into `xs` after it with `raw::address`.
+1 other error

@@ -13,10 +13,10 @@ fn toolchain() -> String throws {
 }
 
 fn main() throws {
-	let ran = process::run(
+	let ran = process::command(
 		toolchain(),
 		["test", "--std", "--filter", "an_empty_package_is_a_failure_in_the_result"],
-	)
+	).run()
 	println(f"exit {ran.code}")
 	for line in ran.stdout.lines() {
 		if line.contains("an_empty_package") {

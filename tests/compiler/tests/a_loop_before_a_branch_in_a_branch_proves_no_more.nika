@@ -1,0 +1,28 @@
+// Past a branch in a branch that sets the name anew, what the loop before it
+// made of the name is said of one path only: no claim below holds on every
+// path, and none is proved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write(
+		"main.nika",
+		tmp,
+		"fn m1(xs: ref Vec[i64], d: i64, r: i64) {\n\tlet mut n = 0\n\tfor k in xs {\n\t\tn += 1\n\t}\n\tmatch r {\n\t\t1 => {},\n\t\telse => {\n\t\t\tif d == 0 {\n\t\t\t\tn = 0\n\t\t\t}\n\t\t},\n\t}\n\tassert(n == xs.len())\n}\n\nfn m2(xs: ref Vec[i64], d: i64, r: i64) {\n\tlet mut n = 0\n\tlet mut m = 0\n\tfor k in xs {\n\t\tn += 1\n\t\tm += 2\n\t}\n\tmatch r {\n\t\t1 => { m = 5 },\n\t\t2 => {\n\t\t\tif d == 0 {\n\t\t\t\tn = 0\n\t\t\t\tm = 0\n\t\t\t} else {\n\t\t\t\tm += 1\n\t\t\t}\n\t\t},\n\t\telse => {},\n\t}\n\tassert(m == 5 || m == 2 * n)\n}\n\nfn m3(xs: ref Vec[i64], d: i64, r: i64) {\n\tlet mut n = 0\n\tfor k in xs {\n\t\tn += 1\n\t}\n\tif r > 0 {\n\t\tif d == 0 {\n\t\t\tn = 0\n\t\t}\n\t\tfor k in xs {\n\t\t\tn += 1\n\t\t}\n\t}\n\tassert(n == xs.len())\n}\n\nfn main() {\n}\n",
+	)
+	let out = process::command(toolchain(), ["check", "--asserts", "main.nika"]).dir(tmp.path().to_text()).run()
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.contains("  assert(") {
+			println(line.trim())
+		}
+	}
+}

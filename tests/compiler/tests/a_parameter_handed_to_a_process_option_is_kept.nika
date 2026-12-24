@@ -1,20 +1,20 @@
-// A parameter handed on to an option of `process::run` that takes an owned
+// A parameter handed on to an option of `process::command` that takes an owned
 // value is kept, not lent (ADR-views-v5 D14, #1797): `env`, `env_remove` and
 // `stdin` each reached rustc as a borrow before.
 use std::process
 
 fn shown(env: Vec[(String, String)]) throws {
-    let out = process::run("sh", ["-c", "echo $A"]; env: env)
+    let out = process::command("sh", ["-c", "echo $A"]).envs(env).run()
     print(out.stdout)
 }
 
 fn removed(gone: Vec[String]) throws {
-    let out = process::run("sh", ["-c", "echo ${NIKAIA_PROBE_GONE:-none}"]; env: [("NIKAIA_PROBE_GONE", "set")], env_remove: gone)
+    let out = process::command("sh", ["-c", "echo ${NIKAIA_PROBE_GONE:-none}"]).env("NIKAIA_PROBE_GONE", "set").env_removes(gone).run()
     print(out.stdout)
 }
 
 fn fed(input: process::Input) throws {
-    let out = process::run("cat", []; stdin: input)
+    let out = process::command("cat", []).stdin(input).run()
     print(out.stdout)
 }
 

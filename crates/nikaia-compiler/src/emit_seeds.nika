@@ -551,7 +551,7 @@ fn emit_seeds_reached(units: ref Vec[ParsedView]) -> collections::BTreeSet[Strin
 		}
 		let key = match name.strip_prefix("impl ") {
 			target => target.clone(),
-			null => name.clone(),
+			null => name,
 		}
 		opens.entry(key).or_insert([]).push(at as i64)
 	}
@@ -1416,7 +1416,7 @@ fn emit_seeds_begin[H: EmitHost](
 			// parameters of that field.
 			let mut into_field: (i64, i64)? = null
 			if !seeded && !is_public && has_owner && in_seeded_impl && !owner_declared {
-				let field = tables.method_fields[own_name]?.clone() ?? ""
+				let field = tables.method_fields[own_name] ?? ""
 				let at = tables.field_starts[f"{target}.{field}"]
 				let mut params_hold = false
 				for a in args {
@@ -1431,7 +1431,7 @@ fn emit_seeds_begin[H: EmitHost](
 							null => 0,
 						}
 						if !params_hold && ret_count == found.1 && ret_count > 0 {
-							into_field = found.clone()
+							into_field = found
 							seeded = true
 						}
 					},

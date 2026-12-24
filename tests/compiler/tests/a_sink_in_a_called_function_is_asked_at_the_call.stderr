@@ -1,4 +1,4 @@
-warning[NK1308]: `name` reaches the program `process::run` runs, through `run_it`, and it comes from outside the program.
+warning[NK1308]: `name` reaches the program `process::command` names, through `run_it`, and it comes from outside the program.
    --> tests/a_sink_in_a_called_function_is_asked_at_the_call.nika:39:9
     |
  39 |         println(run_it(name))

@@ -16,11 +16,11 @@ fn toolchain(repo: String) -> String throws {
 }
 
 fn git(tmp: ref fs::Root, args: Vec[String]) -> String throws {
-    return process::run("git", args; dir: tmp.path().to_text()).stdout
+    return process::command("git", args).dir(tmp.path().to_text()).run().stdout
 }
 
 fn rows(nikaia: String, repo: String, tmp: ref fs::Root, label: String) throws {
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/release.nika", "--", "--rows"]; dir: tmp.path().to_text()).stdout.trim().clone()
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/release.nika", "--", "--rows"]).dir(tmp.path().to_text()).run().stdout.trim().clone()
     println(f"{label}: {out}")
     println(f"  committed: {git(tmp, ["show", "--name-only", "--format=%s", "HEAD"]).trim().replace("\n", " ")}")
     println(f"  still staged: {git(tmp, ["diff", "--cached", "--name-only"]).trim()}")
@@ -29,10 +29,10 @@ fn rows(nikaia: String, repo: String, tmp: ref fs::Root, label: String) throws {
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     let doc = "docs/tokenspeed.md"
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/docs"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/docs"]).run()
     git(tmp, ["init", "-q"])
     git(tmp, ["config", "user.email", "t@t"])
     git(tmp, ["config", "user.name", "t"])
@@ -40,12 +40,12 @@ fn main() throws {
     fs::write("other.txt", tmp, "1\n")
     git(tmp, ["add", doc.clone(), "other.txt"])
     git(tmp, ["commit", "-q", "-m", "base"])
-    rows(nikaia.clone(), repo.clone(), tmp, "nothing added")
+    rows(nikaia, repo, tmp, "nothing added")
     // A builder's staged file beside the agents' row.
     fs::write("other.txt", tmp, "2\n")
     git(tmp, ["add", "other.txt"])
     fs::write(f"{doc}", tmp, "# T\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n| 3 | 4 |\n\n## After\n")
-    rows(nikaia.clone(), repo.clone(), tmp, "a row added")
+    rows(nikaia, repo, tmp, "a row added")
     fs::write(f"{doc}", tmp, "# T\n\n## Runs\n\n| a | b |\n| 1 | 9 |\n| 3 | 4 |\n\n## After\n")
     rows(nikaia, repo, tmp, "a row changed")
 }

@@ -117,7 +117,7 @@ fn no_nika_source_in_the_tree_was_left_on_the_old_meaning() {
                     continue;
                 }
                 // A `for` head is the shape the corpus writes; an inclusive one
-                // would be deliberate, and none is. Only a head: a message that
+                // is named below as deliberate. Only a head: a message that
                 // says *in* and names `...args` is text, not a range.
                 // String literals are blanked first: a `".."` is no range.
                 let mut blanked = String::new();
@@ -142,10 +142,16 @@ fn no_nika_source_in_the_tree_was_left_on_the_old_meaning() {
                         blanked.push(c);
                     }
                 }
-                if code.starts_with("for ")
+                // The one deliberate inclusive head: the program checks that
+                // the lowering keeps an inclusive end (#4386).
+                let deliberate = path.ends_with("a_short_copy_loop_runs_over_the_whole_width.nika")
+                    && code == "for i in 0..r {";
+                if !deliberate
+                    && code.starts_with("for ")
                     && blanked.contains(" in ")
                     && blanked.contains("..")
                     && !blanked.contains("..<")
+                    && !code.ends_with("// the end included")
                 {
                     left.push(format!("{}:{}: {}", path.display(), n + 1, code));
                 }

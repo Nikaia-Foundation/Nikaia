@@ -1,0 +1,26 @@
+42
+3 5 b
+exit 0
+running 1 test
+test "a test block calls it" (src/main.nika:9) ... ok
+
+test result: ok. 1 passed; 0 failed
+exit 0
+error[NK1250]: `J::read[f64]` can't read a `f64`: no arm of the `match` in `Value` takes `F64`.
+  --> TMP/app/src/main.nika:2:15
+   |
+ 2 | 	let x: f64 = J::read[f64]("1")
+   |               ^^^^^^^^^^^^^^^^^
+   |
+   = note: `Value` chooses its pattern by `T::kind` (ADR-grammar-typed-read-v2 D6), reached by `J::read[f64]` then `Value[f64]`.
+   = help: Add an arm for `F64` to the `match` in `Value`, or call it with a type an arm takes.
+exit 1
+error[NK1230]: `J::read` takes a type here, not a value.
+  --> TMP/app/src/main.nika:2:23
+   |
+ 2 | 	let x: i64 = J::read[7]("1")
+   |                       ^
+   |
+   = note: `J::read` is a rule that takes types, so the call writes types in its brackets (ADR-grammar-typed-read-v2 D1).
+   = help: Write the type: `J::read[i64](…)`, not a value of it.
+exit 1

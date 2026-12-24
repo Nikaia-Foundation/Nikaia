@@ -20,6 +20,6 @@ fn main() throws {
     let names = ["docs/briefs/views/d1-1252-briefs-off-the-tree.md", "b44-1206-fn-type.md", "x/p1198-words-table.md", "r4-grammar-red.md", "c2-12345-five-then-1100.md"]
     let mut argv: Vec[String] = ["run", "scripts/drive.nika", "--", "--issue"]
     for n in names { argv.push(n.clone()) }
-    let out = process::run(nikaia, argv; dir: repo)
+    let out = process::command(nikaia, argv).dir(repo).run()
     println(out.stdout.trim())
 }

@@ -18,12 +18,12 @@ fn toolchain() -> String throws {
 
 fn main() throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
 	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
 	fs::write("lib/src/main.nika", tmp, "pub trait Rule {\n\tfn wrapped(ref self, s: String) -> String sync\n}\n\npub fn applied[R: Rule](s: String, rule: R) -> String sync {\n\treturn rule.wrapped(s)\n}\n")
 	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
 	fs::write("app/src/main.nika", tmp, "use lib\n\nstruct Paren {}\n\nimpl lib::Rule for Paren {\n\tfn wrapped(ref self, s: String) -> String sync {\n\t\treturn f\"({s})\"\n\t}\n}\n\nfn main() throws {\n\tprintln(lib::applied(\"a\", Paren {}))\n\tlet p = Paren {}\n\tprintln(lib::applied(\"b\", p))\n\tprintln(lib::applied(\"c\", p))\n}\n")
-	let out = process::run(toolchain(), ["run", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+	let out = process::command(toolchain(), ["run", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
 	let mut shown: Vec[String] = []
 	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
 		let t = line.trim()

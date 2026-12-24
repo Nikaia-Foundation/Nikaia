@@ -1,0 +1,82 @@
+// scripts/drive.nika --merge-check BASE: a landing's short checks run every
+// step, whatever an earlier one said, and name every red one, so the defects
+// of one batch come out in one round (2026-12-23). A step that needs another
+// green says it did not run; a compiler that does not build ends the round.
+// `cargo` and the compiler are stubs that note what they were asked and fail
+// where `red` names a word of it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let work = tmp.path().to_text()
+	let drive = f"{root()}/scripts/drive.nika"
+	let stub = "#!/bin/sh\necho \"$(basename \"$0\") $*\" >> WORK/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo WORK > \"$NIKAIA_WORK_LOG\"\nfor w in $(cat WORK/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
+	sh(work, "mkdir -p bin target/fast crates/nikaia/src/check tests/compiler/tests packages/logic packages/logic-sound; touch red")
+	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/"))
+	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
+	sh(
+		work,
+		"chmod +x bin/cargo target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\nran\\nred\\n' > .git/info/exclude; git commit -q --allow-empty -m base; echo a > crates/nikaia/src/check/a.rs; git add -A; git commit -q -m change",
+	)
+	let path = sh(work, "echo $PATH")
+	let cargo = env::var("CARGO") ?? sh(work, "command -v cargo")
+	for red in ["", "--lib", "--lib workgate unproved", "ledgers.nika unproved", "logic-sound", "build --lib"] {
+		println(f"== red: {red}")
+		fs::write("red", tmp, red)
+		sh(work, "rm -f ran target/drive-work*")
+		let out = process::command(
+			toolchain(),
+			["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
+		).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
+		// A step's verdict is said when it ends, and steps run beside each
+		// other: sorted here, without the seconds.
+		let mut verdicts: Vec[String] = []
+		let mut report: Vec[String] = []
+		for line in out.stdout.split("\n") {
+			if line.starts_with("LOCAL RED ") || line.starts_with("LOCAL GREEN ") {
+				verdicts.push(line.split(" (").collect()[0].clone())
+			} else if line.starts_with("  ") && report.len() == 0 {
+				let last = verdicts.pop() ?? ""
+				verdicts.push(f"{last}:{line}")
+			} else if !line.starts_with("MERGE ") && !line.starts_with("LOCAL ") {
+				report.push(line.clone())
+			}
+		}
+		verdicts.sort()
+		println(verdicts.join("\n"))
+		println(report.join("\n"))
+		println(f"exit {out.code}, steps run: {sh(work, "wc -l < ran")}")
+	}
+	// A step runs only where the batch changes what it reads.
+	fs::write("red", tmp, "")
+	for file in ["notes.nika", "tests/samples/a.nika", "crates/nikaia-std/a.rs"] {
+		sh(work, f"rm -f ran; mkdir -p $(dirname {file}); echo a > {file}; git add {file}; git commit -q -m one")
+		process::command(
+			toolchain(),
+			["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
+		).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
+		let mut asked: Vec[String] = []
+		for step in ["check-adr-refs", "fmt", "interpret", "page-examples", "logic-sound", "workspace", "clippy", "wasm32"] {
+			if sh(work, f"grep -c -e {step} ran || true") != "0" { asked.push(step) }
+		}
+		println(f"== {file}: {asked.join(" ")}")
+	}
+}

@@ -24,7 +24,7 @@ fn lowered(tmp: fs::Root, words: Vec[String]) -> String throws {
     args.push("p.nika")
     args.push("-o")
     args.push("p.rs")
-    let done = process::run(toolchain(), args; dir: tmp.path().to_text())
+    let done = process::command(toolchain(), args).dir(tmp.path().to_text()).run()
     if done.stdout.contains("Lowered p.nika") == false { println(done.stderr) }
     return fs::read_to_string("p.rs", tmp)
 }
@@ -38,10 +38,10 @@ fn main() throws {
     fs::write("p.nika", tmp, "fn masked(t: ref Vec[i64], b: ref Vec[i64], i: i64) -> i64 {\n    if i >= 0 && i < b.len() && t.len() == 4 {\n        return t[b[i] & 3]\n    }\n    return 0\n}\n\nfn next(a: ref Vec[i64], i: i64) -> i64 {\n    if i >= 0 && i < a.len() - 1 {\n        return a[i + 1]\n    }\n    return 0\n}\n\nfn put(mut t: Vec[i64], b: ref Vec[i64], i: i64) {\n    if i >= 0 && i < b.len() && t.len() == 4 {\n        t[b[i] & 3] = 7\n    }\n}\n\nfn main() throws {\n    let mut t = [10, 20, 30, 40]\n    let b = [2, 0, 1]\n    put(t, b, 2)\n    println(f\"{masked(t, b, 0)} {masked(t, b, 2)} {next(t, 1)}\")\n}\n")
     counted("named nothing", lowered(tmp, []))
     counted("off", lowered(tmp, ["--checks=proven-bounds-checks:keep,proven-overflow-checks:keep"]))
-    let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
     println(ran.stdout.trim())
     println(f"rustc warned: {ran.stderr.contains("warning")}")
-    let kept = process::run(toolchain(), ["--checks=proven-bounds-checks:keep,proven-overflow-checks:keep", "run", "p.nika"]; dir: tmp.path().to_text())
+    let kept = process::command(toolchain(), ["--checks=proven-bounds-checks:keep,proven-overflow-checks:keep", "run", "p.nika"]).dir(tmp.path().to_text()).run()
     println(kept.stdout.trim())
     println(f"rustc warned: {kept.stderr.contains("warning")}")
 }

@@ -17,7 +17,7 @@ fn toolchain() -> String throws {
 
 fn package(files: Vec[(String, String)]) -> fs::Root throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"third\"\nversion = \"0.1.0\"\n")
 	for (name, text) in files {
 		fs::write(f"src/{name}", tmp, text)
@@ -33,7 +33,7 @@ fn main() throws {
 		("c.nika", "pub fn digit(v: i64) -> i64 {\n\tif v >= 0 && v < 4 {\n\t\treturn v\n\t}\n\treturn 0\n}\n"),
 		("main.nika", "fn main() throws {\n\tprintln(pick([1, 2, 3, 4], 2))\n}\n"),
 	])
-	let out = process::run(nikaia, ["check", "--bounds", "src/main.nika"]; dir: three.path().to_text())
+	let out = process::command(nikaia, ["check", "--bounds", "src/main.nika"]).dir(three.path().to_text()).run()
 	println(f"three files: exit {out.code}")
 	for line in out.stdout.lines() {
 		if line.contains("xs[i]") {

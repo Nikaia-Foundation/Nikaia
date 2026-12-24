@@ -37,7 +37,7 @@ use std::process
 use std::text
 
 fn root() -> String throws {
-	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	return process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 }
 
 // The compiler: `$NIKAIA`, else a release build of the repository's own.
@@ -54,7 +54,7 @@ fn toolchain(repo: String) -> String throws {
 // The script starts with a line of its own, so the shell cannot read it as
 // an option where it starts with a path (ADR-raw-sinks-1 D18).
 fn sh(script: String) -> process::Output throws {
-	return process::run("bash", ["-c", f"\n{script}"])
+	return process::command("bash", ["-c", f"\n{script}"]).run()
 }
 
 fn must(script: String, what: String) throws {
@@ -119,16 +119,17 @@ fn build_rust(repo: String, work: String, v3: bool) throws {
 }
 
 // `cargo build --release` of the Rust programs at `u` units, at `x86-64-v3`
-// where `v3`.
+// where `v3`, glibc linked statically as a Nikaia program links it
+// (ADR-static-link-v1); `human/build.sh` does the same for the human ones.
 fn cargo_brc(repo: String, work: String, u: String, v3: bool) throws {
 	if v3 {
 		must(
-			f"RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-v3-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
+			f"RUSTFLAGS='-C target-cpu=x86-64-v3 -C target-feature=+crt-static' CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-v3-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
 			f"cargo build of brc-bench at x86-64-v3 ({u} units)",
 		)
 	} else {
 		must(
-			f"CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
+			f"RUSTFLAGS='-C target-feature=+crt-static' CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
 			f"cargo build of brc-bench ({u} units)",
 		)
 	}
@@ -302,6 +303,8 @@ fn human_env(threads: String) -> String {
 	return f"FAST1BRC_THREADS={threads} OBRC_THREADS={threads} "
 }
 
+comptime HUMAN_ENV_ONE = human_env("1")
+
 // Every human build at every setting prints `naive`'s answer; lehuyduc's run
 // in a directory of its own, since it writes `result.txt` there.
 fn humans_agree(repo: String, work: String, rows: i64) throws {
@@ -313,8 +316,8 @@ fn humans_agree(repo: String, work: String, rows: i64) throws {
 		}
 	}
 	for s in ["cu1", "cu16"] {
-		agrees(work, rows, f"{bin}/beowolx.{s}", human_env("1"))
-		agrees(work, rows, f"{bin}/sheplu.{s}", human_env("1"))
+		agrees(work, rows, f"{bin}/beowolx.{s}", HUMAN_ENV_ONE)
+		agrees(work, rows, f"{bin}/sheplu.{s}", HUMAN_ENV_ONE)
 	}
 	for s in ["v3", "v3-1", "authors"] {
 		let dir = f"{work}/lehuyduc"
@@ -425,7 +428,7 @@ fn tokens(repo: String, nikaia: String, files: Vec[String]) -> i64 throws {
 		let below = f.strip_prefix(f"{repo}/") ?? f
 		args.push(f"./{below}")
 	}
-	let r = process::run(nikaia, args; dir: repo)
+	let r = process::command(nikaia, args).dir(repo).run()
 	let mut n = 0
 	for line in r.stdout.lines() {
 		let fields: Vec[String] = line.split_whitespace().collect()

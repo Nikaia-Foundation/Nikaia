@@ -14,16 +14,16 @@ fn toolchain() -> String throws {
 /// Builds a package with `[features]` `table`, and says how it ended.
 fn built(nikaia: String, build: String, table: String, source: String) throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, f"[package]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[build]\n{build}\n[features]\n{table}")
     fs::write(f"src/{source}", tmp, "pub fn make(v: i64) -> i64 sync {\n    return helper(v)\n}\n\nfn helper(v: i64) -> i64 sync {\n    return v + 1\n}\n")
-    let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, ["build"]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
     println(f"exit {out.code}")
     println(out.stderr.trim().replace(tmp.path().to_text(), "TMP"))
 }
 
 fn main() throws {
     let nikaia = toolchain()
-    built(nikaia.clone(), "artifact = \"rust-library\"\n", "tree = [\"demo::mak\"]\n", "demo.nika")
+    built(nikaia, "artifact = \"rust-library\"\n", "tree = [\"demo::mak\"]\n", "demo.nika")
     built(nikaia, "artifact = \"rust-library\"\n", "tree = [\"demo::helper\"]\n", "demo.nika")
 }

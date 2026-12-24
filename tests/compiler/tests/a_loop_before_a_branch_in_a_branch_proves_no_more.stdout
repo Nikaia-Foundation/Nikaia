@@ -1,0 +1,4 @@
+exit 1
+main.nika:14  assert(n == xs.len())  refused, not proved: nothing before it shows it; no invariant found for the loop that changes `n`, `turn@58` carries it
+main.nika:36  assert(m == 5 || m == 2 * n)  refused, not proved: nothing before it shows it; no invariant found for the loop that changes `m`, `n`, `turn@255` carries it
+main.nika:52  assert(n == xs.len())  refused, not proved: nothing before it shows it; no invariant found for the loop that changes `n`, `turn@504`, `turn@571` carries it

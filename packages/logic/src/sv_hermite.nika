@@ -202,7 +202,7 @@ fn sv_hnf_inverse_row(hnf: ref SvHnf, i: i64) -> Vec[SvRat]? {
 	let mut lambda: Vec[SvRat] = []
 	k = 0
 	while k < hnf.h.len() {
-		lambda.push(sv_int(0))
+		lambda.push(SV_ZERO)
 		k += 1
 	}
 	// `λ_i = 1 / h_ii`, then `λ_j = -(Σ_{l > j} λ_l·h_lj) / h_jj` downwards.
@@ -210,7 +210,7 @@ fn sv_hnf_inverse_row(hnf: ref SvHnf, i: i64) -> Vec[SvRat]? {
 	lambda[top] = sv_rat(1, hnf.h[top][i]) ?? return null
 	let mut j = i - 1
 	while j >= 0 {
-		let mut sum = sv_int(0)
+		let mut sum = SV_ZERO
 		let mut l = j + 1
 		while l <= i {
 			let r = row_at[l]

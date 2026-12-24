@@ -1,0 +1,124 @@
+// `let cols = if c { [] } else { list }` is as long as the side taken, and
+// `xs.iter().map(f).collect()` as long as `xs` where a `Vec` takes it: the
+// rule of the struct both are put in is proved without a test of its own.
+struct Row {
+	cols: Vec[u32],
+	ks: Vec[i64],
+	constant: i64,
+	assert(cols.len() == ks.len()),
+}
+
+enum Rel {
+	Le,
+	Lt,
+	Eq,
+}
+
+struct Bound {
+	row: Row,
+	rel: Rel,
+}
+
+fn half(x: i64, d: i64) -> i64? {
+	return if d != 0 && x % 2 == 0 { x / 2 } else { null }
+}
+
+fn chosen(b: ref Row, d: i64) -> Row {
+	let mut ks: Vec[i64] = []
+	for k in b.ks {
+		ks.push(k ^ d)
+	}
+	match d {
+		1 => { ks = [] },
+		else => {},
+	}
+	let cols = if ks.len() == 0 { [] } else { b.cols.clone() }
+	return Row { cols: cols, ks: ks, constant: 0 }
+}
+
+fn mapped(b: ref Row) -> Row {
+	let ks = b.ks.iter().map(fn(k) { k ^ 1 }).collect()
+	let mut cols: Vec[u32] = b.cols.iter().map(fn(c) { c }).map(fn(c) { c ^ 1 }).collect()
+	assert(cols.len() == ks.len())
+	cols.push(3)
+	assert(cols.len() == ks.len() + 1)
+	return Row { cols: [], ks: [], constant: 0 }
+}
+
+fn c1(b: ref Bound, d: i64) -> Row? {
+	let mut ks: Vec[i64] = []
+	for k in b.row.ks {
+		ks.push(k ^ d)
+	}
+	let c = b.row.constant
+	let mut constant: i64 = 0
+	match b.rel {
+		Rel::Le => { constant = half(c, d) ?? return null },
+		Rel::Lt => {},
+		Rel::Eq => {},
+	}
+	let cols = if ks.len() == 0 { [] } else { b.row.cols.clone() }
+	return Row { cols: cols, ks: ks, constant: constant }
+}
+
+fn c2(b: ref Bound, d: i64) -> Row? {
+	let mut ks: Vec[i64] = []
+	for k in b.row.ks {
+		ks.push(k ^ d)
+	}
+	match b.rel {
+		Rel::Le => {},
+		Rel::Lt => {},
+		Rel::Eq => {
+			if d == 0 {
+				ks = []
+			}
+		},
+	}
+	let cols = if ks.len() == 0 { [] } else { b.row.cols.clone() }
+	return Row { cols: cols, ks: ks, constant: 0 }
+}
+
+fn c3(b: ref Bound, d: i64) -> Bound {
+	let mut ks: Vec[i64] = []
+	for k in b.row.ks {
+		ks.push(k ^ d)
+	}
+	let cols = if ks.len() == 0 { [] } else { b.row.cols.clone() }
+	return Bound { row: Row { cols: cols, ks: ks, constant: 0 }, rel: Rel::Le }
+}
+
+fn c4(b: ref Bound, d: i64) -> Row? {
+	let mut ks: Vec[i64] = []
+	for k in b.row.ks {
+		ks.push(k ^ d)
+	}
+	let c = b.row.constant
+	let mut constant: i64 = 0
+	let mut rel = Rel::Le
+	match b.rel {
+		Rel::Le => {},
+		Rel::Lt => {},
+		Rel::Eq => {
+			if c == d {
+				ks = []
+				constant = 1
+			} else {
+				constant = c ^ d
+				rel = Rel::Eq
+			}
+		},
+	}
+	let cols = if ks.len() == 0 { [] } else { b.row.cols.clone() }
+	return Row { cols: cols, ks: ks, constant: constant }
+}
+
+fn main() throws {
+	let r = Row { cols: [1, 2], ks: [3, 4], constant: 4 }
+	let b = Bound { row: r.clone(), rel: Rel::Eq }
+	println(f"{chosen(r, 1).cols.len()} {chosen(r, 2).cols.len()} {mapped(r).ks.len()}")
+	let one = c1(b, 2) ?? return
+	let two = c2(b, 0) ?? return
+	let four = c4(b, 5) ?? return
+	println(f"{one.cols.len()} {two.cols.len()} {c3(b, 1).row.ks.len()} {four.ks.len()}")
+}

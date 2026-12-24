@@ -26,7 +26,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
 	if !out.ok {
 		println(f"setup failed: {script}\n{out.stderr}")
 	}
@@ -44,22 +44,21 @@ fn main() throws {
 	)
 	let p = f"{at}/yaml"
 	let env = [("RUST_BACKTRACE", "0")]
-	let first = process::run(nikaia, ["build", "--no-cache"]; dir: p.clone(), env: env.clone())
+	let first = process::command(nikaia, ["build", "--no-cache"]).dir(p).envs(env.clone()).run()
 	println(f"built from no book: {first.code}")
 	if first.code != 0 {
 		println(first.stderr.replace(p.clone(), "yaml"))
 	}
-	println(f"book written: {sh(p.clone(), "test -s nikaia.proofs && echo yes || echo no")}")
-	sh(p.clone(), "cp nikaia.proofs first.proofs && rm -rf target")
-	let locked = process::run(
+	println(f"book written: {sh(p, "test -s nikaia.proofs && echo yes || echo no")}")
+	sh(p, "cp nikaia.proofs first.proofs && rm -rf target")
+	let locked = process::command(
 		nikaia,
-		["build", "--no-cache", "--locked"]; dir: p.clone(),
-		env: env.clone(),
-	)
+		["build", "--no-cache", "--locked"],
+	).dir(p).envs(env.clone()).run()
 	println(f"--locked: {locked.code}")
 	if locked.code != 0 {
 		println(locked.stderr.replace(p.clone(), "yaml"))
 	}
-	let second = process::run(nikaia, ["build", "--no-cache"]; dir: p.clone(), env: env)
+	let second = process::command(nikaia, ["build", "--no-cache"]).dir(p).envs(env).run()
 	println(f"rebuilt from the book: {second.code}, same book: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes || echo no")}")
 }

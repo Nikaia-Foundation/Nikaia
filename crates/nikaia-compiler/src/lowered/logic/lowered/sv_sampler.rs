@@ -108,13 +108,13 @@ pub(crate) fn sv_hints_read(log: &str) -> Option<Vec<SvHint>> {
         let mut hint = SvHint { restart: -1, var: -1, bump: false, phase: false };
         for kind in ["t", "f", "b"] {
             if hint.restart < 0 {
-                match part.split_once(AsRef::<str>::as_ref(kind)) {
+                match part.split_once(::core::convert::AsRef::<str>::as_ref(kind)) {
                     None => { },
                     Some((restart, var)) => {
                         hint.restart = match text::parse_i64(restart) { Some(__nikaia_value) => __nikaia_value, None => return None };
                         hint.var = match text::parse_i64(var) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                        hint.bump = AsRef::<str>::as_ref(&(kind)) == AsRef::<str>::as_ref(&("b"));
-                        hint.phase = AsRef::<str>::as_ref(&(kind)) == AsRef::<str>::as_ref(&("t"));
+                        hint.bump = ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("b"));
+                        hint.phase = ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("t"));
                     },
                 }
             }

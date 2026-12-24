@@ -20,8 +20,8 @@ use std::collections
 /// A bound `row REL 0`. The literals it assumes are found by walking the
 /// steps that made it (`SvAssumes`), only where a lemma needs them (#2012).
 pub struct SvBound {
-	row: SvRow,
-	rel: SvRel,
+	pub row: SvRow,
+	pub rel: SvRel,
 }
 
 /// What an entry of the log holds.
@@ -74,9 +74,9 @@ struct SvXorSum {
 }
 
 /// A combination's result, or why there is none.
-struct SvSum {
-	bound: SvBound?,
-	why: String,
+pub struct SvSum {
+	pub bound: SvBound?,
+	pub why: String,
 }
 
 /// Replays `log` against `query`.
@@ -144,47 +144,110 @@ fn sv_check_from(query: ref SvQuery, log: ref SvSteps, inputs: bool) -> SvVerdic
 }
 
 impl SvReplay {
-	/// Replays one step; `""` where it holds, else why not.
+	/// Replays one step; `""` where it holds, else why not. Each kind's
+	/// acceptance and the entries it derives are its pure `sv_rule_<kind>`
+	/// (ADR-270 D30, #4262); the replay reads its premises out of
+	/// `self.entries` and keeps what the rule derives.
 	fn step(ref mut self, query: ref SvQuery, log: ref SvSteps, step: ref SvStep) -> String {
 		return match step {
-			SvStep::Input(c) => self.input(query, c),
-			SvStep::Learn(lits, hints) => self.learn(lits, hints),
-			SvStep::Delete(id) => self.delete(id),
-			SvStep::Farkas(lits, sources, multipliers, den) => self.farkas(
-				log,
-				lits,
-				sources,
-				multipliers,
-				den,
-			),
-			SvStep::BigFarkas(lits, sources, multipliers, den) => self.big_farkas(
-				log,
-				lits,
-				sources,
-				multipliers,
-				den,
-			),
-			SvStep::Combine(sources, multipliers) => {
-				let sum = self.combination(sources, multipliers)
-				let bound = sum.bound ?? return sum.why
-				self.entries.push(SvEntry::Bound(bound))
-				""
+			SvStep::Input(c) => {
+				let ruled = sv_rule_input(query, c, self.atoms.len())
+				self.keep(ruled)
 			},
-			SvStep::Round(id, d) => self.round(id, d),
-			SvStep::ClauseBound(id, lits, guards, ks) => self.clause_bound(id, lits, guards, ks),
-			SvStep::Split(le, ge) => self.split(le, ge),
-			SvStep::Extend(l, m, q) => self.extend(l, m, q),
-			SvStep::XorInput(k) => self.xor_input(query, k),
-			SvStep::XorSum(ids) => {
-				let sum = self.xor_sum(ids)
-				if sum.why != "" {
-					return sum.why
+			SvStep::Learn(lits, hints) => {
+				self.scratch()
+				let atoms = self.atoms.len()
+				let ruled = sv_rule_learn(self.entries, self.value, atoms, lits, hints)
+				self.keep(ruled)
+			},
+			SvStep::Delete(id) => {
+				let ruled = sv_rule_delete(self.entries, id)
+				if ruled.why != "" {
+					return ruled.why
 				}
-				self.entries.push(SvEntry::Xor(sum.vars, sum.odd))
+				self.entries[id as i64] = SvEntry::Gone
 				""
 			},
-			SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
-			SvStep::XorGather(vars, odd, ids) => self.xor_gather(vars, odd, ids),
+			SvStep::Farkas(lits, sources, multipliers, den) => {
+				let got = self.sources(sources)
+				let assumed = self.uncovered(log, sources, multipliers, lits)
+				let atoms = self.atoms.len()
+				let ruled = sv_rule_farkas(got, assumed, atoms, lits, multipliers, den)
+				self.keep(ruled)
+			},
+			SvStep::BigFarkas(lits, sources, multipliers, den) => {
+				let got = self.sources(sources)
+				let mut signs: Vec[i64] = []
+				for m in multipliers {
+					signs.push(m.sign())
+				}
+				let assumed = self.uncovered(log, sources, signs, lits)
+				let atoms = self.atoms.len()
+				let ruled = sv_rule_big_farkas(got, assumed, atoms, lits, multipliers, den)
+				self.keep(ruled)
+			},
+			SvStep::Combine(sources, multipliers) => {
+				let ruled = sv_rule_combine(self.sources(sources), multipliers)
+				self.keep(ruled)
+			},
+			SvStep::Round(id, d) => {
+				let ruled = sv_rule_round(self.source(SvSrc::Fact(id)), self.reals, d)
+				self.keep(ruled)
+			},
+			SvStep::ClauseBound(id, lits, guards, ks) => {
+				let mut bounds: Vec[SvSrc] = []
+				for l in lits {
+					bounds.push(SvSrc::Lit(l))
+				}
+				let lit_got = self.sources(bounds)
+				let guard_got = self.sources(guards)
+				let ruled = sv_rule_clause_bound(self.entries, id, lits, lit_got, guard_got, ks)
+				self.keep(ruled)
+			},
+			SvStep::Split(le, ge) => {
+				let atoms = self.atoms.len()
+				let ruled = sv_rule_split(self.columns, self.reals, atoms, le, ge)
+				if ruled.why != "" {
+					return ruled.why
+				}
+				self.atoms.push(SvAtom { row: le.clone(), rel: SvRel::Le })
+				self.atoms.push(SvAtom { row: ge.clone(), rel: SvRel::Le })
+				self.keep(ruled)
+			},
+			SvStep::Extend(l, m, q) => {
+				let ruled = sv_rule_extend(self.columns, self.reals, l, m, q)
+				if ruled.why == "" {
+					self.columns += 1
+				}
+				self.keep(ruled)
+			},
+			SvStep::XorInput(k) => {
+				let ruled = sv_rule_xor_input(query, k, self.atoms.len())
+				self.keep(ruled)
+			},
+			SvStep::XorSum(ids) => {
+				self.scratch()
+				let ruled = sv_rule_xor_sum(self.entries, self.odd_in, ids)
+				self.keep(ruled)
+			},
+			SvStep::XorClause(lits, ids) => {
+				self.scratch()
+				let atoms = self.atoms.len()
+				let ruled = sv_rule_xor_clause(
+					self.entries,
+					self.odd_in,
+					self.value,
+					atoms,
+					lits,
+					ids,
+				)
+				self.keep(ruled)
+			},
+			SvStep::XorGather(vars, odd, ids) => {
+				let atoms = self.atoms.len()
+				let ruled = sv_rule_xor_gather(self.entries, atoms, vars, odd, ids)
+				self.keep(ruled)
+			},
 			SvStep::Substitute(lits, witness) => {
 				let why = sv_substitute_why(self.atoms, self.entries, lits, witness)
 				if why != "" {
@@ -427,119 +490,6 @@ impl SvReplay {
 		return ""
 	}
 
-	/// XOR `k` of the query: its atoms known, ascending, each once.
-	fn xor_input(ref mut self, query: ref SvQuery, k: u32) -> String {
-		let at = k as i64
-		if at >= query.xors.len() {
-			return f"the query has no XOR {k}"
-		}
-		let x = query.xors[at]
-		let mut i = 0
-		while i < x.vars.len() {
-			if x.vars[i] as i64 >= self.atoms.len() {
-				return f"atom {x.vars[i]} does not exist"
-			}
-			if i > 0 && x.vars[i - 1] >= x.vars[i] {
-				return "its atoms are not ascending and each once"
-			}
-			i += 1
-		}
-		self.entries.push(SvEntry::Xor(x.vars.clone(), x.odd))
-		return ""
-	}
-
-	/// The GF(2) sum of the XOR entries `ids`: its atoms ascending and its
-	/// parity, or why not where an id is no earlier XOR entry.
-	fn xor_sum(ref mut self, ids: ref Vec[u32]) -> SvXorSum {
-		let mut vars: Vec[u32] = []
-		let mut odd = false
-		while self.odd_in.len() < self.atoms.len() {
-			self.odd_in.push(false)
-		}
-		let mut met: Vec[u32] = []
-		let mut why = ""
-		for id in ids {
-			let at = id as i64
-			if at >= self.entries.len() {
-				why = f"hint {id} is no earlier entry"
-				break
-			}
-			match self.entries[at] {
-				SvEntry::Xor(xs, o) => {
-					if o {
-						odd = !odd
-					}
-					for v in xs {
-						if !self.odd_in[v as i64] {
-							met.push(v)
-						}
-						self.odd_in[v as i64] = !self.odd_in[v as i64]
-					}
-				},
-				else => {
-					why = f"hint {id} is no XOR"
-					break
-				},
-			}
-		}
-		met.sort()
-		for v in met {
-			if self.odd_in[v as i64] {
-				vars.push(v)
-				self.odd_in[v as i64] = false
-			}
-		}
-		return SvXorSum { vars: vars, odd: odd, why: why }
-	}
-
-	/// The clause `lits` from the sum of the XOR entries `ids`: every atom
-	/// of the sum is named by one of `lits`, and the assignment that makes
-	/// every literal false gives the sum the other parity.
-	fn xor_clause(ref mut self, lits: ref Vec[u32], ids: ref Vec[u32]) -> String {
-		let why = self.lits_known(lits)
-		if why != "" {
-			return why
-		}
-		let sum = self.xor_sum(ids)
-		if sum.why != "" {
-			return sum.why
-		}
-		let odd = sum.odd
-		while self.value.len() < self.atoms.len() {
-			self.value.push(0)
-		}
-		// Every literal false: atom `l / 2` true where `l` is a negation.
-		let mut result = ""
-		for l in lits {
-			let a = (l / 2) as i64
-			let v: i64 = if l % 2 == 1 { 1 } else { -1 }
-			if self.value[a] == -v {
-				result = f"atom {a} is named twice with both signs"
-			}
-			self.value[a] = v
-		}
-		let mut parity = false
-		for v in sum.vars {
-			let a = v as i64
-			if self.value[a] == 0 {
-				result = f"atom {v} of the sum is named by no literal"
-			}
-			if self.value[a] > 0 {
-				parity = !parity
-			}
-		}
-		for l in lits {
-			self.value[(l / 2) as i64] = 0
-		}
-		if result != "" {
-			return result
-		}
-		if parity == odd {
-			return "the clause's falsifying assignment satisfies the sum"
-		}
-		return self.add_clause(lits.clone())
-	}
-
 	/// The clause `lits` by congruence (ADR-solver-euf-v1 D2, `sv_check_euf.nika`).
 	fn euf_clause(ref mut self, query: ref SvQuery, lits: ref Vec[u32]) -> String {
 		let why = self.lits_known(lits)
@@ -553,205 +503,74 @@ impl SvReplay {
 		return self.add_clause(lits.clone())
 	}
 
+	/// What a lemma's combination assumes that its clause `lits` does not
+	/// negate, for `sv_rule_farkas`: the least such literal (#4357), none
+	/// where the clause negates them all, `null` where a source was made by
+	/// no bound step or the multipliers do not match the sources (which the
+	/// rule refuses).
+	fn uncovered(
+		ref mut self,
+		log: ref SvSteps,
+		sources: ref Vec[SvSrc],
+		multipliers: ref Vec[i64],
+		lits: ref Vec[u32],
+	) -> Vec[u32]? {
+		if sources.len() != multipliers.len() {
+			return null
+		}
+		let out = self.walk.covers(log, sources, multipliers, lits)
+		if out == -2 {
+			return null
+		}
+		if out < 0 {
+			return []
+		}
+		let l = out.checked_u32() ?? return null
+		return [l]
+	}
+
+	/// Keeps what a rule derived: `""`, or why it refused. The empty clause
+	/// refutes the query.
+	fn keep(ref mut self, ruled: SvRuled) -> String {
+		if ruled.why != "" {
+			return ruled.why
+		}
+		for e in ruled.got {
+			let empty = match e {
+				SvEntry::Clause(lits) => lits.len() == 0,
+				else => false,
+			}
+			if empty {
+				self.refuted = true
+			}
+			self.entries.push(e.clone())
+		}
+		return ""
+	}
+
+	/// Grows the per-atom scratch arrays to the atoms.
+	fn scratch(ref mut self) {
+		while self.value.len() < self.atoms.len() {
+			self.value.push(0)
+		}
+		while self.odd_in.len() < self.atoms.len() {
+			self.odd_in.push(false)
+		}
+	}
+
 	/// `""` where every column of `row` exists, else which does not.
 	fn row_known(ref self, row: ref SvRow) -> String {
-		for c in row.cols {
-			if c >= self.columns {
-				return f"x{c} is no column"
-			}
-		}
-		return ""
-	}
-
-	/// `""` where `row` has no real column, else which it has: a rounding, a
-	/// split and an extension hold over the integers only (ADR-270 D27).
-	fn real_in(ref self, row: ref SvRow) -> String {
-		for c in row.cols {
-			if self.reals.contains(c) {
-				return f"x{c} is real, and an integer step may not touch it"
-			}
-		}
-		return ""
-	}
-
-	/// The XOR over `vars` with parity `odd`, gathered from the clause
-	/// entries `ids`: every clause names atoms of `vars` only, each once,
-	/// and forbids the assignments that agree with its falsifying literals
-	/// on the atoms it names (all of them where it names every atom). Each
-	/// clause forbids an assignment of the other parity no earlier one did,
-	/// and together they forbid all 2^(k-1) of them; then every model of the
-	/// clauses has parity `odd`. The assignments the clauses forbid, counted
-	/// with their repeats, are at most 2^(k+2), so the check stays linear in
-	/// the size of the XOR.
-	fn xor_gather(ref mut self, vars: ref Vec[u32], odd: bool, ids: ref Vec[u32]) -> String {
-		let k = vars.len()
-		if k == 0 || k > 20 {
-			return f"a gathered XOR has 1 to 20 atoms, not {k}"
-		}
-		let mut i = 0
-		while i < k {
-			if vars[i] as i64 >= self.atoms.len() {
-				return f"atom {vars[i]} does not exist"
-			}
-			if i > 0 && vars[i - 1] >= vars[i] {
-				return "its atoms are not ascending and each once"
-			}
-			i += 1
-		}
-		let half: i64 = 1 << (k - 1)
-		let all: i64 = 2 * half - 1
-		let mut budget: i64 = 8 * half
-		let mut seen: Vec[bool] = []
-		for _ in 0..<(2 * half) {
-			seen.push(false)
-		}
-		let mut forbidden: i64 = 0
-		for id in ids {
-			let at = id as i64
-			if at >= self.entries.len() {
-				return f"hint {id} is no earlier entry"
-			}
-			let mut mask: i64 = 0
-			let mut named: i64 = 0
-			let mut why = ""
-			match self.entries[at] {
-				SvEntry::Clause(lits) => {
-					for l in lits {
-						let a = l / 2
-						let mut j = 0
-						while j < k && vars[j] != a {
-							j += 1
-						}
-						if j == k {
-							why = f"clause {id} names atom {a} outside the XOR"
-							break
-						}
-						if (named & (1 << j)) != 0 {
-							why = f"clause {id} names atom {a} twice"
-							break
-						}
-						named = named | (1 << j)
-						if l % 2 == 1 {
-							mask = mask | (1 << j)
-						}
-					}
-				},
-				else => { why = f"hint {id} is no clause" },
-			}
-			if why != "" {
-				return why
-			}
-			// The assignments it forbids set its negated atoms true, its
-			// other atoms false, and the atoms it does not name freely.
-			let free = all ^ named
-			let mut fresh = false
-			let mut wrong = false
-			let mut sub = free
-			let mut more = true
-			while more {
-				budget -= 1
-				if budget < 0 {
-					return f"the clauses forbid more than {8 * half} assignments"
-				}
-				let a = mask | sub
-				let mut parity = false
-				let mut m = a
-				while m != 0 {
-					parity = !parity
-					m = m & (m - 1)
-				}
-				if parity != odd {
-					wrong = true
-					if !seen[a] {
-						seen[a] = true
-						forbidden += 1
-						fresh = true
-					}
-				}
-				more = sub != 0
-				sub = (sub - 1) & free
-			}
-			if !wrong {
-				return f"clause {id} forbids an assignment of the XOR's parity"
-			}
-			if !fresh {
-				return f"clause {id} forbids no assignment not forbidden before"
-			}
-		}
-		if forbidden != half {
-			return f"the clauses forbid {forbidden} of the {half} assignments of the other parity"
-		}
-		self.entries.push(SvEntry::Xor(vars.clone(), odd))
-		return ""
+		return sv_row_known(self.columns, row)
 	}
 
 	/// `""` where every literal names an atom, else which does not.
 	fn lits_known(ref self, lits: ref Vec[u32]) -> String {
-		for l in lits {
-			if (l / 2) as i64 >= self.atoms.len() {
-				return f"literal {l} names no atom"
-			}
-		}
-		return ""
+		return sv_lits_known(self.atoms.len(), lits)
 	}
 
 	/// Adds a clause; the empty one refutes the query.
 	fn add_clause(ref mut self, lits: Vec[u32]) -> String {
-		if lits.len() == 0 {
-			self.refuted = true
-		}
-		self.entries.push(SvEntry::Clause(lits))
-		return ""
-	}
-
-	fn input(ref mut self, query: ref SvQuery, c: u32) -> String {
-		let at = c as i64
-		if at >= query.clauses.len() {
-			return f"the query has no clause {c}"
-		}
-		let why = self.lits_known(query.clauses[at])
-		if why != "" {
-			return why
-		}
-		return self.add_clause(query.clauses[at].clone())
-	}
-
-	/// Reverse unit propagation: every literal of `lits` false, then each
-	/// hint in turn unit (its one open literal becomes true) until one is
-	/// false throughout.
-	fn learn(ref mut self, lits: ref Vec[u32], hints: ref Vec[u32]) -> String {
-		let why = self.lits_known(lits)
-		if why != "" {
-			return why
-		}
-		while self.value.len() < self.atoms.len() {
-			self.value.push(0)
-		}
-		let mut touched: Vec[u32] = []
-		let unit = sv_unit_chain(self.entries, self.value, lits, hints, touched)
-		for l in touched {
-			self.value[(l / 2) as i64] = 0
-		}
-		if unit != "" {
-			return unit
-		}
-		return self.add_clause(lits.clone())
-	}
-
-	fn delete(ref mut self, id: u32) -> String {
-		let at = id as i64
-		if at >= self.entries.len() {
-			return f"entry {id} does not exist"
-		}
-		let gone = match self.entries[at] {
-			SvEntry::Gone => true,
-			else => false,
-		}
-		if gone {
-			return f"entry {id} is already deleted"
-		}
-		self.entries[at] = SvEntry::Gone
-		return ""
+		return self.keep(SvRuled { got: [SvEntry::Clause(lits)], why: "" })
 	}
 
 	/// The bound a source adds, or why there is none.
@@ -762,7 +581,7 @@ impl SvReplay {
 				if at >= self.atoms.len() {
 					return SvSum { bound: null, why: f"literal {l} names no atom" }
 				}
-				let atom = self.atoms[at].clone()
+				let atom = self.atoms[at]
 				// Over the integers: not `row <= 0` is `-row + 1 <= 0`, not
 				// `row < 0` is `-row <= 0`; over a real row not `row <= 0`
 				// is `-row < 0` (ADR-270 D27).
@@ -793,363 +612,707 @@ impl SvReplay {
 		}
 	}
 
-	/// `Σ multipliers[i]·sources[i]`: an equality where every summand is
-	/// one, strict where a strict summand has a positive multiplier.
-	fn combination(ref self, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> SvSum {
-		if sources.len() != multipliers.len() {
+	/// The bound each of `sources` adds, or why there is none.
+	fn sources(ref self, sources: ref Vec[SvSrc]) -> Vec[SvSum] {
+		let mut got: Vec[SvSum] = []
+		for src in sources {
+			got.push(self.source(src))
+		}
+		return got
+	}
+}
+
+/// What a rule makes of one step: the entries it derives, or why it
+/// refuses (`why` not `""`, `got` empty).
+pub struct SvRuled {
+	pub got: Vec[SvEntry],
+	pub why: String,
+}
+
+/// The verdict owns its reason: it outlives the step that made it.
+fn sv_refused(why: String) -> SvRuled {
+	return SvRuled { got: [], why: why.clone() }
+}
+
+fn sv_derived(e: SvEntry) -> SvRuled {
+	return SvRuled { got: [e], why: "" }
+}
+
+/// `""` where every column of `row` is below `columns`, else which is not.
+fn sv_row_known(columns: u32, row: ref SvRow) -> String {
+	for c in row.cols {
+		if c >= columns {
+			return f"x{c} is no column"
+		}
+	}
+	return ""
+}
+
+/// `""` where `row` has no column of `reals`, else which it has: a
+/// rounding, a split and an extension hold over the integers only (ADR-270
+/// D27).
+fn sv_real_in(reals: ref Vec[u32], row: ref SvRow) -> String {
+	for c in row.cols {
+		if reals.contains(c) {
+			return f"x{c} is real, and an integer step may not touch it"
+		}
+	}
+	return ""
+}
+
+/// `""` where every literal names one of `atoms` atoms, else which does not.
+fn sv_lits_known(atoms: i64, lits: ref Vec[u32]) -> String {
+	for l in lits {
+		if (l / 2) as i64 >= atoms {
+			return f"literal {l} names no atom"
+		}
+	}
+	return ""
+}
+
+/// Clause `c` of the query, its literals naming the `atoms` atoms.
+pub fn sv_rule_input(query: ref SvQuery, c: u32, atoms: i64) -> SvRuled sync {
+	let at = c as i64
+	if at >= query.clauses.len() {
+		return sv_refused(f"the query has no clause {c}")
+	}
+	let why = sv_lits_known(atoms, query.clauses[at])
+	if why != "" {
+		return sv_refused(why)
+	}
+	return sv_derived(SvEntry::Clause(query.clauses[at].clone()))
+}
+
+/// Reverse unit propagation: every literal of `lits` false, then each hint
+/// in turn unit (its one open literal becomes true) until one is false
+/// throughout. `value` is all 0 before and after, as long as the atoms.
+pub fn sv_rule_learn(
+	entries: ref Vec[SvEntry],
+	mut value: Vec[i64],
+	atoms: i64,
+	lits: ref Vec[u32],
+	hints: ref Vec[u32],
+) -> SvRuled sync {
+	let why = sv_lits_known(atoms, lits)
+	if why != "" {
+		return sv_refused(why)
+	}
+	let mut touched: Vec[u32] = []
+	let unit = sv_unit_chain(entries, value, lits, hints, touched)
+	for l in touched {
+		value[(l / 2) as i64] = 0
+	}
+	if unit != "" {
+		return sv_refused(unit)
+	}
+	return sv_derived(SvEntry::Clause(lits.clone()))
+}
+
+/// Entry `id` exists and is not deleted yet; it derives nothing.
+pub fn sv_rule_delete(entries: ref Vec[SvEntry], id: u32) -> SvRuled sync {
+	let at = id as i64
+	if at >= entries.len() {
+		return sv_refused(f"entry {id} does not exist")
+	}
+	let gone = match entries[at] {
+		SvEntry::Gone => true,
+		else => false,
+	}
+	if gone {
+		return sv_refused(f"entry {id} is already deleted")
+	}
+	return SvRuled { got: [], why: "" }
+}
+
+/// `Σ multipliers[i]·got[i]` over the sources' bounds `got`: an equality
+/// where every summand is one, strict where a strict summand has a
+/// positive multiplier.
+fn sv_combination(got: ref Vec[SvSum], multipliers: ref Vec[i64]) -> SvSum {
+	if got.len() != multipliers.len() {
+		return SvSum {
+			bound: null,
+			why: f"{multipliers.len()} multipliers for {got.len()} sources",
+		}
+	}
+	if got.len() == 0 {
+		return SvSum { bound: null, why: "nothing is combined" }
+	}
+	let mut row = sv_row_summing()
+	let mut equality = true
+	let mut strict = false
+	let mut i = 0
+	while i < got.len() {
+		let b = got[i].bound ?? return SvSum { bound: null, why: got[i].why.clone() }
+		let m = multipliers[i]
+		let is_eq = sv_rel_eq(b.rel)
+		if !is_eq && m < 0 {
 			return SvSum {
 				bound: null,
-				why: f"{multipliers.len()} multipliers for {sources.len()} sources",
+				why: f"multiplier {m} of source {i} is negative on an inequality",
 			}
 		}
-		if sources.len() == 0 {
-			return SvSum { bound: null, why: "nothing is combined" }
-		}
-		let mut row = sv_row_summing()
-		let mut equality = true
-		let mut strict = false
-		let mut i = 0
-		while i < sources.len() {
-			let m = multipliers[i]
-			// A bound entry read where it is kept, not copied (#4351).
-			let mut rel = SvRel::Le
-			let mut added = false
-			match sources[i] {
-				SvSrc::Fact(id) => {
-					if (id as i64) < self.entries.len() {
-						match self.entries[id as i64] {
-							SvEntry::Bound(b) => {
-								rel = b.rel
-								added = true
-								if m != 0 && (m > 0 || sv_rel_eq(b.rel)) && !row.add(m, b.row) {
-									return SvSum { bound: null, why: "overflow" }
-								}
-							},
-							else => {},
-						}
-					}
-				},
-				SvSrc::Lit(l) => {
-					// A literal's bound read off its atom's row, not built
-					// apart; one that names no atom or negates an equality is
-					// left to `source`, which says why.
-					let at = (l / 2) as i64
-					if at < self.atoms.len() && (l % 2 == 0 || !sv_rel_eq(self.atoms[at].rel)) {
-						let real = sv_row_real(self.atoms[at].row, self.reals)
-						rel = sv_lit_rel(self.atoms[at], l, real)
-							?? return SvSum { bound: null, why: "overflow" }
-						added = true
-						if m != 0
-							&& (m > 0 || sv_rel_eq(rel))
-							&& !row.add_lit(m, self.atoms[at], l, real) {
-							return SvSum { bound: null, why: "overflow" }
-						}
-					}
-				},
-			}
-			if !added {
-				let got = self.source(sources[i])
-				let b = got.bound ?? return SvSum { bound: null, why: got.why }
-				rel = b.rel
-				if m != 0 && (m > 0 || sv_rel_eq(b.rel)) && !row.add(m, b.row) {
-					return SvSum { bound: null, why: "overflow" }
-				}
-			}
-			let is_eq = sv_rel_eq(rel)
-			if !is_eq && m < 0 {
-				return SvSum {
-					bound: null,
-					why: f"multiplier {m} of source {i} is negative on an inequality",
-				}
-			}
-			if m != 0 {
-				equality = equality && is_eq
-				let is_lt = match rel {
-					SvRel::Lt => true,
-					else => false,
-				}
-				strict = strict || (is_lt && m > 0)
-			}
-			i += 1
-		}
-		let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le }
-		let total = row.total() ?? return SvSum { bound: null, why: "overflow" }
-		return SvSum {
-			bound: SvBound { row: sv_row_reduced(total), rel: rel },
-			why: "",
-		}
-	}
-
-	/// A theory lemma: the combination ends in a contradiction, and the
-	/// clause holds the negation of every literal it assumed.
-	fn farkas(
-		ref mut self,
-		log: ref SvSteps,
-		lits: ref Vec[u32],
-		sources: ref Vec[SvSrc],
-		multipliers: ref Vec[i64],
-		den: i64,
-	) -> String {
-		if den <= 0 {
-			return f"denominator {den} is not positive"
-		}
-		let why = self.lits_known(lits)
-		if why != "" {
-			return why
-		}
-		let sum = self.combination(sources, multipliers)
-		let b = sum.bound ?? return sum.why
-		if b.row.cols.len() > 0 {
-			return f"x{b.row.cols[0]} is left in the combination"
-		}
-		let c = b.row.constant
-		let contradiction = match b.rel {
-			SvRel::Le => c > 0,
-			SvRel::Lt => c >= 0,
-			SvRel::Eq => c != 0,
-		}
-		if !contradiction {
-			return f"the combination ends in {c} {sv_rel_text(b.rel)} 0, no contradiction"
-		}
-		let out = self.walk.covers(log, sources, multipliers, lits)
-		if out == -2 {
-			return "a source was made by no bound step"
-		}
-		if out >= 0 {
-			return f"the clause leaves out the negation of literal {out}"
-		}
-		return self.add_clause(lits.clone())
-	}
-
-	/// `farkas` with multipliers past `i64` (#2749): the combination added
-	/// up in `BigInt`.
-	fn big_farkas(
-		ref mut self,
-		log: ref SvSteps,
-		lits: ref Vec[u32],
-		sources: ref Vec[SvSrc],
-		multipliers: ref Vec[bigint::BigInt],
-		den: i64,
-	) -> String {
-		if den <= 0 {
-			return f"denominator {den} is not positive"
-		}
-		let why = self.lits_known(lits)
-		if why != "" {
-			return why
-		}
-		if sources.len() != multipliers.len() {
-			return f"{multipliers.len()} multipliers for {sources.len()} sources"
-		}
-		if sources.len() == 0 {
-			return "nothing is combined"
-		}
-		let mut sum = sv_big_sum_zero()
-		let mut equality = true
-		let mut strict = false
-		let mut signs: Vec[i64] = []
-		let mut i = 0
-		while i < sources.len() {
-			let got = self.source(sources[i])
-			let b = got.bound ?? return got.why
-			let sign = multipliers[i].sign()
-			let is_eq = match b.rel {
-				SvRel::Eq => true,
+		if m != 0 {
+			equality = equality && is_eq
+			let is_lt = match b.rel {
+				SvRel::Lt => true,
 				else => false,
 			}
-			if !is_eq && sign < 0 {
-				let m = multipliers[i].to_text()
-				return f"multiplier {m} of source {i} is negative on an inequality"
+			strict = strict || (is_lt && m > 0)
+			if !row.add(m, b.row) {
+				return SvSum { bound: null, why: "overflow" }
 			}
-			if sign != 0 {
-				equality = equality && is_eq
-				let is_lt = match b.rel {
-					SvRel::Lt => true,
-					else => false,
-				}
-				strict = strict || (is_lt && sign > 0)
-				sum = sv_big_sum_add(sum, multipliers[i], b.row)
-			}
-			signs.push(sign)
-			i += 1
 		}
-		if sum.cols.len() > 0 {
-			return f"x{sum.cols[0]} is left in the combination"
-		}
-		let c = sum.constant.sign()
-		let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le }
-		let contradiction = match rel {
-			SvRel::Le => c > 0,
-			SvRel::Lt => c >= 0,
-			SvRel::Eq => c != 0,
-		}
-		if !contradiction {
-			let ends = sum.constant.to_text()
-			return f"the combination ends in {ends} {sv_rel_text(rel)} 0, no contradiction"
-		}
-		let out = self.walk.covers(log, sources, signs, lits)
-		if out == -2 {
-			return "a source was made by no bound step"
-		}
-		if out >= 0 {
-			return f"the clause leaves out the negation of literal {out}"
-		}
-		return self.add_clause(lits.clone())
+		i += 1
 	}
-
-	/// Chvátal-Gomory: a bound over the integers divided by `d`.
-	fn round(ref mut self, id: u32, d: i64) -> String {
-		if d == 0 {
-			return "a rounding by zero"
-		}
-		if d < 0 {
-			return f"a rounding by {d}, not positive"
-		}
-		let got = self.source(SvSrc::Fact(id))
-		let b = got.bound ?? return got.why
-		let real = self.real_in(b.row)
-		if real != "" {
-			return real
-		}
-		let mut ks: Vec[i64] = []
-		let mut i = 0
-		while i < b.row.ks.len() {
-			let k = b.row.ks[i]
-			if k % d != 0 {
-				return f"the coefficient {k} of x{b.row.cols[i]} is not divisible by {d}"
-			}
-			ks.push(k / d)
-			i += 1
-		}
-		let c = b.row.constant
-		let mut rel = SvRel::Le
-		let mut constant: i64 = 0
-		match b.rel {
-			SvRel::Le => { constant = sv_ceil_div(c, d) ?? return "overflow" },
-			SvRel::Lt => {
-				constant = sv_ceil_div(c.checked_add(1) ?? return "overflow", d)
-					?? return "overflow"
-			},
-			SvRel::Eq => {
-				if c % d != 0 {
-					// The GCD test: no integers make it hold.
-					ks = []
-					constant = 1
-				} else {
-					constant = c / d
-					rel = SvRel::Eq
-				}
-			},
-		}
-		let cols = if ks.len() == 0 { [] } else { b.row.cols.clone() }
-		let row = SvRow { cols: cols, ks: ks, constant: constant }
-		self.entries.push(SvEntry::Bound(SvBound {
-			row: row,
-			rel: rel,
-		}))
-		return ""
+	let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le }
+	let total = row.total() ?? return SvSum { bound: null, why: "overflow" }
+	return SvSum {
+		bound: SvBound { row: sv_row_reduced(total), rel: rel },
+		why: "",
 	}
+}
 
-	/// A clause read as a bound (#4075): `lits` are the clause's literals,
-	/// once each, and guard `i` times its multiplier is `rowᵢ - 1 <= 0` for
-	/// the bound `rowᵢ` of literal `i`; the bound `Σ rowᵢ + 1 - k <= 0`.
-	fn clause_bound(
-		ref mut self,
-		id: u32,
-		lits: ref Vec[u32],
-		guards: ref Vec[SvSrc],
-		ks: ref Vec[i64],
-	) -> String {
+/// A combination of the sources' bounds `got`, as an entry.
+pub fn sv_rule_combine(got: ref Vec[SvSum], multipliers: ref Vec[i64]) -> SvRuled sync {
+	let sum = sv_combination(got, multipliers)
+	let bound = sum.bound ?? return sv_refused(sum.why)
+	return sv_derived(SvEntry::Bound(bound))
+}
+
+/// `""` where the clause `lits` holds the negation of every literal of
+/// `assumed`, else why not; `null` is a source made by no bound step.
+fn sv_assumed_negated(assumed: ref Vec[u32]?, lits: ref Vec[u32]) -> String {
+	let all = assumed ?? return "a source was made by no bound step"
+	for l in all {
+		let negation = l ^ 1
+		if !lits.contains(negation) {
+			return f"the clause leaves out the negation of literal {l}"
+		}
+	}
+	return ""
+}
+
+/// A theory lemma: the combination of the sources' bounds `got` ends in a
+/// contradiction, and the clause `lits` holds the negation of every literal
+/// it assumed (`assumed`, walked by the replay: every literal it assumed, or
+/// only those the clause does not negate, #4357).
+pub fn sv_rule_farkas(
+	got: ref Vec[SvSum],
+	assumed: ref Vec[u32]?,
+	atoms: i64,
+	lits: ref Vec[u32],
+	multipliers: ref Vec[i64],
+	den: i64,
+) -> SvRuled sync {
+	if den <= 0 {
+		return sv_refused(f"denominator {den} is not positive")
+	}
+	let why = sv_lits_known(atoms, lits)
+	if why != "" {
+		return sv_refused(why)
+	}
+	let sum = sv_combination(got, multipliers)
+	let b = sum.bound ?? return sv_refused(sum.why)
+	if b.row.cols.len() > 0 {
+		return sv_refused(f"x{b.row.cols[0]} is left in the combination")
+	}
+	let c = b.row.constant
+	let contradiction = match b.rel {
+		SvRel::Le => c > 0,
+		SvRel::Lt => c >= 0,
+		SvRel::Eq => c != 0,
+	}
+	if !contradiction {
+		return sv_refused(f"the combination ends in {c} {sv_rel_text(b.rel)} 0, no contradiction")
+	}
+	let negated = sv_assumed_negated(assumed, lits)
+	if negated != "" {
+		return sv_refused(negated)
+	}
+	return sv_derived(SvEntry::Clause(lits.clone()))
+}
+
+/// `sv_rule_farkas` with multipliers past `i64` (#2749): the combination
+/// added up in `BigInt`.
+pub fn sv_rule_big_farkas(
+	got: ref Vec[SvSum],
+	assumed: ref Vec[u32]?,
+	atoms: i64,
+	lits: ref Vec[u32],
+	multipliers: ref Vec[bigint::BigInt],
+	den: i64,
+) -> SvRuled sync {
+	if den <= 0 {
+		return sv_refused(f"denominator {den} is not positive")
+	}
+	let why = sv_lits_known(atoms, lits)
+	if why != "" {
+		return sv_refused(why)
+	}
+	if got.len() != multipliers.len() {
+		return sv_refused(f"{multipliers.len()} multipliers for {got.len()} sources")
+	}
+	if got.len() == 0 {
+		return sv_refused("nothing is combined")
+	}
+	let mut sum = sv_big_sum_zero()
+	let mut equality = true
+	let mut strict = false
+	let mut i = 0
+	while i < got.len() {
+		let b = got[i].bound ?? return sv_refused(got[i].why)
+		let sign = multipliers[i].sign()
+		let is_eq = match b.rel {
+			SvRel::Eq => true,
+			else => false,
+		}
+		if !is_eq && sign < 0 {
+			let m = multipliers[i].to_text()
+			return sv_refused(f"multiplier {m} of source {i} is negative on an inequality")
+		}
+		if sign != 0 {
+			equality = equality && is_eq
+			let is_lt = match b.rel {
+				SvRel::Lt => true,
+				else => false,
+			}
+			strict = strict || (is_lt && sign > 0)
+			sum = sv_big_sum_add(sum, multipliers[i], b.row)
+		}
+		i += 1
+	}
+	if sum.cols.len() > 0 {
+		return sv_refused(f"x{sum.cols[0]} is left in the combination")
+	}
+	let c = sum.constant.sign()
+	let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le }
+	let contradiction = match rel {
+		SvRel::Le => c > 0,
+		SvRel::Lt => c >= 0,
+		SvRel::Eq => c != 0,
+	}
+	if !contradiction {
+		let ends = sum.constant.to_text()
+		return sv_refused(f"the combination ends in {ends} {sv_rel_text(rel)} 0, no contradiction")
+	}
+	let negated = sv_assumed_negated(assumed, lits)
+	if negated != "" {
+		return sv_refused(negated)
+	}
+	return sv_derived(SvEntry::Clause(lits.clone()))
+}
+
+/// Chvátal-Gomory: the bound `got` over the integers divided by `d`.
+pub fn sv_rule_round(got: ref SvSum, reals: ref Vec[u32], d: i64) -> SvRuled sync {
+	if d == 0 {
+		return sv_refused("a rounding by zero")
+	}
+	if d < 0 {
+		return sv_refused(f"a rounding by {d}, not positive")
+	}
+	let b = got.bound ?? return sv_refused(got.why)
+	let real = sv_real_in(reals, b.row)
+	if real != "" {
+		return sv_refused(real)
+	}
+	let mut ks: Vec[i64] = []
+	let mut i = 0
+	while i < b.row.ks.len() {
+		let k = b.row.ks[i]
+		if k % d != 0 {
+			return sv_refused(f"the coefficient {k} of x{b.row.cols[i]} is not divisible by {d}")
+		}
+		ks.push(k / d)
+		i += 1
+	}
+	let c = b.row.constant
+	let mut rel = SvRel::Le
+	let mut constant: i64 = 0
+	match b.rel {
+		SvRel::Le => { constant = sv_ceil_div(c, d) ?? return sv_refused("overflow") },
+		SvRel::Lt => {
+			constant = sv_ceil_div(c.checked_add(1) ?? return sv_refused("overflow"), d)
+				?? return sv_refused("overflow")
+		},
+		SvRel::Eq => {
+			if c % d != 0 {
+				// The GCD test: no integers make it hold.
+				ks = []
+				constant = 1
+			} else {
+				constant = c / d
+				rel = SvRel::Eq
+			}
+		},
+	}
+	let cols = if ks.len() == 0 { [] } else { b.row.cols.clone() }
+	let row = SvRow { cols: cols, ks: ks, constant: constant }
+	return sv_derived(SvEntry::Bound(SvBound { row: row, rel: rel }))
+}
+
+/// A clause read as a bound (#4075): `lits` are the literals of clause
+/// entry `id`, once each, `lit_got[i]` the bound `rowᵢ` of literal `i`, and
+/// guard `i` (`guard_got[i]`) times its multiplier `ks[i]` is `rowᵢ - 1 <=
+/// 0`; the bound `Σ rowᵢ + 1 - k <= 0`.
+pub fn sv_rule_clause_bound(
+	entries: ref Vec[SvEntry],
+	id: u32,
+	lits: ref Vec[u32],
+	lit_got: ref Vec[SvSum],
+	guard_got: ref Vec[SvSum],
+	ks: ref Vec[i64],
+) -> SvRuled sync {
+	let at = id as i64
+	if at >= entries.len() {
+		return sv_refused(f"entry {id} is no earlier entry")
+	}
+	let mut clause = match entries[at] {
+		SvEntry::Clause(c) => c.clone(),
+		else => return sv_refused(f"entry {id} is no clause"),
+	}
+	if lits.len() != guard_got.len() || lits.len() != ks.len() {
+		return sv_refused(
+			f"{lits.len()} literals, {guard_got.len()} guards and {ks.len()} multipliers",
+		)
+	}
+	clause.sort()
+	clause.dedup()
+	let mut named = lits.clone()
+	named.sort()
+	named.dedup()
+	if named.len() != lits.len() || named != clause {
+		return sv_refused(f"the literals are not those of clause {id}, once each")
+	}
+	let n = lits.len()
+	let mut row = sv_row_constant(1 - n)
+	let mut i = 0
+	while i < n {
+		let b = lit_got[i].bound ?? return sv_refused(lit_got[i].why)
+		let need = sv_row_sum(1, b.row, 1, sv_row_constant(-1)) ?? return sv_refused("overflow")
+		let guard = sv_combination([guard_got[i].clone()], [ks[i]])
+		let g = guard.bound ?? return sv_refused(guard.why)
+		if !sv_row_same(g.row, sv_row_reduced(need)) {
+			return sv_refused(f"guard {i} is not the bound that literal {lits[i]} is at most 1")
+		}
+		row = sv_row_sum(1, row, 1, b.row) ?? return sv_refused("overflow")
+		i += 1
+	}
+	return sv_derived(SvEntry::Bound(SvBound { row: sv_row_reduced(row), rel: SvRel::Le }))
+}
+
+/// `le <= 0 ∨ ge <= 0` with `le + ge = 1`: every integer value of `le` is on
+/// one side. The clause names the two atoms the replay adds after the
+/// `atoms` it has.
+pub fn sv_rule_split(
+	columns: u32,
+	reals: ref Vec[u32],
+	atoms: i64,
+	le: ref SvRow,
+	ge: ref SvRow,
+) -> SvRuled sync {
+	let why = sv_row_known(columns, le)
+	if why != "" {
+		return sv_refused(why)
+	}
+	let real = sv_real_in(reals, le)
+	if real != "" {
+		return sv_refused(real)
+	}
+	let both = sv_row_sum(1, le, 1, ge) ?? return sv_refused("overflow")
+	if both.cols.len() > 0 {
+		return sv_refused(f"the two sides are not one form: x{both.cols[0]} is left")
+	}
+	if both.constant > 1 {
+		return sv_refused(
+			f"the split leaves out an alternative: its sides add up to {both.constant}, not 1",
+		)
+	}
+	if both.constant < 1 {
+		return sv_refused("the split's sides overlap; it is not L <= k or L >= k + 1")
+	}
+	let first = atoms.checked_u32() ?? return sv_refused("overflow")
+	return sv_derived(SvEntry::Clause([sv_lit(first, false), sv_lit(first + 1, false)]))
+}
+
+/// `q = ⌊l / m⌋` for the next fresh column `q` after the `columns`: `0 <= l
+/// - m·q <= m - 1`, two bounds.
+pub fn sv_rule_extend(
+	columns: u32,
+	reals: ref Vec[u32],
+	l: ref SvRow,
+	m: i64,
+	q: u32,
+) -> SvRuled sync {
+	if m <= 0 {
+		return sv_refused(f"divisor {m} is not positive")
+	}
+	let why = sv_row_known(columns, l)
+	if why != "" {
+		return sv_refused(why)
+	}
+	let real = sv_real_in(reals, l)
+	if real != "" {
+		return sv_refused(real)
+	}
+	if q != columns {
+		return sv_refused(f"x{q} is not the next fresh column x{columns}")
+	}
+	let mq = SvRow { cols: [q], ks: [m], constant: 0 }
+	let below = sv_row_sum(-1, l, 1, mq) ?? return sv_refused("overflow")
+	let above0 = sv_row_sum(1, l, -1, mq) ?? return sv_refused("overflow")
+	let above = sv_row_sum(1, above0, -(m - 1), sv_row_constant(1)) ?? return sv_refused("overflow")
+	return SvRuled {
+		got: [
+			SvEntry::Bound(SvBound { row: below, rel: SvRel::Le }),
+			SvEntry::Bound(SvBound { row: above, rel: SvRel::Le }),
+		],
+		why: "",
+	}
+}
+
+/// XOR `k` of the query: its atoms among the `atoms`, ascending, each once.
+pub fn sv_rule_xor_input(query: ref SvQuery, k: u32, atoms: i64) -> SvRuled sync {
+	let at = k as i64
+	if at >= query.xors.len() {
+		return sv_refused(f"the query has no XOR {k}")
+	}
+	let x = query.xors[at]
+	let mut i = 0
+	while i < x.vars.len() {
+		if x.vars[i] as i64 >= atoms {
+			return sv_refused(f"atom {x.vars[i]} does not exist")
+		}
+		if i > 0 && x.vars[i - 1] >= x.vars[i] {
+			return sv_refused("its atoms are not ascending and each once")
+		}
+		i += 1
+	}
+	return sv_derived(SvEntry::Xor(x.vars.clone(), x.odd))
+}
+
+/// The GF(2) sum of the XOR entries `ids`: its atoms ascending and its
+/// parity, or why not where an id is no earlier XOR entry. `odd_in` is all
+/// `false` before and after, as long as the atoms.
+fn sv_xor_sum(entries: ref Vec[SvEntry], mut odd_in: Vec[bool], ids: ref Vec[u32]) -> SvXorSum {
+	let mut vars: Vec[u32] = []
+	let mut odd = false
+	let mut met: Vec[u32] = []
+	let mut why = ""
+	for id in ids {
 		let at = id as i64
-		if at >= self.entries.len() {
-			return f"entry {id} is no earlier entry"
+		if at >= entries.len() {
+			why = f"hint {id} is no earlier entry"
+			break
 		}
-		let mut clause = match self.entries[at] {
-			SvEntry::Clause(c) => c.clone(),
-			else => return f"entry {id} is no clause",
+		match entries[at] {
+			SvEntry::Xor(xs, o) => {
+				if o {
+					odd = !odd
+				}
+				for v in xs {
+					if !odd_in[v as i64] {
+						met.push(v)
+					}
+					odd_in[v as i64] = !odd_in[v as i64]
+				}
+			},
+			else => {
+				why = f"hint {id} is no XOR"
+				break
+			},
 		}
-		if lits.len() != guards.len() || lits.len() != ks.len() {
-			return f"{lits.len()} literals, {guards.len()} guards and {ks.len()} multipliers"
+	}
+	met.sort()
+	for v in met {
+		if odd_in[v as i64] {
+			vars.push(v)
+			odd_in[v as i64] = false
 		}
-		clause.sort()
-		clause.dedup()
-		let mut named = lits.clone()
-		named.sort()
-		named.dedup()
-		if named.len() != lits.len() || named != clause {
-			return f"the literals are not those of clause {id}, once each"
+	}
+	return SvXorSum { vars: vars, odd: odd, why: why }
+}
+
+/// The sum of the XOR entries `ids`, as an entry.
+pub fn sv_rule_xor_sum(
+	entries: ref Vec[SvEntry],
+	mut odd_in: Vec[bool],
+	ids: ref Vec[u32],
+) -> SvRuled sync {
+	let sum = sv_xor_sum(entries, odd_in, ids)
+	if sum.why != "" {
+		return sv_refused(sum.why)
+	}
+	return sv_derived(SvEntry::Xor(sum.vars, sum.odd))
+}
+
+/// The clause `lits` from the sum of the XOR entries `ids`: every atom of
+/// the sum is named by one of `lits`, and the assignment that makes every
+/// literal false gives the sum the other parity. `odd_in` and `value` are
+/// as in `sv_xor_sum` and `sv_rule_learn`.
+pub fn sv_rule_xor_clause(
+	entries: ref Vec[SvEntry],
+	mut odd_in: Vec[bool],
+	mut value: Vec[i64],
+	atoms: i64,
+	lits: ref Vec[u32],
+	ids: ref Vec[u32],
+) -> SvRuled sync {
+	let why = sv_lits_known(atoms, lits)
+	if why != "" {
+		return sv_refused(why)
+	}
+	let sum = sv_xor_sum(entries, odd_in, ids)
+	if sum.why != "" {
+		return sv_refused(sum.why)
+	}
+	let odd = sum.odd
+	// Every literal false: atom `l / 2` true where `l` is a negation.
+	let mut result = ""
+	for l in lits {
+		let a = (l / 2) as i64
+		let v: i64 = if l % 2 == 1 { 1 } else { -1 }
+		if value[a] == -v {
+			result = f"atom {a} is named twice with both signs"
 		}
-		let n = lits.len()
-		let mut row = sv_row_constant(1 - n)
-		let mut i = 0
-		while i < n {
-			let got = self.source(SvSrc::Lit(lits[i]))
-			let b = got.bound ?? return got.why
-			let need = sv_row_sum(1, b.row, 1, sv_row_constant(-1)) ?? return "overflow"
-			let guard = self.combination([guards[i].clone()], [ks[i]])
-			let g = guard.bound ?? return guard.why
-			if !sv_row_same(g.row, sv_row_reduced(need)) {
-				return f"guard {i} is not the bound that literal {lits[i]} is at most 1"
+		value[a] = v
+	}
+	let mut parity = false
+	for v in sum.vars {
+		let a = v as i64
+		if value[a] == 0 {
+			result = f"atom {v} of the sum is named by no literal"
+		}
+		if value[a] > 0 {
+			parity = !parity
+		}
+	}
+	for l in lits {
+		value[(l / 2) as i64] = 0
+	}
+	if result != "" {
+		return sv_refused(result)
+	}
+	if parity == odd {
+		return sv_refused("the clause's falsifying assignment satisfies the sum")
+	}
+	return sv_derived(SvEntry::Clause(lits.clone()))
+}
+
+/// The XOR over `vars` with parity `odd`, gathered from the clause entries
+/// `ids`: every clause names atoms of `vars` only, each once, and forbids
+/// the assignments that agree with its falsifying literals on the atoms it
+/// names (all of them where it names every atom). Each clause forbids an
+/// assignment of the other parity no earlier one did, and together they
+/// forbid all 2^(k-1) of them; then every model of the clauses has parity
+/// `odd`. The assignments the clauses forbid, counted with their repeats,
+/// are at most 2^(k+2), so the check stays linear in the size of the XOR.
+pub fn sv_rule_xor_gather(
+	entries: ref Vec[SvEntry],
+	atoms: i64,
+	vars: ref Vec[u32],
+	odd: bool,
+	ids: ref Vec[u32],
+) -> SvRuled sync {
+	let k = vars.len()
+	if k == 0 || k > 20 {
+		return sv_refused(f"a gathered XOR has 1 to 20 atoms, not {k}")
+	}
+	let mut i = 0
+	while i < k {
+		if vars[i] as i64 >= atoms {
+			return sv_refused(f"atom {vars[i]} does not exist")
+		}
+		if i > 0 && vars[i - 1] >= vars[i] {
+			return sv_refused("its atoms are not ascending and each once")
+		}
+		i += 1
+	}
+	let half: i64 = 1 << (k - 1)
+	let all: i64 = 2 * half - 1
+	let mut budget: i64 = 8 * half
+	let mut seen: Vec[bool] = []
+	for _ in 0..<(2 * half) {
+		seen.push(false)
+	}
+	let mut forbidden: i64 = 0
+	for id in ids {
+		let at = id as i64
+		if at >= entries.len() {
+			return sv_refused(f"hint {id} is no earlier entry")
+		}
+		let mut mask: i64 = 0
+		let mut named: i64 = 0
+		let mut why = ""
+		match entries[at] {
+			SvEntry::Clause(lits) => {
+				for l in lits {
+					let a = l / 2
+					let mut j = 0
+					while j < k && vars[j] != a {
+						j += 1
+					}
+					if j == k {
+						why = f"clause {id} names atom {a} outside the XOR"
+						break
+					}
+					if (named & (1 << j)) != 0 {
+						why = f"clause {id} names atom {a} twice"
+						break
+					}
+					named = named | (1 << j)
+					if l % 2 == 1 {
+						mask = mask | (1 << j)
+					}
+				}
+			},
+			else => { why = f"hint {id} is no clause" },
+		}
+		if why != "" {
+			return sv_refused(why)
+		}
+		// The assignments it forbids set its negated atoms true, its other
+		// atoms false, and the atoms it does not name freely.
+		let free = all ^ named
+		let mut fresh = false
+		let mut wrong = false
+		let mut sub = free
+		let mut more = true
+		while more {
+			budget -= 1
+			if budget < 0 {
+				return sv_refused(f"the clauses forbid more than {8 * half} assignments")
 			}
-			row = sv_row_sum(1, row, 1, b.row) ?? return "overflow"
-			i += 1
+			let a = mask | sub
+			let mut parity = false
+			let mut m = a
+			while m != 0 {
+				parity = !parity
+				m = m & (m - 1)
+			}
+			if parity != odd {
+				wrong = true
+				if !seen[a] {
+					seen[a] = true
+					forbidden += 1
+					fresh = true
+				}
+			}
+			more = sub != 0
+			sub = (sub - 1) & free
 		}
-		self.entries.push(SvEntry::Bound(SvBound { row: sv_row_reduced(row), rel: SvRel::Le }))
-		return ""
+		if !wrong {
+			return sv_refused(f"clause {id} forbids an assignment of the XOR's parity")
+		}
+		if !fresh {
+			return sv_refused(f"clause {id} forbids no assignment not forbidden before")
+		}
 	}
-
-	/// `le <= 0 ∨ ge <= 0` with `le + ge = 1`: every integer value of `le`
-	/// is on one side.
-	fn split(ref mut self, le: ref SvRow, ge: ref SvRow) -> String {
-		let why = self.row_known(le)
-		if why != "" {
-			return why
-		}
-		let real = self.real_in(le)
-		if real != "" {
-			return real
-		}
-		let both = sv_row_sum(1, le, 1, ge) ?? return "overflow"
-		if both.cols.len() > 0 {
-			return f"the two sides are not one form: x{both.cols[0]} is left"
-		}
-		if both.constant > 1 {
-			return f"the split leaves out an alternative: its sides add up to {both.constant}, not 1"
-		}
-		if both.constant < 1 {
-			return "the split's sides overlap; it is not L <= k or L >= k + 1"
-		}
-		let first = self.atoms.len().checked_u32() ?? return "overflow"
-		self.atoms.push(SvAtom { row: le.clone(), rel: SvRel::Le })
-		self.atoms.push(SvAtom { row: ge.clone(), rel: SvRel::Le })
-		return self.add_clause([sv_lit(first, false), sv_lit(first + 1, false)])
+	if forbidden != half {
+		return sv_refused(
+			f"the clauses forbid {forbidden} of the {half} assignments of the other parity",
+		)
 	}
-
-	/// `q = ⌊l / m⌋`: `0 <= l - m·q <= m - 1`.
-	fn extend(ref mut self, l: ref SvRow, m: i64, q: u32) -> String {
-		if m <= 0 {
-			return f"divisor {m} is not positive"
-		}
-		let why = self.row_known(l)
-		if why != "" {
-			return why
-		}
-		let real = self.real_in(l)
-		if real != "" {
-			return real
-		}
-		if q != self.columns {
-			return f"x{q} is not the next fresh column x{self.columns}"
-		}
-		self.columns += 1
-		let mq = SvRow { cols: [q], ks: [m], constant: 0 }
-		let below = sv_row_sum(-1, l, 1, mq) ?? return "overflow"
-		let above0 = sv_row_sum(1, l, -1, mq) ?? return "overflow"
-		let above = sv_row_sum(1, above0, -(m - 1), sv_row_constant(1)) ?? return "overflow"
-		self.entries.push(SvEntry::Bound(SvBound { row: below, rel: SvRel::Le }))
-		self.entries.push(SvEntry::Bound(SvBound { row: above, rel: SvRel::Le }))
-		return ""
-	}
+	return sv_derived(SvEntry::Xor(vars.clone(), odd))
 }
 
 /// **A `Substitute` step's check** (ADR-solver-proof-rules-v1 D3): `""`
@@ -1175,12 +1338,60 @@ fn sv_substitute_why(
 		return "the witness has an odd length"
 	}
 	let mut image: Vec[u32] = []
+	let mut mapped: Vec[bool] = [false; n]
+	let unread = sv_witness_image(atoms, witness, image, mapped)
+	if unread != "" {
+		return unread
+	}
+	let mut value: Vec[i64] = [0; n]
+	for l in lits {
+		if sv_value(value, l) > 0 {
+			// A tautology.
+			return ""
+		}
+		sv_assign(value, l ^ 1)
+	}
+	let mut alive: collections::BTreeSet[Vec[u32]] = collections::BTreeSet()
+	let touched = sv_clauses_alive(entries, mapped, alive)
+	if touched != "" {
+		return touched
+	}
+	let mut at = 0
+	while at <= entries.len() {
+		let clause = if at < entries.len() {
+			match entries[at] {
+				SvEntry::Clause(c) => c,
+				else => {
+					at += 1
+					continue
+				},
+			}
+		} else {
+			lits
+		}
+		if !sv_image_follows(entries, alive, image, value, clause) {
+			let what = if at < entries.len() { f"entry {at}" } else { "the clause" }
+			return f"the image of {what} does not follow"
+		}
+		at += 1
+	}
+	return ""
+}
+
+/// `witness` read into `image`, the literal or constant of each literal of
+/// `atoms`, and `mapped`, the atoms it maps: `""`, or why it is no witness.
+fn sv_witness_image(
+	atoms: ref Vec[SvAtom],
+	witness: ref Vec[u32],
+	mut image: Vec[u32],
+	mut mapped: Vec[bool],
+) -> String {
+	let n = atoms.len()
 	let mut l: u32 = 0
 	while (l / 2) as i64 < n {
 		image.push(l)
 		l += 1
 	}
-	let mut mapped: Vec[bool] = [false; n]
 	let mut i = 0
 	while i < witness.len() {
 		let key = witness[i]
@@ -1209,15 +1420,16 @@ fn sv_substitute_why(
 			to ^ 1
 		}
 	}
-	let mut value: Vec[i64] = [0; n]
-	for l in lits {
-		if sv_value(value, l) > 0 {
-			// A tautology.
-			return ""
-		}
-		sv_assign(value, l ^ 1)
-	}
-	let mut alive: collections::BTreeSet[Vec[u32]] = collections::BTreeSet()
+	return ""
+}
+
+/// The clauses alive in `entries` into `alive`, each sorted and without a
+/// literal twice: `""`, or which XOR alive an atom of `mapped` is in.
+fn sv_clauses_alive(
+	entries: ref Vec[SvEntry],
+	mapped: ref Vec[bool],
+	mut alive: collections::BTreeSet[Vec[u32]],
+) -> String {
 	let mut at = 0
 	while at < entries.len() {
 		match entries[at] {
@@ -1238,47 +1450,40 @@ fn sv_substitute_why(
 		}
 		at += 1
 	}
-	at = 0
-	while at <= entries.len() {
-		let clause = if at < entries.len() {
-			match entries[at] {
-				SvEntry::Clause(c) => c,
-				else => {
-					at += 1
-					continue
-				},
-			}
-		} else {
-			lits
-		}
-		let mut full: Vec[u32] = []
-		let mut holds = false
-		for l in clause {
-			let m = image[l as i64]
-			if m == SV_TRUE || (m != SV_FALSE && sv_value(value, m) > 0) {
-				holds = true
-				break
-			}
-			if m != SV_FALSE {
-				full.push(m)
-			}
-		}
-		if !holds {
-			full.sort()
-			full.dedup()
-			let mut k = 1
-			while k < full.len() && !holds {
-				holds = full[k - 1] == (full[k] ^ 1)
-				k += 1
-			}
-		}
-		if !holds && !alive.contains(full) && !sv_refutes(entries, value, full) {
-			let what = if at < entries.len() { f"entry {at}" } else { "the clause" }
-			return f"the image of {what} does not follow"
-		}
-		at += 1
-	}
 	return ""
+}
+
+/// Whether the image of `clause` holds: a literal of it is true in `value`,
+/// it is a tautology or a clause alive, or its negation is refuted.
+fn sv_image_follows(
+	entries: ref Vec[SvEntry],
+	alive: ref collections::BTreeSet[Vec[u32]],
+	image: ref Vec[u32],
+	mut value: Vec[i64],
+	clause: ref Vec[u32],
+) -> bool {
+	let mut full: Vec[u32] = []
+	let mut holds = false
+	for l in clause {
+		let m = image[l as i64]
+		if m == SV_TRUE || (m != SV_FALSE && sv_value(value, m) > 0) {
+			holds = true
+			break
+		}
+		if m != SV_FALSE {
+			full.push(m)
+		}
+	}
+	if !holds {
+		full.sort()
+		full.dedup()
+		let mut k = 1
+		while k < full.len() && !holds {
+			holds = full[k - 1] == (full[k] ^ 1)
+			k += 1
+		}
+	}
+	return holds || alive.contains(full) || sv_refutes(entries, value, full)
 }
 
 /// Whether unit propagation over the clauses of `entries`, from `value` and

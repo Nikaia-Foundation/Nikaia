@@ -70,11 +70,15 @@
 //
 // Counts, not a clock (docs/measuring.md): instructions and mispredicted
 // branches (`--branch-sim=yes`, conditional and indirect) over the whole
-// process, divided by the problem's unit (a step, a row), every program with
-// overflow checks off. The Rust entry is built as the game builds it
-// (`opt-level = 3`, one codegen unit, its `target-cpu`); the Nikaia program
-// as a user builds it, with the same `opt-level` and unit count, for
-// `x86-64-v3`, the least level that holds the game's `ivybridge`.
+// process, divided by the problem's unit (a step, a row). The Rust entry is
+// built as the game builds it (`opt-level = 3`, one codegen unit, its
+// `target-cpu`; Cargo's release default has no overflow checks) and linked
+// statically with glibc, as a Nikaia program is (ADR-static-link-v1); the
+// Nikaia program as a user builds it, overflow checks on but those it proves,
+// with the same `opt-level` and unit count, for `x86-64-v3`, the least level
+// that holds the game's `ivybridge`. The table counts it once more with the
+// overflow checks off, in rows labelled `checks off`; `--tsv` and `--time`
+// take the default build alone.
 use std::cli
 use std::fs
 use std::process
@@ -432,7 +436,7 @@ fn json_game(input: String) -> Game {
 }
 
 fn root() -> String throws {
-	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	return process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 }
 
 fn toolchain(repo: String) -> String throws {
@@ -450,7 +454,7 @@ fn toolchain(repo: String) -> String throws {
 // as an option, so the run-time check of `raw-sinks = "warn"` refused it
 // (ADR-raw-sinks-1).
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", f"set -e\n{script}"])
+	return process::command("sh", ["-c", f"set -e\n{script}"]).run()
 }
 
 fn must(script: String, what: String) throws {
@@ -463,7 +467,7 @@ fn must(script: String, what: String) throws {
 
 // --- the builds ------------------------------------------------------------
 
-// One program, built with overflow checks off.
+// One program, built.
 struct Program {
 	bin: String,
 	// The environment each run of it gets (`VAR=value `), else empty.
@@ -473,10 +477,12 @@ struct Program {
 	source: String,
 }
 
-// A Rust entry of `game`, in a target directory of the game's CPU.
+// A Rust entry of `game`, in a target directory of the game's CPU, linked
+// statically with glibc, as every Nikaia program is (ADR-static-link-v1 D1),
+// so neither side pays the dynamic loader.
 fn build_rust(repo: String, work: String, game: Game, entry: Entry) -> Program throws {
 	must(
-		f"RUSTFLAGS='-C target-cpu={game.cpu} -C overflow-checks=off' CARGO_TARGET_DIR={work}/rust-{game.cpu}-off cargo build -q --release --bin {entry.bin} --manifest-path {repo}/benches/game/Cargo.toml",
+		f"RUSTFLAGS='-C target-cpu={game.cpu} -C target-feature=+crt-static' CARGO_TARGET_DIR={work}/rust-{game.cpu} cargo build -q --release --bin {entry.bin} --manifest-path {repo}/benches/game/Cargo.toml",
 		f"cargo build of {entry.bin}",
 	)
 	let mut env = String()
@@ -484,7 +490,7 @@ fn build_rust(repo: String, work: String, game: Game, entry: Entry) -> Program t
 		env.push_str(f"{entry.env} ")
 	}
 	return Program {
-		bin: f"{work}/rust-{game.cpu}-off/release/{entry.bin}",
+		bin: f"{work}/rust-{game.cpu}/release/{entry.bin}",
 		env: env,
 		source: entry.source.clone(),
 	}
@@ -521,7 +527,7 @@ fn run_args(nikaia: String, repo: String, work: String, game: Game) -> String th
 	let words: Vec[String] = game.input.split_whitespace().collect()
 	let file = f"{work}/out/{game.name}.input"
 	if words[0].ends_with(".nika") {
-		let maker = build_nikaia(nikaia, repo, work, game, words[0], "-input", "x86-64")
+		let maker = build_nikaia(nikaia, repo, work, game, words[0], "-input", "x86-64", false)
 		must(f"{maker.bin} {words[1]} > {file}", f"the input of {game.name} ({game.input})")
 	}
 	for source in games() {
@@ -537,8 +543,9 @@ fn run_args(nikaia: String, repo: String, work: String, game: Game) -> String th
 }
 
 // The Nikaia program `source_file` (`kind` names it in the paths) as a
-// project of its own at the CPU level `cpu`, built with overflow checks off;
-// the binary is copied out to `{work}/bin/{name}{kind}.{cpu}`.
+// project of its own at the CPU level `cpu`: Nikaia's default build, or with
+// `checks_off` the same without rustc's overflow checks; the binary is copied
+// out to `{work}/bin/{name}{kind}.{cpu}`.
 fn build_nikaia(
 	nikaia: String,
 	repo: String,
@@ -547,6 +554,7 @@ fn build_nikaia(
 	source_file: String,
 	kind: String,
 	cpu: String,
+	checks_off: bool,
 ) -> Program throws {
 	let dir = f"{work}/{game.name}{kind}"
 	let bin = f"{work}/bin/{game.name}{kind}.{cpu}"
@@ -575,8 +583,9 @@ stdin = true
 	// row runs on the blocking path (`io-method`, ADR-303 D5), as the Rust
 	// entries read.
 	fs::write(f"{dir}/runtime.toml", fs::Root::Anywhere, "io-method = \"blocking\"\n")
+	let flags = if checks_off { "RUSTFLAGS='-C overflow-checks=off' " } else { "" }
 	must(
-		f"cd {dir} && RUSTFLAGS='-C overflow-checks=off' {nikaia} build --cpu={cpu} >build.log 2>&1 && cp target/nikaia/bin/game {bin}",
+		f"cd {dir} && {flags}{nikaia} build --cpu={cpu} >build.log 2>&1 && cp target/nikaia/bin/game {bin}",
 		f"nikaia build of {game.name}{kind} ({cpu}, log in {dir}/build.log)",
 	)
 	return Program {
@@ -651,10 +660,10 @@ fn per(n: i64, units: i64, places: i64) -> String {
 // The length of `source` in tokens (`scripts/tokens.nika`).
 fn tokens(repo: String, nikaia: String, source: String) -> String throws {
 	if source.is_empty() { return "" }
-	let r = process::run(
+	let r = process::command(
 		nikaia,
-		["run", "scripts/tokens.nika", "--", source]; dir: repo,
-	)
+		["run", "scripts/tokens.nika", "--", source],
+	).dir(repo).run()
 	let fields: Vec[String] = r.stdout.trim().split_whitespace().collect()
 	return fields[0].clone()
 }
@@ -699,7 +708,8 @@ fn table_row(
 
 // One problem's two rows (#3476): the safe Nikaia program against the
 // fastest Rust entry with no `unsafe`, and the unsafe one (where none, the
-// safe one again) against the fastest entry, all at the history's setting.
+// safe one again) against the fastest entry, each in Nikaia's default build,
+// the history's setting, and below it in the build with overflow checks off.
 fn measure(
 	nikaia: String,
 	repo: String,
@@ -708,16 +718,30 @@ fn measure(
 	args: String,
 	units: i64,
 ) -> String throws {
-	let safe = build_nikaia(nikaia, repo, work, game, game.speed, "-safe", "x86-64-v3")
-	let mut programs: Vec[Program] = [safe.clone()]
+	let v3 = "x86-64-v3"
+	let safe = build_nikaia(nikaia, repo, work, game, game.speed, "-safe", v3, false)
+	let safe_off = build_nikaia(nikaia, repo, work, game, game.speed, "-safe-checks-off", v3, true)
+	let mut programs: Vec[Program] = [safe.clone(), safe_off.clone()]
 	let mut fast = safe.clone()
+	let mut fast_off = safe_off.clone()
 	let mut fast_name = f"`{file_name(game.speed)}`, no unsafe needed"
 	let mut fast_source = game.speed.clone()
 	if !game.speed_unsafe.is_empty() {
 		fast_source = game.speed_unsafe.clone()
-		fast = build_nikaia(nikaia, repo, work, game, game.speed_unsafe, "-unsafe", "x86-64-v3")
+		fast = build_nikaia(nikaia, repo, work, game, game.speed_unsafe, "-unsafe", v3, false)
+		fast_off = build_nikaia(
+			nikaia,
+			repo,
+			work,
+			game,
+			game.speed_unsafe,
+			"-unsafe-checks-off",
+			v3,
+			true,
+		)
 		fast_name = f"`{file_name(game.speed_unsafe)}`"
 		programs.push(fast.clone())
+		programs.push(fast_off.clone())
 	}
 	let rust = build_rust(repo, work, game, game.rust)
 	programs.push(rust.clone())
@@ -740,49 +764,62 @@ fn measure(
 		}
 	}
 	same_output(work, programs, args)
-	let n_safe = count(work, safe, args)
-	let n_fast = if !game.speed_unsafe.is_empty() { count(work, fast, args) } else { n_safe }
+	let mut n_safe: Vec[Count] = []
+	for p in [safe, safe_off] {
+		n_safe.push(count(work, p, args))
+	}
+	let mut n_fast = n_safe.clone()
+	if !game.speed_unsafe.is_empty() {
+		n_fast = []
+		for p in [fast, fast_off] {
+			n_fast.push(count(work, p, args))
+		}
+	}
 	let n_rust = count(work, rust, args)
 	let n_rust_safe = if !game.rust_safe.source.is_empty() && game.no_safe.is_empty() {
 		count(work, rust_safe, args)
 	} else {
 		n_rust
 	}
-	let mut out = table_row(
-		repo,
-		nikaia,
-		game,
-		units,
-		"safe",
-		f"`{file_name(game.speed)}`",
-		game.speed.clone(),
-		n_safe,
-		safe_label,
-		safe_source,
-		n_rust_safe,
-	)
-	out.push_str(
-		table_row(
+	let mut out = String()
+	for (i, build) in ["", ", checks off"].iter().enumerate() {
+		out.push_str(table_row(
 			repo,
 			nikaia,
 			game,
 			units,
-			"unsafe",
+			f"safe{build}",
+			f"`{file_name(game.speed)}`",
+			game.speed.clone(),
+			n_safe[i],
+			safe_label,
+			safe_source,
+			n_rust_safe,
+		))
+	}
+	for (i, build) in ["", ", checks off"].iter().enumerate() {
+		out.push_str(table_row(
+			repo,
+			nikaia,
+			game,
+			units,
+			f"unsafe{build}",
 			fast_name,
 			fast_source,
-			n_fast,
+			n_fast[i],
 			game.rust.label,
 			game.rust.source.clone(),
 			n_rust,
-		),
-	)
+		))
+	}
 	return out
 }
 
 // --- the rows of the history (#3290) ---------------------------------------
 
 // One row of `--tsv`: `suite case variant instructions mispredicted`,
-// tab-separated, the counts over the whole process with checks off.
+// tab-separated, the counts over the whole process, a Nikaia program's in its
+// default build.
 fn tsv_row(case: String, variant: String, counted: Count) -> String {
 	return f"game\t{case}\t{variant}\t{counted.instructions}\t{counted.mispredicted}\n"
 }
@@ -801,7 +838,7 @@ fn rust_row(rows: String, case: String, variant: String) -> String {
 // (`rust`) and the fastest safe one (`rust-safe`), each from `rows` where it
 // holds it, the safe Nikaia program (`speed`) and the unsafe one
 // (`speed-unsafe`, where there is one), each at `x86-64-v3` (the least level
-// that holds the entries' `ivybridge`) and with overflow checks off. Where
+// that holds the entries' `ivybridge`) in Nikaia's default build. Where
 // one entry is the fastest and safe, its row is given under both names; where
 // no safe entry is counted, `rust-safe` is left out. Then a `size:VARIANT`
 // row for each program: its tokens and its `unsafe` blocks. `dry` builds and
@@ -860,7 +897,16 @@ fn measure_tsv(
 	variants.push("speed")
 	sources.push(("speed", game.speed.clone()))
 	if !dry {
-		programs.push(build_nikaia(nikaia, repo, work, game, game.speed, "-safe", "x86-64-v3"))
+		programs.push(build_nikaia(
+			nikaia,
+			repo,
+			work,
+			game,
+			game.speed,
+			"-safe",
+			"x86-64-v3",
+			false,
+		))
 	}
 	if !game.speed_unsafe.is_empty() {
 		variants.push("speed-unsafe")
@@ -874,6 +920,7 @@ fn measure_tsv(
 				game.speed_unsafe,
 				"-unsafe",
 				"x86-64-v3",
+				false,
 			))
 		}
 	}
@@ -1677,7 +1724,7 @@ fn time_tsv(
 	for (variant, source, kind) in ours {
 		let mut program = Program { bin: variant.clone(), env: String(), source: source.clone() }
 		if !dry {
-			program = build_nikaia(nikaia, repo, work, game, source, kind, "x86-64-v3")
+			program = build_nikaia(nikaia, repo, work, game, source, kind, "x86-64-v3", false)
 		}
 		timed.push(Timed { variant: variant.clone(), program: program })
 	}
@@ -2089,7 +2136,7 @@ fn main() throws {
 	let cpu = sh("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2").stdout.trim().clone()
 	println(f"Nikaia {version}, {rustc}, {cpu}")
 	println("callgrind; every program of a problem prints the same, byte for byte")
-	println("Every program built with overflow checks off, Nikaia at `--cpu=x86-64-v3` with its default build, which drops the checks the compiler proves (ADR-prover-checks-v2 D11), Rust at its entry's `target-cpu`. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.")
+	println("Nikaia at `--cpu=x86-64-v3` in its default build, which keeps its overflow checks but those the compiler proves (ADR-prover-checks-v2 D11); a row `checks off` is the same program built with `-C overflow-checks=off`. Rust at its entry's `target-cpu` in Cargo's release default, which has no overflow checks. Both are linked statically with glibc; the C and C++ entries are built as the game builds them. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.")
 	print(said)
 	println("")
 	println("| problem | row | Nikaia program | tokens | `unsafe` | instructions | mispredicted | Rust program | tokens | `unsafe` | instructions | mispredicted | Nikaia / Rust |")

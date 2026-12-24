@@ -29,7 +29,7 @@ pub(crate) fn rust_format_escape(text: &str) -> String {
                     if inner == '}' { break; }
                 }
             }
-        } else if c == '{' { out.push_str("{{"); } else if c == '}' { out.push_str("}}"); } else { out.push(c); }
+        } else if c == '{' { out.push_str(&nikaia_std::block::Text::from("{{")); } else if c == '}' { out.push_str(&nikaia_std::block::Text::from("}}")); } else { out.push(c); }
     }
     out
 }

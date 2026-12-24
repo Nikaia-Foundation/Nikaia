@@ -17,7 +17,8 @@ views = ["items: borrowed", "why: borrowed"]
 signature = "(ref mut self, items: ref Vec[LgItem], why: ref collections::BTreeSet[i64])"
 
 [fn."LgChecking::absorb"]
-sync = "inferred"
+pub = true
+sync = true
 panics = false
 touches = []
 views = ["items: borrowed"]
@@ -81,7 +82,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(ref self, name: ref String) -> String"
+signature = "(ref self, name: String) -> String"
 
 [fn."LgNormal::text"]
 pub = true
@@ -118,6 +119,20 @@ panics = true
 touches = []
 views = ["a: borrowed"]
 signature = "(ref mut self, a: ref String) -> LgTermRead"
+
+[fn."LgReader::chained"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["op: borrowed", "args: borrowed"]
+signature = "(ref mut self, op: String, args: ref Vec[i64]) -> i64"
+
+[fn."LgReader::folded"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["op: borrowed", "args: borrowed"]
+signature = "(ref mut self, op: String, args: ref Vec[i64]) -> i64"
 
 [fn."LgReader::term"]
 sync = "inferred"
@@ -920,26 +935,6 @@ panics = true
 touches = []
 signature = "(ref mut self, keep p: SvPoly, keep m: bigint::BigInt) -> String"
 
-[fn."SvReplay::big_farkas"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-views = ["log: borrowed", "lits: borrowed", "sources: borrowed", "multipliers: borrowed"]
-signature = "(ref mut self, log: ref SvSteps, lits: ref Vec[u32], sources: ref Vec[SvSrc], multipliers: ref Vec[bigint::BigInt], den: i64) -> String"
-
-[fn."SvReplay::clause_bound"]
-sync = "inferred"
-panics = true
-views = ["lits: borrowed", "guards: borrowed", "ks: borrowed"]
-signature = "(ref mut self, id: u32, lits: ref Vec[u32], guards: ref Vec[SvSrc], ks: ref Vec[i64]) -> String"
-
-[fn."SvReplay::combination"]
-sync = "inferred"
-panics = true
-views = ["sources: borrowed", "multipliers: borrowed"]
-signature = "(ref self, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> SvSum"
-
 [fn."SvReplay::define"]
 sync = "inferred"
 panics = true
@@ -947,12 +942,6 @@ places = true
 touches = []
 views = ["flat: borrowed", "hints: borrowed"]
 signature = "(ref mut self, atom: u32, flat: ref Vec[u32], hints: ref Vec[u32]) -> String"
-
-[fn."SvReplay::delete"]
-sync = "inferred"
-panics = false
-touches = []
-signature = "(ref mut self, id: u32) -> String"
 
 [fn."SvReplay::euf_clause"]
 sync = "inferred"
@@ -962,34 +951,12 @@ touches = []
 views = ["query: borrowed", "lits: borrowed"]
 signature = "(ref mut self, query: ref SvQuery, lits: ref Vec[u32]) -> String"
 
-[fn."SvReplay::extend"]
+[fn."SvReplay::keep"]
 sync = "inferred"
-panics = true
-touches = []
-views = ["l: borrowed"]
-signature = "(ref mut self, l: ref SvRow, m: i64, q: u32) -> String"
-
-[fn."SvReplay::farkas"]
-sync = "inferred"
-panics = true
-places = true
-views = ["log: borrowed", "lits: borrowed", "sources: borrowed", "multipliers: borrowed"]
-signature = "(ref mut self, log: ref SvSteps, lits: ref Vec[u32], sources: ref Vec[SvSrc], multipliers: ref Vec[i64], den: i64) -> String"
-
-[fn."SvReplay::input"]
-sync = "inferred"
+keeps = ["ruled"]
 panics = false
 touches = []
-views = ["query: borrowed"]
-signature = "(ref mut self, query: ref SvQuery, c: u32) -> String"
-
-[fn."SvReplay::learn"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-views = ["lits: borrowed", "hints: borrowed"]
-signature = "(ref mut self, lits: ref Vec[u32], hints: ref Vec[u32]) -> String"
+signature = "(ref mut self, keep ruled: SvRuled) -> String"
 
 [fn."SvReplay::lits_known"]
 sync = "inferred"
@@ -1025,25 +992,12 @@ places = true
 views = ["ids: borrowed", "ks: borrowed"]
 signature = "(ref mut self, ids: ref Vec[u32], ks: ref Vec[bigint::BigInt]) -> String"
 
-[fn."SvReplay::real_in"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["row: borrowed"]
-signature = "(ref self, row: ref SvRow) -> String"
-
 [fn."SvReplay::resolvent_why"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["p: borrowed", "q: borrowed"]
 signature = "(ref self, p: ref Vec[u32], q: ref Vec[u32], hint: u32) -> String"
-
-[fn."SvReplay::round"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(ref mut self, id: u32, d: i64) -> String"
 
 [fn."SvReplay::row_known"]
 sync = "inferred"
@@ -1052,6 +1006,12 @@ touches = []
 views = ["row: borrowed"]
 signature = "(ref self, row: ref SvRow) -> String"
 
+[fn."SvReplay::scratch"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref mut self)"
+
 [fn."SvReplay::source"]
 sync = "inferred"
 panics = true
@@ -1059,12 +1019,12 @@ touches = []
 views = ["src: borrowed"]
 signature = "(ref self, src: ref SvSrc) -> SvSum"
 
-[fn."SvReplay::split"]
+[fn."SvReplay::sources"]
 sync = "inferred"
 panics = true
 touches = []
-views = ["le: borrowed", "ge: borrowed"]
-signature = "(ref mut self, le: ref SvRow, ge: ref SvRow) -> String"
+views = ["sources: borrowed"]
+signature = "(ref self, sources: ref Vec[SvSrc]) -> Vec[SvSum]"
 
 [fn."SvReplay::step"]
 sync = "inferred"
@@ -1073,36 +1033,13 @@ places = true
 views = ["query: borrowed", "log: borrowed", "step: borrowed"]
 signature = "(ref mut self, query: ref SvQuery, log: ref SvSteps, step: ref SvStep) -> String"
 
-[fn."SvReplay::xor_clause"]
+[fn."SvReplay::uncovered"]
 sync = "inferred"
 panics = true
 places = true
 touches = []
-views = ["lits: borrowed", "ids: borrowed"]
-signature = "(ref mut self, lits: ref Vec[u32], ids: ref Vec[u32]) -> String"
-
-[fn."SvReplay::xor_gather"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-views = ["vars: borrowed", "ids: borrowed"]
-signature = "(ref mut self, vars: ref Vec[u32], odd: bool, ids: ref Vec[u32]) -> String"
-
-[fn."SvReplay::xor_input"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["query: borrowed"]
-signature = "(ref mut self, query: ref SvQuery, k: u32) -> String"
-
-[fn."SvReplay::xor_sum"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-views = ["ids: borrowed"]
-signature = "(ref mut self, ids: ref Vec[u32]) -> SvXorSum"
+views = ["log: borrowed", "sources: borrowed", "multipliers: borrowed", "lits: borrowed"]
+signature = "(ref mut self, log: ref SvSteps, sources: ref Vec[SvSrc], multipliers: ref Vec[i64], lits: ref Vec[u32]) -> Vec[u32]?"
 
 [fn."SvRowSum::add"]
 sync = "inferred"
@@ -4151,7 +4088,8 @@ touches = []
 signature = "(ref self, id: i64, mut names: collections::BTreeSet[String], mut visits: i64) -> bool"
 
 [fn."lg_add"]
-sync = "inferred"
+pub = true
+sync = true
 keeps = ["a"]
 panics = false
 touches = []
@@ -4219,6 +4157,20 @@ touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> String"
 
+[fn."lg_atom_holds"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["indexed: borrowed", "a: borrowed"]
+signature = "(indexed: ref LgIndexed, n: i64, a: ref collections::BTreeMap[String, bigint::BigInt]) -> bool"
+
+[fn."lg_atom_kept"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["atom: borrowed", "values: borrowed"]
+signature = "(atom: ref LgLin, values: ref collections::BTreeMap[String, i64]) -> bool"
+
 [fn."lg_bool_known"]
 sync = "inferred"
 panics = true
@@ -4263,6 +4215,21 @@ places = true
 views = ["bounds: borrowed"]
 signature = "(bounds: ref Vec[LgLin]) -> i64"
 
+[fn."lg_branch_holds"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["indexed: borrowed", "branch: borrowed", "a: borrowed"]
+signature = "(indexed: ref LgIndexed, branch: ref LgChecking, a: ref collections::BTreeMap[String, bigint::BigInt]) -> bool"
+
+[fn."lg_branch_refuted"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["state: borrowed", "refutation: borrowed"]
+signature = "(state: ref LgBranch, refutation: ref LgRefutation) -> LgSearched"
+
 [fn."lg_budget"]
 pub = true
 sync = true
@@ -4281,7 +4248,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> LgParsed?"
+signature = "(text: String) -> LgParsed?"
 
 [fn."lg_certificate_of"]
 pub = true
@@ -4289,7 +4256,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> LgCertificate?"
+signature = "(text: String) -> LgCertificate?"
 
 [fn."lg_certificate_text"]
 pub = true
@@ -4527,7 +4494,7 @@ panics = true
 places = true
 touches = []
 views = ["arena: borrowed", "parts: borrowed", "first: borrowed"]
-signature = "(arena: ref TermArena, parts: ref Vec[i64], first: ref String) -> String"
+signature = "(arena: ref TermArena, parts: ref Vec[i64], first: String) -> String"
 
 [fn."lg_horn_write"]
 pub = true
@@ -4547,7 +4514,8 @@ views = ["w: borrowed", "alternatives: borrowed", "hull: borrowed", "held: borro
 signature = "(w: ref LgWalked, at: i64, alternatives: ref Vec[Vec[LgItem]], hull: ref LgLin, held: ref LgHolding, mut ex: LgExporting) -> LgHolding"
 
 [fn."lg_indexed"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 places = true
 touches = []
@@ -4568,6 +4536,13 @@ touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> bool"
 
+[fn."lg_items_hold"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["indexed: borrowed", "items: borrowed", "a: borrowed"]
+signature = "(indexed: ref LgIndexed, items: ref Vec[LgItem], a: ref collections::BTreeMap[String, bigint::BigInt], depth: i64) -> bool"
+
 [fn."lg_junction"]
 sync = "inferred"
 panics = true
@@ -4583,12 +4558,28 @@ touches = []
 views = ["arena: borrowed", "parts: borrowed", "negated: borrowed"]
 signature = "(arena: ref TermArena, parts: ref Vec[i64], is_and: bool, holds: bool, negated: String, mut ex: LgExporting) -> LgLemma?"
 
+[fn."lg_lin_holds"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["lin: borrowed", "a: borrowed"]
+signature = "(lin: ref LgLin, a: ref collections::BTreeMap[String, bigint::BigInt]) -> bool"
+
 [fn."lg_lin_of_form"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["form: borrowed", "rank_names: borrowed"]
 signature = "(form: ref Vec[i64], constant: i64, rank_names: ref Vec[String]) -> LgLin"
+
+[fn."lg_lin_value"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["lin: borrowed", "a: borrowed"]
+signature = "(lin: ref LgLin, a: ref collections::BTreeMap[String, bigint::BigInt]) -> bigint::BigInt"
 
 [fn."lg_linear"]
 sync = "inferred"
@@ -4666,13 +4657,39 @@ touches = []
 views = ["problem: borrowed"]
 signature = "(mut arena: TermArena, problem: ref LgLoop, invariant: i64) -> LgQuery"
 
+[fn."lg_meaning_test_a"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(x: i64, y: i64) -> collections::BTreeMap[String, bigint::BigInt]"
+
+[fn."lg_meaning_test_lin"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(terms: Vec[(ref String, i64)], constant: i64) -> LgLin"
+
+[fn."lg_meaning_test_line"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["name: borrowed", "a: borrowed"]
+signature = "(name: String, a: ref collections::BTreeMap[String, bigint::BigInt]) -> String"
+
+[fn."lg_meaning_test_truth"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(b: bool) -> ref String"
+
 [fn."lg_model_of"]
 pub = true
 sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> LgModel?"
+signature = "(text: String) -> LgModel?"
 
 [fn."lg_model_text"]
 pub = true
@@ -4682,6 +4699,14 @@ places = true
 touches = []
 views = ["model: borrowed"]
 signature = "(model: ref LgModel) -> String"
+
+[fn."lg_name_value"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["name: borrowed", "a: borrowed"]
+signature = "(name: String, a: ref collections::BTreeMap[String, bigint::BigInt]) -> bigint::BigInt"
 
 [fn."lg_negated"]
 sync = "inferred"
@@ -4696,6 +4721,13 @@ panics = false
 touches = []
 views = ["literal: borrowed"]
 signature = "(literal: String) -> String"
+
+[fn."lg_next_split"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["indexed: borrowed", "state: borrowed", "open: borrowed"]
+signature = "(indexed: ref LgIndexed, state: ref LgBranch, open: ref Vec[bool]) -> i64"
 
 [fn."lg_normal_of"]
 pub = true
@@ -4740,10 +4772,11 @@ signature = "(mut now: LgNow, held: ref Vec[LgHeld], rank: i64) -> Vec[i64]"
 
 [fn."lg_number"]
 sync = "inferred"
+mixed = ["word"]
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: ref String) -> i64?"
+signature = "(word: String) -> i64?"
 
 [fn."lg_numeral"]
 sync = "inferred"
@@ -4758,6 +4791,20 @@ panics = true
 touches = []
 views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, id: i64) -> bool"
+
+[fn."lg_or_holds"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["indexed: borrowed", "a: borrowed"]
+signature = "(indexed: ref LgIndexed, n: i64, a: ref collections::BTreeMap[String, bigint::BigInt], depth: i64) -> bool"
+
+[fn."lg_or_kept"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["indexed: borrowed", "values: borrowed"]
+signature = "(indexed: ref LgIndexed, n: i64, values: ref collections::BTreeMap[String, i64]) -> bool"
 
 [fn."lg_overflowed"]
 sync = "inferred"
@@ -4787,7 +4834,7 @@ sync = true
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: ref String) -> String"
+signature = "(name: String) -> String"
 
 [fn."lg_proved"]
 pub = true
@@ -4848,7 +4895,8 @@ views = ["arena: borrowed", "facts: borrowed", "values: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, values: ref collections::BTreeMap[String, i64]) -> LgModel?"
 
 [fn."lg_replay"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 touches = []
 views = ["indexed: borrowed", "branch: borrowed", "refutation: borrowed"]
@@ -4877,7 +4925,8 @@ views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, a: i64, b: i64) -> bool"
 
 [fn."lg_scale"]
-sync = "inferred"
+pub = true
+sync = true
 panics = false
 touches = []
 views = ["a: borrowed"]
@@ -5027,7 +5076,8 @@ touches = []
 signature = "(keep form: Vec[i64], constant: i64, mut steps: Vec[LgStep]) -> LgHeld"
 
 [fn."lg_tightened"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 touches = []
 views = ["a: borrowed"]
@@ -5096,7 +5146,8 @@ views = ["shown: borrowed", "parts: borrowed", "held: borrowed"]
 signature = "(shown: ref LgShown, parts: ref Vec[LgShown], held: ref LgHolding, mut w: LgWalked, mut ex: LgExporting) -> Vec[LgItem]"
 
 [fn."lg_why"]
-sync = "inferred"
+pub = true
+sync = true
 panics = false
 touches = []
 signature = "() -> LgWhy"
@@ -5113,7 +5164,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed"]
-signature = "(op: ref String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String)"
+signature = "(op: String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String)"
 
 [fn."lg_write_int"]
 pub = true
@@ -5127,7 +5178,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed", "parts: borrowed"]
-signature = "(op: ref String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
+signature = "(op: String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
 
 [fn."merged_ids"]
 sync = "inferred"
@@ -5350,11 +5401,25 @@ panics = true
 touches = []
 signature = "(mut value: Vec[i64], l: u32)"
 
+[fn."sv_assumed_negated"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["assumed: borrowed", "lits: borrowed"]
+signature = "(assumed: ref Vec[u32]?, lits: ref Vec[u32]) -> String"
+
 [fn."sv_assumes"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "() -> SvAssumes"
+
+[fn."sv_atom_holds"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["atom: borrowed", "a: borrowed"]
+signature = "(atom: ref SvAtom, a: ref Vec[bigint::BigInt]) -> bool"
 
 [fn."sv_back_substituted"]
 sync = "inferred"
@@ -5594,6 +5659,14 @@ panics = false
 touches = []
 signature = "(keep names: Vec[String]) -> SvBoth"
 
+[fn."sv_bound_holds"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["b: borrowed", "a: borrowed"]
+signature = "(b: ref SvBound, a: ref Vec[bigint::BigInt]) -> bool"
+
 [fn."sv_bounded_features"]
 sync = "inferred"
 panics = true
@@ -5801,7 +5874,8 @@ places = true
 signature = "(shift: i64, negated: bool) -> SvLog"
 
 [fn."sv_check_test_bounds"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 places = true
 signature = "() -> SvQuery"
@@ -5819,7 +5893,8 @@ places = true
 signature = "(drop_hint: bool) -> SvLog"
 
 [fn."sv_check_test_clauses"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 places = true
 signature = "() -> SvQuery"
@@ -5850,13 +5925,15 @@ places = true
 signature = "() -> SvQuery"
 
 [fn."sv_check_test_half"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 places = true
 signature = "() -> SvQuery"
 
 [fn."sv_check_test_le"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 places = true
 signature = "(ks: Vec[i64], c: i64) -> SvAtom"
@@ -5876,13 +5953,15 @@ places = true
 signature = "(ks: Vec[i64], c: i64) -> SvAtom"
 
 [fn."sv_check_test_neg"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 touches = []
 signature = "(a: u32) -> u32"
 
 [fn."sv_check_test_parity"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 places = true
 signature = "() -> SvQuery"
@@ -5901,7 +5980,8 @@ places = true
 signature = "(divisor: i64, m: i64, q: u32) -> SvLog"
 
 [fn."sv_check_test_pos"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 touches = []
 signature = "(a: u32) -> u32"
@@ -5914,7 +5994,8 @@ views = ["name: borrowed", "query: borrowed", "log: borrowed"]
 signature = "(name: String, query: ref SvQuery, log: ref SvLog) -> String"
 
 [fn."sv_check_test_row"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 places = true
 signature = "(ks: Vec[i64], c: i64) -> SvRow"
@@ -5933,7 +6014,8 @@ places = true
 signature = "(ge_constant: i64) -> SvLog"
 
 [fn."sv_check_test_strict"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 places = true
 signature = "() -> SvQuery"
@@ -5988,6 +6070,21 @@ panics = true
 places = true
 views = ["source: borrowed"]
 signature = "(source: String) -> String"
+
+[fn."sv_clause_holds"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["atoms: borrowed", "lits: borrowed", "a: borrowed"]
+signature = "(atoms: ref Vec[SvAtom], lits: ref Vec[u32], a: ref Vec[bigint::BigInt]) -> bool"
+
+[fn."sv_clauses_alive"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["entries: borrowed", "mapped: borrowed"]
+signature = "(entries: ref Vec[SvEntry], mapped: ref Vec[bool], mut alive: collections::BTreeSet[Vec[u32]]) -> String"
 
 [fn."sv_cnf"]
 sync = "inferred"
@@ -6134,6 +6231,20 @@ panics = true
 touches = []
 views = ["held: borrowed", "r: borrowed"]
 signature = "(held: ref Vec[SvHeld], r: ref SvRow) -> Vec[i64]"
+
+[fn."sv_column_value"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["a: borrowed"]
+signature = "(c: u32, a: ref Vec[bigint::BigInt]) -> bigint::BigInt"
+
+[fn."sv_combination"]
+sync = "inferred"
+panics = true
+views = ["got: borrowed", "multipliers: borrowed"]
+signature = "(got: ref Vec[SvSum], multipliers: ref Vec[i64]) -> SvSum"
 
 [fn."sv_compact"]
 sync = "inferred"
@@ -6314,6 +6425,13 @@ panics = true
 touches = []
 views = ["x: borrowed", "y: borrowed"]
 signature = "(x: ref Vec[i64], y: ref Vec[i64], j: i64) -> Vec[i64]?"
+
+[fn."sv_derived"]
+sync = "inferred"
+keeps = ["e"]
+panics = false
+touches = []
+signature = "(keep e: SvEntry) -> SvRuled"
 
 [fn."sv_dimacs_check"]
 pub = true
@@ -6540,6 +6658,14 @@ keeps = ["why"]
 panics = false
 touches = []
 signature = "(keep why: LgUnknown, work: i64) -> SvEngineRun"
+
+[fn."sv_entry_holds"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["atoms: borrowed", "e: borrowed", "a: borrowed"]
+signature = "(atoms: ref Vec[SvAtom], e: ref SvEntry, a: ref Vec[bigint::BigInt]) -> bool"
 
 [fn."sv_euf_classes"]
 sync = "inferred"
@@ -6961,6 +7087,14 @@ touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[i64]) -> String"
 
+[fn."sv_image_follows"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["entries: borrowed", "alive: borrowed", "image: borrowed", "clause: borrowed"]
+signature = "(entries: ref Vec[SvEntry], alive: ref collections::BTreeSet[Vec[u32]], image: ref Vec[u32], mut value: Vec[i64], clause: ref Vec[u32]) -> bool"
+
 [fn."sv_int"]
 sync = "inferred"
 panics = false
@@ -7188,6 +7322,14 @@ touches = []
 views = ["rows: borrowed"]
 signature = "(rows: ref Vec[SvRow], columns: i64) -> SvRow?"
 
+[fn."sv_lineality_answer"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["arena: borrowed", "facts: borrowed", "projected: borrowed", "names: borrowed", "driven: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, projected: ref SvProjected, names: ref Vec[String], driven: ref SvDriven) -> SvDriven"
+
 [fn."sv_lineality_cut"]
 sync = "inferred"
 panics = true
@@ -7286,6 +7428,14 @@ touches = []
 views = ["atom: borrowed"]
 signature = "(keep atom: ref SvAtom, l: u32, real: bool) -> SvBound?"
 
+[fn."sv_lit_holds"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["atoms: borrowed", "a: borrowed"]
+signature = "(atoms: ref Vec[SvAtom], l: u32, a: ref Vec[bigint::BigInt]) -> bool"
+
 [fn."sv_lit_poly"]
 sync = true
 panics = true
@@ -7305,6 +7455,13 @@ panics = false
 touches = []
 views = ["ls: borrowed"]
 signature = "(ls: ref Vec[u32]) -> bool"
+
+[fn."sv_lits_known"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["lits: borrowed"]
+signature = "(atoms: i64, lits: ref Vec[u32]) -> String"
 
 [fn."sv_lits_union"]
 sync = "inferred"
@@ -7450,6 +7607,19 @@ panics = false
 touches = []
 views = ["ks: borrowed"]
 signature = "(ks: ref Vec[i64]) -> i64?"
+
+[fn."sv_meaning_test_line"]
+sync = "inferred"
+panics = true
+places = true
+views = ["name: borrowed", "a: borrowed"]
+signature = "(name: String, a: ref Vec[bigint::BigInt]) -> String"
+
+[fn."sv_meaning_test_truth"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(b: bool) -> ref String"
 
 [fn."sv_mod_hat"]
 sync = "inferred"
@@ -7999,6 +8169,14 @@ places = true
 views = ["word: borrowed"]
 signature = "(word: String) -> SvPoly?"
 
+[fn."sv_poly_holds"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["atoms: borrowed", "p: borrowed", "m: borrowed", "a: borrowed"]
+signature = "(atoms: ref Vec[SvAtom], p: ref SvPoly, m: ref bigint::BigInt, a: ref Vec[bigint::BigInt]) -> bool"
+
 [fn."sv_poly_mod"]
 pub = true
 sync = true
@@ -8084,6 +8262,13 @@ touches = []
 views = ["book: borrowed", "trail: borrowed"]
 signature = "(book: ref SvBook, trail: ref Vec[u32]) -> SvPreElim?"
 
+[fn."sv_pre_literal"]
+sync = "inferred"
+panics = true
+places = true
+views = ["lower: borrowed", "upper: borrowed", "fixed_lower: borrowed", "fixed_upper: borrowed"]
+signature = "(mut book: SvBook, mut out: SvPre, l: u32, lower: ref collections::BTreeMap[u32, SvPreSide], upper: ref collections::BTreeMap[u32, SvPreSide], fixed_lower: ref collections::BTreeMap[u32, SvPreSide], fixed_upper: ref collections::BTreeMap[u32, SvPreSide]) -> bool"
+
 [fn."sv_pre_memo"]
 sync = "inferred"
 panics = false
@@ -8110,6 +8295,13 @@ places = true
 touches = []
 views = ["lemma: borrowed", "unit_lits: borrowed", "unit_ids: borrowed"]
 signature = "(mut book: SvBook, lemma: ref SvClause, unit_lits: ref Vec[u32], unit_ids: ref Vec[u32])"
+
+[fn."sv_pre_sides"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["sides: borrowed"]
+signature = "(sides: ref Vec[SvHeld], mut lower: collections::BTreeMap[u32, SvPreSide], mut upper: collections::BTreeMap[u32, SvPreSide]) -> bool"
 
 [fn."sv_pre_sweeps"]
 sync = "inferred"
@@ -8287,6 +8479,13 @@ touches = []
 views = ["row: borrowed"]
 signature = "(row: ref SvRow, rel: SvRel) -> SvReading?"
 
+[fn."sv_real_in"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["reals: borrowed", "row: borrowed"]
+signature = "(reals: ref Vec[u32], row: ref SvRow) -> String"
+
 [fn."sv_real_known"]
 sync = "inferred"
 panics = true
@@ -8407,6 +8606,13 @@ panics = true
 touches = []
 signature = "(keep ks: Vec[i64]) -> Vec[i64]"
 
+[fn."sv_refused"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["why: borrowed"]
+signature = "(why: String) -> SvRuled"
+
 [fn."sv_refutes"]
 sync = "inferred"
 panics = true
@@ -8511,12 +8717,26 @@ touches = []
 views = ["word: borrowed"]
 signature = "(word: ref String) -> SvRow?"
 
+[fn."sv_row_holds"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["row: borrowed", "a: borrowed"]
+signature = "(row: ref SvRow, rel: SvRel, a: ref Vec[bigint::BigInt]) -> bool"
+
 [fn."sv_row_keys"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["r: borrowed"]
 signature = "(r: ref SvRow) -> (i64, i64)"
+
+[fn."sv_row_known"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["row: borrowed"]
+signature = "(columns: u32, row: ref SvRow) -> String"
 
 [fn."sv_row_of"]
 sync = "inferred"
@@ -8606,6 +8826,14 @@ touches = []
 views = ["r: borrowed"]
 signature = "(r: ref SvRow) -> SvRow"
 
+[fn."sv_row_value"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["row: borrowed", "a: borrowed"]
+signature = "(row: ref SvRow, a: ref Vec[bigint::BigInt]) -> bigint::BigInt"
+
 [fn."sv_row_wide_moved"]
 sync = "inferred"
 panics = true
@@ -8620,6 +8848,120 @@ places = true
 touches = []
 views = ["row: borrowed"]
 signature = "(row: ref SvRow) -> String"
+
+[fn."sv_rule_big_farkas"]
+pub = true
+sync = true
+panics = true
+places = true
+touches = []
+views = ["got: borrowed", "assumed: borrowed", "lits: borrowed", "multipliers: borrowed"]
+signature = "(got: ref Vec[SvSum], assumed: ref Vec[u32]?, atoms: i64, lits: ref Vec[u32], multipliers: ref Vec[bigint::BigInt], den: i64) -> SvRuled"
+
+[fn."sv_rule_clause_bound"]
+pub = true
+sync = true
+panics = true
+views = ["entries: borrowed", "lits: borrowed", "lit_got: borrowed", "guard_got: borrowed", "ks: borrowed"]
+signature = "(entries: ref Vec[SvEntry], id: u32, lits: ref Vec[u32], lit_got: ref Vec[SvSum], guard_got: ref Vec[SvSum], ks: ref Vec[i64]) -> SvRuled"
+
+[fn."sv_rule_combine"]
+pub = true
+sync = true
+panics = true
+views = ["got: borrowed", "multipliers: borrowed"]
+signature = "(got: ref Vec[SvSum], multipliers: ref Vec[i64]) -> SvRuled"
+
+[fn."sv_rule_delete"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["entries: borrowed"]
+signature = "(entries: ref Vec[SvEntry], id: u32) -> SvRuled"
+
+[fn."sv_rule_extend"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["reals: borrowed", "l: borrowed"]
+signature = "(columns: u32, reals: ref Vec[u32], l: ref SvRow, m: i64, q: u32) -> SvRuled"
+
+[fn."sv_rule_farkas"]
+pub = true
+sync = true
+panics = true
+views = ["got: borrowed", "assumed: borrowed", "lits: borrowed", "multipliers: borrowed"]
+signature = "(got: ref Vec[SvSum], assumed: ref Vec[u32]?, atoms: i64, lits: ref Vec[u32], multipliers: ref Vec[i64], den: i64) -> SvRuled"
+
+[fn."sv_rule_input"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["query: borrowed"]
+signature = "(query: ref SvQuery, c: u32, atoms: i64) -> SvRuled"
+
+[fn."sv_rule_learn"]
+pub = true
+sync = true
+panics = true
+places = true
+touches = []
+views = ["entries: borrowed", "lits: borrowed", "hints: borrowed"]
+signature = "(entries: ref Vec[SvEntry], mut value: Vec[i64], atoms: i64, lits: ref Vec[u32], hints: ref Vec[u32]) -> SvRuled"
+
+[fn."sv_rule_round"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["got: borrowed", "reals: borrowed"]
+signature = "(got: ref SvSum, reals: ref Vec[u32], d: i64) -> SvRuled"
+
+[fn."sv_rule_split"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["reals: borrowed", "le: borrowed", "ge: borrowed"]
+signature = "(columns: u32, reals: ref Vec[u32], atoms: i64, le: ref SvRow, ge: ref SvRow) -> SvRuled"
+
+[fn."sv_rule_xor_clause"]
+pub = true
+sync = true
+panics = true
+places = true
+touches = []
+views = ["entries: borrowed", "lits: borrowed", "ids: borrowed"]
+signature = "(entries: ref Vec[SvEntry], mut odd_in: Vec[bool], mut value: Vec[i64], atoms: i64, lits: ref Vec[u32], ids: ref Vec[u32]) -> SvRuled"
+
+[fn."sv_rule_xor_gather"]
+pub = true
+sync = true
+panics = true
+places = true
+touches = []
+views = ["entries: borrowed", "vars: borrowed", "ids: borrowed"]
+signature = "(entries: ref Vec[SvEntry], atoms: i64, vars: ref Vec[u32], odd: bool, ids: ref Vec[u32]) -> SvRuled"
+
+[fn."sv_rule_xor_input"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["query: borrowed"]
+signature = "(query: ref SvQuery, k: u32, atoms: i64) -> SvRuled"
+
+[fn."sv_rule_xor_sum"]
+pub = true
+sync = true
+panics = true
+places = true
+touches = []
+views = ["entries: borrowed", "ids: borrowed"]
+signature = "(entries: ref Vec[SvEntry], mut odd_in: Vec[bool], ids: ref Vec[u32]) -> SvRuled"
 
 [fn."sv_sample_walk"]
 sync = "inferred"
@@ -8933,12 +9275,13 @@ signature = "(cnf: ref SvCnf, ids: ref Vec[u32], mut book: SvBook, mut units: Ve
 
 [fn."sv_smt_ended"]
 sync = "inferred"
+keeps = ["end"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "arena: borrowed", "facts: borrowed"]
-signature = "[T: SvTh](mut s: SvSmt[T], end: SvSmtEnd, cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> SvEngineRun"
+signature = "[T: SvTh](mut s: SvSmt[T], keep end: SvSmtEnd, cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> SvEngineRun"
 
 [fn."sv_smt_engine"]
 sync = "inferred"
@@ -9642,8 +9985,9 @@ signature = "(checked: ref SvChecked) -> String"
 
 [fn."sv_tidy"]
 sync = "inferred"
+keeps = ["h"]
 panics = true
-signature = "(h: SvHeld, mut book: SvBook) -> SvHeld?"
+signature = "(keep h: SvHeld, mut book: SvBook) -> SvHeld?"
 
 [fn."sv_trim"]
 sync = "inferred"
@@ -9997,6 +10341,13 @@ panics = true
 touches = []
 signature = "(keep t: Wide[i64], g: i64) -> i64?"
 
+[fn."sv_witness_image"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["atoms: borrowed", "witness: borrowed"]
+signature = "(atoms: ref Vec[SvAtom], witness: ref Vec[u32], mut image: Vec[u32], mut mapped: Vec[bool]) -> String"
+
 [fn."sv_written"]
 sync = "inferred"
 panics = true
@@ -10030,6 +10381,14 @@ places = true
 touches = []
 views = ["clauses: borrowed"]
 signature = "(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered]"
+
+[fn."sv_xor_holds"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["atoms: borrowed", "vars: borrowed", "a: borrowed"]
+signature = "(atoms: ref Vec[SvAtom], vars: ref Vec[u32], odd: bool, a: ref Vec[bigint::BigInt]) -> bool"
 
 [fn."sv_xor_line"]
 sync = "inferred"
@@ -10080,6 +10439,14 @@ panics = true
 touches = []
 views = ["clauses: borrowed", "short_of: borrowed", "short_clause: borrowed", "short_next: borrowed", "vars: borrowed"]
 signature = "(clauses: ref Vec[Vec[u32]], short_of: ref collections::HashMap[u64, u32], short_clause: ref Vec[u32], short_next: ref Vec[u32], vars: ref Vec[u32], mask: i64) -> Vec[i64]"
+
+[fn."sv_xor_sum"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["entries: borrowed", "ids: borrowed"]
+signature = "(entries: ref Vec[SvEntry], mut odd_in: Vec[bool], ids: ref Vec[u32]) -> SvXorSum"
 
 [fn."sv_xor_table_pivots"]
 sync = "inferred"
@@ -10172,7 +10539,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["op: borrowed"]
-signature = "(op: ref String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
+signature = "(op: String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
 
 [fn."term_inner"]
 sync = "inferred"
@@ -10189,7 +10556,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["op: borrowed", "parts: borrowed"]
-signature = "(op: ref String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
+signature = "(op: String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
 
 [fn."term_ledger_text"]
 pub = true
@@ -10269,7 +10636,8 @@ equates = true
 hashes = true
 
 [type."LgChecking"]
-fields = ["held: collections::BTreeSet[i64]", "open: collections::BTreeSet[i64]"]
+pub = true
+fields = ["pub held: collections::BTreeSet[i64]", "pub open: collections::BTreeSet[i64]"]
 compares = true
 equates = true
 hashes = true
@@ -10613,7 +10981,7 @@ hashes = true
 
 [type."SvAtom"]
 pub = true
-fields = ["row: SvRow", "rel: SvRel"]
+fields = ["pub row: SvRow", "pub rel: SvRel"]
 compares = true
 equates = true
 hashes = true
@@ -10667,7 +11035,7 @@ hashes = true
 
 [type."SvBound"]
 pub = true
-fields = ["row: SvRow", "rel: SvRel"]
+fields = ["pub row: SvRow", "pub rel: SvRel"]
 compares = true
 equates = true
 hashes = true
@@ -11218,7 +11586,7 @@ hashes = true
 
 [type."SvQuery"]
 pub = true
-fields = ["atoms: Vec[SvAtom]", "clauses: Vec[Vec[u32]]", "columns: u32", "reals: Vec[u32]", "xors: Vec[SvXor]", "apps: Vec[SvApp]"]
+fields = ["pub atoms: Vec[SvAtom]", "pub clauses: Vec[Vec[u32]]", "pub columns: u32", "pub reals: Vec[u32]", "pub xors: Vec[SvXor]", "pub apps: Vec[SvApp]"]
 compares = true
 equates = true
 hashes = true
@@ -11276,6 +11644,13 @@ hashes = true
 
 [type."SvRowSum"]
 fields = ["row: SvRow", "few: Vec[SvTerm]", "constant: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvRuled"]
+pub = true
+fields = ["pub got: Vec[SvEntry]", "pub why: String"]
 compares = true
 equates = true
 hashes = true
@@ -11424,7 +11799,8 @@ equates = true
 hashes = true
 
 [type."SvSum"]
-fields = ["bound: SvBound?", "why: String"]
+pub = true
+fields = ["pub bound: SvBound?", "pub why: String"]
 compares = true
 equates = true
 hashes = true

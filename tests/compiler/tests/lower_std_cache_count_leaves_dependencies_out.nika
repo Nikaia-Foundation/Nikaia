@@ -14,7 +14,7 @@ fn toolchain() -> String throws {
 
 // Lowers the sysroot in `tmp` and prints how many files came from the cache.
 fn lower(nikaia: String, tmp: ref fs::Root, what: String) throws {
-    let out = process::run(nikaia, ["lower-std", "--sysroot", f"{tmp.path().to_text()}/crates"]; dir: tmp.path().to_text(), env: [("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"), ("NIKAIA_LOWER_CACHE_SALT", "count")])
+    let out = process::command(nikaia, ["lower-std", "--sysroot", f"{tmp.path().to_text()}/crates"]).dir(tmp.path().to_text()).env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").env("NIKAIA_LOWER_CACHE_SALT", "count").run()
     for line in out.stderr.lines() {
         if line.contains(" files from the cache") {
             let parts: Vec[String] = line.split(": ").collect()
@@ -29,7 +29,7 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     let dir = tmp.join("crates/nikaia-compiler/src")
-    process::run("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src", f"{tmp.path().to_text()}/dep/src"])
+    process::command("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src", f"{tmp.path().to_text()}/dep/src"]).run()
     fs::write("dep/nikaia.toml", tmp, "[package]\nname = \"dep\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n")
     fs::write("dep/src/main.nika", tmp, "pub fn dep_one() -> i64 sync {\n    return 1\n}\n")
     fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n\n[dependencies]\ndep = { path = \"../../../dep\" }\n")

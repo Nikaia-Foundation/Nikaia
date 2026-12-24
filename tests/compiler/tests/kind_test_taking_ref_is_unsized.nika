@@ -1,7 +1,8 @@
 // A kind test whose type parameter the signature takes only by `ref` lowers
-// it as `?Sized` (ADR-type-kinds-v1 D11, #3546): `std`'s own Rust asks such a
-// test about a `str` or a `[u8]`, which the kind primitives read as text and
-// bytes. A parameter taken by value, or in the result, stays sized.
+// it as `?Sized`, written by its full path (ADR-type-kinds-v1 D11, #3546):
+// `std`'s own Rust asks such a test about a `str` or a `[u8]`, which the kind
+// primitives read as text and bytes. A parameter taken by value, or in the
+// result, stays sized.
 use std::env
 use std::fs
 use std::process
@@ -21,17 +22,16 @@ fn main() throws {
 	let source = "pub fn size[K](k: ref K) -> i64 sync { return match K::kind { Text => k.bytes.len(), I64 => k, else => 0 } }\npub fn twice[K](k: K) -> K sync { return match K::kind { I64 => k * 2, else => k } }\npub fn plain[T](t: ref T) -> i64 sync { return 1 }\n"
 	fs::write("kinds.nika", tmp, source)
 	let file = f"{tmp.path().to_text()}/kinds.nika"
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["lower", file]; dir: tmp.path().to_text(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["lower", file],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"exit {out.code}")
 	let lowered = fs::read_to_string("kinds.rs", tmp)
 	for line in lowered.lines() {
 		if line.contains("pub fn size<") {
 			println("size: unsized")
-			println(f"{line.contains("pub fn size<K: ?Sized>(")}")
+			println(f"{line.contains("pub fn size<K: ?::core::marker::Sized>(")}")
 		}
 		if line.contains("pub fn twice<") {
 			println(f"twice: {line.contains("pub fn twice<K>(")}")

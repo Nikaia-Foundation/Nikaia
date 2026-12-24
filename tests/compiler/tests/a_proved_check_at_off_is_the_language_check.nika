@@ -24,7 +24,7 @@ fn lowered(tmp: fs::Root, words: Vec[String]) -> String throws {
 	args.push("p.nika")
 	args.push("-o")
 	args.push("p.rs")
-	let done = process::run(toolchain(), args; dir: tmp.path().to_text())
+	let done = process::command(toolchain(), args).dir(tmp.path().to_text()).run()
 	if done.stdout.contains("Lowered p.nika") == false { println(done.stderr) }
 	return fs::read_to_string("p.rs", tmp)
 }
@@ -46,15 +46,15 @@ fn main() throws {
 		lowered(tmp, ["--checks=proven-bounds-checks:remove,proven-overflow-checks:remove"]),
 	)
 	counted("off", lowered(tmp, [off.clone()]))
-	let ran = process::run(
+	let ran = process::command(
 		toolchain(),
 		[
 			"--checks=proven-bounds-checks:remove,proven-overflow-checks:remove",
 			"run",
 			"p.nika",
-		]; dir: tmp.path().to_text(),
-	)
+		],
+	).dir(tmp.path().to_text()).run()
 	println(ran.stdout.trim())
-	let kept = process::run(toolchain(), [off, "run", "p.nika"]; dir: tmp.path().to_text())
+	let kept = process::command(toolchain(), [off, "run", "p.nika"]).dir(tmp.path().to_text()).run()
 	println(kept.stdout.trim())
 }

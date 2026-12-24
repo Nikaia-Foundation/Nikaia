@@ -15,17 +15,17 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"shout\"\nversion = \"0.1.0\"\n")
     let file = f"{tmp.path().to_text()}/src/main.nika"
     let source = "fn shout(word: ref str) -> i64 {\n    return (word + \"!\").chars().count()\n}\n\ntest \"a count of scalars\" {\n    let n = \"tea\".chars().count()\n    assert(n == 3)\n    assert(shout(\"hi\") == 3)\n}\n\nfn main() throws {\n    println(shout(\"tea\"))\n}\n"
     fs::write("src/main.nika", tmp, source)
-    let fixed = process::run(nikaia, ["fix", file.clone()])
+    let fixed = process::command(nikaia, ["fix", file.clone()]).run()
     print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("src/main.nika", tmp))
-    let checked = process::run(nikaia, ["check", file.clone()])
+    let checked = process::command(nikaia, ["check", file]).run()
     print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
-    let tested = process::run(nikaia, ["test", "--project", "."]; dir: tmp.path().to_text())
+    let tested = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).run()
     let passed = tested.stdout.contains("1 passed; 0 failed")
     println(f"test passes: {passed}")
 }

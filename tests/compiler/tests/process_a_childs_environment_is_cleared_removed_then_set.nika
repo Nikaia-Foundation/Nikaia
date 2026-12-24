@@ -31,7 +31,7 @@ fn named(text: String, names: Vec[String]) -> String {
 }
 
 fn tried(program: String, env: Vec[(String, String)], env_remove: Vec[String]) -> String {
-    let out = process::run(program, []; env: env, env_remove: env_remove) catch {
+    let out = process::command(program, []).envs(env).env_removes(env_remove).run() catch {
         match error {
             io::IoError::NotFound(p) => return f"NotFound {p.display()}",
             io::IoError::Other(m) => return f"Other {m}",
@@ -42,7 +42,7 @@ fn tried(program: String, env: Vec[(String, String)], env_remove: Vec[String]) -
 }
 
 fn main() throws {
-    let cleared = process::run("env", []; env_clear: true, env_remove: ["HOME", "NOPE"], env: [("ONLY", "1")])
+    let cleared = process::command("env", []).env_clear().env_remove("HOME").env_remove("NOPE").env("ONLY", "1").run()
     println(f"cleared, then removed: [{cleared.stdout.trim()}]")
     println(tried("definitely-not-a-program-726", [], []))
     println(tried("env", [("", "x"), ("A=B", "y"), ("OK", "v\u{0}w"), ("FINE", "z")], ["N\u{0}"]))
@@ -54,16 +54,14 @@ fn main() throws {
     fs::write(
         "inner.nika",
         tmp,
-        "use std::process\n\nfn main() throws {\n    let out = process::run(\"env\", []; env_remove: [\"A\", \"B\"], env: [(\"A\", \"1\"), (\"C\", \"x\"), (\"C\", \"y\"), (\"PATH\", \"/p\")])\n    for line in out.stdout.lines() {\n        for n in [\"A\", \"B\", \"C\", \"PATH\", \"Path\", \"path\"] {\n            if line.starts_with(f\"{n}=\") { println(line) }\n        }\n    }\n    println(process::run(\"./x\", []).stdout.trim())\n}\n",
+        f"use std::process\n\nfn main() throws {{\n    let out = process::command(\"env\", []).env_remove(\"A\").env_remove(\"B\").env(\"A\", \"1\").env(\"C\", \"x\").env(\"C\", \"y\").env(\"PATH\", \"/p\").run()\n    for line in out.stdout.lines() {{\n        for n in [\"A\", \"B\", \"C\", \"PATH\", \"Path\", \"path\"] {{\n            if line.starts_with(f\"{{n}}=\") {{ println(line) }}\n        }}\n    }}\n    println(process::command(\"./x\", []).run().stdout.trim())\n}}\n",
     )
     fs::write("x", tmp, "#!/bin/sh\necho ./x ran\n")
-    process::run("chmod", ["+x", f"{tmp.path().to_text()}/x"])
-    let out = process::run(
+    process::command("chmod", ["+x", f"{tmp.path().to_text()}/x"]).run()
+    let out = process::command(
         "sh",
-        ["-c", "\"$0\" run --unproved-claims=warn inner.nika", toolchain()];
-        dir: tmp.path().to_text(),
-        env: [("A", "old"), ("B", "b"), ("Path", "w"), ("path", "u")],
-    )
+        ["-c", "\"$0\" run --unproved-claims=warn inner.nika", toolchain()],
+    ).dir(tmp.path().to_text()).env("A", "old").env("B", "b").env("Path", "w").env("path", "u").run()
     let lines: Vec[String] = out.stdout.lines().map(fn(l) { l.clone() }).collect()
     let mut env_lines: Vec[String] = []
     for l in lines {

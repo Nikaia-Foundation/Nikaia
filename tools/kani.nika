@@ -274,7 +274,7 @@ fn run_tests(nikaia: String, project: String, names: ref Vec[String]) -> String 
 		args.push("--filter")
 		args.push(name.clone())
 	}
-	let ran = process::run("sh", args; dir: project)
+	let ran = process::command("sh", args).dir(project).run()
 	return f"{ran.stdout}\n{ran.stderr}"
 }
 
@@ -329,7 +329,7 @@ fn main() throws {
 	}
 	let mut all: Vec[String] = asked
 	if all.is_empty() {
-		for file in process::run("ls", ["tests"]; dir: project.clone()).stdout.lines() {
+		for file in process::command("ls", ["tests"]).dir(project).run().stdout.lines() {
 			match file.strip_suffix(".nika") {
 				null => {},
 				name => all.push(name.clone()),

@@ -95,12 +95,12 @@ pub fn runner_operand(runner: &str, written: &[String]) -> i64 {
                     matched = true;
                     k += 1;
                     break;
-                } else if (entry.as_bytes().len() as i64) == unsafe { nikaia_std::proven::add::<i64>(item.as_bytes().len() as i64, 1) } && entry.starts_with(AsRef::<str>::as_ref(item)) && entry.ends_with('!') { return -1; } else if (entry.as_bytes().len() as i64) == unsafe { nikaia_std::proven::add::<i64>(item.as_bytes().len() as i64, 1) } && entry.starts_with(AsRef::<str>::as_ref(item)) && entry.ends_with('=') {
+                } else if (entry.as_bytes().len() as i64) == unsafe { nikaia_std::proven::add::<i64>(item.as_bytes().len() as i64, 1) } && entry.starts_with(::core::convert::AsRef::<str>::as_ref(item)) && entry.ends_with('!') { return -1; } else if (entry.as_bytes().len() as i64) == unsafe { nikaia_std::proven::add::<i64>(item.as_bytes().len() as i64, 1) } && entry.starts_with(::core::convert::AsRef::<str>::as_ref(item)) && entry.ends_with('=') {
                     if ((k + 1) as usize) >= written.len() { return -1; }
                     matched = true;
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 2) };
                     break;
-                } else if entry.ends_with('=') && item.starts_with("--") && item.starts_with(AsRef::<str>::as_ref(entry)) {
+                } else if entry.ends_with('=') && item.starts_with("--") && item.starts_with(::core::convert::AsRef::<str>::as_ref(entry)) {
                     matched = true;
                     k += 1;
                     break;
@@ -125,7 +125,7 @@ pub fn runner_operand(runner: &str, written: &[String]) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn shell_refusal(program: &str, argument: &str) -> String { format!("process::run refused to start `{}`: the argument `{}` comes from outside the program, and `{}` runs it as code (ADR-raw-sinks-1 D19)", text::escape_control(&nikaia_std::block::Text::from(program.to_string())), text::escape_control(&nikaia_std::block::Text::from(argument.to_string())), text::escape_control(&nikaia_std::block::Text::from(program.to_string()))) }
+pub fn shell_refusal(program: &str, argument: &str) -> String { format!("process::command refused to start `{}`: the argument `{}` comes from outside the program, and `{}` runs it as code (ADR-raw-sinks-1 D19)", text::escape_control(&nikaia_std::block::Text::from(program.to_string())), text::escape_control(&nikaia_std::block::Text::from(argument.to_string())), text::escape_control(&nikaia_std::block::Text::from(program.to_string()))) }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let markup = html::Raw::escaped("a < b & c");

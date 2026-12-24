@@ -32,9 +32,9 @@ fn colouring(status: String, n: i64, edges: Vec[(i64, i64)]) -> String {
 fn main() throws {
 	let k4 = colouring("unsat", 4, [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])
 	let less = colouring("sat", 4, [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3)])
-	println(f"K4: {logic::sv_line_stats(k4.clone(), "new", false)}")
-	println(f"K4, encode=false: {logic::sv_line_stats(k4.clone(), "new:encode=false", false)}")
-	println(f"K4 less an edge: {logic::sv_line_stats(less.clone(), "new", false)}")
-	println(f"K4, pb=off: {logic::sv_line_stats(k4.clone(), "new:pb=off", false)}")
+	println(f"K4: {logic::sv_line_stats(k4, "new", false)}")
+	println(f"K4, encode=false: {logic::sv_line_stats(k4, "new:encode=false", false)}")
+	println(f"K4 less an edge: {logic::sv_line_stats(less, "new", false)}")
+	println(f"K4, pb=off: {logic::sv_line_stats(k4, "new:pb=off", false)}")
 	println(f"K4 less an edge, pb=off: {logic::sv_line_stats(less, "new:pb=off", false)}")
 }

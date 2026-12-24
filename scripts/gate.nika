@@ -74,7 +74,7 @@ fn gate_cargo(extra: Vec[String]) -> String throws {
 
 // The failed tests of one `cargo test` run, space-separated; "" when it passed.
 fn gate_cargo_failed(args: Vec[String], limit: String) -> String throws {
-    let out = process::run("cargo", args; env: [("NIKAIA_CACHE_LIMIT", limit)])
+    let out = process::command("cargo", args).env("NIKAIA_CACHE_LIMIT", limit).run()
     let mut failed: Vec[String] = []
     for line in (out.stdout + "\n" + out.stderr).split("\n") {
         let l = line.trim()
@@ -87,8 +87,9 @@ fn gate_cargo_failed(args: Vec[String], limit: String) -> String throws {
 }
 
 fn gate_cap(line: String) -> String throws {
-    if line.bytes.len() <= 160 { return line }
-    return line.bytes[0..<157].text() + "..."
+    if line.scalars.count() <= 160 { return line }
+    let head: String = line.scalars.take(157).collect()
+    return head + "..."
 }
 
 // The first line of a failed command's output that names the failure, else
@@ -110,7 +111,7 @@ fn gate_first_error(out: String) -> String throws {
 
 // `green` or `red <first error line>` for one command.
 fn gate_run(cmd: String, args: Vec[String]) -> String throws {
-    let out = process::run(cmd, args)
+    let out = process::command(cmd, args).run()
     let all = out.stdout + "\n" + out.stderr
     if out.code != 0 { return "red " + gate_first_error(all) }
     return "green"
@@ -135,9 +136,9 @@ fn gate_lowered_hash() -> String throws {
 // trust, files and the slowest files) are appended to
 // `target/lower-std-times.log`, the measurements for incremental lowering.
 fn gate_lower_std() -> String throws {
-    let out = process::run("sh", ["-c", "NIKAIA_LOWER_TIMES=1 target/fast/nikaia lower-std"])
+    let out = process::command("sh", ["-c", "NIKAIA_LOWER_TIMES=1 target/fast/nikaia lower-std"]).run()
     let all = out.stdout + "\n" + out.stderr
-    gate_log_lower_times(all.clone())
+    gate_log_lower_times(all)
     let mut refused = out.code != 0
     for line in all.split("\n") {
         if line.starts_with("error") || line.starts_with("Error") { refused = true }
@@ -150,7 +151,7 @@ fn gate_lower_std() -> String throws {
 // `target/lower-std-times.log`.
 fn gate_log_lower_times(all: String) throws {
     let log = "target/lower-std-times.log"
-    let stamp = time::utc_text(time::since_epoch()) + " " + process::run("git", ["rev-parse", "--short", "HEAD"]).stdout.trim()
+    let stamp = time::utc_text(time::since_epoch()) + " " + process::command("git", ["rev-parse", "--short", "HEAD"]).run().stdout.trim()
     let mut text = ""
     if fs::exists(log, fs::Root::Anywhere) { text = fs::read_to_string(log, fs::Root::Anywhere) }
     text = text + "== " + stamp + "\n"
@@ -169,14 +170,14 @@ fn gate_log_lower_times(all: String) throws {
 // index `lowered.rs` when any such `.nika` exists.
 fn gate_lowered_drift(changed: Vec[String]) -> String throws {
     let mut own: Vec[String] = []
-    for path in changed { if gate_is_tools_nika(path.clone()) { gate_push_new(own, path.clone()) } }
-    let edited = process::run("git", ["diff", "--name-only", "HEAD", "--", "crates/nikaia-compiler/src"])
-    let added = process::run("git", ["ls-files", "--others", "--exclude-standard", "--", "crates/nikaia-compiler/src"])
+    for path in changed { if gate_is_tools_nika(path) { gate_push_new(own, path.clone()) } }
+    let edited = process::command("git", ["diff", "--name-only", "HEAD", "--", "crates/nikaia-compiler/src"]).run()
+    let added = process::command("git", ["ls-files", "--others", "--exclude-standard", "--", "crates/nikaia-compiler/src"]).run()
     for line in (edited.stdout + "\n" + added.stdout).split("\n") {
         let path = line.trim().clone()
-        if gate_is_tools_nika(path.clone()) { gate_push_new(own, path) }
+        if gate_is_tools_nika(path) { gate_push_new(own, path) }
     }
-    let diff = process::run("git", ["diff", "--name-only", "HEAD", "--", "crates/nikaia-compiler/src/lowered", "crates/nikaia-compiler/src/lowered.rs"])
+    let diff = process::command("git", ["diff", "--name-only", "HEAD", "--", "crates/nikaia-compiler/src/lowered", "crates/nikaia-compiler/src/lowered.rs"]).run()
     let mut drift: Vec[String] = []
     for line in diff.stdout.split("\n") {
         let path = line.trim().clone()
@@ -219,7 +220,7 @@ fn gate_is_tools_nika(path: String) -> bool {
 fn gate_needs_package(path: String) -> bool {
     if path.starts_with("crates/nikaia/src/check/") || path.starts_with("crates/nikaia/src/emit/") { return true }
     let rest = path.strip_prefix("crates/nikaia-compiler/src/") ?? return false
-    return gate_is_tools_nika(path.clone()) && (rest.starts_with("check_") || rest.starts_with("emit_"))
+    return gate_is_tools_nika(path) && (rest.starts_with("check_") || rest.starts_with("emit_"))
 }
 
 // The test a path under tests/compiler/tests (or a bare name) stands for.
@@ -273,22 +274,21 @@ fn gate_below(here: String, named: String) -> String throws {
 // named tests into DIR, an empty slot, and runs `nikaia test --both-settings`
 // there, its output this run's own; ends with its exit code.
 fn gate_test_in(dir: String, names: Vec[String]) throws {
-    process::run("mkdir", ["-p", f"{dir}/tests"])
-    process::run("cp", ["-r", "tests/compiler/src", "tests/compiler/nikaia.toml", dir.clone()])
+    process::command("mkdir", ["-p", f"{dir}/tests"]).run()
+    process::command("cp", ["-r", "tests/compiler/src", "tests/compiler/nikaia.toml", dir.clone()]).run()
     for ledger in ["nikaia.contracts", "nikaia.derived", "nikaia.proofs"] {
-        if fs::exists(f"tests/compiler/{ledger}", fs::Root::Anywhere) { process::run("cp", [f"tests/compiler/{ledger}", dir.clone()]) }
+        if fs::exists(f"tests/compiler/{ledger}", fs::Root::Anywhere) { process::command("cp", [f"tests/compiler/{ledger}", dir.clone()]).run() }
     }
     for name in names {
         for ext in [".nika", ".stdout", ".stderr", ".out"] {
             let from = f"tests/compiler/tests/{name}{ext}"
-            if fs::exists(from.clone(), fs::Root::Dir(".")) { process::run("cp", ["-r", from, f"{dir}/tests/"]) }
+            if fs::exists(from, fs::Root::Dir(".")) { process::command("cp", ["-r", from, f"{dir}/tests/"]).run() }
         }
     }
-    let ran = process::run(
+    let ran = process::command(
         "target/fast/nikaia",
-        ["test", "--both-settings", "--project", dir]; stdout: process::Stream::Inherited,
-        stderr: process::Stream::Inherited,
-    )
+        ["test", "--both-settings", "--project", dir],
+    ).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).run()
     process::exit(ran.code)
 }
 
@@ -324,7 +324,7 @@ fn gate_nikaia_failed(passed: bool, text: String, log: String) -> String throws 
 // tests/compiler at both settings, with the environment `it`'s test gives it:
 // its failed tests, "" when it passed.
 fn gate_package_suite(exe: String, cache: String) -> String throws {
-    let out = process::run(exe, ["test", "--both-settings", "--project", "tests/compiler"]; env: [("NIKAIA_CACHE_DIR", cache), ("NIKAIA_CACHE_LIMIT", "4G")], env_remove: ["CARGO_TARGET_DIR", "RUST_BACKTRACE"])
+    let out = process::command(exe, ["test", "--both-settings", "--project", "tests/compiler"]).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_CACHE_LIMIT", "4G").env_remove("CARGO_TARGET_DIR").env_remove("RUST_BACKTRACE").run()
     return gate_nikaia_failed(out.code == 0, out.stdout + "\n" + out.stderr, "target/gate-tests-compiler.log")
 }
 
@@ -333,15 +333,15 @@ fn gate_package_suite(exe: String, cache: String) -> String throws {
 // (#1521; scripts/drive.nika's drive_sweep does the same).
 fn gate_sweep() throws {
     let tmp = env::var("TMPDIR") ?? "/tmp"
-    for entry in fs::read_dir(tmp.clone(), fs::Root::Anywhere) {
+    for entry in fs::read_dir(tmp, fs::Root::Anywhere) {
         let path = entry.to_text()
         let parts: Vec[String] = path.split("/").collect()
-        let name = parts[parts.len() - 1].clone()
+        let name = parts[parts.len() - 1]
         let rest = name.strip_prefix("nikaia-test-") ?? ""
         let pid = rest.split("-").collect()[0].clone()
-        if pid == "" || (text::parse_i64(pid.clone()) ?? 0) <= 0 { continue }
+        if pid == "" || (text::parse_i64(pid) ?? 0) <= 0 { continue }
         if fs::exists(pid, fs::Root::Dir("/proc")) { continue }
-        process::run("rm", ["-rf", f"{tmp}/{name}"])
+        process::command("rm", ["-rf", f"{tmp}/{name}"]).run()
     }
 }
 
@@ -350,18 +350,23 @@ fn gate_sweep() throws {
 // halfway through). Sandboxes of dead `nikaia test` runs are removed first.
 fn gate_test_all(dry: bool) -> String throws {
     let skip = gate_package_test()
-    if dry { return f"would run: cargo test --workspace --profile fast --no-fail-fast -- --skip {skip}, and beside it target/fast/nikaia test --both-settings --project tests/compiler" }
+    if dry { return f"would run: cargo test --workspace --profile fast --no-fail-fast -- --skip {skip}, and beside it target/fast/nikaia test --both-settings --project tests/compiler, then target/fast/nikaia test --project packages/logic-sound" }
     gate_sweep()
     let mut red: Vec[String] = []
-    let exe = process::run("realpath", ["target/fast/nikaia"]).stdout.trim().clone()
-    process::run("mkdir", ["-p", "target/nikaia-project-tests"])
-    let cache = process::run("realpath", ["target/nikaia-project-tests"]).stdout.trim().clone()
+    let exe = process::command("realpath", ["target/fast/nikaia"]).run().stdout.trim().clone()
+    process::command("mkdir", ["-p", "target/nikaia-project-tests"]).run()
+    let cache = process::command("realpath", ["target/nikaia-project-tests"]).run().stdout.trim().clone()
     let suite_exe = exe
-    let package = async(detached) fn { gate_package_suite(suite_exe, cache) }
+    let suite_cache = cache.clone()
+    let package = async(detached) fn { gate_package_suite(suite_exe, suite_cache) }
     let cargo = gate_cargo_failed(["test", "--workspace", "--profile", "fast", "--no-fail-fast", "--", "--skip", skip], "4G")
     if cargo != "" { red.push(cargo) }
     let compiler = package.join()
     if compiler != "" { red.push(f"tests/compiler: {compiler}") }
+    // The soundness claims of logic's `st:` checker, built at warn outside
+    // the compiler (ADR-270 D30, #4310); CI runs them beside `test --std`.
+    let sound = process::command("target/fast/nikaia", ["test", "--project", "packages/logic-sound"]).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_CACHE_LIMIT", "4G").env_remove("CARGO_TARGET_DIR").env_remove("RUST_BACKTRACE").run()
+    if sound.code != 0 { red.push("packages/logic-sound") }
     if red.len() == 0 { return "green" }
     return "red " + gate_cap(red.join(" "))
 }
@@ -431,18 +436,18 @@ fn gate_full(args: Vec[String]) throws {
         i += 1
     }
     let mut changed: Vec[String] = []
-    let diff = process::run("git", ["diff", "--name-only", f"{base}...HEAD"])
+    let diff = process::command("git", ["diff", "--name-only", f"{base}...HEAD"]).run()
     for line in diff.stdout.split("\n") { gate_push_new(changed, line.trim().clone()) }
     for f in files { gate_push_new(changed, f.clone()) }
     let mut tools = all
     let mut whole = false
     let mut names: Vec[String] = []
     for path in changed {
-        if gate_is_tools_nika(path.clone()) { tools = true }
-        if gate_needs_package(path.clone()) { whole = true }
-        if path.starts_with("tests/compiler/tests/") { gate_push_new(names, gate_test_name(path.clone())) }
+        if gate_is_tools_nika(path) { tools = true }
+        if gate_needs_package(path) { whole = true }
+        if path.starts_with("tests/compiler/tests/") { gate_push_new(names, gate_test_name(path)) }
     }
-    for t in tests { gate_push_new(names, gate_test_name(t.clone())) }
+    for t in tests { gate_push_new(names, gate_test_name(t)) }
     let mut kept: Vec[String] = []
     for name in names {
         if fs::exists(f"tests/compiler/tests/{name}.nika", fs::Root::Anywhere) { kept.push(name.clone()) }
@@ -450,7 +455,7 @@ fn gate_full(args: Vec[String]) throws {
     if dry { println("changed: " + if changed.len() == 0 { "none" } else { changed.join(" ") }) }
     let mut red: Vec[String] = []
     for step in ["build", "lower-std", "fmt", "clippy", "pre-push", "test", "guards"] {
-        let result = gate_step(step, dry, tools, whole, kept.clone(), all, changed.clone())
+        let result = gate_step(step, dry, tools, whole, kept, all, changed)
         println(f"{step} {result}")
         if result.starts_with("red") {
             red.push(step)
@@ -498,13 +503,13 @@ fn main() throws {
     let mut red = gate_cargo(["range_spelling::", "shipped_ledger::", "contracts::every_std_module", "dependency_ledger::"])
     if shard != "" {
         let parts = shard.split("/").collect()
-        let k = text::parse_i64(parts[0].clone()) ?? 0
-        let n = text::parse_i64(parts[1].clone()) ?? 0
+        let k = text::parse_i64(parts[0]) ?? 0
+        let n = text::parse_i64(parts[1]) ?? 0
         if k < 1 || n < 1 || k > n {
             println("bad --shard K/N")
             process::exit(2)
         }
-        let listed = process::run("cargo", ["test", "--profile", "fast", "-p", "nikaia", "--test", "it", "--", "--list", "--format", "terse"])
+        let listed = process::command("cargo", ["test", "--profile", "fast", "-p", "nikaia", "--test", "it", "--", "--list", "--format", "terse"]).run()
         let mut mine: Vec[String] = ["--exact"]
         let mut idx: i64 = 0
         for line in listed.stdout.split("\n") {

@@ -103,7 +103,7 @@ fn main() throws {
     transcript.push_str(asked(12, uri, place(text, "p.sum", 0)))
     transcript.push_str(framed("{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"shutdown\"}"))
     transcript.push_str(framed("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"))
-    let out = process::run(toolchain(), ["lsp"]; stdin: process::Input::Text(transcript))
+    let out = process::command(toolchain(), ["lsp"]).stdin(process::Input::Text(transcript)).run()
     print(masked(out.stdout, base))
     println(f"exit {out.code}")
     print(out.stderr)

@@ -537,8 +537,8 @@ fn read_let(
 	if is_list_literal(value)
 		|| is_empty_map(value, words)
 		|| returning_call(value, words, seen) {
-			seen.shape.roots.insert(name.clone())
-		}
+		seen.shape.roots.insert(name.clone())
+	}
 	read_seed(name, mutable, ty, value, words, seen)
 }
 
@@ -699,7 +699,7 @@ fn lose_by_method(
 /// `changing_params` knows the method; every one where it does not.
 fn changes_argument(around: ref Around, method: String, at: i64) -> bool {
 	let params = around.changing_params.get(method) ?? return true
-	if at < params.len() {
+	if at >= 0 && at < params.len() {
 		return params[at]
 	}
 	return true
@@ -756,7 +756,7 @@ fn callee_params(
 /// known function's parameter that is not `mut`.
 fn hands_on(params: ref Vec[bool]?, at: i64) -> bool {
 	let given = params ?? return true
-	if at < given.len() {
+	if at >= 0 && at < given.len() {
 		return given[at]
 	}
 	return true
@@ -803,6 +803,12 @@ fn look_statement_here(
 		Look::Lost => match stmt {
 			// `xs = …` replaces the list, `xs.f = …` changes it, and
 			// `xs[i] op= v` writes a value the walk does not compute.
+			// `for mut x in xs { x = v }` writes each element.
+			Stmt::For { iter, mutable, mut_names, .. } => {
+				if mutable || mut_names.contains(true) {
+					lose(iter, words, seen)
+				}
+			},
 			Stmt::Assign { target, op, .. } => {
 				if op != null || !is_index(target) {
 					lose(target, words, seen)

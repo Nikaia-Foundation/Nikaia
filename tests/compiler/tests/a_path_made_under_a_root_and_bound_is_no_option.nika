@@ -1,5 +1,5 @@
 // #2694, ADR-raw-sinks-1 D18 item 4: a path made under a root starts with the
-// root's own text, so it passes as an argument of `process::run`, written at
+// root's own text, so it passes as an argument of `process::command`, written at
 // the call or bound to a name first. Joined to a root of the program's own
 // directory, a name from stdin passes; a root of a name from outside does
 // not, nor a name joined under `fs::Root::Anywhere`, which has no text of its
@@ -23,11 +23,10 @@ fn said(nikaia: String, label: String, body: String) throws {
 		root,
 		f"use std::fs\nuse std::io\nuse std::path\nuse std::process\n\nfn main() throws {{\n    let name = io::read_line() ?? \"\"\n    if !path::is_below(name) {{\n        process::exit(2)\n    }}\n{body}}}\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["check", "src/main.nika"]; dir: tmp.clone(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["check", "src/main.nika"],
+	).dir(tmp).env("RUST_BACKTRACE", "0").run()
 	println(f"-- {label}")
 	println(f"exit {out.code}")
 	for line in f"{out.stdout}{out.stderr}".lines() {
@@ -42,31 +41,31 @@ fn main() throws {
 	said(
 		nikaia,
 		"written at the call",
-		"    process::run(\"ls\", [fs::Root::Dir(\".\").join(name).path().to_text()])\n",
+		"    process::command(\"ls\", [fs::Root::Dir(\".\").join(name).path().to_text()]).run()\n",
 	)
 	said(
 		nikaia,
 		"bound to a name",
-		"    let made = fs::Root::Dir(\".\").join(name).path().to_text()\n    process::run(\"ls\", [made])\n",
+		"    let made = fs::Root::Dir(\".\").join(name).path().to_text()\n    process::command(\"ls\", [made]).run()\n",
 	)
 	said(
 		nikaia,
 		"bound, then joined further",
-		"    let made = fs::Root::Dir(\".\").join(name).join(\"x\").path().display()\n    process::run(\"ls\", [made])\n",
+		"    let made = fs::Root::Dir(\".\").join(name).join(\"x\").path().display()\n    process::command(\"ls\", [made]).run()\n",
 	)
 	said(
 		nikaia,
 		"joined under Anywhere",
-		"    process::run(\"ls\", [fs::Root::Anywhere.join(name).path().to_text()])\n",
+		"    process::command(\"ls\", [fs::Root::Anywhere.join(name).path().to_text()]).run()\n",
 	)
 	said(
 		nikaia,
 		"joined under Anywhere, bound",
-		"    let made = fs::Root::Anywhere.join(name).path().to_text()\n    process::run(\"ls\", [made])\n",
+		"    let made = fs::Root::Anywhere.join(name).path().to_text()\n    process::command(\"ls\", [made]).run()\n",
 	)
 	said(
 		nikaia,
 		"a root of a name from outside",
-		"    let made = fs::Root::Dir(name).path().to_text()\n    process::run(\"ls\", [made])\n",
+		"    let made = fs::Root::Dir(name).path().to_text()\n    process::command(\"ls\", [made]).run()\n",
 	)
 }

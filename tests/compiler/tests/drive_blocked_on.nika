@@ -19,7 +19,7 @@ fn root() -> String throws {
 fn held(repo: String, nikaia: String, report: String, handled: bool) -> String throws {
 	let mut args = ["run", "scripts/drive.nika", "--", "--blocked-on"]
 	if handled { args.push("--handled") }
-	let out = process::run(nikaia, args; dir: repo, stdin: process::Input::Text(report))
+	let out = process::command(nikaia, args).dir(repo).stdin(process::Input::Text(report)).run()
 	return out.stdout.trim().clone()
 }
 
@@ -27,14 +27,14 @@ fn main() throws {
 	let repo = root()
 	let nikaia = toolchain()
 	let decision = "Result: partial: x\nNeeds: supervisor decision: which root. Step 1 of #9999 waits for this\n"
-	println(f"partial, supervisor decision: {held(repo.clone(), nikaia.clone(), decision.clone(), false)}")
-	println(f"handled, supervisor decision: {held(repo.clone(), nikaia.clone(), decision.replace("partial", "blocked"), true)}")
+	println(f"partial, supervisor decision: {held(repo, nikaia, decision.clone(), false)}")
+	println(f"handled, supervisor decision: {held(repo, nikaia, decision.replace("partial", "blocked"), true)}")
 	let owner = "Result: partial: x\nNeeds: owner decision: which root, #9998 cites it\n"
-	println(f"partial, owner decision: {held(repo.clone(), nikaia.clone(), owner, false)}")
+	println(f"partial, owner decision: {held(repo, nikaia, owner, false)}")
 	let listed = "Result: partial: x\nNeeds: #9997, #9996\n"
-	println(f"partial, listed: {held(repo.clone(), nikaia.clone(), listed, false)}")
+	println(f"partial, listed: {held(repo, nikaia, listed, false)}")
 	let fixed = "Result: partial: x\nNeeds: #9995 to be fixed\n"
-	println(f"partial, to be fixed: {held(repo.clone(), nikaia.clone(), fixed, false)}")
+	println(f"partial, to be fixed: {held(repo, nikaia, fixed, false)}")
 	let found = "Result: blocked\nFound: a gap, filed as #9994\nNeeds: supervisor decision: about #9993\n"
-	println(f"blocked, found: {held(repo.clone(), nikaia.clone(), found, false)}")
+	println(f"blocked, found: {held(repo, nikaia, found, false)}")
 }

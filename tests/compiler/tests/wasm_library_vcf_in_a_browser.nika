@@ -24,23 +24,23 @@ fn toolchain() -> String throws {
 }
 
 fn missing() -> String throws {
-	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+	if process::command("sh", ["-c", "command -v node"]).run().code != 0 {
 		return "node is not installed"
 	}
-	if process::run("node", ["-e", "require('playwright')"]).code != 0 {
+	if process::command("node", ["-e", "require('playwright')"]).run().code != 0 {
 		return "Playwright is not installed"
 	}
-	let launched = process::run(
+	let launched = process::command(
 		"node",
 		["-e", "require('playwright').chromium.launch().then((b) => b.close())"],
-	)
+	).run()
 	if launched.code != 0 {
 		return "Playwright finds no Chromium"
 	}
-	let target = process::run(
+	let target = process::command(
 		"sh",
 		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
-	)
+	).run()
 	if target.code != 0 {
 		return "the target wasm32-unknown-unknown is not installed"
 	}
@@ -226,14 +226,14 @@ fn main() throws {
 	let vcf = data()
 	let web = fs::scratch()
 	let web_dir = web.path().to_text()
-	process::run("mkdir", ["-p", f"{web_dir}/src"])
+	process::command("mkdir", ["-p", f"{web_dir}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		web,
 		package("vcfcheck", "\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n"),
 	)
 	fs::write("src/main.nika", web, library)
-	let built = process::run(toolchain(), ["build"]; dir: web_dir, env: [("RUST_BACKTRACE", "0")])
+	let built = process::command(toolchain(), ["build"]).dir(web_dir).env("RUST_BACKTRACE", "0").run()
 	println(f"wasm build: exit {built.code}")
 	if built.code != 0 {
 		println(built.stderr)
@@ -244,7 +244,7 @@ fn main() throws {
 	fs::write("target/nikaia/c-library/check.js", web, check())
 	fs::write("target/nikaia/c-library/data.vcf", web, vcf.clone())
 	fs::write("driver.cjs", web, driver())
-	let ran = process::run("node", ["driver.cjs", "target/nikaia/c-library"]; dir: web_dir)
+	let ran = process::command("node", ["driver.cjs", "target/nikaia/c-library"]).dir(web_dir).run()
 	print(ran.stdout)
 	if ran.code != 0 {
 		println(ran.stderr)
@@ -252,21 +252,18 @@ fn main() throws {
 
 	let native = fs::scratch()
 	let native_dir = native.path().to_text()
-	process::run("mkdir", ["-p", f"{native_dir}/src"])
+	process::command("mkdir", ["-p", f"{native_dir}/src"]).run()
 	fs::write("nikaia.toml", native, package("vcfcount", ""))
 	fs::write("src/main.nika", native, program(library))
-	let native_built = process::run(toolchain(), ["build"]; dir: native_dir, env: [("RUST_BACKTRACE", "0")])
+	let native_built = process::command(toolchain(), ["build"]).dir(native_dir).env("RUST_BACKTRACE", "0").run()
 	println(f"native build: exit {native_built.code}")
 	if native_built.code != 0 {
 		println(native_built.stderr)
 		return
 	}
-	let counted = process::run(
+	let counted = process::command(
 		f"{native_dir}/target/nikaia/bin/vcfcount",
-		[];
-		dir: native_dir,
-		stdin: process::Input::Text(vcf),
-	)
+		[]).dir(native_dir).stdin(process::Input::Text(vcf)).run()
 	print(f"native: {counted.stdout}")
 	if counted.code != 0 {
 		println(counted.stderr)

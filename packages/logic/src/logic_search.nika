@@ -47,9 +47,80 @@ enum LgSearched {
     Unknown(LgUnknown),
 }
 
+/// Whether `values` keep one alternative of the disjunction `n`; a name they
+/// do not give is zero, as `lg_refuted` gives it.
+fn lg_or_kept(indexed: ref LgIndexed, n: i64, values: ref collections::BTreeMap[String, i64]) -> bool {
+    for alternative in indexed.ors[n] {
+        let mut holds = true
+        for item in alternative {
+            let one = if item.atom {
+                lg_atom_kept(indexed.atoms[item.n], values)
+            } else {
+                lg_or_kept(indexed, item.n, values)
+            }
+            if !one {
+                holds = false
+                break
+            }
+        }
+        if holds {
+            return true
+        }
+    }
+    return false
+}
+
+/// Whether `atom <= 0` under `values`; not where a sum leaves `i64`.
+fn lg_atom_kept(atom: ref LgLin, values: ref collections::BTreeMap[String, i64]) -> bool {
+    let mut sum = atom.constant
+    for (name, k) in atom.terms {
+        let product = k.checked_mul(values.get(name) ?? 0) ?? return false
+        sum = sum.checked_add(product) ?? return false
+    }
+    return sum <= 0
+}
+
+/// The branch `state` closed by `refutation`: its steps over the atoms of the
+/// query, and the disjunctions the ones it uses came from.
+fn lg_branch_refuted(state: ref LgBranch, refutation: ref LgRefutation) -> LgSearched {
+    let mut relies: collections::BTreeSet[i64] = collections::BTreeSet()
+    let mut steps: Vec[LgStep] = []
+    for step in refutation.steps {
+        match step {
+            LgStep::Hypothesis(i) => {
+                relies.extend(state.held_why[i].clone())
+                steps.push(LgStep::Hypothesis(state.held_atoms[i]))
+            },
+            else => steps.push(step.clone()),
+        }
+    }
+    return LgSearched::Done { certificate: LgCertificate::Refuted(LgRefutation { steps: steps }), relies: relies }
+}
+
+/// The place in `state.open_ors` of the disjunction to split next: of those
+/// `open` allows (all where it is empty), the one with the fewest
+/// alternatives, the lowest on a tie.
+fn lg_next_split(indexed: ref LgIndexed, state: ref LgBranch, open: ref Vec[bool]) -> i64 {
+    let mut at = 0
+    let mut index = 1
+    while index < state.open_ors.len() {
+        let here = state.open_ors[index]
+        let best = state.open_ors[at]
+        let fewer = indexed.ors[here].len() < indexed.ors[best].len()
+        let same = indexed.ors[here].len() == indexed.ors[best].len()
+        let may = open.is_empty() || open[index]
+        let kept = open.is_empty() || open[at]
+        if may && (!kept || fewer || (same && here < best)) {
+            at = index
+        }
+        index += 1
+    }
+    return at
+}
+
 /// **Splitting on demand** (ADR-270 D5): refute what the branch holds; where it
-/// is consistent, split the open disjunction with the fewest alternatives and
-/// refute each. A case that did not rely on the alternative it was given
+/// is consistent, split the open disjunction with the fewest alternatives, of
+/// those its values break where it has values, and refute each. A case that did not rely on the alternative it was given
 /// refutes the branch as it stands, so the disjunction's other alternatives are
 /// not looked at - the search jumps back to the last choice it relied on. The
 /// certificate is the tree that is left, and the choices it relies on come with
@@ -60,43 +131,43 @@ fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, 
         return LgSearched::Unknown(LgUnknown::TooManyCases)
     }
     let closed = lg_contradictory_at(indexed.atoms, state.held_atoms, budget)
+    // Whether each open disjunction may be split; empty where all may.
+    let mut open: Vec[bool] = []
     match closed {
         LgClosed::Refuted(refutation) => {
-            let mut relies: collections::BTreeSet[i64] = collections::BTreeSet()
-            let mut steps: Vec[LgStep] = []
-            for step in refutation.steps {
-                match step {
-                    LgStep::Hypothesis(i) => {
-                        relies.extend(state.held_why[i].clone())
-                        steps.push(LgStep::Hypothesis(state.held_atoms[i]))
-                    },
-                    else => steps.push(step.clone()),
-                }
-            }
-            return LgSearched::Done { certificate: LgCertificate::Refuted(LgRefutation { steps: steps }), relies: relies }
+            return lg_branch_refuted(state, refutation)
         },
         LgClosed::Consistent { found, values } => {
             if state.open_ors.len() == 0 {
                 return LgSearched::Consistent { found: found, values: values.clone() }
             }
+            // **Only a disjunction the values break is worth a split**: where
+            // they keep every open one, they are the branch's model.
+            if found {
+                let mut broken = 0
+                for one in state.open_ors {
+                    let holds = lg_or_kept(indexed, one, values)
+                    open.push(!holds)
+                    if !holds {
+                        broken += 1
+                    }
+                }
+                if broken == 0 {
+                    return LgSearched::Consistent { found: found, values: values.clone() }
+                }
+                // More of them broken than the budget has cases: a search
+                // that would spend all of it is not started. Every proof of
+                // `packages/logic`'s bounds walk (30 738) breaks at most 32.
+                if broken > budget.cases {
+                    return LgSearched::Unknown(LgUnknown::TooManyCases)
+                }
+            }
         },
         LgClosed::Unknown(why) => {
-            return LgSearched::Unknown(why.clone())
+            return LgSearched::Unknown(why)
         },
     }
-    // The open disjunction with the fewest alternatives, the lowest on a tie.
-    let mut at = 0
-    let mut index = 1
-    while index < state.open_ors.len() {
-        let here = state.open_ors[index]
-        let best = state.open_ors[at]
-        let fewer = indexed.ors[here].len() < indexed.ors[best].len()
-        let same = indexed.ors[here].len() == indexed.ors[best].len()
-        if fewer || (same && here < best) {
-            at = index
-        }
-        index += 1
-    }
+    let at = lg_next_split(indexed, state, open)
     let mut rest = LgBranch { held_atoms: state.held_atoms.clone(), held_why: state.held_why.clone(), open_ors: [], open_why: [] }
     let mut position = 0
     let mut disjunction = 0
@@ -114,7 +185,7 @@ fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, 
     let mut why = brought.clone()
     why.insert(disjunction)
     let mut cases: Vec[LgCertificate] = []
-    let mut reliance = brought.clone()
+    let mut reliance = brought
     for alternative in indexed.ors[disjunction] {
         let mut branch = LgBranch { held_atoms: rest.held_atoms.clone(), held_why: rest.held_why.clone(), open_ors: rest.open_ors.clone(), open_why: rest.open_why.clone() }
         branch.absorb(alternative, why)
@@ -135,7 +206,7 @@ fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, 
                 return LgSearched::Consistent { found: found, values: values.clone() }
             },
             LgSearched::Unknown(why_not) => {
-                return LgSearched::Unknown(why_not.clone())
+                return LgSearched::Unknown(why_not)
             },
         }
     }
@@ -171,7 +242,7 @@ pub fn lg_check(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: re
     let mut why = lg_why()
     let read = lg_indexed(arena, facts, goal, why)
     if read == null {
-        return LgAnswer::Unknown { why: why.unknown.clone() }
+        return LgAnswer::Unknown { why: why.unknown }
     }
     let indexed = read ?? return LgAnswer::Unknown { why: LgUnknown::NoContradiction }
     let mut state = LgBranch { held_atoms: [], held_why: [], open_ors: [], open_why: [] }
@@ -182,7 +253,7 @@ pub fn lg_check(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: re
     return match found {
         LgSearched::Done { certificate, .. } => LgAnswer::Proved { certificate: certificate.clone() },
         LgSearched::Consistent { found, values } => lg_consistent_answer(arena, facts, goal, found, values),
-        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not.clone() },
+        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not },
     }
 }
 
@@ -372,13 +443,13 @@ pub fn lg_verify_model(arena: ref TermArena, facts: ref Vec[i64], goal: i64, mod
 }
 
 /// The atoms a branch holds and the disjunctions it has not split.
-struct LgChecking {
-    held: collections::BTreeSet[i64],
-    open: collections::BTreeSet[i64],
+pub struct LgChecking {
+    pub held: collections::BTreeSet[i64],
+    pub open: collections::BTreeSet[i64],
 }
 
 impl LgChecking {
-    fn absorb(ref mut self, items: ref Vec[LgItem]) {
+    pub fn absorb(ref mut self, items: ref Vec[LgItem]) sync {
         for item in items {
             if item.atom {
                 self.held.insert(item.n)
@@ -448,7 +519,7 @@ fn lg_follow(indexed: ref LgIndexed, branch: ref LgChecking, certificate: ref Lg
     }
 }
 
-fn lg_replay(indexed: ref LgIndexed, branch: ref LgChecking, refutation: ref LgRefutation, case: i64) -> LgRejected? {
+pub fn lg_replay(indexed: ref LgIndexed, branch: ref LgChecking, refutation: ref LgRefutation, case: i64) -> LgRejected? sync {
     let mut made: Vec[LgLin] = []
     let mut at = 0
     for step in refutation.steps {
@@ -460,7 +531,7 @@ fn lg_replay(indexed: ref LgIndexed, branch: ref LgChecking, refutation: ref LgR
         at += 1
     }
     if made.len() > 0 {
-        let last = made[made.len() - 1].clone()
+        let last = made[made.len() - 1]
         if last.terms.len() == 0 && last.constant > 0 {
             return null
         }
