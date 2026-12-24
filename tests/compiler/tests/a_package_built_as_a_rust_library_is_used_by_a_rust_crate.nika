@@ -32,7 +32,7 @@ fn cache_entry(repo: String, nikaia: String, kind: String) -> String throws {
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     process::command("cp", ["-r", f"{repo}/tests/compiler/rust_library/demo", f"{repo}/tests/compiler/rust_library/user", tmp.path().to_text()]).run()
     let built = process::command(nikaia, ["build"]).dir(f"{tmp.path().to_text()}/demo").run()
@@ -41,7 +41,7 @@ fn main() throws {
         let there = fs::exists(f"demo/target/rust-library/nikaia_demo/{file}", tmp)
         println(f"{file}: {there}")
     }
-    let cache = cache_entry(repo.clone(), nikaia.clone(), "rust-library-user")
+    let cache = cache_entry(repo, nikaia, "rust-library-user")
     let ran = process::command("cargo", ["run", "-q"]).dir(f"{tmp.path().to_text()}/user").env("CARGO_TARGET_DIR", cache).env("CARGO_NET_OFFLINE", "true").run()
     println(ran.stdout.trim())
     if ran.code != 0 { println(ran.stderr.trim()) }

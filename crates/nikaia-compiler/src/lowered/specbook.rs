@@ -35,7 +35,7 @@ pub fn blocks_in(text: &str) -> Vec<SpecBlock> {
 
 pub fn discusses_a_refusal(code: &str) -> bool {
     let lower = nikaia_std::block::Text::from(code.to_lowercase());
-    for mark in ["error[nk", "// invalid", "// ungültig", "// fehler", "// error", "// compiler error", "refused", "does not parse"] { if lower.contains(AsRef::<str>::as_ref(mark)) { return true; } }
+    for mark in ["error[nk", "// invalid", "// ungültig", "// fehler", "// error", "// compiler error", "refused", "does not parse"] { if lower.contains(::core::convert::AsRef::<str>::as_ref(mark)) { return true; } }
     for word in lower.split_whitespace() { if word.starts_with("nk1") || word.starts_with("nk2") { return true; } }
     false
 }
@@ -122,7 +122,7 @@ pub(crate) fn split_at_the_first_statement(code: &str) -> Vec<String> {
 
 #[inline(always)]
 pub(crate) fn an_item(line: &str) -> bool {
-    for word in ["use ", "struct ", "enum ", "impl ", "trait ", "fn ", "grammar ", "const ", "comptime ", "pub "] { if line.starts_with(AsRef::<str>::as_ref(word)) { return true; } }
+    for word in ["use ", "struct ", "enum ", "impl ", "trait ", "fn ", "grammar ", "const ", "comptime ", "pub "] { if line.starts_with(::core::convert::AsRef::<str>::as_ref(word)) { return true; } }
     false
 }
 

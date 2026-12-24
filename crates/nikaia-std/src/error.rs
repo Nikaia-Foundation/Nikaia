@@ -258,7 +258,7 @@ impl<S> Tail<S> {
 /// It is the author's error plus what the language attaches: the site, and a
 /// trace where one was asked for. `Display` is the author's message and nothing
 /// else, because that is what a `{error}` hole prints and what may be shown to
-/// a stranger (Kap 7.1, ADR-289).
+/// a stranger (Kap 7.1, ADR-http-v1).
 ///
 /// **Three words**: the author's error behind its box, and the `Tail` - the
 /// site, and a pointer to the trace and what joined only where there is one
@@ -696,7 +696,7 @@ impl<E> From<E> for Thrown<E> {
 /// `long_head` in `runtime/error.nika` reads it and writes the below-Nikaia
 /// sentence for it ([ADR-280](../../../docs/specification/adr/adr-280.md)
 /// D3); it stays here because the runtime has no file-level constant to hand
-/// an envelope (a top-level `let` is not an item, adr-database-v1).
+/// an envelope (a top-level `let` is not an item, adr-database-v2).
 const BELOW_SITE: &str = "(below Nikaia)";
 
 /// **What a joining block does with the failures after the first**

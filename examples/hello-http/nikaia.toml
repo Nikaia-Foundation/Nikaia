@@ -1,4 +1,4 @@
-# The consumer that exercises ADR-289 D1's path arm for a **Nikaia** package.
+# The consumer that exercises ADR-http-v1 D1's path arm for a **Nikaia** package.
 #
 # The `type = "rust"` arm has `examples/foreign-runtime/`; this is the other
 # one, and until this directory existed nothing in the corpus wrote it.

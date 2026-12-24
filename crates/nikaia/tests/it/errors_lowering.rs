@@ -723,7 +723,7 @@ fn short_is_safe_and_full_is_asked_for() {
     let out = String::from_utf8_lossy(&run.stdout);
 
     // The short form is the message the author wrote, and nothing else. It is
-    // what a generic 500 may carry (ADR-289).
+    // what a generic 500 may carry (ADR-http-v1).
     assert!(
         out.contains("short: no config at app.conf"),
         "stdout was:\n{out}"

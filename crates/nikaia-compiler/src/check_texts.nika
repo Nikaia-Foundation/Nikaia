@@ -929,8 +929,12 @@ fn check_texts_text_for(element: ref Ty, item: ref Expr) -> bool sync {
 		Ty::Named { name, args, view } => {
 			if !view && name == "Vec" && args.len() == 1 {
 				return match item {
-					Expr::ListLit { items: nested, .. } => nested.len() > 0
-						&& check_texts_all_text(args[0], nested),
+					// An empty one beside them holds none to build (#980).
+					Expr::ListLit { items: nested, .. } => if nested.is_empty() {
+						check_texts_holds_text(args[0])
+					} else {
+						check_texts_all_text(args[0], nested)
+					},
 					else => false,
 				}
 			}
@@ -947,6 +951,29 @@ fn check_texts_text_for(element: ref Ty, item: ref Expr) -> bool sync {
 	return match item {
 		Expr::Tuple(parts, _) => parts.len() == each.len()
 			&& check_texts_tuple_all_text(each, parts),
+		else => false,
+	}
+}
+
+/// Whether a list of `ty` is a list of text, of lists or of tuples of it.
+fn check_texts_holds_text(ty: ref Ty) -> bool sync {
+	if a_plain_string(ty) {
+		return true
+	}
+	return match ty {
+		Ty::Nullable(inner) => check_texts_holds_text(inner),
+		Ty::Named { name, args, view } => !view
+			&& name == "Vec"
+			&& args.len() == 1
+			&& check_texts_holds_text(args[0]),
+		Ty::Tuple(each) => {
+			for part in each {
+				if !check_texts_holds_text(part) {
+					return false
+				}
+			}
+			return each.len() > 0
+		},
 		else => false,
 	}
 }

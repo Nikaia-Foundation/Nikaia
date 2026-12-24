@@ -276,6 +276,13 @@ impl CheckState {
 			for member in members {
 				typed = typed || member.1.typed
 				for cast in member.1.casts {
+					// **Splatted into lanes of a type only lanes have** (ADR-377
+					// D7, #4601): no cast names such a type, so this is one.
+					if cast.1 == "i8" || cast.1 == "u16" || cast.1 == "i16" {
+						self.facts.narrowing_casts
+							.insert(cast.0, FactNarrowing::IntoLanes(cast.1.clone()))
+						continue
+					}
 					let from = Ty::Named { name: held.clone(), args: [], view: false }
 					let into = Ty::Named { name: cast.1.clone(), args: [], view: false }
 					self.record_cast(from, into, cast.0)

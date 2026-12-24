@@ -1,0 +1,30 @@
+// `nikaia fmt` cuts a line too long at its `-` after the operator (ADR-390),
+// so a `-` that ends the line already is no place to cut it: the cut left the
+// same line and an empty one, and the formatter ran for ever. The line goes
+// apart at its calls instead. Formatting twice changes nothing, and the
+// program still runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let file = f"{tmp.path().to_text()}/minus.nika"
+	let source = "fn main() throws {\n    let counted = 100\n    let first_part_of_it = 20\n    let second_part_of_it = 30\n    let others = counted.saturating_sub(first_part_of_it).saturating_sub(second_part_of_it).saturating_sub(1) -\n        first_part_of_it -\n        1\n    let commented = counted.saturating_sub(first_part_of_it).saturating_sub(second_part_of_it).saturating_sub(1) - // rest\n        1\n    println(f\"{others} {commented}\")\n}\n"
+	fs::write("minus.nika", tmp, source)
+	process::command(nikaia, ["fmt", file.clone()]).run()
+	let once = fs::read_to_string("minus.nika", tmp)
+	print(once)
+	process::command(nikaia, ["fmt", file.clone()]).run()
+	let twice = fs::read_to_string("minus.nika", tmp)
+	println(f"idempotent: {once == twice}")
+	let ran = process::command(nikaia, ["run", file]).run()
+	print(ran.stdout)
+}

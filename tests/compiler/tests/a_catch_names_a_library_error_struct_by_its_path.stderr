@@ -1,0 +1,11 @@
+warning[NK2127]: This task isn't checked against what runs beside it: what `boom` touches isn't known.
+   --> tests/a_catch_names_a_library_error_struct_by_its_path.nika:17:13
+    |
+ 17 |     let a = async boom(n)
+    |             ^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `boom`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+tests/a_catch_names_a_library_error_struct_by_its_path.nika:7: a task stopped: boom
+tests/a_catch_names_a_library_error_struct_by_its_path.nika:7: a task stopped: boom

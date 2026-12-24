@@ -1,5 +1,5 @@
 // A task that reads standard input beside a statement that prints meets
-// nothing (ADR-touch-kinds-v1 D2, #3211): `stdin` and `stdout` are two
+// nothing (ADR-touch-kinds-v2 D2, #3211): `stdin` and `stdout` are two
 // resources, so the two run beside each other.
 use std::io
 

@@ -29,7 +29,7 @@ fn run_commit(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws 
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
     fs::write("a.txt", tmp, "1\n2\n3\n4\n5\n6\n7\n8\n9\n")
     git(tmp.path().to_text(), ["add", "a.txt"])
@@ -37,11 +37,11 @@ fn main() throws {
     fs::write("X.md.report.md", tmp, "Result: done\nPartial: a.txt\nCommit: mine only\nChangelog: none\nPushed: none\n")
     // Nothing staged yet: refused.
     fs::write("a.txt", tmp, "mine\n2\n3\n4\n5\n6\n7\n8\ntheirs\n")
-    println(run_commit(nikaia.clone(), repo.clone(), tmp))
+    println(run_commit(nikaia, repo, tmp))
     // Stage only the first hunk, as an agent does with `git apply --cached`.
     fs::write("p.diff", tmp, "--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n-1\n+mine\n 2\n 3\n")
     git(tmp.path().to_text(), ["apply", "--cached", "p.diff"])
-    let short = run_commit(nikaia.clone(), repo.clone(), tmp)
+    let short = run_commit(nikaia, repo, tmp)
     println(short.replace(git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"]), "SHA8"))
     println(git(tmp.path().to_text(), ["log", "--format=%s"]))
     println("committed:")

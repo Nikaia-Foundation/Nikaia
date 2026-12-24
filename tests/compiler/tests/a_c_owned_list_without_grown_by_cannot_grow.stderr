@@ -1,0 +1,9 @@
+error[NK2510]: `bytes.push` would grow a list in `calloc`'s memory, which its declaration gives no way to grow.
+   --> tests/a_c_owned_list_without_grown_by_cannot_grow.nika:13:2
+    |
+ 13 | 	bytes.push(7)
+    |  ^^^^^
+    |
+    = note: `calloc` says `released by free` and no `grown by`: more of C's memory is made only by the library's own growth, which the declaration names (ADR-c-boundary-v2 D18).
+    = help: Write `let mut copy = bytes.clone()` and grow the copy, or add `grown by` to `calloc` naming the library's growth.
+1 growth of a list in C's memory its declaration doesn't allow

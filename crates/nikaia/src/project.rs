@@ -152,26 +152,6 @@ pub fn optimizations(words: &str) -> Result<()> {
 
 pub use project_settings::{prove_through_loops, skip_free_at_exit};
 
-/// `[build] symbol-prefix` (ADR-284 D13): a C identifier, or the build refuses
-/// it, naming the character.
-fn symbol_prefix(word: &str) -> Result<String> {
-    let mut chars = word.chars();
-    let first_is_fine = chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
-    if let Some(bad) = word
-        .chars()
-        .find(|c| !(c.is_ascii_alphanumeric() || *c == '_'))
-        .or_else(|| (!first_is_fine).then(|| word.chars().next().unwrap_or(' ')))
-    {
-        return Err(anyhow!(
-            "`symbol-prefix` `{word}` is not a C identifier: `{bad}` cannot stand there. Write \
-             letters, digits and `_`, not beginning with a digit."
-        ));
-    }
-    Ok(word.to_text())
-}
-
 impl Settings {
     /// **The word `std`'s compiled cache keys on**: the re-entrancy check's,
     /// and `+task-view` where the program keeps a view of its tasks
@@ -229,7 +209,7 @@ impl Settings {
         crate::contracts::environment_untrusted(words.environment == "untrusted");
         crate::contracts::program_trust(&words.trust);
         crate::contracts::program_races(&words.races);
-        symbol_prefix(&words.symbol_prefix)?;
+        project_settings::symbol_prefix(&words.symbol_prefix).map_err(refusal)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
         // The build's target narrows the std ledger's `sync = true` where an
         // entry names it in `pauses-on` (ADR-blocking-calls-v1 D4).
@@ -1655,6 +1635,12 @@ fn check_unit_of(
         &program.contracts,
         &checking.promised,
     );
+    let today = unit
+        .parsed
+        .copied_from
+        .is_some()
+        .then(|| nikaia_compiler::modules::contracts_of_today(contracts));
+    let contracts = today.as_ref().unwrap_or(contracts);
     crate::proofs::for_unit(&unit.path, &unit.source, unit.package.is_some(), || {
         check(
             &unit.parsed,
@@ -1832,7 +1818,7 @@ impl LowerHost<'_> {
 
     /// **The program's ledger inferred** over the files `read_program` read
     /// (#2395), once: with an option's computed default compiled where this
-    /// build compiles its `comptime`s (ADR-321 D1, ADR-318 D1), since the
+    /// build compiles its `comptime`s (ADR-321 D1, ADR-option-default-v1 D1), since the
     /// ledger records the value, and with the prover's recorded answers open
     /// ([ADR-270](../../docs/specification/adr/adr-270.md) D4): the
     /// inference asks the prover too, and those questions are the build's as
@@ -3401,7 +3387,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
         self.program.units[at as usize].path.display().to_text()
     }
 
-    fn unrolling_report(&self) -> String {
+    fn unrolling_facts(&self, at: i64) -> crate::check::CheckFacts {
         let beside: Vec<&crate::parser::Parsed> =
             self.program.units.iter().map(|unit| &unit.parsed).collect();
         // **`Reads::none()`**, because what is reported is which types a
@@ -3409,9 +3395,11 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
         // Handing it a real allowlist would run a grammar to answer a question
         // about call sites
         // ([ADR-grammar-build-time-v1](../../../docs/specification/adr/adr-grammar-build-time-v1.md)).
-        crate::check::unrolling_report(
+        crate::check::propagation_against(
+            beside[at as usize],
             &beside,
             &self.program.contracts,
+            &crate::contracts::Ledger::empty(),
             &crate::assets::Reads::none(),
         )
     }
@@ -3716,6 +3704,14 @@ impl Project {
     /// The packages this project depends on by path - see [`packages_of`].
     pub fn packages(&self) -> Result<Vec<modules::Dependency>> {
         packages_of(&self.manifest, &self.root, true)
+    }
+
+    /// The same packages, read again without the note about an ignored
+    /// `[build]`: the build's own read says it, and a second read (the test
+    /// list, the translation of the backend's messages, `--explain`) would
+    /// say it once more per pass.
+    pub fn packages_quiet(&self) -> Result<Vec<modules::Dependency>> {
+        packages_of(&self.manifest, &self.root, false)
     }
 
     /// Every package of this build, the entry first - see [`members_of`].
@@ -4054,13 +4050,15 @@ impl Project {
                     let gathered = match self.settings.words.tests {
                         true => modules::Gathered::for_tests_open(
                             &self.entry(),
-                            &self.packages()?,
+                            &self.packages_quiet()?,
                             true,
                             &open,
                         )?,
-                        false => {
-                            modules::Gathered::with_open(&self.entry(), &self.packages()?, &open)?
-                        }
+                        false => modules::Gathered::with_open(
+                            &self.entry(),
+                            &self.packages_quiet()?,
+                            &open,
+                        )?,
                     };
                     let sources = gathered.sources().into_iter().map(String::from).collect();
                     (map, sources, gathered.paths())
@@ -4076,10 +4074,12 @@ impl Project {
                     let mut program = match self.settings.words.tests {
                         true => modules::Program::read_for_tests(
                             &self.entry(),
-                            &self.packages()?,
+                            &self.packages_quiet()?,
                             true,
                         )?,
-                        false => modules::Program::read_with(&self.entry(), &self.packages()?)?,
+                        false => {
+                            modules::Program::read_with(&self.entry(), &self.packages_quiet()?)?
+                        }
                     };
                     // **The same reads the build lowered under** (ADR-310,
                     // ADR-grammar-build-time-v1): this lowering has to be the
@@ -4117,7 +4117,7 @@ impl Project {
         // describes are where a ledger the lowering believed can disagree with
         // the code below it.
         let boundaries: Vec<diagnostics::Boundary> = self
-            .packages()?
+            .packages_quiet()?
             .into_iter()
             .map(|package| diagnostics::Boundary {
                 word: package.name,
@@ -5130,7 +5130,8 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         }
         let project = self.project;
         self.held((|| {
-            let program = modules::Program::read_with(&project.entry(), &project.packages()?)?;
+            let program =
+                modules::Program::read_with(&project.entry(), &project.packages_quiet()?)?;
             let reads = reads_for(&Layout::resolve(&project.entry()), self.allowlist)?;
             explain(&program, &project.settings, self.want, &reads)
         })())
@@ -5185,7 +5186,8 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             // package is lowered for it with every item `pub`, under a key of
             // its own, and linked by that program alone.
             changed.build.every_item_public =
-                project_tests::project_tests_tests_of(&member.root, &project.entry());
+                project_tests::project_tests_tests_of(&member.root, &project.entry())
+                    || modules::offers_typed_rules(&member.root);
             dependency = changed;
             settings = &dependency;
         }
@@ -5452,7 +5454,10 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             .borrow()
             .iter()
             .skip(1)
-            .filter(|member| project_tests::project_tests_tests_of(&member.root, &entry))
+            .filter(|member| {
+                project_tests::project_tests_tests_of(&member.root, &entry)
+                    || modules::offers_typed_rules(&member.root)
+            })
             .map(|member| canonical(&member.root).display().to_text())
             .collect();
         if !tested.is_empty() {
@@ -6142,6 +6147,20 @@ impl project_drive::ProjectDriveWrapperHost for WrapperHost {
         let status = self.held(child.wait().context("waiting for rustc"))?;
         let _ = std::fs::write(said, &kept);
         Ok(status.code().unwrap_or(1))
+    }
+
+    /// `rustc` with `args`, its standard error handed back and not passed on.
+    fn run_held(&self, args: &[String]) -> HostResult<(i32, String)> {
+        let rustc = self.invocation.borrow().rustc.clone();
+        let ran = self.held(
+            std::process::Command::new(&rustc)
+                .args(args.iter().map(|arg| arg.as_str()))
+                .stdout(std::process::Stdio::inherit())
+                .output()
+                .with_context(|| format!("running {}", rustc.to_string_lossy())),
+        )?;
+        let said = String::from_utf8_lossy(&ran.stderr).to_text();
+        Ok((ran.status.code().unwrap_or(1), said))
     }
 
     fn eprint(&self, text: &str) {

@@ -1,0 +1,116 @@
+// rbtree-ck: the persistent red-black tree of `rbtree`, with old versions kept.
+//
+// From the Perceus benchmark suite (Koka, `test/bench/koka/rbtree-ck.kk`,
+// adapted from Lean's `tests/bench/rbmap-checkpoint.lean`): insert the keys
+// n .. 1, each with the value `key % 10 == 0`, and keep every fifth tree as a
+// checkpoint, then count the true values of the last tree. A kept tree is a
+// value used twice, so the insert after it cannot reuse its nodes. Nikaia
+// copies a value used twice only where the source says `.clone()` (ADR-005
+// §3, ADR-037 D3): here the checkpoint is a deep copy, the cost the language
+// chose, where Koka and Lean share the old tree and copy only the path an
+// insert rebuilds.
+
+use std::cli
+use std::text
+enum Color {
+    Red,
+    Black,
+}
+
+enum Tree {
+    Leaf,
+    Node(Color, Tree, i64, bool, Tree),
+}
+
+fn is_red(t: Tree) -> bool sync {
+    match t {
+        Tree::Node(Color::Red, _, _, _, _) => { return true }
+        else => { return false }
+    }
+}
+
+fn balance_left(l: Tree, k: i64, v: bool, r: Tree) -> Tree sync {
+    match l {
+        Tree::Node(_, Tree::Node(Color::Red, lx, kx, vx, rx), ky, vy, ry) => {
+            return Tree::Node(Color::Red, Tree::Node(Color::Black, lx, kx, vx, rx), ky, vy, Tree::Node(Color::Black, ry, k, v, r))
+        }
+        Tree::Node(_, ly, ky, vy, Tree::Node(Color::Red, lx, kx, vx, rx)) => {
+            return Tree::Node(Color::Red, Tree::Node(Color::Black, ly, ky, vy, lx), kx, vx, Tree::Node(Color::Black, rx, k, v, r))
+        }
+        Tree::Node(_, lx, kx, vx, rx) => {
+            return Tree::Node(Color::Black, Tree::Node(Color::Red, lx, kx, vx, rx), k, v, r)
+        }
+        Tree::Leaf => { return Tree::Leaf }
+    }
+}
+
+fn balance_right(l: Tree, k: i64, v: bool, r: Tree) -> Tree sync {
+    match r {
+        Tree::Node(_, Tree::Node(Color::Red, lx, kx, vx, rx), ky, vy, ry) => {
+            return Tree::Node(Color::Red, Tree::Node(Color::Black, l, k, v, lx), kx, vx, Tree::Node(Color::Black, rx, ky, vy, ry))
+        }
+        Tree::Node(_, lx, kx, vx, Tree::Node(Color::Red, ly, ky, vy, ry)) => {
+            return Tree::Node(Color::Red, Tree::Node(Color::Black, l, k, v, lx), kx, vx, Tree::Node(Color::Black, ly, ky, vy, ry))
+        }
+        Tree::Node(_, lx, kx, vx, rx) => {
+            return Tree::Node(Color::Black, l, k, v, Tree::Node(Color::Red, lx, kx, vx, rx))
+        }
+        Tree::Leaf => { return Tree::Leaf }
+    }
+}
+
+fn ins(t: Tree, k: i64, v: bool) -> Tree sync {
+    match t {
+        Tree::Node(Color::Red, l, kx, vx, r) => {
+            if k < kx { return Tree::Node(Color::Red, ins(l, k, v), kx, vx, r) }
+            if k > kx { return Tree::Node(Color::Red, l, kx, vx, ins(r, k, v)) }
+            return Tree::Node(Color::Red, l, k, v, r)
+        }
+        Tree::Node(Color::Black, l, kx, vx, r) => {
+            if k < kx {
+                if is_red(l) { return balance_left(ins(l, k, v), kx, vx, r) }
+                return Tree::Node(Color::Black, ins(l, k, v), kx, vx, r)
+            }
+            if k > kx {
+                if is_red(r) { return balance_right(l, kx, vx, ins(r, k, v)) }
+                return Tree::Node(Color::Black, l, kx, vx, ins(r, k, v))
+            }
+            return Tree::Node(Color::Black, l, k, v, r)
+        }
+        Tree::Leaf => { return Tree::Node(Color::Red, Tree::Leaf, k, v, Tree::Leaf) }
+    }
+}
+
+fn set_black(t: Tree) -> Tree sync {
+    match t {
+        Tree::Node(_, l, k, v, r) => { return Tree::Node(Color::Black, l, k, v, r) }
+        Tree::Leaf => { return Tree::Leaf }
+    }
+}
+
+fn insert(t: Tree, k: i64, v: bool) -> Tree sync {
+    return set_black(ins(t, k, v))
+}
+
+fn count_true(t: Tree, acc: i64) -> i64 sync {
+    match t {
+        Tree::Node(_, l, _, v, r) => {
+            let left = count_true(l, acc)
+            return count_true(r, if v { left + 1 } else { left })
+        }
+        Tree::Leaf => { return acc }
+    }
+}
+
+fn main() throws {
+    let n = text::parse_i64(cli::args().nth(1) ?? "20000") ?? 20000
+    let mut kept: Vec[Tree] = []
+    let mut t = Tree::Leaf
+    let mut i = n
+    while i > 0 {
+        t = insert(t, i, i % 10 == 0)
+        if i % 5 == 0 { kept.push(t.clone()) }
+        i = i - 1
+    }
+    println(count_true(t, 0))
+}

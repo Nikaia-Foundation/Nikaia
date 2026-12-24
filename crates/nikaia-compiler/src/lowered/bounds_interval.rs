@@ -88,13 +88,13 @@ impl Range {
     }
 }
 
-pub fn candidate(term: i64, facts: &[i64], term_of: &mut impl FnMut(i64) -> logic::SolverTerm) -> Range {
+pub fn candidate(term: i64, facts: &[i64], term_of: &mut impl ::core::ops::FnMut(i64) -> logic::SolverTerm) -> Range {
     let form = match linear_form(term, &mut *term_of) { Some(__nikaia_value) => __nikaia_value, None => return Range::open() };
     let known = propagate(facts, &mut *term_of);
     evaluate(&form, &known)
 }
 
-pub(crate) fn linear_form(term: i64, term_of: &mut dyn FnMut(i64) -> logic::SolverTerm) -> Option<Form> {
+pub(crate) fn linear_form(term: i64, term_of: &mut dyn ::core::ops::FnMut(i64) -> logic::SolverTerm) -> Option<Form> {
     match term_of(term) {
         logic::SolverTerm::Int(n) => Some(Form { vars: collections::BTreeMap::new(), k: n }),
         logic::SolverTerm::Var(ref name) => {
@@ -157,7 +157,7 @@ pub(crate) fn shifted(form: &Form, n: i64) -> Option<Form> {
     Some(Form { vars: form.vars.copy_owned(), k })
 }
 
-pub(crate) fn atoms(fact: i64, term_of: &mut dyn FnMut(i64) -> logic::SolverTerm, out: &mut Vec<Form>) {
+pub(crate) fn atoms(fact: i64, term_of: &mut dyn ::core::ops::FnMut(i64) -> logic::SolverTerm, out: &mut Vec<Form>) {
     match term_of(fact) {
         logic::SolverTerm::And(ref parts) => {
             for part in parts.iter() {
@@ -195,13 +195,13 @@ pub(crate) fn atoms(fact: i64, term_of: &mut dyn FnMut(i64) -> logic::SolverTerm
     }
 }
 
-pub(crate) fn difference(a: i64, b: i64, term_of: &mut impl FnMut(i64) -> logic::SolverTerm) -> Option<Form> {
+pub(crate) fn difference(a: i64, b: i64, term_of: &mut impl ::core::ops::FnMut(i64) -> logic::SolverTerm) -> Option<Form> {
     let left = match linear_form(a, &mut *term_of) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let right = match linear_form(b, &mut *term_of) { Some(__nikaia_value) => __nikaia_value, None => return None };
     sum(&left, &right, -1)
 }
 
-pub(crate) fn propagate(facts: &[i64], term_of: &mut impl FnMut(i64) -> logic::SolverTerm) -> collections::BTreeMap<String, Range> {
+pub(crate) fn propagate(facts: &[i64], term_of: &mut impl ::core::ops::FnMut(i64) -> logic::SolverTerm) -> collections::BTreeMap<String, Range> {
     let mut all: Vec<Form> = vec![];
     for fact in facts.iter() {
         let fact = *fact;

@@ -1,0 +1,18 @@
+// Known defect: A long list of a recursive type that must be freed piece by piece no longer overflows the stack (#4595)
+struct Cell { value: i64, next: Cell? }
+
+fn grow(rest: Cell, n: i64) -> Cell {
+	let mut head = rest
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	return head
+}
+
+fn main() throws {
+	let mut kept = Cell { value: 0, next: null }
+	for _ in 0..<3 {
+		kept = grow(Cell { value: 0, next: null }, 1000000)
+	}
+	println(f"{kept.value}")
+}

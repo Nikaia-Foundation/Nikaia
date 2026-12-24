@@ -164,7 +164,7 @@ fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, 
             }
         },
         LgClosed::Unknown(why) => {
-            return LgSearched::Unknown(why.clone())
+            return LgSearched::Unknown(why)
         },
     }
     let at = lg_next_split(indexed, state, open)
@@ -185,7 +185,7 @@ fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, 
     let mut why = brought.clone()
     why.insert(disjunction)
     let mut cases: Vec[LgCertificate] = []
-    let mut reliance = brought.clone()
+    let mut reliance = brought
     for alternative in indexed.ors[disjunction] {
         let mut branch = LgBranch { held_atoms: rest.held_atoms.clone(), held_why: rest.held_why.clone(), open_ors: rest.open_ors.clone(), open_why: rest.open_why.clone() }
         branch.absorb(alternative, why)
@@ -206,7 +206,7 @@ fn lg_search(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, 
                 return LgSearched::Consistent { found: found, values: values.clone() }
             },
             LgSearched::Unknown(why_not) => {
-                return LgSearched::Unknown(why_not.clone())
+                return LgSearched::Unknown(why_not)
             },
         }
     }
@@ -242,7 +242,7 @@ pub fn lg_check(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: re
     let mut why = lg_why()
     let read = lg_indexed(arena, facts, goal, why)
     if read == null {
-        return LgAnswer::Unknown { why: why.unknown.clone() }
+        return LgAnswer::Unknown { why: why.unknown }
     }
     let indexed = read ?? return LgAnswer::Unknown { why: LgUnknown::NoContradiction }
     let mut state = LgBranch { held_atoms: [], held_why: [], open_ors: [], open_why: [] }
@@ -253,7 +253,7 @@ pub fn lg_check(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: re
     return match found {
         LgSearched::Done { certificate, .. } => LgAnswer::Proved { certificate: certificate.clone() },
         LgSearched::Consistent { found, values } => lg_consistent_answer(arena, facts, goal, found, values),
-        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not.clone() },
+        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not },
     }
 }
 
@@ -531,7 +531,7 @@ pub fn lg_replay(indexed: ref LgIndexed, branch: ref LgChecking, refutation: ref
         at += 1
     }
     if made.len() > 0 {
-        let last = made[made.len() - 1].clone()
+        let last = made[made.len() - 1]
         if last.terms.len() == 0 && last.constant > 0 {
             return null
         }
