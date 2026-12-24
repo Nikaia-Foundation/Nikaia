@@ -567,7 +567,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_places_a_view_into_an_option(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty) -> bool {
+pub(crate) fn check_core_places_a_view_into_an_option(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty) -> bool {
     if views_into_nullable_text(found, want) { return true; }
     match want {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); found.is_a_view() && !inner.is_a_view() && unviewed_type(found) == *inner && !state.a_view_that_copies(world, found) },
