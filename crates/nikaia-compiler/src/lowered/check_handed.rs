@@ -817,6 +817,20 @@ pub(crate) fn check_handed_c_origin(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
             let value = nikaia_std::boxed::open(value);
             return check_handed_c_origin(world, released, owned, value);
         },
+        Expr::If { then_branch, else_branch, .. } => {
+            let chosen = check_handed_c_tail(world, released, owned, then_branch);
+            if chosen.is_some() { return std::convert::identity(chosen); }
+            match else_branch {
+                None => { },
+                Some(other) => { return check_handed_c_tail(world, released, owned, other); },
+            }
+        },
+        Expr::Match { arms, .. } => {
+            for arm in arms.iter() {
+                let chosen = check_handed_c_origin(world, released, owned, &arm.body);
+                if chosen.is_some() { return std::convert::identity(chosen); }
+            }
+        },
         _ => { },
     }
     None
@@ -833,17 +847,20 @@ pub(crate) fn check_handed_c_tail(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_c_lets(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &mut collections::BTreeMap<String, String>, block: &Block) {
+pub(crate) fn check_handed_c_lets(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &mut collections::BTreeMap<String, String>, block: &Block) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
                 if names.len() == 1 {
                     let origin = check_handed_c_origin(world, released, &owned, value);
-                    if origin.is_some() { owned.insert(world.here.text(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), match origin { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+                    if origin.is_some() {
+                        owned.insert(world.here.text(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), match origin { Some(__nikaia_value) => __nikaia_value, None => continue });
+                        state.facts.c_owned_lets.insert(stmt.span.start as i64);
+                    }
                 }
             },
-            Stmt::For { body, .. } => { check_handed_c_lets(world, released, owned, body); },
-            Stmt::While { body, .. } => { check_handed_c_lets(world, released, owned, body); },
+            Stmt::For { body, .. } => { check_handed_c_lets(state, world, released, owned, body); },
+            Stmt::While { body, .. } => { check_handed_c_lets(state, world, released, owned, body); },
             _ => { },
         }
     }
@@ -853,18 +870,18 @@ pub(crate) fn check_handed_c_lets(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 pub(crate) fn check_handed_c_owned_in(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, grown: &collections::BTreeSet<String>, body: &Block, span: &Span) {
     let mut owned: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-    check_handed_c_lets(world, released, &mut owned, body);
+    check_handed_c_lets(state, world, released, &mut owned, body);
     let visited = visited_in_block(body);
     for each in visited.iter() {
         let each = *each;
         match each {
-            Expr::Block(inner, _) => { check_handed_c_lets(world, released, &mut owned, inner); },
-            Expr::Unsafe(inner, _) => { check_handed_c_lets(world, released, &mut owned, inner); },
+            Expr::Block(inner, _) => { check_handed_c_lets(state, world, released, &mut owned, inner); },
+            Expr::Unsafe(inner, _) => { check_handed_c_lets(state, world, released, &mut owned, inner); },
             Expr::If { then_branch, else_branch, .. } => {
-                check_handed_c_lets(world, released, &mut owned, then_branch);
+                check_handed_c_lets(state, world, released, &mut owned, then_branch);
                 match else_branch {
                     None => { },
-                    Some(other) => { check_handed_c_lets(world, released, &mut owned, other); },
+                    Some(other) => { check_handed_c_lets(state, world, released, &mut owned, other); },
                 }
             },
             _ => { },
@@ -925,6 +942,15 @@ pub(crate) fn check_handed_c_owned_in(state: &mut CheckState, world: &CheckWorld
                 let value = nikaia_std::boxed::open(value);
                 check_handed_c_lost_maybe(state, world, released, &owned, (value).as_ref(), span);
             },
+            Expr::Block(inner, _) => { check_handed_c_moved_in(state, world, released, &owned, inner, span, false); },
+            Expr::Unsafe(inner, _) => { check_handed_c_moved_in(state, world, released, &owned, inner, span, false); },
+            Expr::If { then_branch, else_branch, .. } => {
+                check_handed_c_moved_in(state, world, released, &owned, then_branch, span, false);
+                match else_branch {
+                    None => { },
+                    Some(other) => { check_handed_c_moved_in(state, world, released, &owned, other, span, false); },
+                }
+            },
             _ => { },
         }
     } ::core::mem::drop(visited);
@@ -939,13 +965,15 @@ pub(crate) fn check_handed_c_moved_in(state: &mut CheckState, world: &CheckWorld
     for stmt in block.stmts.iter() {
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         match &stmt.node {
-            Stmt::Let { value, .. } => {
-                match value {
-                    Expr::Variable(..) => { check_handed_c_lost(state, world, released, owned, value, "into another name", "The compiler follows such a list in the name the call's value was bound to.", span); },
-                    _ => { },
-                }
+            Stmt::Assign { target, value, .. } => {
+                let origin = match check_handed_c_origin(world, released, owned, value) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let held = match target {
+                    Expr::Variable(name, _) => { let name = *name; nikaia_std::index::or(owned.get(nikaia_std::index::as_text(&(world.here.text(name)))), || "") },
+                    _ => "",
+                };
+                if held == origin { continue; }
+                check_handed_c_lost(state, world, released, owned, value, "into what is assigned", &format!("What is assigned holds lists in this language's memory, or in another declaration's, and can't give back `{}`'s.", origin), span);
             },
-            Stmt::Assign { value, .. } => { check_handed_c_lost(state, world, released, owned, value, "into what is assigned", "The compiler follows such a list in the name the call's value was bound to.", span); },
             Stmt::Return(value) => { check_handed_c_lost_maybe(state, world, released, owned, (value).as_ref(), span); },
             Stmt::Expr(value) => { if last && at == count { check_handed_c_lost(state, world, released, owned, value, "out of the function", "A result goes on in the caller, past where the compiler follows the list.", span); } },
             Stmt::For { body, .. } => { check_handed_c_moved_in(state, world, released, owned, body, span, false); },
@@ -989,10 +1017,41 @@ pub(crate) fn check_handed_c_grows(method: &str) -> bool { nikaia_std::list::con
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_handed_c_lost(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &collections::BTreeMap<String, String>, expr: &Expr, into: &str, why: &str, span: &Span) {
+    match expr {
+        Expr::If { then_branch, else_branch, .. } => {
+            check_handed_c_lost_tail(state, world, released, owned, then_branch, into, why, span);
+            match else_branch {
+                None => { },
+                Some(other) => { check_handed_c_lost_tail(state, world, released, owned, other, into, why, span); },
+            }
+            return;
+        },
+        Expr::Match { arms, .. } => {
+            for arm in arms.iter() { check_handed_c_lost(state, world, released, owned, &arm.body, into, why, span); }
+            return;
+        },
+        Expr::Block(inner, _) => {
+            check_handed_c_lost_tail(state, world, released, owned, inner, into, why, span);
+            return;
+        },
+        _ => { },
+    }
     let origin = match check_handed_c_origin(world, released, owned, expr) { Some(__nikaia_value) => __nikaia_value, None => return };
     let written = written_expression(world.words, expr);
     let release = nikaia_std::index::or(*nikaia_std::index::get(&released, &origin), || "");
     state.findings.push(check_refusal("NK2509", &check_span_at(world, expr, span), format!("`{}` is a list in `{}`'s memory, and the compiler can't follow it {}.", written, origin, into), vec![format!("`{}` hands back memory its caller owns, which `{}` gives back where the list ends: such a list goes on only where the compiler follows it to its end (ADR-c-boundary-v2 D16, D17).", origin, release), nikaia_std::block::Text::from(why.to_string())], Some(format!("Write `{}.clone()` to hand on a copy in this language's memory.", written))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_handed_c_lost_tail(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &collections::BTreeMap<String, String>, block: &Block, into: &str, why: &str, span: &Span) {
+    let count = block.stmts.len() as i64;
+    if count == 0 { return; }
+    match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
+        Stmt::Expr(value) => { check_handed_c_lost(state, world, released, owned, value, into, why, span); },
+        _ => { },
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

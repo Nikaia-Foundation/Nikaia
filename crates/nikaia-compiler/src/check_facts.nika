@@ -285,6 +285,10 @@ pub struct CheckFacts {
 	pub stream_lets: collections::BTreeMap[i64, i64],
 	pub stream_let_loops: collections::BTreeMap[i64, i64],
 	pub walked_stream_lets: collections::BTreeSet[i64],
+	/// **A `let` whose value is a list in a C library's place**, by its start
+	/// (ADR-c-boundary-v2 D16): the list's owner is its declaration's, which
+	/// the written type doesn't say, so the emitter writes no type there.
+	pub c_owned_lets: collections::BTreeSet[i64],
 	pub copied_loop_bindings: collections::BTreeSet[(i64, String)],
 	pub copied_view_bindings: collections::BTreeSet[(i64, String)],
 	pub unsigned_literals: collections::BTreeMap[i64, String],
@@ -1647,6 +1651,7 @@ impl CheckFacts {
 			stream_lets: collections::BTreeMap(),
 			stream_let_loops: collections::BTreeMap(),
 			walked_stream_lets: collections::BTreeSet(),
+			c_owned_lets: collections::BTreeSet(),
 			owned_loops: collections::BTreeSet(),
 			replayed_loops: collections::BTreeSet(),
 			copied_loop_bindings: collections::BTreeSet(),
