@@ -142,8 +142,13 @@ is a comment wherever it stands, including `/** … */` and `/*! … */`.
 
 **A run of `///` lines immediately before an item is that item's
 documentation.** An item is a `fn`, a `struct`, an `enum`, a `trait`, a field or
-a variant. Anywhere else `///` is an ordinary comment. An ordinary comment
-standing between the run and the item does not end it; a statement does. A doc
+a variant. Before another declaration of a file (`comptime`, `extern`,
+`grammar`, `impl`, `test`, `use`) `///` is an ordinary comment. **A `///` that
+none of these follows is refused**: at the end of a file or a block, before a
+statement or before a parameter it documents nothing
+([ADR-grammar-syntax-v1](adr/adr-grammar-syntax-v1.md) D19). A note there is
+written `//`; `////` is an ordinary comment everywhere. An ordinary comment
+standing between the run and the item does not end it. A doc
 comment is prose: the compiler reads no directive, no `@param` and no link out
 of it. The compiler does not copy it into
 `nikaia.contracts` (Part III, 13.5; [ADR-251](adr/adr-251.md) D2).
