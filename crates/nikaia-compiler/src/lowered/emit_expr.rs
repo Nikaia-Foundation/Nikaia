@@ -569,7 +569,10 @@ impl EmitState {
             Expr::Closure { params, mutable, body, .. } => {
                 let gates = walk.async_gates.copy_owned();
                 walk.async_gates = vec![];
+                let lending = self.emit_flow_lending(world, walk, host, node);
+                if lending != "" { out.push(&format!("{{ fn __nikaia_lending<F: {}>(f: F) -> F {{ f }} __nikaia_lending(", lending)); }
                 self.emit_core_closure(world, walk, out, host, node, params, mutable, body, depth, &flow, scope)?;
+                if lending != "" { out.push(") }"); }
                 walk.async_gates = gates;
             },
             Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.emit_expr_unary(world, walk, out, host, node, op, expr, depth, flow, scope)?; },
