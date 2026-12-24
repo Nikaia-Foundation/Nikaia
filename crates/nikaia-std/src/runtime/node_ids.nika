@@ -1,0 +1,58 @@
+// crates/nikaia-std/src/runtime/node_ids.nika
+//
+// **Which id a node built after parsing takes** (ADR-340 D2, #4715): the next
+// of the ids its thread was handed, and once they are used up, or where it was
+// handed none, the next of all. `src/node_id.rs` calls `node_next` for
+// `NodeId::fresh` and keeps what Nikaia has no word for (ADR-401, Part I: no
+// changeable global state): the ids of a thread, `node_id::handed` and
+// `node_id::hand`, and the count of all, `node_id::built`, each one platform
+// step (ADR-platform-layer-v1 D2).
+
+use std::node_id
+
+/// The number of the next node built after parsing.
+pub fn node_next() -> u32 sync {
+	let (next, end) = node_id::handed()
+	if next < end {
+		node_id::hand(next + 1, end)
+		return next
+	}
+	return node_id::built()
+}
+
+/// The ids a thread had before [`node_within`], handed back when it ends,
+/// where the work panics too.
+struct NodeBlock {
+	next: u32,
+	end: u32,
+}
+
+impl Drop for NodeBlock {
+	fn drop(mut self) {
+		node_id::hand(self.next, self.end)
+	}
+}
+
+/// `work` with the nodes this thread builds numbered from `ids.0` to below
+/// `ids.1` (`walker_ids` chooses them), then on as before.
+pub fn node_within[T](ids: (u32, u32), work: fn() -> T sync) -> T sync {
+	let (next, end) = node_id::handed()
+	let _before = NodeBlock { next: next, end: end }
+	node_id::hand(ids.0, ids.1)
+	return work()
+}
+
+test "a thread takes the ids it was handed, then the next of all, then goes on as before" {
+	let (first, second, third) = node_within(
+		(5, 7),
+		fn() { (node_next(), node_next(), node_next()) },
+	)
+	assert(first == 5 && second == 6)
+	assert(third > 7)
+	let inner = node_within((5, 7), fn() {
+		node_within((20, 21), fn() { node_next() })
+		node_next()
+	})
+	assert(inner == 5)
+	assert(node_next() > third)
+}

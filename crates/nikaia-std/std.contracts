@@ -715,6 +715,32 @@ touches = ["stdout write"]
 locks = true
 signature = "(self: ref io::Stdout)"
 
+# The three Rust primitives under the ids of the compiler's nodes
+# (`runtime/node_ids.nika`, ADR-340 D2, #4715, ADR-platform-layer-v1): the
+# ids a thread was handed and the count of all are the runtime's (ADR-401: no
+# thread-local state in the language), so reading and storing them are platform
+# steps, `std`'s own.
+[fn."node_id::handed"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "() -> (u32, u32)"
+
+[fn."node_id::hand"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(next: u32, end: u32)"
+
+[fn."node_id::built"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "() -> u32"
+
 # The two Rust primitives under `io::Stdout` (ADR-platform-layer-v1): the
 # process's one buffer is the runtime's (ADR-281 D32), so writing what it holds
 # and storing the mode are platform steps, `std`'s own.

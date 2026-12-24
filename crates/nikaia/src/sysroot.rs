@@ -35,6 +35,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use nikaia_compiler::sysroot_cache;
 use nikaia_std::rt::exec::block_on;
+use nikaia_std::runtime::node_ids::node_within;
 use orchestrator::cache::{self, Key, Layout};
 
 /// The development override, named for what it is.
@@ -641,7 +642,7 @@ fn read_tools_package(
     let mut order: Vec<usize> = (0..paths.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(sizes[*at]));
     let mut parsed: Vec<crate::parser::Parsed> = in_parallel(&order, None, |at| {
-        nikaia_std::node_id::within(ids(at), || crate::parser::parse_unrefined(&texts[at]))
+        node_within(ids(at), &mut || crate::parser::parse_unrefined(&texts[at]))
             .map_err(|e| anyhow::anyhow!("{}: {e}", paths[at].display()))
     })
     .into_iter()
@@ -653,7 +654,7 @@ fn read_tools_package(
         crate::text_tiers::beside_fields(&read)
     };
     for (at, one) in parsed.iter_mut().enumerate() {
-        nikaia_std::node_id::within(ids(paths.len() + at), || {
+        node_within(ids(paths.len() + at), &mut || {
             crate::text_tiers::refine_with(one, &beside)
         });
     }

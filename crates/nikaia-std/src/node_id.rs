@@ -36,26 +36,29 @@ pub const PARSED: u32 = FIRST_BUILT - 1;
 /// rule records has it.
 const NO_SPAN: u32 = u32::MAX;
 
+/// The next id of all (ADR-340 D2).
 static BUILT: AtomicU32 = AtomicU32::new(FIRST_BUILT);
 
 thread_local! {
-    /// The next id this thread was handed, and the end of those ([`within`]).
+    /// The next id this thread was handed, and the end of those.
     static HANDED: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
 }
 
-/// `work` with [`NodeId::fresh`] giving this thread the ids from `ids.0` to
-/// below `ids.1`, and once they are used up the next ones of all
-/// (ADR-platform-layer-v1 D2; `walker_ids` chooses them, #4715).
-pub fn within<T>(ids: (u32, u32), work: impl FnOnce() -> T) -> T {
-    /// Puts the thread's ids back, where `work` panics too.
-    struct Back((u32, u32));
-    impl Drop for Back {
-        fn drop(&mut self) {
-            HANDED.set(self.0);
-        }
-    }
-    let _back = Back(HANDED.replace(ids));
-    work()
+/// The next id of all, given to nobody else. With [`handed`] and [`hand`] a
+/// primitive of `runtime/node_ids.nika` (ADR-platform-layer-v1 D2), which
+/// chooses between them.
+pub fn built() -> u32 {
+    BUILT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// The next id this thread was handed, and the end of those.
+pub fn handed() -> (u32, u32) {
+    HANDED.get()
+}
+
+/// Hands this thread the ids from `next` to below `end`.
+pub fn hand(next: u32, end: u32) {
+    HANDED.set((next, end));
 }
 
 /// One expression node's id.
@@ -96,15 +99,9 @@ impl NodeId {
         NodeId::numbered(PARSED)
     }
 
-    /// An id no other node has, for a node made after parsing: the next of
-    /// the ids the thread was handed ([`within`]), or of all.
+    /// An id no other node has, for a node made after parsing (`node_next`).
     pub fn fresh() -> NodeId {
-        let (next, end) = HANDED.get();
-        if next < end {
-            HANDED.set((next + 1, end));
-            return NodeId::numbered(next);
-        }
-        NodeId::numbered(BUILT.fetch_add(1, Ordering::Relaxed))
+        NodeId::numbered(crate::runtime::node_ids::node_next())
     }
 
     /// The number a table is keyed on.

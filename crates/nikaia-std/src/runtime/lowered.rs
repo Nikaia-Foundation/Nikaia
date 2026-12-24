@@ -47,6 +47,8 @@ use nikaia_std::mem;
 #[allow(unused_imports)]
 use nikaia_std::net;
 #[allow(unused_imports)]
+use nikaia_std::node_id;
+#[allow(unused_imports)]
 use nikaia_std::process;
 #[allow(unused_imports)]
 use nikaia_std::raw;
@@ -262,6 +264,17 @@ mod net_lowered {
 }
 #[allow(unused_imports)]
 pub use net_lowered::*;
+
+#[allow(unsafe_code)]
+mod node_ids_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/node_ids.rs");
+}
+#[allow(unused_imports)]
+pub use node_ids_lowered::*;
 
 #[allow(unsafe_code)]
 mod paths_lowered {
@@ -488,6 +501,10 @@ pub mod meta {
     #[allow(unused_imports)]
     pub use super::{Access};
 }
+pub mod node_ids {
+    #[allow(unused_imports)]
+    pub use super::{node_next, node_within};
+}
 pub mod paths {
     #[allow(unused_imports)]
     pub use super::{is_component, is_below, root_join, root_path, root_confined, tree_size};
@@ -555,6 +572,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(hash_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(ip_address_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(net_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(node_ids_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(raw_sinks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(restart_policy_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(run_config_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -601,4 +619,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "691c3aebc70887b009c4ac0a8e4415b8bb7f54f8ad6c2fc4d74a82c68e6efd2a";
+pub const LOWERED_DIGEST: &str = "e2ef7f9f99a74036d4713a9316ce545a722584af097a311f28bbaa2009e72526";
