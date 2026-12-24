@@ -1192,6 +1192,26 @@ panics = true
 touches = []
 signature = "(ref self, l: u32) -> bool"
 
+[fn."SvSat::inproc_candidates"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["frozen: borrowed"]
+signature = "(ref self, frozen: ref Vec[bool]) -> Vec[i64]"
+
+[fn."SvSat::inproc_clashes"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, d: i64, n: u32) -> bool"
+
+[fn."SvSat::inproc_connect"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
 [fn."SvSat::inproc_delete"]
 sync = "inferred"
 panics = true
@@ -1210,11 +1230,72 @@ panics = false
 touches = []
 signature = "(ref self) -> bool"
 
+[fn."SvSat::inproc_eliminate"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSat::inproc_extend"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSat::inproc_forget_learned"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSat::inproc_frozen"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self) -> Vec[bool]"
+
+[fn."SvSat::inproc_keep"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, w: i64)"
+
+[fn."SvSat::inproc_learn_made"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, p: u32)"
+
+[fn."SvSat::inproc_live"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: i64) -> bool"
+
+[fn."SvSat::inproc_mark"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64, on: bool)"
+
+[fn."SvSat::inproc_resolve"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, p: i64, limit: i64) -> bool"
+
 [fn."SvSat::inproc_settle"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self)"
+
+[fn."SvSat::inproc_try"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, v: i64)"
 
 [fn."SvSat::inprocess"]
 sync = "inferred"
@@ -6512,7 +6593,7 @@ locks = "?"
 panics = true
 places = true
 views = ["source: borrowed"]
-signature = "(source: String, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, stats: bool) -> String"
+signature = "(source: String, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, stats: bool) -> String"
 
 [fn."sv_dimacs_line_tuned"]
 pub = true
@@ -11425,11 +11506,10 @@ hashes = true
 
 [type."SvInproc"]
 pub = true
-fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64"]
+fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: Vec[Vec[u32]]", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub removed: i64", "pub resolvents: i64"]
 compares = true
 equates = true
 hashes = true
-copies = true
 
 [type."SvIte"]
 fields = ["c: i64", "a: SvLin", "b: SvLin"]

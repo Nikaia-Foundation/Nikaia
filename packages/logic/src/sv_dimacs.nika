@@ -165,13 +165,14 @@ pub fn sv_dimacs_line_limited(
 	steps: i64,
 	stats: bool,
 ) -> String sync {
-	return sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, stats)
+	return sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, 1, stats)
 }
 
 /// `sv_dimacs_line_limited` with learned-clause minimization on or off
 /// (`minimize`, #4436) and symmetries broken within `sym` work (`0`: none,
 /// #4448) and products of clauses replaced by fresh atoms within `bva`
-/// work (`0`: none, #4447).
+/// work (`0`: none, #4447) and variables eliminated between restarts
+/// (`elim`, `0`: none, #4435).
 pub fn sv_dimacs_line_set(
 	source: String,
 	budget: i64,
@@ -182,6 +183,7 @@ pub fn sv_dimacs_line_set(
 	minimize: bool,
 	sym: i64,
 	bva: i64,
+	elim: i64,
 	stats: bool,
 ) -> String sync {
 	let query = match sv_dimacs_read(source) {
@@ -192,6 +194,7 @@ pub fn sv_dimacs_line_set(
 		?? return "unknown (overflow)"
 	s.book.log.limit = steps
 	s.minimize = minimize
+	s.inproc.elim = elim
 	let answer = s.solve(budget)
 	let mut out = match answer {
 		SvSatAnswer::Sat => {
@@ -220,6 +223,10 @@ pub fn sv_dimacs_line_set(
 		if s.inproc.rounds > 0 {
 			out = out
 				+ f"; inprocessing rounds {s.inproc.rounds}, satisfied clauses dropped {s.inproc.satisfied}"
+		}
+		if s.inproc.eliminated > 0 {
+			out = out
+				+ f"; variables eliminated {s.inproc.eliminated}, clauses removed {s.inproc.removed}, resolvents {s.inproc.resolvents}"
 		}
 		if g.switched_off > 0 {
 			out = out

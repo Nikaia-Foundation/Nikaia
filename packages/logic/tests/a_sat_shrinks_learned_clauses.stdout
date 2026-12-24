@@ -1,6 +1,6 @@
 pigeonhole 7-into-6: unsat
-stats: decisions 2780, propagations 17481, conflicts 983, restarts 219, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1561; learned 1013, learned literals 6362, minimized literals 3175, shrinkable literals 3376, shrunken literals 1099; inprocessing rounds 1, satisfied clauses dropped 415
-  1099 of 3376 literals on shared levels shrunk
+stats: decisions 2472, propagations 14754, conflicts 1026, restarts 180, mode switches 1, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1833; learned 1091, learned literals 6668, minimized literals 3088, shrinkable literals 3780, shrunken literals 1222; inprocessing rounds 1, satisfied clauses dropped 415; variables eliminated 7, clauses removed 49, resolvents 42
+  1222 of 3780 literals on shared levels shrunk
 random 3-SAT 100/426 seed 2: unsat
 stats: decisions 856, propagations 13464, conflicts 576, restarts 33, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1056; learned 630, learned literals 3175, minimized literals 1018, shrinkable literals 1197, shrunken literals 66
   66 of 1197 literals on shared levels shrunk
@@ -8,5 +8,5 @@ random 3-SAT 100/426 seed 5: sat
 stats: decisions 161, propagations 3253, conflicts 133, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 559; learned 133, learned literals 888, minimized literals 193, shrinkable literals 360, shrunken literals 3
   3 of 360 literals on shared levels shrunk
 random 3-SAT 150/639 seed 7: sat
-stats: decisions 6704, propagations 99417, conflicts 2803, restarts 362, mode switches 2, stable restarts 2, rephases 1, reductions 1; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 4442; learned 2803, learned literals 25197, minimized literals 7361, shrinkable literals 10207, shrunken literals 278; inprocessing rounds 3, satisfied clauses dropped 0
-  278 of 10207 literals on shared levels shrunk
+stats: decisions 12468, propagations 141519, conflicts 3958, restarts 748, mode switches 3, stable restarts 2, rephases 1, reductions 1; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 5740; learned 4016, learned literals 34157, minimized literals 10995, shrinkable literals 12037, shrunken literals 473; inprocessing rounds 3, satisfied clauses dropped 0; variables eliminated 10, clauses removed 65, resolvents 58
+  473 of 12037 literals on shared levels shrunk

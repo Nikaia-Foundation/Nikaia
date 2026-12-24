@@ -266,9 +266,9 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	return f"{answer} {run.work}"
 }
 
-/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N]` (ADR-solver-xor-v1): a DIMACS
-/// CNF file with XOR lines, solved by the SAT core with its XORs and those
-/// of up to `gather` atoms (5) its clauses spell out, the variables no
+/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N]`
+/// (ADR-solver-xor-v1): a DIMACS CNF file with XOR lines, solved by the
+/// SAT core with its XORs and those of up to `gather` atoms (5) its clauses spell out, the variables no
 /// clause names taken out by concatenating XORs of up to `concat`
 /// variables (12), the components of at most `rows` XORs (300)
 /// eliminated, within `budget` conflicts (10 000 000) and a proof log of
@@ -276,7 +276,8 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// `rows=0` is the plain CDCL search), learned clauses minimized unless
 /// `minimize=0` (#4436), symmetries broken within `sym` work (none,
 /// #4448), products of clauses replaced by fresh atoms within `bva` work
-/// (none, #4447); a `c EXPECT: sat` or `unsat` line is held against
+/// (none, #4447), variables eliminated between restarts unless `elim=0`
+/// (#4435); a `c EXPECT: sat` or `unsat` line is held against
 /// the answer.
 fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut rows: i64 = 300
@@ -287,6 +288,7 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut minimize = true
 	let mut sym: i64 = 0
 	let mut bva: i64 = 0
+	let mut elim: i64 = 1
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -309,6 +311,8 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 				sym = value
 			} else if name == "bva" {
 				bva = value
+			} else if name == "elim" {
+				elim = value
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -331,6 +335,7 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 		minimize,
 		sym,
 		bva,
+		elim,
 		stats,
 	)
 	if (out.starts_with("sat") && expect == "unsat")

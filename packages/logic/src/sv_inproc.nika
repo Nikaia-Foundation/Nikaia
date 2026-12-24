@@ -10,7 +10,23 @@
 // * **How long.** Reading a clause is a tick. A round spends at most the
 //   propagations of the search since the last round, and may always spend
 //   `effort`, so that it stays a bounded share of the run.
-// * **The log.** A clause leaves the arena marked deleted, as `reduce`
+// * **Elimination** of a variable `v` by clause distribution: the clauses
+//   with `v` are resolved with those with `¬v`, and where the resolvents
+//   that are no tautology number at most the clauses plus `bound`, they
+//   take the clauses' place and `v` leaves the search. A round tries the
+//   variables with the fewest pairs first, those of at most `occ_limit`
+//   clauses and clauses of at most `size_limit` literals; one that failed
+//   is tried again once a clause of it went. The bound starts at zero and
+//   is raised (1, 2, 4, 8, 16) by a round that left nothing to try.
+// * **What stays.** A variable of an XOR that no clauses spell out is
+//   never eliminated, for the clauses alone do not say what it must hold.
+//   The XORs gathered from clauses follow from them, so any value the
+//   reconstruction gives satisfies those too.
+// * **The model.** The clauses of `v`'s rarer literal go on a stack, then
+//   the unit of the other one. `Sat` replays the stack backwards: a clause
+//   that does not hold makes its first literal, `v`'s, true.
+// * **The log.** A resolvent is a `Learn` step whose hints are the units of
+//   the literals left out and its two clauses. A clause leaves the arena marked deleted, as `reduce`
 //   does, with a `Delete` step; one that joins is a `Learn` step with its
 //   hints. The watch lists are stale inside a round and built again at its
 //   end; units found inside it are propagated by the search after it.
@@ -32,6 +48,38 @@ pub struct SvInproc {
 	/// Rounds run, and clauses a level-zero literal satisfied dropped.
 	pub rounds: i64,
 	pub satisfied: i64,
+	/// Whether rounds eliminate variables.
+	pub elim: i64,
+	/// The resolvents allowed beyond the clauses they replace, and the most
+	/// the bound is raised to.
+	pub bound: i64,
+	pub bound_limit: i64,
+	/// The most clauses of a variable tried, and the most literals of a
+	/// clause resolved.
+	pub occ_limit: i64,
+	pub size_limit: i64,
+	/// The ticks of the round so far.
+	ticks: i64,
+	/// Per variable: eliminated; tried since a clause of it went.
+	gone: Vec[bool],
+	tried: Vec[bool],
+	/// Per literal, while a round runs: the irredundant clauses it is in
+	/// (deleted ones among them), and whether the clause resolved now holds
+	/// it.
+	occurs: Vec[Vec[u32]],
+	marked: Vec[bool],
+	/// The resolvents of the variable tried now: their literals, and for
+	/// each its two clauses and where its literals end.
+	made: Vec[u32],
+	made_of: Vec[(u32, u32, i64)],
+	/// The reconstruction stack: the literals, and where each clause starts.
+	stack: Vec[u32],
+	stack_at: Vec[i64],
+	/// Variables eliminated, the clauses that went with them and the
+	/// resolvents that came.
+	pub eliminated: i64,
+	pub removed: i64,
+	pub resolvents: i64,
 }
 
 /// Inprocessing with kissat's intervals.
@@ -40,11 +88,28 @@ fn sv_inproc() -> SvInproc {
 		on: true,
 		first: 500,
 		step: 500,
-		effort: 1000000,
+		effort: 10000000,
 		next: 0,
 		propagated: 0,
 		rounds: 0,
 		satisfied: 0,
+		elim: 1,
+		bound: 0,
+		bound_limit: 16,
+		occ_limit: 2000,
+		size_limit: 100,
+		ticks: 0,
+		gone: [],
+		tried: [],
+		occurs: [],
+		marked: [],
+		made: [],
+		made_of: [],
+		stack: [],
+		stack_at: [],
+		eliminated: 0,
+		removed: 0,
+		resolvents: 0,
 	}
 }
 
@@ -80,7 +145,7 @@ impl SvSat {
 	}
 
 	/// One round, at level zero: the units propagated, then the clauses
-	/// they satisfy dropped.
+	/// they satisfy dropped and variables eliminated.
 	fn inprocess(ref mut self) {
 		let conflict = self.propagate()
 		if self.refuted {
@@ -95,6 +160,9 @@ impl SvSat {
 		self.xor_purge()
 		self.inproc.rounds += 1
 		self.inproc_drop_satisfied()
+		if self.inproc.elim > 0 {
+			self.inproc_eliminate()
+		}
 		self.inproc_settle()
 		self.inproc.next = self.stats.conflicts
 			+ sv_inproc_interval(self.inproc.step, self.inproc.rounds)
@@ -128,6 +196,369 @@ impl SvSat {
 				}
 			}
 			c += size + 3
+		}
+	}
+
+	/// Eliminates variables, for two passes over them at most and while the
+	/// round's ticks last.
+	fn inproc_eliminate(ref mut self) {
+		let nvars = self.var_count()
+		while self.inproc.gone.len() < nvars {
+			self.inproc.gone.push(false)
+			self.inproc.tried.push(false)
+			self.inproc.occurs.push([])
+			self.inproc.occurs.push([])
+			self.inproc.marked.push(false)
+			self.inproc.marked.push(false)
+		}
+		let spent = self.stats.propagations - self.inproc.propagated
+		let budget = if spent > self.inproc.effort { spent } else { self.inproc.effort }
+		self.inproc.ticks = 0
+		let frozen = self.inproc_frozen()
+		self.inproc_connect()
+		let before = self.inproc.eliminated
+		let mut complete = false
+		for _ in 0..<2 {
+			let order = self.inproc_candidates(frozen)
+			if order.len() == 0 {
+				complete = true
+				break
+			}
+			for v in order {
+				if self.refuted || self.inproc.ticks > budget || self.book.log.over() {
+					break
+				}
+				self.inproc_try(v)
+			}
+			if self.refuted || self.inproc.ticks > budget || self.book.log.over() {
+				break
+			}
+		}
+		if !complete && !self.refuted {
+			complete = self.inproc_candidates(frozen).len() == 0
+		}
+		if complete && self.inproc.bound < self.inproc.bound_limit {
+			self.inproc.bound = if self.inproc.bound == 0 { 1 } else { 2 * self.inproc.bound }
+			for v in 0..<nvars {
+				self.inproc.tried[v] = false
+			}
+		}
+		for l in 0..<self.inproc.occurs.len() {
+			self.inproc.occurs[l].truncate(0)
+		}
+		if self.inproc.eliminated > before {
+			self.inproc_forget_learned()
+			let gone = self.inproc.gone.clone()
+			self.heap_keep_out(gone)
+		}
+	}
+
+	/// Per variable, whether an XOR names it that the clauses do not spell
+	/// out: a native one, or a sum of concatenation.
+	fn inproc_frozen(ref self) -> Vec[bool] {
+		let mut frozen: Vec[bool] = []
+		for _ in 0..<self.var_count() {
+			frozen.push(false)
+		}
+		for c in 0..<self.gauss.c_col0.len() {
+			if !self.gauss.c_spelled[c] {
+				let col0 = self.gauss.c_col0[c]
+				for col in 0..<self.gauss.c_cols[c] {
+					frozen[self.gauss.comp_var[col0 + col] as i64] = true
+				}
+			}
+		}
+		return frozen
+	}
+
+	/// Fills `occurs` from the irredundant clauses.
+	fn inproc_connect(ref mut self) {
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if (self.arena[c + 1] & 3) == 0 {
+				self.inproc.ticks += 1
+				for k in 0..<size {
+					self.inproc.occurs[self.arena[c + 3 + k] as i64].push(c as u32)
+				}
+			}
+			c += size + 3
+		}
+	}
+
+	/// The variables to try, those with the fewest pairs of clauses beside
+	/// the clauses themselves first, then by number.
+	fn inproc_candidates(ref self, frozen: ref Vec[bool]) -> Vec[i64] {
+		let mut keys: Vec[i64] = []
+		for v in 0..<self.var_count() {
+			if self.inproc.tried[v] || self.inproc.gone[v] || frozen[v] || !self.is_open(v) {
+				continue
+			}
+			let p = self.inproc.occurs[v * 2].len()
+			let n = self.inproc.occurs[v * 2 + 1].len()
+			if p + n == 0 || (p > 0 && n > 0 && p + n > self.inproc.occ_limit) {
+				continue
+			}
+			// A pure literal first; with both there, `p * n - p - n` is at
+			// least -1.
+			let score = if p == 0 || n == 0 { 0 } else { p * n - p - n + 2 }
+			keys.push(score * 4294967296 + v)
+		}
+		keys.sort()
+		return keys.iter().map(fn(k) { k % 4294967296 }).collect()
+	}
+
+	/// Drops the deleted clauses from literal `l`'s list, and deletes those
+	/// a unit of this round satisfies; whether the rest is short enough to
+	/// be resolved.
+	fn inproc_live(ref mut self, l: i64) -> bool {
+		let mut short = true
+		let mut kept = 0
+		let mut i = 0
+		while i < self.inproc.occurs[l].len() {
+			let at = self.inproc.occurs[l][i]
+			let c = at as i64
+			i += 1
+			if (self.arena[c + 1] & 2) != 0 {
+				continue
+			}
+			self.inproc.ticks += 1
+			let mut holds = false
+			for k in 0..<(self.arena[c] as i64) {
+				if self.lit_value(self.arena[c + 3 + k]) > 0 {
+					holds = true
+				}
+			}
+			if holds {
+				self.inproc_delete(c)
+				self.inproc.satisfied += 1
+				continue
+			}
+			if self.arena[c] as i64 > self.inproc.size_limit {
+				short = false
+			}
+			self.inproc.occurs[l][kept] = at
+			kept += 1
+		}
+		self.inproc.occurs[l].truncate(kept)
+		return short
+	}
+
+	/// Eliminates variable `v` where its resolvents are few enough.
+	fn inproc_try(ref mut self, v: i64) {
+		if !self.is_open(v) {
+			return
+		}
+		self.inproc.tried[v] = true
+		let p = v * 2
+		let short_p = self.inproc_live(p)
+		let short_n = self.inproc_live(p + 1)
+		let np = self.inproc.occurs[p].len()
+		let nn = self.inproc.occurs[p + 1].len()
+		if np + nn == 0 {
+			return
+		}
+		self.inproc.made.truncate(0)
+		self.inproc.made_of.truncate(0)
+		if np > 0 && nn > 0 {
+			if !short_p || !short_n || np + nn > self.inproc.occ_limit {
+				return
+			}
+			if !self.inproc_resolve(p, np + nn + self.inproc.bound) {
+				return
+			}
+		}
+		self.inproc_keep(if np <= nn { p } else { p + 1 })
+		self.inproc_learn_made(p as u32)
+		for l in p..<(p + 2) {
+			for i in 0..<self.inproc.occurs[l].len() {
+				let c = self.inproc.occurs[l][i] as i64
+				for k in 0..<(self.arena[c] as i64) {
+					self.inproc.tried[sv_sat_var(self.arena[c + 3 + k])] = false
+				}
+				self.inproc_delete(c)
+				self.inproc.removed += 1
+			}
+			self.inproc.occurs[l].truncate(0)
+		}
+		self.inproc.gone[v] = true
+		self.inproc.eliminated += 1
+	}
+
+	/// Collects the resolvents on literal `p` that are no tautology, without
+	/// the literals false at level zero; whether they are at most `limit`,
+	/// none too long.
+	fn inproc_resolve(ref mut self, p: i64, limit: i64) -> bool {
+		let mut few = true
+		let mut i = 0
+		while few && i < self.inproc.occurs[p].len() {
+			let c = self.inproc.occurs[p][i] as i64
+			i += 1
+			self.inproc_mark(c, true)
+			let mut j = 0
+			while few && j < self.inproc.occurs[p + 1].len() {
+				let d = self.inproc.occurs[p + 1][j] as i64
+				j += 1
+				self.inproc.ticks += 1
+				if self.inproc_clashes(d, p as u32 + 1) {
+					continue
+				}
+				let from = self.inproc.made.len()
+				for k in 0..<(self.arena[c] as i64) {
+					let l = self.arena[c + 3 + k]
+					if l as i64 != p && self.lit_value(l) == 0 {
+						self.inproc.made.push(l)
+					}
+				}
+				for k in 0..<(self.arena[d] as i64) {
+					let l = self.arena[d + 3 + k]
+					if l as i64 != p + 1 && self.lit_value(l) == 0
+						&& !self.inproc.marked[l as i64] {
+						self.inproc.made.push(l)
+					}
+				}
+				let to = self.inproc.made.len()
+				self.inproc.made_of.push((c as u32, d as u32, to))
+				if to - from > self.inproc.size_limit || self.inproc.made_of.len() > limit {
+					few = false
+				}
+			}
+			self.inproc_mark(c, false)
+		}
+		return few
+	}
+
+	/// Marks the literals of clause `c`, or takes the marks away.
+	fn inproc_mark(ref mut self, c: i64, on: bool) {
+		for k in 0..<(self.arena[c] as i64) {
+			self.inproc.marked[self.arena[c + 3 + k] as i64] = on
+		}
+	}
+
+	/// Whether clause `d` holds the negation of a marked literal, beside
+	/// `n`, the one resolved on.
+	fn inproc_clashes(ref self, d: i64, n: u32) -> bool {
+		let mut k = 0
+		let size = self.arena[d] as i64
+		while k < size {
+			let l = self.arena[d + 3 + k]
+			if l != n && self.inproc.marked[(l ^ 1) as i64] {
+				return true
+			}
+			k += 1
+		}
+		return false
+	}
+
+	/// Logs the collected resolvents and puts them among the clauses.
+	fn inproc_learn_made(ref mut self, p: u32) {
+		let mut from = 0
+		let mut r = 0
+		while r < self.inproc.made_of.len() && !self.refuted {
+			let (c, d, to) = self.inproc.made_of[r]
+			r += 1
+			// A unit among the resolvents before this one may have made a
+			// literal of it true or false.
+			let mut kept: Vec[u32] = []
+			let mut holds = false
+			for k in from..<to {
+				let l = self.inproc.made[k]
+				let value = self.lit_value(l)
+				if value > 0 {
+					holds = true
+				} else if value == 0 {
+					kept.push(l)
+				}
+			}
+			from = to
+			if holds {
+				continue
+			}
+			let mut hints: Vec[u32] = []
+			for at in [c as i64, d as i64] {
+				for k in 0..<(self.arena[at] as i64) {
+					let l = self.arena[at + 3 + k]
+					if l / 2 != p / 2 && self.lit_value(l) < 0 {
+						let unit = self.unit[sv_sat_var(l)] as u32
+						if !hints.contains(unit) {
+							hints.push(unit)
+						}
+					}
+				}
+			}
+			hints.push(self.clause_id(c as i64))
+			hints.push(self.clause_id(d as i64))
+			let id = self.book.log.learn(kept.clone(), hints)
+			self.stats.learned += 1
+			self.inproc.resolvents += 1
+			if kept.len() == 0 {
+				self.refuted = true
+			} else if kept.len() == 1 {
+				self.assign_unit(kept[0], id)
+			} else {
+				let e = self.attach(kept.clone(), id, 0, false)
+				for l in kept {
+					self.inproc.occurs[l as i64].push(e)
+				}
+			}
+		}
+	}
+
+	/// Puts the clauses of literal `w` on the reconstruction stack, `w`
+	/// first in each, then the unit of its negation.
+	fn inproc_keep(ref mut self, w: i64) {
+		for i in 0..<self.inproc.occurs[w].len() {
+			let c = self.inproc.occurs[w][i] as i64
+			self.inproc.stack_at.push(self.inproc.stack.len())
+			self.inproc.stack.push(w as u32)
+			for k in 0..<(self.arena[c] as i64) {
+				let l = self.arena[c + 3 + k]
+				if l as i64 != w && self.lit_value(l) == 0 {
+					self.inproc.stack.push(l)
+				}
+			}
+		}
+		self.inproc.stack_at.push(self.inproc.stack.len())
+		self.inproc.stack.push(w as u32 ^ 1)
+	}
+
+	/// Sets the eliminated variables, the last first, so that the clauses
+	/// they went with hold; called on a model, where the rest is assigned.
+	fn inproc_extend(ref mut self) {
+		let mut at = self.inproc.stack_at.len()
+		let mut to = self.inproc.stack.len()
+		while at > 0 {
+			at -= 1
+			let from = self.inproc.stack_at[at]
+			let mut holds = false
+			let mut k = from
+			while k < to && !holds {
+				holds = self.lit_value(self.inproc.stack[k]) > 0
+				k += 1
+			}
+			if !holds {
+				let w = self.inproc.stack[from]
+				self.set_value(sv_sat_var(w), w % 2 == 0)
+			}
+			to = from
+		}
+	}
+
+	/// Deletes the learned clauses that name an eliminated variable.
+	fn inproc_forget_learned(ref mut self) {
+		for i in 0..<self.learnts.len() {
+			let c = self.learnts[i] as i64
+			if (self.arena[c + 1] & 2) == 0 {
+				let mut names = false
+				for k in 0..<(self.arena[c] as i64) {
+					if self.inproc.gone[sv_sat_var(self.arena[c + 3 + k])] {
+						names = true
+					}
+				}
+				if names {
+					self.inproc_delete(c)
+				}
+			}
 		}
 	}
 
@@ -178,7 +609,90 @@ test "a round propagates the units and drops what they satisfy" {
 	assert(!s.inproc_due() && s.decision_level() == 0)
 	assert(s.holds(sv_sat_test_pos(1)))
 	assert(s.inproc.rounds == 1 && s.inproc.satisfied == 2)
+	assert(s.inproc.eliminated > 0)
 	let answer = s.solve(1000)
 	assert(answer == SvSatAnswer::Sat)
 	assert(sv_sat_test_satisfied(q, s) == 4)
+}
+
+test "an eliminated definition is set again so that its clauses hold" {
+	// x0 = x1 & x2, x0 | x3, -x0 | -x3 | x1: x0 goes with five clauses.
+	let q = sv_sat_test_query(4, [
+		[sv_sat_test_neg(0), sv_sat_test_pos(1)],
+		[sv_sat_test_neg(0), sv_sat_test_pos(2)],
+		[sv_sat_test_pos(0), sv_sat_test_neg(1), sv_sat_test_neg(2)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(3)],
+		[sv_sat_test_neg(0), sv_sat_test_neg(3), sv_sat_test_pos(1)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	s.inprocess()
+	assert(s.inproc.eliminated > 0)
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 5)
+}
+
+test "a variable of a native XOR is not eliminated" {
+	let mut q = sv_sat_test_query(3, [
+		[sv_sat_test_pos(0), sv_sat_test_pos(1)],
+		[sv_sat_test_neg(0), sv_sat_test_neg(1)],
+		[sv_sat_test_pos(1), sv_sat_test_pos(2)],
+	])
+	q.xors.push(SvXor { vars: [0, 1, 2], odd: false })
+	let mut s = sv_sat_xor_with(q, 300, 5) ?? return
+	s.inprocess()
+	assert(s.inproc.eliminated == 0)
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(s.xor_model_holds(q.xors) && sv_sat_test_satisfied(q, s) == 3)
+}
+
+test "random queries keep their answers through many rounds" {
+	let mut sat = 0
+	let mut unsat = 0
+	let mut eliminated = 0
+	for seed in 1..<41 {
+		let vars: u32 = 60
+		let mut q = sv_sat_test_random3(vars, 225, seed)
+		// x[i] ^ x[i + 1] ^ x[i + 2] for a few i, as four clauses each, and
+		// in every fourth query one of them native.
+		for i in 0..<8 {
+			let a = (i * 7) as u32
+			let odd = (seed + i) % 3 == 0
+			for signs in 0..<8 {
+				let count = signs % 2 + signs / 2 % 2 + signs / 4
+				if (count % 2 == 1) != odd {
+					q.clauses.push([
+						sv_lit(a, signs % 2 == 1),
+						sv_lit(a + 1, signs / 2 % 2 == 1),
+						sv_lit(a + 2, signs / 4 == 1),
+					])
+				}
+			}
+		}
+		if seed % 4 == 0 {
+			q.xors.push(SvXor { vars: [3, 11, 30, 59], odd: true })
+		}
+		let mut s = sv_sat_xor_with(q, if seed % 2 == 0 { 300 } else { 0 }, 5) ?? return
+		s.inproc.first = 1
+		s.inproc.step = 1
+		for _ in 0..<(seed % 7) {
+			if !s.refuted {
+				s.inprocess()
+			}
+		}
+		let answer = s.solve(100000)
+		eliminated += s.inproc.eliminated
+		if answer == SvSatAnswer::Sat {
+			sat += 1
+			assert(sv_sat_test_satisfied(q, s) == q.clauses.len())
+			assert(s.xor_model_holds(q.xors))
+		} else {
+			assert(answer == SvSatAnswer::Unsat)
+			unsat += 1
+			let v = sv_check(q, s.book.log.steps)
+			assert(v.ok)
+		}
+	}
+	assert(sat > 9 && unsat > 9 && eliminated > 100)
 }

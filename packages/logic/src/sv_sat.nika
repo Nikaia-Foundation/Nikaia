@@ -1154,6 +1154,7 @@ impl SvSat {
 			match answer {
 				SvSatAnswer::Unknown => {},
 				SvSatAnswer::Sat => {
+					self.inproc_extend()
 					self.xor_extend()
 					return SvSatAnswer::Sat
 				},
