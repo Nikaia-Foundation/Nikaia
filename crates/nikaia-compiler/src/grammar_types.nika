@@ -1059,9 +1059,9 @@ fn grammar_types_held(
 		at += 1
 		held.extend(ty.generics)
 		let name = words.resolve(ty.name)
-		let (_, fields) = work.structs.get(name) ?? continue
+		let found = work.structs.get(name) ?? continue
 		if opened.insert(name.clone()) {
-			for field in fields {
+			for field in found.fields {
 				held.push(field.ty.clone())
 			}
 		}
