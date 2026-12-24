@@ -109,7 +109,7 @@ signature = "(keep input: ?) -> Vec[ref String]"
 sync = "inferred"
 locks = "?"
 panics = true
-reaches = ["readiness", "tasks", "timers"]
+reaches = ["readiness", "tasks", "timers", "stack"]
 signature = "(ref mut self, n: i64, ask: fn(i64) -> bool sync)"
 
 [fn."DefectsGraph::add"]
@@ -364,6 +364,7 @@ signature = "(ref self) -> i64"
 [fn."SelfHostingMini::program"]
 sync = true
 throws = ["ParseError"]
+reaches = ["stack"]
 touches = []
 signature = "(input: ?) -> Vec[SelfHostingLet]"
 
@@ -1628,6 +1629,7 @@ signature = "(xs: Vec[i64]) -> String"
 [fn."list_patterns_sum"]
 sync = "inferred"
 panics = true
+reaches = ["stack"]
 touches = []
 signature = "(xs: Array[i64]) -> i64"
 
@@ -2260,18 +2262,21 @@ signature = "(text: String) -> String"
 [fn."recursive_types_count"]
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 signature = "(b: RecursiveTypesBlock) -> i64"
 
 [fn."recursive_types_depth"]
 sync = "inferred"
 panics = true
+reaches = ["stack"]
 touches = []
 signature = "(e: RecursiveTypesRingExpr) -> i64"
 
 [fn."recursive_types_eval"]
 sync = "inferred"
 panics = true
+reaches = ["stack"]
 touches = []
 signature = "(e: RecursiveTypesExpr) -> i64"
 
@@ -2309,12 +2314,14 @@ signature = "(e: RecursiveTypesGuardExpr) -> String"
 [fn."recursive_types_show"]
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 signature = "(e: RecursiveTypesExpr) -> String"
 
 [fn."recursive_types_simplify"]
 sync = "inferred"
 panics = true
+reaches = ["stack"]
 touches = []
 signature = "(e: RecursiveTypesNestedExpr) -> i64"
 
@@ -2381,12 +2388,14 @@ signature = "(long: Vec[scalar], short: Vec[scalar]) -> i64"
 [fn."self_hosting_emit"]
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 signature = "(e: SelfHostingExpr) -> String"
 
 [fn."self_hosting_unknown"]
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 signature = "(e: SelfHostingExpr, known: collections::HashSet[String]) -> Vec[String]"
 

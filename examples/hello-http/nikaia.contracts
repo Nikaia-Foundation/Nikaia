@@ -195,6 +195,7 @@ signature = "(mut connection: net::Connection, status: i32, why: String)"
 pub = true
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 signature = "(response: http::Response) -> String"
 

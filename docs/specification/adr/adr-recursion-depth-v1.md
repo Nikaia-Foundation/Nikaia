@@ -163,8 +163,52 @@ The sizes are kept with the build's cache, so only a changed function asks
 again. A frame that cannot be read (a call through a value with unknown
 targets, a function the system supplies) makes the step not hold.
 
+### D6 — The stack goes on as far as the machine's memory, and what it took goes back.
+
+Step 4 is the system's own stack, asked for larger (owner, 2026-12-24, #4795).
+Memory is only used where a call touches it, so a large stack costs addresses,
+not memory, and the functions stay as they are: none gets a check.
+
+* **Only a program that needs it.** The ledger's `reaches` (ADR-threads-v3 D9)
+  has the part `"stack"`: the function can reach a cycle of calls that is no
+  loop (D1, step 1), or makes a value of a type that holds itself, in a form
+  that can hold a further one, since its drop, copy and comparison are such
+  cycles. The generated `main` asks for the stack where its own `reaches`
+  says so. Every other program is generated as before.
+* **`main`:** the soft limit of the first thread's stack is raised to the
+  machine's memory, or to the hard limit where that is less. The kernel holds
+  the stack against the limit of the moment, so no thread is started. How far
+  it then gets is the room below it, which the system places at random.
+* **Threads that run the program's functions** (the task pool, the pools of a
+  walk, the stand-in, a library's own) are started with a stack of the machine's
+  memory. Where the system refuses that, a limit is set on this process, and a
+  stack takes from the heap: the largest size it gives is looked for by
+  halves, and half of it is shared by the threads. A `stack_bytes:` the program
+  wrote stays what it is.
+* **What a deep call took goes back when its thread goes to sleep**: at a wait
+  of the executor and of the pool, after a task or a walk on `rayon`'s threads,
+  before a wait for a child or for standard input. The thread asks the system
+  whether the page 1 MiB below its frame is in memory; only then the pages below
+  the last 64 KiB are given back. A program that never goes that deep pays the
+  question.
+* **A child starts with the limit the program was started with.**
+* **The end of the room** ends the program as before, with the same sentence.
+* All `unsafe` is in two crates by ADR-218, `stack-return` and `stack-limit`;
+  the sizes and depths are Nikaia (`runtime/deep_stack.nika`).
+
+Linux on 64 bits. macOS and Windows keep today's stacks until their part is
+built, and a WebAssembly module has no say over the engine's stack. A function
+of a library that C calls runs on its caller's stack, whose size is the
+caller's.
+
+A stack of its own in the heap, with the function cut into states, stays open
+for WebAssembly. It was not taken here: it changes every such function's code,
+and the system's stack needs none of it.
+
 ## 5. Consequences
 
+* A recursion without an end now runs until the machine's memory is used up, not
+  8 MiB: the system may end the program, or another one, before the room does.
 * The common recursion, over a value a reader bounded or one the program built
   to a known height, is as fast as before and cannot overflow.
 * A build may compile a crate twice. That happens only where a proved depth
@@ -178,8 +222,8 @@ targets, a function the system supplies) makes the step not hold.
 
 ## 6. What this does not decide
 
-* **How the stack goes on in memory (step 4)**, and the new Rust it needs in
-  the runtime: #4795.
+* **The stack on macOS, on Windows and in WebAssembly** (D6): each asks for
+  another way.
 * **A recursion that counts a number from outside down** (`1 + f(n - 1)`). No
   value in memory stands behind its levels, so step 4 only moves its end to
   where the memory is used up: #4796.

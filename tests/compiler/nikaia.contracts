@@ -59,12 +59,14 @@ signature = "(ref self, keep name: String) -> i64"
 [fn."Nest::close"]
 pub = true
 panics = true
+reaches = ["stack"]
 touches = ["file('/dev/null') read"]
 signature = "(ref mut self, k: i64) -> String"
 
 [fn."Nest::open"]
 pub = true
 panics = true
+reaches = ["stack"]
 touches = ["file('/dev/null') read"]
 provenance = "untrusted"
 signature = "(ref mut self, k: i64) -> String"
@@ -199,7 +201,7 @@ pub = true
 sync = true
 locks = "?"
 panics = true
-reaches = ["readiness", "tasks", "timers"]
+reaches = ["readiness", "tasks", "timers", "stack"]
 signature = "(n: i64, known: fn(ref String) -> i64? sync) -> i64"
 
 [fn."cycle_pong"]
@@ -207,7 +209,7 @@ pub = true
 sync = true
 locks = "?"
 panics = true
-reaches = ["readiness", "tasks", "timers"]
+reaches = ["readiness", "tasks", "timers", "stack"]
 signature = "(n: i64, known: fn(ref String) -> i64? sync) -> i64"
 
 [fn."derived_take"]
@@ -379,6 +381,7 @@ signature = "()"
 pub = true
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 signature = "(mut b: Branching)"
 
@@ -617,6 +620,7 @@ signature = "(reason: ref String) -> bool"
 sync = "inferred"
 keeps = ["pat"]
 panics = true
+reaches = ["stack"]
 touches = []
 signature = "(mut s: VariantBesideStream, keep pat: VariantBesidePattern) -> VariantBesidePattern"
 
@@ -624,6 +628,7 @@ signature = "(mut s: VariantBesideStream, keep pat: VariantBesidePattern) -> Var
 pub = true
 sync = "inferred"
 panics = true
+reaches = ["stack"]
 touches = []
 signature = "(mut s: VariantBesideStream) -> VariantBesidePattern"
 

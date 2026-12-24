@@ -1,0 +1,55 @@
+// ADR-recursion-depth-v1 D6 (#4795): the limit of the first thread's stack is
+// raised for this program and not for what it starts; it is raised to what the
+// system allows and no further, and where that room ends the overflow is said
+// and the program aborts, as before. A program without a recursion leaves the
+// limit as it is.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn deep() -> String {
+	return [
+		"use std::fs",
+		"use std::process",
+		"",
+		"fn down(n: i64) -> i64 {",
+		"\tif n == 0 { return 0 }",
+		"\treturn 1 + down(n - 1)",
+		"}",
+		"",
+		"fn main(levels: i64) throws {",
+		"\tfor line in fs::read_to_string(\"/proc/self/limits\", fs::Root::Anywhere).lines() {",
+		"\t\tif line.starts_with(\"Max stack\") {",
+		"\t\t\tprintln(f\"mine: {line.split_whitespace().skip(3).next() ?? \"\"}\")",
+		"\t\t}",
+		"\t}",
+		"\tlet child = process::command(\"sh\", [\"-c\", \"ulimit -Ss\"]).run()",
+		"\tprint(f\"a child's: {child.stdout}\")",
+		"\tprintln(down(levels))",
+		"}",
+		"",
+	].join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("deep.nika", tmp, deep())
+	fs::write("flat.nika", tmp, deep().replace("return 1 + down(n - 1)", "return n"))
+	for (name, levels) in [("deep", 100_000), ("deep", 100_000_000), ("flat", 1)] {
+		let limits = "ulimit -Ss 4096; ulimit -Hs 65536"
+		let ran = process::command(
+			"sh",
+			["-c", f"{limits}; exec {toolchain()} run {dir}/{name}.nika -- {levels}"],
+		).run()
+		println(f"{name} {levels}: ended well: {ran.code == 0}")
+		print(ran.stdout)
+		println(f"overflow said: {ran.stderr.contains("'main' has overflowed its stack")}")
+	}
+}
