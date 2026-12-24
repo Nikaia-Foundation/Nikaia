@@ -25,7 +25,8 @@
 // them, not left as git merged its text (#3117). The ledger step of the merge
 // leaves the lowered files in the tree worktree as the lowering wrote them,
 // not written again with new times, for which the next merge's `cargo build`
-// would compile the whole compiler.
+// would compile the whole compiler. That step tells a ledgers script that
+// knows `--unbuilt` to build no program, and does not tell an older one.
 use std::env
 use std::fs
 use std::process
@@ -124,8 +125,11 @@ fn case_built(nikaia: String, repo: String, tmp: ref fs::Root, name: String, kin
     if kind == "example built" { build = f"CARGO_TARGET_DIR='{work}/target/ledger-target' cargo build -q --profile fast -p nikaia" }
     if kind.starts_with("example") {
         // The stub ledgers script: it rewrites one ledger and says so, run by
-        // this compiler as the checkout's `target/fast/nikaia`.
-        let stub = "use std::fs\n\nfn main() throws {\n    fs::write(\"examples/a/nikaia.contracts\", fs::Root::Anywhere, \"refreshed\\n\")\n    println(\"refreshed examples/a/nikaia.contracts\")\n}\n"
+        // this compiler as the checkout's `target/fast/nikaia`. It writes
+        // whether it was told to build no program, which only a script that
+        // names the flag may be ("example built"), not one from before it.
+        let knows = if kind == "example built" { "// knows --unbuilt\n" } else { "" }
+        let stub = knows + "use std::cli\nuse std::fs\n\nfn main() throws {\n    let mut said = \"refreshed\"\n    for arg in cli::args() {\n        if arg.ends_with(\"unbuilt\") { said = \"refreshed, no program built\" }\n    }\n    fs::write(\"examples/a/nikaia.contracts\", fs::Root::Anywhere, said + \"\\n\")\n    println(\"refreshed examples/a/nikaia.contracts\")\n}\n"
         sh(work, f"mkdir -p scripts target/fast; cp {nikaia} target/fast/nikaia; printf 'target/\\nscripts/\\n' > .git/info/exclude")
         fs::write(f"{name.replace(" ", "-")}/work/scripts/ledgers.nika", tmp, stub)
         // The driver builds the compiler of the tree in a worktree of its own

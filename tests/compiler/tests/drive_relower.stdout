@@ -151,7 +151,7 @@ ours-side
 index
 a.nika c.nika 
 local
-refreshed
+refreshed, no program built
 cargo runs: 3
 lowered files after the ledgers: untouched
 == index only

@@ -107,7 +107,9 @@ reports under *Briefs and reports*.
   leave a ledger stale, so a `--check` before the refresh only says so, and
   must run again (2026-12-22: 40 minutes check, 16 refresh, 39 check again).
   `--queue-merge` and `--land` do it in this order, and `--land` does not
-  refresh again a tree the last green refresh left as it is.
+  refresh again a tree the last green refresh left as it is. Their refresh
+  writes every file and compiles no program (`--refresh --unbuilt`), so a
+  package that does not compile is only noticed in the batch's `--check`.
 * **Green is green** (owner, 2026-11-17): a batch the full suite passed is
   not tested in full again only because `develop` moved meanwhile. The driver
   merges `origin/develop` and runs the short checks, up to three rounds

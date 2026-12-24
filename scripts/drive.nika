@@ -1827,7 +1827,7 @@ fn drive_queue_regenerate(base: String, lanes: Vec[String], tips: Vec[String], l
 	let tree_now = drive_operand(process::command("git", ["write-tree"]).run().stdout.trim().clone())
 	let built = drive_abs(drive_tree_target()) + "/fast/nikaia"
 	let settled_on = if build == drive_merge_build() && fs::exists(built, drive_here()) { built } else { "" }
-	let ledgers = drive_ledgers_refresh_on(tree_now, settled_on)
+	let ledgers = drive_ledgers_refresh_on(tree_now, settled_on, true)
 	times.push(f"ledgers {drive_now() - at}s")
 	if ledgers.len() > 0 {
 		let mut add_ledgers: Vec[String] = ["add", "--"]
@@ -4060,7 +4060,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	// build of their own (#2154). Only where BUILD built it in the tree target.
 	let built = drive_abs(drive_tree_target()) + "/fast/nikaia"
 	let settled_on = if build == drive_merge_build() && fs::exists(built, drive_here()) { built } else { "" }
-	let ledgers = drive_ledgers_refresh_on(tree_now, settled_on)
+	let ledgers = drive_ledgers_refresh_on(tree_now, settled_on, true)
 	times.push(f"ledgers {drive_now() - at}s")
 	if ledgers.len() > 0 {
 		let mut add_ledgers: Vec[String] = ["add", "--"]
@@ -4925,14 +4925,17 @@ fn drive_ledgers_failed() -> String { return "target/drive-ledgers.failed" }
 // printed (`LEDGERS failed ...`) and its files are left as they were. A
 // checkout without the script has no ledgers to refresh.
 fn drive_ledgers_refresh(name: String) -> Vec[String] throws {
-	return drive_ledgers_refresh_on(name, "")
+	return drive_ledgers_refresh_on(name, "", false)
 }
 
 // drive_ledgers_refresh with BUILT, when not "", the compiler of NAME's code
 // already built in the tree target (drive_merge_regenerate, #2154): the
 // worktree is moved to NAME and stamped with its `crates/`, and nothing is
-// built.
-fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
+// built. MERGING, the refresh of a merge, writes the same files and compiles
+// no program (`--unbuilt`): what only `rustc` refuses is then found by the
+// short check's `ledgers.nika -- --check`, which runs on every batch such a
+// merge brings (drive_merge_generates, drive_work_touched).
+fn drive_ledgers_refresh_on(name: String, built: String, merging: bool) -> Vec[String] throws {
 	// The verdict and the work of the last refresh only (drive_watch_tests).
 	process::command(
 		"rm",
@@ -4961,9 +4964,12 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 	}
 	if exe == "" { return [] }
 	let wt = drive_abs(drive_tree_dir())
+	// A tree from before the mode has a script that does not know it.
+	let knows = merging && process::command("grep", ["-q", "--", "--unbuilt", f"{wt}/scripts/ledgers.nika"]).run().ok
+	let mode = if knows { "--refresh --unbuilt" } else { "--refresh" }
 	let out = process::command(
 		"sh",
-		["-c", f"cd '{wt}' && '{exe}' run scripts/ledgers.nika -- --refresh --tree {tree}"],
+		["-c", f"cd '{wt}' && '{exe}' run scripts/ledgers.nika -- {mode} --tree {tree}"],
 	).run()
 	let mut paths: Vec[String] = []
 	for line in out.stdout.split("\n") {
