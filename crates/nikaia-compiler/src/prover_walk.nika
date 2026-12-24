@@ -1464,13 +1464,24 @@ fn prover_stmt(
 			}
 			false
 		},
-		Stmt::For { bindings, mutable, iter, body, .. } => {
+		Stmt::For { bindings, mutable, iter, body, handler, caught, .. } => {
+			// **What a turn or the `catch` at the loop's end changes**
+			// (ADR-loop-failure-v2 D8): by `continue` the handler ends at a
+			// head too.
+			let mut either = Block { stmts: [] }
+			if handler != null {
+				either.stmts.extend(body.stmts.clone())
+				either.stmts.extend(handler?.stmts?.clone() ?? [])
+			}
 			prover_for(
 				walk,
 				bindings,
 				mutable,
 				iter,
 				body,
+				if handler == null { body } else { either },
+				handler,
+				if caught == null { "error" } else { words.resolve(caught ?? return false) },
 				span,
 				scope,
 				at,
@@ -4392,6 +4403,9 @@ fn prover_for(
 	mutable: bool,
 	iter: ref Expr,
 	body: ref Block,
+	either: ref Block,
+	handler: ref Block?,
+	error: String,
 	span: Span,
 	mut scope: ProverScope,
 	at: ref ProverWhere,
@@ -4428,11 +4442,11 @@ fn prover_for(
 	)
 	let tainted = from_outside(iter, scope.tainted, words, library, walk.state, holes_of)
 	// What a turn changes is unknown at its head and past the loop.
-	let mut changed = assigned_in(body, words)
-	let moved = prover_paths_moved(walk, body, scope, program, words)
+	let mut changed = assigned_in(either, words)
+	let moved = prover_paths_moved(walk, either, scope, program, words)
 	changed.extend(moved.clone())
-	prover_lengths_changed(changed, body, scope, walk.state.readers, words)
-	prover_loop_elements(walk, body, bindings, scope, program, words)
+	prover_lengths_changed(changed, either, scope, walk.state.readers, words)
+	prover_loop_elements(walk, either, bindings, scope, program, words)
 	let mut state: Vec[String] = []
 	let mut records: Vec[LoopRecord] = []
 	if bindings.len() == 1 {
@@ -4567,7 +4581,7 @@ fn prover_for(
 			},
 		}
 	}
-	let kept_bits = prover_loop_bits(walk, scope, changed, body, words)
+	let kept_bits = prover_loop_bits(walk, scope, changed, either, words)
 	let chained = prover_chained_loops(scope, changed, records, span.start as i64)
 	let chained_history = prover_chained_history(
 		walk.arena,
@@ -4576,10 +4590,10 @@ fn prover_for(
 		chained,
 		span.start as i64,
 	)
-	let rules = prover_loop_rules(walk, null, body, scope, changed, program, words, ask)
+	let rules = prover_loop_rules(walk, null, either, scope, changed, program, words, ask)
 	let mut inner = scope.clone()
 	for n in changed {
-		if prover_loop_keeps(n, changed, body, scope, words) {
+		if prover_loop_keeps(n, changed, either, scope, words) {
 			continue
 		}
 		// **A followed whole number the loop changes stays one, loose**
@@ -4844,6 +4858,31 @@ fn prover_for(
 		}
 	}
 	scope.path = null
+	// **The handler runs at a head whose step failed**, with what the loop
+	// leaves known there and no binding.
+	if handler != null {
+		let mut failed = scope.clone()
+		failed.rebind(walk.arena, error)
+		failed.exact = false
+		scope.exact = false
+		prover_block(
+			walk,
+			handler ?? return,
+			failed,
+			nested,
+			program,
+			words,
+			own,
+			library,
+			ask,
+			model,
+			escape,
+			holes_of,
+			unaliased,
+			written_of,
+			condition,
+		)
+	}
 	if leaves_block(
 		body,
 		fn(e) { prover_throws(e, at, program, words, own, library, unaliased) },

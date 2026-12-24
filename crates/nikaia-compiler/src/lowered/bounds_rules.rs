@@ -977,7 +977,10 @@ pub(crate) fn rules_paired_block(block: &Block, words: &winnow_grammar::Interner
             for inner in check_visit_expr_blocks(e) { rules_paired_block(inner, words, out); }
         }
         match &stmt.node {
-            Stmt::For { body, .. } => { rules_paired_block(body, words, out); },
+            Stmt::For { body, handler, .. } => {
+                rules_paired_block(body, words, out);
+                if handler.is_some() { rules_paired_block(match handler { Some(__nikaia_value) => __nikaia_value, None => continue }, words, out); }
+            },
             Stmt::While { body, .. } => { rules_paired_block(body, words, out); },
             _ => { },
         }
@@ -1485,7 +1488,10 @@ pub(crate) fn rules_typed_lets(block: &Block, counts: &collections::BTreeMap<Str
                 }
                 if !literal.0.is_empty() { out.insert(name, literal.0); }
             },
-            Stmt::For { body, .. } => { rules_typed_lets(body, counts, generic, out, words); },
+            Stmt::For { body, handler, .. } => {
+                rules_typed_lets(body, counts, generic, out, words);
+                if handler.is_some() { rules_typed_lets(match handler { Some(__nikaia_value) => __nikaia_value, None => continue }, counts, generic, out, words); }
+            },
             Stmt::While { body, .. } => { rules_typed_lets(body, counts, generic, out, words); },
             _ => { },
         }
@@ -1586,9 +1592,10 @@ pub(crate) fn rules_built_stmt(stmt: &Spanned<Stmt>, owner: &str, lists: &collec
             rules_built(target, owner, lists, defaults, built, dropped, words);
             rules_built(value, owner, lists, defaults, built, dropped, words);
         },
-        Stmt::For { iter, body, .. } => {
+        Stmt::For { iter, body, handler, .. } => {
             rules_built(iter, owner, lists, defaults, built, dropped, words);
             rules_built_block(body, owner, lists, defaults, built, dropped, words);
+            if handler.is_some() { rules_built_block(match handler { Some(__nikaia_value) => __nikaia_value, None => return }, owner, lists, defaults, built, dropped, words); }
         },
         Stmt::While { cond, body } => {
             rules_built(cond, owner, lists, defaults, built, dropped, words);
@@ -3606,7 +3613,7 @@ pub(crate) fn rules_pair_block(block: &Block, a: &str, b: &str, words: &winnow_g
         last = now;
         for e in check_visit_stmt(&stmt.node) { for inner in check_visit_expr_blocks(e) { if rules_pair_block(inner, a, b, words) { return true; } } }
         let inner = match &stmt.node {
-            Stmt::For { body, .. } => rules_pair_block(body, a, b, words),
+            Stmt::For { body, handler, .. } => rules_pair_block(body, a, b, words) || handler.is_some() && rules_pair_block(nikaia_std::index::or(handler, || body.into()), a, b, words),
             Stmt::While { body, .. } => rules_pair_block(body, a, b, words),
             _ => false,
         };
@@ -3687,7 +3694,7 @@ pub(crate) fn rules_pair_untouched(block: &Block, a: &str, b: &str, words: &winn
             for inner in check_visit_expr_blocks(e) { if !rules_pair_untouched(inner, a, b, words) { return false; } }
         }
         let inner = match &stmt.node {
-            Stmt::For { body, .. } => rules_pair_untouched(body, a, b, words),
+            Stmt::For { body, handler, .. } => rules_pair_untouched(body, a, b, words) && (handler.is_none() || rules_pair_untouched(nikaia_std::index::or(handler, || body.into()), a, b, words)),
             Stmt::While { body, .. } => rules_pair_untouched(body, a, b, words),
             _ => true,
         };

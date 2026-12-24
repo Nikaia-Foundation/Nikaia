@@ -1638,9 +1638,10 @@ pub(crate) fn derived_element_lets(block: &Block, words: &winnow_grammar::Intern
                     }
                 }
             },
-            Stmt::For { bindings, mutable, mut_names, iter, body: inner, .. } => {
+            Stmt::For { bindings, mutable, mut_names, iter, body: inner, handler, .. } => {
                 let mutable = *mutable;
                 derived_element_lets(inner, words, read, bound);
+                if handler.is_some() { derived_element_lets(match handler { Some(__nikaia_value) => __nikaia_value, None => continue }, words, read, bound); }
                 if bindings.len() != 1 || mutable || mut_names.contains(&true) { continue; }
                 let list = match path_of(iter, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let text = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
@@ -1867,9 +1868,11 @@ pub(crate) fn derived_statement(stmt: &Stmt, at: i64, words: &winnow_grammar::In
             derived_expr(target, at, words, scan);
             derived_expr(value, at, words, scan);
         },
-        Stmt::For { bindings, iter, body, .. } => {
+        Stmt::For { bindings, iter, body, handler, caught, .. } => {
+            let caught = *caught;
             derived_expr(iter, at, words, scan);
             derived_bound_block(body, bindings, words, scan);
+            if handler.is_some() { derived_bound_block(match handler { Some(__nikaia_value) => __nikaia_value, None => return }, &caught_names((caught).as_ref()), words, scan); }
         },
         Stmt::While { cond, body } => {
             derived_expr(cond, at, words, scan);

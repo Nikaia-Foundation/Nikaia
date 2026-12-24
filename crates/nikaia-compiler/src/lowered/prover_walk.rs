@@ -571,9 +571,17 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
             }
             false
         },
-        Stmt::For { bindings, mutable, iter, body, .. } => {
-            let mutable = *mutable;
-            prover_for(walk, bindings, mutable, iter, body, span, scope, at, &nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+        Stmt::For { bindings, mutable, iter, body, handler, caught, .. } => {
+            let caught = *caught; let mutable = *mutable;
+            let mut either = Block { stmts: vec![] };
+            if handler.is_some() {
+                either.stmts.extend(body.stmts.iter().cloned());
+                either.stmts.extend(nikaia_std::index::or(match handler.as_ref().map(|__nikaia_it| &__nikaia_it.stmts) {
+                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                    None => None,
+                }, || vec![].into()));
+            }
+            prover_for(walk, bindings, mutable, iter, body, if handler.is_none() { body } else { &either }, (handler).as_ref(), if caught.is_none() { "error" } else { words.resolve(match caught { Some(__nikaia_value) => __nikaia_value, None => return false }) }, span, scope, at, &nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
             false
         },
         Stmt::While { cond, body } => {
@@ -2008,14 +2016,14 @@ pub(crate) fn prover_whole_element(walk: &mut ProverWalk, inner: &mut ProverScop
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symbol], mutable: bool, iter: &Expr, body: &Block, span: Span, scope: &mut ProverScope, at: &ProverWhere, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symbol], mutable: bool, iter: &Expr, body: &Block, either: &Block, handler: Option<&Block>, error: &str, span: Span, scope: &mut ProverScope, at: &ProverWhere, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     prover_expr(walk, iter, span, &scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     let tainted = from_outside(iter, &scope.tainted, words, library, &walk.state, &mut &mut *holes_of);
-    let mut changed = assigned_in(body, words);
-    let moved = prover_paths_moved(walk, body, &scope, program, words);
+    let mut changed = assigned_in(either, words);
+    let moved = prover_paths_moved(walk, either, &scope, program, words);
     changed.extend(moved.iter().cloned());
-    prover_lengths_changed(&mut changed, body, &scope, &walk.state.readers, words);
-    prover_loop_elements(walk, body, bindings, scope, program, words);
+    prover_lengths_changed(&mut changed, either, &scope, &walk.state.readers, words);
+    prover_loop_elements(walk, either, bindings, scope, program, words);
     let mut state: Vec<String> = vec![];
     let mut records: Vec<LoopRecord> = vec![];
     if bindings.len() == 1 {
@@ -2068,13 +2076,13 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
             },
         }
     }
-    let kept_bits = prover_loop_bits(walk, &scope, &changed, body, words);
+    let kept_bits = prover_loop_bits(walk, &scope, &changed, either, words);
     let chained = prover_chained_loops(&scope, &changed, &records, span.start as i64);
     let chained_history = prover_chained_history(&mut walk.arena, &scope, &changed, &chained, span.start as i64);
-    let rules = prover_loop_rules(walk, None, body, &scope, &changed, program, words, &mut &mut *ask);
+    let rules = prover_loop_rules(walk, None, either, &scope, &changed, program, words, &mut &mut *ask);
     let mut inner = scope.clone();
     for n in changed.iter() {
-        if prover_loop_keeps(n, &changed, body, &scope, words) { continue; }
+        if prover_loop_keeps(n, &changed, either, &scope, words) { continue; }
         let followed = scope.mutables.contains(nikaia_std::index::as_text(&n)) && scope.ints.contains(nikaia_std::index::as_text(&n)) && !moved.contains(nikaia_std::index::as_text(&n));
         inner.rebind(&walk.arena, n);
         scope.rebind(&walk.arena, n);
@@ -2217,6 +2225,13 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
         if kept.is_some() { walk.state.option_carried.insert(element, nikaia_std::index::or(kept, || vec![].into())); }
     }
     scope.path = None;
+    if handler.is_some() {
+        let mut failed = scope.clone();
+        failed.rebind(&walk.arena, error);
+        failed.exact = false;
+        scope.exact = false;
+        prover_block(walk, match handler { Some(__nikaia_value) => __nikaia_value, None => return }, &mut failed, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+    }
     if leaves_block(body, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of, false) { scope.exact = false; }
 }
 

@@ -6465,11 +6465,13 @@ pub(crate) fn bounding_stmt<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn bounding_for_stmt<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, facts: &mut BoundsFacts, invariant: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+pub(crate) fn bounding_for_stmt<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, moved: &BoundsChanged, facts: &mut BoundsFacts, invariant: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     let changed = bounding_changed(body, context, words);
-    #[allow(unused_mut)] let mut cands = bounding_candidates(&walk, &changed, &facts);
+    let mut met: Vec<String> = vec![];
+    for name in bounding_candidates(&walk, &changed, &facts) { if !bounding_changes_name(moved, &name) { met.push(nikaia_std::block::Text::from(name.to_string())); } }
+    #[allow(unused_mut)] let mut cands = met;
     if cands.is_empty() {
-        bounding_for(walk, bindings, iter, body, facts, &cands, invariant, context, program, words, &mut &mut *ask);
+        bounding_for(walk, bindings, iter, body, handler, caught, moved, facts, &cands, invariant, context, program, words, &mut &mut *ask);
         return;
     }
     let start = facts.clone();
@@ -6479,7 +6481,7 @@ pub(crate) fn bounding_for_stmt<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     let falls = bounding_falls(&changed, &cands); #[allow(clippy::redundant_locals)] let proven = proven;
     loop {
         let added = bounding_grow(walk, &cands, &falls);
-        bounding_for(walk, bindings, iter, body, facts, &cands, invariant, context, program, words, &mut &mut *ask);
+        bounding_for(walk, bindings, iter, body, handler, caught, moved, facts, &cands, invariant, context, program, words, &mut &mut *ask);
         let failed = bounding_grew(walk, &cands, &added);
         if failed.is_empty() { return; }
         walk.proven = proven.clone();
@@ -6597,7 +6599,10 @@ pub(crate) struct BoundsInvariant {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_loop_invariant<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, stmt: &Stmt, start: i64, entry: BoundsFacts, written: &collections::BTreeMap<String, Range>, poisoned: &collections::BTreeSet<String>, changed: &BoundsChanged, wanted: &collections::BTreeSet<String>, open: Option<i64>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<BoundsInvariant> {
     let ways = match stmt {
-        Stmt::For { body, .. } => turn_jumps(body, words),
+        Stmt::For { body, handler, .. } => {
+            if handler.is_some() { return None; }
+            turn_jumps(body, words)
+        },
         Stmt::While { body, .. } => turn_jumps(body, words),
         _ => return None,
     };
@@ -7356,15 +7361,22 @@ pub(crate) fn bounding_loop_framed<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_loop_walk<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, stmt: &Stmt, facts: &mut BoundsFacts, invariant: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     match stmt {
-        Stmt::For { bindings, iter, body, mutable, mut_names, .. } => {
-            let mutable = *mutable;
+        Stmt::For { bindings, iter, body, handler, caught, mutable, mut_names, .. } => {
+            let caught = *caught; let mutable = *mutable;
             if mutable || mut_names.contains(&true) {
                 let mut each = nothing_changed();
                 changed_each(iter, words, &mut each);
                 bounding_after_change(walk, facts, &each);
                 rules_elements_lost(walk, &each);
             }
-            bounding_for_stmt(walk, bindings, iter, body, facts, invariant, context, program, words, &mut &mut *ask);
+            let mut moved = nothing_changed();
+            changed_in_maybe_block((handler).as_ref(), context, words, &mut moved);
+            if handler.is_some() {
+                bounding_after_change(walk, facts, &moved);
+                rules_elements_lost(walk, &moved);
+            }
+            bounding_for_stmt(walk, bindings, iter, body, (handler).as_ref(), (caught).as_ref(), &moved, facts, invariant, context, program, words, &mut &mut *ask);
+            if handler.is_some() { bounding_after_change(walk, facts, &moved); }
         },
         Stmt::While { cond, body } => { bounding_while_stmt(walk, cond, body, facts, invariant, context, program, words, &mut &mut *ask); },
         _ => { },
@@ -7623,7 +7635,10 @@ pub(crate) fn bounding_break_guard(stmt: &Stmt) -> Option<Expr> {
 pub(crate) fn bounding_loop_changed(stmt: &Stmt, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> BoundsChanged {
     let mut changed = nothing_changed();
     match stmt {
-        Stmt::For { body, .. } => { changed = bounding_changed(body, context, words); },
+        Stmt::For { body, handler, .. } => {
+            changed = bounding_changed(body, context, words);
+            changed_in_maybe_block((handler).as_ref(), context, words, &mut changed);
+        },
         Stmt::While { cond, body } => {
             changed = bounding_changed(body, context, words);
             bounding_extend(&mut changed, &bounding_changed_in_expr(cond, context, words));
@@ -9225,11 +9240,13 @@ pub(crate) fn bounding_compound<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, facts: &mut BoundsFacts, cands: &[String], invariant: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, moved: &BoundsChanged, facts: &mut BoundsFacts, cands: &[String], invariant: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     let kani_first = walk.entries;
     bounding_expr(walk, iter, facts, context, program, words, &mut &mut *ask);
     let changed = bounding_changed(body, context, words);
-    let kept = rules_loop_entry(walk, &facts, &changed, body, words, &mut &mut *ask);
+    let mut either = bounding_changed(body, context, words);
+    bounding_extend(&mut either, moved);
+    let kept = rules_loop_entry(walk, &facts, &either, body, words, &mut &mut *ask);
     let mut counted = false;
     let mut name: String = String::from(""); #[allow(clippy::redundant_locals)] let kept = kept;
     let mut low: Option<i64> = None;
@@ -9355,7 +9372,7 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
         set_entered.push_in((nikaia_std::block::Text::from(x.to_string()), term, e), nikaia_std::block::place::Block);
     }
     bounding_loop_change(walk, &mut inner, &changed, cands);
-    rules_loop_give(walk, &mut inner, &kept, &changed);
+    rules_loop_give(walk, &mut inner, &kept, &either);
     for binding in bindings.iter() {
         let binding = *binding;
         let bound = words.resolve(binding);
@@ -9509,9 +9526,22 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             }
         }
     }
+    if handler.is_some() { bounding_after_change(walk, &mut inner, moved); }
     let through = bounding_pairs_frame(walk, body, &pair_facts, words);
     walk.rule_loops.push(kept.copy_owned());
     if !bounding_block(walk, body, &mut inner, context, program, words, &mut &mut *ask) { bounding_turn_end(walk, &inner, false, false, &mut &mut *ask); }
+    if handler.is_some() {
+        let mut failed = facts.clone();
+        bounding_loop_change(walk, &mut failed, &either, &vec![]);
+        rules_loop_give(walk, &mut failed, &kept, &either);
+        let error = match caught {
+            None => "error",
+            Some(name) => words.resolve(*name),
+        };
+        bounding_forget(walk, &mut failed, error);
+        failed.ints.remove(nikaia_std::index::as_text(&error));
+        if !bounding_block(walk, match handler { Some(__nikaia_value) => __nikaia_value, None => return }, &mut failed, context, program, words, &mut &mut *ask) { bounding_turn_end(walk, &failed, false, false, &mut &mut *ask); }
+    }
     walk.rule_loops.pop();
     let kept_pairs = bounding_pairs_kept(walk, through);
     if classed.is_some() { walk.loop_classes.remove(nikaia_std::index::or(classed.as_deref(), || "")); }
@@ -11198,11 +11228,12 @@ pub(crate) fn changed_in_block(block: &Block, context: &BoundsContext, words: &w
                 changed_in_expr(target, context, words, out);
                 changed_in_expr(value, context, words, out);
             },
-            Stmt::For { iter, body, mutable, mut_names, .. } => {
+            Stmt::For { iter, body, handler, mutable, mut_names, .. } => {
                 let mutable = *mutable;
                 if mutable || mut_names.contains(&true) { changed_each(iter, words, out); }
                 changed_in_expr(iter, context, words, out);
                 changed_in_block(body, context, words, out);
+                changed_in_maybe_block((handler).as_ref(), context, words, out);
             },
             Stmt::While { cond, body } => {
                 changed_in_expr(cond, context, words, out);

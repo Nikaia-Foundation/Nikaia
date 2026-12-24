@@ -1761,7 +1761,12 @@ fn rules_paired_block(
 			}
 		}
 		match stmt.node {
-			Stmt::For { body, .. } => rules_paired_block(body, words, out),
+			Stmt::For { body, handler, .. } => {
+				rules_paired_block(body, words, out)
+				if handler != null {
+					rules_paired_block(handler ?? continue, words, out)
+				}
+			},
 			Stmt::While { body, .. } => rules_paired_block(body, words, out),
 			else => {},
 		}
@@ -2478,7 +2483,12 @@ fn rules_typed_lets(
 					out.insert(name, literal.0)
 				}
 			},
-			Stmt::For { body, .. } => rules_typed_lets(body, counts, generic, out, words),
+			Stmt::For { body, handler, .. } => {
+				rules_typed_lets(body, counts, generic, out, words)
+				if handler != null {
+					rules_typed_lets(handler ?? continue, counts, generic, out, words)
+				}
+			},
 			Stmt::While { body, .. } => rules_typed_lets(body, counts, generic, out, words),
 			else => {},
 		}
@@ -2697,9 +2707,12 @@ fn rules_built_stmt(
 			rules_built(target, owner, lists, defaults, built, dropped, words)
 			rules_built(value, owner, lists, defaults, built, dropped, words)
 		},
-		Stmt::For { iter, body, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			rules_built(iter, owner, lists, defaults, built, dropped, words)
 			rules_built_block(body, owner, lists, defaults, built, dropped, words)
+			if handler != null {
+				rules_built_block(handler ?? return, owner, lists, defaults, built, dropped, words)
+			}
 		},
 		Stmt::While { cond, body } => {
 			rules_built(cond, owner, lists, defaults, built, dropped, words)
@@ -6705,7 +6718,8 @@ fn rules_pair_block(
 			}
 		}
 		let inner = match stmt.node {
-			Stmt::For { body, .. } => rules_pair_block(body, a, b, words),
+			Stmt::For { body, handler, .. } => rules_pair_block(body, a, b, words)
+				|| handler != null && rules_pair_block(handler ?? body, a, b, words),
 			Stmt::While { body, .. } => rules_pair_block(body, a, b, words),
 			else => false,
 		}
@@ -6817,7 +6831,8 @@ fn rules_pair_untouched(
 			}
 		}
 		let inner = match stmt.node {
-			Stmt::For { body, .. } => rules_pair_untouched(body, a, b, words),
+			Stmt::For { body, handler, .. } => rules_pair_untouched(body, a, b, words)
+				&& (handler == null || rules_pair_untouched(handler ?? body, a, b, words)),
 			Stmt::While { body, .. } => rules_pair_untouched(body, a, b, words),
 			else => true,
 		}

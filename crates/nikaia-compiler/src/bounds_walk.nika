@@ -11042,6 +11042,9 @@ fn bounding_for_stmt(
 	bindings: ref Vec[winnow_grammar::Symbol],
 	iter: ref Expr,
 	body: ref Block,
+	handler: ref Block?,
+	caught: ref winnow_grammar::Symbol?,
+	moved: ref BoundsChanged,
 	mut facts: BoundsFacts,
 	invariant: ref Vec[i64],
 	context: ref BoundsContext,
@@ -11050,13 +11053,23 @@ fn bounding_for_stmt(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
 	let changed = bounding_changed(body, context, words)
-	let mut cands = bounding_candidates(walk, changed, facts)
+	let mut met: Vec[String] = []
+	for name in bounding_candidates(walk, changed, facts) {
+		// A handler that changes it too may do so another way.
+		if !bounding_changes_name(moved, name) {
+			met.push(name.clone())
+		}
+	}
+	let mut cands = met
 	if cands.is_empty() {
 		bounding_for(
 			walk,
 			bindings,
 			iter,
 			body,
+			handler,
+			caught,
+			moved,
 			facts,
 			cands,
 			invariant,
@@ -11082,6 +11095,9 @@ fn bounding_for_stmt(
 			bindings,
 			iter,
 			body,
+			handler,
+			caught,
+			moved,
 			facts,
 			cands,
 			invariant,
@@ -11334,7 +11350,13 @@ fn bounding_loop_invariant(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> BoundsInvariant? {
 	let ways = match stmt {
-		Stmt::For { body, .. } => turn_jumps(body, words),
+		// The end of a handler is one more way past the head.
+		Stmt::For { body, handler, .. } => {
+			if handler != null {
+				return null
+			}
+			turn_jumps(body, words)
+		},
 		Stmt::While { body, .. } => turn_jumps(body, words),
 		else => return null,
 	}
@@ -12665,7 +12687,7 @@ fn bounding_loop_walk(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
 	match stmt {
-		Stmt::For { bindings, iter, body, mutable, mut_names, .. } => {
+		Stmt::For { bindings, iter, body, handler, caught, mutable, mut_names, .. } => {
 			// **What `for mut x in xs` writes through `x`** goes before the
 			// loop: nothing else reads `xs` while it runs.
 			if mutable || mut_names.contains(true) {
@@ -12674,11 +12696,22 @@ fn bounding_loop_walk(
 				bounding_after_change(walk, facts, each)
 				rules_elements_lost(walk, each)
 			}
+			// **What the `catch` at the loop's end changes** (ADR-loop-failure-v2
+			// D8) may have moved wherever the loop is entered again, and past it.
+			let mut moved = nothing_changed()
+			changed_in_maybe_block(handler, context, words, moved)
+			if handler != null {
+				bounding_after_change(walk, facts, moved)
+				rules_elements_lost(walk, moved)
+			}
 			bounding_for_stmt(
 				walk,
 				bindings,
 				iter,
 				body,
+				handler,
+				caught,
+				moved,
 				facts,
 				invariant,
 				context,
@@ -12686,6 +12719,9 @@ fn bounding_loop_walk(
 				words,
 				ask,
 			)
+			if handler != null {
+				bounding_after_change(walk, facts, moved)
+			}
 		},
 		Stmt::While { cond, body } => bounding_while_stmt(
 			walk,
@@ -13219,8 +13255,9 @@ fn bounding_loop_changed(
 ) -> BoundsChanged {
 	let mut changed = nothing_changed()
 	match stmt {
-		Stmt::For { body, .. } => {
+		Stmt::For { body, handler, .. } => {
 			changed = bounding_changed(body, context, words)
+			changed_in_maybe_block(handler, context, words, changed)
 		},
 		Stmt::While { cond, body } => {
 			changed = bounding_changed(body, context, words)
@@ -16200,6 +16237,9 @@ fn bounding_for(
 	bindings: ref Vec[winnow_grammar::Symbol],
 	iter: ref Expr,
 	body: ref Block,
+	handler: ref Block?,
+	caught: ref winnow_grammar::Symbol?,
+	moved: ref BoundsChanged,
 	mut facts: BoundsFacts,
 	cands: ref Vec[String],
 	invariant: ref Vec[i64],
@@ -16211,7 +16251,10 @@ fn bounding_for(
 	let kani_first = walk.entries
 	bounding_expr(walk, iter, facts, context, program, words, ask)
 	let changed = bounding_changed(body, context, words)
-	let kept = rules_loop_entry(walk, facts, changed, body, words, ask)
+	// The rules a turn may break are those the body or the handler may.
+	let mut either = bounding_changed(body, context, words)
+	bounding_extend(either, moved)
+	let kept = rules_loop_entry(walk, facts, either, body, words, ask)
 	// `for k in low..<high`: the binding, its ends as terms, and whether the
 	// range takes its end.
 	let mut counted = false
@@ -16423,7 +16466,7 @@ fn bounding_for(
 		set_entered.push((x.clone(), term, e))
 	}
 	bounding_loop_change(walk, inner, changed, cands)
-	rules_loop_give(walk, inner, kept, changed)
+	rules_loop_give(walk, inner, kept, either)
 	for binding in bindings {
 		let bound = words.resolve(binding)
 		bounding_forget(walk, inner, bound)
@@ -16607,10 +16650,29 @@ fn bounding_for(
 			}
 		}
 	}
+	if handler != null {
+		bounding_after_change(walk, inner, moved)
+	}
 	let through = bounding_pairs_frame(walk, body, pair_facts, words)
 	walk.rule_loops.push(kept.clone())
 	if !bounding_block(walk, body, inner, context, program, words, ask) {
 		bounding_turn_end(walk, inner, false, false, ask)
+	}
+	// **The handler runs at a head whose step failed**, before a binding
+	// has a value; it ends at the loop's end or, by `continue`, at a head.
+	if handler != null {
+		let mut failed = facts.clone()
+		bounding_loop_change(walk, failed, either, [])
+		rules_loop_give(walk, failed, kept, either)
+		let error = match caught {
+			null => "error",
+			name => words.resolve(name),
+		}
+		bounding_forget(walk, failed, error)
+		failed.ints.remove(error)
+		if !bounding_block(walk, handler ?? return, failed, context, program, words, ask) {
+			bounding_turn_end(walk, failed, false, false, ask)
+		}
 	}
 	walk.rule_loops.pop()
 	let kept_pairs = bounding_pairs_kept(walk, through)
@@ -19623,12 +19685,13 @@ fn changed_in_block(
 				changed_in_expr(target, context, words, out)
 				changed_in_expr(value, context, words, out)
 			},
-			Stmt::For { iter, body, mutable, mut_names, .. } => {
+			Stmt::For { iter, body, handler, mutable, mut_names, .. } => {
 				if mutable || mut_names.contains(true) {
 					changed_each(iter, words, out)
 				}
 				changed_in_expr(iter, context, words, out)
 				changed_in_block(body, context, words, out)
+				changed_in_maybe_block(handler, context, words, out)
 			},
 			Stmt::While { cond, body } => {
 				changed_in_expr(cond, context, words, out)
