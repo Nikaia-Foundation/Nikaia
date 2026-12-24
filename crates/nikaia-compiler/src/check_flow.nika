@@ -356,6 +356,9 @@ pub struct CheckFlow {
 	/// An `Entry`'s `or_insert` or `or_insert_with`, by the call's id: the
 	/// value in the map, which a `let mut` binds as the `&mut` itself (#974).
 	pub std_entry_views: collections::BTreeSet[i64],
+	/// The value of the `let mut` being checked: an `or_insert` there stays
+	/// the view of its entry (#974, #1207).
+	pub changed_let: i64,
 	/// The bindings a `let mut` made a mutable view of a place, by their id:
 	/// the `&mut` already, lent on to a `mut` parameter as `&mut *x` (#975).
 	pub mut_view_bindings: collections::BTreeSet[i64],
@@ -870,6 +873,7 @@ impl CheckFlow {
 			std_gets: collections::BTreeSet(),
 			view_reads: collections::BTreeSet(),
 			std_entry_views: collections::BTreeSet(),
+			changed_let: -1,
 			mut_view_bindings: collections::BTreeSet(),
 			either_bindings: collections::BTreeSet(),
 			text_slot: false,

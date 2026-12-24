@@ -102,7 +102,7 @@ impl EmitState {
                 _ => false,
             };
         }
-        if !parenthesise && self.facts.view_derefs.contains(&node_key(node)) { parenthesise = true; }
+        if !parenthesise && (self.facts.view_derefs.contains(&node_key(node)) || self.facts.entry_copies.contains(&node_key(node))) { parenthesise = true; }
         if !parenthesise {
             parenthesise = match node {
                 Expr::Variable(name, _) => { let name = *name; scope.changed.contains(&name) },

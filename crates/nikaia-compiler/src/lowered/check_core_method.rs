@@ -904,7 +904,13 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     }
     let key: String = nikaia_std::index::or(resolved, || "".into());
     if key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get" { let gets = state.flow.std_gets.insert(id_of(expr) as i64); }
-    if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" { state.flow.std_entry_views.insert(id_of(expr) as i64); }
+    if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" {
+        let held = unviewed_type(&value);
+        if state.flow.changed_let != id_of(expr) as i64 && (a_copy_by_value(&held) || state.a_word_by_its_kind(world, &held) || state.a_tuple_of_copies(world, &held)) {
+            state.facts.entry_copies.insert(id_of(expr) as i64);
+            walked = held;
+        } else { state.flow.std_entry_views.insert(id_of(expr) as i64); }
+    }
     if key == "Entry::or_default" { check_core_method_or_default(state, world, expr, unviewed_type(&value), span); }
     if key == "Seq::cloned" {
         let lent_walk = state.flow.lent_walks.contains(&(id_of(receiver) as i64));

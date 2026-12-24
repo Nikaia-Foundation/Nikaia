@@ -5747,6 +5747,9 @@ fn check_core_stmt[H: CheckHost](
 	state.flow.literal_receivers.clear()
 	return match stmt {
 		Stmt::Let { names, shape, mutable, mut_names, deep, ty, value } => {
+			if mutable {
+				state.flow.changed_let = id_of(value) as i64
+			}
 			let typed = check_core_stmt_let(
 				state,
 				world,

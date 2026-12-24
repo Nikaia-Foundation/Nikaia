@@ -501,6 +501,12 @@ pub struct CheckFacts {
 	/// an open number. The block sees a reference into the lock, so the
 	/// emitter writes `*v`, the copy.
 	pub door_copies: collections::BTreeSet[i64],
+	/// **An entry's `or_insert` of a value that copies** (#1207), by the
+	/// call's id: a value of its own, and not Rust's `&mut` into the map,
+	/// which would keep the map lent while the name lives. The emitter writes
+	/// `*m.entry(k).or_insert(v)`. Not where a `let mut` binds it, a view of
+	/// the entry (#974).
+	pub entry_copies: collections::BTreeSet[i64],
 	/// The copies among them that copy text, by the receiver's id: reached
 	/// through `?.`, the receiver is a reference to the text, which may itself
 	/// be a view (ADR-text-representation-v2 D29), and only `to_string` copies both.
@@ -1717,6 +1723,7 @@ impl CheckFacts {
 			owned_copies: collections::BTreeSet(),
 			copied_doors: collections::BTreeSet(),
 			door_copies: collections::BTreeSet(),
+			entry_copies: collections::BTreeSet(),
 			text_copies: collections::BTreeSet(),
 			tuple_copies: collections::BTreeMap(),
 			struct_copies: collections::BTreeMap(),

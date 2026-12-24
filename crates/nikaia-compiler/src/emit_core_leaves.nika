@@ -194,7 +194,9 @@ impl EmitState {
 		}
 		// And a `let mut` view read through (#976), and a `mut` lambda
 		// parameter or `for mut` element, an address (#970).
-		if !parenthesise && self.facts.view_derefs.contains(node_key(node)) {
+		if !parenthesise
+			&& (self.facts.view_derefs.contains(node_key(node))
+					|| self.facts.entry_copies.contains(node_key(node))) {
 			parenthesise = true
 		}
 		if !parenthesise {

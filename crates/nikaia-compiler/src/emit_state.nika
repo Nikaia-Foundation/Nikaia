@@ -441,6 +441,9 @@ pub struct EmitWalk {
 	pub kept_fold: bool,
 	/// The method the call being written resolves to (#842).
 	pub method_callee: String?,
+	/// The expression a statement drops: an `or_insert` there is not read,
+	/// so it is written without the copy (`entry_copies`, #1207).
+	pub dropped_value: i64,
 	/// Which arguments of the call being written are bound before it.
 	pub hoisted_args: Vec[i64]?,
 	/// The `let`s that bind them, written ahead of the call.
@@ -736,6 +739,7 @@ impl EmitWalk {
 			here_block: false,
 			kept_fold: false,
 			method_callee: null,
+			dropped_value: -1,
 			hoisted_args: null,
 			hoisted_lets: null,
 			variant_counts: null,

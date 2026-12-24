@@ -3180,6 +3180,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
     match stmt {
         Stmt::Let { names, shape, mutable, mut_names, deep, ty, value } => {
             let deep = *deep; let mutable = *mutable;
+            if mutable { state.flow.changed_let = id_of(value) as i64; }
             let typed = check_core_stmt_let(state, world, host, names, shape, mutable, mut_names, deep, (ty).as_ref(), value, span);
             check_core_stmt_a_stream_let(state, world, names, shape, mutable, (ty).as_ref(), value, span);
             check_core_stmt_a_pending_task(state, world, names, value);
