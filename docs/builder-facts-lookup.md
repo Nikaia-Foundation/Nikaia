@@ -700,6 +700,7 @@ area, each figure with its date and commit or run; a newer figure replaces the
 older one.
 
 * Files: `.github/workflows/nikaia.yml` (the entry, calls `suite.yml` once per architecture), `.github/workflows/suite.yml` (build once, test in shards, sweep; the shard list and its comments carry the measured figures). (#2082, #2403)
+* A package landed from `ci/integrator` has no run on `develop`: whoever asks for the CI state of `develop`'s head also accepts the push run of `ci/integrator` on the same commit. (owner, 2026-12-24)
 * The build cache is keyed per commit (`cargo-incr-<Cargo.lock hash>-<sha>`) and restored from the newest prefix; the sources unchanged since the cached commit are dated to 2000-01-01 first, or the checkout's fresh mtimes rebuild every workspace crate. (#2403)
 * A CI step's shell is tested by copying it out of the workflow with awk and running it in a scratch repo with a bare origin and a depth-1 clone; a repo with no origin skips a fetch by sha silently. (issue-2403)
 * A job's duration is read from the run with `mcp__github__actions_get` / `actions_list` (a builder has no GitHub tool: the supervisor quotes it, or the report asks for it); per-test times come from the job log. (#2474)
