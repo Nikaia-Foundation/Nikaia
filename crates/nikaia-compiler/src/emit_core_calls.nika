@@ -3139,6 +3139,17 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let name = emit_text(world, method)
+		// **The `push` that ends an owned version's walk** is what it pushes
+		// (ADR-views-v5 D36).
+		if walk.owned_push >= 0 && receiver != null {
+			let target = receiver ?? return
+			if node_key(target) == walk.owned_push {
+				walk.owned_push = -1
+				walk.method_callee = self.facts.method_callees[on_node]?.clone()
+				self.emit_core_args(world, walk, out, host, name, args, [], depth, flow, scope)
+				return
+			}
+		}
 		// **The end of a race over a walk** (ADR-async-v7 D48).
 		if self.emit_walk_race(
 			world,
@@ -5379,6 +5390,15 @@ impl EmitState {
 		}
 		let mut steps: Vec[Expr] = []
 		let root = emit_chain_over_list(world, self.facts, on, steps) ?? return false
+		// **The chain that ends an owned version** (ADR-views-v5 D36) writes
+		// into the list's own buffer.
+		if name == "collect"
+			&& walk.owned_param != ""
+			&& !self.facts.text_slot_collects.contains(on_node)
+			&& self.emit_list_steps_plain(world, steps)
+			&& self.emit_owned_chain(world, walk, out, host, root, steps, depth, flow, scope) {
+			return true
+		}
 		if name == "count" && steps.len() == 0 {
 			return false
 		}

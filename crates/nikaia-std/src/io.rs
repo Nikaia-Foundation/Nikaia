@@ -2964,6 +2964,7 @@ impl<K: crate::tether::Pooled, E: StepFails> Lines<K, E> {
 impl Held {
     /// The held bytes: what the last chunks brought, the lines already
     /// handed out included.
+    #[inline]
     fn bytes(&self) -> &[u8] {
         bytes_of(&self.buffer, self.filled)
     }
@@ -2982,6 +2983,18 @@ impl Held {
         self.lines = self.lines_at();
         self.start += self.at as u64;
         self.counted = 0;
+    }
+
+    /// **How many of the bytes not handed out yet are known to hold no
+    /// newline**, counted from `at`: what a search looked through and found
+    /// nothing in. A read keeps those bytes and adds behind them, so the next
+    /// search starts after them and a line of many chunks is looked through
+    /// once, not again from its start on every read (#4531).
+    fn searched(&self) -> usize {
+        match self.newlines.bits {
+            0 => self.newlines.upto.saturating_sub(self.at),
+            _ => 0,
+        }
     }
 
     /// The held bytes replaced by `bytes`, read from the start.
@@ -3009,6 +3022,7 @@ impl Held {
             return;
         }
         self.count_dropped();
+        let searched = self.searched();
         self.view = None;
         let (at, filled) = (self.at, self.filled);
         match self.buffer.as_mut().and_then(std::sync::Arc::get_mut) {
@@ -3028,7 +3042,7 @@ impl Held {
         }
         self.at = 0;
         self.turn += 1;
-        self.newlines.forget();
+        self.newlines.none_before(searched);
     }
 
     /// **The buffer the next read goes into**: the spare, the rest of the
@@ -3070,6 +3084,7 @@ impl Held {
             return;
         }
         self.count_dropped();
+        let searched = self.searched();
         self.view = None;
         let before = self.buffer.replace(std::sync::Arc::new(into));
         self.spare = before
@@ -3078,11 +3093,12 @@ impl Held {
         self.filled = from + read;
         self.at = 0;
         self.turn += 1;
-        self.newlines.forget();
+        self.newlines.none_before(searched);
     }
 
     /// **The bytes `from..to` of the held ones, as a view** that shares the
     /// buffer at a count: nothing is copied (#4143).
+    #[inline]
     fn cut(&mut self, from: usize, to: usize) -> crate::bytes::Bytes {
         let buffer = &self.buffer;
         self.view
@@ -3115,50 +3131,101 @@ impl Held {
     /// and its `\n`, which it counts. **A line over its cap** keeps its first
     /// `cap` bytes in `long` and drops the rest as it is read, which holds no
     /// newline and so changes no count, until the line ends
-    /// (ADR-byte-lines-v1 D2, D3).
+    /// (ADR-byte-lines-v1 D2, D3). Those first bytes are a view too, so the
+    /// buffer the line filled is not held twice, and the next read goes into
+    /// another (#4531).
     fn take_byte_line(&mut self, cap: i64, long: &mut Option<Long>) -> Taken {
         let at = self.at;
-        let held = self.bytes().len();
-        let cut = crate::runtime::byte_lines::byte_line_cut(&self.bytes()[at..], self.ended, cap);
-        if let Some(going) = long {
-            // The rest of a line over its cap: up to its `\n`, or all that is
-            // held, which the input's end ends.
-            let newline = match cut {
-                Some((len, step, true, _)) => Some((len, step)),
-                _ => None,
-            };
-            let rest = (held - at) as i64;
-            let (len, step) = newline.unwrap_or((rest, rest));
-            going.length += len;
-            self.at += step as usize;
-            if newline.is_none() && !self.ended {
-                return Taken::More;
-            }
-            let Some(going) = long.take() else {
-                return Taken::More;
-            };
-            return Taken::TooLong(LineTooLong::Line(LongLine {
-                head: going.head,
-                length: going.length,
-                ended: newline.is_some(),
-                line: going.line,
-            }));
+        if at == 0 || long.is_some() {
+            return self.take_after_a_read(cap, long);
         }
-        let Some((len, step, newline, over)) = cut else {
+        // A read moves the rest of a line to the start of the held bytes, so
+        // nothing of this one was searched before.
+        let rest = &self.bytes()[at..];
+        let cut = crate::runtime::byte_lines::byte_line_cut(rest, 0, self.ended, cap);
+        self.take_cut(cut, cap, long)
+    }
+
+    /// **[`Held::take_byte_line`] once a read**, for the line at the start of
+    /// the held bytes, which is searched from where the search before the
+    /// read stopped (#4531), and for the rest of a line over its cap. Its own
+    /// function, so that the other lines of a buffer pay nothing for either.
+    #[inline(never)]
+    fn take_after_a_read(&mut self, cap: i64, long: &mut Option<Long>) -> Taken {
+        let at = self.at;
+        let searched = self.searched() as i64;
+        let rest = &self.bytes()[at..];
+        let left = rest.len() as i64;
+        let cut = crate::runtime::byte_lines::byte_line_cut(rest, searched, self.ended, cap);
+        let Some(going) = long else {
+            return self.take_cut(cut, cap, long);
+        };
+        // The rest of a line over its cap: up to its `\n`, or all that is
+        // held, which the input's end ends.
+        let newline = match cut {
+            Some((len, step, true, _)) => Some((len, step)),
+            _ => None,
+        };
+        let (len, step) = newline.unwrap_or((left, left));
+        going.length += len;
+        self.at += step as usize;
+        if newline.is_none() && !self.ended {
+            return Taken::More;
+        }
+        let Some(going) = long.take() else {
             return Taken::More;
         };
-        if !over {
-            let bytes = self.cut(at, at + len as usize);
-            self.past_line(step as usize, newline);
-            return Taken::Line(ByteLine {
-                bytes,
-                ended: newline,
-            });
+        Taken::TooLong(LineTooLong::Line(LongLine {
+            head: going.head,
+            length: going.length,
+            ended: newline.is_some(),
+            line: going.line,
+        }))
+    }
+
+    /// What `byte_line_cut` said of the line at `at`, taken out of the held
+    /// bytes.
+    #[inline(always)]
+    fn take_cut(
+        &mut self,
+        cut: Option<(i64, i64, bool, bool)>,
+        cap: i64,
+        long: &mut Option<Long>,
+    ) -> Taken {
+        let at = self.at;
+        let Some((len, step, newline, over)) = cut else {
+            // No newline in all that is held: the search after the next read
+            // starts behind it.
+            self.newlines.none_before(self.filled);
+            return Taken::More;
+        };
+        if over {
+            return self.take_over_cap(cap, len, step, newline, long);
         }
-        // Over its cap: its line is counted before anything of it is
-        // dropped.
+        let bytes = self.cut(at, at + len as usize);
+        self.past_line(step as usize, newline);
+        Taken::Line(ByteLine {
+            bytes,
+            ended: newline,
+        })
+    }
+
+    /// **A line found over its `cap`** ([`Held::take_byte_line`]): its record
+    /// where it has ended, else its first `cap` bytes kept in `long`. Its own
+    /// function, so that a line within its cap pays nothing for it.
+    #[cold]
+    fn take_over_cap(
+        &mut self,
+        cap: i64,
+        len: i64,
+        step: i64,
+        newline: bool,
+        long: &mut Option<Long>,
+    ) -> Taken {
+        let at = self.at;
+        // Its line is counted before anything of it is dropped.
         let line = self.lines_at().map_or(0, |n| n + 1);
-        let head: crate::bytes::Bytes = self.bytes()[at..at + cap as usize].to_vec().into();
+        let head = self.cut(at, at + cap as usize);
         self.at += step as usize;
         if newline || self.ended {
             return Taken::TooLong(LineTooLong::Line(LongLine {
