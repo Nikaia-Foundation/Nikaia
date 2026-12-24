@@ -129,7 +129,7 @@ impl CheckState {
         for name in lambda_names(world, body) {
             if own.contains(nikaia_std::index::as_text(&name)) { continue; }
             let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if local.written_mut { return None; }
+            if local.written_mut || local.changing { return None; }
             if is_text_type(&local.ty) && !local.ty.is_a_view() && !local.lent && local.view_of == "" { texts.push(nikaia_std::block::Text::from(name.to_string())); } else if !copies_plainly(&local.ty) { return None; }
             reads = true;
         }

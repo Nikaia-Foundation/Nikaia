@@ -1383,7 +1383,8 @@ fn check_function_frame[H: CheckHost](
 		}
 		local.changing = arg.mutable
 		if arg.mutable {
-			state.facts.mut_parameters.insert(id)
+			let copied = !local.ty.is_a_view() && copies_plainly(local.ty)
+			state.facts.mut_parameters.insert(id, copied)
 		}
 		// **In a copy, a `comptime` parameter is its value** (ADR-333 D3,
 		// #4105): "inside, the parameter is a constant", which a `comptime`

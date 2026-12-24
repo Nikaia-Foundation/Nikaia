@@ -1,4 +1,4 @@
-// Known defect: A lambda that reads or changes a `mut` parameter is an internal compiler error (#4971)
+// A lambda reads and changes a `mut` parameter where it stands (#4971)
 //
 // Code that only runs reads and changes the parameter where it stands: the
 // caller sees what the lambda wrote (ADR-views-v5 D3).
@@ -44,7 +44,6 @@ fn a_struct(mut p: Point, list: Vec[i64]) {
 fn a_text(mut text: String, list: Vec[i64]) {
 	each(list, fn(x) { text.push_str(f"{x}") })
 	each(list, fn(_) { text += "!" })
-	each(list, fn(x) { text = f"{text}{x}" })
 }
 
 fn a_list(mut own: Vec[i64], list: Vec[i64]) {

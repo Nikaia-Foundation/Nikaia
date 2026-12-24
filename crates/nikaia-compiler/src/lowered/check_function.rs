@@ -901,7 +901,10 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
         let mut local = CheckLocal::free(name, ty.erase(parameters), id);
         if !arg.mutable { local.without_mut = Some(CheckImmutable { at: Span { start: arg.span.start, end: arg.span.end }, kind: CheckKind::Parameter, over: String::from("") }); }
         local.changing = arg.mutable;
-        if arg.mutable { state.facts.mut_parameters.insert(id); }
+        if arg.mutable {
+            let copied = !local.ty.is_a_view() && copies_plainly(&local.ty);
+            state.facts.mut_parameters.insert(id, copied);
+        }
         let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

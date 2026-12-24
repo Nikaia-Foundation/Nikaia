@@ -1561,8 +1561,9 @@ pub struct CheckFacts {
 	/// (`CheckLocal::id`): its `let`, `for`, `match` or parameter.
 	pub bound_at: collections::BTreeMap[i64, (Span, String)],
 	/// **The bindings that are `mut` parameters** (`CheckLocal::id`, #4971): a
-	/// `let`, a pattern or a lambda's parameter of the same name is none.
-	pub mut_parameters: collections::BTreeSet[i64],
+	/// `let`, a pattern or a lambda's parameter of the same name is none. With
+	/// each, whether it is a plain copy, not a view.
+	pub mut_parameters: collections::BTreeMap[i64, bool],
 	/// **Where a use stands whose node the grammar gave no span** (#1396):
 	/// a callee, from its call's start, as wide as the name written.
 	pub declared_at: collections::BTreeMap[i64, Span],
@@ -1823,7 +1824,7 @@ impl CheckFacts {
 			outside: ProverOutside::nothing(),
 			declared: collections::BTreeMap(),
 			bound_at: collections::BTreeMap(),
-			mut_parameters: collections::BTreeSet(),
+			mut_parameters: collections::BTreeMap(),
 			declared_at: collections::BTreeMap(),
 			simd_loads: collections::BTreeMap(),
 			simd_lanes: collections::BTreeMap(),

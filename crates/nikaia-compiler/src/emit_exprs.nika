@@ -200,7 +200,8 @@ impl EmitState {
 
 	/// **Whether `place` names a `mut` parameter of `function`**, which is a
 	/// `&mut` below (ADR-views-v5 D3). A name bound again inside the function
-	/// is a value of its own (#4971): the checker says which binding is read.
+	/// is a value of its own (#4971): the checker says which binding is read,
+	/// in a lambda, which stands in no function here, as outside one.
 	fn changes_in_place(
 		ref self,
 		world: ref EmitWorld,
@@ -211,13 +212,17 @@ impl EmitState {
 			Expr::Variable(name, _) => emit_text(world, name),
 			else => return false,
 		}
-		if !self.a_mut_parameter_of(function, name) {
-			return false
-		}
-		let found = self.facts.declared.get(node_key(place)) ?? return true
+		let id = self.binding_read(place)
+			?? return self.a_mut_parameter_of(function, name)
+		return self.facts.mut_parameters.contains_key(id)
+	}
+
+	/// Which binding a name reads, where the checker resolved it to one.
+	fn binding_read(ref self, place: ref Expr) -> i64? {
+		let found = self.facts.declared.get(node_key(place)) ?? return null
 		return match found {
-			CheckDeclared::Binding(id) => self.facts.mut_parameters.contains(id),
-			else => true,
+			CheckDeclared::Binding(id) => id,
+			else => null,
 		}
 	}
 
@@ -279,12 +284,16 @@ impl EmitState {
 		function: String,
 		place: ref Expr,
 	) -> bool {
-		if !self.changes_in_place(world, function, place) {
-			return false
-		}
 		let name = match place {
 			Expr::Variable(name, _) => emit_text(world, name),
 			else => return false,
+		}
+		let id = self.binding_read(place)
+		if id != null {
+			return self.facts.mut_parameters.get(id ?? -1) ?? false
+		}
+		if !self.a_mut_parameter_of(function, name) {
+			return false
 		}
 		let contract = self.own_contracts.functions.get(function) ?? return false
 		let signature = contract.signature?.clone() ?? return false
