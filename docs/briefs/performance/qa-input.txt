@@ -1,0 +1,51 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: nikaia run scripts/unproved.nika -- --check; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: overflow 999 (ledger 998)
+  bounds_walk.nika overflow 136 (ledger 135)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/fast/nikaia built from 0e7fc2ddbd
+PERF check.gate 1137712358 1062689445 +7.06 per token 39204.42 37740.23 +3.88 counted again with the release build
+PERF check.chain 479666149 505379362 -5.09 per token 18237.56 19803.26 -7.91
+PERF brc.nikaia 16051067 16120481 -0.43
+PERF fannkuch-redux-v3.nikaia 23178934 23270516 -0.39
+PERF reverse-complement-v3.nikaia 4743533 4838225 -1.96
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from 0e7fc2ddbd
+PERF check.gate 1132615334 1062689445 +6.58 per token 39028.78 37740.23 +3.41 over 2%
+Perf: red check.gate
+
+2 steps red: nikaia run scripts/unproved.nika -- --check; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+
+Unpushed commits (git log HEAD ^origin/develop ^origin/red/next; briefs and reports are never among them):
+0e7fc2ddbd ledgers: regenerate for the tree under test
+293a180613 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+972f619084 A text or value read past a jump is compared as what it refers to, whichever way the read is spelled
+56dc68a48f Known defect: a text or value read past a jump is compared with an owned one
+22092053c4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+50c1650173 Lowered output regenerated for the merge of develop: lowered with develop's compiler, then to the fixed point with the merged one
+b59427dad8 Merge remote-tracking branch 'origin/develop' into develop
+66b1d9fdeb logic: the cheap tier builds no clause past the first its fast paths do not read
+42fa814b3a Bounds walk: the ways between names are made once for the questions of one point, and a package's heaviest file is proved first
+40458dc52d The proofs book: a pass's workers read what the cheap tier came to in the passes before
+dc34dcb5bb A name a choice reads past a jump is a reference, and a lent value beside a proved optional is compared as it is
+d07daa782b Lowered output regenerated for the merge of develop: lowered with develop's compiler, then to the fixed point
+bc7269b191 Merge remote-tracking branch 'origin/develop' into develop
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-3399-run3.md
+/home/user/Nikaia/docs/briefs/performance/issue-3399-run3.md.report.md
+/home/user/Nikaia/docs/briefs/performance/issue-4965.md
+/home/user/Nikaia/docs/briefs/performance/issue-4965.md.report.md
