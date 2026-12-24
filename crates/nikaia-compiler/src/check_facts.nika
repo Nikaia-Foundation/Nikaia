@@ -920,6 +920,10 @@ pub struct CheckFacts {
 	/// `String`** (#966), by the argument: the constant is `[&str; N]` below, so
 	/// each item is made a `String` as it goes in.
 	pub text_extends: collections::BTreeSet[i64],
+	/// **A `Bytes` handed whole to `extend` of a set** (#4743), by the argument:
+	/// its bytes are copied in one by one, since a `Bytes` below is no iterator
+	/// by itself. Into a list it is one of `slice_extends`.
+	pub byte_extends: collections::BTreeSet[i64],
 	pub kept_lambdas: collections::BTreeMap[i64, (bool, bool)],
 	/// **A pausing kept lambda's integer result**, as Rust spells it (`i64`,
 	/// `Option<u8>`), by the lambda (#1029): the boxed future's cast names it,
@@ -1306,8 +1310,8 @@ pub struct CheckFacts {
 	pub lent_returns: collections::BTreeSet[i64],
 	pub compares: collections::BTreeSet[String],
 	pub compares_totally: collections::BTreeSet[String],
-	/// The written-out lists of plain values `extend` takes, copied in one run
-	/// (#3072).
+	/// The written-out lists of plain values, the cuts and the `Bytes` (#4743)
+	/// a list's `extend` takes, copied in one run (#3072).
 	pub slice_extends: collections::BTreeSet[i64],
 	/// The cuts written into, `xs[a..<b] = src` (ADR-collections-v4 D44,
 	/// #3093), by the cut's base: whether the items copy by value
@@ -1834,6 +1838,7 @@ impl CheckFacts {
 			collection_clones: collections::BTreeSet(),
 			map_clones: collections::BTreeSet(),
 			text_extends: collections::BTreeSet(),
+			byte_extends: collections::BTreeSet(),
 			kept_lambdas: collections::BTreeMap(),
 			kept_results: collections::BTreeMap(),
 			kept_hulls: collections::BTreeMap(),

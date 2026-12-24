@@ -676,6 +676,17 @@ pub(crate) fn check_core_call_on_plain_array_of(on: &Ty, given: &Ty) -> bool {
     }
 }
 
+pub(crate) fn check_core_call_on_bytes_into(on: &Ty, given: &Ty) -> bool {
+    let takes_bytes = match on {
+        Ty::Named { args: held, .. } => held.len() == 1 && ((*unsafe { nikaia_std::proven::read(&held, (0) as usize) }).text() == "u8" || matches!(*unsafe { nikaia_std::proven::read(&held, (0) as usize) }, Ty::Unknown | Ty::OpenInteger)),
+        _ => false,
+    };
+    takes_bytes && match given {
+        Ty::Named { name, args, .. } => args.is_empty() && (name == "Bytes" || name == "Mapped" || name == "fs::Mapped"),
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_call_on_unfailing_fn(ty: &Ty) -> Ty {
     match ty {
         Ty::Fn { params, result, is_sync, spelled, .. } => { let result = nikaia_std::boxed::open(result); let is_sync = *is_sync; Ty::Fn { params: params.copy_owned(), result: nikaia_std::block::Boxed::new(match result {
@@ -1522,6 +1533,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });
         state.facts.list_indices.insert(id_of(receiver) as i64);
     }
+    if found.len() == 1 && args.len() == 1 && check_core_call_on_bytes_into(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) { if key == "Vec::extend" { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } else if key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" { state.facts.byte_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } }
     state.call_keepers.clear();
     let mut failed_through = false;
     if !through.is_empty() {
