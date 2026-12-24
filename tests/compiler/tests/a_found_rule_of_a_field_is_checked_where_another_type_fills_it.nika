@@ -1,0 +1,260 @@
+// A list of positions another type's methods fill through a field
+// (`self.held.at`): the rule that each lies in `held.vals` is found of the
+// field's type, checked at each write through the field and given where it is
+// read (ADR-369 D4, #4737). Each type below but the first breaks it in a way
+// of its own, and its read stays checked.
+
+// Kept: each write keeps the rule.
+struct KeptHeld {
+	at: Vec[i64],
+	vals: Vec[i64],
+}
+
+struct KeptOwner {
+	held: KeptHeld,
+	last: i64,
+}
+
+impl KeptOwner {
+	fn add(ref mut self, v: i64) {
+		self.held.at.push(self.held.vals.len())
+		self.held.vals.push(v)
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.held.at.len() {
+			return 0
+		}
+		return self.held.vals[self.held.at[i]]
+	}
+}
+
+// Pushed: a value pushed that is no position.
+struct PushedHeld {
+	at: Vec[i64],
+	vals: Vec[i64],
+}
+
+struct PushedOwner {
+	held: PushedHeld,
+	last: i64,
+}
+
+impl PushedOwner {
+	fn add(ref mut self, v: i64) {
+		self.held.at.push(v)
+		self.held.vals.push(v)
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.held.at.len() {
+			return 0
+		}
+		return self.held.vals[self.held.at[i]]
+	}
+}
+
+// Emptied: the other list emptied.
+struct EmptiedHeld {
+	at: Vec[i64],
+	vals: Vec[i64],
+}
+
+struct EmptiedOwner {
+	held: EmptiedHeld,
+	last: i64,
+}
+
+impl EmptiedOwner {
+	fn add(ref mut self, v: i64) {
+		self.held.at.push(self.held.vals.len())
+		self.held.vals.push(v)
+	}
+	fn drop(ref mut self) {
+		self.held.vals.clear()
+		self.held.at.clear()
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.held.at.len() {
+			return 0
+		}
+		return self.held.vals[self.held.at[i]]
+	}
+}
+
+// Written: an element written.
+struct WrittenHeld {
+	at: Vec[i64],
+	vals: Vec[i64],
+}
+
+struct WrittenOwner {
+	held: WrittenHeld,
+	last: i64,
+}
+
+impl WrittenOwner {
+	fn add(ref mut self, v: i64) {
+		self.held.at.push(self.held.vals.len())
+		self.held.vals.push(v)
+	}
+	fn set(ref mut self, v: i64) {
+		if self.held.at.len() > 0 {
+			self.held.at[0] = v
+		}
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.held.at.len() {
+			return 0
+		}
+		return self.held.vals[self.held.at[i]]
+	}
+}
+
+// Turned: every element written.
+struct TurnedHeld {
+	at: Vec[i64],
+	vals: Vec[i64],
+}
+
+struct TurnedOwner {
+	held: TurnedHeld,
+	last: i64,
+}
+
+impl TurnedOwner {
+	fn add(ref mut self, v: i64) {
+		self.held.at.push(self.held.vals.len())
+		self.held.vals.push(v)
+	}
+	fn turn(ref mut self) {
+		for mut x in self.held.at {
+			x = 0
+		}
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.held.at.len() {
+			return 0
+		}
+		return self.held.vals[self.held.at[i]]
+	}
+}
+
+// Lent: a list handed to a function alone.
+struct LentHeld {
+	at: Vec[i64],
+	vals: Vec[i64],
+}
+
+struct LentOwner {
+	held: LentHeld,
+	last: i64,
+}
+
+impl LentOwner {
+	fn add(ref mut self, v: i64) {
+		self.held.at.push(self.held.vals.len())
+		self.held.vals.push(v)
+	}
+	fn drop(ref mut self) {
+		wipe_lent(self.held.vals)
+		self.held.at.clear()
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.held.at.len() {
+			return 0
+		}
+		return self.held.vals[self.held.at[i]]
+	}
+}
+
+fn wipe_lent(mut xs: Vec[i64]) {
+	xs.clear()
+}
+
+// Outside: a function outside the type that empties a list.
+struct OutsideHeld {
+	at: Vec[i64],
+	vals: Vec[i64],
+}
+
+struct OutsideOwner {
+	held: OutsideHeld,
+	last: i64,
+}
+
+impl OutsideOwner {
+	fn add(ref mut self, v: i64) {
+		self.held.at.push(self.held.vals.len())
+		self.held.vals.push(v)
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.held.at.len() {
+			return 0
+		}
+		return self.held.vals[self.held.at[i]]
+	}
+}
+
+fn wipe_outside(mut o: OutsideOwner) {
+	o.held.vals.clear()
+	o.held.at.clear()
+}
+
+// Asked: read between the two pushes.
+struct AskedHeld {
+	at: Vec[i64],
+	vals: Vec[i64],
+}
+
+struct AskedOwner {
+	held: AskedHeld,
+	last: i64,
+}
+
+impl AskedOwner {
+	fn add(ref mut self, v: i64) {
+		self.held.at.push(self.held.vals.len())
+		self.last = if self.held.at.len() > 3 { self.read(0) } else { 0 }
+		self.held.vals.push(v)
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.held.at.len() {
+			return 0
+		}
+		return self.held.vals[self.held.at[i]]
+	}
+}
+
+fn main() throws {
+	let mut kept = KeptOwner { held: KeptHeld { at: [], vals: [] }, last: 0 }
+	kept.add(7)
+	println(f"{kept.read(0)}")
+	let mut pushed = PushedOwner { held: PushedHeld { at: [], vals: [] }, last: 0 }
+	pushed.add(0)
+	println(f"{pushed.read(0)}")
+	let mut emptied = EmptiedOwner { held: EmptiedHeld { at: [], vals: [] }, last: 0 }
+	emptied.add(7)
+	emptied.drop()
+	emptied.add(8)
+	println(f"{emptied.read(0)}")
+	let mut written = WrittenOwner { held: WrittenHeld { at: [], vals: [] }, last: 0 }
+	written.add(7)
+	written.set(0)
+	println(f"{written.read(0)}")
+	let mut turned = TurnedOwner { held: TurnedHeld { at: [], vals: [] }, last: 0 }
+	turned.add(7)
+	turned.turn()
+	println(f"{turned.read(0)}")
+	let mut lent = LentOwner { held: LentHeld { at: [], vals: [] }, last: 0 }
+	lent.add(7)
+	lent.drop()
+	lent.add(8)
+	println(f"{lent.read(0)}")
+	let mut outside = OutsideOwner { held: OutsideHeld { at: [], vals: [] }, last: 0 }
+	outside.add(7)
+	wipe_outside(outside)
+	outside.add(8)
+	println(f"{outside.read(0)}")
+	let mut asked = AskedOwner { held: AskedHeld { at: [], vals: [] }, last: 0 }
+	asked.add(7)
+	println(f"{asked.read(0)}")
+}
