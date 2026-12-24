@@ -331,12 +331,19 @@ fn check_core_field[H: CheckHost](
 	name: winnow_grammar::Symbol,
 	span: ref Span,
 ) -> Ty sync {
-	let got = check_core_field_walked(state, world, host, expr, safe, base, name, span)
+	let read = check_core_expr(state, world, host, base, span)
+	let mut got = check_core_field_walked(state, world, host, expr, safe, base, read, name, span)
 	// **A path of fields a `null` test proved is read as the `T`** (ADR-382).
-	if safe {
-		return got
+	if !safe {
+		got = check_narrow_path_read(state, world, expr, got, span)
 	}
-	return check_narrow_path_read(state, world, expr, got, span)
+	if state.facts.walk.on {
+		check_steps_worked_out(
+			state,
+			CheckCalc::Field(read.shown(), f"{world.words.resolve(name)}", got.shown()),
+		)
+	}
+	return got
 }
 
 /// **A part of a seen value is seen** (ADR-281 D22): the stamp put back on
@@ -348,6 +355,7 @@ fn stamped_if(seen: bool, got: Ty) -> Ty sync {
 	return Ty::Named { name: SEEN.clone(), args: [got], view: false }
 }
 
+/// The field of a base already walked, whose type is `read`.
 fn check_core_field_walked[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -355,13 +363,13 @@ fn check_core_field_walked[H: CheckHost](
 	expr: ref Expr,
 	safe: bool,
 	base: ref Expr,
+	read: ref Ty,
 	name: winnow_grammar::Symbol,
 	span: ref Span,
 ) -> Ty sync {
 	// **A `Seen[T]` reads like the `T` it carries, and its parts are seen
 	// too** (Part I 6.3, ADR-281 D22, #1638): `s.get().name` is the field of
 	// what came out of the lock, and the stamp sticks to it (`NK2205`).
-	let read = check_core_expr(state, world, host, base, span)
 	let seen_base = read.is_seen()
 	let on = read.unseen()
 	let field: String = f"{world.words.resolve(name)}"

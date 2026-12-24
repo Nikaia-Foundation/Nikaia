@@ -9,6 +9,23 @@
 
 use std::collections
 
+/// **One thing worked out at a step** (D3), each type as a message prints it.
+pub enum CheckCalc {
+	/// Two types compared: what was there, what was asked for, the answer.
+	Compare(String, String, bool),
+	/// A type variable, and the type it was filled with.
+	Bind(String, String),
+	/// The left side, the operator, the right side, and the result, null
+	/// where the two do not go together.
+	Operator(String, String, String, String?),
+	/// The branches or arms, and their common type, null where they have none.
+	Join(Vec[String], String?),
+	/// The type a field was read from, its name, its type.
+	Field(String, String, String),
+	/// The types of the values put into a text.
+	Text(Vec[String]),
+}
+
 /// One entry into an expression (D2); its number is its place in the walk.
 pub struct CheckStep {
 	/// The step it was entered from, -1 for none.
@@ -25,6 +42,9 @@ pub struct CheckStep {
 	pub function: i64,
 	/// The type that came out, as a message prints it.
 	pub ty: String,
+	/// What was worked out here (D3), each with the number of steps entered
+	/// when it happened.
+	pub calc: Vec[(i64, CheckCalc)],
 }
 
 /// **One walk's steps**, and what is held while they are recorded.
@@ -39,6 +59,8 @@ pub struct CheckSteps {
 	pub visits: collections::BTreeMap[i64, i64],
 	/// The step the walk stands in, -1 for none.
 	pub at: i64,
+	/// The last step left that was entered from none, -1 before the first.
+	pub last: i64,
 }
 
 impl CheckSteps {
@@ -50,6 +72,7 @@ impl CheckSteps {
 			functions: [],
 			visits: collections::BTreeMap(),
 			at: -1,
+			last: -1,
 		}
 	}
 }
@@ -79,6 +102,7 @@ fn check_steps_enter(
 		kind: constructs_kind(expr),
 		function: function,
 		ty: "",
+		calc: [],
 	})
 	state.facts.walk.at = step
 	return step
@@ -89,7 +113,118 @@ fn check_steps_enter(
 fn check_steps_leave(mut state: CheckState, step: i64, ty: ref Ty) sync {
 	return if step < 0 || step >= state.facts.walk.steps.len() as i64
 	state.facts.walk.steps[step].ty = ty.shown()
-	state.facts.walk.at = state.facts.walk.steps[step].up
+	let up = state.facts.walk.steps[step].up
+	state.facts.walk.at = up
+	if up < 0 {
+		state.facts.walk.last = step
+	}
+}
+
+/// **Something was worked out** (D3): it belongs to the step the walk stands
+/// in. Between two statements it stands in none; what is worked out there is
+/// about the value just left (a `return`'s, a `let`'s with a written type), so
+/// it belongs to that value's step, unless that one is of another function.
+fn check_steps_worked_out(mut state: CheckState, calc: CheckCalc) sync {
+	let mut step = state.facts.walk.at
+	if step < 0 {
+		step = state.facts.walk.last
+		return if step < 0 || step >= state.facts.walk.steps.len() as i64
+		return if state.facts.walk.steps[step].function != check_steps_function(state)
+	}
+	let entered = state.facts.walk.steps.len() as i64
+	return if step >= entered
+	state.facts.walk.steps[step].calc.push((entered, calc))
+}
+
+/// **Whether `found` fits `expected`, asked where the answer decides about
+/// the program**: `Ty::fits`, and an entry of the step where steps are
+/// recorded, whichever way it went.
+fn check_steps_fits(mut state: CheckState, found: ref Ty, expected: ref Ty) -> bool sync {
+	let fits = found.fits(expected)
+	if state.facts.walk.on {
+		check_steps_compared(state, found, expected, fits)
+	}
+	return fits
+}
+
+/// The entry of a comparison and its answer. Two types that differ only in
+/// what is a view print alike, so they are said in words where they do not
+/// fit, as a message says them (ADR-views-v5 D4).
+fn check_steps_compared(
+	mut state: CheckState,
+	found: ref Ty,
+	expected: ref Ty,
+	fits: bool,
+) sync {
+	let mut had = found.shown()
+	let mut wanted = expected.shown()
+	if !fits && had == wanted {
+		had = spoken(found, expected)
+		wanted = spoken(expected, found)
+	}
+	check_steps_worked_out(state, CheckCalc::Compare(had, wanted, fits))
+}
+
+/// The entries of a call's type variables: each one filled whose filling the
+/// step does not hold yet, so a call may tell of them as often as it fills
+/// some.
+fn check_steps_bound(mut state: CheckState, bound: ref collections::BTreeMap[String, Ty]) sync {
+	for (name, ty) in bound {
+		if ty.is_unknown() {
+			continue
+		}
+		let shown = ty.shown()
+		if !check_steps_holds_bind(state, name, shown) {
+			check_steps_worked_out(state, CheckCalc::Bind(name.clone(), shown))
+		}
+	}
+}
+
+/// Whether the step the walk stands in has `variable` filled with `ty`.
+fn check_steps_holds_bind(state: ref CheckState, variable: String, ty: String) -> bool sync {
+	let at = state.facts.walk.at
+	if at < 0 || at >= state.facts.walk.steps.len() as i64 {
+		return false
+	}
+	for (_, calc) in state.facts.walk.steps[at].calc {
+		let held = match calc {
+			CheckCalc::Bind(name, filled) => name == variable && filled == ty,
+			else => false,
+		}
+		if held {
+			return true
+		}
+	}
+	return false
+}
+
+/// The entry of an operator between two types.
+fn check_steps_operator(
+	mut state: CheckState,
+	op: BinaryOp,
+	left: ref Ty,
+	right: ref Ty,
+	result: ref Ty,
+) sync {
+	check_steps_worked_out(
+		state,
+		CheckCalc::Operator(
+			left.shown(),
+			binary_op_text(op),
+			right.shown(),
+			check_steps_result(result),
+		),
+	)
+}
+
+/// The entry of an `if`'s branches or a `match`'s arms, met at `result`.
+fn check_steps_joined(mut state: CheckState, types: Vec[String], result: ref Ty) sync {
+	check_steps_worked_out(state, CheckCalc::Join(types, check_steps_result(result)))
+}
+
+/// The type an operator or a choice came to, null where it came to none.
+fn check_steps_result(ty: ref Ty) -> String? sync {
+	return if ty.is_unknown() { null } else { ty.shown() }
 }
 
 /// The index of the function being walked, added where it is new; -1 outside
@@ -239,8 +374,37 @@ fn check_steps_lines(
 		} else {
 			check_steps_number(places.get(step.function)?.clone() ?? -1)
 		}
-		out.push_str(f"{separator}{{\"step\": {at}, \"up\": {up}, \"pass\": {step.pass}, \"node\": {node}, \"start\": {start}, \"end\": {end}, \"line\": {line}, \"code\": {code}, \"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": []}}")
+		out.push_str(f"{separator}{{\"step\": {at}, \"up\": {up}, \"pass\": {step.pass}, \"node\": {node}, \"start\": {start}, \"end\": {end}, \"line\": {line}, \"code\": {code}, \"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": [{check_steps_calc(step.calc)}]}}")
 	}
+}
+
+/// **The entries of one step** (D3), as the document writes them.
+fn check_steps_calc(calc: ref Vec[(i64, CheckCalc)]) -> String {
+	let mut out = ""
+	for (after, one) in calc {
+		let separator = if out.is_empty() { "" } else { ", " }
+		let fields = match one {
+			CheckCalc::Compare(found, expected, fits) => f"\"is\": \"compare\", \"after\": {after}, \"found\": {project_check_json(found)}, \"expected\": {project_check_json(expected)}, \"fits\": {fits}",
+			CheckCalc::Bind(variable, ty) => f"\"is\": \"bind\", \"after\": {after}, \"variable\": {project_check_json(variable)}, \"type\": {project_check_json(ty)}",
+			CheckCalc::Operator(left, operator, right, result) => f"\"is\": \"operator\", \"after\": {after}, \"left\": {project_check_json(left)}, \"operator\": {project_check_json(operator)}, \"right\": {project_check_json(right)}, \"result\": {check_steps_or_null(result)}",
+			CheckCalc::Join(types, result) => f"\"is\": \"join\", \"after\": {after}, \"types\": [{check_steps_types(types)}], \"result\": {check_steps_or_null(result)}",
+			CheckCalc::Field(of, name, ty) => f"\"is\": \"field\", \"after\": {after}, \"of\": {project_check_json(of)}, \"name\": {project_check_json(name)}, \"type\": {project_check_json(ty)}",
+			CheckCalc::Text(parts) => f"\"is\": \"text\", \"after\": {after}, \"parts\": [{check_steps_types(parts)}]",
+		}
+		out.push_str(f"{separator}{{{fields}}}")
+	}
+	return out
+}
+
+/// `types` as the items of a JSON list.
+fn check_steps_types(types: ref Vec[String]) -> String {
+	return types.iter().map(fn(ty) { project_check_json(ty) }).collect().join(", ")
+}
+
+/// `ty` as JSON text, or `null`.
+fn check_steps_or_null(ty: String?) -> String {
+	let known = ty ?? return "null"
+	return project_check_json(known)
 }
 
 /// `n`, or `null` where it is -1.

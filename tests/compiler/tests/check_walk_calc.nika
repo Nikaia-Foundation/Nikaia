@@ -1,0 +1,80 @@
+// ADR-check-walk-v1 D3 (#5022): a step of `nikaia check --walk` holds what the
+// checker worked out there, in `calc`: here every step of the pass `check`
+// that holds something, with its source.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The part of `line` between `before` and the next `after`.
+fn between(line: String, before: String, after: String) -> String? {
+	let start = line.find(before) ?? return null
+	let rest = line.after(start.end)
+	let stop = rest.find(after) ?? return null
+	return rest.before(stop.start).clone()
+}
+
+/// The steps of `source` that worked something out: their numbers, their
+/// source, and each entry on a line of its own.
+fn worked_out(scratch: fs::Root, nikaia: String, title: String, source: String) throws {
+	let tmp = scratch.path().to_text()
+	fs::write("a.nika", scratch, source)
+	let out = process::command(nikaia, ["check", "--walk", "a.nika"]).dir(tmp).run()
+	println(f"== {title}: exit {out.code}")
+	let mut inside = false
+	for line in out.stdout.lines() {
+		if line.find("{\"for\": \"") != null {
+			inside = line.find("{\"for\": \"check\"") != null
+		}
+		let at = line.find("\"calc\": [") ?? continue
+		let rest = line.after(at.end)
+		let entry = rest.strip_suffix(",") ?? rest
+		let calc = entry.strip_suffix("]}") ?? continue
+		if !inside || calc.is_empty() {
+			continue
+		}
+		let step = between(line, "{\"step\": ", ",") ?? ""
+		let code = between(line, "\"code\": ", ", \"kind\": ") ?? ""
+		println(f"{step} {code}")
+		println(f"\t{calc.replace("}, {", "}\n\t{")}")
+	}
+	for line in out.stderr.lines() {
+		if line.starts_with("error") || line.find("Error") != null {
+			println(line.replace(tmp, "TMP"))
+		}
+	}
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let nikaia = toolchain()
+
+	// Operators, fields, the text of the last line.
+	worked_out(
+		scratch,
+		nikaia,
+		"the probe",
+		"struct Point {\n\tx: i64\n}\n\nfn same[T](one: T, other: T) -> bool {\n\treturn true\n}\n\nfn main() throws {\n\tlet p = Point { x: 2 }\n\tlet n = if p.x > 1 { p.x + 1 } else { 0 }\n\tprintln(f\"{same(n, 7)} {n}\")\n}\n",
+	)
+	// A field behind `?.`, and one a test proved; an operator's two sides
+	// that do not go together.
+	worked_out(
+		scratch,
+		nikaia,
+		"a maybe field",
+		"struct Point {\n\tx: i64?\n}\n\nfn of(p: Point?, q: Point) -> i64 {\n\tlet a = p?.x\n\tif q.x != null {\n\t\treturn q.x\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(of(null, Point { x: 1 }))\n}\n",
+	)
+	worked_out(
+		scratch,
+		nikaia,
+		"sides that do not go together",
+		"fn main() throws {\n\tlet a = 1.5\n\tlet b = a * true\n}\n",
+	)
+}

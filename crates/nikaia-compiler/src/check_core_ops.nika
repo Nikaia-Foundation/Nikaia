@@ -798,7 +798,11 @@ fn check_core_ops_binary[H: CheckHost](
 				at,
 			)
 			if lanes != null {
-				return lanes ?? Ty::Unknown
+				let found = lanes ?? Ty::Unknown
+				if state.facts.walk.on {
+					check_steps_operator(state, op, left, right, found)
+				}
+				return found
 			}
 		}
 	state.divisor_is_not_zero(world, op, rhs, span)
@@ -881,7 +885,10 @@ fn check_core_ops_binary[H: CheckHost](
 		outcome = check_core_ops_named((common ?? "").clone())
 	}
 	if stamped {
-		return Ty::Named { name: SEEN.clone(), args: [outcome.unseen()], view: false }
+		outcome = Ty::Named { name: SEEN.clone(), args: [outcome.unseen()], view: false }
+	}
+	if state.facts.walk.on {
+		check_steps_operator(state, op, left, right, outcome)
 	}
 	return outcome
 }

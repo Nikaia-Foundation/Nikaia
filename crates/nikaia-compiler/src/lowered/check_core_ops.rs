@@ -420,7 +420,11 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     if value_of_a_copy(&left.unseen()) == byte && state.text_literal(world, &byte, rhs, false).is_some() { right = byte; }
     if !check_simd_kind(&value_of_a_copy(&left.unseen())).is_empty() || !check_simd_kind(&value_of_a_copy(&right.unseen())).is_empty() {
         let lanes = state.a_lane_operation(&op, &value_of_a_copy(&left.unseen()), rhs, &value_of_a_copy(&right.unseen()), at);
-        if lanes.is_some() { return nikaia_std::index::or(lanes, || Ty::Unknown); }
+        if lanes.is_some() {
+            let found = nikaia_std::index::or(lanes, || Ty::Unknown);
+            if state.facts.walk.on { check_steps_operator(state, &op, &left, &right, &found); }
+            return found;
+        }
     }
     state.divisor_is_not_zero(world, &op, rhs, span);
     state.shift_count_fits(world, &op, lhs, &value_of_a_copy(&left.unseen()), rhs, span);
@@ -461,7 +465,8 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     }
     let mut outcome = check_core_ops_outcome(state, world, host, &op, lhs, &left, rhs, &right, at, span);
     if common.is_some() { outcome = check_core_ops_named(&nikaia_std::block::Text::from(nikaia_std::index::or(common.as_deref(), || "").to_string())); }
-    if stamped { return Ty::Named { name: nikaia_std::block::Text::from(SEEN.to_string()), args: vec![outcome.unseen()], view: false }; }
+    if stamped { outcome = { let __nikaia_value = Ty::Named { name: nikaia_std::block::Text::from(SEEN.to_string()), args: vec![outcome.unseen()], view: false }; __nikaia_value }; }
+    if state.facts.walk.on { check_steps_operator(state, &op, &left, &right, &outcome); }
     outcome
 }
 

@@ -2,6 +2,16 @@
 // Edit check_steps.nika in the directory above, not this file.
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CheckCalc {
+    Compare(String, String, bool),
+    Bind(String, String),
+    Operator(String, String, String, Option<String>),
+    Join(Vec<String>, Option<String>),
+    Field(String, String, String),
+    Text(Vec<String>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckStep {
     pub up: i64,
     pub pass: i64,
@@ -10,6 +20,7 @@ pub struct CheckStep {
     pub kind: String,
     pub function: i64,
     pub ty: String,
+    pub calc: Vec<(i64, CheckCalc)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -19,10 +30,11 @@ pub struct CheckSteps {
     pub functions: Vec<(String, Option<String>)>,
     pub visits: collections::BTreeMap<i64, i64>,
     pub at: i64,
+    pub last: i64,
 }
 
 impl CheckSteps {
-    pub fn off() -> CheckSteps { CheckSteps { on: false, steps: vec![], functions: vec![], visits: collections::BTreeMap::new(), at: -1 } }
+    pub fn off() -> CheckSteps { CheckSteps { on: false, steps: vec![], functions: vec![], visits: collections::BTreeMap::new(), at: -1, last: -1 } }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -42,7 +54,7 @@ pub(crate) fn check_steps_enter(state: &mut CheckState, world: &CheckWorld<'_, '
     state.facts.walk.visits.insert(node, pass);
     let step = state.facts.walk.steps.len() as i64;
     let up = state.facts.walk.at;
-    state.facts.walk.steps.push(CheckStep { up, pass, node, span: place, kind: constructs_kind(expr), function, ty: String::from("") });
+    state.facts.walk.steps.push(CheckStep { up, pass, node, span: place, kind: constructs_kind(expr), function, ty: String::from(""), calc: vec![] });
     state.facts.walk.at = step;
     step
 }
@@ -52,11 +64,86 @@ pub(crate) fn check_steps_enter(state: &mut CheckState, world: &CheckWorld<'_, '
 pub(crate) fn check_steps_leave(state: &mut CheckState, step: i64, ty: &Ty) {
     if step < 0 || step >= state.facts.walk.steps.len() as i64 { return; }
     (*unsafe { nikaia_std::proven::slot(&mut state.facts.walk.steps, (step) as usize) }).ty = ty.shown();
-    state.facts.walk.at = unsafe { nikaia_std::proven::read(&state.facts.walk.steps, (step) as usize) }.up;
+    let up = unsafe { nikaia_std::proven::read(&state.facts.walk.steps, (step) as usize) }.up;
+    state.facts.walk.at = up;
+    if up < 0 { state.facts.walk.last = step; }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_steps_worked_out(state: &mut CheckState, calc: CheckCalc) {
+    let mut step = state.facts.walk.at;
+    if step < 0 {
+        step = state.facts.walk.last;
+        if step < 0 || step >= state.facts.walk.steps.len() as i64 { return; }
+        if unsafe { nikaia_std::proven::read(&state.facts.walk.steps, (step) as usize) }.function != check_steps_function(state) { return; }
+    }
+    let entered = state.facts.walk.steps.len() as i64;
+    if step >= entered { return; }
+    (*unsafe { nikaia_std::proven::slot(&mut state.facts.walk.steps, (step) as usize) }).calc.push((entered, calc));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_steps_fits(state: &mut CheckState, found: &Ty, expected: &Ty) -> bool {
+    let fits = found.fits(expected);
+    if state.facts.walk.on { check_steps_compared(state, found, expected, fits); }
+    fits
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_steps_compared(state: &mut CheckState, found: &Ty, expected: &Ty, fits: bool) {
+    let mut had = found.shown();
+    let mut wanted = expected.shown();
+    if !fits && had == wanted {
+        had = spoken(found, Some(expected));
+        wanted = spoken(expected, Some(found));
+    }
+    check_steps_worked_out(state, CheckCalc::Compare(had, wanted, fits));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_steps_bound(state: &mut CheckState, bound: &collections::BTreeMap<String, Ty>) {
+    for (name, ty) in bound.iter() {
+        if ty.is_unknown() { continue; }
+        let shown = ty.shown();
+        if !check_steps_holds_bind(&state, name, &shown) { check_steps_worked_out(state, CheckCalc::Bind(nikaia_std::block::Text::from(name.to_string()), shown)); }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_steps_holds_bind(state: &CheckState, variable: &str, ty: &str) -> bool {
+    let at = state.facts.walk.at;
+    if at < 0 || at >= state.facts.walk.steps.len() as i64 { return false; }
+    for (_, calc) in unsafe { nikaia_std::proven::read(&state.facts.walk.steps, (at) as usize) }.calc.iter() {
+        let held = match calc {
+            CheckCalc::Bind(name, filled) => name == variable && filled == ty,
+            _ => false,
+        };
+        if held { return true; }
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_steps_operator(state: &mut CheckState, op: &BinaryOp, left: &Ty, right: &Ty, result: &Ty) { check_steps_worked_out(state, CheckCalc::Operator(left.shown(), binary_op_text(&op), right.shown(), check_steps_result(result))); }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_steps_joined(state: &mut CheckState, types: Vec<String>, result: &Ty) { check_steps_worked_out(state, CheckCalc::Join(types, check_steps_result(result))); }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_steps_result(ty: &Ty) -> Option<String> { if ty.is_unknown() { None } else { Some(ty.shown()) } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_steps_function(state: &mut CheckState) -> i64 {
     let name = match match state.current.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -167,8 +254,34 @@ pub(crate) fn check_steps_lines(out: &mut String, source: &str, starts: &[i64], 
                 None => None,
             }, || -1))
         };
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}{{\"step\": {}, \"up\": {}, \"pass\": {}, \"node\": {}, \"start\": {}, \"end\": {}, \"line\": {}, \"code\": {}, \"kind\": {}, \"fn\": {}, \"type\": {}, \"calc\": []}}", separator, at, up, step.pass, node, start, end, line, code, project_check_json(&step.kind), function, project_check_json(&step.ty))); };
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}{{\"step\": {}, \"up\": {}, \"pass\": {}, \"node\": {}, \"start\": {}, \"end\": {}, \"line\": {}, \"code\": {}, \"kind\": {}, \"fn\": {}, \"type\": {}, \"calc\": [{}]}}", separator, at, up, step.pass, node, start, end, line, code, project_check_json(&step.kind), function, project_check_json(&step.ty), check_steps_calc(&step.calc))); };
     } } } }
+}
+
+#[inline(always)]
+pub(crate) fn check_steps_calc(calc: &[(i64, CheckCalc)]) -> String {
+    let mut out: String = String::from("");
+    for (after, one) in calc.iter() {
+        let after = *after;
+        let separator = if out.is_empty() { "" } else { ", " };
+        let fields = match one {
+            CheckCalc::Compare(found, expected, fits) => { let fits = *fits; format!("\"is\": \"compare\", \"after\": {}, \"found\": {}, \"expected\": {}, \"fits\": {}", after, project_check_json(found), project_check_json(expected), fits) },
+            CheckCalc::Bind(variable, ty) => format!("\"is\": \"bind\", \"after\": {}, \"variable\": {}, \"type\": {}", after, project_check_json(variable), project_check_json(ty)),
+            CheckCalc::Operator(left, operator, right, result) => format!("\"is\": \"operator\", \"after\": {}, \"left\": {}, \"operator\": {}, \"right\": {}, \"result\": {}", after, project_check_json(left), project_check_json(operator), project_check_json(right), check_steps_or_null((result).as_deref())),
+            CheckCalc::Join(types, result) => format!("\"is\": \"join\", \"after\": {}, \"types\": [{}], \"result\": {}", after, check_steps_types(types), check_steps_or_null((result).as_deref())),
+            CheckCalc::Field(of, name, ty) => format!("\"is\": \"field\", \"after\": {}, \"of\": {}, \"name\": {}, \"type\": {}", after, project_check_json(of), project_check_json(name), project_check_json(ty)),
+            CheckCalc::Text(parts) => format!("\"is\": \"text\", \"after\": {}, \"parts\": [{}]", after, check_steps_types(parts)),
+        };
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}{{{}}}", separator, fields)); };
+    }
+    out
+}
+
+pub(crate) fn check_steps_types(types: &[String]) -> String { nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |ty| { project_check_json(ty) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(", ")) }
+
+pub(crate) fn check_steps_or_null(ty: Option<&str>) -> String {
+    let known = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("null") };
+    project_check_json(known)
 }
 
 pub(crate) fn check_steps_number(n: i64) -> String { if n < 0 { String::from("null") } else { format!("{}", n) } }
