@@ -432,6 +432,7 @@ pub struct GrammarRule {
     pub args: Vec<FnArg>,
     pub config: Vec<ConfigParam>,
     pub generics: Vec<GenericParam>,
+    pub copied_for: Vec<Type>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
