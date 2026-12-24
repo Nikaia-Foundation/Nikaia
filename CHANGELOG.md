@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1805] — 2026-12-24
+
+**Tuples with a text literal meet tuples with built text, and a copy across a package boundary is warned about (#4883, #4884, #4861)**
+- Two arms, or two calls, that give the same tuple type meet where one holds a text literal and the other built text: the literal's side owns its text, where it was refused with NK1245 (#4883)
+- A name that holds a text literal, in a tuple beside a call that returns built text, is made a `String` where it is declared; it was an internal compiler error (NK1343) (#4884)
+- The copies a function makes of what it is lent stand in its package's ledger, so a call from another package gets NK1394 and NK2310 as one inside the package does; `lower-std` takes a quarter less time with it (#4861)
+
 ## [0.0.1804] — 2026-12-24
 
 **A function that rebuilds its list writes into the list's own memory, and the performance lane's bench work (#4760, #4531, #4534, #4750)**
