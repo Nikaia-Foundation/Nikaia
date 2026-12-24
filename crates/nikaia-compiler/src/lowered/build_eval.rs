@@ -235,10 +235,22 @@ pub(crate) fn bt_field<H: BtHost>(base: &Expr, name: winnow_grammar::Symbol, hos
 pub(crate) fn bt_call_expr<H: BtHost>(func: &Expr, args: &[Expr], config: &[ConfigArg], host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], state: &mut BtState) -> Result<BuildValue, nikaia_std::error::Thrown<BtRefusal>> {
     Ok(match func {
         Expr::Path(path, _) => {
-            if !config.is_empty() || path.len() != 2 { return Err(nikaia_std::error::throwing(bt_not_folded(String::from("a call")), &"bt_call_expr")); }
-            let parser = (*(&units[nikaia_std::index::at(state.unit)])).text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) });
-            let rule = (*unsafe { nikaia_std::proven::read(&units, (state.unit) as usize) }).text(*unsafe { nikaia_std::proven::read(&path, (1) as usize) });
-            if bt_variant_of(units, state.unit, &parser, &rule) {
+            let theirs = path.len() == 3;
+            if !config.is_empty() || path.len() != 2 && !theirs { return Err(nikaia_std::error::throwing(bt_not_folded(String::from("a call")), &"bt_call_expr")); }
+            let here = (&units[nikaia_std::index::at(state.unit)]);
+            let mut package: String = nikaia_std::index::or(match here.package.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            let mut parser = here.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) });
+            let rule = here.text(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) });
+            if theirs {
+                parser = here.text(*unsafe { nikaia_std::proven::read(&path, (1) as usize) });
+                let called = here.unaliased(&format!("{}::{}", here.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }), parser));
+                let at = match nikaia_std::text::find_first(&called, &"::") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(bt_not_folded(String::from("a call")), &"bt_call_expr")) };
+                package = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&called, 0, __nikaia_at) } }.to_string());
+            }
+            if !theirs && bt_variant_of(units, state.unit, &parser, &rule) {
                 let mut payload: Vec<BuildValue> = vec![];
                 payload.reserve(args.iter().size_hint().0); for arg in args.iter() { payload.push(bt_expr(arg, host, units, state)?); }
                 return Ok(BuildValue::Variant { ty: parser, variant: rule, payload });
@@ -248,7 +260,7 @@ pub(crate) fn bt_call_expr<H: BtHost>(func: &Expr, args: &[Expr], config: &[Conf
                 BuildValue::Text(held) => held,
                 _ => { return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_call_expr")) },
             };
-            let (at, result) = match bt_rule_of(units, state.unit, &parser, &rule) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(bt_not_folded(format!("{}::{}(…)", parser, rule)), &"bt_call_expr")) };
+            let (at, result) = match bt_rule_of(units, state.unit, &package, &parser, &rule) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(bt_not_folded(format!("{}::{}(…)", parser, rule)), &"bt_call_expr")) };
             let ran = host.run_grammar(at, &parser, &rule, &result, &input);
             if !ran.found { return Err(nikaia_std::error::throwing(bt_not_folded(format!("{}::{}(…)", parser, rule)), &"bt_call_expr")); }
             let value = match ran.value.as_ref() {
@@ -262,7 +274,9 @@ pub(crate) fn bt_call_expr<H: BtHost>(func: &Expr, args: &[Expr], config: &[Conf
                 } { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_call_expr")) };
                 return Err(nikaia_std::error::throwing(BtRefusal::GrammarWall { owner: parser, rule, why }, &"bt_call_expr"));
             }
-            nikaia_std::index::or(value, || BuildValue::Bool(false))
+            let came = nikaia_std::index::or(value, || BuildValue::Bool(false));
+            if !theirs { return Ok(came); }
+            bt_named_with(&came, &package, &bt_declared_in(units, &package))
         },
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
@@ -439,13 +453,57 @@ pub(crate) fn bt_declares_variant(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub(crate) fn bt_rule_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], unit: i64, which: &str, rule: &str) -> Option<(i64, Ty)> {
+pub(crate) fn bt_rule_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], unit: i64, package: &str, which: &str, rule: &str) -> Option<(i64, Ty)> {
     for at in bt_reach(units, unit) {
-        let result = match bt_entry_result((&units[nikaia_std::index::at(at)]), which, rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let from: String = nikaia_std::index::or(match (&units[nikaia_std::index::at(at)]).package.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if from != package { continue; }
+        let result = match bt_entry_result(unsafe { nikaia_std::proven::read(&units, (at) as usize) }, which, rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
         return Some((at, result));
     }
     None
 }
+
+pub(crate) fn bt_declared_in(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], package: &str) -> collections::BTreeSet<String> {
+    let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for file in units.iter() {
+        let from: String = nikaia_std::index::or(match file.package.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if from != package { continue; }
+        for (name, _) in declared_at(file.words, file.items) { declared.insert(nikaia_std::block::Text::from(name.to_string())); }
+    }
+    declared
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn bt_named_with(value: &BuildValue, package: &str, declared: &collections::BTreeSet<String>) -> BuildValue {
+    match value {
+        BuildValue::List(items) => BuildValue::List(bt_all_named_with(items, package, declared)),
+        BuildValue::Tuple(items) => BuildValue::Tuple(bt_all_named_with(items, package, declared)),
+        BuildValue::Variant { ty, variant, payload } => BuildValue::Variant { ty: bt_name_with(ty, package, declared), variant: nikaia_std::block::Text::from(variant.to_string()), payload: bt_all_named_with(payload, package, declared) },
+        BuildValue::Struct { name, fields } => {
+            let mut held: collections::BTreeMap<String, BuildValue> = collections::BTreeMap::new();
+            for (field, inner) in fields.iter() { held.insert(nikaia_std::block::Text::from(field.to_string()), bt_named_with(inner, package, declared)); }
+            BuildValue::Struct { name: bt_name_with(name, package, declared), fields: held }
+        },
+        BuildValue::Constant { constructor, parts } => BuildValue::Constant { constructor: nikaia_std::block::Text::from(constructor.to_string()), parts: bt_all_named_with(parts, package, declared) },
+        _ => value.clone(),
+    }
+}
+
+pub(crate) fn bt_name_with(name: &str, package: &str, declared: &collections::BTreeSet<String>) -> String {
+    if declared.contains(nikaia_std::index::as_text(&name)) { return format!("{}::{}", package, name); }
+    nikaia_std::block::Text::from(name.to_string())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn bt_all_named_with(values: &[BuildValue], package: &str, declared: &collections::BTreeSet<String>) -> Vec<BuildValue> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match values.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |value| { bt_named_with(value, package, declared) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
 
 pub(crate) fn bt_entry_result(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, which: &str, rule: &str) -> Option<Ty> {
     for item in file.items.iter() {
