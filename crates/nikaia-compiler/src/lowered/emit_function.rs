@@ -227,6 +227,17 @@ impl EmitState {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         !c.sync_claim.is_sync()
     }
+    pub(crate) fn emit_fn_a_list_of_views(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+        if emit_text(world, ty.name) != "Vec" || ty.generics.len() != 1 || ty.is_nullable || ty.is_slice { return false; }
+        let element = unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) };
+        element.is_view && !element.is_nullable && (*element.code).is_none() && element.generics.is_empty() && !self.borrows(world, element.name)
+    }
+    pub(crate) fn emit_fn_may_view_a_list(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: Option<&Type>) -> bool {
+        let whole = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if (*whole.code).is_some() || whole.is_slice || self.borrows(world, whole.name) || whole.is_view && emit_text(world, whole.name) == "Vec" { return true; }
+        for inner in whole.generics.iter() { if self.emit_fn_may_view_a_list(world, Some(inner)) { return true; } }
+        false
+    }
     pub(crate) fn emit_fn_lowered_as_a_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, key: &str, receiver: i64, at: i64, arg: &FnArg) -> bool {
         if self.carries_a_view(world, &arg.ty) { return true; }
         if at < 0 || at > 1000000 || receiver < 0 || receiver > 1000000 { return false; }
@@ -465,6 +476,7 @@ impl EmitState {
                     }
                 }
                 let mut several_at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                let mut elements_at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 let receiver_is_shared = receiver.is_none() || !nikaia_std::list::contains(&named, &"self") || nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false) && !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
                 if has_borrows && plain_signature && named.len() >= 2 && receiver_is_shared && !has_kept && source_at.is_none() {
                     let mut wanted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -479,7 +491,9 @@ impl EmitState {
                         if at >= 0 && self.emit_fn_lowered_as_a_view(world, &key, recv, at, (&args[nikaia_std::index::at(at)])) && (!self.borrows(world, (&args[nikaia_std::index::at(at)]).ty.name) || owned_views) {
                             let mut inside = false;
                             for g in (&args[nikaia_std::index::at(at)]).ty.generics.iter() { if self.carries_a_view(world, g) { inside = true; } }
-                            if !inside { found.push(at); }
+                            let listed = inside && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.emit_fn_a_list_of_views(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty);
+                            if listed && !self.emit_fn_may_view_a_list(world, (ret_type).as_ref()) { elements_at.push_in(at, nikaia_std::block::place::Block); }
+                            if !inside || listed { found.push(at); }
                         }
                     }
                     if (found.len() as i64) == wanted.len() as i64 { several_at = found; }
@@ -605,7 +619,7 @@ impl EmitState {
                         ty.is_view = true;
                         ty.either = false;
                     }
-                    let lifted = is_source && shared && !source_nested;
+                    let lifted = is_source && shared && !source_nested && !elements_at.contains(&k);
                     let mut reference: String = String::from("");
                     if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view && !handed { if !is_source && emit_store_source(&stores, &pname) { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept { reference = String::from("&'k "); } else { reference = String::from("&"); } }
                     if lifted && emit_store_source(&stores, &pname) { source_stored = true; }
@@ -633,6 +647,7 @@ impl EmitState {
                         spelled = self.emit_fn_ty(world, walk, host, &ty, &position, &key, &pname);
                         walk.trusting = outer;
                         if reference == "" && spelled.starts_with("&'a Vec<") && emit_stores_its_elements(world, &args, &stores, each) { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'a "), || "").to_string())); }
+                        if elements_at.contains(&k) && spelled.starts_with("&'r ") { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'r "), || "").to_string())); }
                         if on_a_cycle && runs && reference.starts_with('&') && !reference.starts_with("&mut") && (spelled.starts_with("impl ::core::ops::Fn(") || spelled.starts_with("impl for<")) {
                             let bound = nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("impl "), || "").to_string());
                             spelled = format!("dyn {}", bound);
@@ -928,7 +943,7 @@ impl EmitState {
                     out.push(&pad);
                 }
                 if owned_version {
-                    out.push("#[allow(dead_code, unused_assignments, unused_mut)]\n");
+                    out.push("#[allow(dead_code, unused_assignments, unused_mut, unused_variables)]\n");
                     out.push(&pad);
                 }
                 if unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, recv) } > 7 {

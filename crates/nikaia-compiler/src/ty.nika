@@ -2067,9 +2067,18 @@ pub struct FnContract {
 	/// one element for each of its own, by a `for` that pushes or by
 	/// `xs.iter().map(…).collect()`. Such a function has an owned version
 	/// beside the lent one, which a call at the argument's last use takes
-	/// (`rebuilds_parameter`). Worked out from the body for this unit's own
+	/// (`rebuilds_parameter`). **Or the tree** (#577): `t` where the body is one
+	/// `match` over `t` that builds a node of `t`'s own enum. Worked out from the body for this unit's own
 	/// functions, with `keeps`; not spelled.
 	pub rebuilds: Vec[String],
+	/// **The one push at a list's end its body makes** (ADR-views-v5 D37,
+	/// #4773): `team:p` where the only change of the `mut` parameter `team` is
+	/// one push of the kept parameter `p`, on every path that returns. After
+	/// the call the list is one longer and `p` its last element, so a caller
+	/// reads `p` there (`landed.nika`), and the bounds walk knows the length.
+	/// Worked out from the body for this unit's own functions, with `keeps`;
+	/// not spelled.
+	pub lands: Vec[String],
 	/// **The kept parameters only a value built in the body holds while it
 	/// stays there** (ADR-views-v5 D5, #3940): a struct, list or tuple
 	/// literal that never leaves the call. The Rust takes the value whole,
@@ -2228,6 +2237,7 @@ impl FnContract {
 			copies_whole: [],
 			copies_run: [],
 			rebuilds: [],
+			lands: [],
 			held_whole: [],
 			at_once: [],
 			in_nikaia: false,

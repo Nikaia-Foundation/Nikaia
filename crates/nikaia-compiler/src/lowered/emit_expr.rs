@@ -62,6 +62,16 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&at), || "").to_string()));
             return Ok(());
         }
+        if walk.unbuilt != at && self.facts.unbuilt_chains.contains_key(&at) {
+            let around = walk.unbuilt;
+            walk.unbuilt = at;
+            match self.facts.unbuilt_chains.get(&at) {
+                None => { },
+                Some(whole) => { self.emit_expr(world, walk, out, host, whole, depth, flow, scope)?; },
+            }
+            walk.unbuilt = around;
+            return Ok(());
+        }
         let variant: Option<String> = walk.plain_variants.remove(&at);
         if variant.is_some() {
             out.push(nikaia_std::index::or(variant.as_deref(), || ""));
@@ -442,6 +452,14 @@ impl EmitState {
                     out.push("nikaia_std::index::shrunk(");
                     self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?;
                     out.push(")");
+                } else if self.facts.boxes_opened_at.contains(&at) {
+                    out.push("nikaia_std::boxed::open(");
+                    self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?;
+                    out.push(")");
+                } else if self.facts.boxes_peeked_at.contains(&at) {
+                    out.push("(*nikaia_std::boxed::peek(&");
+                    self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?;
+                    out.push("))");
                 } else { self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?; }
             },
             Expr::Path(segments, _) => {
@@ -714,6 +732,24 @@ impl EmitState {
         Ok(())
     }
     pub(crate) fn emit_expr_read_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, node: &Expr) -> String {
+        let from = self.facts.landed_reads.get(&node_key(node));
+        let place: Option<Expr> = if from.is_none() { None } else {
+            match self.facts.landed_pushes.get(&nikaia_std::index::or(from, || 0)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        };
+        match place {
+            None => { },
+            Some(ref held) => { match *held {
+                Expr::Variable(symbol, _) => {
+                    let list = self.emit_expr_read_name(world, symbol, held);
+                    let at = landed_position(nikaia_std::index::or(from, || 0));
+                    return if self.bounds_tested { format!("{}[{}]", list, at) } else { format!("(*unsafe {{ nikaia_std::proven::read(&{}, {}) }})", list, at) };
+                },
+                _ => { },
+            }; },
+        }
         let text = emit_text(world, name);
         if self.facts.shadowing_reads.contains(&node_key(node)) { return emit_local_name(&self.facts.comptime_names, &text); }
         escaped_name(&text)
