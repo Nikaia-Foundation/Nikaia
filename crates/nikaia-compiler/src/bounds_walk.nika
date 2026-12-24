@@ -7618,7 +7618,7 @@ fn bounding_found_axioms(
 	walk.called.insert(name.clone(), bounding_called_key(node_key(value), context))
 	// The key is a variable no term reads, so that the axiom goes only with
 	// the questions that read a name of it (`bounding_apart_read`, #4576).
-	let _ = walk.arena.var(name)
+	walk.arena.var(name)
 	bounding_ensuring_axiom(walk, name, holds)
 }
 
