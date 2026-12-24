@@ -97,6 +97,7 @@ pub struct SvSat {
     pub(crate) next_reduce: i64,
     pub gauss: SvGauss,
     pub pb: SvPb,
+    pub inproc: SvInproc,
 }
 
 pub(crate) fn sv_sat_minimize_depth() -> i64 { 1000 }
@@ -130,7 +131,7 @@ pub(crate) fn sv_luby(i: i64) -> i64 {
 pub fn sv_sat(vars: u32, log: SvLog) -> SvSat { sv_sat_book(vars, SvBook { log, atoms: vec![], bounds: collections::BTreeMap::new(), pre: collections::BTreeMap::new(), reals: vec![], elim: None, eliminations: 0 }) }
 
 pub(crate) fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
-    let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0, learned_lits: 0, minimized: 0, shrinkable: 0, shrunk: 0, breaks: 0, mode_switches: 0, stable_restarts: 0, rephases: 0, defined: 0, replaced: 0, added: 0 }, refuted: false, reduce_first: 2000, reduce_step: 300, restart_unit: 100, minimize: true, stable: false, restart_int: 1, restart_margin: 10, ema_fast: 33, ema_slow: 100000, reluctant_int: 1024, reluctant_limit: 1048576, mode_init: 1000, rephase_int: 1000, glue_fast: 0, glue_slow: 0, glue_count: 0, mode_ticks: 0, mode_limit: 0, next_rephase: 0, arena: vec![], wasted: 0, learnts: vec![], watches: vec![], binaries: vec![], value: vec![], level: vec![], reason: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], target: vec![], best: vec![], target_len: 0, best_len: 0, seen: vec![], poison: vec![], block: vec![], next_reduce: 2000, gauss: sv_gauss(), pb: sv_pb() };
+    let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0, learned_lits: 0, minimized: 0, shrinkable: 0, shrunk: 0, breaks: 0, mode_switches: 0, stable_restarts: 0, rephases: 0, defined: 0, replaced: 0, added: 0 }, refuted: false, reduce_first: 2000, reduce_step: 300, restart_unit: 100, minimize: true, stable: false, restart_int: 1, restart_margin: 10, ema_fast: 33, ema_slow: 100000, reluctant_int: 1024, reluctant_limit: 1048576, mode_init: 1000, rephase_int: 1000, glue_fast: 0, glue_slow: 0, glue_count: 0, mode_ticks: 0, mode_limit: 0, next_rephase: 0, arena: vec![], wasted: 0, learnts: vec![], watches: vec![], binaries: vec![], value: vec![], level: vec![], reason: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], target: vec![], best: vec![], target_len: 0, best_len: 0, seen: vec![], poison: vec![], block: vec![], next_reduce: 2000, gauss: sv_gauss(), pb: sv_pb(), inproc: sv_inproc() };
     let mut v: u32 = 0u32;
     while v < vars {
         s.watches.push(vec![]);
@@ -172,10 +173,10 @@ pub(crate) fn sv_sat_of(query: &SvQuery) -> Option<SvSat> {
 impl SvSat {
     pub(crate) fn lit_value(&self, l: u32) -> i64 { unsafe { nikaia_std::proven::sub::<i64>(*(&self.value[nikaia_std::index::at(l as i64)]) as i64, 1) } }
     pub(crate) fn var_value(&self, v: i64) -> i64 { unsafe { nikaia_std::proven::sub::<i64>(*(&self.value[(v * 2) as usize]) as i64, 1) } }
-    pub(crate) fn is_open(&self, v: i64) -> bool { *(&self.value[(v * 2) as usize]) == 1 }
+    pub(crate) fn is_open(&self, v: i64) -> bool { *(&self.value[nikaia_std::index::at(v * 2)]) == 1 }
     pub(crate) fn set_value(&mut self, v: i64, truth: bool) {
-        { let __nikaia_stored = if truth { 2 } else { 0 }; (self.value)[(v * 2) as usize] = __nikaia_stored; }
-        { let __nikaia_stored = if truth { 0 } else { 2 }; (self.value)[(v * 2 + 1) as usize] = __nikaia_stored; }
+        { let __nikaia_stored = if truth { 2 } else { 0 }; (self.value)[nikaia_std::index::at(v * 2)] = __nikaia_stored; }
+        { let __nikaia_stored = if truth { 0 } else { 2 }; (self.value)[nikaia_std::index::at(v * 2 + 1)] = __nikaia_stored; }
     }
     pub(crate) fn var_count(&self) -> i64 { self.value.len() as i64 / 2 }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -711,6 +712,7 @@ impl SvSat {
             match answer {
                 SvSatAnswer::Unknown => { },
                 SvSatAnswer::Sat => {
+                    self.inproc_extend();
                     self.xor_extend();
                     return SvSatAnswer::Sat;
                 },
@@ -732,6 +734,7 @@ impl SvSat {
                 if self.wasted * 2 > self.arena.len() as i64 { self.compact(); }
                 self.rewatch();
             }
+            if self.inproc_due() { self.inprocess(); }
         }
     }
     pub(crate) fn mode_due(&self) -> bool {

@@ -272,6 +272,17 @@ mod sv_dimacs_lowered {
 pub use sv_dimacs_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_drat_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_drat.rs");
+}
+#[allow(unused_imports)]
+pub use sv_drat_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_egraph_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -336,6 +347,17 @@ mod sv_hermite_lowered {
 }
 #[allow(unused_imports)]
 pub use sv_hermite_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_inproc_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_inproc.rs");
+}
+#[allow(unused_imports)]
+pub use sv_inproc_lowered::*;
 
 #[allow(unsafe_code)]
 mod sv_lattice_lowered {
@@ -569,6 +591,17 @@ mod sv_trim_lowered {
 pub use sv_trim_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_veripb_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_veripb.rs");
+}
+#[allow(unused_imports)]
+pub use sv_veripb_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_walk_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -676,6 +709,10 @@ pub mod sv_dimacs {
     #[allow(unused_imports)]
     pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned, sv_dimacs_line_limited, sv_dimacs_line_set, sv_dimacs_check};
 }
+pub mod sv_drat {
+    #[allow(unused_imports)]
+    pub use super::{SvCnfRun, sv_cnf_run, sv_solution_line, sv_value_lines, SvDrat, sv_drat};
+}
 pub mod sv_egraph {
     #[allow(unused_imports)]
     pub use super::{SvEgraph, sv_egraph, sv_egraph_demo};
@@ -696,6 +733,10 @@ pub mod sv_fast {
 pub mod sv_hermite {
     #[allow(unused_imports)]
     pub use super::{SvHnf};
+}
+pub mod sv_inproc {
+    #[allow(unused_imports)]
+    pub use super::{SvInproc};
 }
 pub mod sv_lattice {
     #[allow(unused_imports)]
@@ -735,7 +776,7 @@ pub mod sv_proof {
 }
 pub mod sv_rod_line {
     #[allow(unused_imports)]
-    pub use super::{sv_line_stats};
+    pub use super::{sv_smtcomp_answer, sv_line_stats};
 }
 pub mod sv_row {
     #[allow(unused_imports)]
@@ -775,6 +816,10 @@ pub mod sv_theory {
     pub use super::{SvHeld, SvChecked, SvSolved, SvTheory, SvTh};
 }
 pub mod sv_trim {}
+pub mod sv_veripb {
+    #[allow(unused_imports)]
+    pub use super::{SvVeriPb, sv_veripb};
+}
 pub mod sv_walk {
     #[allow(unused_imports)]
     pub use super::{SvWalkParams, SvRandom, SvWalkRun};
@@ -802,6 +847,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_fast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_hermite_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_inproc_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_lattice_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_meaning_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_nl_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -856,4 +902,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "48cfbf4e8d3c9c8c98e64282ee96c826e130c373b6d331d203e9695ab98e8f29";
+pub const LOWERED_DIGEST: &str = "b89f79e2ca45729c29a7b5e9614dd05a399b7d715bb19400c8af887ff544b71d";
