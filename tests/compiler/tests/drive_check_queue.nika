@@ -1,0 +1,81 @@
+// scripts/drive.nika's queue with the lanes' marks (#4838; owner, 2026-12-24):
+// `--queue-list` shows each lane's marked commit, how long it waits and what
+// lies beyond it, in the order work is taken in: collected marks that waited
+// three days, the lanes' marks, the other collected ones, unmarked lanes, what
+// landed. A mark whose `checked-at/<name>` names another commit was not set by
+// the driver and is none. `--queue-merge DIR LANE@checked` merges the marked
+// commit, not the lane's tip. In a temp repository with a bare remote.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// SAID with each commit of the repository WORK named by its subject.
+fn named(work: String, said: String) -> String throws {
+	let mut out = said.clone()
+	for line in sh(work, "git log --all --reflog --format='%H %s' | while read -r h s; do case $s in Merge*) s=\"merge of $(git log -1 --format=%s $h^1)\" ;; esac; echo \"$h $s\"; done").split("\n") {
+		let parts: Vec[String] = line.splitn(2, " ").collect()
+		if parts.len() == 2 {
+			out = out.replace(parts[0].clone(), f"<{parts[1]}>").replace(parts[0].bytes[0..<8].text(), f"<{parts[1]}>")
+		}
+	}
+	return out
+}
+
+fn drive(work: String, args: Vec[String]) -> String throws {
+	let mut all: Vec[String] = ["run", f"{root()}/scripts/drive.nika", "--"]
+	for a in args { all.push(a.clone()) }
+	let out = process::command(toolchain(), all).dir(work).env("NIKAIA_DRIVE_MERGE_WAIT", "0").run()
+	let mut lines: Vec[String] = []
+	for l in named(work, named(work, out.stdout.trim().clone())).split("\n") {
+		if !l.starts_with("QUEUE timing ") { lines.push(l.clone()) }
+	}
+	return lines.join("\n") + f"\nexit {out.code}"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let base = tmp.path().to_text()
+	let work = f"{base}/work"
+	sh(base, "git init -q --bare origin.git; git init -q -b develop work")
+	sh(work, "git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'briefs/\ntarget/\n' > .git/info/exclude; echo base > notes; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop")
+	println("== nothing queued")
+	println(drive(work, ["--queue-list"]))
+	// `issue N` commits a finished issue, `mark NAME KIND HOURS` marks HEAD as
+	// drive_check_mark does, HOURS ago.
+	let defs = "issue() { echo \"$1\" > \"issue$1\"; git add -A; git commit -q -m \"issue $1\" -m \"Fixes #$1\"; }; mark() { at=$(GIT_COMMITTER_DATE=\"$(( $(date +%s) - $3 * 3600 )) +0000\" git commit-tree $(git hash-object -w -t tree /dev/null) -m \"checked $2 $(git rev-parse HEAD)\"); git push -q origin +HEAD:refs/heads/checked/$1 +$at:refs/heads/checked-at/$1; }; on() { git checkout -q -B $1 origin/develop; }"
+	sh(work, f"{defs}; on plain; issue 1; issue 2; git push -q origin plain:queue/plain")
+	sh(work, f"{defs}; on young; issue 3; mark young lane 5; git push -q origin young:queue/young")
+	sh(work, f"{defs}; on old; issue 4; mark old lane 30; issue 5; echo more > more; git add -A; git commit -q -m 'work without an issue'; issue 6; git push -q origin old:queue/old")
+	sh(work, f"{defs}; on fresh; issue 7; mark fresh collected 50")
+	sh(work, f"{defs}; on stranded; issue 8; mark stranded collected 80")
+	sh(work, f"{defs}; on byhand; issue 9; mark byhand lane 1; issue 10; git push -q origin byhand:queue/byhand +byhand:checked/byhand")
+	sh(work, f"{defs}; on clash; echo clash > notes; git commit -q -am 'the clash work'; mark clash lane 2; git push -q origin clash:queue/clash")
+	sh(work, f"{defs}; on spent; issue 11; mark spent lane 90; git push -q origin spent:queue/spent; git checkout -q develop; git merge -q --ff-only spent; echo develop > notes; git commit -q -am 'develop moves'; git push -q origin develop")
+	println("== the queue with marks")
+	println(drive(work, ["--queue-list"]))
+	println("== the marked commits, not the tips")
+	println(drive(work, ["--queue-merge-using", "true", "true", "true", "briefs/red", "old@checked", "stranded@checked", "byhand@checked", "plain@checked", "clash@checked"]))
+	println(sh(work, "git log --first-parent --format=%s origin/develop..HEAD; ls"))
+	println("== the tip of the same lane")
+	println(drive(work, ["--queue-merge-using", "true", "true", "true", "briefs/red", "old"]))
+	println(sh(work, "ls"))
+	println("== no lane names")
+	println(drive(work, ["--queue-merge", "briefs/red", "old@tip"]))
+	println(drive(work, ["--queue-merge", "briefs/red", "@checked"]))
+}

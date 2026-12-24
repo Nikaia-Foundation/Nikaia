@@ -11,9 +11,9 @@ queued
 QUEUED <the map lane work> on queue/map, 0 reports
 queued
 == the integrator lists the queue
-bugs <the bugs lane work> 1 commits, 1 files, 1 reports: merges clean
-map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika
-solver <the solver lane work> 1 commits, 2 files, 0 reports: conflicts only in generated files: crates/nikaia-compiler/src/lowered/a.rs
+bugs <the bugs lane work> 1 commits, 1 files, 1 reports: merges clean; not checked, 0 issues
+map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika; not checked, 0 issues
+solver <the solver lane work> 1 commits, 2 files, 0 reports: conflicts only in generated files: crates/nikaia-compiler/src/lowered/a.rs; not checked, 0 issues
 == the integrator merges it
 QUEUE-MERGED bugs <the bugs lane work>: 1 reports
 QUEUE-MERGED solver <the solver lane work>: 0 reports
@@ -37,12 +37,12 @@ lowered files the worktree's index lacks: 0
 QUEUE-MERGED bugs <the bugs lane work> (already in HEAD): 1 reports
 QUEUE HEAD <queue: regenerate the generated files of bugs, solver>
 == once it is published on red/next
+map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika; not checked, 0 issues
 bugs <the bugs lane work> on red/next
-map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika
 solver <the solver lane work> on red/next
 == once it is on develop
+map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika; not checked, 0 issues
 bugs landed
-map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika
 solver landed
 == a batch that does not regenerate
 QUEUE-MERGED solver <the solver lane work>: 0 reports
