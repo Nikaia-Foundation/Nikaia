@@ -88,6 +88,7 @@ fn main() throws {
 		["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"],
 	).dir(tmp.path().to_text()).envs(env.clone()).run()
 	println(f"exit {out.code}")
+	if !out.ok { println(out.stderr) }
 	println(out.stdout.trim())
 	for path in paths {
 		let there = fs::exists(f"{path}", tmp)
