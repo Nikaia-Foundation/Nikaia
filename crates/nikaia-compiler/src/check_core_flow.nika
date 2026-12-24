@@ -296,6 +296,9 @@ fn check_core_flow_tuples_meet_at_text(
 	for p in 0..<width {
 		let mut column: Vec[CheckArm] = []
 		for (arm, row) in arms.iter().zip(rows.iter()) {
+			if p >= row.len() {
+				return null
+			}
 			for part in check_core_flow_arm_parts_at(arm.tail, width, p, row[p]) {
 				column.push(part)
 			}
@@ -317,7 +320,7 @@ fn check_core_flow_arm_parts_at(
 	let mut out: Vec[CheckArm] = []
 	for end in tuple_ends(written) {
 		let parts = literal_tuple_parts(end)
-		if parts.len() != width {
+		if parts.len() != width || at < 0 || at >= parts.len() {
 			return unwritten
 		}
 		out.push(CheckArm { tail: parts[at], ty: ty.clone() })
@@ -334,6 +337,9 @@ fn check_core_flow_part_meets(
 	builds: bool,
 ) -> Ty? sync {
 	let text = check_core_flow_named("String")
+	if column.len() == 0 {
+		return null
+	}
 	let mut typed = column[0].ty.clone()
 	for part in column {
 		if part.ty == text || (typed.is_open() && !part.ty.is_open()) {
@@ -353,6 +359,10 @@ fn check_core_flow_part_meets(
 			if builds {
 				state.text_literal(world, text, tail, true)
 			}
+		} else if typed == text && state.flow.literal_reads.contains(node_key(tail)) {
+			// A name bound to a literal: its `let` is declared `String`
+			// (ADR-text-representation-v2 D17).
+			continue
 		} else if part.ty.is_open()
 			&& integer_named(typed) != null
 			&& state.number_shaped(world, tail) {

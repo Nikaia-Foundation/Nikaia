@@ -203,7 +203,10 @@ pub(crate) fn check_core_flow_tuples_meet_at_text(state: &mut CheckState, world:
     let mut out: Vec<Ty> = vec![];
     for p in 0..width {
         let mut column: Vec<CheckArm<'_>> = vec![];
-        for (arm, row) in arms.iter().zip(rows.iter()) { for part in check_core_flow_arm_parts_at(arm.tail, width, p, (&row[(p) as usize])) { column.push(part); } }
+        for (arm, row) in arms.iter().zip(rows.iter()) {
+            if ((p) as usize) >= row.len() { return None; }
+            for part in check_core_flow_arm_parts_at(arm.tail, width, p, unsafe { nikaia_std::proven::read(&row, (p) as usize) }) { column.push(part); }
+        }
         out.push(match check_core_flow_part_meets(state, world, &column, span, builds) { Some(__nikaia_value) => __nikaia_value, None => return None });
     }
     Some(Ty::Tuple(out))
@@ -218,8 +221,8 @@ pub(crate) fn check_core_flow_arm_parts_at<'r>(tail: Option<&'r Expr>, width: i6
     let mut out: Vec<CheckArm<'_>> = vec![];
     for end in tuple_ends(written) {
         let parts = literal_tuple_parts(end);
-        if (parts.len() as i64) != width { return unwritten; }
-        out.push(CheckArm { tail: Some(*(&parts[(at) as usize])), ty: ty.clone() });
+        if (parts.len() as i64) != width || at < 0 || ((at) as usize) >= parts.len() { return unwritten; }
+        out.push(CheckArm { tail: Some(*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }), ty: ty.clone() });
     }
     if out.is_empty() { unwritten } else { out }
 }
@@ -229,7 +232,8 @@ pub(crate) fn check_core_flow_arm_parts_at<'r>(tail: Option<&'r Expr>, width: i6
 #[inline(always)]
 pub(crate) fn check_core_flow_part_meets(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, column: &[CheckArm<'_>], span: &Span, builds: bool) -> Option<Ty> {
     let text = check_core_flow_named("String");
-    let mut typed = (&column[0]).ty.clone();
+    if column.is_empty() { return None; }
+    let mut typed = unsafe { nikaia_std::proven::read(&column, (0) as usize) }.ty.clone();
     for part in column.iter() { if part.ty == text || typed.is_open() && !part.ty.is_open() { typed = part.ty.clone(); } }
     let mut meets = true;
     for part in column.iter() {
@@ -238,7 +242,7 @@ pub(crate) fn check_core_flow_part_meets(state: &mut CheckState, world: &CheckWo
             meets = false;
             continue;
         } };
-        if typed == text && ends_in_text(tail) { if builds { state.text_literal(world, &text, tail, true); } } else if part.ty.is_open() && integer_named(&typed).is_some() && state.number_shaped(world, tail) { if builds { check_core_flow_number_open(state, world, &typed, part.tail, span); } } else { meets = false; }
+        if typed == text && ends_in_text(tail) { if builds { state.text_literal(world, &text, tail, true); } } else if typed == text && state.flow.literal_reads.contains(&node_key(tail)) { continue; } else if part.ty.is_open() && integer_named(&typed).is_some() && state.number_shaped(world, tail) { if builds { check_core_flow_number_open(state, world, &typed, part.tail, span); } } else { meets = false; }
     }
     if meets { return Some(typed); }
     check_core_flow_tuples_meet_at_text(state, world, column, span, builds)
