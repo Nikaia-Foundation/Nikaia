@@ -35,7 +35,7 @@ on:
         type: boolean
         default: true
       shards_at_once:
-        description: "the test matrix's max-parallel: how many shards of this leg run at once (default: no cap below the account's 20 jobs)"
+        description: "max-parallel of the test matrix and of the certificates: how many jobs of each run at once (default: no cap below the account's 20 jobs)"
         required: false
         type: number
         default: 20
@@ -1253,6 +1253,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: ${{ inputs.shards_at_once }}
       matrix:
         part: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
