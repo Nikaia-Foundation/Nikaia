@@ -1,0 +1,9 @@
+// Known defect: a `ref Array[T]?` is read as a run of `T?`, so a `comptime` of one is refused (#4201)
+// Part I 2.3: the `?` is the view's, which may be absent; ADR-views-v5 D11:
+// a `comptime` list arrives as a view of the run the build fixed.
+
+comptime MAYBE: ref Array[i64]? = [6]
+
+fn main() throws {
+	println(f"{MAYBE?.len() ?? 0}")
+}
