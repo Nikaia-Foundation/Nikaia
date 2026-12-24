@@ -1,0 +1,46 @@
+// Known defect: A local set of names takes a field of a walked item without a copy, but not a map key, a `let`, a `get` or an index (#4972)
+// A local set of names views text the parameters own, however the name was
+// read: a map's key, a `let` over a field, an element out of `get`, an
+// element read by index.
+use std::collections
+
+struct Item { name: String, n: i64 }
+
+fn make(n: i64) -> Item { return Item { name: f"n{n % 3}", n: n } }
+
+fn by_key(by: ref collections::BTreeMap[String, i64]) -> i64 {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, _) in by { seen.insert(name) }
+	return seen.len()
+}
+
+fn by_let(items: ref Vec[Item]) -> i64 {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items {
+		let name = item.name
+		seen.insert(name)
+	}
+	return seen.len()
+}
+
+fn by_get(items: ref Vec[Item]) -> i64 {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	for at in 0..<items.len() {
+		let item = items.get(at) ?? continue
+		seen.insert(item.name)
+	}
+	return seen.len()
+}
+
+fn by_index(items: ref Vec[Item]) -> i64 {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	for at in 0..<items.len() { seen.insert(items[at].name) }
+	return seen.len()
+}
+
+fn main() throws {
+	let items = [make(1), make(2), make(4)]
+	let mut by: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	by.insert("k", 1)
+	println(f"{by_key(by)} {by_let(items)} {by_get(items)} {by_index(items)}")
+}
