@@ -1143,10 +1143,11 @@ pub(crate) fn check_reflect_field_kind(state: &CheckState, world: &CheckWorld<'_
 pub(crate) fn check_reflect_record(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) {
     let written = check_reflect_written(ty);
     if written == "" || state.facts.type_parts.contains_key(nikaia_std::index::as_text(&written)) { return; }
-    let kind: String = nikaia_std::index::or(match state.facts.type_kinds.get(nikaia_std::index::as_text(&written)) {
+    let mut kind: String = nikaia_std::index::or(match state.facts.type_kinds.get(nikaia_std::index::as_text(&written)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || check_reflect_kind(&state, ty).into());
+    if kind == "Opaque" && state.shape_of(&world.here, world, &written).is_some() { kind = String::from("Struct"); }
     let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); parts.push_in(inner.clone(), nikaia_std::block::place::Block); },

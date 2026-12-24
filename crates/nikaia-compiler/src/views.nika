@@ -315,7 +315,7 @@ pub fn views_stored(
 
 /// `views_stored` with the package's `ResultPackage` made once by the caller
 /// (#2685): a file check of a package is handed it, not one per file.
-fn views_stored_in(
+pub fn views_stored_in(
 	asked: ref Asked,
 	package: ref ResultPackage,
 	items: ref Vec[Spanned[Item]],

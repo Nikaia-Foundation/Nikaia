@@ -1,0 +1,11 @@
+bounds in tests/a_bound_of_a_result_is_found_through_two_functions.nika: 2 indexes, 2 proved; 4 operations, 4 proved
+     6  depth - 1  proved
+    12  depth - 1  proved
+    18  depth + 1  proved
+    24  depth + 1  proved
+    31  xs[k]      proved
+    38  xs[k]      proved
+  derived  climb: 0 <= depth, depth < 1152921504606846976, proved at the calls on lines 18
+  derived  even: 0 <= depth, proved at the calls on lines 12, 29
+  derived  odd: 0 <= depth, proved at the calls on lines 6
+  derived  rise: 0 <= depth, proved at the calls on lines 24, 36

@@ -16,9 +16,10 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use nikaia::proofs::{Book, with_book, with_units};
 use nikaia::testing::contracts::ty::parse as parse_ty;
 use nikaia::testing::contracts::ty::{self, Ty};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, infer_package_parallel};
 use nikaia::testing::parser::parse_to_ast;
 
 const TOOLS_DESCRIBED: &str = include_str!("../../../nikaia-compiler/src/described.contracts");
@@ -372,9 +373,11 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
     }
     let newly = nikaia::testing::check::Newly::default();
     let reads = nikaia::testing::assets::Reads::none();
-    for parsed in &loose {
+    files += loose.len();
+    unanswered += summed_on_every_core(loose.len(), |at| {
+        let parsed = &loose[at];
         let own = Ledger::infer(parsed);
-        let checked = nikaia::testing::check::check_against(
+        unanswered_in(&nikaia::testing::check::check_against(
             parsed,
             &[],
             &own,
@@ -382,14 +385,8 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
             &BTreeSet::new(),
             &newly,
             &reads,
-        );
-        files += 1;
-        unanswered += checked
-            .methods
-            .values()
-            .map(|c| c.unanswered as usize)
-            .sum::<usize>();
-    }
+        ))
+    });
     // **A tool is read as `lower-std` reads it: in its package** (ADR-294),
     // every other file of `nikaia-compiler/src` beside it, and with the Rust the tools
     // read described (ADR-294 D9.3): without it every `names.resolve(..)` in
@@ -404,7 +401,7 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
         read.types.extend(described.types);
         read.functions.extend(described.functions);
         let units: Vec<&nikaia::testing::parser::Parsed> = tools.iter().map(|(_, p)| p).collect();
-        let mut own = Ledger::infer_package(&units, &read);
+        let mut own = inferred_with_its_proofs(&compiler, &tools, &read);
         // **The packages the tools `use`** (#1163): `json`, as `lower-std`
         // reads it - its ledger beside the library's and the package's.
         let json_source = std::fs::read_to_string(root.join("packages/json/src/main.nika"))
@@ -418,74 +415,14 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
         // library's, the json's and the tools'.
         let logic_units: Vec<&nikaia::testing::parser::Parsed> =
             logic.iter().map(|(_, p)| p).collect();
-        let logic_own = Ledger::infer_package(&logic_units, &library);
+        let logic_own = inferred_with_its_proofs(&root.join("packages/logic"), &logic, &library);
         read.absorb(Some("logic"), logic_own.clone());
         own.absorb(Some("logic"), logic_own.clone());
         let packages: BTreeSet<String> = BTreeSet::from(["json".to_text(), "logic".to_text()]);
-        for (at, (_, parsed)) in logic.iter().enumerate() {
-            let beside: Vec<&nikaia::testing::parser::Parsed> = logic
-                .iter()
-                .enumerate()
-                .filter(|(other, _)| *other != at)
-                .map(|(_, (_, p))| p)
-                .collect();
-            let checked = nikaia::testing::check::check_against(
-                parsed,
-                &beside,
-                &logic_own,
-                &library,
-                &BTreeSet::new(),
-                &newly,
-                &reads,
-            );
-            unanswered += checked
-                .methods
-                .values()
-                .map(|c| c.unanswered as usize)
-                .sum::<usize>();
-        }
+        unanswered += unanswered_of_a_package(&logic_units, &logic_own, &library, &BTreeSet::new());
         files += logic.len();
-        // **On every core** (CI speed, 2026-11-14): each file is checked on
-        // its own against the same package, so the files are shared out to
-        // threads and their counts added; one thread took eight minutes.
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let counted: Vec<usize> = std::thread::scope(|scope| {
-            let workers: Vec<_> = (0..threads)
-                .map(|_| {
-                    scope.spawn(|| {
-                        let mut sum = 0usize;
-                        loop {
-                            let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            let Some((_, parsed)) = tools.get(at) else {
-                                break;
-                            };
-                            let beside: Vec<&nikaia::testing::parser::Parsed> = tools
-                                .iter()
-                                .enumerate()
-                                .filter(|(other, _)| *other != at)
-                                .map(|(_, (_, p))| p)
-                                .collect();
-                            let checked = nikaia::testing::check::check_against(
-                                parsed, &beside, &own, &read, &packages, &newly, &reads,
-                            );
-                            sum += checked
-                                .methods
-                                .values()
-                                .map(|c| c.unanswered as usize)
-                                .sum::<usize>();
-                        }
-                        sum
-                    })
-                })
-                .collect();
-            workers
-                .into_iter()
-                .map(|worker| worker.join().expect("a checking thread"))
-                .collect()
-        });
+        unanswered += unanswered_of_a_package(&units, &own, &read, &packages);
         files += tools.len();
-        unanswered += counted.iter().sum::<usize>();
     }
     assert!(files >= 18, "only {files} programs were read");
     assert!(
@@ -495,6 +432,97 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
          being typed, and a fall means this number goes down with a sentence \
          saying what answered them"
     );
+}
+
+/// A package's ledger, inferred as a build infers it: its files checked and
+/// proved on every core, with the proofs its `nikaia.proofs` in `root` already
+/// holds. Without them every loop of the compiler was proved from nothing here.
+fn inferred_with_its_proofs(
+    root: &Path,
+    files: &[(PathBuf, nikaia::testing::parser::Parsed)],
+    library: &Ledger,
+) -> Ledger {
+    let units: Vec<&nikaia::testing::parser::Parsed> = files.iter().map(|(_, p)| p).collect();
+    let named = files
+        .iter()
+        .map(|(path, _)| {
+            let source = std::fs::read_to_string(path).expect("read the file again");
+            (path.clone(), source.to_text())
+        })
+        .collect();
+    let ((own, _), _) = with_book(Book::read(root), || {
+        with_units(named, || infer_package_parallel(&units, &[], library))
+    });
+    own
+}
+
+/// The unanswered method calls of a package's files, each checked in its
+/// package. **What every file asks of the package is made once**
+/// (`PackageFacts`), as `lower-std` makes it, and the files are shared out to
+/// every core (CI speed, 2026-11-14): each is checked on its own.
+fn unanswered_of_a_package(
+    units: &[&nikaia::testing::parser::Parsed],
+    own: &Ledger,
+    library: &Ledger,
+    packages: &BTreeSet<String>,
+) -> usize {
+    let newly = nikaia::testing::check::Newly::default();
+    let reads = nikaia::testing::assets::Reads::none();
+    let facts = nikaia::testing::check::PackageFacts::of(units, own, library);
+    summed_on_every_core(units.len(), |at| {
+        let beside: Vec<&nikaia::testing::parser::Parsed> = units
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != at)
+            .map(|(_, &unit)| unit)
+            .collect();
+        unanswered_in(&nikaia::testing::check::check_against_in(
+            units[at],
+            &beside,
+            own,
+            library,
+            packages,
+            &newly,
+            &reads,
+            facts.as_ref(),
+        ))
+    })
+}
+
+/// The unanswered method calls one check found.
+fn unanswered_in(checked: &nikaia::testing::check::Checked) -> usize {
+    checked
+        .methods
+        .values()
+        .map(|c| c.unanswered as usize)
+        .sum()
+}
+
+/// `work` asked for each of `0..count`, shared out to every core, and what it
+/// answered added up.
+fn summed_on_every_core(count: usize, work: impl Fn(usize) -> usize + Sync) -> usize {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut sum = 0usize;
+                    loop {
+                        let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if at >= count {
+                            break sum;
+                        }
+                        sum += work(at);
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .map(|worker| worker.join().expect("a checking thread"))
+            .sum()
+    })
 }
 
 /// **No loose program in the repository is refused by any of this**, which is

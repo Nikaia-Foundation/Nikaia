@@ -1,0 +1,101 @@
+// What a call is found to return holds only where it returned a value: a
+// search that found nothing does not say that the list it searched has an
+// element. The first functions read the list's last element on the path where
+// the search gave `null`, so each read is checked; the last ones read where it
+// gave a position, and are proved.
+struct Found { xs: Vec[i64] }
+
+impl Found {
+	fn find(ref self, x: i64) -> i64? {
+		for i in 0..<self.xs.len() {
+			if self.xs[i] == x { return i }
+		}
+		return null
+	}
+
+	fn of_self(ref self) -> i64 {
+		let at = self.find(3)
+		if at != null { return at ?? 0 }
+		return self.xs[self.xs.len() - 1]
+	}
+}
+
+fn find(xs: ref Vec[i64], x: i64) -> i64? {
+	for i in 0..<xs.len() {
+		if xs[i] == x { return i }
+	}
+	return null
+}
+
+fn bound(xs: ref Vec[i64]) -> i64 {
+	let at = find(xs, 3)
+	if at != null { return at ?? 0 }
+	return xs[xs.len() - 1]
+}
+
+fn chosen(xs: ref Vec[i64], first: bool) -> i64 {
+	let at = if first { find(xs, 3) } else { find(xs, 4) }
+	if at != null { return at ?? 0 }
+	return xs[xs.len() - 1]
+}
+
+fn assigned(xs: ref Vec[i64]) -> i64 {
+	let mut at: i64? = null
+	at = find(xs, 3)
+	if at != null { return at ?? 0 }
+	return xs[xs.len() - 1]
+}
+
+fn copied(xs: ref Vec[i64]) -> i64 {
+	let a = find(xs, 3)
+	let b = a
+	if b != null { return 1 }
+	return xs[xs.len() - 1]
+}
+
+fn matched(xs: ref Vec[i64]) -> i64 {
+	let at = find(xs, 3)
+	return match at {
+		null => xs[xs.len() - 1],
+		else => 0,
+	}
+}
+
+fn there(xs: ref Vec[i64]) -> i64 {
+	let at = find(xs, 3)
+	if at == null { return 0 }
+	return xs[at ?? 0] + xs[xs.len() - 1]
+}
+
+fn later(xs: ref Vec[i64]) -> i64 {
+	let at = find(xs, 3)
+	let k = at ?? return 0
+	return xs[k]
+}
+
+fn or_first(xs: ref Vec[i64]) -> i64 {
+	if xs.len() == 0 { return 0 }
+	let at = find(xs, 3)
+	let k = at ?? 0
+	return xs[k]
+}
+
+fn up_to(n: i64) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	for i in 0..<n {
+		out.push(i)
+	}
+	return out
+}
+
+fn main() throws {
+	let f = Found { xs: [5] }
+	println(f.of_self())
+	let xs = [7, 3, 8]
+	println(bound(xs) + chosen(xs, true) + assigned(xs) + copied(xs) + matched(xs))
+	println(there(xs) + later(xs) + or_first(xs))
+	let none = up_to(xs.len() - 3)
+	println(there(none) + later(none) + or_first(none))
+	println(bound(none))
+	println(chosen(none, true) + assigned(none) + copied(none) + matched(none))
+}

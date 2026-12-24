@@ -1,0 +1,104 @@
+use std::collections
+use toml
+
+// `toml::write` gives a text `toml::read` reads back as the same value (ADR-338
+// D5, #4619): plain fields, optional ones, a table, a list of tables, maps of
+// values and of structs, and text that needs an escape or a quoted key. The
+// text is one per value, so writing what was read again gives it again.
+
+struct Package {
+	name: String,
+	edition: i64,
+	publish: bool,
+	description: String?,
+	authors: Vec[String],
+}
+
+struct Dependency {
+	name: String,
+	range: String?,
+	public: bool,
+}
+
+struct Version {
+	version: String,
+	subdir: String?,
+	dependencies: Vec[Dependency],
+}
+
+struct Source {
+	path: String,
+	features: Vec[String],
+}
+
+struct File {
+	title: String?,
+	format: i64,
+	package: Package,
+	limits: Limits?,
+	version: Vec[Version],
+	aliases: collections::BTreeMap[String, String],
+	sources: collections::HashMap[String, Source],
+	grid: Vec[Vec[i64]],
+}
+
+struct Limits {
+	most: i64?,
+}
+
+fn round(file: File) throws {
+	let text = toml::write(file)
+	print(text)
+	let again = toml::read[File](text) catch {
+		println(f"not read back: {error}")
+		return
+	}
+	println(f"--- the same value: {again == file}, the same text: {toml::write(again) == text}")
+}
+
+fn main() throws {
+	let mut aliases: collections::BTreeMap[String, String] = collections::BTreeMap()
+	aliases.insert("b", "bee")
+	aliases.insert("a key", "quoted \"twice\"")
+	aliases.insert("", "empty")
+	let mut sources: collections::HashMap[String, Source] = collections::HashMap()
+	for name in ["z", "json", "a-b"] {
+		sources.insert(name.clone(), Source { path: f"../{name}", features: ["x", "y"] })
+	}
+	round(File {
+		title: null,
+		format: -1,
+		package: Package {
+			name: "base85n",
+			edition: 2026,
+			publish: true,
+			description: "both 'kinds' of \"quote\", a \\, a tab\t, a line\nbreak, \u{1b} and é😀",
+			authors: ["a", "b"],
+		},
+		limits: Limits { most: null },
+		version: [
+			Version { version: "0.1.0", subdir: null, dependencies: [] },
+			Version {
+				version: "0.2.0",
+				subdir: "packages/x",
+				dependencies: [
+					Dependency { name: "json", range: "^1", public: true },
+					Dependency { name: "toml", range: null, public: false },
+				],
+			},
+		],
+		aliases: aliases,
+		sources: sources,
+		grid: [[1, 2], [], [3]],
+	})
+	round(File {
+		title: "",
+		format: 0,
+		package: Package { name: "", edition: 0, publish: false, description: null, authors: [] },
+		limits: null,
+		version: [],
+		aliases: collections::BTreeMap(),
+		sources: collections::HashMap(),
+		grid: [],
+	})
+}

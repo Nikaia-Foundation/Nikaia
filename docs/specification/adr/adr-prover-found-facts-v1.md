@@ -248,7 +248,12 @@ Two questions the walk left open, decided the way D2 is, *only found*:
   D12 and, like it, never published (D14). A call
   in a cycle (a recursive `find`) takes the bound as D1's third pass takes a
   loop's: assumed, then proved at every return under the assumption. A
-  written `ensures` is read as it always was.
+  written `ensures` is read as it always was. **Of a result that may be
+  `null` it holds only where it is a value** (amended 2026-12-24): of `let at
+  = find(xs, 3)` the caller's walk knows `at == null || at < xs.len()`, and
+  the bound alone once `at` is known to be there (`at != null`, `at ??
+  return`). Held without the guard it said, on the path where the search
+  found nothing, that `xs` has an element.
 * **Two lists as long as each other** (`row_value[a]` beside `atoms[a]`): a
   found relation between two lists of one value or one body, holding where
   every change of the one's length is matched by the same change of the
@@ -332,6 +337,19 @@ as a fact about the result, as D4's bound is taken. A recursive callee
 takes it as D4 does: assumed, then proved at every return under the
 assumption. It is only found and never published (D14); a written
 `ensures` is read as it always was.
+
+*Amended 2026-12-24 (#4790):* what a call gives, found or written, holds where
+the call has returned and nowhere else. It may speak of the arguments too
+(`x >= 0` of a callee that asserts it), so a question is handed it only where
+the call has returned on its path: not past an `&&`, a `??` or a branch that
+may have passed the call over.
+
+*Amended 2026-12-24 (#4841):* an `assert` may be proved by such a relation: a
+claim the compiler has the fact for is not refused. The claim prover searches
+none itself; what the bounds walk finds is handed to it, and the claims still
+open are asked once more. A relation found on a walk that took a claim still
+open as a fact is not used, since it could prove the claim it rests on. A
+relation of another package's function proves no claim (`NK1263`).
 
 Which relations are tried is the walk's: those its [ADR-prover-walk-v1](adr-prover-walk-v1.md) D1 queries at the call
 sites need (the result against an argument it is compared with, against
@@ -475,6 +493,13 @@ everything. At a call, the walk forgets only the facts about the paths in the
 callee's frame. A frame changes no meaning and no check; it only keeps facts
 the walk now throws away. *Narrowed by D16:* a found relation of a length in
 the frame to its value before the call is a fact again after it.
+
+**A field written past an element or a call** (amended 2026-12-24): the body's
+paths end at the list whose element is reached, so `h.walks[i].at = -9` names
+`h.walks` and no field of `Walk`. The found rules over `Walk.at` are asked for
+nowhere there, so they are not taken as holding in the package; a write of one
+element of such a field's list ends only the rules over its elements. Only the
+type of the field written loses its rule, where that type can be told.
 
 ### D13 — A derived fact is kept, not searched again.
 
