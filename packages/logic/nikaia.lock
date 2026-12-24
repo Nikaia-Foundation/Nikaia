@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
-source = "84677d8178490ee035e712f31c2835d7a3ee4439c627bbbd93d5b2877f1b5c11"
+source = "6c64e4cbb51e0b9c081ff02f6931e4d6443d0b59026ad38161551d517a561822"
 
 [[dependencies]]
 name = "ahash"
@@ -426,6 +426,7 @@ dependencies = [
  "rayon",
  "ref-or-box",
  "regex-automata",
+ "register-hint",
  "rustix",
  "rustls",
  "rustls-native-certs",
@@ -597,6 +598,10 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[dependencies]]
+name = "register-hint"
+version = "0.1.0"
 
 [[dependencies]]
 name = "ring"

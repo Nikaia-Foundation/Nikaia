@@ -46,11 +46,8 @@ pub fn sv_ask_cheap(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudg
         LgAnswer::Unknown { .. } => { },
         _ => { return SvDriven::Answer(fm); },
     }
-    let reals: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let apps: Vec<SvUfTerm> = vec![];
-    let unames: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut why = lg_why();
-    let cnf = match sv_cnf_euf(arena, facts, goal, &reals, &apps, &unames, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return SvDriven::Answer(fm) };
+    let cnf = match sv_cnf_units(arena, facts, goal, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return SvDriven::Answer(fm) };
     if !sv_fast_applies(&cnf) { return SvDriven::Answer(fm); }
     let mut book = match sv_book(&cnf.query) { Some(__nikaia_value) => __nikaia_value, None => return SvDriven::Answer(fm) };
     book.log.limit = sv_params().steps;
