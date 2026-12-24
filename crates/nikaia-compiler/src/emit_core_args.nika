@@ -1136,6 +1136,11 @@ impl EmitState {
 		let boxed_here = i < boxed_mask.len()
 			&& boxed_mask[i]
 			&& !self.facts.boxes_kept.contains(node_key(arg))
+		// **The part the next pass fills** (ADR-tail-calls-v1 D2).
+		if self.emit_tail_is_hole(walk, arg) {
+			self.emit_tail_hole(walk, out, boxed_here, boxed_built)
+			return
+		}
 		// **In the block at hand** (#3865): no read of the running one.
 		let boxed_in = boxed_here && walk.here_block && boxed_built != "new"
 		if boxed_in {

@@ -107,9 +107,11 @@ fn up(c: Cell?) -> Cell? {
 
 A field written after the call is computed before the loop goes on, so it is a
 name, a field or a literal; anything else there could fail or act in another
-order than written, and the call stays a call. Where a later pass fails, the
-error leaves the function and the part already built is freed; nobody has seen
-it.
+order than written, and the call stays a call. So does a call before a field
+that reads through a `mut` parameter, which a later pass may change. So does
+one in an enum with no variant without fields: the field has no empty value.
+Where a later pass fails, the error leaves the function and the part already
+built is freed; nobody has seen it.
 
 ### D3: nothing may be left to do after the call
 
@@ -117,6 +119,9 @@ The call stays an ordinary call where
 
 * a value of this pass with its own `Drop` or `Cleanup` ends after it: that is
   work, and its order is visible;
+* the call stands inside a returned value that holds, anywhere inside, one with
+  its own `Drop` or `Cleanup`: freed after a failure, the part built would end
+  in another order;
 * it stands inside a `catch`, or in a block that does something when it ends;
 * an argument lends a value this pass made, which would have to live on. A
   fallback behind a `??` whose left side is proved not `null` is never made and

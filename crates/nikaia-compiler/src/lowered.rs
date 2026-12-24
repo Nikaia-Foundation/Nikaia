@@ -2071,6 +2071,17 @@ mod emit_tail_calls_lowered {
 pub use emit_tail_calls_lowered::*;
 
 #[allow(unsafe_code)]
+mod emit_tail_holes_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/emit_tail_holes.rs");
+}
+#[allow(unused_imports)]
+pub use emit_tail_holes_lowered::*;
+
+#[allow(unsafe_code)]
 mod emit_text_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3083,6 +3094,17 @@ mod tail_calls_lowered {
 pub use tail_calls_lowered::*;
 
 #[allow(unsafe_code)]
+mod tail_holes_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/tail_holes.rs");
+}
+#[allow(unused_imports)]
+pub use tail_holes_lowered::*;
+
+#[allow(unsafe_code)]
 mod tasks_view_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3794,6 +3816,10 @@ pub mod emit_tail_calls {
     #[allow(unused_imports)]
     pub use super::{EmitTailLoop};
 }
+pub mod emit_tail_holes {
+    #[allow(unused_imports)]
+    pub use super::{EmitTailFill, EmitTailHoles, EmitTailLead};
+}
 pub mod emit_text {
     #[allow(unused_imports)]
     pub use super::{format_of, truncating, checked};
@@ -4150,6 +4176,10 @@ pub mod tail_calls {
     #[allow(unused_imports)]
     pub use super::{TailCall, TailWalk};
 }
+pub mod tail_holes {
+    #[allow(unused_imports)]
+    pub use super::{TailHole, TailHoles};
+}
 pub mod tasks_view {
     #[allow(unused_imports)]
     pub use super::{tasks_view_show};
@@ -4301,4 +4331,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "a4640ecdeef62846ce988cd67f3e2674a891fe67d5bdde557888de65d3aae39d";
+pub const LOWERED_DIGEST: &str = "bdaacfea02f5bbf24135ff16e7aa4fbb55b8369d50ca122fad55d7bd12fdda0a";

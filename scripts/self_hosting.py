@@ -260,6 +260,8 @@ COMPILER_NIKA = {
     "check_overflow.nika": "check: an operation on constants that overflows, the wrap a slot takes, unsigned slots, moved refusals (0.0.900)",
     "tail_calls.nika": "check: which self calls at a function's end start its body again (#4761)",
     "emit_tail_calls.nika": "emit: a self call at a function's end written as a loop (#4761)",
+    "tail_holes.nika": "check: which self calls inside the value handed back fill a hole (ADR-tail-calls-v1 D2)",
+    "emit_tail_holes.nika": "emit: a self call inside the value handed back written as a loop (ADR-tail-calls-v1 D2)",
     "check_arguments.nika": "check: the count and the types of what a call passes (C-5h, arguments) (0.0.905)",
     "check_copies.nika": "check: which declared types derive Copy, what the types beside are made of (0.0.900)",
     "check_collect.nika": "check: the program's structs, enums and bounds collected before the walk (0.0.900)",

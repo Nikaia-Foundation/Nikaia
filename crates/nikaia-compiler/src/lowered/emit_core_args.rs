@@ -641,6 +641,10 @@ impl EmitState {
             return Ok(());
         }
         let boxed_here = ((i) as usize) < boxed_mask.len() && *unsafe { nikaia_std::proven::read(&boxed_mask, (i) as usize) } && !self.facts.boxes_kept.contains(&node_key(arg));
+        if self.emit_tail_is_hole(&walk, Some(arg)) {
+            self.emit_tail_hole(walk, out, boxed_here, boxed_built);
+            return Ok(());
+        }
         let boxed_in = boxed_here && walk.here_block && boxed_built != "new";
         if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in(", boxed_built)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
         let node = node_key(arg);

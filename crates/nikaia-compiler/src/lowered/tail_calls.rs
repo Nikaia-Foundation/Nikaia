@@ -28,6 +28,8 @@ impl<'a> TailName<'a> {
 
 pub(crate) trait TailSites {
     fn found(&mut self, call: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]);
+    fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]);
+    fn ended(&mut self, value: &Expr);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -39,6 +41,15 @@ impl TailSites for TailListed {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn found(&mut self, call: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) { self.calls.push(node_key(call)); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) {
+        let call = match tail_hole_part(cell, place) { Some(__nikaia_value) => __nikaia_value, None => return };
+        self.calls.push(node_key(call));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn ended(&mut self, value: &Expr) { }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -150,6 +161,12 @@ pub(crate) fn tail_last<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, names
         to.found(expr, names, held, loops);
         return;
     }
+    let place = tail_hole_place(own, expr);
+    if place >= 0 {
+        to.filled(expr, place, names, held, loops);
+        return;
+    }
+    to.ended(expr);
     tail_branches(own, expr, names, held, loops, true, to);
 }
 
@@ -267,26 +284,27 @@ pub(crate) fn tail_a_plain_std_type(name: &str) -> bool { ::core::convert::ident
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tail_harmless(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, seen: &mut collections::BTreeSet<String>) -> bool {
+pub(crate) fn tail_harmless(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, within: bool, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.is_a_view() || copies_plainly(ty) { return true; }
     match ty.unseen() {
         Ty::Named { ref name, ref args, .. } => {
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { tail_harmless(world, arg, seen) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { tail_harmless(world, arg, within, seen) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
             for ending in ["Drop", "Cleanup"] { if check_implements_in(world.own, ending, &check_base(name)) { return false; } }
             let contract = world.own.types.get(nikaia_std::index::as_text(&name));
             match contract {
                 Some(one) => {
                     if !seen.insert(nikaia_std::block::Text::from(name.to_string())) { return true; }
                     if one.fields.is_empty() && one.variants.is_empty() && !one.copies { return false; }
-                    for field in one.fields.iter() { if !tail_harmless(world, &field.ty, seen) { return false; } }
-                    for variant in one.variants.iter() { for part in variant.holds.iter() { if !tail_harmless(world, &part.ty, seen) { return false; } } }
+                    for field in one.fields.iter() { if !tail_harmless(world, &field.ty, !args.is_empty(), seen) { return false; } }
+                    for variant in one.variants.iter() { for part in variant.holds.iter() { if !tail_harmless(world, &part.ty, !args.is_empty(), seen) { return false; } } }
                     true
                 },
                 None => tail_a_plain_std_type(name),
             }
         },
-        Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { tail_harmless(world, part, seen) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); tail_harmless(world, inner, seen) },
+        Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { tail_harmless(world, part, within, seen) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); tail_harmless(world, inner, within, seen) },
+        Ty::Var { .. } => within,
         Ty::OpenInteger => true,
         Ty::Never => true,
         Ty::Pointed { .. } => true,
@@ -298,7 +316,7 @@ pub(crate) fn tail_harmless(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, 
 // this was written - see `contracts::sync`.
 pub(crate) fn tail_harmless_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-    tail_harmless(world, ty, &mut seen)
+    tail_harmless(world, ty, false, &mut seen)
 }
 
 pub(crate) fn tail_makes_nothing(expr: &Expr) -> bool { matches!(expr, Expr::LitInt { .. } | Expr::LitStr { .. } | Expr::LitFloat(_, _) | Expr::LitChar(_, _) | Expr::LitBool(_, _) | Expr::LitNull(_) | Expr::LitInterpolated { .. } | Expr::Variable(_, _) | Expr::Path(_, _) | Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. } | Expr::Range { .. } | Expr::Cast { .. } | Expr::Closure { .. } | Expr::TypeArgument(_, _) | Expr::Return(_, _) | Expr::Break(_) | Expr::Continue(_)) }
@@ -426,8 +444,12 @@ impl CheckState {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tail_judged(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block, outer: TailWalk) {
     if state.flow.tails.on {
-        let judged = state.tail_answers(world, key, name, receiver, args, config, params, body);
-        if !judged.is_empty() { state.facts.tail_calls.insert(nikaia_std::block::Text::from(key.to_string()), judged); }
+        let (calls, holes) = state.tail_answers(world, key, name, receiver, args, config, params, body);
+        match holes {
+            Some(found) => { state.facts.tail_holes.insert(nikaia_std::block::Text::from(key.to_string()), found); },
+            None => { },
+        }
+        if !calls.is_empty() { state.facts.tail_calls.insert(nikaia_std::block::Text::from(key.to_string()), calls); }
     }
     state.flow.tails = outer;
 }
@@ -443,6 +465,9 @@ pub(crate) struct TailJudge<'a, 'a1, 'a2, 'a3> {
     pub(crate) recv: i64,
     pub(crate) lent: Vec<bool>,
     pub(crate) judged: Vec<TailCall>,
+    pub(crate) holes: Vec<TailHole>,
+    pub(crate) ends: Vec<TailEnd>,
+    pub(crate) mutable: Vec<bool>,
 }
 impl<'a, 'a1, 'a2, 'a3> TailJudge<'a, 'a1, 'a2, 'a3> {
     #[allow(dead_code)]
@@ -456,22 +481,45 @@ impl<'a> TailSites for TailJudge<'a, 'a, 'a, 'a> {
         let one = match self.state.tail_answer_of(self, call, names, held, loops) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.judged.push(one);
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) {
+        let call = match tail_hole_part(cell, place) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let one = match self.state.tail_answer_of(self, call, names, held, loops) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let hole = match self.state.tail_hole_of(self, cell, place, call, one, names) { Some(__nikaia_value) => __nikaia_value, None => return };
+        self.holes.push(hole);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn ended(&mut self, value: &Expr) {
+        match tail_end_of(self.world.words, value) {
+            Some(end) => { self.ends.push(end); },
+            None => { },
+        }
+    }
 }
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn tail_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block) -> Vec<TailCall> {
-        let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    pub(crate) fn tail_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block) -> (Vec<TailCall>, Option<TailHoles>) {
+        let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return (vec![], None) };
         let mut lent: Vec<bool> = vec![];
         lent.reserve(params.iter().size_hint().0); for param in params.iter() { lent.push(!nikaia_std::list::contains(&contract.keeps, &param) && !nikaia_std::list::contains(&contract.by_value, &param)); }
         if self.facts.by_value_self.contains(nikaia_std::index::as_text(&key)) { { let __nikaia_stored = false; (lent)[0usize] = __nikaia_stored; } }
-        for arg in args.iter() { if arg.is_comptime || arg.maybe_comptime { return vec![]; } }
+        for arg in args.iter() { if arg.is_comptime || arg.maybe_comptime { return (vec![], None); } }
+        let mut mutable: Vec<bool> = vec![];
+        match receiver {
+            Some(on) => { mutable.push(on.is_mut); },
+            None => { },
+        }
+        mutable.reserve(args.iter().size_hint().0); for arg in args.iter() { mutable.push(arg.mutable); }
         let own = TailFunction { key: nikaia_std::block::Text::from(key.to_string()), name: nikaia_std::block::Text::from(name.to_string()), method: receiver.is_some(), words: world.words };
-        let mut judge = TailJudge { state: self, world, key: nikaia_std::block::Text::from(key.to_string()), args: args.len() as i64, config, params, recv: if receiver.is_some() { 1 } else { 0 }, lent, judged: vec![] };
+        let mut judge = TailJudge { state: self, world, key: nikaia_std::block::Text::from(key.to_string()), args: args.len() as i64, config, params, recv: if receiver.is_some() { 1 } else { 0 }, lent, judged: vec![], holes: vec![], ends: vec![], mutable };
         tail_sites(&own, body, params, &mut judge);
-        judge.judged
+        let holes = self.tail_holes_of(&judge, body);
+        (judge.judged, holes)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

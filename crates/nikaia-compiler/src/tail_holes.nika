@@ -1,0 +1,557 @@
+// crates/nikaia-compiler/src/tail_holes.nika
+//
+// **Which self calls fill a hole** (ADR-tail-calls-v1 D2, #4761): one that is
+// a part of the struct or the variant the function hands back. The new value
+// is built with that part empty, and a loop goes on by filling it.
+// `tail_calls.nika` finds the calls and judges what ends after them; here is
+// what the value around the call has to be. `emit_tail_holes.nika` writes it.
+//
+// It stays a call where a part written after the call is more than a name, a
+// field or a literal, or reads through a `mut` parameter, where the value holds
+// something with its own `Drop` or `Cleanup`, and where the empty place has no
+// value: the type of the part is neither nullable nor an enum with a variant
+// that holds nothing.
+
+/// **A constructor whose hole the next pass fills**: `cell` is its node, `call`
+/// what the call in it is to the next pass. The value is of the type `owner`,
+/// and the hole its field `field`, or, of a variant whose parts have no names,
+/// the part `place` of `count`. `option` and `plain` as in `TailHoles`.
+pub struct TailHole {
+	pub cell: i64,
+	pub call: TailCall,
+	pub owner: String,
+	pub option: bool,
+	pub plain: bool,
+	pub field: String,
+	pub place: i64,
+	pub count: i64,
+}
+
+/// The holes of one function, all of one type. `option`: the hole is a `T?`,
+/// empty as `null`; else it is empty as the variant `empty`. `plain`: the
+/// function hands back a `T` and the hole is a `T?`. `ends` are the values
+/// handed back that are the empty one. `lead`: 1 where the body starts with
+/// `if TEST { return VALUE }`, 2 where it is a `match` whose first arm is a
+/// variant that holds nothing and hands back a value without a call.
+pub struct TailHoles {
+	pub holes: Vec[TailHole],
+	pub option: bool,
+	pub plain: bool,
+	pub empty: String,
+	pub ends: Vec[i64],
+	pub lead: i64,
+}
+
+/// **A value handed back that may be the empty one**: `null`, or a variant
+/// `unit` named with nothing after it.
+struct TailEnd {
+	node: i64,
+	unit: String,
+}
+
+/// `value` as one of these; `null` for any other.
+fn tail_end_of(words: ref winnow_grammar::InternerContext, value: ref Expr) -> TailEnd? {
+	return match value {
+		Expr::LitNull(_) => TailEnd { node: node_key(value), unit: "" },
+		Expr::Path(segments, _) if segments.len() == 2 => TailEnd {
+			node: node_key(value),
+			unit: words.resolve(segments[1]).clone(),
+		},
+		else => null,
+	}
+}
+
+/// The parts of a constructor as they are written, a field given by its name
+/// alone as `null`; none for anything else.
+fn tail_hole_parts(expr: ref Expr) -> Vec[ref Expr?] {
+	let mut out: Vec[ref Expr?] = []
+	match expr {
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				match field.value {
+					value => out.push(value),
+					null => out.push(null),
+				}
+			}
+		},
+		Expr::Call { func, args, config, .. } => {
+			let a_path = match func {
+				Expr::Path(segments, _) => segments.len() == 2,
+				else => false,
+			}
+			if a_path && config.len() == 0 {
+				for arg in args {
+					out.push(arg)
+				}
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+fn tail_hole_part(expr: ref Expr, place: i64) -> ref Expr? {
+	let parts = tail_hole_parts(expr)
+	if place < 0 || place >= parts.len() {
+		return null
+	}
+	return parts[place]
+}
+
+/// The place of the one part that is a self call; `-1` where there is none or
+/// more than one.
+fn tail_hole_place(own: ref TailFunction, expr: ref Expr) -> i64 {
+	let mut found = -1
+	let mut at = 0
+	for part in tail_hole_parts(expr) {
+		match part {
+			value => {
+				if tail_a_self_call(own, value) {
+					if found >= 0 {
+						return -1
+					}
+					found = at
+				}
+			},
+			null => {},
+		}
+		at += 1
+	}
+	return found
+}
+
+/// `T` and whether the type is `T?`, of a type of a name; `null` for a view
+/// and any other.
+fn tail_hole_type(ty: ref Ty) -> (String, bool)? {
+	if ty.is_a_view() {
+		return null
+	}
+	return match ty.unseen() {
+		Ty::Named { name, .. } => (name.clone(), false),
+		Ty::Nullable(inner) => match inner.unseen() {
+			Ty::Named { name, .. } => if inner.is_a_view() { null } else { (name.clone(), true) },
+			else => null,
+		},
+		else => null,
+	}
+}
+
+/// A value nothing is done for: a name, a field of one, a literal, `null`, or a
+/// variant or a constant.
+fn tail_hole_plain(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		Expr::LitStr { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitNull(_) => true,
+		Expr::Variable(_, _) => true,
+		Expr::Path(_, _) => true,
+		Expr::Field { base, .. } => tail_hole_plain(base),
+		else => false,
+	}
+}
+
+/// The value of a leading test: plain, or a constructor of plain parts.
+fn tail_hole_lead_value(expr: ref Expr) -> bool {
+	if tail_hole_plain(expr) {
+		return true
+	}
+	let parts = tail_hole_parts(expr)
+	if parts.len() == 0 {
+		return false
+	}
+	for part in parts {
+		match part {
+			value => {
+				if !tail_hole_plain(value) {
+					return false
+				}
+			},
+			null => {},
+		}
+	}
+	return true
+}
+
+/// The name a place starts at.
+fn tail_hole_root(expr: ref Expr) -> winnow_grammar::Symbol? {
+	return match expr {
+		Expr::Variable(name, _) => name,
+		Expr::Field { base, .. } => tail_hole_root(base),
+		else => null,
+	}
+}
+
+impl CheckState {
+	/// The hole of a constructor whose call may be the next pass; `null` where
+	/// the call stays one.
+	fn tail_hole_of(
+		ref self,
+		judge: ref TailJudge,
+		cell: ref Expr,
+		place: i64,
+		call: ref Expr,
+		answer: TailCall,
+		names: ref Vec[TailName],
+	) -> TailHole? sync {
+		let world = judge.world
+		let words = world.words
+		let built = self.flow.tails.types.get(node_key(cell)) ?? return null
+		let (owner, _) = tail_hole_type(built) ?? return null
+		// **What it holds would end in another order** where a later pass fails.
+		if !tail_harmless_type(world, built) {
+			return null
+		}
+		let result = self.flow.tails.types.get(node_key(call)) ?? return null
+		let handed = tail_hole_type(result) ?? return null
+		if handed.0 != owner {
+			return null
+		}
+		let contract = world.own.types.get(owner) ?? return null
+		let mut field: String = ""
+		let mut count = 0
+		let mut holds: Vec[FieldContract] = []
+		let mut positional = false
+		match cell {
+			Expr::StructLit { name, fields, .. } => {
+				let written = words.resolve(name)
+				let last = written.rsplit("::").next() ?? ""
+				if contract.variants.len() == 0 {
+					holds = contract.fields.clone()
+				} else {
+					for variant in contract.variants {
+						if variant.name == last {
+							holds = variant.holds.clone()
+						}
+					}
+				}
+				if place >= fields.len() {
+					return null
+				}
+				field = words.resolve(fields[place].name).clone()
+			},
+			Expr::Call { func, args, .. } => {
+				let last = match func {
+					Expr::Path(segments, _) if segments.len()
+						== 2 => words.resolve(segments[1]).clone(),
+					else => return null,
+				}
+				let mut known = false
+				for variant in contract.variants {
+					if variant.name == last && variant.positional {
+						holds = variant.holds.clone()
+						known = true
+					}
+				}
+				if !known || holds.len() != args.len() {
+					return null
+				}
+				positional = true
+				count = args.len()
+			},
+			else => return null,
+		}
+		let mut into: Ty? = null
+		let mut at = 0
+		for one in holds {
+			let wanted = if positional { at == place } else { one.name == field }
+			if wanted {
+				into = one.ty.clone()
+			}
+			at += 1
+		}
+		let hole = tail_hole_type(into ?? return null) ?? return null
+		// A `T?` handed into a `T` is no part of its own.
+		if hole.0 != owner || (handed.1 && !hole.1) {
+			return null
+		}
+		// **What is written before the call ends unseen, and what is written
+		// after it is read as if the call had been made.**
+		at = 0
+		for part in tail_hole_parts(cell) {
+			let here = at
+			at += 1
+			let value = match part {
+				one => one,
+				null => {
+					// The shorthand `Cell { value }` reads a name.
+					if here > place
+						&& !self.tail_hole_shorthand_after(judge, cell, here, call, names) {
+						return null
+					}
+					continue
+				},
+			}
+			if here < place && !self.tail_ends_unseen(world, value) {
+				return null
+			}
+			if here > place && !self.tail_hole_read_after(judge, value, call, names) {
+				return null
+			}
+		}
+		return TailHole {
+			cell: node_key(cell),
+			call: answer,
+			owner: owner,
+			option: hole.1,
+			plain: hole.1 && !handed.1,
+			field: field,
+			place: place,
+			count: count,
+		}
+	}
+
+	/// **A part after the call may be read before it**: the next pass cannot
+	/// change it.
+	fn tail_hole_read_after(
+		ref self,
+		judge: ref TailJudge,
+		value: ref Expr,
+		call: ref Expr,
+		names: ref Vec[TailName],
+	) -> bool sync {
+		if !tail_hole_plain(value) {
+			return false
+		}
+		let root = tail_hole_root(value) ?? return true
+		return self.tail_hole_unchanged(
+			judge,
+			judge.world.words.resolve(root),
+			call,
+			names,
+			names.len(),
+		)
+	}
+
+	/// The same of a field given by its name alone.
+	fn tail_hole_shorthand_after(
+		ref self,
+		judge: ref TailJudge,
+		cell: ref Expr,
+		at: i64,
+		call: ref Expr,
+		names: ref Vec[TailName],
+	) -> bool sync {
+		let name = match cell {
+			Expr::StructLit { fields, .. } => judge.world.words.resolve(fields[at].name),
+			else => return false,
+		}
+		return self.tail_hole_unchanged(judge, name, call, names, names.len())
+	}
+
+	/// Whether the next pass cannot change what a name stands for: it is no
+	/// `mut` parameter and no place in one.
+	fn tail_hole_unchanged(
+		ref self,
+		judge: ref TailJudge,
+		name: String,
+		call: ref Expr,
+		names: ref Vec[TailName],
+		below: i64,
+	) -> bool sync {
+		let scope = self.flow.tails.scopes.get(node_key(call)) ?? return false
+		let mut a_copy = false
+		for local in scope {
+			if local.name == name {
+				// Below another of its name, the type is that one's.
+				a_copy = below == names.len()
+					&& copies_plainly(local.ty)
+					&& !local.ty.is_a_view()
+			}
+		}
+		let bound = self.tail_bound(names, name, below)
+		if bound < 0 {
+			return false
+		}
+		let param = names[bound].param
+		if param >= 0 {
+			return param >= judge.mutable.len() || !judge.mutable[param]
+		}
+		if a_copy {
+			return true
+		}
+		let from = names[bound].from ?? return true
+		for node in check_visit_preorder(from) {
+			let read = match node {
+				Expr::Variable(read, _) => read,
+				else => continue,
+			}
+			let word = judge.world.words.resolve(read)
+			if self.tail_bound(names, word, bound) >= 0
+				&& !self.tail_hole_unchanged(judge, word, call, names, bound) {
+				return false
+			}
+		}
+		return true
+	}
+
+	/// **The test a body starts with, where it may be asked before the body is
+	/// entered**: it only reads and compares, so it cannot fail, pause or
+	/// change anything, and nobody sees it asked twice.
+	fn tail_hole_lead(ref self, world: ref CheckWorld, body: ref Block, option: bool) -> i64 sync {
+		if body.stmts.len() == 0 {
+			return 0
+		}
+		let first = match body.stmts[0].node {
+			Stmt::Expr(expr) => expr,
+			Stmt::Return(value) => value ?? return 0,
+			else => return 0,
+		}
+		match first {
+			Expr::If { cond, then_branch, else_branch, .. } => {
+				if else_branch != null || then_branch.stmts.len() != 1 || body.stmts.len() == 1 {
+					return 0
+				}
+				let value = match then_branch.stmts[0].node {
+					Stmt::Return(handed) => handed ?? return 0,
+					else => return 0,
+				}
+				if self.tail_hole_test(world, cond) && tail_hole_lead_value(value) {
+					return 1
+				}
+			},
+			Expr::Match { value, arms, .. } => {
+				let a_name = match value {
+					Expr::Variable(_, _) => true,
+					else => false,
+				}
+				if !a_name || arms.len() < 2 || body.stmts.len() != 1 {
+					return 0
+				}
+				let arm = arms[0]
+				let a_unit = match arm.pattern {
+					MatchPattern::Path(segments) => segments.len() == 2,
+					else => false,
+				}
+				// A `T` handed back as a `T?` is wrapped around the whole `match`.
+				let a_null = match arm.body {
+					Expr::LitNull(_) => true,
+					else => false,
+				}
+				if a_unit
+					&& arm.guard == null
+					&& (a_null || !option)
+					&& tail_hole_lead_value(arm.body) {
+					return 2
+				}
+			},
+			else => {},
+		}
+		return 0
+	}
+
+	/// A test that only reads and compares numbers, text and `null`.
+	fn tail_hole_test(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+		return match expr {
+			Expr::Unary { op, expr: inner, .. } => {
+				let a_not = match op {
+					UnaryOp::Not => true,
+					else => false,
+				}
+				a_not && self.tail_hole_test(world, inner)
+			},
+			Expr::Binary { op, lhs, rhs, .. } => {
+				let joins = match op {
+					BinaryOp::And | BinaryOp::Or => true,
+					else => false,
+				}
+				if joins {
+					return self.tail_hole_test(world, lhs) && self.tail_hole_test(world, rhs)
+				}
+				let compares = match op {
+					BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => true,
+					else => false,
+				}
+				let against_null = match rhs {
+					Expr::LitNull(_) => true,
+					else => false,
+				}
+				compares
+					&& (against_null && tail_hole_plain(lhs)
+							|| self.tail_hole_compared(world, lhs)
+							&& self.tail_hole_compared(world, rhs))
+			},
+			else => self.tail_hole_compared(world, expr),
+		}
+	}
+
+	/// A number, a `bool` or text read from a place, or a length.
+	fn tail_hole_compared(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+		let ty = self.flow.tails.types.get(node_key(expr)) ?? return false
+		let plain = copies_plainly(ty) || ty.unseen().text() == "String"
+		if !plain {
+			return false
+		}
+		return match expr {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let named = world.words.resolve(method)
+				let callee = self.facts.method_callees[node_key(receiver)] ?? ""
+				(named == "len" || named == "is_empty")
+					&& args.len() == 0
+					&& !world.own.functions.contains_key(callee)
+					&& tail_hole_plain(receiver)
+			},
+			else => tail_hole_plain(expr),
+		}
+	}
+}
+
+impl CheckState {
+	/// **The holes of a function**, once every value it hands back is known.
+	fn tail_holes_of(
+		ref self,
+		judge: ref TailJudge,
+		body: ref Block,
+	) -> TailHoles? sync {
+		if judge.holes.len() == 0 {
+			return null
+		}
+		let first = judge.holes[0]
+		let nullable = first.option
+		let world = judge.world
+		let types = world.own.types.get(first.owner) ?? return null
+		// One hole's type for the whole loop: the place it goes on from is one.
+		let mut holes: Vec[TailHole] = []
+		for one in judge.holes {
+			if one.option == nullable {
+				holes.push(one.clone())
+			}
+		}
+		let mut empty: String = ""
+		if !nullable {
+			let mut units: Vec[String] = []
+			for variant in types.variants {
+				if variant.holds.len() == 0 {
+					units.push(variant.name.clone())
+				}
+			}
+			if units.len() == 0 {
+				return null
+			}
+			// The one the function ends with is written least often.
+			empty = units[0].clone()
+			for end in judge.ends {
+				if units.contains(end.unit) {
+					empty = end.unit.clone()
+					break
+				}
+			}
+		}
+		let mut ends: Vec[i64] = []
+		for end in judge.ends {
+			if (end.unit == "") == nullable && end.unit == empty {
+				ends.push(end.node)
+			}
+		}
+		return TailHoles {
+			holes: holes,
+			option: nullable,
+			plain: first.plain,
+			empty: empty,
+			ends: ends,
+			lead: self.tail_hole_lead(world, body, nullable && !first.plain),
+		}
+	}
+}

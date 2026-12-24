@@ -29,11 +29,24 @@ pub struct EmitTailLoop {
 	/// The function's result, where what stands around a call asks for its
 	/// type: text both kinds of flow into.
 	pub typed: String,
+	/// The label of a turn.
+	pub label: String,
+	/// The self calls inside the value handed back (`emit_tail_holes.nika`).
+	pub holes: EmitTailHoles,
 }
 
 impl EmitTailLoop {
 	pub fn nothing() -> EmitTailLoop {
-		return EmitTailLoop { open: false, params: [], recv: 0, calls: [], changed: [], typed: "" }
+		return EmitTailLoop {
+			open: false,
+			params: [],
+			recv: 0,
+			calls: [],
+			changed: [],
+			typed: "",
+			label: "'__nikaia_again",
+			holes: EmitTailHoles::nothing(),
+		}
 	}
 }
 
@@ -157,45 +170,49 @@ impl EmitState {
 			planned.typed = returned.clone()
 		}
 		for call in found {
-			// A parameter with no place at the call is the lowering's own.
-			if recv + call.args.len() as i64 != params.len() as i64 {
-				continue
+			if self.emit_tail_fits(planned, call) {
+				planned.calls.push(call.clone())
 			}
-			if call.loops.iter().any(fn(opened) { self.facts.turn_loops.contains(opened) }) {
-				continue
-			}
-			let mut answers = call.args.clone()
-			if recv == 1 {
-				answers.insert(0, call.receiver)
-			}
-			let mut fits = true
-			let mut place = 0
-			for answer in answers {
-				if answer != TAIL_SAME {
-					let ty = emit_tail_type(params[place])
-					if ty.contains("impl ") || ty.contains("for<") {
-						fits = false
-					}
-					if answer == TAIL_MADE && emit_tail_views(ty) {
-						fits = false
-					}
-				}
-				place += 1
-			}
-			if !fits {
-				continue
-			}
-			place = 0
-			for answer in answers {
-				if answer != TAIL_SAME && !planned.changed.contains(place) {
-					planned.changed.push(place)
-				}
-				place += 1
-			}
-			planned.calls.push(call.clone())
 		}
 		planned.changed.sort()
 		return planned
+	}
+
+	/// Whether a call can start the next turn: then the parameters it changes
+	/// are among the loop's.
+	fn emit_tail_fits(ref self, mut planned: EmitTailLoop, call: ref TailCall) -> bool sync {
+		// A parameter with no place at the call is the lowering's own.
+		if planned.recv + call.args.len() as i64 != planned.params.len() as i64 {
+			return false
+		}
+		if call.loops.iter().any(fn(opened) { self.facts.turn_loops.contains(opened) }) {
+			return false
+		}
+		let mut answers = call.args.clone()
+		if planned.recv == 1 {
+			answers.insert(0, call.receiver)
+		}
+		let mut place = 0
+		for answer in answers {
+			if answer != TAIL_SAME {
+				let ty = emit_tail_type(planned.params[place])
+				if ty.contains("impl ") || ty.contains("for<") {
+					return false
+				}
+				if answer == TAIL_MADE && emit_tail_views(ty) {
+					return false
+				}
+			}
+			place += 1
+		}
+		place = 0
+		for answer in answers {
+			if answer != TAIL_SAME && !planned.changed.contains(place) {
+				planned.changed.push(place)
+			}
+			place += 1
+		}
+		return true
 	}
 
 	/// A function's body, as a loop where a self call at its end starts it
@@ -216,7 +233,7 @@ impl EmitState {
 	) sync throws {
 		let mut planned = walk.tail.clone()
 		walk.tail = EmitTailLoop::nothing()
-		if planned.calls.len() == 0 {
+		if planned.calls.len() == 0 && !planned.holes.on {
 			self.emit_function_body(
 				world,
 				walk,
@@ -262,50 +279,7 @@ impl EmitState {
 			out.append(inner)
 			return
 		}
-		if planned.recv == 1 && planned.changed.contains(0) {
-			let places = emit_tail_words(inner.buf, "self")
-			let mut at = places.len()
-			while at > 0 {
-				at = at - 1
-				inner.insert_at(places[at], "__nikaia_")
-			}
-		}
-		let pad = "    ".repeat(depth + 1)
-		let mut types: Vec[String] = []
-		let mut lets = String()
-		let mut puts = String()
-		let mut nth = 0
-		for place in planned.changed {
-			let param = planned.params[place]
-			let name = emit_tail_name(param)
-			let from = if name == "__nikaia_self" { "self" } else { name.clone() }
-			types.push(emit_tail_type(param))
-			lets.push_str(f"{pad}let mut {name} = {from};\n")
-			let part = if planned.changed.len() == 1 { "" } else { f".{nth}" }
-			puts.push_str(f"{pad}        {name} = __nikaia_next{part};\n")
-			nth += 1
-		}
-		// A parameter only handed on as it is was used by the call.
-		let mut place = 0
-		for param in planned.params {
-			let name = emit_tail_name(param)
-			if name != "__nikaia_self"
-				&& !planned.changed.contains(place)
-				&& emit_tail_words(inner.buf, name).is_empty() {
-				lets.push_str(f"{pad}let _ = &{name};\n")
-			}
-			place += 1
-		}
-		let ty = if types.len() == 1 { types[0].clone() } else { f"({types.join(", ")})" }
-		out.push("{\n")
-		for line in prelude {
-			out.push(f"{pad}{line}\n")
-		}
-		out.push(lets)
-		out.push(f"{pad}loop {{\n{pad}    #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]\n")
-		out.push(f"{pad}    let __nikaia_next: {ty} = '__nikaia_again: {{ return ")
-		out.append(inner)
-		out.push(f" }};\n{pad}    #[allow(unused_assignments)]\n{pad}    {{\n{puts}{pad}    }}\n{pad}}}\n{"    ".repeat(depth)}}}")
+		emit_tail_frame(out, inner, planned, prelude, "return ", depth, false)
 	}
 
 	/// **The call that starts the next turn**, where `node` is one. False
@@ -327,14 +301,38 @@ impl EmitState {
 			return false
 		}
 		let at = node_key(node)
-		let planned = walk.tail.clone()
+		let mut hole: TailHole? = null
+		if walk.tail.holes.filling && walk.tail.holes.facts.ends.contains(at) {
+			out.push(walk.tail.holes.done.clone())
+			return true
+		}
+		for one in walk.tail.holes.facts.holes {
+			if one.cell == at {
+				hole = one.clone()
+			}
+		}
+		match hole {
+			one => return self.emit_tail_around(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				one,
+				depth,
+				flow,
+				scope,
+			),
+			null => {},
+		}
 		let mut found: TailCall? = null
-		for call in planned.calls {
+		for call in walk.tail.calls {
 			if call.node == at {
 				found = call.clone()
 			}
 		}
 		let call = found ?? return false
+		let planned = walk.tail.clone()
 		let mut lets = EmitOut::empty()
 		let mut parts: Vec[EmitOut] = []
 		walk.tail.open = false
@@ -363,7 +361,7 @@ impl EmitState {
 		if planned.typed != "" {
 			out.push(f"let __nikaia_never: {planned.typed} = ")
 		}
-		out.push("break '__nikaia_again")
+		out.push(f"break {planned.label}")
 		if parts.len() > 0 {
 			out.push(if parts.len() == 1 { " " } else { " (" })
 			let count = parts.len()
@@ -638,4 +636,60 @@ fn emit_text_method(world: ref EmitWorld, node: ref Expr) -> String {
 		Expr::MethodCall { method, .. } => emit_text(world, method),
 		else => "",
 	}
+}
+
+/// **The loop around a turn**: `opens` stands before the turn's text; `bound`:
+/// the changed parameters have the loop's names already.
+fn emit_tail_frame(
+	mut out: EmitOut,
+	turn: EmitOut,
+	planned: ref EmitTailLoop,
+	prelude: ref Vec[String],
+	opens: String,
+	depth: i64,
+	bound: bool,
+) {
+	let mut inner = turn
+	if planned.recv == 1 && planned.changed.contains(0) {
+		emit_tail_renamed(inner)
+	}
+	let pad = "    ".repeat(depth + 1)
+	let mut types: Vec[String] = []
+	let mut lets = String()
+	let mut puts = String()
+	let mut nth = 0
+	for place in planned.changed {
+		let param = planned.params[place]
+		let name = emit_tail_name(param)
+		let from = if name == "__nikaia_self" && !bound { "self" } else { name.clone() }
+		types.push(emit_tail_type(param))
+		lets.push_str(f"{pad}let mut {name} = {from};\n")
+		let part = if planned.changed.len() == 1 { "" } else { f".{nth}" }
+		puts.push_str(f"{pad}        {name} = __nikaia_next{part};\n")
+		nth += 1
+	}
+	// A parameter only handed on as it is was used by the call.
+	let mut place = 0
+	for param in planned.params {
+		let name = emit_tail_name(param)
+		if name != "__nikaia_self"
+			&& !planned.changed.contains(place)
+			&& emit_tail_words(inner.buf, name).is_empty() {
+			lets.push_str(f"{pad}let _ = &{name};\n")
+		}
+		place += 1
+	}
+	let ty = if types.len() == 1 { types[0].clone() } else { f"({types.join(", ")})" }
+	out.push("{\n")
+	for line in prelude {
+		out.push(f"{pad}{line}\n")
+	}
+	out.push(lets)
+	if planned.holes.on && opens == "" {
+		out.push(f"{pad}let mut __nikaia_hole = __nikaia_hole;\n")
+	}
+	out.push(f"{pad}loop {{\n{pad}    #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]\n")
+	out.push(f"{pad}    let __nikaia_next: {ty} = {planned.label}: {{ {opens}")
+	out.append(inner)
+	out.push(f" }};\n{pad}    #[allow(unused_assignments)]\n{pad}    {{\n{puts}{pad}    }}\n{pad}}}\n{"    ".repeat(depth)}}}")
 }

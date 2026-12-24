@@ -1,0 +1,350 @@
+// ADR-tail-calls-v1 D2 (#4761): a self call that is one part of the value a
+// function hands back fills the hole of the last cell, a turn each: a list of
+// a million cells is rebuilt in one frame. A call after which a value of this
+// pass ends, or whose place has no empty value, stays a call: the order of the
+// lines `drop` writes is the check. **Each long list is taken apart by a
+// loop**: a list that ends whole is freed by a call a cell (#4595).
+use std::time
+
+struct Cell {
+	value: i64,
+	next: Cell?,
+}
+
+// The call is not the last field.
+struct Front {
+	next: Front?,
+	name: String,
+	value: i64,
+}
+
+enum List {
+	Nil,
+	Cons(i64, List),
+}
+
+enum Named {
+	End,
+	Link { rest: Named, value: i64 },
+}
+
+// No variant without a part: there is nothing to put in the hole.
+enum Tree {
+	Leaf(i64),
+	Node(i64, Tree),
+}
+
+struct Held[T] {
+	one: T,
+	next: Held[T]?,
+}
+
+struct Loud {
+	name: String,
+}
+
+impl Drop for Loud {
+	fn drop(mut self) {
+		println(f"drop {self.name}") catch { }
+	}
+}
+
+struct LoudCell {
+	held: Loud,
+	next: LoudCell?,
+}
+
+struct NoMore {
+	at: i64,
+}
+
+impl Error for NoMore {
+	fn message(ref self) -> String {
+		return f"no more at {self.at}"
+	}
+}
+
+fn up(c: Cell?) -> Cell? {
+	if c == null {
+		return null
+	}
+	let x = c ?? Cell { value: 0, next: null }
+	return Cell { value: x.value + 1, next: up(x.next) }
+}
+
+fn make(n: i64) -> Cell {
+	if n == 0 {
+		return Cell { value: 7, next: null }
+	}
+	return Cell { value: n, next: make(n - 1) }
+}
+
+fn grown(l: List) -> List {
+	return match l {
+		List::Nil => List::Nil,
+		List::Cons(v, rest) => List::Cons(v + 1, grown(rest)),
+	}
+}
+
+fn named(n: i64) -> Named {
+	if n == 0 {
+		return Named::End
+	}
+	return Named::Link { rest: named(n - 1), value: n }
+}
+
+fn front(n: i64, name: String) -> Front? {
+	if n == 0 {
+		return null
+	}
+	return Front { next: front(n - 1, name.clone()), name, value: n }
+}
+
+fn checked(c: Cell?, bad: i64) -> Cell? throws {
+	if c == null {
+		return null
+	}
+	let x = c ?? Cell { value: 0, next: null }
+	if x.value == bad {
+		throw NoMore { at: bad }
+	}
+	return Cell { value: x.value + 1, next: checked(x.next, bad) }
+}
+
+// Both forms: an even value is left out.
+fn odd(c: Cell?) -> Cell? {
+	if c == null {
+		return null
+	}
+	let x = c ?? Cell { value: 0, next: null }
+	if x.value % 2 == 0 {
+		return odd(x.next)
+	}
+	return Cell { value: x.value, next: odd(x.next) }
+}
+
+// No test in front: the value it ends with is another one each time.
+fn counted(n: i64) -> Cell {
+	let left = n - 1
+	if left < 0 {
+		return Cell { value: 0 - n, next: Cell { value: 1, next: null } }
+	}
+	if left % 3 == 0 {
+		return Cell { value: 3, next: counted(left) }
+	}
+	return Cell { value: left, next: counted(left) }
+}
+
+fn held(n: i64) -> Held[i64]? {
+	if n == 0 {
+		return null
+	}
+	return Held { one: n, next: held(n - 1) }
+}
+
+fn upto(n: i64, end: i64) -> List {
+	if n >= end {
+		return List::Nil
+	}
+	List::Cons(n, upto(n + 1, end))
+}
+
+fn waits(n: i64) -> Cell? {
+	if n == 0 {
+		time::sleep(0.millis())
+		return null
+	}
+	return Cell { value: n, next: waits(n - 1) }
+}
+
+struct Step {
+	by: i64,
+}
+
+trait Builds {
+	fn built(ref self, n: i64) -> Cell?
+}
+
+impl Builds for Step {
+	fn built(ref self, n: i64) -> Cell? {
+		if n <= 0 {
+			return null
+		}
+		return Cell { value: n, next: self.built(n - self.by) }
+	}
+}
+
+impl Step {
+	fn list(ref self, n: i64) -> Cell? {
+		if n <= 0 {
+			return null
+		}
+		return Cell { value: self.by, next: self.list(n - self.by) }
+	}
+}
+
+impl Cell {
+	fn doubled(ref self) -> Cell {
+		if self.next == null {
+			return Cell { value: self.value * 2, next: null }
+		}
+		return Cell { value: self.value * 2, next: self.next.doubled() }
+	}
+}
+
+// What stays a call.
+fn tree(n: i64) -> Tree {
+	if n == 0 {
+		return Tree::Leaf(0)
+	}
+	return Tree::Node(n, tree(n - 1))
+}
+
+fn loud(n: i64, bad: i64) -> LoudCell? throws {
+	if n == bad {
+		throw NoMore { at: n }
+	}
+	if n == 0 {
+		return null
+	}
+	return LoudCell { held: Loud { name: f"cell {n}" }, next: loud(n - 1, bad) }
+}
+
+fn local(n: i64) -> Cell? {
+	let _l = Loud { name: f"local {n}" }
+	if n == 0 {
+		println("local is done") catch { }
+		return null
+	}
+	return Cell { value: n, next: local(n - 1) }
+}
+
+struct After {
+	next: After?,
+	seen: i64,
+}
+
+struct Count {
+	n: i64,
+}
+
+// The field after the call reads what the call changed.
+fn after(mut count: Count, n: i64) -> After? {
+	if n == 0 {
+		return null
+	}
+	count.n += 1
+	return After { next: after(count, n - 1), seen: count.n }
+}
+
+fn said(n: i64) -> i64 {
+	println(f"after the call {n}") catch { }
+	return n
+}
+
+fn worked(n: i64) -> After? {
+	if n == 0 {
+		return null
+	}
+	return After { next: worked(n - 1), seen: said(n) }
+}
+
+fn sum(list: Cell?) -> i64 {
+	let mut at = list
+	let mut n = 0
+	let mut all = 0
+	while at != null {
+		let x = at ?? Cell { value: 0, next: null }
+		n += 1
+		all += x.value
+		at = x.next
+	}
+	return all * 10 + n % 10
+}
+
+fn total(list: List) -> i64 {
+	let mut at = list
+	let mut all = 0
+	while true {
+		match at {
+			List::Nil => return all,
+			List::Cons(v, rest) => {
+				all += v
+				at = rest
+			},
+		}
+	}
+}
+
+fn main() throws {
+	let deep = 1000000
+	let long: Cell? = make(deep)
+	println(sum(up(long)))
+	println(sum(odd(make(deep))))
+	println(sum(checked(long, -1)))
+	let failed = checked(make(1000), 500) catch {
+		println(error.message())
+		null
+	}
+	println(sum(failed))
+	println(sum(long))
+	println(sum(counted(deep)))
+	println(sum(waits(deep)))
+	println(sum(Step { by: 1 }.list(deep)))
+	println(sum(Step { by: 1 }.built(deep)))
+	let few = upto(0, 4)
+	println(total(grown(few)))
+	let many = upto(0, deep)
+	println(total(grown(many)))
+	println(total(many))
+	let mut names = named(deep)
+	let mut n = 0
+	while true {
+		match names {
+			Named::End => break,
+			Named::Link { rest, value } => {
+				n += value
+				names = rest
+			},
+		}
+	}
+	println(n)
+	let mut fronts = front(deep, "same")
+	n = 0
+	while fronts != null {
+		let x = fronts ?? Front { next: null, name: "", value: 0 }
+		n += x.value + x.name.bytes.len()
+		fronts = x.next
+	}
+	println(n)
+	let mut helds = held(deep)
+	n = 0
+	while helds != null {
+		let x = helds ?? Held { one: 0, next: null }
+		n += x.one
+		helds = x.next
+	}
+	println(n)
+	println(sum(make(3).doubled()))
+
+	match tree(3) {
+		Tree::Node(v, _) => println(v),
+		Tree::Leaf(_) => println("a leaf"),
+	}
+	let kept = loud(3, -1)
+	println(if kept == null { "none" } else { "three loud cells" })
+	let lost = loud(3, 1) catch {
+		println(error.message())
+		null
+	}
+	println(if lost == null { "none" } else { "some" })
+	println(sum(local(2)))
+	let mut count = Count { n: 0 }
+	let mut seen = after(count, 3)
+	while seen != null {
+		let x = seen ?? After { next: null, seen: 0 }
+		println(x.seen)
+		seen = x.next
+	}
+	println(worked(2)?.seen ?? 0)
+}

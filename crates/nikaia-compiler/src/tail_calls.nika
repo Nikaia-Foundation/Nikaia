@@ -53,6 +53,20 @@ trait TailSites {
 		held: ref Vec[ref Expr],
 		loops: ref Vec[i64],
 	) sync
+
+	/// A constructor handed back with a self call as its part `place`
+	/// (`tail_holes.nika`).
+	fn filled(
+		mut self,
+		cell: ref Expr,
+		place: i64,
+		names: ref Vec[TailName],
+		held: ref Vec[ref Expr],
+		loops: ref Vec[i64],
+	) sync
+
+	/// A value handed back that is none of the two.
+	fn ended(mut self, value: ref Expr) sync
 }
 
 /// The calls by their nodes.
@@ -70,6 +84,20 @@ impl TailSites for TailListed {
 	) sync {
 		self.calls.push(node_key(call))
 	}
+
+	fn filled(
+		mut self,
+		cell: ref Expr,
+		place: i64,
+		names: ref Vec[TailName],
+		held: ref Vec[ref Expr],
+		loops: ref Vec[i64],
+	) sync {
+		let call = tail_hole_part(cell, place) ?? return
+		self.calls.push(node_key(call))
+	}
+
+	fn ended(mut self, value: ref Expr) sync {}
 }
 
 /// **What the walk of a body leaves for the judgement**: nothing where the
@@ -238,6 +266,12 @@ fn tail_last[S: TailSites](
 		to.found(expr, names, held, loops)
 		return
 	}
+	let place = tail_hole_place(own, expr)
+	if place >= 0 {
+		to.filled(expr, place, names, held, loops)
+		return
+	}
+	to.ended(expr)
 	tail_branches(own, expr, names, held, loops, true, to)
 }
 
@@ -412,10 +446,12 @@ fn tail_a_plain_std_type(name: String) -> bool {
 }
 
 /// **Whether nobody sees a value of this type end**: no `Drop` and no `Cleanup`
-/// in it anywhere. A type nothing is known of has one.
+/// in it anywhere. A type nothing is known of has one. `within`: a part of a
+/// type whose arguments were asked already, so its type variables were.
 fn tail_harmless(
 	world: ref CheckWorld,
 	ty: ref Ty,
+	within: bool,
 	mut seen: collections::BTreeSet[String],
 ) -> bool sync {
 	if ty.is_a_view() || copies_plainly(ty) {
@@ -423,7 +459,7 @@ fn tail_harmless(
 	}
 	return match ty.unseen() {
 		Ty::Named { name, args, .. } => {
-			if !args.iter().all(fn(arg) { tail_harmless(world, arg, seen) }) {
+			if !args.iter().all(fn(arg) { tail_harmless(world, arg, within, seen) }) {
 				return false
 			}
 			for ending in ["Drop", "Cleanup"] {
@@ -441,13 +477,13 @@ fn tail_harmless(
 						return false
 					}
 					for field in one.fields {
-						if !tail_harmless(world, field.ty, seen) {
+						if !tail_harmless(world, field.ty, args.len() > 0, seen) {
 							return false
 						}
 					}
 					for variant in one.variants {
 						for part in variant.holds {
-							if !tail_harmless(world, part.ty, seen) {
+							if !tail_harmless(world, part.ty, args.len() > 0, seen) {
 								return false
 							}
 						}
@@ -457,8 +493,9 @@ fn tail_harmless(
 				null => tail_a_plain_std_type(name),
 			}
 		},
-		Ty::Tuple(parts) => parts.iter().all(fn(part) { tail_harmless(world, part, seen) }),
-		Ty::Nullable(inner) => tail_harmless(world, inner, seen),
+		Ty::Tuple(parts) => parts.iter().all(fn(part) { tail_harmless(world, part, within, seen) }),
+		Ty::Nullable(inner) => tail_harmless(world, inner, within, seen),
+		Ty::Var { .. } => within,
 		Ty::OpenInteger => true,
 		Ty::Never => true,
 		Ty::Pointed { .. } => true,
@@ -468,7 +505,7 @@ fn tail_harmless(
 
 fn tail_harmless_type(world: ref CheckWorld, ty: ref Ty) -> bool sync {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-	return tail_harmless(world, ty, seen)
+	return tail_harmless(world, ty, false, seen)
 }
 
 /// Whether an expression only names, compares or counts: it makes no value
@@ -731,15 +768,30 @@ fn tail_judged(
 	outer: TailWalk,
 ) sync {
 	if state.flow.tails.on {
-		let judged = state.tail_answers(world, key, name, receiver, args, config, params, body)
-		if judged.len() > 0 {
-			state.facts.tail_calls.insert(key.clone(), judged)
+		let (calls, holes) = state.tail_answers(
+			world,
+			key,
+			name,
+			receiver,
+			args,
+			config,
+			params,
+			body,
+		)
+		match holes {
+			found => state.facts.tail_holes.insert(key.clone(), found),
+			null => {},
+		}
+		if calls.len() > 0 {
+			state.facts.tail_calls.insert(key.clone(), calls)
 		}
 	}
 	state.flow.tails = outer
 }
 
-/// The judgement of the calls, one function's.
+/// The judgement of the calls, one function's: `judged` are those that start
+/// the next pass, `holes` those that do from inside a value, and `ends` the
+/// empty values.
 struct TailJudge {
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -750,6 +802,10 @@ struct TailJudge {
 	recv: i64,
 	lent: Vec[bool],
 	judged: Vec[TailCall],
+	holes: Vec[TailHole],
+	ends: Vec[TailEnd],
+	/// The parameters a pass may change for the caller, by their places.
+	mutable: Vec[bool],
 }
 
 impl TailSites for TailJudge {
@@ -762,6 +818,27 @@ impl TailSites for TailJudge {
 	) sync {
 		let one = self.state.tail_answer_of(self, call, names, held, loops) ?? return
 		self.judged.push(one)
+	}
+
+	fn filled(
+		mut self,
+		cell: ref Expr,
+		place: i64,
+		names: ref Vec[TailName],
+		held: ref Vec[ref Expr],
+		loops: ref Vec[i64],
+	) sync {
+		let call = tail_hole_part(cell, place) ?? return
+		let one = self.state.tail_answer_of(self, call, names, held, loops) ?? return
+		let hole = self.state.tail_hole_of(self, cell, place, call, one, names) ?? return
+		self.holes.push(hole)
+	}
+
+	fn ended(mut self, value: ref Expr) sync {
+		match tail_end_of(self.world.words, value) {
+			end => self.ends.push(end),
+			null => {},
+		}
 	}
 }
 
@@ -776,8 +853,8 @@ impl CheckState {
 		config: ref Vec[ConfigParam],
 		params: ref Vec[String],
 		body: ref Block,
-	) -> Vec[TailCall] sync {
-		let contract = world.own.functions.get(key) ?? return []
+	) -> (Vec[TailCall], TailHoles?) sync {
+		let contract = world.own.functions.get(key) ?? return ([], null)
 		// **Which parameters are lent**: what ends with the function, not with
 		// this pass.
 		let mut lent: Vec[bool] = []
@@ -789,8 +866,16 @@ impl CheckState {
 		}
 		for arg in args {
 			if arg.is_comptime || arg.maybe_comptime {
-				return []
+				return ([], null)
 			}
+		}
+		let mut mutable: Vec[bool] = []
+		match receiver {
+			on => mutable.push(on.is_mut),
+			null => {},
+		}
+		for arg in args {
+			mutable.push(arg.mutable)
 		}
 		let own = TailFunction {
 			key: key.clone(),
@@ -808,9 +893,13 @@ impl CheckState {
 			recv: if receiver != null { 1 } else { 0 },
 			lent: lent,
 			judged: [],
+			holes: [],
+			ends: [],
+			mutable: mutable,
 		}
 		tail_sites(own, body, params, judge)
-		return judge.judged
+		let holes = self.tail_holes_of(judge, body)
+		return (judge.judged, holes)
 	}
 
 	/// What one call is to the next pass; `null` where it stays a call.

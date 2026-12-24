@@ -1123,7 +1123,10 @@ impl EmitState {
 				}
 				if value != null {
 					let given = value ?? return
-					if is_return {
+					// Going on from a hole (ADR-tail-calls-v1 D2).
+					if self.emit_tail_left(world, walk, out, host, value, at, depth, here, scope) {
+						out.push(if is_return { "" } else { ";" })
+					} else if is_return {
 						// A `return` that ends a function body is that
 						// function's value, written as one; brackets where
 						// it starts with a proved operation's `unsafe { … }`

@@ -730,6 +730,9 @@ pub struct CheckFacts {
 	/// **The self calls that start their function's body again** (#4761), by
 	/// the function's key (`tail_calls.nika`).
 	pub tail_calls: collections::BTreeMap[String, Vec[TailCall]],
+	/// Those inside the value handed back, which fill a hole
+	/// (ADR-tail-calls-v1 D2, `tail_holes.nika`).
+	pub tail_holes: collections::BTreeMap[String, TailHoles],
 	/// **The arguments lent in a turn that are not dropped** (ADR-327 D18,
 	/// *Built whole in the turn*), by the argument's key: the result of a
 	/// call that builds it whole in the turn, of a type that holds nothing
@@ -1814,6 +1817,7 @@ impl CheckFacts {
 			placed_maps: collections::BTreeSet(),
 			turn_loops: collections::BTreeSet(),
 			tail_calls: collections::BTreeMap(),
+			tail_holes: collections::BTreeMap(),
 			unwalked_in_turn: collections::BTreeSet(),
 			given_back_early: collections::BTreeMap(),
 			turn_regions: collections::BTreeMap(),

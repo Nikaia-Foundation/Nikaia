@@ -2153,7 +2153,87 @@ impl EmitState {
 						signed.push(each.clone())
 					}
 				}
-				if here_twin {
+				// **The parameters a call has to await** (ADR-277 D11): those
+				// whose type is code and does not say `sync`.
+				let mut awaited: Vec[winnow_grammar::Symbol] = []
+				for each in args {
+					match each.ty.code {
+						code => {
+							if !code.is_sync {
+								awaited.push(each.name)
+							}
+						},
+						null => {},
+					}
+				}
+				walk.tail = self.emit_tail_planned(walk, key, params, recv, returned)
+				let beside = if checks.is_empty()
+					&& value_lets == ""
+					&& harness == null
+					&& params.len() == args.len() + recv {
+					self.emit_tail_beside(
+						world,
+						walk,
+						host,
+						body,
+						depth,
+						throws_,
+						awaited,
+						key,
+						channel,
+						emitted,
+						declared,
+						signed,
+						ret,
+						returned,
+						pausing,
+						here_twin,
+						has_owner,
+						has_declared_by,
+						only_in_tests,
+					)
+				} else {
+					EmitTailBeside { helper: EmitOut::empty(), front: EmitOut::empty() }
+				}
+				let fronted = beside.front.buf != ""
+				if fronted && hint == null {
+					out.push("#[inline]\n")
+					out.push(pad)
+				}
+				if fronted && !here_twin {
+					// **The test the body starts with, before it is entered**
+					// (ADR-tail-calls-v1 D2).
+					let mut forwarded: Vec[String] = []
+					let mut plain: Vec[String] = []
+					for each in signed {
+						let name = emit_tail_name(each)
+						forwarded.push(if name == "__nikaia_self" { "self" } else { name })
+						plain.push((each.strip_prefix("mut ") ?? each).clone())
+					}
+					out.push(emit_fn_signature(vis, pausing, emitted, declared, plain, ret))
+					out.push("{ ")
+					out.append(beside.front.clone())
+					out.push(f" {if has_owner { "Self::" } else { "" }}{emitted}__on({forwarded.join(", ")}) }}\n{pad}")
+					if only_in_tests {
+						out.push("#[cfg(test)]\n")
+						out.push(pad)
+					}
+					out.push("#[allow(non_snake_case)]\n")
+					out.push(pad)
+					if signed.len() > 7 {
+						out.push("#[allow(clippy::too_many_arguments)]\n")
+						out.push(pad)
+					}
+					out.push(emit_fn_signature(
+						"",
+						pausing,
+						f"{emitted}__on",
+						declared,
+						signed,
+						ret,
+					))
+					walk.here_block = false
+				} else if here_twin {
 					let mut forwarded: Vec[String] = []
 					for each in params {
 						forwarded.push((each.split(": ").next() ?? "").clone())
@@ -2162,8 +2242,13 @@ impl EmitState {
 					out.push("#[allow(dead_code)]\n")
 					out.push(pad)
 					out.push(emit_fn_signature(vis, pausing, emitted, declared, signed, ret))
+					out.push("{")
+					if fronted {
+						out.push(" ")
+						out.append(beside.front.clone())
+					}
 					out.push(
-						f"{{ nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
+						f" nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
 					)
 					let mut handed = signed
 					handed.push("__here: &nikaia_std::block::Block")
@@ -2195,20 +2280,6 @@ impl EmitState {
 					out.push(value_lets)
 					pending = "}"
 				}
-				// **The parameters a call has to await** (ADR-277 D11): those
-				// whose type is code and does not say `sync`.
-				let mut awaited: Vec[winnow_grammar::Symbol] = []
-				for each in args {
-					match each.ty.code {
-						code => {
-							if !code.is_sync {
-								awaited.push(each.name)
-							}
-						},
-						null => {},
-					}
-				}
-				walk.tail = self.emit_tail_planned(walk, key, params, recv, returned)
 				let returns_value = ret_type != null
 				let settle = self.facts.settle_fns.get(key)
 				match settle {
@@ -2297,6 +2368,7 @@ impl EmitState {
 						out.push("\n")
 					},
 				}
+				out.append(beside.helper)
 				let mut unwound: Vec[String] = []
 				for at in kani_before..<walk.kani_unwound.len() {
 					unwound.push(walk.kani_unwound[at].clone())

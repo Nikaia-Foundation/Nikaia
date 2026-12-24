@@ -2279,6 +2279,10 @@ impl EmitState {
 	) sync throws {
 		if value != null {
 			let held = value ?? return
+			// Going on from a hole (ADR-tail-calls-v1 D2).
+			if self.emit_tail_left(world, walk, out, host, value, -1, depth, flow, scope) {
+				return
+			}
 			// **A `return` inside an expression hands back what a `return`
 			// statement does** (#1185's probe): `?? return binary` in a function
 			// whose text result is either kind wraps the value as the statement

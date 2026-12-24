@@ -594,7 +594,7 @@ impl EmitState {
                 let is_return = matches!(tail, EmitTail::Return);
                 if value.is_some() {
                     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                    if is_return {
+                    if self.emit_tail_left(world, walk, out, host, Option::as_ref(value), at, depth, here, scope)? { out.push(&if is_return { String::from("") } else { String::from(";") }); } else if is_return {
                         let start = out.mark();
                         self.emit_core_handed_back(world, walk, out, host, given, at, depth, here, scope)?;
                         if out.block_headed_from(start) {
