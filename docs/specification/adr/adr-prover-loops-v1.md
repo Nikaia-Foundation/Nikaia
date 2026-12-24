@@ -514,6 +514,42 @@ or a trace leaves a record nothing takes, with or without the variable: the
 record did not say what was lacking, and a build after it would have passed.
 Nothing else changes where the variable is not set.
 
+*Amended 2026-12-23 (integration speed, #4715):* **`lower-std` takes the walks
+an earlier pass of its own walker kept.** A regeneration runs `lower-std`,
+builds, and runs it again until nothing moves, and each pass walked every file
+though the walker was the same. A `lower-std` that writes now keeps each walk
+under a second key and reads only that one. The key holds, beside the plain
+key, what a version cannot say:
+
+* **the walker's digest** (`walker_digest.nika`): the hand-written Rust below
+  `crates/` and its ledgers, whole; `rustc` and `Cargo.lock`; and of the
+  compiler's lowered Nikaia each declaration a walk reaches by name from
+  `proven_run` and `found_walked` in `bounds.rs`, an `impl` with its type, a
+  name declared twice for both. The reach is worked out in each run, never
+  listed: through the Rust by each file's modules and `use` lines, and in doubt
+  by every declaration of a name; what no name leads to always counts (the
+  parser's `grammar!`, an `impl` for a type of `std`). The lowered text counts
+  and not the `.nika`, since a changed emitter changes the walker and not its
+  source; the name of the lowered set does not count.
+* **what the walk reads beyond the plain key**: the package's trees with their
+  nodes' numbers, and every fact of the checker. `lower-std` numbers the nodes
+  it builds itself by their file (`walker_ids`), so that they are the same
+  in each run.
+
+The digest is read from the disk and holds only where the disk is what the
+compiler was built from: `build.rs` bakes in the hash of the same files, and
+the index names the lowered set compiled in. Where either differs, no digest is
+said and every file is walked. A walk that numbered new nodes is not kept so.
+Every walk taken is held to the strict rule above, so the book written is that
+of walking again. `--locked`, `CI`, `--kani`, `--search-unproved`,
+`NIKAIA_FRESH_WALKS` and the counted runs walk afresh as before, and so do
+`lower-std --bounds`, `--asserts` and `--findings`. `WALK_VERSION` stays what
+every other build goes by.
+
+Criterion: a second `lower-std` after a change the walker does not reach takes
+every walk it kept, and the files it writes are byte for byte those of a run
+with nothing kept; after a change of a function the walker calls it takes none.
+
 Criterion: `nikaia test --filter` in `packages/logic` after a compiler build
 that leaves `x` takes the kept walks, the frontend in seconds, not minutes.
 Rejected: keeping a walk for any compiler, which keeps a fact a soundness fix

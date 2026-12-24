@@ -1,6 +1,7 @@
 use std::fs
 use std::collections
 use std::lock
+use std::hash
 use compiler
 
 /// **A parsed program together with the interner that produced its
@@ -140,11 +141,69 @@ impl Parsed {
 		}
 	}
 
+	/// **What a bounds walk reads of this file, hashed** (ADR-prover-loops-v1
+	/// D19, #4715): its items with every node's number, its `words` (how many
+	/// names its table holds), and what the passes before the walk left
+	/// beside the tree. The pattern names every field, so that a new one is
+	/// decided here.
+	pub fn walk_read(ref self, words: u32) -> String sync {
+		return match self {
+			Parsed {
+				program: read,
+				interner: names,
+				aliases: called,
+				text_tiers: tiers,
+				text_views: views,
+				package: part_of,
+				hole_wraps: wraps,
+				viewed_arms: arms,
+				given_pushes: pushes,
+				grown_lets: lets,
+				expr_spans: spans,
+				weights: weighed,
+				// Where the package lies, what a refusal says and what is read
+				// on the way: no walk's answer.
+				package_root: _,
+				refused_moves: _,
+				holes: _,
+				kept_calls: _,
+				bounds_beside: _,
+				next_id: _,
+				comments: _,
+				dumped_source: _,
+			} => {
+				let mut said: String = ""
+				match read {
+					// `{:#?}` writes a node's number (`NodeId`), `{:?}` does not.
+					// Item by item: a large file's tree is long as one text.
+					compiler::Program { items, set_aside } => {
+						for item in items {
+							said.push_str(walk_read_hash(f"{item:#?}"))
+						}
+						said.push('|')
+						for item in set_aside {
+							said.push_str(walk_read_hash(f"{item:#?}"))
+						}
+					},
+				}
+				said.push_str(compiler::walker_words(names, words))
+				said.push_str(walk_read_hash(
+					f"{called:?}{tiers:?}{views:?}{part_of?.quoted() ?? "none"}{wraps:?}{arms:?}{pushes:?}{lets:?}{spans:?}{weighed:?}",
+				))
+				hash::sha256_hex(said.bytes().collect())
+			},
+		}
+	}
+
 	/// The type a declaration of this file names (`declared.nika`'s
 	/// `written_ty`), with the file's aliases.
 	pub fn written_ty(ref self, ty: ref compiler::Type) -> compiler::Ty sync {
 		return compiler::written_ty(self.interner, self.aliases, ty)
 	}
+}
+
+fn walk_read_hash(text: String) -> String sync {
+	return hash::sha256_hex(text.bytes().collect())
 }
 
 /// Whether `source` parses (#4182 probe).

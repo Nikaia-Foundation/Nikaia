@@ -3226,6 +3226,28 @@ mod wait_order_lowered {
 pub use wait_order_lowered::*;
 
 #[allow(unsafe_code)]
+mod walker_digest_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/walker_digest.rs");
+}
+#[allow(unused_imports)]
+pub use walker_digest_lowered::*;
+
+#[allow(unsafe_code)]
+mod walker_kept_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/walker_kept.rs");
+}
+#[allow(unused_imports)]
+pub use walker_kept_lowered::*;
+
+#[allow(unsafe_code)]
 mod written_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3271,7 +3293,7 @@ pub mod bounds_matched {
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
-    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bounds_work_again, bp_comptimes_read};
+    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bounds_work_again, bp_comptimes_read};
 }
 pub mod bounds_reasons {
     #[allow(unused_imports)]
@@ -3820,7 +3842,7 @@ pub mod lends {
 }
 pub mod libraries {
     #[allow(unused_imports)]
-    pub use super::{LibrariesRefusal, libraries_checked, libraries_link_flags, LibrariesStatic, LibrariesArchive, libraries_static_flags, libraries_undefined_in, libraries_linked_again, libraries_archive_dirs, libraries_taken, Flags, filtered, as_rustc_args, as_static_rustc_args};
+    pub use super::{LibrariesRefusal, libraries_checked, libraries_link_flags, LibrariesStatic, libraries_static_flags, libraries_archive_dirs, libraries_taken, Flags, filtered, as_rustc_args, as_static_rustc_args};
 }
 pub mod locks {
     #[allow(unused_imports)]
@@ -4130,6 +4152,14 @@ pub mod views {
     pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_checked, views_checked_in, FieldsHeld, carrying, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
 }
 pub mod wait_order {}
+pub mod walker_digest {
+    #[allow(unused_imports)]
+    pub use super::{WalkerToken, WalkerFile, WalkerItem, walker_tokens, walker_items, walker_stem, WalkerHost, walker_named, walker_digest_of};
+}
+pub mod walker_kept {
+    #[allow(unused_imports)]
+    pub use super::{walker_own_key, walker_kept_text, walker_keeps, walker_words, walker_ids};
+}
 pub mod written {
     #[allow(unused_imports)]
     pub use super::{written_expression};
@@ -4170,6 +4200,8 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(toml_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(touch_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(ty_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(walker_digest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(walker_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(logic::nikaia_tests().into_iter().map(|(test, run)| (format!("logic::{test}"), run)));
     all
 }
@@ -4211,4 +4243,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "a212e2695c20ab952cf0ad68830723735576b07cf5acb526d46344631853b8e3";
+pub const LOWERED_DIGEST: &str = "28da46ab46c599405f1126e0dd15102eee88257674743b440f6b50bedb4b4cb7";
