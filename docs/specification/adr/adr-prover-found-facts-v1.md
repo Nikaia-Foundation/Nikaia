@@ -353,6 +353,17 @@ claim proved so false, take the first one a run reaches: every claim before it
 held, so did what was found from them, and its proof stands. A relation of
 another package's function proves no claim (`NK1263`).
 
+*Amended 2026-12-24 (#4791):* of a function that calls itself, also through
+others of its file, a relation may have a constant beside it. For a
+whole-number argument `p`, a constant `T` the body compares it with (the first
+value past the limit) and the largest number `r` it hands back as written,
+three are tried: `result + p <= T + r` where `p <= T`, `result + p <= T - 1 + r`
+of every `p` (a limit that throws), and `result <= p + r` where `p >= 0`. The
+constants are fixed before the rounds, which only drop a relation, so they end
+as before; at most four are tried of an argument. A call inside the value
+handed back is a number of its own (`return 1 + down(d - 1)`), and a relation
+left open past a loop is itself a candidate of that loop's invariant.
+
 Which relations are tried is the walk's: those its [ADR-prover-walk-v1](adr-prover-walk-v1.md) D1 queries at the call
 sites need (the result against an argument it is compared with, against
 the lengths it indexes), not every one that holds.

@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "42.1"
+pub comptime WALK_VERSION: ref String = "42.2"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -653,6 +653,9 @@ pub fn bounds_found_text(found: ref BoundsFound) -> String {
 		bf_numbers(out, "under", r.under)
 		bf_numbers(out, "scaled", r.scaled)
 		bf_numbers(out, "at_most", r.at_most)
+		for (k, limit, c) in r.ties {
+			out.push_str(f"tie {k} {limit} {c}\n")
+		}
 		bf_numbers(out, "listed", r.listed)
 		bf_numbers(out, "guards", r.guards)
 		bf_list(out, "wholes", r.wholes)
@@ -739,6 +742,9 @@ pub fn bounds_found_of_text(text: String) -> BoundsFound? {
 			r.scaled = bf_numbers_of(words, 1) ?? return null
 		} else if tag == "at_most" {
 			r.at_most = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "tie" {
+			let tie = bf_numbers_in_order(words) ?? return null
+			r.ties.insert(tie)
 		} else if tag == "listed" {
 			r.listed = bf_numbers_of(words, 1) ?? return null
 		} else if tag == "guards" {
@@ -796,6 +802,7 @@ fn bf_returns_empty() -> BoundsReturns {
 		scaled: collections::BTreeSet(),
 		at_most: collections::BTreeSet(),
 		wholes: [],
+		ties: collections::BTreeSet(),
 		fields: [],
 		plain: false,
 		measures: [],
@@ -808,6 +815,17 @@ fn bf_returns_empty() -> BoundsReturns {
 		guards: collections::BTreeSet(),
 		projected: "",
 	}
+}
+
+/// The three numbers of a `tie` line.
+fn bf_numbers_in_order(words: ref Vec[String]) -> (i64, i64, i64)? {
+	if words.len() != 4 {
+		return null
+	}
+	let k = text::parse_i64(words[1]) ?? return null
+	let limit = text::parse_i64(words[2]) ?? return null
+	let c = text::parse_i64(words[3]) ?? return null
+	return (k, limit, c)
 }
 
 /// A bound as a word: the number, or `-` for none.
