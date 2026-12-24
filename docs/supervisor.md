@@ -1155,6 +1155,10 @@ own driver run:
   file, `nikaia registry check`, `nikaia publish`, the index repository's
   workflows, the pages on packages.nikaia-lang.org), in the order of their
   `Needs`. The secrets and the write access are the owner's to plug in.
+* **Nik lane, `docs/briefs/nik/`** (owner, 2026-12-24): the issues labelled
+  `nik`: the mascot's landscape on the home page (`website/assets/nik/`,
+  `website/assets/js/nik.js`) and the data it is drawn from, which comes from
+  `nikaia check --tree` and `--walk`. No version raise (`--no-bump`).
 * **Walk lane, `docs/briefs/walk/`** (owner, 2026-12-24): the issues
   labelled `walk`: `nikaia check --walk` of ADR-check-walk-v1, the checker's
   way through a program as JSON, for the website's landscape. It raises no
