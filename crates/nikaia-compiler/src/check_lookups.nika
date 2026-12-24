@@ -400,6 +400,26 @@ fn ledger_function(world: ref CheckWorld, key: String) -> ref FnContract? sync {
 }
 
 impl CheckState {
+	/// Whether `name` is a type a brace literal builds, so that `NK1146` can
+	/// name one: a type declared here or in this unit's contracts, or one of
+	/// `std`'s or a package's (by its last segment) that has fields. A
+	/// collection such as `collections::BTreeSet` has none (#3020).
+	fn a_type_with_a_literal(ref self, world: ref CheckWorld, name: String) -> bool sync {
+		if self.structs.contains_key(name)
+			|| world.own.types.contains_key(name)
+			|| name == "Self"
+			|| self.enums.contains_key(name) {
+			return true
+		}
+		let suffix = f"::{name}"
+		for (key, contract) in world.library.types {
+			if (key == name || key.ends_with(ref suffix)) && contract.fields.len() > 0 {
+				return true
+			}
+		}
+		return false
+	}
+
 	/// Whether a type of this name is declared here, in this unit's contracts,
 	/// among `std`'s (by its last segment), or is `Self`.
 	fn declares_a_type(ref self, world: ref CheckWorld, name: String) -> bool sync {

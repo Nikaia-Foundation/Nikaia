@@ -22,14 +22,14 @@
 #   proof is a defect of the prover (ADR-proof-kani-v1 D8).
 # * **A few jobs at a time** (owner, 2026-12-24): the account runs about 20
 #   jobs at once, for all branches. Uncapped, this run took up to 25 of them
-#   for its suite and then 16 for Kani, for 4.5 hours in the middle of the
-#   working day (run 51032302491; GitHub starts the 03:17 schedule between
-#   09:00 and 11:00 UTC), while the packages on `ci/integrator` and `stage`
-#   queued. Now at most 2 test shards beside 2 certificate parts, then 3
-#   Kani shards. Nothing is left out; it only takes longer.
+#   in the middle of the working day (run 51032302491; GitHub starts the
+#   03:17 schedule between 09:00 and 11:00 UTC), while the packages on
+#   `ci/integrator` and `stage` queued. Now at most 2 test shards.
+#   Nothing is left out; it only takes longer.
 #
-# * **Kani** (ADR-proof-kani-v1 D7, second leg, #2727): the job `kani`, after
-#   the suite, runs `cargo kani` over every program's emitted crate.
+# Kani, the second leg of D7, runs once a week in a workflow of its own,
+# `kani.yml` (owner, 2026-12-24); so does Carcara over the certificates of
+# `packages/logic`'s proof book, `certificates.yml`.
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -88,99 +88,3 @@ jobs:
       runner: ubuntu-latest
       checks: "proven-bounds-checks:keep,proven-overflow-checks:keep"
       shards_at_once: 2
-
-  # **Kani on the emitted crates** (ADR-proof-kani-v1 D7, second leg, #2727):
-  # each program of `tests/compiler`, lowered in Kani mode, goes through
-  # `cargo kani` (`tools/kani.nika`, one line per program: `proved`, its
-  # report lines, or `refused: <harness>: <Kani's line>`). It reuses the
-  # suite's release build and runs even when a suite shard failed; the
-  # driver's lines are this job's artifact. Sharded (`--shard K/16`, every
-  # 16th program): each program is its own crate and Kani run, 14 s each on
-  # 4 cores (33 programs in 456 s, 2026-12-19, fbc33698), about 14.5 h for
-  # the 3729 programs on one runner, past its 6-hour limit; a shard takes
-  # about an hour. Exits 1 on a refusal: a refused harness is a defect of
-  # the prover or of the Kani mode (ADR-proof-kani-v1 D8).
-  kani:
-    needs: [changed, proofs_checked]
-    if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 340
-    permissions:
-      contents: read
-      actions: read
-    strategy:
-      fail-fast: false
-      # 34 machine hours on 2026-12-22: about 12 hours at three, done before
-      # the next day's run.
-      max-parallel: 3
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-    env:
-      KANI_VERSION: 0.68.0
-      SHARDS: 16
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Install the toolchain the repository names
-        run: rustup show
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-build-x64
-          path: ${{ runner.temp }}
-
-      - name: Unpack the build
-        run: tar -I zstd -xf "$RUNNER_TEMP/release.tar.zst"
-
-      # The emitted crates link the rlibs the build wrote, which only the
-      # rustc that wrote them reads (#2116); as in the suite's test shards.
-      - name: Use the rustc the build used
-        run: |
-          built="$(cat target/release/rustc-version)"
-          if [ "$(rustc -V)" != "$built" ]; then
-            version="$(echo "$built" | cut -d' ' -f2)"
-            rustup toolchain install "$version" --profile minimal
-            echo "RUSTUP_TOOLCHAIN=$version" >>"$GITHUB_ENV"
-            export RUSTUP_TOOLCHAIN="$version"
-          fi
-          baked="$(cat target/release/rustc-sysroot)"
-          if [ "$("$baked/bin/rustc" -V 2>/dev/null)" != "$built" ]; then
-            rm -rf "$baked"
-            ln -s "$(rustc --print sysroot)" "$baked"
-          fi
-          rustc -V
-
-      # Kani pinned, cached by its version (`cargo kani setup` fetches its own
-      # toolchain and CBMC into `~/.kani`).
-      - name: Cache Kani
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.kani
-            ~/.cargo/bin/kani
-            ~/.cargo/bin/cargo-kani
-          key: ${{ runner.os }}-kani-${{ env.KANI_VERSION }}
-
-      - name: Install Kani
-        run: |
-          if ! cargo kani --version 2>/dev/null | grep -q " $KANI_VERSION"; then
-            cargo install --locked "kani-verifier@$KANI_VERSION"
-          fi
-          cargo kani setup
-          cargo kani --version
-
-      - name: Kani over the test programs
-        env:
-          NIKAIA_CACHE_DIR: ${{ github.workspace }}/target/nikaia-project-tests
-          NIKAIA_CACHE_LIMIT: 4G
-        run: ./target/release/nikaia run tools/kani.nika -- --shard "${{ matrix.shard }}/$SHARDS" --out "kani-${{ matrix.shard }}.txt"
-
-      - name: Upload the driver's lines
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: kani-${{ matrix.shard }}
-          path: kani-${{ matrix.shard }}.txt
-          if-no-files-found: warn
-          retention-days: 14
