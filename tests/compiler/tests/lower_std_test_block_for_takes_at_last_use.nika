@@ -1,6 +1,4 @@
-// Known defect: a `for` in a test block `lower-std` checks lends at the list's last use (#3809)
-//
-// A `test` block of the compiler's package is checked by `lower-std` as the
+// (#3809) A `test` block of the compiler's package is checked by `lower-std` as the
 // block it is, before it becomes a function: a `for` over a list nothing
 // reads later takes the elements there too (ADR-views-v5 D34), so one can be
 // handed to a parameter the callee keeps. A list read later is lent, and

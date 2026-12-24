@@ -20,12 +20,15 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
     state.flow.mixed_text = check_function_mixed_text(&world.here, body, &state.flow.grown_text);
     let outer_lone = state.flow.lone_texts.copy_owned();
     state.flow.lone_texts = lone_texts_of(world.here.words, body);
+    let outer_walks = state.flow.last_walks.copy_owned();
+    state.flow.last_walks = check_last_walks(world.here.words, body);
     check_core_block(state, world, host, body);
     state.flow.grown_text = outer_grown;
     state.flow.grown_only_text = outer_grown_only;
     state.flow.kept_names = outer_kept;
     state.flow.mixed_text = outer_mixed;
     state.flow.lone_texts = outer_lone;
+    state.flow.last_walks = outer_walks;
     state.scope.pop();
     state.expected = outer;
 }

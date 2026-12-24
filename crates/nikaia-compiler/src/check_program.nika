@@ -19,10 +19,12 @@ fn check_program_body[H: CheckHost](
 	let outer: Ty? = state.expected?.clone()
 	state.expected = null
 	state.scope.push([])
-	// **The names the block grows, keeps, mixes and only reads**, asked of
-	// its own body as a function's are (`check_function_fn`): a `test`
-	// block `lower-std` checks before it becomes a function holds a grown
-	// literal as text of its own too (ADR-text-representation-v2 D31, #2229).
+	// **The names the block grows, keeps, mixes and only reads, and the
+	// `for`s at a list's last use**, asked of its own body as a function's
+	// are (`check_function_fn`): a `test` block `lower-std` checks before it
+	// becomes a function holds a grown literal as text of its own too
+	// (ADR-text-representation-v2 D31, #2229), and its `for` takes the
+	// elements it hands on (ADR-views-v5 D34, #3809).
 	let outer_grown = state.flow.grown_text.clone()
 	state.flow.grown_text = check_function_grown_text(world.here, body)
 	let outer_grown_only = state.flow.grown_only_text.clone()
@@ -33,12 +35,15 @@ fn check_program_body[H: CheckHost](
 	state.flow.mixed_text = check_function_mixed_text(world.here, body, state.flow.grown_text)
 	let outer_lone = state.flow.lone_texts.clone()
 	state.flow.lone_texts = lone_texts_of(world.here.words, body)
+	let outer_walks = state.flow.last_walks.clone()
+	state.flow.last_walks = check_last_walks(world.here.words, body)
 	check_core_block(state, world, host, body)
 	state.flow.grown_text = outer_grown
 	state.flow.grown_only_text = outer_grown_only
 	state.flow.kept_names = outer_kept
 	state.flow.mixed_text = outer_mixed
 	state.flow.lone_texts = outer_lone
+	state.flow.last_walks = outer_walks
 	state.scope.pop()
 	state.expected = outer
 }

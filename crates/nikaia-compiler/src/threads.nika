@@ -435,7 +435,7 @@ test "the worst of several answers is the one a reader can act on" {
 		Crossing::May,
 	]
 	let mut worst = Crossing::May
-	for answer in answers.drain() {
+	for answer in answers {
 		worst = worst_of(worst, answer)
 	}
 	assert(!worst.may())
