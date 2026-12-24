@@ -113,10 +113,13 @@ fn main() throws {
         sh(base, f"mkdir -p {name}-bin; printf '#!/bin/sh\\nmkdir -p \"$CARGO_TARGET_DIR/fast\"\\nprintf \"#!/bin/sh\\\\nexit {code}\\\\n\" > \"$CARGO_TARGET_DIR/fast/nikaia\"\\nchmod +x \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > {name}-bin/cargo; chmod +x {name}-bin/cargo")
         let path = sh(base, "echo $PATH")
         let real = env::var("CARGO") ?? sh(base, "command -v cargo")
+        // Its own temp directory: after the ledgers the drive removes the
+        // sandboxes of dead runs from it and prints a line where one was.
+        sh(base, "mkdir -p drive-tmp")
         let run = process::command(
             nikaia,
             ["run", f"{repo}/scripts/drive.nika", "--", "--queue-merge-using", "true", "true", "true", "briefs/red", "solver"],
-        ).dir(at).env("NIKAIA_DRIVE_MERGE_WAIT", "0").env("PATH", f"{base}/{name}-bin:{path}").env("CARGO", real).run()
+        ).dir(at).env("NIKAIA_DRIVE_MERGE_WAIT", "0").env("PATH", f"{base}/{name}-bin:{path}").env("CARGO", real).env("TMPDIR", f"{base}/drive-tmp").run()
         let merged = run.stdout.trim().clone()
         println(named(lane, named(at, merged)))
     }

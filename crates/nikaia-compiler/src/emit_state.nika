@@ -59,10 +59,12 @@ pub struct EmitWorld {
 pub struct EmitState {
 	/// What the checker found out about the program (`check_facts.nika`).
 	pub facts: CheckFacts,
-	/// This unit's own contracts, inferred from the source.
-	pub own_contracts: Ledger,
+	/// This unit's own contracts, inferred from the source. Shared with the
+	/// caller: a package's files are emitted against one ledger, and none
+	/// of them copies it.
+	pub own_contracts: Shared[Ledger],
 	/// A described crate's contracts (ADR-rust-boundary-1).
-	pub described: Ledger,
+	pub described: Shared[Ledger],
 	/// The structs and enums that hold a view, and so take a lifetime.
 	pub borrowing: collections::BTreeSet[String],
 	/// The types that carry a tether, by name, this package's and the ones beside it.

@@ -94,7 +94,7 @@ pub(crate) struct WaitOrderWalk {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_check(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+pub(crate) fn wait_order_check(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     for item in world.here.items.iter() {
         match &item.node {
             Item::Fn { name, body, .. } => {
@@ -121,7 +121,7 @@ pub(crate) fn wait_order_check(state: &mut CheckState, world: &CheckWorld<'_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_function(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, body: &Block, span: &Span) {
+pub(crate) fn wait_order_function(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, body: &Block, span: &Span) {
     let mut walk = WaitOrderWalk { ends: vec![], events: vec![], tasks: vec![WaitOrderTask { name: format!("`{}`", name), node: String::from(""), span: span.clone() }], names: vec![], floor: 0, assigned: wait_order_assigned(world, body), task: 0, race: -1, arm: -1, from: -1, races: vec![], calls: vec![nikaia_std::block::Text::from(name.to_string())], groups: 0, grouped: vec![], at: span.clone() };
     wait_order_block(&mut walk, world, body);
     if walk.ends.is_empty() && walk.tasks.len() == 1 { return; }
@@ -154,7 +154,7 @@ pub(crate) fn wait_order_function(state: &mut CheckState, world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_assigned(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) -> Vec<String> {
+pub(crate) fn wait_order_assigned(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) -> Vec<String> {
     let mut names: Vec<String> = vec![];
     wait_order_assigned_in(world, body, &mut names);
     names
@@ -162,7 +162,7 @@ pub(crate) fn wait_order_assigned(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_assigned_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, names: &mut Vec<String>) {
+pub(crate) fn wait_order_assigned_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, names: &mut Vec<String>) {
     for stmt in body.stmts.iter() {
         match &stmt.node {
             Stmt::Assign { target, .. } => {
@@ -182,7 +182,7 @@ pub(crate) fn wait_order_assigned_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_assigned_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, names: &mut Vec<String>) {
+pub(crate) fn wait_order_assigned_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, names: &mut Vec<String>) {
     match expr {
         Expr::If { then_branch, else_branch, .. } => {
             wait_order_assigned_in(world, then_branch, names);
@@ -199,7 +199,7 @@ pub(crate) fn wait_order_assigned_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_block(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) {
+pub(crate) fn wait_order_block(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block) {
     let mark = walk.names.len() as i64;
     let around = walk.at.clone();
     for stmt in block.stmts.iter() {
@@ -213,7 +213,7 @@ pub(crate) fn wait_order_block(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn wait_order_stmt(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt) {
+pub(crate) fn wait_order_stmt(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt) {
     match stmt {
         Stmt::Let { names, value, .. } => { wait_order_let(walk, world, names, value); },
         Stmt::Assign { target, value, .. } => {
@@ -260,7 +260,7 @@ pub(crate) fn wait_order_stmt(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr) {
+pub(crate) fn wait_order_let(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr) {
     #[allow(unused_mut)] let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() {
         let name = *name;
@@ -343,7 +343,7 @@ pub(crate) fn wait_order_started(value: &Expr) -> &Expr {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_made_by(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, made: &'static str) -> bool {
+pub(crate) fn wait_order_made_by(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, made: &'static str) -> bool {
     match value {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); wait_order_callee_is(world, func, made) },
         _ => false,
@@ -352,7 +352,7 @@ pub(crate) fn wait_order_made_by(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_callee_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, made: &str) -> bool {
+pub(crate) fn wait_order_callee_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, made: &str) -> bool {
     match func {
         Expr::Path(segments, _) => segments.len() == 2 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "channel" && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == made,
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); wait_order_callee_is(world, base, made) },
@@ -362,7 +362,7 @@ pub(crate) fn wait_order_callee_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_variable(walk: &WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> i64 {
+pub(crate) fn wait_order_variable(walk: &WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> i64 {
     match expr {
         Expr::Variable(sym, _) => { let sym = *sym; wait_order_lookup(walk, world.words.resolve(sym)) },
         _ => -1,
@@ -400,7 +400,7 @@ pub(crate) fn wait_order_event(walk: &mut WaitOrderWalk, step: WaitOrderStep, en
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_wait(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, end: i64, node: &str, label: &str) {
+pub(crate) fn wait_order_wait(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, end: i64, node: &str, label: &str) {
     let at = walk.at.clone();
     walk.at = wait_order_span(world, expr, &at);
     wait_order_event(walk, WaitOrderStep::Wait, end, node, label);
@@ -409,14 +409,14 @@ pub(crate) fn wait_order_wait(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_span(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) -> Span {
+pub(crate) fn wait_order_span(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) -> Span {
     let found = check_span_at(world, expr, span);
     Span { start: found.start, end: found.end }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) {
+pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) {
     match expr {
         Expr::Variable(sym, _) => {
             let sym = *sym;
@@ -565,11 +565,11 @@ pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_all(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr]) { for item in items.iter() { wait_order_expr(walk, world, item); } }
+pub(crate) fn wait_order_all(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr]) { for item in items.iter() { wait_order_expr(walk, world, item); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_fields(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, fields: &[FieldInit]) {
+pub(crate) fn wait_order_fields(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fields: &[FieldInit]) {
     for field in fields.iter() {
         if field.value.is_some() { wait_order_maybe(walk, world, Option::as_ref(&field.value)); } else {
             let id = wait_order_lookup(&walk, world.words.resolve(field.name));
@@ -580,21 +580,21 @@ pub(crate) fn wait_order_fields(walk: &mut WaitOrderWalk, world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: Option<&Expr>) {
+pub(crate) fn wait_order_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: Option<&Expr>) {
     let given = match expr { Some(__nikaia_value) => __nikaia_value, None => return };
     wait_order_expr(walk, world, given);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_bind_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: Option<&winnow_grammar::Symbol>) {
+pub(crate) fn wait_order_bind_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<&winnow_grammar::Symbol>) {
     let given = match name { Some(__nikaia_value) => __nikaia_value, None => return };
     wait_order_bind(walk, nikaia_std::block::Text::from(world.words.resolve(*given).to_string()), -1);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_method(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, id: i64, method: &str) {
+pub(crate) fn wait_order_method(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, id: i64, method: &str) {
     let site = nikaia_std::block::Text::from((&walk.ends[(id) as usize]).site.to_string());
     let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.name.to_string());
     match unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.kind {
@@ -609,7 +609,7 @@ pub(crate) fn wait_order_method(walk: &mut WaitOrderWalk, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, args: &[Expr]) {
+pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, args: &[Expr]) {
     let callee = match func {
         Expr::Variable(sym, _) => { let sym = *sym; nikaia_std::block::Text::from(world.words.resolve(sym).to_string()) },
         _ => String::from(""),
@@ -653,7 +653,7 @@ pub(crate) fn wait_order_call(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_task(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) -> String {
+pub(crate) fn wait_order_task(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) -> String {
     let shown = if name == "" { String::from("a task") } else { format!("task `{}`", name) };
     let task = walk.tasks.len() as i64;
     let started = WaitOrderTask { name: shown, node: format!("end:t{}", id_of(expr)), span: wait_order_span(world, expr, &walk.at.clone()) };
@@ -703,7 +703,7 @@ pub(crate) fn wait_order_task(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_lambda(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr) {
+pub(crate) fn wait_order_lambda(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr) {
     match body {
         Expr::Closure { body: block, .. } => { wait_order_block(walk, world, block); },
         _ => { wait_order_expr(walk, world, body); },
