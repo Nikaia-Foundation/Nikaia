@@ -486,6 +486,8 @@ fn check_core_a_compound_write_to_a_map_slot[H: CheckHost](
 			// Only where the read is nullable, which is only a map. Where the
 			// container's type is not known, nothing is claimed.
 			let read = check_core_expr(state, world, host, target, span)
+			// Read again, a proved place is still the one written (#3815).
+			check_narrow_written_through(state, target)
 			let nullable = match read {
 				Ty::Nullable(_) => true,
 				else => false,

@@ -166,6 +166,7 @@ impl EmitState {
                 out.append(&name);
                 out.push(".as_mut().unwrap())");
             } else {
+                if !out.begins_a_postfix() { out.take_lend(); }
                 out.append(&name);
                 out.push(".as_mut().unwrap()");
             }

@@ -249,6 +249,7 @@ pub(crate) fn check_core_a_compound_write_to_a_map_slot<H: CheckHost>(state: &mu
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let read = check_core_expr(state, world, host, target, span);
+            check_narrow_written_through(state, target);
             let nullable = matches!(read, Ty::Nullable(_));
             if !nullable { return; }
             let slot = format!("{}[{}]", check_walked_written(base, world.words), check_walked_written(index, world.words));

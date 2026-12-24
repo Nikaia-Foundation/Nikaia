@@ -297,6 +297,11 @@ impl EmitState {
 				out.append(name)
 				out.push(".as_mut().unwrap())")
 			} else {
+				// `as_mut` is the reference a `&` asked for, and a `&` of it
+				// a temporary's (`xs[i] += v` reads the element first).
+				if !out.begins_a_postfix() {
+					out.take_lend()
+				}
 				out.append(name)
 				out.push(".as_mut().unwrap()")
 			}
