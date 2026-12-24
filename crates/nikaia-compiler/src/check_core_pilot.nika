@@ -954,6 +954,13 @@ fn check_core_keep_copy(
 		return
 	}
 	if call >= 0 {
+		let turn: CheckUnrolling? = state.flow.unrolling?.clone()
+		if turn != null {
+			state.facts.turn_calls.insert(
+				f"{call} {check_turn_named(turn)}",
+				check_specialised(name, on),
+			)
+		}
 		state.facts.unrolled_calls.insert(call, check_specialised(name, on))
 		state.facts.open_copies.remove(call)
 	}

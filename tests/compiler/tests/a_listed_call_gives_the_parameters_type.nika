@@ -1,0 +1,25 @@
+// **The lambda of `f.call(…)` gives each parameter's own type**
+// (ADR-function-reflection-v1 D3, #4657): a finding names the function and
+// the parameter, and the service is a value of the listed struct.
+
+pub struct Books {
+	pub count: i64,
+}
+
+impl Books {
+	pub fn title(ref self, id: i64, name: String) -> String {
+		return f"{id} {name}"
+	}
+}
+
+fn run_all[S: Struct](service: ref S) {
+	for f in S::functions {
+		let _result = f.call(service) fn(_p) { 1 }
+		let _other = f.call("no service") fn(p) { p.name }
+		let _none = f.call(service)
+	}
+}
+
+fn main() {
+	run_all(Books { count: 1 })
+}

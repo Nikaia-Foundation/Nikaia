@@ -604,6 +604,21 @@ impl EmitState {
 			out.push("\"")
 			return
 		}
+		// **`f.changes` is what the function's touch set says**
+		// (ADR-function-reflection-v1 D2).
+		let changing = walk.reflected(world, base, name, "changes")
+		if changing != null {
+			let owner = walk.reflected_owner(world, base) ?? ""
+			let on = owner.strip_suffix("::functions") ?? ""
+			let key = f"{on}::{changing ?? ""}"
+			let contract = self.listed_contract(world, key)
+			let changes = match contract {
+				null => true,
+				held => touches_change(held),
+			}
+			out.push(f"{changes}")
+			return
+		}
 		// **`field.ty::access` is a `meta::Access` case** (ADR-type-kinds-v1 D8).
 		let reached = self.reflected_field_type(world, walk, base, name, "ty::access")
 		if reached != null {

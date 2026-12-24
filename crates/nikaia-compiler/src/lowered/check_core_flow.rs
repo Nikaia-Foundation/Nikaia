@@ -1822,10 +1822,16 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
             }
         }
     }
-    if task.is_none() && !guarded.unanswered && guarded.thrown.len() == 1 { for name in guarded.thrown.iter() { if name != "?" && !throws_given(name) { state.facts.caught_errors.insert(id_of(guarded_expr) as i64, nikaia_std::block::Text::from(name.to_string())); } } }
+    let mut single: String = String::from("");
+    if task.is_none() && !guarded.unanswered && guarded.thrown.len() == 1 { for name in guarded.thrown.iter() { if name != "?" && !throws_given(name) { single = nikaia_std::block::Text::from(name.to_string()); } } }
+    let guarded_at = id_of(guarded_expr) as i64;
+    match state.flow.unrolling {
+        Some(ref turn) => { state.facts.turn_errors.insert(format!("{} {}", guarded_at, check_turn_named(turn)), single); },
+        None => { if single != "" { state.facts.caught_errors.insert(guarded_at, single); } },
+    }
     let per_task = check_core_flow_fallbacks_per_task(&state, world, guarded_expr, &past);
     let grouped = check_core_flow_grouped(world, guarded_expr);
-    state.nothing_here_can_fail(&guarded, (task).as_deref(), (per_task).as_deref(), &grouped, span);
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(guarded_expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { emit_a_listed_call(&state.facts, each) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { state.nothing_here_can_fail(&guarded, (task).as_deref(), (per_task).as_deref(), &grouped, span); }
     let id = state.a_new_binding();
     state.scope.push(vec![CheckLocal::free(String::from("error"), caught, id)]);
     let mut open = false;

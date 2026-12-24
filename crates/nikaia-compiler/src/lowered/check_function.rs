@@ -150,19 +150,27 @@ pub(crate) fn check_function_bound_walks(file: &ParsedView<'_, '_, '_, '_, '_, '
 
 #[inline(always)]
 pub(crate) fn check_function_keep_functions(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>, key: &str, body: &Block, walked: &collections::BTreeSet<String>) {
-    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut beside: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     for expr in visited_in_block(body) {
         match expr {
             Expr::Path(segments, _) => {
-                if segments.len() == 2 && here.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "functions" {
+                if segments.len() == 2 {
                     let ty = here.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
-                    if walked.contains(nikaia_std::index::as_text(&ty)) && !nikaia_std::list::contains(&names, &ty) { names.push_in(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::place::Block); }
+                    let member = here.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
+                    if walked.contains(nikaia_std::index::as_text(&ty)) {
+                        if member == "functions" && !nikaia_std::list::contains(&names, &ty) { names.push_in(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::place::Block); }
+                        if (member == "fields" || member == "variants") && !nikaia_std::list::contains(&beside, &ty) { beside.push_in(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::place::Block); }
+                    }
                 }
             },
             _ => { },
         }
     }
-    if !names.is_empty() { walks.insert(format!("$functions {}", key), nikaia_std::block::Text::from(names.join(", "))); }
+    if !names.is_empty() {
+        walks.insert(format!("$functions {}", key), nikaia_std::block::Text::from(names.join(", ")));
+        if !beside.is_empty() { walks.insert(format!("$beside {}", key), nikaia_std::block::Text::from(beside.join(", "))); }
+    }
 }
 
 pub(crate) fn check_function_keep_walk(walks: &mut collections::BTreeMap<String, String>, key: String, declared: &[String], walked: &collections::BTreeSet<String>, taken: &[(String, String)]) {

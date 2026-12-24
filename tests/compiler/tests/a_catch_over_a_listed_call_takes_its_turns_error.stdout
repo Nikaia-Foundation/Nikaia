@@ -1,0 +1,17 @@
+one fails: low 1
+one: -1
+two fails: high 1
+two: -1
+three: 3
+one fails: high 4
+one: -1
+maybe gives an option
+both gives a tuple
+list gives a list
+made gives a struct
+literal gives a text
+maybe gives an option
+both gives a tuple
+list gives a list
+made gives a struct
+literal gives a text

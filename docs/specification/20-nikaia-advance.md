@@ -377,8 +377,26 @@ as `S::fields` is: the `pub` functions with `self` in the struct's own `impl`
 blocks, in declaration order. A function that is not `pub`, one without `self`
 and one of a trait's `impl` are not in it. A listed function answers `.name`,
 `.doc`, `.params`, its parameters after `self`, each as one of `F::params`,
-`.result`, a type, asked as `f.result::kind`, and `.attribute(X)` /
-`.attributes(X)`.
+`.result`, a type, asked as `f.result::kind`, `.changes` and `.attribute(X)` /
+`.attributes(X)`. `f.changes` is a `bool`: `true` where the function writes to
+anything but `stdout` and `stderr`, a file, a lock, a socket, or where what it
+touches is not known, as for a file whose path is computed. A `comptime` in the
+loop reads `f.name`, `f.changes` and `p.name`.
+
+**A listed function is called with a lambda that gives each argument**
+([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D3):
+
+```nika
+let result = f.call(service) fn(p) { read_value[p.ty](request, p.name) }
+```
+
+`service` is a value of `S`. The lambda's body is written once per parameter,
+in declaration order, and gives a value of type `p.ty`; one that gives another
+type is refused with `NK1102`, naming the function and the parameter. An error
+it throws ends the call before the function runs, and it is thrown where the
+call stands. The result is the function's. A function that takes `mut self` or
+`keep self`, or has type parameters of its own, is listed, and its `call` is
+refused with `NK1180`.
 
 A view of an `A`, a `Shared[A]` and a `SharedMut[A]` have the kind of `A`. How a value is
 reached is `T::access`, a `meta::Access`: `Owned`, `Ref`, `Shared` or

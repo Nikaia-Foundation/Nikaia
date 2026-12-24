@@ -96,6 +96,17 @@ fn check_functions_member(member: String) -> String {
 	return f"result::{member.strip_prefix("ty::") ?? member}"
 }
 
+/// **The name of a turn**, by what it goes through and where it stands: what
+/// a node comes to in one turn is kept under it, and the emitter finds it by
+/// the same name (`EmitState::turn_named`).
+fn check_turn_named(turn: ref CheckUnrolling) -> String {
+	if turn.inner != null {
+		return f"{check_functions_params(turn.on, turn.field.name)} {turn.inner?.name ?? ""}"
+	}
+	let listed = if turn.walks.ends_with("::functions") { "::functions" } else { "" }
+	return f"{turn.on}{listed} {turn.field.name}"
+}
+
 /// The type parameters whose functions the body of `name` lists.
 fn check_functions_listed(state: ref CheckState, name: String) -> Vec[String] {
 	return check_walk_names(state.walks_fields.get(f"$functions {name}")?.clone() ?? "")
@@ -182,6 +193,22 @@ fn check_functions_turns(
 		}
 	}
 	return out
+}
+
+/// Why the listed function of `contract` is not called by its list
+/// (ADR-function-reflection-v1 D3), `""` where it is.
+fn check_functions_not_called(contract: ref FnContract) -> String sync {
+	let signature = contract.signature ?? return "nothing says what it takes"
+	if contract.mutates || signature.mutable.contains("self") {
+		return "it takes `mut self`, and a list of functions is called on a value it only reads"
+	}
+	if contract.keeps.contains("self") {
+		return "it takes `keep self`, and a list of functions is called on a value it only reads"
+	}
+	if signature_type_variables(signature).len() > 0 {
+		return "it has type parameters of its own, and nothing at the list says which types they are"
+	}
+	return ""
 }
 
 /// Whether a key's result holds text that points into no parameter, so into

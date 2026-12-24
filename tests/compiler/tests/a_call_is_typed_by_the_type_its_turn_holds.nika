@@ -1,0 +1,79 @@
+// **A generic call whose type a loop's turn holds answers that type** (#4657):
+// `read[p.ty](said)` and `read(p.ty, said)` give an `i64` in the turn of an
+// `i64` and a `String` in the turn of a `String`, bound with no type written.
+
+use std::text
+
+struct Unread {
+	message: String,
+}
+
+impl Error for Unread {
+	fn message(self) -> String {
+		return self.message
+	}
+}
+
+struct Item {
+	id: i64,
+	title: String,
+}
+
+fn read[T](said: String) -> T throws {
+	return match T::kind {
+		I64 => text::parse_i64(said) ?? 0,
+		Text => said.clone(),
+		else => throw Unread { message: "no such type" },
+	}
+}
+
+fn read_as[T](T, said: String) -> T throws {
+	return match T::kind {
+		I64 => text::parse_i64(said) ?? 0,
+		Text => said.clone(),
+		else => throw Unread { message: "no such type" },
+	}
+}
+
+// Only reads its text, as what it calls does.
+fn read_number(said: String) -> i64 throws {
+	return read[i64](said)
+}
+
+fn show[T](value: ref T) -> String {
+	return match T::kind {
+		I64 => f"the number {value + 1}",
+		Text => f"the text {value}",
+		else => "another",
+	}
+}
+
+fn over_fields[S: Struct](_s: ref S, said: String) throws {
+	for field in S::fields {
+		let first = read[field.ty](said)
+		let second = read_as(field.ty, said)
+		println(f"{field.name}: {show(first)}, {show(second)}")
+	}
+}
+
+fn over_parameters[F: Fn](_f: F, said: String) throws {
+	for p in F::params {
+		let first = read[p.ty](said)
+		println(f"{p.name}: {show(first)}, {show(read_as(p.ty, said))}")
+	}
+}
+
+fn find(id: i64, title: String) -> String {
+	return f"{id} {title}"
+}
+
+fn main() throws {
+	let said = "41"
+	over_fields(Item { id: 1, title: "a" }, said)
+	over_parameters(find, said)
+	// A type written in the argument list types the call as well.
+	println(read[i64](said) + read_number(said))
+	let number = read_as(i64, said)
+	let words = read_as(String, said)
+	println(f"{number + 1} {words} {find(number, words)}")
+}

@@ -1,0 +1,132 @@
+// **Each turn of `S::functions` has its own error and its own result**
+// (ADR-function-reflection-v1 D3, #4657): a handler over `f.call(…)` takes
+// the error of the function it stands at, one that never fails is no reason
+// to refuse the handler, and the result goes to the copy for its type.
+
+pub struct Low {
+	id: i64,
+}
+
+impl Error for Low {
+	fn message(self) -> String {
+		return f"low {self.id}"
+	}
+}
+
+pub struct High {
+	id: i64,
+}
+
+impl Error for High {
+	fn message(self) -> String {
+		return f"high {self.id}"
+	}
+}
+
+pub struct Books {
+	pub count: i64,
+}
+
+impl Books {
+	pub fn one(ref self) -> i64 throws {
+		throw Low { id: self.count }
+	}
+
+	pub fn two(ref self) -> i64 throws {
+		throw High { id: self.count }
+	}
+
+	pub fn three(ref self) -> i64 {
+		return 3
+	}
+}
+
+// The same name, another error.
+pub struct Pens {
+	pub count: i64,
+}
+
+impl Pens {
+	pub fn one(ref self) -> i64 throws {
+		throw High { id: self.count }
+	}
+}
+
+pub struct Inner {
+	pub word: String,
+}
+
+// A result of every shape, some of them the argument itself.
+pub struct Shapes {
+	pub all: Vec[String],
+}
+
+impl Shapes {
+	pub fn maybe(ref self, name: String) -> String? {
+		return if name == "" { null } else { name }
+	}
+
+	pub fn both(ref self, name: String) -> (String, i64) {
+		return (name, 1)
+	}
+
+	pub fn list(ref self) -> Vec[String] {
+		return self.all
+	}
+
+	pub fn made(ref self, name: String) -> Inner {
+		return Inner { word: name }
+	}
+
+	pub fn literal(ref self) -> String {
+		return "fixed"
+	}
+}
+
+fn run_all[S: Struct](service: ref S) throws {
+	for f in S::functions {
+		let out = f.call(service) fn(p) { p.name } catch {
+			println(f"{f.name} fails: {error.message()}")
+				-1
+		}
+		println(f"{f.name}: {out}")
+	}
+}
+
+fn kind[T](_value: ref T) -> String {
+	return match T::kind {
+		Struct(_) => "a struct",
+		List(_) => "a list",
+		Maybe(_) => "an option",
+		Tuple(_) => "a tuple",
+		Text => "a text",
+		else => "another",
+	}
+}
+
+fn kinds[S: Struct](service: ref S) throws {
+	for f in S::functions {
+		let out = f.call(service) fn(_p) { "word" }
+		println(f"{f.name} gives {kind(out)}")
+	}
+}
+
+// A literal is text of its own for a `String` parameter, as in any call.
+fn literals[S: Struct](service: ref S) throws {
+	for f in S::functions {
+		let out = f.call(service) fn(p) {
+			if p.name == "name" {
+				return "named"
+			}
+			return "other"
+		}
+		println(f"{f.name} gives {kind(out)}")
+	}
+}
+
+fn main() throws {
+	run_all(Books { count: 1 })
+	run_all(Pens { count: 4 })
+	kinds(Shapes { all: ["a"] })
+	literals(Shapes { all: ["a"] })
+}

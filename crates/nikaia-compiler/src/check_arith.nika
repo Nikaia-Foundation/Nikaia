@@ -966,7 +966,8 @@ impl CheckState {
 			return false
 		}
 		return match expr {
-			Expr::MethodCall { receiver, method, .. } => world.words.resolve(method) == "of"
+			Expr::MethodCall { receiver, method, args, .. } => world.words.resolve(method) == "of"
+				|| (args.len() == 2 && self.facts.listed_calls.contains_key(node_key(args[1])))
 				|| (world.words.resolve(method) == "clone"
 						&& self.a_standing_member(world, receiver)),
 			Expr::SafeMethod { receiver, method, .. } => world.words.resolve(method) == "clone"

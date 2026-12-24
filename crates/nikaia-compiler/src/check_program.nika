@@ -358,8 +358,12 @@ fn check_program_turns[H: CheckHost](
 	}
 	let mut turns: Vec[CheckUnrolling] = []
 	let listing = check_functions_listed(state, name)
+	let beside = check_walk_names(state.walks_fields.get(f"$beside {name}")?.clone() ?? "")
 	for (walker, one_type, own) in parts {
 		for field in own {
+			if listing.contains(walker) && !beside.contains(walker) {
+				break
+			}
 			turns.push(CheckUnrolling {
 				walks: walker.clone(),
 				on: one_type.clone(),

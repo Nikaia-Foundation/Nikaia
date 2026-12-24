@@ -197,6 +197,13 @@ pub(crate) fn emit_field_type(contract: Option<&FieldContract>) -> Ty {
     held.ty.clone()
 }
 
+pub(crate) fn emit_a_listed_call(facts: &CheckFacts, node: &Expr) -> bool {
+    match node {
+        Expr::MethodCall { args, .. } => args.len() == 2 && facts.listed_calls.contains_key(&node_key(unsafe { nikaia_std::proven::read(&args, (1) as usize) })),
+        _ => false,
+    }
+}
+
 impl EmitState {
     pub(crate) fn method_pauses(&self, on: i64) -> bool { self.facts.pausing_methods.contains(&on) }
     pub(crate) fn method_can_fail(&self, on: i64) -> bool { self.facts.fallible_methods.contains(&on) }
@@ -231,6 +238,7 @@ impl EmitState {
         for each in visited_in_expr(guarded) {
             let key = node_key(each);
             if key != top && !apart.contains(&key) && self.emit_call_fails(world, each) { return true; }
+            if !apart.contains(&key) && emit_a_listed_call(&self.facts, each) { return true; }
             if !apart.contains(&key) && nikaia_std::index::or(self.raw_path_checks.get(&key), || 0) < 0 { return true; }
         }
         let mut elsewhere: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -349,6 +357,10 @@ impl EmitState {
             } },
             _ => None,
         }
+    }
+    pub(crate) fn turn_named(&self, walk: &EmitWalk) -> String {
+        let at = match walk.at_field.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        format!("{} {}", nikaia_std::index::or(walk.field_owners.get(nikaia_std::index::as_text(&at.first)), || ""), at.second)
     }
     pub(crate) fn enclosing_shape_walk(&self, on: &str) -> Option<String> {
         for key in self.facts.unrolled.keys() { if key.1 == on { return Some(nikaia_std::block::Text::from(key.0.to_string())); } }

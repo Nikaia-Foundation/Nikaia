@@ -600,6 +600,10 @@ impl EmitState {
                             out.insert_at(start, "(");
                             out.push(")");
                         }
+                    } else if here.value_to >= 0 {
+                        out.push(&format!("break '__nikaia_value_{} (", here.value_to));
+                        self.emit_expr(world, walk, out, host, given, depth, here, scope)?;
+                        out.push(");");
                     } else if here.returns_out {
                         out.push("return Ok(::std::option::Option::Some(");
                         self.emit_core_handed_back(world, walk, out, host, given, at, depth, here, scope)?;

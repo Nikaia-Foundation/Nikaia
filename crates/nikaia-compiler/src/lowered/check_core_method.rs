@@ -280,6 +280,98 @@ pub(crate) fn check_core_method_either_items(which: &str, on: Ty) -> Ty {
     on
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_gives_literals(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, wanted: &Ty, lambda: &Expr) -> bool {
+    let mut all = true;
+    match lambda {
+        Expr::Closure { body, .. } => {
+            let last = tail_value_of(body);
+            if last.is_some() {
+                let value = match last { Some(__nikaia_value) => __nikaia_value, None => return false };
+                all = state.text_literal(world, wanted, value, true).is_some();
+            }
+        },
+        _ => { return false; },
+    }
+    let returned: Vec<CheckLambdaReturn> = state.flow.last_lambda_returns.copy_owned();
+    for one in returned.iter() { for value in one.value.iter() { if lambda_a_text_view(&one.ty) && state.text_literal(world, wanted, value, true).is_none() { all = false; } } }
+    all
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_a_listed_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: &Expr, args: &[Expr], span: &Span) -> Ty {
+    if args.len() != 2 {
+        state.a_listed_call_is_written_so(span);
+        return Ty::Unknown;
+    }
+    let service = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
+    let turn: Option<CheckUnrolling> = check_core_turn_of(&state, &check_core_local_named(world, receiver));
+    let given = match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
+        Expr::Closure { params, mutable, body, .. } if params.len() == 1 => {
+            let bound = state.lambda_parameter(world, *unsafe { nikaia_std::proven::read(&params, (0) as usize) }, mutable, check_core_method_named("meta::Field"), span);
+            state.scope.push(vec![bound]);
+            let before = state.flow.turn_bindings.copy_owned();
+            state.flow.turn_bindings.insert(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string()), String::from("$params"));
+            let outer = check_core_lambda_enter(state);
+            let walked = check_core_block(state, world, host, body);
+            let ty = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);
+            state.flow.turn_bindings = before;
+            state.scope.pop();
+            ty
+        },
+        _ => {
+            state.a_listed_call_is_written_so(span);
+            return Ty::Unknown;
+        },
+    };
+    let returns = !state.flow.last_lambda_returns.is_empty();
+    let at = node_key(unsafe { nikaia_std::proven::read(&args, (1) as usize) });
+    state.facts.listed_calls.insert(at, returns || nikaia_std::index::or(state.facts.listed_calls.get(&at), || false));
+    if turn.is_none() {
+        if state.flow.unrolling.is_none() { check_core_call_on_reached(state, None); }
+        return Ty::Unknown;
+    }
+    let here = match turn { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    let on = nikaia_std::block::Text::from(here.on.replace("::functions", ""));
+    let key = format!("{}::{}", on, here.field.name);
+    let contract: FnContract = match match ledger_function(world, &key) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    if here.inner.is_some() {
+        let param = match match here.inner.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return here.field.ty.clone() };
+        let wanted = check_reflect_plain(&param.ty);
+        let optional = matches!(wanted, Ty::Nullable(_));
+        let already = matches!(given, Ty::Nullable(_));
+        let literal = lambda_a_text_view(&given) && check_core_method_gives_literals(state, world, &wanted, unsafe { nikaia_std::proven::read(&args, (1) as usize) });
+        if !literal && !given.fits(&wanted) { state.a_listed_call_gives_another_type(&key, &param.name, &wanted, &given, span); } else if optional && !already && !given.is_unknown() { state.facts.listed_wrapped.insert(format!("{} {} {}", at, key, param.name)); }
+        return here.field.ty.clone();
+    }
+    let held = match service {
+        Ty::Named { ref name, .. } if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(name)), ::core::convert::AsRef::<str>::as_ref(&(here.walks)), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::functions".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::functions")).is_some() }) => nikaia_std::block::Text::from(on.to_string()),
+        Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => String::from(""),
+    };
+    if held != on && !service.is_unknown() {
+        state.a_listed_call_on_another_type(&key, &on, &service, span);
+        return here.field.ty.clone();
+    }
+    let why = check_functions_not_called(&contract);
+    if why != "" {
+        state.a_listed_function_is_not_called(&key, &why, span);
+        return here.field.ty.clone();
+    }
+    check_core_call_on_reached(state, Some(&nikaia_std::block::Text::from(key.to_string())));
+    state.may_fail_here(world, host, &key, &contract, span);
+    state.a_call_that_may_pause_on(&key, !contract.sync_claim.is_sync(), contract.sync_claim.is_unpromised(), &contract.pauses_here, &nikaia_std::index::or(ledger_level_without_pause(&contract), || "".into()), span);
+    here.field.ty.clone()
+}
+
 pub(crate) fn check_core_method_attribute(named: &str, read: &str) -> Ty {
     if named == "attribute" { return Ty::Nullable(nikaia_std::block::Boxed::new(check_core_method_named(read))); }
     Ty::Named { name: String::from("Vec"), args: vec![check_core_method_named(read)], view: false }
@@ -1533,6 +1625,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
             let read: String = match check_attributes_an_attribute_read(state, world, args, span) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_method_attribute(&name, &read);
         }
+        if name == "call" && witness < 0 { return check_core_method_a_listed_call(state, world, host, receiver, args, span); }
         for a in args.iter() { check_core_expr(state, world, host, a, span); }
         if witness >= 0 { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span); }
         state.a_listed_function_has_no_member(&format!("{}(…)", name), span);

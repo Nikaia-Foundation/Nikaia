@@ -4984,7 +4984,7 @@ impl EmitState {
 		if self.emit_call_field_copy(world, walk, out, host, func, args, depth, flow, scope) {
 			return true
 		}
-		if self.emit_call_filled(world, walk, out, host, func, args, config, depth, flow, scope) {
+		if self.emit_call_filled(world, walk, out, host, func, args, depth, flow, scope) {
 			return true
 		}
 		if self.facts.unrolled_calls.contains_key(node_key(func)) {
@@ -5285,6 +5285,10 @@ impl EmitState {
 	/// hands on a type parameter of the function around it
 	/// (ADR-type-kinds-v1 D11).
 	fn copy_called(ref self, walk: ref EmitWalk, node: i64) -> String? {
+		let here = self.facts.turn_calls.get(f"{node} {self.turn_named(walk)}")
+		if here != null {
+			return here?.clone()
+		}
 		let kept: String = self.facts.unrolled_calls.get(node)?.clone() ?? return null
 		let open: String = self.facts.open_copies.get(node)?.clone() ?? return kept
 		let pair = walk.specialising ?? return kept
@@ -5403,32 +5407,15 @@ impl EmitState {
 		return true
 	}
 
-	/// **`f[T](…)`, the type parameters filled in order** (ADR-type-kinds-v1 D9): the
-	/// copy the checker chose for the type, or else `f::<T>`.
-	fn emit_call_filled[H: EmitHost](
+	/// The copy `f[T](…)` goes to, `""` where it goes to none.
+	fn emit_filled_copy(
 		ref self,
 		world: ref EmitWorld,
-		mut walk: EmitWalk,
-		mut out: EmitOut,
-		host: ref H,
-		func: ref Expr,
-		args: ref Vec[Expr],
-		config: ref Vec[ConfigArg],
-		depth: i64,
-		flow: EmitFlow,
-		scope: ref EmitScope,
-	) -> bool sync throws {
-		let (base, index) = match func {
-			Expr::Index { base, index, .. } => (base, index),
-			else => return false,
-		}
-		let callee: String = match base {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
-			else => return false,
-		}
-		if !emit_generic_fn(world, callee) {
-			return false
-		}
+		walk: ref EmitWalk,
+		callee: String,
+		base: ref Expr,
+		index: ref Expr,
+	) -> String {
 		let mut written: String = self.copy_called(walk, node_key(base)) ?? ""
 		// **The type the turn's binding holds** (ADR-type-kinds-v1 D5): the
 		// copy for it, as where the parameter list holds one.
@@ -5447,70 +5434,37 @@ impl EmitState {
 				written = check_specialised(callee, held ?? "")
 			}
 		}
-		if written == "" && self.facts.plain_bracket_calls.contains(node_key(base)) {
+		return written
+	}
+
+	/// **`f[T](…)`, the type parameters filled in order** (ADR-type-kinds-v1 D9),
+	/// where the checker chose a copy for the type.
+	fn emit_call_filled[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		func: ref Expr,
+		args: ref Vec[Expr],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let (base, index) = match func {
+			Expr::Index { base, index, .. } => (base, index),
+			else => return false,
+		}
+		let callee: String = match base {
+			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			else => return false,
+		}
+		if !emit_generic_fn(world, callee) {
 			return false
 		}
+		let written = self.emit_filled_copy(world, walk, callee, base, index)
 		if written == "" {
-			let mut types: Vec[String] = []
-			let parts: Vec[Expr] = match index {
-				Expr::Tuple(parts, _) => parts.clone(),
-				else => [index.clone()],
-			}
-			for part in parts {
-				match part {
-					Expr::Variable(name, _) => types.push(self.type_argument_named(
-						emit_text(world, name).clone(),
-						host.overlaps_user_code(),
-					)),
-					// A type of a module by its path, `f[raw::Block](…)`.
-					Expr::Path(named, _) => types.push(unaliased_in(
-						world.aliases,
-						emit_arg_joined(world, named),
-					)),
-					// A type no expression spells, `id[i64?](null)` (#1079).
-					Expr::TypeArgument(ty, _) => types.push(self.emit_core_ty(
-						world,
-						walk,
-						host.crossings_are_possible(),
-						host.overlaps_user_code(),
-						ty,
-						EmitLifetimes::Elided,
-					)),
-					// The type the turn's binding holds, `make[p.ty]()`.
-					Expr::Field { base: of, name, .. } => {
-						if self.reflected_field_type(world, walk, of, name, "ty") == null {
-							return false
-						}
-						let local: String = match of {
-							Expr::Variable(symbol, _) => emit_text(world, symbol).clone(),
-							else => return false,
-						}
-						let owner: String = walk.reflected_owner(world, of) ?? return false
-						let at: String = walk.field_names.get(local)?.clone() ?? return false
-						let field = self.field_contract(world, owner, at) ?? return false
-						types.push(self.copy_type_spelled(check_reflect_plain(field.ty)))
-					},
-					else => return false,
-				}
-			}
-			// **The plain call with its types after the name**: each
-			// argument is written as the plain call writes it, so a lent
-			// parameter gets its `&` (#3960: `size[Shelf[String], String](s)`
-			// passed `s` by value to `s: &S`).
-			walk.path_types = f"::<{types.join(", ")}>"
-			self.emit_core_call_inner(
-				world,
-				walk,
-				out,
-				host,
-				base,
-				args,
-				config,
-				depth,
-				flow,
-				scope,
-			)
-			return true
+			return false
 		}
 		out.push(f"{written}(")
 		let mut at = 0
@@ -5519,10 +5473,78 @@ impl EmitState {
 				out.push(", ")
 			}
 			at += 1
+			if self.a_copy_lends(arg) {
+				out.push("&")
+			}
 			self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
 		}
 		out.push(")")
 		return true
+	}
+
+	/// **`f[T](…)` where no copy was chosen**: the plain call with its types
+	/// after the name, `::<T>`, written as the plain call is, its `&`, its
+	/// `.await` and its `?` with it; `null` where the brackets are none of `f`'s.
+	fn emit_call_name_types[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		base: ref Expr,
+		index: ref Expr,
+	) -> String? {
+		let callee: String = match base {
+			Expr::Variable(name, _) => emit_text(world, name).clone(),
+			else => return null,
+		}
+		if !emit_generic_fn(world, callee)
+			|| self.facts.plain_bracket_calls.contains(node_key(base))
+			|| self.emit_filled_copy(world, walk, callee, base, index) != "" {
+			return null
+		}
+		let mut types: Vec[String] = []
+		let parts: Vec[Expr] = match index {
+			Expr::Tuple(parts, _) => parts.clone(),
+			else => [index.clone()],
+		}
+		for part in parts {
+			match part {
+				Expr::Variable(name, _) => types.push(self.type_argument_named(
+					emit_text(world, name).clone(),
+					host.overlaps_user_code(),
+				)),
+				// A type of a module by its path, `f[raw::Block](…)`.
+				Expr::Path(named, _) => types.push(unaliased_in(
+					world.aliases,
+					emit_arg_joined(world, named),
+				)),
+				// A type no expression spells, `id[i64?](null)` (#1079).
+				Expr::TypeArgument(ty, _) => types.push(self.emit_core_ty(
+					world,
+					walk,
+					host.crossings_are_possible(),
+					host.overlaps_user_code(),
+					ty,
+					EmitLifetimes::Elided,
+				)),
+				// The type the turn's binding holds, `make[p.ty]()`.
+				Expr::Field { base: of, name, .. } => {
+					if self.reflected_field_type(world, walk, of, name, "ty") == null {
+						return null
+					}
+					let local: String = match of {
+						Expr::Variable(symbol, _) => emit_text(world, symbol).clone(),
+						else => return null,
+					}
+					let owner: String = walk.reflected_owner(world, of) ?? return null
+					let at: String = walk.field_names.get(local)?.clone() ?? return null
+					let field = self.field_contract(world, owner, at) ?? return null
+					types.push(self.copy_type_spelled(check_reflect_plain(field.ty)))
+				},
+				else => return null,
+			}
+		}
+		return f"::<{types.join(", ")}>"
 	}
 
 	/// **`path::f[T](…)`, the type parameters of a function reached by a

@@ -289,7 +289,8 @@ fn check_function_bound_walks(
 
 /// **The parameters of `walked` whose functions the body lists**
 /// (ADR-function-reflection-v1 D2), kept under `$functions key`: a copy is
-/// walked once per function only where its body writes `S::functions`.
+/// walked once per function only where its body writes `S::functions`, and
+/// then once per field only where it writes `S::fields` too (`$beside key`).
 fn check_function_keep_functions(
 	here: ref ParsedView,
 	mut walks: collections::BTreeMap[String, String],
@@ -298,13 +299,20 @@ fn check_function_keep_functions(
 	walked: ref collections::BTreeSet[String],
 ) {
 	let mut names: Vec[String] = []
+	let mut beside: Vec[String] = []
 	for expr in visited_in_block(body) {
 		match expr {
 			Expr::Path(segments, _) => {
-				if segments.len() == 2 && here.text(segments[1]) == "functions" {
+				if segments.len() == 2 {
 					let ty = here.text(segments[0])
-					if walked.contains(ty) && !names.contains(ty) {
-						names.push(ty.clone())
+					let member = here.text(segments[1])
+					if walked.contains(ty) {
+						if member == "functions" && !names.contains(ty) {
+							names.push(ty.clone())
+						}
+						if (member == "fields" || member == "variants") && !beside.contains(ty) {
+							beside.push(ty.clone())
+						}
 					}
 				}
 			},
@@ -313,6 +321,9 @@ fn check_function_keep_functions(
 	}
 	if names.len() > 0 {
 		walks.insert(f"$functions {key}", names.join(", "))
+		if beside.len() > 0 {
+			walks.insert(f"$beside {key}", beside.join(", "))
+		}
 	}
 }
 

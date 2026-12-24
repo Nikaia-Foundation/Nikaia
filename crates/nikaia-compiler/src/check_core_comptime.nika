@@ -288,36 +288,43 @@ fn check_core_comptime_a_field_local(
 	}
 }
 
-// Whether `value` reads a local that holds the reflected field.
-fn check_core_comptime_reads_a_field(
+// Whether `expr` is a local a walk holds: a reflected field, or a function of
+// `S::functions` (ADR-function-reflection-v1 D2).
+fn check_core_comptime_a_walked_local(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	value: ref Expr,
+	expr: ref Expr,
 ) -> bool {
-	return check_core_comptime_field_local(state, world, value) != null
+	return match expr {
+		Expr::Variable(name, _) => {
+			let ty = state.lookup(world.words.resolve(name)) ?? Ty::Unknown
+			check_reflect_a_field(ty) || check_functions_is_listed(ty)
+		},
+		else => false,
+	}
 }
 
-// The first local `value` reads that holds the reflected field, the holes of
-// its `f"…"` literals included.
-fn check_core_comptime_field_local(
+// Every local `value` reads that a walk holds, the holes of its `f"…"`
+// literals included, in order.
+fn check_core_comptime_walked_locals(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-) -> String? {
+) -> Vec[String] {
+	let mut out: Vec[String] = []
 	for read in check_visit_preorder(value) {
 		match read {
 			Expr::Variable(name, _) => {
-				if check_core_comptime_a_field_local(state, world, read) {
-					return world.words.resolve(name).clone()
+				if check_core_comptime_a_walked_local(state, world, read) {
+					out.push(world.words.resolve(name).clone())
 				}
 			},
 			Expr::LitInterpolated { parts, .. } => {
 				for part in parts {
 					match part {
 						FPart::Hole { expr, .. } => {
-							let found = check_core_comptime_field_local(state, world, expr)
-							if found != null {
-								return found
+							for one in check_core_comptime_walked_locals(state, world, expr) {
+								out.push(one)
 							}
 						},
 						else => {},
@@ -327,93 +334,86 @@ fn check_core_comptime_field_local(
 			else => {},
 		}
 	}
-	return null
+	return out
 }
 
-// Whether `value` reads the field of another walked parameter than the turn's.
-fn check_core_comptime_elsewhere(
-	state: ref CheckState,
-	world: ref CheckWorld,
-	value: ref Expr,
-) -> bool {
-	for read in check_visit_preorder(value) {
-		match read {
-			Expr::Variable(name, _) => {
-				if check_core_comptime_a_field_local(state, world, read)
-					&& check_core_turn_of(state, world.words.resolve(name)) == null {
-					return true
-				}
-			},
-			Expr::LitInterpolated { parts, .. } => {
-				for part in parts {
-					match part {
-						FPart::Hole { expr, .. } => {
-							if check_core_comptime_elsewhere(state, world, expr) {
-								return true
-							}
-						},
-						else => {},
-					}
-				}
-			},
-			else => {},
+// The turn a value that reads `locals` is worked out for: that of the
+// function's parameter where it reads one, or else that of the first; `null`
+// where one of them waits for a turn of its own.
+fn check_core_comptime_turn(state: ref CheckState, locals: ref Vec[String]) -> CheckUnrolling? {
+	let mut found: CheckUnrolling? = null
+	for local in locals {
+		let turn = check_core_turn_of(state, local) ?? return null
+		if found == null || turn.walks == "$params" {
+			found = turn
 		}
 	}
-	return false
+	return found
 }
 
 /// **A turn's field, read for its name** (Part II 10.3, #1087): in an
 /// unrolled turn `f.name` is the name of the field the turn stands at, a
-/// literal the build can compute with; the rest of `value` is kept as it is.
+/// literal the build can compute with, and `f.changes` of a listed function a
+/// `bool`; the rest of `value` is kept as it is.
 fn check_core_comptime_turned(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-	field: String,
 ) -> Expr {
 	return match value {
 		Expr::Field { base, name, id } => {
-			if world.words.resolve(name) == "name"
-				&& check_core_comptime_a_field_local(state, world, base) {
-				Expr::LitStr { text: field.clone(), id: fresh_id() }
-			} else {
-				Expr::Field {
-					base: check_core_comptime_turned(state, world, base, field),
-					name: name,
-					id: id,
-				}
+			let kept = Expr::Field {
+				base: check_core_comptime_turned(state, world, base),
+				name: name,
+				id: id,
 			}
+			if !check_core_comptime_a_walked_local(state, world, base) {
+				return kept
+			}
+			let turn = check_core_turn_of(state, check_core_local_named(world, base))
+				?? return kept
+			let read = world.words.resolve(name)
+			if read == "name" {
+				return Expr::LitStr { text: turn.field.name.clone(), id: fresh_id() }
+			}
+			// **`f.changes`** (ADR-function-reflection-v1 D2).
+			if read == "changes" && turn.walks.ends_with("::functions") {
+				let key = f"{turn.on.replace("::functions", "")}::{turn.field.name}"
+				let contract = ledger_function(world, key) ?? return kept
+				return Expr::LitBool(touches_change(contract), fresh_id())
+			}
+			kept
 		},
 		Expr::Call { func, args, config, id } => Expr::Call {
 			func: func.clone(),
-			args: check_core_comptime_all_turned(state, world, args, field),
+			args: check_core_comptime_all_turned(state, world, args),
 			config: config.clone(),
 			id: id,
 		},
 		Expr::MethodCall { receiver, method, types, args, config, id } => Expr::MethodCall {
-			receiver: check_core_comptime_turned(state, world, receiver, field),
+			receiver: check_core_comptime_turned(state, world, receiver),
 			method: method,
 			types: types.clone(),
-			args: check_core_comptime_all_turned(state, world, args, field),
+			args: check_core_comptime_all_turned(state, world, args),
 			config: config.clone(),
 			id: id,
 		},
 		Expr::Binary { op, lhs, rhs, span, grouped, id } => Expr::Binary {
 			op: op.clone(),
-			lhs: check_core_comptime_turned(state, world, lhs, field),
-			rhs: check_core_comptime_turned(state, world, rhs, field),
+			lhs: check_core_comptime_turned(state, world, lhs),
+			rhs: check_core_comptime_turned(state, world, rhs),
 			span: span.clone(),
 			grouped: grouped,
 			id: id,
 		},
 		Expr::Unary { op, expr, id } => Expr::Unary {
 			op: op.clone(),
-			expr: check_core_comptime_turned(state, world, expr, field),
+			expr: check_core_comptime_turned(state, world, expr),
 			id: id,
 		},
 		Expr::Coalesce { value: inner, fallback, id } => Expr::Coalesce {
-			value: check_core_comptime_turned(state, world, inner, field),
-			fallback: check_core_comptime_turned(state, world, fallback, field),
+			value: check_core_comptime_turned(state, world, inner),
+			fallback: check_core_comptime_turned(state, world, fallback),
 			id: id,
 		},
 		Expr::LitInterpolated { parts, id } => {
@@ -423,7 +423,7 @@ fn check_core_comptime_turned(
 					FPart::Hole { expr, spec, at } => {
 						let written: String? = spec?.clone()
 						kept.push(FPart::Hole {
-							expr: check_core_comptime_turned(state, world, expr, field),
+							expr: check_core_comptime_turned(state, world, expr),
 							spec: written,
 							at: at,
 						})
@@ -441,11 +441,10 @@ fn check_core_comptime_all_turned(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	values: ref Vec[Expr],
-	field: String,
 ) -> Vec[Expr] {
 	let mut out: Vec[Expr] = []
 	for value in values {
-		out.push(check_core_comptime_turned(state, world, value, field))
+		out.push(check_core_comptime_turned(state, world, value))
 	}
 	return out
 }
@@ -509,27 +508,49 @@ fn check_core_comptime_binding[H: CheckHost](
 	// **A `comptime` that reads the turn's field** (Part II 10.3, #1087) is
 	// worked out once per turn, with the field the turn stands at; the walk
 	// that knows no field yet leaves it to the turns.
-	let turn: CheckUnrolling? = state.flow.unrolling?.clone()
-	let reads_a_field = check_core_comptime_reads_a_field(state, world, value)
+	let walked = check_core_comptime_walked_locals(state, world, value)
+	let turn: CheckUnrolling? = check_core_comptime_turn(state, walked)
+	let reads_a_field = walked.len() > 0
 	// **A `comptime` that reads a `comptime` parameter** (ADR-333 D3, #4105)
 	// is worked out once per copy, with the value the copy binds it to; the
 	// walk of the function as written knows no value yet and leaves it to the
 	// copies, as the generic walk leaves a field to the turns.
 	// A field of another walked parameter waits for that one's turns (#4711).
-	let elsewhere = reads_a_field && check_core_comptime_elsewhere(state, world, value)
-	let mut waits_for_a_turn = reads_a_field && (turn == null || elsewhere)
+	let mut waits_for_a_turn = reads_a_field && turn == null
 		|| check_core_comptime_waits_for_a_copy(state, world, value)
 	let mut read: Expr = value.clone()
 	let mut at_turn: String? = null
 	let mut marked = false
-	if reads_a_field && turn != null && !elsewhere {
+	if reads_a_field && turn != null {
 		let here = turn ?? return Ty::Unknown
-		read = check_core_comptime_turned(state, world, value, here.field.name)
-		at_turn = f"{span.start}:{here.on}:{here.field.name}"
+		read = check_core_comptime_turned(state, world, value)
+		// Keyed as the emitter names what the turn walks: `S::functions` where
+		// it stands at a function (ADR-function-reflection-v1 D2).
+		let listed = if here.walks.ends_with("::functions") && !here.on.ends_with("::functions") {
+			"::functions"
+		} else {
+			""
+		}
+		at_turn = f"{span.start}:{here.on}{listed}:{here.field.name}"
 		// **The field itself is read** - handed to a function, asked for an
 		// attribute: the run goes through the same turn (`TURN_MARK`).
-		let local: String? = check_core_comptime_field_local(state, world, read)
-		if local != null && here.on.starts_with("fn(") {
+		let local: String? = check_core_comptime_walked_locals(state, world, read).first()?.clone()
+		if local != null && (here.walks == "$params" || here.walks.ends_with("::functions")) {
+			// **What a listed function answers besides its name and whether it
+			// changes** (ADR-function-reflection-v1 D2) the build's own
+			// program has no list for.
+			let named = local ?? ""
+			state.findings.push(check_refusal(
+				"NK1127",
+				span,
+				f"`{bound}` can't be computed while the program is built.",
+				[
+					f"It reads more of `{named}` than a `comptime` can: in a loop over `{state.flow.unrolling?.walks ?? ""}`, that is `.name` of a function and of its parameters, and `.changes`.",
+				],
+				f"Write `let {bound} = …` to compute it while the program runs.",
+			))
+			waits_for_a_turn = true
+		} else if local != null && here.on.starts_with("fn(") {
 			// **A function without a name has nothing the build's own
 			// program could be handed** (ADR-function-reflection-v1 D1).
 			let named = local ?? ""

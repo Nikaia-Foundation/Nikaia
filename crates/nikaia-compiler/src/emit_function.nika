@@ -2009,10 +2009,16 @@ impl EmitState {
 					out.push(pad)
 				}
 				// **A name this compiler chose is not one the program wrote.**
-				if walk.specialising != null
-					|| walk.instance
-					|| walk.value_copy != null
-					|| owned_version {
+				if walk.specialising != null {
+					// **A copy for one type runs one arm of `match T::kind`**: what
+					// only another arm reads or reaches is unused here and used in
+					// the copy beside it. A copy that a listed function's parameter
+					// types alone ask for may have no caller at all.
+					out.push(
+						"#[allow(non_snake_case, dead_code, unreachable_code, unused_variables)]\n",
+					)
+					out.push(pad)
+				} else if walk.instance || walk.value_copy != null || owned_version {
 					out.push("#[allow(non_snake_case)]\n")
 					out.push(pad)
 				}

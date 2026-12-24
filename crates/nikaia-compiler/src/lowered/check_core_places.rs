@@ -132,6 +132,7 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
             state.facts.reflected_docs.insert(id_of(expr) as i64);
             return check_core_places_str_view();
         }
+        if field == "changes" { return check_core_places_named("bool"); }
         if field == "params" { return Ty::Named { name: String::from("Vec"), args: vec![Ty::Named { name: String::from("meta::Field"), args: vec![], view: false }], view: false }; }
         if field == "result" {
             state.a_result_type_as_a_value(span);

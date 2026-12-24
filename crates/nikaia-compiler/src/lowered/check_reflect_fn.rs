@@ -55,6 +55,12 @@ pub(crate) fn check_functions_member(member: &str) -> String {
     format!("result::{}", nikaia_std::index::or(member.strip_prefix("ty::"), || std::convert::AsRef::<str>::as_ref(member)))
 }
 
+pub(crate) fn check_turn_named(turn: &CheckUnrolling) -> String {
+    if turn.inner.is_some() { return format!("{} {}", check_functions_params(&turn.on, &turn.field.name), nikaia_std::index::or(turn.inner.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()), || "")); }
+    let listed = if turn.walks.ends_with("::functions") { "::functions" } else { "" };
+    format!("{}{} {}", turn.on, listed, turn.field.name)
+}
+
 pub(crate) fn check_functions_listed(state: &CheckState, name: &str) -> Vec<String> {
     check_walk_names(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&(format!("$functions {}", name)))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -138,6 +144,16 @@ pub(crate) fn check_functions_turns(state: &CheckState, walker: &str, on: &str) 
         }
     }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_functions_not_called(contract: &FnContract) -> String {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("nothing says what it takes") };
+    if contract.mutates || nikaia_std::list::contains(&signature.mutable, &"self") { return String::from("it takes `mut self`, and a list of functions is called on a value it only reads"); }
+    if nikaia_std::list::contains(&contract.keeps, &"self") { return String::from("it takes `keep self`, and a list of functions is called on a value it only reads"); }
+    if !signature_type_variables(signature).is_empty() { return String::from("it has type parameters of its own, and nothing at the list says which types they are"); }
+    String::from("")
 }
 
 pub(crate) fn check_fn_is_lasting(read: &CheckFnKey) -> bool { read.tail.starts_with(" -> lasting ") }

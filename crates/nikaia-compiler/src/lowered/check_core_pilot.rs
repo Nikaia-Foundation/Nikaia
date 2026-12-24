@@ -566,6 +566,11 @@ pub(crate) fn check_core_keep_copy(state: &mut CheckState, name: String, call: i
         return;
     }
     if call >= 0 {
+        let turn: Option<CheckUnrolling> = match state.flow.unrolling.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if turn.is_some() { state.facts.turn_calls.insert(format!("{} {}", call, check_turn_named(turn.as_ref().unwrap())), check_specialised(&name, &on)); }
         state.facts.unrolled_calls.insert(call, check_specialised(&name, &on));
         state.facts.open_copies.remove(&call);
     }
@@ -593,8 +598,8 @@ pub(crate) fn check_walk_parts(state: &mut CheckState, world: &CheckWorld<'_, '_
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
             }, || 0);
-            let __keep_34034 = nikaia_std::tether::Keep::new();
-            let options = ledger_function(world, (&__keep_34034).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
+            let __keep_34230 = nikaia_std::tether::Keep::new();
+            let options = ledger_function(world, (&__keep_34230).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
             }, || "".into()))).as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().map(|__nikaia_it| &__nikaia_it.config);

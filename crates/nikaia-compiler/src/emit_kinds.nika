@@ -300,6 +300,11 @@ pub struct EmitFlow {
 	/// the body is a closure of its own, so a `return` there hands its value
 	/// out as `Ok(Some(value))`, and the `for` returns it after the parse.
 	pub returns_out: bool,
+	/// **A `return` gives the value of a block** (ADR-function-reflection-v1
+	/// D3): the lambda of `f.call(service) fn(p) { … }` is written where it
+	/// stands, so its `return` leaves the labelled block of this node, not
+	/// the function; `-1` elsewhere.
+	pub value_to: i64,
 }
 
 impl EmitFlow {
@@ -320,6 +325,7 @@ impl EmitFlow {
 			breaks_to: -1,
 			subject_copies: false,
 			returns_out: false,
+			value_to: -1,
 		}
 	}
 

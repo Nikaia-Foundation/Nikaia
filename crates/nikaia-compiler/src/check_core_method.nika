@@ -442,6 +442,148 @@ fn check_core_method_either_items(which: String, on: Ty) -> Ty {
 	return on
 }
 
+/// Whether every value the lambda just walked hands back is a text literal
+/// where `wanted` keeps text: each is built as text of its own
+/// (ADR-text-representation-v2 D4).
+fn check_core_method_gives_literals(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	wanted: ref Ty,
+	lambda: ref Expr,
+) -> bool sync {
+	let mut all = true
+	match lambda {
+		Expr::Closure { body, .. } => {
+			let last = tail_value_of(body)
+			if last != null {
+				let value = last ?? return false
+				all = state.text_literal(world, wanted, value, true) != null
+			}
+		},
+		else => return false,
+	}
+	let returned: Vec[CheckLambdaReturn] = state.flow.last_lambda_returns.clone()
+	for one in returned {
+		for value in one.value {
+			if lambda_a_text_view(one.ty)
+				&& state.text_literal(world, wanted, value, true) == null {
+				all = false
+			}
+		}
+	}
+	return all
+}
+
+/// **`f.call(service) fn(p) { … }`** (ADR-function-reflection-v1 D3): the
+/// lambda is no value but the arguments of the call, its body written once
+/// per parameter, so it is walked where it stands: what it throws the
+/// function around it throws. In the turn at a parameter it gives a value of
+/// that parameter's type; in the turn at the function the call itself is
+/// asked, and its result is the function's.
+fn check_core_method_a_listed_call[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	span: ref Span,
+) -> Ty sync {
+	if args.len() != 2 {
+		state.a_listed_call_is_written_so(span)
+		return Ty::Unknown
+	}
+	let service = check_core_expr(state, world, host, args[0], span)
+	let turn: CheckUnrolling? = check_core_turn_of(
+		state,
+		check_core_local_named(world, receiver),
+	)
+	let given = match args[1] {
+		Expr::Closure { params, mutable, body, .. } if params.len() == 1 => {
+			let bound = state.lambda_parameter(
+				world,
+				params[0],
+				mutable,
+				check_core_method_named("meta::Field"),
+				span,
+			)
+			state.scope.push([bound])
+			let before = state.flow.turn_bindings.clone()
+			state.flow.turn_bindings.insert(world.words.resolve(params[0]).clone(), "$params")
+			let outer = check_core_lambda_enter(state)
+			let walked = check_core_block(state, world, host, body)
+			let ty = check_core_lambda_leave(state, outer, walked, body)
+			state.flow.turn_bindings = before
+			state.scope.pop()
+			ty
+		},
+		else => {
+			state.a_listed_call_is_written_so(span)
+			return Ty::Unknown
+		},
+	}
+	let returns = state.flow.last_lambda_returns.len() > 0
+	let at = node_key(args[1])
+	state.facts.listed_calls.insert(at, returns || (state.facts.listed_calls.get(at) ?? false))
+	if turn == null {
+		// The body as written, or a turn of another walk: which function it
+		// calls the turns say.
+		if state.flow.unrolling == null {
+			check_core_call_on_reached(state, null)
+		}
+		return Ty::Unknown
+	}
+	let here = turn ?? return Ty::Unknown
+	let on = here.on.replace("::functions", "")
+	let key = f"{on}::{here.field.name}"
+	let contract: FnContract = ledger_function(world, key)?.clone() ?? return Ty::Unknown
+	if here.inner != null {
+		let param = here.inner?.clone() ?? return here.field.ty.clone()
+		let wanted = check_reflect_plain(param.ty)
+		let optional = match wanted {
+			Ty::Nullable(_) => true,
+			else => false,
+		}
+		let already = match given {
+			Ty::Nullable(_) => true,
+			else => false,
+		}
+		let literal = lambda_a_text_view(given)
+			&& check_core_method_gives_literals(state, world, wanted, args[1])
+		if !literal && !given.fits(wanted) {
+			state.a_listed_call_gives_another_type(key, param.name, wanted, given, span)
+		} else if optional && !already && !given.is_unknown() {
+			state.facts.listed_wrapped.insert(f"{at} {key} {param.name}")
+		}
+		return here.field.ty.clone()
+	}
+	let held = match service {
+		// The copy's own type parameter stands for the struct it lists.
+		Ty::Named { name, .. } if f"{name}::functions" == here.walks => on.clone(),
+		Ty::Named { name, .. } => name.clone(),
+		else => "",
+	}
+	if held != on && !service.is_unknown() {
+		state.a_listed_call_on_another_type(key, on, service, span)
+		return here.field.ty.clone()
+	}
+	let why = check_functions_not_called(contract)
+	if why != "" {
+		state.a_listed_function_is_not_called(key, why, span)
+		return here.field.ty.clone()
+	}
+	check_core_call_on_reached(state, key.clone())
+	state.may_fail_here(world, host, key, contract, span)
+	state.a_call_that_may_pause_on(
+		key,
+		!contract.sync_claim.is_sync(),
+		contract.sync_claim.is_unpromised(),
+		contract.pauses_here,
+		ledger_level_without_pause(contract) ?? "",
+		span,
+	)
+	return here.field.ty.clone()
+}
+
 /// What `field.attribute(X)` and `attributes(X)` answer (ADR-331 D6).
 fn check_core_method_attribute(named: String, read: String) -> Ty {
 	if named == "attribute" {
@@ -2694,6 +2836,9 @@ fn check_core_method_walked[H: CheckHost](
 			let read: String = check_attributes_an_attribute_read(state, world, args, span)
 				?? return Ty::Unknown
 			return check_core_method_attribute(name, read)
+		}
+		if name == "call" && witness < 0 {
+			return check_core_method_a_listed_call(state, world, host, receiver, args, span)
 		}
 		for a in args {
 			check_core_expr(state, world, host, a, span)

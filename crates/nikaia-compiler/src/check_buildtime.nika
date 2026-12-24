@@ -427,8 +427,72 @@ impl CheckState {
 			"NK1180",
 			span,
 			f"A function from `S::functions` has no `{member}`.",
-			["A function from `S::functions` has `.name`, its name as text, `.doc`, its documentation, `.params`, its parameters after `self`, `.result`, the type it returns, and `.attribute(X)` and `.attributes(X)`, what its attributes say."],
-			"Use `.name`, `.doc`, `.params`, `.result::kind`, `.result::name`, `.attribute(X)` or `.attributes(X)`.",
+			["A function from `S::functions` has `.name`, its name as text, `.doc`, its documentation, `.params`, its parameters after `self`, `.result`, the type it returns, `.changes`, whether it writes to anything but the program's output, `.attribute(X)` and `.attributes(X)`, what its attributes say, and `.call(service) fn(p) { … }`, which calls it."],
+			"Use `.name`, `.doc`, `.params`, `.result::kind`, `.result::name`, `.changes`, `.attribute(X)`, `.attributes(X)` or `.call(…)`.",
+		))
+	}
+
+	/// `NK1180`: `f.call(…)` of a listed function that is not called by its
+	/// list (ADR-function-reflection-v1 D3).
+	fn a_listed_function_is_not_called(
+		ref mut self,
+		key: String,
+		why: String,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1180",
+			span,
+			f"`{key}` can't be called through `S::functions`.",
+			[f"It is listed, but {why}."],
+			f"Call `{type_last_segment(key)}` by its name, or declare it without `pub`, so it isn't listed.",
+		))
+	}
+
+	/// `NK1180`: a call of a listed function written another way.
+	fn a_listed_call_is_written_so(ref mut self, span: ref Span) sync {
+		self.findings.push(check_refusal(
+			"NK1180",
+			span,
+			"A function from `S::functions` is called with its value and a lambda that gives each argument.",
+			["The lambda takes one parameter of the function, one of `f.params`, and gives the value to pass for it."],
+			"Write `f.call(service) fn(p) { … }`.",
+		))
+	}
+
+	/// `NK1102`: a listed function called on a value of another type.
+	fn a_listed_call_on_another_type(
+		ref mut self,
+		key: String,
+		on: String,
+		given: ref Ty,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1102",
+			span,
+			f"`{key}` is called on a value of type `{on}`, and this one is `{given.text()}`.",
+			["`S::functions` lists the functions of `S`, so each is called on a value of `S`."],
+			f"Pass a value of type `{on}`.",
+		))
+	}
+
+	/// `NK1102`: the lambda of `f.call(…)` gives a value the parameter does
+	/// not take.
+	fn a_listed_call_gives_another_type(
+		ref mut self,
+		key: String,
+		param: String,
+		wanted: ref Ty,
+		given: ref Ty,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1102",
+			span,
+			f"The parameter `{param}` of `{key}` is a `{wanted.text()}`, and the lambda gives a `{given.text()}` for it.",
+			["The lambda of `f.call(…)` gives the value of each parameter in turn, so its type is the parameter's, `p.ty`."],
+			f"Give a `{wanted.text()}` for `{param}`: a function called as `read[p.ty](…)` can give each parameter its own type.",
 		))
 	}
 

@@ -499,7 +499,7 @@ impl CheckState {
     pub(crate) fn a_standing_member(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         if self.flow.unrolling.is_some() && !self.a_member_of_another_turn(world, expr) { return false; }
         match expr {
-            Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) == "of" || world.words.resolve(method) == "clone" && self.a_standing_member(world, receiver) },
+            Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) == "of" || args.len() == 2 && self.facts.listed_calls.contains_key(&node_key(unsafe { nikaia_std::proven::read(&args, (1) as usize) })) || world.words.resolve(method) == "clone" && self.a_standing_member(world, receiver) },
             Expr::SafeMethod { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) == "clone" && self.a_standing_member(world, receiver) },
             Expr::Field { name, .. } => { let name = *name; world.words.resolve(name) == "default" },
             _ => false,

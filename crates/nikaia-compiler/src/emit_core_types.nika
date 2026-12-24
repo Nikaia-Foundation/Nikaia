@@ -276,7 +276,7 @@ impl EmitState {
 			&& ty.code == null { walk.specialised_for(name) } else { null }
 		if stands_for != null
 			&& (walk.slotted || self.copy_substitutes((stands_for ?? "").clone())) {
-			let on: String = stands_for ?? ""
+			let on = self.copy_type_path(stands_for ?? "")
 			// **A copy for a type with parts writes it whole** (ADR-type-kinds-v1
 			// D10): `Vec[i64]` is `Vec<i64>`, `i64?` an option of it.
 			if on.contains("[") || on.contains("?") || on.contains("(") {
@@ -746,7 +746,41 @@ impl EmitState {
 	}
 }
 
+/// The name in `ty`, or in a part of it, that ends with `last`.
+fn emit_type_path_in(ty: ref Ty, last: String) -> String? {
+	let parts = match ty {
+		Ty::Named { name, args, .. } => {
+			if name.ends_with(last) {
+				return name.clone()
+			}
+			args
+		},
+		Ty::Nullable(inner) => return emit_type_path_in(inner, last),
+		Ty::Tuple(parts) => parts,
+		else => return null,
+	}
+	for part in parts {
+		let found = emit_type_path_in(part, last) ?? continue
+		return found
+	}
+	return null
+}
+
 impl EmitState {
+	/// **The path of a type a copy names by its last part** (#4657): a copy
+	/// for a field's `fs::Root` is `read__Root`, and its type is written
+	/// `fs::Root`, as the field that was walked writes it.
+	fn copy_type_path(ref self, name: String) -> String {
+		let last = f"::{name}"
+		for (_, fields) in self.facts.type_fields {
+			for field in fields {
+				let found = emit_type_path_in(field.ty, last) ?? continue
+				return found
+			}
+		}
+		return name.clone()
+	}
+
 	/// **The type a copy is made for, as the language below writes it**
 	/// (ADR-type-kinds-v1 D10): the copy of a function whose value takes an
 	/// arm's type writes its type in the parameter's place, read back from
@@ -774,7 +808,7 @@ impl EmitState {
 				let mut head: String = match name {
 					"scalar" => "char",
 					"str" => "String",
-					else => name.clone(),
+					else => self.copy_type_path(name),
 				}
 				if ["HashMap", "HashSet", "BTreeMap", "BTreeSet"].contains(name) {
 					head = f"collections::{self.map_name(false, name)}"

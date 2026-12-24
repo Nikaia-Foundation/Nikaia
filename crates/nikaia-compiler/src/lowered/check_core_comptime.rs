@@ -181,22 +181,29 @@ pub(crate) fn check_core_comptime_a_field_local(state: &CheckState, world: &Chec
     }
 }
 
-pub(crate) fn check_core_comptime_reads_a_field(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool { check_core_comptime_field_local(state, world, value).is_some() }
+pub(crate) fn check_core_comptime_a_walked_local(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    match expr {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let ty = nikaia_std::index::or(state.lookup(world.words.resolve(name)), || Ty::Unknown);
+            check_reflect_a_field(&ty) || check_functions_is_listed(&ty)
+        },
+        _ => false,
+    }
+}
 
-pub(crate) fn check_core_comptime_field_local(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<String> {
+pub(crate) fn check_core_comptime_walked_locals(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
     for read in check_visit_preorder(value) {
         match read {
             Expr::Variable(name, _) => {
                 let name = *name;
-                if check_core_comptime_a_field_local(state, world, read) { return Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())); }
+                if check_core_comptime_a_walked_local(state, world, read) { out.push(nikaia_std::block::Text::from(world.words.resolve(name).to_string())); }
             },
             Expr::LitInterpolated { parts, .. } => {
                 for part in parts.iter() {
                     match part {
-                        FPart::Hole { expr, .. } => {
-                            let found = check_core_comptime_field_local(state, world, expr);
-                            if found.is_some() { return std::convert::identity(found); }
-                        },
+                        FPart::Hole { expr, .. } => { for one in check_core_comptime_walked_locals(state, world, expr) { out.push(one); } },
                         _ => { },
                     }
                 }
@@ -204,41 +211,40 @@ pub(crate) fn check_core_comptime_field_local(state: &CheckState, world: &CheckW
             _ => { },
         }
     }
-    None
+    out
 }
 
-pub(crate) fn check_core_comptime_elsewhere(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
-    for read in check_visit_preorder(value) {
-        match read {
-            Expr::Variable(name, _) => {
-                let name = *name;
-                if check_core_comptime_a_field_local(state, world, read) && check_core_turn_of(state, world.words.resolve(name)).is_none() { return true; }
-            },
-            Expr::LitInterpolated { parts, .. } => {
-                for part in parts.iter() {
-                    match part {
-                        FPart::Hole { expr, .. } => { if check_core_comptime_elsewhere(state, world, expr) { return true; } },
-                        _ => { },
-                    }
-                }
-            },
-            _ => { },
-        }
+#[inline(always)]
+pub(crate) fn check_core_comptime_turn(state: &CheckState, locals: &[String]) -> Option<CheckUnrolling> {
+    let mut found: Option<CheckUnrolling> = None;
+    for local in locals.iter() {
+        let turn = match check_core_turn_of(state, local) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if found.is_none() || turn.walks == "$params" { found = Some(turn); }
     }
-    false
+    found
 }
 
-pub(crate) fn check_core_comptime_turned(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, field: &str) -> Expr {
+pub(crate) fn check_core_comptime_turned(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Expr {
     match value {
         Expr::Field { base, name, id } => {
             let base = nikaia_std::boxed::open(base); let id = *id; let name = *name;
-            if world.words.resolve(name) == "name" && check_core_comptime_a_field_local(state, world, base) { Expr::LitStr { text: nikaia_std::block::Text::from(field.to_string()), id: fresh_id() } } else { Expr::Field { base: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, base, field)), name, id } }
+            let kept = Expr::Field { base: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, base)), name, id };
+            if !check_core_comptime_a_walked_local(state, world, base) { return kept; }
+            let turn = match check_core_turn_of(state, &check_core_local_named(world, base)) { Some(__nikaia_value) => __nikaia_value, None => return kept };
+            let read = world.words.resolve(name);
+            if read == "name" { return Expr::LitStr { text: nikaia_std::block::Text::from(turn.field.name.to_string()), id: fresh_id() }; }
+            if read == "changes" && turn.walks.ends_with("::functions") {
+                let key = format!("{}::{}", nikaia_std::block::Text::from(turn.on.replace("::functions", "")), turn.field.name);
+                let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return kept };
+                return Expr::LitBool(touches_change(contract), fresh_id());
+            }
+            kept
         },
-        Expr::Call { func, args, config, id } => { let func = nikaia_std::boxed::open(func); let id = *id; Expr::Call { func: nikaia_std::block::Boxed::new(func.clone()), args: check_core_comptime_all_turned(state, world, args, field), config: config.copy_owned(), id } },
-        Expr::MethodCall { receiver, method, types, args, config, id } => { let receiver = nikaia_std::boxed::open(receiver); let id = *id; let method = *method; Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, receiver, field)), method, types: types.copy_owned(), args: check_core_comptime_all_turned(state, world, args, field), config: config.copy_owned(), id } },
-        Expr::Binary { op, lhs, rhs, span, grouped, id } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); let grouped = *grouped; let id = *id; Expr::Binary { op: op.clone(), lhs: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, lhs, field)), rhs: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, rhs, field)), span: span.clone(), grouped, id } },
-        Expr::Unary { op, expr, id } => { let expr = nikaia_std::boxed::open(expr); let id = *id; Expr::Unary { op: op.clone(), expr: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, expr, field)), id } },
-        Expr::Coalesce { value: inner, fallback, id } => { let inner = nikaia_std::boxed::open(inner); let fallback = nikaia_std::boxed::open(fallback); let id = *id; Expr::Coalesce { value: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, inner, field)), fallback: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, fallback, field)), id } },
+        Expr::Call { func, args, config, id } => { let func = nikaia_std::boxed::open(func); let id = *id; Expr::Call { func: nikaia_std::block::Boxed::new(func.clone()), args: check_core_comptime_all_turned(state, world, args), config: config.copy_owned(), id } },
+        Expr::MethodCall { receiver, method, types, args, config, id } => { let receiver = nikaia_std::boxed::open(receiver); let id = *id; let method = *method; Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, receiver)), method, types: types.copy_owned(), args: check_core_comptime_all_turned(state, world, args), config: config.copy_owned(), id } },
+        Expr::Binary { op, lhs, rhs, span, grouped, id } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); let grouped = *grouped; let id = *id; Expr::Binary { op: op.clone(), lhs: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, lhs)), rhs: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, rhs)), span: span.clone(), grouped, id } },
+        Expr::Unary { op, expr, id } => { let expr = nikaia_std::boxed::open(expr); let id = *id; Expr::Unary { op: op.clone(), expr: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, expr)), id } },
+        Expr::Coalesce { value: inner, fallback, id } => { let inner = nikaia_std::boxed::open(inner); let fallback = nikaia_std::boxed::open(fallback); let id = *id; Expr::Coalesce { value: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, inner)), fallback: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, fallback)), id } },
         Expr::LitInterpolated { parts, id } => {
             let id = *id;
             let mut kept: Vec<FPart> = vec![];
@@ -250,7 +256,7 @@ pub(crate) fn check_core_comptime_turned(state: &CheckState, world: &CheckWorld<
                             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                             None => None,
                         };
-                        kept.push(FPart::Hole { expr: check_core_comptime_turned(state, world, expr, field), spec: written, at });
+                        kept.push(FPart::Hole { expr: check_core_comptime_turned(state, world, expr), spec: written, at });
                     },
                     FPart::Text(text) => { kept.push(FPart::Text(nikaia_std::block::Text::from(text.to_string()))); },
                 }
@@ -261,9 +267,9 @@ pub(crate) fn check_core_comptime_turned(state: &CheckState, world: &CheckWorld<
     }
 }
 
-pub(crate) fn check_core_comptime_all_turned(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, values: &[Expr], field: &str) -> Vec<Expr> {
+pub(crate) fn check_core_comptime_all_turned(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, values: &[Expr]) -> Vec<Expr> {
     let mut out: Vec<Expr> = vec![];
-    out.reserve(values.iter().size_hint().0); for value in values.iter() { out.push(check_core_comptime_turned(state, world, value, field)); }
+    out.reserve(values.iter().size_hint().0); for value in values.iter() { out.push(check_core_comptime_turned(state, world, value)); }
     out
 }
 
@@ -299,22 +305,27 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         let written = match ty { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         want = Some(check_core_comptime_viewed(&check_walked_declared(state, world, written, span)));
     }
-    let turn: Option<CheckUnrolling> = match state.flow.unrolling.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    };
-    let reads_a_field = check_core_comptime_reads_a_field(&state, world, value);
-    let elsewhere = reads_a_field && check_core_comptime_elsewhere(&state, world, value);
-    let mut waits_for_a_turn = reads_a_field && (turn.is_none() || elsewhere) || check_core_comptime_waits_for_a_copy(&state, world, value);
+    let walked = check_core_comptime_walked_locals(&state, world, value);
+    let turn: Option<CheckUnrolling> = check_core_comptime_turn(&state, &walked);
+    let reads_a_field = !walked.is_empty();
+    let mut waits_for_a_turn = reads_a_field && turn.is_none() || check_core_comptime_waits_for_a_copy(&state, world, value);
     let mut read: Expr = value.clone();
     let mut at_turn: Option<String> = None;
     let mut marked = false;
-    if reads_a_field && turn.is_some() && !elsewhere {
+    if reads_a_field && turn.is_some() {
         let here = match turn { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        read = check_core_comptime_turned(&state, world, value, &here.field.name);
-        at_turn = Some(format!("{}:{}:{}", span.start, here.on, here.field.name));
-        let local: Option<String> = check_core_comptime_field_local(&state, world, &read);
-        if local.is_some() && here.on.starts_with("fn(") {
+        read = check_core_comptime_turned(&state, world, value);
+        let listed = if here.walks.ends_with("::functions") && !here.on.ends_with("::functions") { "::functions" } else { "" };
+        at_turn = Some(format!("{}:{}{}:{}", span.start, here.on, listed, here.field.name));
+        let local: Option<String> = match check_core_comptime_walked_locals(&state, world, &read).first() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if local.is_some() && (here.walks == "$params" || here.walks.ends_with("::functions")) {
+            let named = nikaia_std::index::or(local, || "".into());
+            state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads more of `{}` than a `comptime` can: in a loop over `{}`, that is `.name` of a function and of its parameters, and `.changes`.", named, nikaia_std::index::or(state.flow.unrolling.as_ref().map(|__nikaia_it| __nikaia_it.walks.as_str()), || ""))], Some(format!("Write `let {} = …` to compute it while the program runs.", bound))));
+            waits_for_a_turn = true;
+        } else if local.is_some() && here.on.starts_with("fn(") {
             let named = nikaia_std::index::or(local, || "".into());
             state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads the parameter `{}` of a function written where it's handed over, and a function without a name can't be named in the program that computes it.", named)], Some(format!("Give the function a name (`fn …` beside the others) and hand that over, or write `let {} = …` to compute it while the program runs.", bound))));
             waits_for_a_turn = true;

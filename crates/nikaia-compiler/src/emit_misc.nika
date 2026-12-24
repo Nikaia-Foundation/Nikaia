@@ -336,6 +336,15 @@ fn emit_field_type(contract: ref FieldContract?) -> Ty {
 	return held.ty.clone()
 }
 
+/// Whether `node` is `f.call(service) fn(p) { … }` of a listed function.
+fn emit_a_listed_call(facts: ref CheckFacts, node: ref Expr) -> bool {
+	return match node {
+		Expr::MethodCall { args, .. } => args.len() == 2
+			&& facts.listed_calls.contains_key(node_key(args[1])),
+		else => false,
+	}
+}
+
 impl EmitState {
 	/// Whether the checker found the method call on the receiver whose node
 	/// is `on` pauses (ADR-340 D5).
@@ -402,6 +411,11 @@ impl EmitState {
 		for each in visited_in_expr(guarded) {
 			let key = node_key(each)
 			if key != top && !apart.contains(key) && self.emit_call_fails(world, each) {
+				return true
+			}
+			// **A listed function's call** (ADR-function-reflection-v1 D3):
+			// each turn calls another one, and its lambda runs here.
+			if !apart.contains(key) && emit_a_listed_call(self.facts, each) {
 				return true
 			}
 			// **A raw sink's part checked where it runs** (ADR-raw-sinks-1
@@ -612,6 +626,13 @@ impl EmitState {
 			Expr::Variable(name, _) => walk.field_types.get(emit_text(world, name))?.clone(),
 			else => null,
 		}
+	}
+
+	/// **The name of the turn being written** (`check_turn_named`), `""`
+	/// outside of one.
+	fn turn_named(ref self, walk: ref EmitWalk) -> String {
+		let at = walk.at_field ?? return ""
+		return f"{walk.field_owners.get(at.first) ?? ""} {at.second}"
 	}
 
 	/// The function a shape walk is inside, found by the type it is made for.

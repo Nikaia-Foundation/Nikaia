@@ -1281,6 +1281,15 @@ fn literal_for(
 	return null
 }
 
+/// **Whether a function changes something** (ADR-service-v1 D3): it writes to
+/// anything but the program's output, or what it touches is not known.
+pub fn touches_change(contract: ref FnContract) -> bool {
+	return !contract.touches_known
+		|| contract.touches.iter().any(fn(one) {
+			one.write && one.kind != "stdout" && one.kind != "stderr"
+		})
+}
+
 fn touches_said(contract: ref FnContract?) -> bool {
 	let known = contract ?? return false
 	return known.touches_known

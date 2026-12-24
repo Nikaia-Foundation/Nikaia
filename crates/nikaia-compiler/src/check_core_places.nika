@@ -278,6 +278,9 @@ fn check_core_places_a_named_field(
 			state.facts.reflected_docs.insert(id_of(expr) as i64)
 			return check_core_places_str_view()
 		}
+		if field == "changes" {
+			return check_core_places_named("bool")
+		}
 		if field == "params" {
 			return Ty::Named {
 				name: "Vec",

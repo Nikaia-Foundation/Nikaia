@@ -988,7 +988,7 @@ impl EmitState {
         }
         let mut opened_as: String = String::from("");
         if caught && nested && !fallback && !fell_here && hold == "" {
-            let single = nikaia_std::index::or(self.facts.caught_errors.get(&at), || "");
+            let single = nikaia_std::index::or(self.facts.turn_errors.get(nikaia_std::index::as_text(&(format!("{} {}", at, self.turn_named(&walk))))), || nikaia_std::index::or(self.facts.caught_errors.get(&at), || ""));
             if single != "" && !self.borrows_named(world, single) {
                 let kind = self.name_of_error(world, single);
                 if kind == 1 { opened_as = nikaia_std::block::Text::from(single.to_string()); } else if kind == 2 { opened_as = library_error_path(single, self.is_std); }
@@ -1118,6 +1118,12 @@ impl EmitState {
     pub(crate) fn emit_core_return<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: Option<&Expr>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if value.is_some() {
             let held = match value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            if flow.value_to >= 0 {
+                out.push(&format!("break '__nikaia_value_{} (", flow.value_to));
+                self.emit_expr(world, walk, out, host, held, depth, flow, scope)?;
+                out.push(")");
+                return Ok(());
+            }
             let is_null = matches!(held, Expr::LitNull(_));
             self.note_owned_either_arms(world, walk, held, &scope.function);
             let either = call_returns_either(world.words, world.items, &scope.function) && !is_null && !self.facts.mixed_choices.contains(&node_key(held)) && !self.facts.mixed_leaves.contains_key(&node_key(held)) && !never_a_value(held) && !self.note_either_arms(world, walk, held, &scope.function);

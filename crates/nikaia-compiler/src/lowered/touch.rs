@@ -635,6 +635,8 @@ pub(crate) fn literal_for(contract: &FnContract, parameter: &str, literals: &[Op
     None
 }
 
+pub fn touches_change(contract: &FnContract) -> bool { !contract.touches_known || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.touches.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.write && one.kind != "stdout" && one.kind != "stderr" }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
 pub(crate) fn touches_said(contract: Option<&FnContract>) -> bool {
     let known = match contract { Some(__nikaia_value) => __nikaia_value, None => return false };
     known.touches_known

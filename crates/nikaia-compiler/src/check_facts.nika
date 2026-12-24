@@ -165,6 +165,10 @@ pub struct CheckFacts {
 	pub unrolled: collections::BTreeMap[(String, String), Vec[FieldContract]],
 	pub walks_fields: collections::BTreeMap[String, String],
 	pub unrolled_calls: collections::BTreeMap[i64, String],
+	/// **The same in one turn of an unrolled `for`**, by the node and the
+	/// turn (`check_turn_named`): `show(out)` goes to the copy for the type
+	/// `out` has in that turn.
+	pub turn_calls: collections::BTreeMap[String, String],
 	/// **The calls of a shape walk with the caller's own type parameter**
 	/// (ADR-type-kinds-v1 D11): the types the callee is copied for, joined by
 	/// ` & `, a parameter of the caller as `$P`, which each copy of the caller
@@ -605,6 +609,11 @@ pub struct CheckFacts {
 	/// is that type in the handler, so a handler over the box opens it as
 	/// that type and reads its fields.
 	pub caught_errors: collections::BTreeMap[i64, String],
+	/// **The same in one turn of an unrolled `for`**, by the guarded node and
+	/// the turn (`check_turn_named`): each turn may call another function
+	/// (`f.call(…)`, ADR-function-reflection-v1 D3), so each has its own
+	/// error, `""` where the turn throws none or several.
+	pub turn_errors: collections::BTreeMap[String, String],
 	/// **The `join`s under a `catch`** (D22, #2808), by their receiver's
 	/// node: the handle hands its task's failure over (`handing()`).
 	pub handed_joins: collections::BTreeSet[i64],
@@ -1296,6 +1305,13 @@ pub struct CheckFacts {
 	/// (ADR-359 D14, #1904), by the ledger's key, from the prover's last
 	/// walk: the bounds walk assumes it of a call as a ledger's `ensures`.
 	pub summaries: collections::BTreeMap[String, Ensured],
+	/// **Each `f.call(service) fn(p) { … }` of a listed function**
+	/// (ADR-function-reflection-v1 D3), by its lambda's node, and whether
+	/// the lambda is left by a `return`.
+	pub listed_calls: collections::BTreeMap[i64, bool],
+	/// The arguments of such a call a plain value is given for where the
+	/// parameter is a `T?`, as `<lambda> <function> <parameter>`.
+	pub listed_wrapped: collections::BTreeSet[String],
 	pub mut_args: collections::BTreeSet[i64],
 	/// **The arguments handed to a `mut` parameter that are a `&mut`
 	/// already** (a `mut` parameter, lent on as it is): not in `mut_args`,
@@ -1658,6 +1674,7 @@ impl CheckFacts {
 			unrolled: collections::BTreeMap(),
 			walks_fields: collections::BTreeMap(),
 			unrolled_calls: collections::BTreeMap(),
+			turn_calls: collections::BTreeMap(),
 			open_copies: collections::BTreeMap(),
 			field_copies: collections::BTreeMap(),
 			value_copies: collections::BTreeMap(),
@@ -1793,6 +1810,7 @@ impl CheckFacts {
 			held_tasks: collections::BTreeSet(),
 			crashing_fallbacks: collections::BTreeSet(),
 			caught_errors: collections::BTreeMap(),
+			turn_errors: collections::BTreeMap(),
 			handed_joins: collections::BTreeSet(),
 			timed_handed_joins: collections::BTreeSet(),
 			async_shared: collections::BTreeSet(),
@@ -1999,6 +2017,8 @@ impl CheckFacts {
 			raw_paths: collections::BTreeMap(),
 			pointer_operations: collections::BTreeMap(),
 			summaries: collections::BTreeMap(),
+			listed_calls: collections::BTreeMap(),
+			listed_wrapped: collections::BTreeSet(),
 			mut_args: collections::BTreeSet(),
 			mut_receivers: collections::BTreeSet(),
 			relent_args: collections::BTreeSet(),

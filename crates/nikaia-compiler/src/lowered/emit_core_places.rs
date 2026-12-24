@@ -305,6 +305,19 @@ impl EmitState {
             out.push("\"");
             return Ok(());
         }
+        let changing = walk.reflected(world, base, name, "changes");
+        if changing.is_some() {
+            let owner = nikaia_std::index::or(walk.reflected_owner(world, base), || "".into());
+            let on = nikaia_std::index::or(owner.strip_suffix("::functions"), || "");
+            let key = format!("{}::{}", on, nikaia_std::index::or(changing.as_deref(), || ""));
+            let contract = self.listed_contract(world, &key);
+            let changes = match contract {
+                None => true,
+                Some(ref held) => touches_change(held),
+            };
+            out.push(&format!("{}", changes));
+            return Ok(());
+        }
         let reached = self.reflected_field_type(world, &walk, base, name, "ty::access");
         if reached.is_some() {
             out.push(&format!("nikaia_std::meta::Access::{}", emit_access_of(nikaia_std::index::or(reached.as_deref(), || ""))));

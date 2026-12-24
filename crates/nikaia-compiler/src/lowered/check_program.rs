@@ -231,8 +231,15 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
     }
     let mut turns: Vec<CheckUnrolling> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let listing = check_functions_listed(&state, name);
+    let beside = check_walk_names(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&(format!("$beside {}", name)))) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into())); #[allow(clippy::redundant_locals)] let listing = listing;
     for (walker, one_type, own) in parts.iter() {
-        turns.reserve_in(own.iter().size_hint().0, nikaia_std::block::place::Block); for field in own.iter() { turns.push_in(CheckUnrolling { walks: nikaia_std::block::Text::from(walker.to_string()), on: nikaia_std::block::Text::from(one_type.to_string()), field: field.clone(), inner: None }, nikaia_std::block::place::Block); }
+        turns.reserve_in(own.iter().size_hint().0, nikaia_std::block::place::Block); for field in own.iter() {
+            if nikaia_std::list::contains(&listing, &walker) && !nikaia_std::list::contains(&beside, &walker) { break; }
+            turns.push_in(CheckUnrolling { walks: nikaia_std::block::Text::from(walker.to_string()), on: nikaia_std::block::Text::from(one_type.to_string()), field: field.clone(), inner: None }, nikaia_std::block::place::Block);
+        }
         if nikaia_std::list::contains(&listing, &walker) { turns.extend_in(check_functions_turns(&state, walker, one_type), nikaia_std::block::place::Block); }
     }
     for turn in turns.iter() {
