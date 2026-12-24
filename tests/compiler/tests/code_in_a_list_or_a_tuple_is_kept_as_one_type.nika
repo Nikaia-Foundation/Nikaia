@@ -1,0 +1,104 @@
+// Code held by a list or a tuple is one kept function type (Part I 5.3),
+// whether the place names it or the elements do (#4236).
+use std::time
+
+struct Odd {}
+
+impl Error for Odd {
+	fn message(ref self) -> String { "odd" }
+}
+
+struct P { a: i64 }
+
+fn double(x: i64) -> i64 { x * 2 }
+
+fn each(fs: Vec[fn(i64) -> i64]) throws {
+	for f in fs {
+		println(f"each {f(3)}")
+	}
+}
+
+fn made() -> Vec[fn(i64) -> i64] {
+	let a = fn(x: i64) { x * 5 }
+	return [a, fn(x) { x + 1 }]
+}
+
+fn main() throws {
+	// Named lambdas, a function and a lambda, a lambda pushed later.
+	let a = fn(x: i64) { x * 2 }
+	let b = fn(x: i64) { x + 1 }
+	let mut named = [a, b, double]
+	named.push(fn(x: i64) { x - 1 })
+	for f in named {
+		println(f"named {f(3)}")
+	}
+	// A tuple and a list in the list, with a type and without.
+	let pairs = [(1, fn(x: i64) { x * 2 }), (2, fn(x: i64) { x + 1 })]
+	for (n, f) in pairs {
+		println(f"pair {n} {f(3)}")
+	}
+	let typed: Vec[(i64, fn(i64) -> i64)] = [(1, fn(x) { x * 2 }), (2, fn(x) { x + 1 })]
+	for (n, f) in typed {
+		println(f"typed {n} {f(3)}")
+	}
+	let nested = [[fn(x: i64) { x * 2 }], [fn(x: i64) { x + 1 }]]
+	for fs in nested {
+		for f in fs {
+			println(f"nested {f(3)}")
+		}
+	}
+	let one: (i64, fn(i64) -> i64) = (1, fn(x) { x * 2 })
+	let (n, f) = one
+	println(f"one {n} {f(3)}")
+	// What is lent to a lambda, and a view it hands back.
+	let cuts = [fn(s: ref String) { s }, fn(s: ref String) { s.trim() }]
+	for cut in cuts {
+		println(f"cut [{cut(" ab ")}]")
+	}
+	let counts = [fn(xs: ref Vec[i64]) { xs.len() }, fn(xs: ref Vec[i64]) { xs.len() + 1 }]
+	for count in counts {
+		println(f"count {count([1, 2])}")
+	}
+	let reads = [fn(p: P) { p.a }, fn(p: P) { p.a + 1 }]
+	for read in reads {
+		println(f"read {read(P { a: 3 })}")
+	}
+	// Code that pauses, and code that fails.
+	let slow = [
+		fn(s: ref String) {
+			time::sleep(0.millis())
+			s.bytes.len()
+		},
+		fn(s: ref String) { s.bytes.len() + 1 },
+	]
+	for f in slow {
+		println(f"slow {f("abc")}")
+	}
+	let strict = [
+		fn(x: i64) {
+			if x > 5 {
+				throw Odd {}
+			}
+			x
+		},
+		fn(x: i64) {
+			if x > 2 {
+				throw Odd {}
+			}
+			x + 1
+		},
+	]
+	for f in strict {
+		println(f"strict {f(3)}") catch { println(error.message()) }
+	}
+	// Beside a `null`, and handed to a parameter.
+	let some = [fn(x: i64) { x * 2 }, null, fn(x: i64) { x + 1 }]
+	for f in some {
+		if f != null {
+			println(f"some {f(3)}")
+		}
+	}
+	let c = fn(x: i64) { x * 2 }
+	each([c, fn(x) { x + 1 }])
+	each(made())
+}

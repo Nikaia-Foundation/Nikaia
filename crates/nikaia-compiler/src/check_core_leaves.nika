@@ -520,7 +520,26 @@ fn check_core_a_kept_lambda[H: CheckHost](
 				}
 			}
 		}
+		// **A tuple keeps the code it holds**, as a list does (Part I 5.3).
+		Ty::Tuple(wants) => {
+			match value {
+				Expr::Tuple(parts, _) => {
+					let mut at = 0
+					for part in parts {
+						if at < wants.len() && holds_kept_code(wants[at]) {
+							check_core_a_kept_lambda(state, world, host, wants[at], part, span)
+						}
+						at += 1
+					}
+				}
+				else => {}
+			}
+		}
 		Ty::Fn { params, result, is_sync, can_throw, .. } => {
+			// A place around the list says more than the list did (#4236).
+			if state.facts.kept_code_types.contains_key(id_of(value) as i64) {
+				state.facts.kept_code_types.insert(id_of(value) as i64, inner.clone())
+			}
 			match value {
 				Expr::Closure { .. } => {
 					state.facts.kept_lambdas.insert(id_of(value) as i64, (!is_sync, can_throw))
@@ -597,6 +616,82 @@ fn check_core_a_kept_lambda[H: CheckHost](
 	}
 }
 
+impl CheckState {
+	/// **Code kept where nothing below names its type** (#4236): each lambda
+	/// and each function named in `value` is written as the function type
+	/// `want` has for it. A lambda a `let` bound says it at the `let`.
+	fn code_is_kept_as(ref mut self, want: ref Ty, value: ref Expr) sync {
+		match want {
+			Ty::Nullable(held) => self.code_is_kept_as(held, value),
+			Ty::Named { args, .. } => {
+				match value {
+					Expr::ListLit { items, .. } => {
+						if args.len() > 0 {
+							for item in items {
+								self.code_is_kept_as(args[0], item)
+							}
+						}
+					}
+					else => {}
+				}
+			}
+			Ty::Tuple(wants) => {
+				match value {
+					Expr::Tuple(parts, _) => {
+						let mut at = 0
+						for part in parts {
+							if at < wants.len() {
+								self.code_is_kept_as(wants[at], part)
+							}
+							at += 1
+						}
+					}
+					else => {}
+				}
+			}
+			Ty::Fn { .. } => {
+				let id = id_of(value) as i64
+				if self.facts.kept_lambdas.contains_key(id)
+					|| self.facts.kept_functions.contains_key(id) {
+					self.facts.kept_code_types.insert(id, want.clone())
+				}
+			}
+			else => {},
+		}
+	}
+}
+
+/// **A type whose value holds code where a literal writes it**: a function
+/// type, and a list, a tuple or an option of one.
+fn holds_kept_code(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Fn { .. } => true,
+		Ty::Nullable(inner) => holds_kept_code(inner),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { holds_kept_code(part) }),
+		Ty::Named { name, args, view } => !view
+			&& (name == "Vec" || name == "List" || name == ARRAY)
+			&& args.len() > 0
+			&& holds_kept_code(args[0]),
+		else => false,
+	}
+}
+
+/// **The declared type of a list literal of code**, handed on to it so that
+/// its lambdas are kept as the place keeps them (#4236); nothing where the
+/// type names a variable the call has yet to bind.
+fn a_list_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
+	let list = match value {
+		Expr::ListLit { .. } => true,
+		else => false,
+	}
+	if !list || !holds_kept_code(want) {
+		return null
+	}
+	let mut variables: Vec[String] = []
+	check_core_call_variables_in(want, variables)
+	return if variables.is_empty() { want.clone() } else { null }
+}
+
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
 /// lambda, once, as a typed `let`'s is: named as a value (`H { f: g }`) or
 /// by a field's shorthand (`H { g }`, #3248). Whether it was code run in
@@ -615,6 +710,7 @@ fn check_core_a_kept_let_lambda[H: CheckHost](
 	if !state.facts.kept_lambdas.contains_key(node_key(closure)) {
 		check_core_a_kept_lambda(state, world, host, want, closure, span)
 		state.facts.let_kept_lambdas.insert(node_key(closure))
+		state.code_is_kept_as(want, closure)
 		if !state.facts.lambda_params_by_use.contains_key(node_key(closure)) {
 			state.facts.lambda_params_by_use.insert(node_key(closure), params.clone())
 		}
