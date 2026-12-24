@@ -434,7 +434,10 @@ Paths: `reflection`, `F::result`, `F::params`, `check_reflect_fn.nika`, `check_c
 * A probe matrix for a walk names the shapes that hand a type on: the receiver, swapped arguments, a field's `.ty`, a trait's method, nested walks. (issue-4711)
 * A checker fact about code inside an unrolled loop is kept by node and turn (`turn_calls`, `turn_errors`; `check_turn_named`, in the emitter `turn_named`), never by node alone: the last turn's answer would hold for every turn. Probe with two functions of different result types and errors, one that can't fail, and a literal argument. (issue-4657)
 * Turns are made in `check_program.nika` and `check_core_pilot.nika`; `f.call` is checked in `check_core_method.nika` (`check_core_method_a_listed_call`) and written in `emit_core_calls.nika` (`emit_core_a_listed_call`). Tests: `--filter listed`, `--filter fields`, `--filter catch`. (issue-4657)
-* A generic function that walks `S::fields` can't be called from another package yet (#5012). (issue-4657)
+* A function over `S::fields`, `S::functions` or `T::kind` is written only as copies; another package's copy goes into the calling package (ADR-specialization-1 D9). Start at `grammar_types.nika`, `grammar_packages.nika`, `check_program_copies_called` (`check_program.nika`) and `complete_packages` (`parser/mod.rs`). Still open: a package of a package (#5085), methods (#5086). (issue-5012)
+* `Host.beside` holds the files of the whole program, dependencies included; a harvest for one package filters on the package. (issue-5012)
+* `EmitWorld.items` holds only the current file; for a function of another file ask `self.own_contracts`. (issue-5012)
+* Another package's function without `sync` counts as able to pause, so `assert` and grammar actions refuse it (NK1194, NK2209). (issue-5012)
 
 ### Grammar
 
