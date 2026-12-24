@@ -1,0 +1,1168 @@
+// The official `gzip` package (ADR-338 D2, Part III 17.3): gzip input inflated
+// (RFC 1951, RFC 1952), chunk by chunk or whole.
+//
+//     use gzip
+//     let mut decoder = gzip::Decoder()
+//     for chunk in io::bytes() {
+//         decoder.feed(chunk)
+//         while true {
+//             let piece = decoder.piece() ?? break
+//             ...
+//         }
+//     }
+//     decoder.end()
+//
+// A gzip stream is one or more members, each compressed on its own, and
+// decompresses to their texts in a row. **bgzip** (`.vcf.gz`, `.bam`) is such a
+// stream of blocks of at most 64 KiB, its end an empty member, and needs nothing
+// of its own here. Each member's CRC-32 and size are checked, and its header's
+// CRC where it has one.
+//
+// **Nothing here pauses, reads a file or starts a task**, so the same source
+// builds for `wasm32-unknown`; where the chunks come from is the caller's.
+//
+// How it works. `bits` holds the next `count` bits of the input, least
+// significant first, as deflate packs them. Each step (`Step`) reads what it
+// needs whole or nothing, so a chunk may end anywhere: a step that finds too
+// few bits leaves them and waits for the next chunk. A code is read through a
+// table with the code's first bits as the index (`build`). `window` holds the
+// text not yet handed out behind the 32 KiB a match may reach back to.
+
+/// How far back a match may reach.
+comptime REACH: i64 = 32768
+/// The window: what a match may reach, and room for the text of one piece.
+comptime WINDOW: i64 = 98304
+/// What one turn of the decoding loops may write: a match of 258 bytes copied
+/// 32 bytes at a time, and the literals before it.
+comptime MARGIN: i64 = 296
+
+/// The first bits of a literal/length code that index its table, and the
+/// room the table and the tables behind it take: 2342 entries at most.
+comptime LITERAL_BITS: i64 = 11
+/// The same for a distance code: 402 entries at most.
+comptime DISTANCE_BITS: i64 = 8
+/// The same for the code the two codes' lengths are written in.
+comptime LENGTH_BITS: i64 = 7
+
+// **An entry of a code's table.** Bits 0 to 5 say how many bits of the input
+// it uses up, the code and the extra bits behind it; bits 8 to 11 how many of
+// them are the code. From bit 16 on stands the value: a literal, a symbol, the
+// base of a length or a distance, or where a table behind this one begins.
+/// A literal byte.
+comptime LITERAL: u32 = 0x80000000
+/// No value: one of the three below.
+comptime SPECIAL: u32 = 0x8000
+/// Bits 8 to 11 say how many more bits index the table that begins at the value.
+comptime BEHIND: u32 = 0x4000
+/// The end of the block.
+comptime END: u32 = 0x2000
+/// No code, or one of a symbol deflate does not use.
+comptime INVALID: u32 = 0x8000
+
+/// The order the lengths of the length code are written in.
+comptime LENGTH_ORDER: Array[i64, 19] = [
+	16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+]
+
+comptime LITERAL_ENTRIES: Array[u32, 288] = literal_entries()
+comptime DISTANCE_ENTRIES: Array[u32, 32] = distance_entries()
+comptime SYMBOL_ENTRIES: Array[u32, 19] = symbol_entries()
+
+/// What stands in the table for each literal/length symbol, but its code's
+/// length: the literals, the end of the block, and the base and the extra bits
+/// of each match length.
+fn literal_entries() -> Vec[u32] {
+	let mut out: Vec[u32] = []
+	for literal in 0..<256 {
+		out.push(LITERAL | ((literal as u32) << 16))
+	}
+	out.push(SPECIAL | END)
+	let mut base: u32 = 3
+	for symbol in 257..<285 {
+		let extra: u32 = if symbol < 265 { 0 } else { ((symbol - 261) / 4) as u32 }
+		out.push((base << 16) | extra)
+		base += (1 as u32) << extra
+	}
+	out.push((258 as u32) << 16)
+	out.push(INVALID)
+	out.push(INVALID)
+	return out
+}
+
+/// The same for each distance symbol.
+fn distance_entries() -> Vec[u32] {
+	let mut out: Vec[u32] = []
+	let mut base: u32 = 1
+	for symbol in 0..<30 {
+		let extra: u32 = if symbol < 4 { 0 } else { ((symbol - 2) / 2) as u32 }
+		out.push((base << 16) | extra)
+		base += (1 as u32) << extra
+	}
+	out.push(INVALID)
+	out.push(INVALID)
+	return out
+}
+
+/// The same for each symbol of the length code: the symbol itself.
+fn symbol_entries() -> Vec[u32] {
+	let mut out: Vec[u32] = []
+	for symbol in 0..<19 {
+		out.push((symbol as u32) << 16)
+	}
+	return out
+}
+
+/// CRC-32 (RFC 1952) a byte at a time, and the fifteen tables behind it that take
+/// sixteen bytes at once: `SUMS[k][b]` is the sum of the byte `b` with `k` zero
+/// bytes after it.
+comptime SUMS: Array[Array[u32, 256], 16] = sums()
+
+fn sums() -> Array[Array[u32, 256], 16] {
+	let mut out: Array[Array[u32, 256], 16] = [[0; 256]; 16]
+	for byte in 0..<256 {
+		let mut sum = byte as u32
+		for _ in 0..<8 {
+			sum = if (sum & 1) != 0 { (sum >> 1) ^ 0xEDB88320 } else { sum >> 1 }
+		}
+		out[0][byte] = sum
+	}
+	for k in 1..<16 {
+		for byte in 0..<256 {
+			let sum = out[k - 1][byte]
+			out[k][byte] = (sum >> 8) ^ out[0][(sum & 0xFF) as i64]
+		}
+	}
+	return out
+}
+
+/// The running CRC-32 `sum`, begun at `0xFFFFFFFF`, over `bytes` too.
+fn crc(sum: u32, bytes: Bytes) -> u32 sync {
+	let mut out = sum
+	let mut at = 0
+	while bytes.len() - at >= 16 {
+		let first = bytes.u32_le(at) ^ out
+		let second = bytes.u32_le(at + 4)
+		let third = bytes.u32_le(at + 8)
+		let fourth = bytes.u32_le(at + 12)
+		out = SUMS[15][(first & 0xFF) as i64]
+			^ SUMS[14][((first >> 8) & 0xFF) as i64]
+			^ SUMS[13][((first >> 16) & 0xFF) as i64]
+			^ SUMS[12][(first >> 24) as i64]
+			^ SUMS[11][(second & 0xFF) as i64]
+			^ SUMS[10][((second >> 8) & 0xFF) as i64]
+			^ SUMS[9][((second >> 16) & 0xFF) as i64]
+			^ SUMS[8][(second >> 24) as i64]
+			^ SUMS[7][(third & 0xFF) as i64]
+			^ SUMS[6][((third >> 8) & 0xFF) as i64]
+			^ SUMS[5][((third >> 16) & 0xFF) as i64]
+			^ SUMS[4][(third >> 24) as i64]
+			^ SUMS[3][(fourth & 0xFF) as i64]
+			^ SUMS[2][((fourth >> 8) & 0xFF) as i64]
+			^ SUMS[1][((fourth >> 16) & 0xFF) as i64]
+			^ SUMS[0][(fourth >> 24) as i64]
+		at += 16
+	}
+	while at < bytes.len() {
+		out = crc_byte(out, bytes[at])
+		at += 1
+	}
+	return out
+}
+
+fn crc_byte(sum: u32, byte: u8) -> u32 sync {
+	return (sum >> 8) ^ SUMS[0][((sum ^ (byte as u32)) & 0xFF) as i64]
+}
+
+/// What is wrong with an input.
+pub enum Fault {
+	/// It ends inside a member, or holds none.
+	Truncated,
+	/// A member does not begin with gzip's two bytes, `1f 8b`.
+	Magic,
+	/// A member names a compression method other than deflate (8).
+	Method(u8),
+	/// A header's flags set a bit the format reserves.
+	Flags(u8),
+	/// A header does not have the CRC it states.
+	HeaderSum,
+	/// A block is of no known type, or a stored one's length is damaged.
+	Block,
+	/// A block's code lengths make no code.
+	Table,
+	/// A code that stands for nothing.
+	Code,
+	/// A match reaches back before the start of its member.
+	Distance,
+	/// A member's text does not have the CRC-32 it states.
+	Sum,
+	/// A member's text does not have the size it states.
+	Size,
+	/// After the last member stands something else than zero bytes.
+	Trailing,
+}
+
+/// Why an input could not be decompressed, and at which byte of it, counted
+/// from 0 over every chunk.
+pub struct Error {
+	pub fault: Fault,
+	pub offset: i64,
+}
+
+impl Error for Error {
+	fn message(ref self) -> String sync {
+		let what = match self.fault {
+			Fault::Truncated => "the input ends before the gzip stream does",
+			Fault::Magic => "not gzip: a member begins with the bytes 1f 8b",
+			Fault::Method(m) => f"compression method {m}, where gzip has only 8, deflate",
+			Fault::Flags(f) => f"reserved bits set in the header's flags, {f}",
+			Fault::HeaderSum => "the header does not match its CRC",
+			Fault::Block => "an invalid deflate block",
+			Fault::Table => "a deflate block's code lengths make no code",
+			Fault::Code => "a deflate code that stands for nothing",
+			Fault::Distance => "a match reaches back before the start of its member",
+			Fault::Sum => "the text does not match its CRC-32",
+			Fault::Size => "the text does not have the size its member states",
+			Fault::Trailing => "something other than zero bytes after the last member",
+		}
+		return f"{what} (at byte {self.offset})"
+	}
+}
+
+/// What the input's next bits are.
+enum Step {
+	/// A member's first ten bytes, `left` of them read.
+	Fixed,
+	/// The length of the header's extra field, the field (`left` bytes), the
+	/// file name and the comment, each up to its zero byte, and the CRC.
+	ExtraLength,
+	Extra,
+	Text,
+	HeaderSum,
+	/// A block's first bits.
+	Block,
+	/// A stored block's length, and its bytes, `left` of them to come.
+	StoredLength,
+	Stored,
+	/// How many lengths a block's codes have, the lengths of the code they are
+	/// written in, and they, `have` of them read.
+	Counts,
+	LengthLengths,
+	Lengths,
+	/// The literals and matches of a block.
+	Codes,
+	/// The CRC-32 and the size after a member's last block.
+	Sum,
+	Size,
+	/// After a member: another, or zero bytes, or nothing.
+	Between,
+	Padding,
+}
+
+/// Where the two decoding loops stand: the next byte of the chunk, the bits read
+/// ahead of it, and the end of the text in the window.
+struct Cursor {
+	at: i64,
+	bits: u64,
+	count: i64,
+	end: i64,
+	/// What stopped the loop, `INVALID` for a code that stands for nothing,
+	/// `BEHIND` for a match that reaches too far and `END` for the block's end;
+	/// 0 where it only ran short of input or of room.
+	stop: u32,
+}
+
+/// **A gzip stream being decompressed**, fed chunk by chunk.
+pub struct Decoder {
+	chunk: Bytes,
+	/// The next byte of `chunk` that is not in `bits`, and how many bytes the
+	/// chunks before it had.
+	at: i64,
+	before: i64,
+	bits: u64,
+	count: i64,
+	step: Step,
+	/// What is left of a header's part or a stored block, or the bytes of the
+	/// fixed header read.
+	left: i64,
+	/// The flags of the header parts still to come, and the header's CRC so far.
+	flags: u32,
+	header_sum: u32,
+	/// Whether the block is the member's last.
+	last: bool,
+	/// The text: written up to `end`, handed out up to `given`. `summed` is how
+	/// far `sum` goes, and `floor` where the member's text begins.
+	window: Vec[u8],
+	end: i64,
+	given: i64,
+	summed: i64,
+	floor: i64,
+	sum: u32,
+	size: u64,
+	/// A block's codes: how many lengths each has, and the lengths in a row.
+	literal_count: i64,
+	distance_count: i64,
+	length_count: i64,
+	have: i64,
+	lengths: Array[u8, 320],
+	symbols: Array[u32, 128],
+	literals: Array[u32, 4096],
+	distances: Array[u32, 512],
+	/// Whether the two tables are the fixed codes'.
+	fixed: bool,
+	failed: Error?,
+}
+
+/// **`input`, a whole gzip stream, decompressed**: every member's text in a
+/// row, as `gzip -dc` writes it. The text is held whole; where it may be
+/// larger than the memory for it, a `Decoder` hands it out in pieces.
+pub fn decompress(keep input: Bytes) -> Bytes sync throws {
+	let mut decoder = Decoder()
+	decoder.feed(input)
+	let mut out: Vec[u8] = []
+	while true {
+		let piece = decoder.piece() ?? break
+		out.extend(piece)
+	}
+	decoder.end()
+	return Bytes(out)
+}
+
+impl Decoder {
+	/// A decoder at the start of a stream.
+	pub fn() -> Decoder sync {
+		let mut window: Vec[u8] = []
+		window.resize(WINDOW, 0)
+		return Decoder {
+			chunk: Bytes([]),
+			at: 0,
+			before: 0,
+			bits: 0,
+			count: 0,
+			step: Step::Fixed,
+			left: 0,
+			flags: 0,
+			header_sum: 0xFFFFFFFF,
+			last: false,
+			window: window,
+			end: REACH,
+			given: REACH,
+			summed: REACH,
+			floor: REACH,
+			sum: 0xFFFFFFFF,
+			size: 0,
+			literal_count: 0,
+			distance_count: 0,
+			length_count: 0,
+			have: 0,
+			lengths: [0; 320],
+			symbols: [INVALID; 128],
+			literals: [INVALID; 4096],
+			distances: [INVALID; 512],
+			fixed: false,
+			failed: null,
+		}
+	}
+
+	/// **Hands the decoder the input's next chunk**, of any length: it may end
+	/// inside a header, a code or a checksum. `piece` then gives the text.
+	pub fn feed(ref mut self, keep chunk: Bytes) sync {
+		self.before += self.at
+		if self.at < self.chunk.len() {
+			// Fed before `piece` had used up the last chunk.
+			let mut both: Vec[u8] = []
+			both.extend(self.chunk[self.at..<self.chunk.len()])
+			both.extend(chunk)
+			self.chunk = Bytes(both)
+		} else {
+			self.chunk = chunk
+		}
+		self.at = 0
+	}
+
+	/// **The next piece of the text**, at most 64 KiB, or `null` where the
+	/// chunks fed so far give no more: feed the next one, or call `end`.
+	///
+	/// Throws where the input is damaged, once the text before that place has
+	/// been handed out, and again at every call after it. A member's CRC-32 stands
+	/// behind its text, so a piece may be of a member that proves damaged later.
+	pub fn piece(ref mut self) -> Bytes? sync throws {
+		if self.failed == null {
+			self.make_room()
+			self.advance() catch {
+				self.failed = error
+			}
+			self.sum_up()
+		}
+		if self.end > self.given {
+			let piece = Bytes(self.window[self.given..<self.end].clone())
+			self.given = self.end
+			return piece
+		}
+		let failed = self.failed?.clone() ?? return null
+		throw failed
+	}
+
+	/// **Says that the input ends here**, once `piece` has given `null`: throws
+	/// where the stream is cut off, or where `piece` would throw.
+	pub fn end(ref self) sync throws {
+		let failed = self.failed?.clone()
+		if failed != null {
+			throw failed
+		}
+		let whole = match self.step {
+			Step::Between => true,
+			Step::Padding => true,
+			else => false,
+		}
+		if !whole || self.at < self.chunk.len() {
+			throw Error { fault: Fault::Truncated, offset: self.before + self.chunk.len() }
+		}
+	}
+
+	/// Moves the text a match may still reach to the window's front, where
+	/// there is no room for another turn of the decoding loops behind it. All
+	/// of the window has been handed out by then.
+	fn make_room(ref mut self) sync {
+		if self.end + MARGIN <= WINDOW || self.end < REACH || self.end > self.window.len() {
+			return
+		}
+		let moved = self.end - REACH
+		self.window[0..<REACH] = self.window[moved..<self.end]
+		self.floor = (self.floor - moved).max(0)
+		self.end = REACH
+		self.given = REACH
+		self.summed = REACH
+	}
+
+	/// Takes the text written since the last call into the member's CRC and size.
+	fn sum_up(ref mut self) sync {
+		self.sum = crc(self.sum, self.window[self.summed..<self.end])
+		self.size += (self.end - self.summed).max(0) as u64
+		self.summed = self.end
+	}
+
+	/// An error at the input's next bit.
+	fn fault(ref self, keep fault: Fault) -> Error sync {
+		return self.fault_before(fault, 0)
+	}
+
+	/// An error `back` bytes before the one the input's next bit is in.
+	fn fault_before(ref self, keep fault: Fault, back: i64) -> Error sync {
+		return Error { fault: fault, offset: self.before + self.at - (self.count + 7) / 8 - back }
+	}
+
+	/// Reads the chunk ahead: at least 56 bits, or all the chunk has.
+	fn fill(ref mut self) sync {
+		if self.count >= 56 {
+			return
+		}
+		if self.at + 8 <= self.chunk.len() {
+			self.bits |= self.chunk.u64_le(self.at) << self.count
+			self.at += (63 - self.count) >> 3
+			self.count |= 56
+			self.bits = self.bits.low_bits(self.count)
+			return
+		}
+		while self.count < 56 && self.at < self.chunk.len() {
+			self.bits |= (self.chunk[self.at] as u64) << self.count
+			self.at += 1
+			self.count += 8
+		}
+	}
+
+	/// The next `n` bits, at most 32, which are there.
+	fn take(ref mut self, n: i64) -> i64 sync {
+		let taken = self.bits.low_bits(n) as i64
+		self.bits >>= n
+		self.count -= n
+		return taken
+	}
+
+	/// The next byte of the header, taken into its CRC, or `null` where the
+	/// chunk has no more.
+	fn header_byte(ref mut self) -> u8? sync {
+		self.fill()
+		if self.count < 8 {
+			return null
+		}
+		let byte = self.take(8).truncating_u8()
+		self.header_sum = crc_byte(self.header_sum, byte)
+		return byte
+	}
+
+	/// Goes on as far as the chunk and the room in the window reach.
+	fn advance(ref mut self) sync throws {
+		while self.next_step() {}
+	}
+
+	/// One step, or as much of it as the chunk gives: `false` where it waits for
+	/// more input or for room.
+	fn next_step(ref mut self) -> bool sync throws {
+		return match self.step {
+			Step::Fixed => self.fixed_header(),
+			Step::ExtraLength => self.extra_length(),
+			Step::Extra => self.extra(),
+			Step::Text => self.header_text(),
+			Step::HeaderSum => self.stated_header_sum(),
+			Step::Block => self.block(),
+			Step::StoredLength => self.stored_length(),
+			Step::Stored => self.stored(),
+			Step::Counts => self.counts(),
+			Step::LengthLengths => self.length_lengths(),
+			Step::Lengths => self.code_lengths(),
+			Step::Codes => self.codes(),
+			Step::Sum => self.stated_sum(),
+			Step::Size => self.stated_size(),
+			Step::Between => self.between(),
+			Step::Padding => self.padding(),
+		}
+	}
+
+	/// A member's first ten bytes: the magic, the method, the flags, and the
+	/// time, the compressor's level and the system, which say nothing here.
+	fn fixed_header(ref mut self) -> bool sync throws {
+		while self.left < 10 {
+			let byte = self.header_byte() ?? return false
+			match self.left {
+				0 => if byte != 0x1F { throw self.fault_before(Fault::Magic, 1) },
+				1 => if byte != 0x8B { throw self.fault_before(Fault::Magic, 1) },
+				2 => if byte != 8 { throw self.fault_before(Fault::Method(byte), 1) },
+				3 => {
+					if (byte & 0xE0) != 0 {
+						throw self.fault_before(Fault::Flags(byte), 1)
+					}
+					self.flags = byte as u32
+				},
+				else => {},
+			}
+			self.left += 1
+		}
+		self.header_part()
+		return true
+	}
+
+	/// Goes to the header's next part, of those its flags name.
+	fn header_part(ref mut self) sync {
+		if (self.flags & 4) != 0 {
+			self.flags ^= 4
+			self.step = Step::ExtraLength
+		} else if (self.flags & 8) != 0 {
+			self.flags ^= 8
+			self.step = Step::Text
+		} else if (self.flags & 16) != 0 {
+			self.flags ^= 16
+			self.step = Step::Text
+		} else if (self.flags & 2) != 0 {
+			self.flags ^= 2
+			self.step = Step::HeaderSum
+		} else {
+			self.step = Step::Block
+			self.sum = 0xFFFFFFFF
+			self.size = 0
+			self.floor = self.end
+		}
+	}
+
+	fn extra_length(ref mut self) -> bool sync {
+		self.fill()
+		if self.count < 16 {
+			return false
+		}
+		let low = self.header_byte() ?? return false
+		let high = self.header_byte() ?? return false
+		self.left = (low as i64) + (high as i64) * 256
+		self.step = Step::Extra
+		return true
+	}
+
+	fn extra(ref mut self) -> bool sync {
+		while self.left > 0 {
+			self.header_byte() ?? return false
+			self.left -= 1
+		}
+		self.header_part()
+		return true
+	}
+
+	/// The file name or the comment.
+	fn header_text(ref mut self) -> bool sync {
+		while true {
+			let byte = self.header_byte() ?? return false
+			if byte == 0 {
+				break
+			}
+		}
+		self.header_part()
+		return true
+	}
+
+	fn stated_header_sum(ref mut self) -> bool sync throws {
+		self.fill()
+		if self.count < 16 {
+			return false
+		}
+		let is = ((self.header_sum ^ 0xFFFFFFFF) & 0xFFFF) as i64
+		if self.take(16) != is {
+			throw self.fault_before(Fault::HeaderSum, 2)
+		}
+		self.header_part()
+		return true
+	}
+
+	/// A block's first three bits, and the codes of one with the fixed ones.
+	fn block(ref mut self) -> bool sync throws {
+		self.fill()
+		if self.count < 3 {
+			return false
+		}
+		let kind = (self.bits >> 1) & 3
+		if kind == 3 {
+			throw self.fault(Fault::Block)
+		}
+		self.last = self.take(1) == 1
+		self.take(2)
+		if kind == 0 {
+			// Its length begins at a byte.
+			let odd = self.count & 7
+			self.take(odd)
+			self.step = Step::StoredLength
+		} else if kind == 1 {
+			self.fixed_codes()
+			self.step = Step::Codes
+		} else {
+			self.step = Step::Counts
+		}
+		return true
+	}
+
+	/// Goes on after a block: to the next, or to what stands behind the last.
+	fn block_done(ref mut self) sync {
+		if !self.last {
+			self.step = Step::Block
+			return
+		}
+		let odd = self.count & 7
+		self.take(odd)
+		self.step = Step::Sum
+	}
+
+	fn stored_length(ref mut self) -> bool sync throws {
+		self.fill()
+		if self.count < 32 {
+			return false
+		}
+		let length = self.take(16)
+		if self.take(16) != (length ^ 0xFFFF) {
+			throw self.fault_before(Fault::Block, 4)
+		}
+		self.left = length
+		self.step = Step::Stored
+		return true
+	}
+
+	/// A stored block's bytes: those already in `bits`, then a run of the chunk.
+	fn stored(ref mut self) -> bool sync {
+		while self.left > 0 && self.count >= 8 {
+			if self.end >= self.window.len() {
+				return false
+			}
+			self.window[self.end] = self.take(8).truncating_u8()
+			self.end += 1
+			self.left -= 1
+		}
+		let run = self.left.min(self.chunk.len() - self.at).min(self.window.len() - self.end)
+		if run > 0 {
+			self.window[self.end..<self.end + run] = self.chunk[self.at..<self.at + run]
+			self.end += run
+			self.at += run
+			self.left -= run
+		}
+		if self.left > 0 {
+			return false
+		}
+		self.block_done()
+		return true
+	}
+
+	/// The codes RFC 1951 3.2.6 fixes.
+	fn fixed_codes(ref mut self) sync {
+		if self.fixed {
+			return
+		}
+		let mut literals: Array[u8, 288] = [8; 288]
+		literals[144..<256].fill(9)
+		literals[256..<280].fill(7)
+		let distances: Array[u8, 32] = [5; 32]
+		build(literals, LITERAL_BITS, LITERAL_ENTRIES, self.literals)
+		build(distances, DISTANCE_BITS, DISTANCE_ENTRIES, self.distances)
+		self.fixed = true
+	}
+
+	fn counts(ref mut self) -> bool sync throws {
+		self.fill()
+		if self.count < 14 {
+			return false
+		}
+		self.literal_count = self.take(5) + 257
+		self.distance_count = self.take(5) + 1
+		self.length_count = self.take(4) + 4
+		if self.literal_count > 286 || self.distance_count > 30 {
+			throw self.fault(Fault::Table)
+		}
+		self.have = 0
+		self.step = Step::LengthLengths
+		return true
+	}
+
+	/// The lengths of the code the block's code lengths are written in.
+	fn length_lengths(ref mut self) -> bool sync throws {
+		if self.have == 0 {
+			self.lengths.fill(0)
+		}
+		while self.have < self.length_count {
+			self.fill()
+			if self.count < 3 {
+				return false
+			}
+			let length = self.take(3).truncating_u8()
+			self.lengths[LENGTH_ORDER[self.have]] = length
+			self.have += 1
+		}
+		if !build(self.lengths[0..<19], LENGTH_BITS, SYMBOL_ENTRIES, self.symbols) {
+			throw self.fault(Fault::Table)
+		}
+		self.have = 0
+		self.step = Step::Lengths
+		return true
+	}
+
+	/// The lengths of the block's two codes, one row of them, and the codes.
+	fn code_lengths(ref mut self) -> bool sync throws {
+		let all = self.literal_count + self.distance_count
+		while self.have < all {
+			self.fill()
+			let entry = self.symbols[(self.bits & 0x7F) as i64]
+			let used = (entry & 63) as i64
+			let symbol = (entry >> 16) as i64
+			if symbol < 16 {
+				if used > self.count {
+					return false
+				}
+				self.take(used)
+				self.lengths[self.have] = symbol.truncating_u8()
+				self.have += 1
+				continue
+			}
+			// The last length again, or a run of zeros.
+			let (extra, least) = match symbol {
+				16 => (2, 3),
+				17 => (3, 3),
+				else => (7, 11),
+			}
+			if used + extra > self.count {
+				return false
+			}
+			self.take(used)
+			let run = least + self.take(extra)
+			if self.have + run > all || (symbol == 16 && self.have == 0) {
+				throw self.fault(Fault::Table)
+			}
+			let again: u8 = if symbol == 16 { self.lengths[self.have - 1] } else { 0 }
+			for _ in 0..<run {
+				self.lengths[self.have] = again
+				self.have += 1
+			}
+		}
+		// A block without a code for its end has none.
+		self.fixed = false
+		let literals = build(
+			self.lengths[0..<self.literal_count],
+			LITERAL_BITS,
+			LITERAL_ENTRIES,
+			self.literals,
+		)
+		let distances = build(
+			self.lengths[self.literal_count..<all],
+			DISTANCE_BITS,
+			DISTANCE_ENTRIES,
+			self.distances,
+		)
+		if self.lengths[256] == 0 || !literals || !distances {
+			throw self.fault(Fault::Table)
+		}
+		self.step = Step::Codes
+		return true
+	}
+
+	/// A block's literals and matches: the fast loop as far as it reaches, and
+	/// one more, looked at bit by bit, near the end of the chunk.
+	fn codes(ref mut self) -> bool sync throws {
+		let from = Cursor {
+			at: self.at,
+			bits: self.bits,
+			count: self.count,
+			end: self.end,
+			stop: 0,
+		}
+		let to = run(self.chunk, self.window, self.literals, self.distances, from, self.floor)
+		self.at = to.at
+		self.bits = to.bits
+		self.count = to.count
+		self.end = to.end
+		if to.stop == 0 {
+			return self.one_code()
+		}
+		if to.stop == END {
+			self.block_done()
+			return true
+		}
+		throw self.fault(if to.stop == BEHIND { Fault::Distance } else { Fault::Code })
+	}
+
+	/// One literal or one match, or nothing where the chunk does not hold it
+	/// whole.
+	fn one_code(ref mut self) -> bool sync throws {
+		if self.end + MARGIN > self.window.len() {
+			return false
+		}
+		self.fill()
+		let entry = looked_up(self.literals, self.bits, LITERAL_BITS)
+		if (entry & (SPECIAL | END)) == SPECIAL {
+			if self.count < 15 {
+				return false
+			}
+			throw self.fault(Fault::Code)
+		}
+		let used = (entry & 63) as i64
+		if used > self.count {
+			return false
+		}
+		if (entry & LITERAL) != 0 {
+			self.take(used)
+			self.window[self.end] = (entry >> 16).truncating_u8()
+			self.end += 1
+			return true
+		}
+		if (entry & END) != 0 {
+			self.take(used)
+			self.block_done()
+			return true
+		}
+		let behind = looked_up(self.distances, self.bits >> used, DISTANCE_BITS)
+		if (behind & SPECIAL) != 0 {
+			if self.count - used < 15 {
+				return false
+			}
+			throw self.fault(Fault::Code)
+		}
+		if used + ((behind & 63) as i64) > self.count {
+			return false
+		}
+		let length = value_of(entry, self.bits)
+		self.take(used)
+		let distance = value_of(behind, self.bits)
+		if distance > self.end - self.floor {
+			throw self.fault(Fault::Distance)
+		}
+		self.take((behind & 63) as i64)
+		copy_match(self.window, self.end, distance, length)
+		self.end += length
+		return true
+	}
+
+	fn stated_sum(ref mut self) -> bool sync throws {
+		self.fill()
+		if self.count < 32 {
+			return false
+		}
+		self.sum_up()
+		if self.take(32) != ((self.sum ^ 0xFFFFFFFF) as i64) {
+			throw self.fault_before(Fault::Sum, 4)
+		}
+		self.step = Step::Size
+		return true
+	}
+
+	fn stated_size(ref mut self) -> bool sync throws {
+		self.fill()
+		if self.count < 32 {
+			return false
+		}
+		if self.take(32) != ((self.size & 0xFFFFFFFF) as i64) {
+			throw self.fault_before(Fault::Size, 4)
+		}
+		self.step = Step::Between
+		return true
+	}
+
+	/// After a member: the first byte of another, or zero bytes, which a
+	/// tape's or a disk's block is filled up with.
+	fn between(ref mut self) -> bool sync throws {
+		self.header_sum = 0xFFFFFFFF
+		let byte = self.header_byte() ?? return false
+		if byte == 0x1F {
+			self.left = 1
+			self.step = Step::Fixed
+			return true
+		}
+		if byte != 0 {
+			throw self.fault_before(Fault::Trailing, 1)
+		}
+		self.step = Step::Padding
+		return true
+	}
+
+	fn padding(ref mut self) -> bool sync throws {
+		while true {
+			let byte = self.header_byte() ?? return false
+			if byte != 0 {
+				throw self.fault_before(Fault::Trailing, 1)
+			}
+		}
+		return false
+	}
+}
+
+/// The value an entry stands for: its base and the extra bits behind its code,
+/// 13 at most.
+fn value_of(entry: u32, bits: u64) -> i64 sync {
+	return ((entry >> 16) as i64)
+		+ (((bits.low_bits(entry & 63) >> ((entry >> 8) & 15)) & 0x1FFF) as i64)
+}
+
+/// The entry of the code `bits` begin with, in a table whose first `root` bits
+/// index it.
+fn looked_up(table: Array[u32], bits: u64, root: i64) -> u32 sync {
+	let entry = table[bits.low_bits(root) as i64]
+	if (entry & (SPECIAL | BEHIND)) != (SPECIAL | BEHIND) {
+		return entry
+	}
+	return table[((entry >> 16) as i64) + ((bits >> root).low_bits((entry >> 8) & 15) as i64)]
+}
+
+/// Copies a match of `length` bytes from `distance` before `end` to `end`, 32
+/// bytes at a time: up to 31 more than it has are written behind it.
+fn copy_match(mut out: Array[u8], end: i64, distance: i64, length: i64) sync {
+	let stop = end + length
+	let mut from = end - distance
+	let mut to = end
+	if from < 0 || distance < 1 || stop + 32 > out.len() {
+		return
+	}
+	// Nearer than that, the match repeats what it has written: each turn
+	// doubles the text there is to copy from.
+	while to - from < 32 {
+		let gap = to - from
+		out[to..<to + 32] = out[from..<from + 32]
+		to += gap
+		if to >= stop {
+			return
+		}
+	}
+	while to < stop {
+		out[to..<to + 32] = out[from..<from + 32]
+		to += 32
+		from += 32
+	}
+}
+
+/// **The fast loop**: literals and matches while the chunk holds two more words
+/// and the window has room for a turn, so nothing in it asks again.
+fn run(
+	chunk: Bytes,
+	mut out: Array[u8],
+	literals: Array[u32, 4096],
+	distances: Array[u32, 512],
+	start: Cursor,
+	floor: i64,
+) -> Cursor sync {
+	let mut at = start.at
+	let mut bits = start.bits
+	let mut count = start.count
+	let mut end = start.end
+	let mut stop: u32 = 0
+	// What `Decoder` keeps true of them, said for the reads and writes below.
+	if at < 0 || floor < 0 || end < floor || count < 0 || count > 63 {
+		return start
+	}
+	while chunk.len() - at >= 16 && out.len() - end >= MARGIN {
+		// At least 56 bits: two literals of 11 bits at most and a length of 20
+		// leave 14.
+		bits |= chunk.u64_le(at) << (count & 63)
+		at += (63 - (count & 63)) >> 3
+		count |= 56
+		let mut entry = literals[(bits & 0x7FF) as i64]
+		if (entry & LITERAL) != 0 {
+			bits >>= entry & 63
+			count -= (entry & 63) as i64
+			out[end] = (entry >> 16).truncating_u8()
+			end += 1
+			entry = literals[(bits & 0x7FF) as i64]
+			if (entry & LITERAL) != 0 {
+				bits >>= entry & 63
+				count -= (entry & 63) as i64
+				out[end] = (entry >> 16).truncating_u8()
+				end += 1
+				entry = literals[(bits & 0x7FF) as i64]
+			}
+		}
+		if (entry & SPECIAL) != 0 {
+			if (entry & BEHIND) != 0 {
+				let index = (entry >> 16) as i64
+				let more = (bits >> LITERAL_BITS).low_bits((entry >> 8) & 15) as i64
+				entry = literals[(index + more) & 4095]
+			}
+			if (entry & SPECIAL) != 0 {
+				if (entry & END) != 0 {
+					bits >>= entry & 63
+					count -= (entry & 63) as i64
+					stop = END
+				} else {
+					stop = INVALID
+				}
+				break
+			}
+		}
+		if (entry & LITERAL) != 0 {
+			bits >>= entry & 63
+			count -= (entry & 63) as i64
+			out[end] = (entry >> 16).truncating_u8()
+			end += 1
+			continue
+		}
+		let length = value_of(entry, bits)
+		bits >>= entry & 63
+		count -= (entry & 63) as i64
+		if count < 28 {
+			bits |= chunk.u64_le(at) << (count & 63)
+			at += (63 - (count & 63)) >> 3
+			count |= 56
+		}
+		let mut behind = distances[(bits & 0xFF) as i64]
+		if (behind & SPECIAL) != 0 {
+			if (behind & BEHIND) != 0 {
+				let index = (behind >> 16) as i64
+				let more = (bits >> DISTANCE_BITS).low_bits((behind >> 8) & 15) as i64
+				behind = distances[(index + more) & 511]
+			}
+			if (behind & SPECIAL) != 0 {
+				stop = INVALID
+				break
+			}
+		}
+		let distance = value_of(behind, bits)
+		if distance > end - floor {
+			stop = BEHIND
+			break
+		}
+		bits >>= behind & 63
+		count -= (behind & 63) as i64
+		copy_match(out, end, distance, length)
+		end += length
+	}
+	return Cursor { at: at, bits: bits.low_bits(count), count: count, end: end, stop: stop }
+}
+
+/// **Fills a code's table** from its symbols' lengths (RFC 1951 3.2.2), or
+/// `false` where they make no code: more codes than the lengths have room for,
+/// or fewer, but for a code of one symbol, or of none, which a block without
+/// matches has for its distances.
+///
+/// A code's bits come first bit first, so its table is indexed by the code
+/// reversed. The codes are taken shortest first; each time they get a bit longer
+/// the table filled so far stands twice. Those longer than `root` bits go into
+/// tables behind the first, one for each beginning of `root` bits.
+fn build(lengths: Array[u8], root: i64, entries: Array[u32], mut table: Array[u32]) -> bool sync {
+	let mut counts: Array[i64, 16] = [0; 16]
+	for length in lengths {
+		counts[(length & 15) as i64] += 1
+	}
+	let coded = lengths.len() - counts[0]
+	let mut starts: Array[i64, 16] = [0; 16]
+	let mut open = 1
+	let mut start = 0
+	for length in 1..<16 {
+		open = open * 2 - counts[length]
+		if open < 0 {
+			return false
+		}
+		starts[length] = start
+		start += counts[length]
+	}
+	if open > 0 && (coded > 1 || counts[1] != coded || root == LENGTH_BITS) {
+		return false
+	}
+	let mut sorted: Array[i64, 320] = [0; 320]
+	for symbol in 0..<lengths.len() {
+		let length = (lengths[symbol] & 15) as i64
+		if length != 0 {
+			sorted[starts[length]] = symbol
+			starts[length] += 1
+		}
+	}
+	if open > 0 {
+		table.fill(INVALID)
+		if coded == 1 {
+			let entry = entries[sorted[0]] + 0x101
+			for at in (0..<1 << root).step_by(2) {
+				table[at] = entry
+			}
+		}
+		return true
+	}
+	let mut code = 0
+	let mut next = 0
+	let mut filled = 1
+	for length in 1..root {
+		table[filled..<2 * filled] = table[0..<filled]
+		filled *= 2
+		let bits = (length * 0x101) as u32
+		for _ in 0..<counts[length] {
+			table[code] = entries[sorted[next]] + bits
+			next += 1
+			code = following(code, filled - 1)
+		}
+	}
+	let mut top = filled
+	let mut begin = 0
+	let mut beginning = -1
+	for length in root + 1..15 {
+		let bits = (length * 0x101) as u32
+		for done in 0..<counts[length] {
+			if (code & (filled - 1)) != beginning {
+				beginning = code & (filled - 1)
+				// As many bits as the codes that begin so need: the ones of
+				// this length, and longer ones while there is room for more.
+				let mut more = length - root
+				let mut room = counts[length] - done
+				while room < (1 << more) && root + more < 15 {
+					more += 1
+					room = room * 2 + counts[root + more]
+				}
+				begin = top
+				top += 1 << more
+				table[beginning] = SPECIAL | BEHIND | ((begin as u32) << 16) | ((more as u32) << 8)
+			}
+			let entry = entries[sorted[next]] + bits
+			let mut at = begin + (code >> root)
+			while at < top {
+				table[at] = entry
+				at += 1 << (length - root)
+			}
+			next += 1
+			code = following(code, (1 << length) - 1)
+		}
+	}
+	return true
+}
+
+/// The code after `code`, both reversed, where `ones` is the longest of their
+/// length: 0 after it.
+fn following(code: i64, ones: i64) -> i64 sync {
+	let zeros = code ^ ones
+	if zeros <= 0 {
+		return 0
+	}
+	let bit = 1 << (63 - zeros.leading_zeros())
+	return (code & (bit - 1)) | bit
+}

@@ -2305,7 +2305,7 @@ fn query_data() throws {
 
 ### 17.3. Official Packages
 
-`json`, `toml`, `csv`, `html`, `http1` and `db` are **official packages**: maintained with the toolchain and shipped with it, each with a version of its own, and published as every package is (`nikaia_json`, 13.3). `std` lists them with the version this toolchain ships. A `use` of one that neither `[dependencies]` nor a directory of the project names takes it in at that version and records it in `nikaia.lock`; a `[dependencies]` entry names another version. `json`, `toml` and `csv` each read a text into values and write values into a text. A program carries only what it calls, whether it is in `std` or in a package.
+`json`, `toml`, `csv`, `html`, `http1`, `gzip` and `db` are **official packages**: maintained with the toolchain and shipped with it, each with a version of its own, and published as every package is (`nikaia_json`, 13.3). `std` lists them with the version this toolchain ships. A `use` of one that neither `[dependencies]` nor a directory of the project names takes it in at that version and records it in `nikaia.lock`; a `[dependencies]` entry names another version. `json`, `toml` and `csv` each read a text into values and write values into a text. A program carries only what it calls, whether it is in `std` or in a package.
 
 An official package's source is `packages/<name>/` in the toolchain's repository, with a version of its own.
 
@@ -2320,6 +2320,25 @@ let c = json::read[Contact](text; schema: SCHEMA)
 ```
 
 A `schema:` is a JSON Schema read while the program is built; `T` is checked against it by the same rules and a mismatch is `NK1251`.
+
+**`gzip`.** `gzip::decompress(bytes)` takes a whole gzip stream (RFC 1952) and gives its text; a `gzip::Decoder()` takes it in chunks and gives it in pieces of at most 64 KiB. A stream is one member or several, so a bgzip file (`.vcf.gz`) is read whole; zero bytes may stand after the last member. `feed(chunk)` takes the next chunk, which may end anywhere; `piece()` gives the next piece, or `null` where the decoder needs another chunk; `end()` throws where the stream is cut off. The CRC-32 and the size of each member are checked, and a damaged stream throws `gzip::Error`: what is wrong (`fault`) and at which byte of the input (`offset`), after the text before it has been given. Every function is `sync` and touches no file, so the package builds for `wasm32-unknown`. It does not compress.
+
+```nika
+use gzip
+use std::io
+
+fn main() throws {
+    let mut decoder = gzip::Decoder()
+    for chunk in io::bytes() {
+        decoder.feed(chunk)
+        while true {
+            let piece = decoder.piece() ?? break
+            print(piece)
+        }
+    }
+    decoder.end()
+}
+```
 
 ---
 
