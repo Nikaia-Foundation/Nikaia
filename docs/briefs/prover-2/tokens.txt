@@ -1,0 +1,11 @@
+/home/user/Nikaia/docs/briefs/prover-2/qa/qa-task.md 909920 16 839789 60620 9481
+/home/user/Nikaia/docs/briefs/prover-2/qa/qa-task.md 610558 8 590239 14969 5334
+/home/user/Nikaia/docs/briefs/prover-2/qa/qa-task.md 637016 13 577001 52795 7196
+/home/user/Nikaia/docs/briefs/prover-2/qa/qa-task.md 269741 4 263256 5207 1270
+/home/user/Nikaia/docs/briefs/prover-2/qa/qa-task.md 1943658 14 1802880 134642 6108
+/home/user/Nikaia/docs/briefs/prover-2/qa/qa-task.md 2373107 36 2279330 74193 19512
+/home/user/Nikaia/docs/briefs/prover-2/issue-4044.md 1623009 36 1455210 146159 21590
+/home/user/Nikaia/docs/briefs/prover-2/qa/qa-task.md 1583092 9 1571781 6869 4424
+/home/user/Nikaia/docs/briefs/prover-2/qa/qa-task.md 587533 5 578656 5722 3145
+/home/user/Nikaia/docs/briefs/prover-2/qa/qa-task.md 1519108 8 1326802 189456 2834
+/home/user/Nikaia/docs/briefs/prover-2/issue-4876.md 414089 4 405363 6463 2255
