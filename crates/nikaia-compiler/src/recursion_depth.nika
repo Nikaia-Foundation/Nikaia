@@ -176,7 +176,7 @@ fn depth_kept(
 }
 
 /// `key`'s contract names the part.
-fn depth_named(mut own: Ledger, key: ref String) {
+fn depth_named(mut own: Ledger, key: String) {
 	let mut contract = own.functions.remove(key) ?? return
 	if !contract.reaches.contains(RECURSION_STACK) {
 		contract.reaches.push(RECURSION_STACK.clone())
