@@ -545,7 +545,8 @@ pub(crate) fn check_core_dsl_named<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_dsl_grammar<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, package: &str, path: Vec<winnow_grammar::Symbol>, entry: Option<String>, __keep: &'k nikaia_std::tether::Keep) -> Option<CheckDslNamed<'k>> {
-    let named = nikaia_std::block::Text::from(world.words.resolve(*(&path[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) })])).to_string());
+    if path.is_empty() { return None; }
+    let named = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string());
     let written = __keep.put_viewed(check_core_call_joined(world, &path));
     let def = check_core_dsl_grammar_in(&world.here, package, &named);
     if def.is_some() { return Some(check_core_dsl_rules(&world.here, match def { Some(__nikaia_value) => __nikaia_value, None => return None }, path, written, entry)); }

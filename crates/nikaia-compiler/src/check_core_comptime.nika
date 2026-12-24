@@ -889,6 +889,9 @@ fn check_core_dsl_grammar(
 	path: Vec[winnow_grammar::Symbol],
 	entry: String?,
 ) -> CheckDslNamed? sync {
+	if path.is_empty() {
+		return null
+	}
 	let named = world.words.resolve(path[path.len() - 1]).clone()
 	let written = check_core_call_joined(world, path)
 	let def = check_core_dsl_grammar_in(world.here, package, named)
