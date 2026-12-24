@@ -1,0 +1,511 @@
+Gate: red short-checks
+4 steps red: nikaia run scripts/perfgate.nika -- --digests; nikaia test of the changed tests, scripts and areas; cargo test --test it; nikaia run scripts/ledgers.nika -- --check
+
+nikaia run scripts/perfgate.nika -- --digests
+DIGEST check.drive output a9a958a3239f00a9, recorded 9ffbfff8c4c02037
+DIGEST check.gate afba2507d1540049
+DIGEST check.chain 2054319fd1bdb88a
+Perf: red check.drive
+
+nikaia test of the changed tests, scripts and areas
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "lsp_diagnostics" (tests/lsp_diagnostics.nika) ... ok
+program "lsp_diagnostics_unopened" (tests/lsp_diagnostics_unopened.nika) ... ok
+program "lsp_diagnostics_unsaved" (tests/lsp_diagnostics_unsaved.nika) ... ok
+program "many_lists_grown_together_keep_their_length_rules_through_a_recursive_method" (tests/many_lists_grown_together_keep_their_length_rules_through_a_recursive_method.nika) ... ok
+program "many_trees_of_one_turn_fit_a_small_budget" (tests/many_trees_of_one_turn_fit_a_small_budget.nika) ... ok
+program "map_get_declared_returned_after_null_check" (tests/map_get_declared_returned_after_null_check.nika) ... ok
+program "map_get_returned_after_null_check" (tests/map_get_returned_after_null_check.nika) ... ok
+program "match_moves_a_field_of_an_owned_parameter" (tests/match_moves_a_field_of_an_owned_parameter.nika) ... ok
+program "match_on_a_kind_arm_checked" (tests/match_on_a_kind_arm_checked.nika) ... ok
+program "match_on_a_part_of_a_lent_parameter" (tests/match_on_a_part_of_a_lent_parameter.nika) ... ok
+program "match_ref_map_key" (tests/match_ref_map_key.nika) ... ok
+program "memory_nobody_checks_touches_everything_and_may_lock" (tests/memory_nobody_checks_touches_everything_and_may_lock.nika) ... ok
+program "migrate_views3_a_ref_parameter_is_never_kept" (tests/migrate_views3_a_ref_parameter_is_never_kept.nika) ... ok
+program "migrate_views3_rewrites_each_form" (tests/migrate_views3_rewrites_each_form.nika) ... ok
+program "more_than_a_types_rule_says_is_not_known_of_a_value" (tests/more_than_a_types_rule_says_is_not_known_of_a_value.nika) ... ok
+program "mut_list_length_kept_across_call" (tests/mut_list_length_kept_across_call.nika) ... ok
+program "mut_list_length_kept_proved" (tests/mut_list_length_kept_proved.nika) ... ok
+program "narrowing_div_rem_proves_an_index_by_its_rest" (tests/narrowing_div_rem_proves_an_index_by_its_rest.nika) ... ok
+program "net_listener_serve_answers_a_second_client_while_a_first_is_silent" (tests/net_listener_serve_answers_a_second_client_while_a_first_is_silent.nika) ... ok
+program "net_serve_a_panicking_handler_ends_only_its_connection" (tests/net_serve_a_panicking_handler_ends_only_its_connection.nika) ... ok
+program "net_tls_round_trip" (tests/net_tls_round_trip.nika) ... ok
+program "nikaia_lock_changes_only_with_its_inputs" (tests/nikaia_lock_changes_only_with_its_inputs.nika) ... ok
+program "nikaia_run_without_cargo_says_what_is_missing" (tests/nikaia_run_without_cargo_says_what_is_missing.nika) ... ok
+program "nikaia_test_known_moves_the_fixed_defects" (tests/nikaia_test_known_moves_the_fixed_defects.nika) ... ok
+program "nikaia_test_warms_the_program_std" (tests/nikaia_test_warms_the_program_std.nika) ... ok
+program "num_a_float_that_does_not_fit_stops" (tests/num_a_float_that_does_not_fit_stops.nika) ... ok
+program "option_kept_literal_text" (tests/option_kept_literal_text.nika) ... ok
+program "option_kept_through_let_mixed" (tests/option_kept_through_let_mixed.nika) ... ok
+program "option_literal_let_kept" (tests/option_literal_let_kept.nika) ... ok
+program "outside_data_an_i64_operation_the_ranges_prove_is_proved" (tests/outside_data_an_i64_operation_the_ranges_prove_is_proved.nika) ... ok
+program "outside_data_reaching_a_divisor_or_an_operation_is_marked" (tests/outside_data_reaching_a_divisor_or_an_operation_is_marked.nika) ... ok
+program "overlaps_lists_every_async_task" (tests/overlaps_lists_every_async_task.nika) ... ok
+program "overlaps_names_each_par_iter_execution" (tests/overlaps_names_each_par_iter_execution.nika) ... ok
+program "own_part_kept_in_outer_views" (tests/own_part_kept_in_outer_views.nika) ... ok
+program "own_part_kept_in_outer_views_valid" (tests/own_part_kept_in_outer_views_valid.nika) ... ok
+program "own_text_kept_where_a_view_is_declared" (tests/own_text_kept_where_a_view_is_declared.nika) ... ok
+program "owned_text_assigned_to_a_field_is_moved_not_kept" (tests/owned_text_assigned_to_a_field_is_moved_not_kept.nika) ... ok
+program "ownership_matrix_owned_kept_capture" (tests/ownership_matrix_owned_kept_capture.nika) ... ok
+program "ownership_matrix_owned_kept_coalesce" (tests/ownership_matrix_owned_kept_coalesce.nika) ... ok
+program "ownership_matrix_owned_kept_field" (tests/ownership_matrix_owned_kept_field.nika) ... ok
+program "ownership_matrix_owned_kept_fn_field" (tests/ownership_matrix_owned_kept_fn_field.nika) ... ok
+program "ownership_matrix_owned_kept_for" (tests/ownership_matrix_owned_kept_for.nika) ... ok
+program "ownership_matrix_owned_kept_index" (tests/ownership_matrix_owned_kept_index.nika) ... ok
+program "ownership_matrix_owned_kept_lambda_result" (tests/ownership_matrix_owned_kept_lambda_result.nika) ... ok
+program "ownership_matrix_owned_kept_map_value" (tests/ownership_matrix_owned_kept_map_value.nika) ... ok
+program "ownership_matrix_owned_kept_parameter" (tests/ownership_matrix_owned_kept_parameter.nika) ... ok
+program "ownership_matrix_owned_kept_result" (tests/ownership_matrix_owned_kept_result.nika) ... ok
+program "ownership_matrix_view_kept_capture" (tests/ownership_matrix_view_kept_capture.nika) ... ok
+program "ownership_matrix_view_kept_coalesce" (tests/ownership_matrix_view_kept_coalesce.nika) ... ok
+program "ownership_matrix_view_kept_field" (tests/ownership_matrix_view_kept_field.nika) ... ok
+program "ownership_matrix_view_kept_fn_field" (tests/ownership_matrix_view_kept_fn_field.nika) ... ok
+program "ownership_matrix_view_kept_for" (tests/ownership_matrix_view_kept_for.nika) ... ok
+program "ownership_matrix_view_kept_index" (tests/ownership_matrix_view_kept_index.nika) ... ok
+program "ownership_matrix_view_kept_lambda_result" (tests/ownership_matrix_view_kept_lambda_result.nika) ... ok
+program "ownership_matrix_view_kept_map_value" (tests/ownership_matrix_view_kept_map_value.nika) ... ok
+program "ownership_matrix_view_kept_parameter" (tests/ownership_matrix_view_kept_parameter.nika) ... ok
+program "ownership_matrix_view_kept_result" (tests/ownership_matrix_view_kept_result.nika) ... ok
+program "packages_yaml_reaches_its_book_fixpoint_in_one_build" (tests/packages_yaml_reaches_its_book_fixpoint_in_one_build.nika) ... ok
+program "par_fold_same_line" (tests/par_fold_same_line.nika) ... ok
+program "par_iter_gate_options" (tests/par_iter_gate_options.nika) ... ok
+program "parser_grammar_fn_head" (tests/parser_grammar_fn_head.nika) ... ok
+program "parser_grammar_literals" (tests/parser_grammar_literals.nika) ... ok
+program "parser_grammar_numbers" (tests/parser_grammar_numbers.nika) ... ok
+program "parser_grammar_trivia" (tests/parser_grammar_trivia.nika) ... ok
+program "parser_grammar_words" (tests/parser_grammar_words.nika) ... ok
+program "perfgate_baseline" (tests/perfgate_baseline.nika) ... ok
+program "perfgate_cpu" (tests/perfgate_cpu.nika) ... ok
+program "perfgate_run_environment" (tests/perfgate_run_environment.nika) ... ok
+program "perfgate_trust" (tests/perfgate_trust.nika) ... ok
+program "poison_access_poisons_nothing" (tests/poison_access_poisons_nothing.nika) ... ok
+program "poison_update_all_of_a_number_and_a_list_poisons_both" (tests/poison_update_all_of_a_number_and_a_list_poisons_both.nika) ... ok
+program "poison_update_all_of_two_numbers_poisons_nothing" (tests/poison_update_all_of_two_numbers_poisons_nothing.nika) ... ok
+program "poison_update_of_a_list_still_poisons" (tests/poison_update_of_a_list_still_poisons.nika) ... ok
+program "pre_push_area_tests" (tests/pre_push_area_tests.nika) ... ok
+program "pre_push_expectations" (tests/pre_push_expectations.nika) ... ok
+program "pre_push_generated" (tests/pre_push_generated.nika) ... ok
+program "pre_push_staged_only" (tests/pre_push_staged_only.nika) ... ok
+program "pre_push_walk_version" (tests/pre_push_walk_version.nika) ... ok
+program "probe_names_a_stale_binary" (tests/probe_names_a_stale_binary.nika) ... ok
+program "process_a_childs_environment_is_cleared_removed_then_set" (tests/process_a_childs_environment_is_cleared_removed_then_set.nika) ... ok
+program "process_a_spawned_child_outlives_the_program" (tests/process_a_spawned_child_outlives_the_program.nika) ... ok
+program "project_target_dir_env" (tests/project_target_dir_env.nika) ... ok
+program "prove_a_builders_lengths" (tests/prove_a_builders_lengths.nika) ... ok
+program "prove_a_checked_read_bounds_its_position" (tests/prove_a_checked_read_bounds_its_position.nika) ... ok
+program "prove_a_checked_read_of_a_typed_list" (tests/prove_a_checked_read_of_a_typed_list.nika) ... ok
+program "prove_a_counter_bounded_through_a_second_counter" (tests/prove_a_counter_bounded_through_a_second_counter.nika) ... ok
+program "prove_a_field_list_of_lists_bounds_its_values" (tests/prove_a_field_list_of_lists_bounds_its_values.nika) ... ok
+program "prove_a_flag_a_search_loop_sets_bounds_the_stretch_after" (tests/prove_a_flag_a_search_loop_sets_bounds_the_stretch_after.nika) ... ok
+program "prove_a_flag_set_in_a_branch_keeps_what_held_there" (tests/prove_a_flag_set_in_a_branch_keeps_what_held_there.nika) ... ok
+program "prove_a_found_bound_is_a_length" (tests/prove_a_found_bound_is_a_length.nika) ... ok
+program "prove_a_found_result_bounds_a_read" (tests/prove_a_found_result_bounds_a_read.nika) ... ok
+program "prove_a_list_twice_as_long" (tests/prove_a_list_twice_as_long.nika) ... ok
+program "prove_a_match_arm_keeps_the_facts" (tests/prove_a_match_arm_keeps_the_facts.nika) ... ok
+program "prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read" (tests/prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read.nika) ... ok
+program "prove_a_read_after_many_lists" (tests/prove_a_read_after_many_lists.nika) ... ok
+program "prove_a_remainder_set_each_turn" (tests/prove_a_remainder_set_each_turn.nika) ... ok
+program "prove_a_surrogate_pair_decodes_to_a_scalar" (tests/prove_a_surrogate_pair_decodes_to_a_scalar.nika) ... ok
+program "prove_a_test_of_a_tuple_part_bounds_its_read" (tests/prove_a_test_of_a_tuple_part_bounds_its_read.nika) ... ok
+program "prove_a_text_loop_by_its_bytes" (tests/prove_a_text_loop_by_its_bytes.nika) ... ok
+program "prove_a_value_read_out_of_a_map" (tests/prove_a_value_read_out_of_a_map.nika) ... ok
+program "prove_a_value_scaled_in_a_counted_loop" (tests/prove_a_value_scaled_in_a_counted_loop.nika) ... ok
+program "prove_a_whole_number_a_for_binds_is_tested" (tests/prove_a_whole_number_a_for_binds_is_tested.nika) ... ok
+program "prove_an_early_return_on_a_comparison_bounds_what_follows" (tests/prove_an_early_return_on_a_comparison_bounds_what_follows.nika) ... ok
+program "prove_call_keeps_untouched_fields" (tests/prove_call_keeps_untouched_fields.nika) ... ok
+program "prove_check_after_loop" (tests/prove_check_after_loop.nika) ... ok
+program "prove_derived_precondition" (tests/prove_derived_precondition.nika) ... ok
+program "prove_derived_precondition_asserts" (tests/prove_derived_precondition_asserts.nika) ... ok
+program "prove_derived_precondition_beside" (tests/prove_derived_precondition_beside.nika) ... ok
+program "prove_derived_precondition_beside_stops" (tests/prove_derived_precondition_beside_stops.nika) ... ok
+program "prove_derived_precondition_call_sites" (tests/prove_derived_precondition_call_sites.nika) ... ok
+program "prove_derived_precondition_methods" (tests/prove_derived_precondition_methods.nika) ... ok
+program "prove_derived_precondition_methods_none" (tests/prove_derived_precondition_methods_none.nika) ... ok
+program "prove_derived_precondition_one_caller_over" (tests/prove_derived_precondition_one_caller_over.nika) ... ok
+program "prove_element_bound_end" (tests/prove_element_bound_end.nika) ... ok
+program "prove_element_bound_field" (tests/prove_element_bound_field.nika) ... ok
+program "prove_element_bound_field_over" (tests/prove_element_bound_field_over.nika) ... ok
+program "prove_element_bound_grows" (tests/prove_element_bound_grows.nika) ... ok
+program "prove_element_bound_one_caller_over" (tests/prove_element_bound_one_caller_over.nika) ... ok
+program "prove_element_bound_parameter" (tests/prove_element_bound_parameter.nika) ... ok
+program "prove_element_bound_popped" (tests/prove_element_bound_popped.nika) ... ok
+program "prove_element_bound_pub_field" (tests/prove_element_bound_pub_field.nika) ... ok
+program "prove_element_bound_pub_field_library" (tests/prove_element_bound_pub_field_library.nika) ... ok
+program "prove_for_counts_its_turns" (tests/prove_for_counts_its_turns.nika) ... ok
+program "prove_in_loop_assert_bounds" (tests/prove_in_loop_assert_bounds.nika) ... ok
+program "prove_loop_counter_bounds" (tests/prove_loop_counter_bounds.nika) ... ok
+program "prove_no_index_from_an_element_fact_of_an_empty_list" (tests/prove_no_index_from_an_element_fact_of_an_empty_list.nika) ... ok
+program "prove_outer_counter_over_inner_loop" (tests/prove_outer_counter_over_inner_loop.nika) ... ok
+program "prove_own_length_broken_by_a_write" (tests/prove_own_length_broken_by_a_write.nika) ... ok
+program "prove_own_length_union_find" (tests/prove_own_length_union_find.nika) ... ok
+program "prove_struct_rule_candidates" (tests/prove_struct_rule_candidates.nika) ... ok
+program "prove_struct_rule_parallel_and_arena" (tests/prove_struct_rule_parallel_and_arena.nika) ... ok
+program "prove_the_values_a_call_returns_bound_a_read" (tests/prove_the_values_a_call_returns_bound_a_read.nika) ... ok
+program "prove_while_counter_relative" (tests/prove_while_counter_relative.nika) ... ok
+program "prove_while_name_only_falls" (tests/prove_while_name_only_falls.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "queue_clash" (tests/queue_clash.nika) ... ok
+program "quiet_locks_skip_the_waiter_check" (tests/quiet_locks_skip_the_waiter_check.nika) ... ok
+program "range_a_kept_range_walks_again_from_both_ends" (tests/range_a_kept_range_walks_again_from_both_ends.nika) ... ok
+program "raw_memory_in_the_block_is_counted_by_the_block" (tests/raw_memory_in_the_block_is_counted_by_the_block.nika) ... ok
+program "reads_at_indexes_proved_equal_are_one_value" (tests/reads_at_indexes_proved_equal_are_one_value.nika) ... ok
+program "ref_that_changes_the_meaning_is_no_warning" (tests/ref_that_changes_the_meaning_is_no_warning.nika) ... ok
+program "release_heading" (tests/release_heading.nika) ... ok
+program "release_released_list" (tests/release_released_list.nika) ... ok
+program "release_rows_added" (tests/release_rows_added.nika) ... ok
+program "release_rows_commit" (tests/release_rows_commit.nika) ... ok
+program "release_sha" (tests/release_sha.nika) ... ok
+program "release_stages_own_version_lines" (tests/release_stages_own_version_lines.nika) ... ok
+program "room_ahead_is_not_asked_of_a_list" (tests/room_ahead_is_not_asked_of_a_list.nika) ... ok
+program "room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path" (tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path.nika) ... ok
+program "room_through_two_ifs_on_opposite_conditions" (tests/room_through_two_ifs_on_opposite_conditions.nika) ... ok
+program "room_through_two_ifs_on_the_same_condition_is_checked" (tests/room_through_two_ifs_on_the_same_condition_is_checked.nika) ... ok
+program "rt_a_moved_sleeping_task_runs_once_per_wake" (tests/rt_a_moved_sleeping_task_runs_once_per_wake.nika) ... ok
+program "rt_a_pausing_task_moves_also_where_it_fails" (tests/rt_a_pausing_task_moves_also_where_it_fails.nika) ... ok
+program "rt_a_pausing_task_moves_only_where_it_shares_nothing" (tests/rt_a_pausing_task_moves_only_where_it_shares_nothing.nika) ... ok
+program "rt_pool_tasks_wait_in_written_order" (tests/rt_pool_tasks_wait_in_written_order.nika) ... ok
+program "rt_the_runtime_config_is_read_and_its_mistakes_named" (tests/rt_the_runtime_config_is_read_and_its_mistakes_named.nika) ... ok
+program "rt_two_reads_at_once_each_get_their_own_answer" (tests/rt_two_reads_at_once_each_get_their_own_answer.nika) ... ok
+program "run_after_a_toolchain_left" (tests/run_after_a_toolchain_left.nika) ... ok
+program "run_again_ignores_variables_the_compiler_reads_not" (tests/run_again_ignores_variables_the_compiler_reads_not.nika) ... ok
+program "run_again_says_its_warning_once_and_reads_nothing" (tests/run_again_says_its_warning_once_and_reads_nothing.nika) ... ok
+program "run_rebuilds_after_a_std_path_dependency_changed" (tests/run_rebuilds_after_a_std_path_dependency_changed.nika) ... ok
+program "run_takes_no_empty_manifest_above_as_the_project" (tests/run_takes_no_empty_manifest_above_as_the_project.nika) ... ok
+program "segments_and_small_blocks_share_one_pool" (tests/segments_and_small_blocks_share_one_pool.nika) ... ok
+program "self_hosting_share" (tests/self_hosting_share.nika) ... ok
+program "self_in_an_impl_parameter_is_the_impl_type" (tests/self_in_an_impl_parameter_is_the_impl_type.nika) ... ok
+program "shared_kept_parameter_refused" (tests/shared_kept_parameter_refused.nika) ... ok
+program "simd_float_lanes" (tests/simd_float_lanes.nika) ... ok
+program "simd_float_lanes_refused" (tests/simd_float_lanes_refused.nika) ... ok
+program "simd_made_in_a_method_argument" (tests/simd_made_in_a_method_argument.nika) ... ok
+program "simd_made_where_it_stands" (tests/simd_made_where_it_stands.nika) ... ok
+program "simd_select_by_a_compare_is_one_blend" (tests/simd_select_by_a_compare_is_one_blend.nika) ... ok
+program "simd_store" (tests/simd_store.nika) ... ok
+program "simd_store_past_the_end_stops" (tests/simd_store_past_the_end_stops.nika) ... ok
+program "simd_store_refused" (tests/simd_store_refused.nika) ... ok
+program "slot_fixed_dir" (tests/slot_fixed_dir.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "spec_rows" (tests/spec_rows.nika) ... ok
+program "split_once_default_owned" (tests/split_once_default_owned.nika) ... ok
+program "std_compiler_module_refused" (tests/std_compiler_module_refused.nika) ... ok
+program "std_contracts_hand_entries_agree_with_rust" (tests/std_contracts_hand_entries_agree_with_rust.nika) ... ok
+program "std_option_kept_literal_text" (tests/std_option_kept_literal_text.nika) ... ok
+program "std_private_module_refused" (tests/std_private_module_refused.nika) ... ok
+program "std_sources_need_no_tether" (tests/std_sources_need_no_tether.nika) ... ok
+program "stdout_per_thread_buffers_keep_each_call_whole" (tests/stdout_per_thread_buffers_keep_each_call_whole.nika) ... ok
+program "target_has_answers_each_named_level_at_build_time" (tests/target_has_answers_each_named_level_at_build_time.nika) ... ok
+program "text_in_a_tuple_a_collection_takes_is_no_path" (tests/text_in_a_tuple_a_collection_takes_is_no_path.nika) ... ok
+program "text_literals_in_pushed_tuples_go_into_a_field" (tests/text_literals_in_pushed_tuples_go_into_a_field.nika) ... ok
+program "text_looks_up_a_path_key" (tests/text_looks_up_a_path_key.nika) ... ok
+program "text_of_a_lists_element_behind_a_fallback_is_a_view" (tests/text_of_a_lists_element_behind_a_fallback_is_a_view.nika) ... ok
+program "text_pos_cut_at_proven_positions_has_no_boundary_check" (tests/text_pos_cut_at_proven_positions_has_no_boundary_check.nika) ... ok
+program "text_stands_where_an_optional_path_is_asked" (tests/text_stands_where_an_optional_path_is_asked.nika) ... ok
+program "the_bounds_graph_fixes_a_place_another_package_publishes" (tests/the_bounds_graph_fixes_a_place_another_package_publishes.nika) ... ok
+program "the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another" (tests/the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another.nika) ... ok
+program "the_bounds_report_is_unchanged_by_the_query_key" (tests/the_bounds_report_is_unchanged_by_the_query_key.nika) ... ok
+program "the_bounds_report_takes_the_kept_proof" (tests/the_bounds_report_takes_the_kept_proof.nika) ... ok
+program "the_language_package_is_a_book_fixpoint_after_one_build" (tests/the_language_package_is_a_book_fixpoint_after_one_build.nika) ... ok
+program "the_least_greatest_and_first_line_of_a_kept_walk_are_counted" (tests/the_least_greatest_and_first_line_of_a_kept_walk_are_counted.nika) ... ok
+program "the_least_line_of_a_kept_walk_is_counted" (tests/the_least_line_of_a_kept_walk_is_counted.nika) ... ok
+program "the_old_check_words_are_refused_naming_checks" (tests/the_old_check_words_are_refused_naming_checks.nika) ... ok
+program "the_proof_key_is_the_hash_of_the_normal_text" (tests/the_proof_key_is_the_hash_of_the_normal_text.nika) ... ok
+program "the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller" (tests/the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller.nika) ... ok
+program "the_tools_package_allows_what_valid_nikaia_trips" (tests/the_tools_package_allows_what_valid_nikaia_trips.nika) ... ok
+program "tier_private_result_kept_by_another_file" (tests/tier_private_result_kept_by_another_file.nika) ... ok
+program "tier_result_kept_by_another_file" (tests/tier_result_kept_by_another_file.nika) ... ok
+program "to_string_of_view_owned" (tests/to_string_of_view_owned.nika) ... ok
+program "trees_one_after_the_other_in_a_turn_keep_their_counts" (tests/trees_one_after_the_other_in_a_turn_keep_their_counts.nika) ... ok
+program "trees_whose_lives_cross_keep_their_counts" (tests/trees_whose_lives_cross_keep_their_counts.nika) ... ok
+program "trees_whose_lives_cross_take_regions_of_the_turn" (tests/trees_whose_lives_cross_take_regions_of_the_turn.nika) ... ok
+program "twins_counts_the_checked_entries" (tests/twins_counts_the_checked_entries.nika) ... ok
+program "two_lists_built_apart_are_not_as_long_as_each_other" (tests/two_lists_built_apart_are_not_as_long_as_each_other.nika) ... ok
+program "two_lists_built_together_are_as_long_as_each_other" (tests/two_lists_built_together_are_as_long_as_each_other.nika) ... ok
+program "two_lists_every_caller_hands_equally_long_bound_each_other" (tests/two_lists_every_caller_hands_equally_long_bound_each_other.nika) ... ok
+program "two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length" (tests/two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length.nika) ... ok
+program "two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length" (tests/two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length.nika) ... ok
+program "two_lists_that_hold_each_others_positions_are_a_found_rule" (tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika) ... ok
+program "type_kind_kept_at_run_time" (tests/type_kind_kept_at_run_time.nika) ... ok
+program "type_rules_asserts_broken" (tests/type_rules_asserts_broken.nika) ... ok
+program "type_rules_asserts_found" (tests/type_rules_asserts_found.nika) ... ok
+program "type_rules_found_field_handed" (tests/type_rules_found_field_handed.nika) ... ok
+program "unproved_checks_error_refuses_what_is_not_proved" (tests/unproved_checks_error_refuses_what_is_not_proved.nika) ... ok
+program "unproved_checks_warn_names_the_pub_field_another_package_may_write" (tests/unproved_checks_warn_names_the_pub_field_another_package_may_write.nika) ... ok
+program "views_a_result_from_a_lent_list_and_a_struct_handed_over_names_one_lifetime" (tests/views_a_result_from_a_lent_list_and_a_struct_handed_over_names_one_lifetime.nika) ... ok
+program "views_fn_type_from_is_accepted" (tests/views_fn_type_from_is_accepted.nika) ... ok
+program "views_result_source_accepted" (tests/views_result_source_accepted.nika) ... ok
+program "views_result_source_dangle" (tests/views_result_source_dangle.nika) ... ok
+program "views_trait_ref_result_is_not_warned" (tests/views_trait_ref_result_is_not_warned.nika) ... ok
+program "what_a_call_ensures_holds_only_where_it_returned" (tests/what_a_call_ensures_holds_only_where_it_returned.nika) ... ok
+program "what_is_known_outside_a_match_holds_in_its_arms" (tests/what_is_known_outside_a_match_holds_in_its_arms.nika) ... ok
+program "where_outline" (tests/where_outline.nika) ... ok
+program "wide_add_narrowed_keeps_the_range_of_its_sum" (tests/wide_add_narrowed_keeps_the_range_of_its_sum.nika) ... ok
+program "wide_narrow_gives_a_bounded_value" (tests/wide_narrow_gives_a_bounded_value.nika) ... ok
+program "wide_narrowed_past_its_range_stays_checked" (tests/wide_narrowed_past_its_range_stays_checked.nika) ... ok
+program "wide_of_narrowed_keeps_the_range_of_its_value" (tests/wide_of_narrowed_keeps_the_range_of_its_value.nika) ... ok
+program "wide_product_narrowed_keeps_its_interval" (tests/wide_product_narrowed_keeps_its_interval.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+program "yaml_and_lowering_from_no_book_give_the_committed_contracts" (tests/yaml_and_lowering_from_no_book_give_the_committed_contracts.nika) ... ok
+
+failures:
+
+--- program "a_field_of_a_field_is_followed_through_literals_and_writes" (tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika)
+4 11
+0
+tests/a_field_of_a_field_is_followed_through_literals_and_writes.asserts (- expected, + reported):
++ asserts in tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika: 22 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 22 (proved 22, preconditions proved at every call 0); type rules 3 (written 1, found 0, not found 2)
+- asserts in tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika: 22 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 22 (proved 22, preconditions proved at every call 0); type rules 2 (written 1, found 0, not found 1)
+    tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:17  assert(self.lo <= self.hi)  proved
+    tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:22  assert(self.span.lo <= self.span.hi)  proved
+  …
+      tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:55  where a value of it is built  proved
+    tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika  not looked for  `Span2`: no rule over `hi` - a body outside its methods may change it (a call handed the field counts), a `with` sets it, or a `mut` parameter may be handed it (ADR-369 D4), so nothing is found of it
++   tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika  not looked for  `Span2`: no rule over `hi=` - a body outside its methods may change it (a call handed the field counts), a `with` sets it, or a `mut` parameter may be handed it (ADR-369 D4), so nothing is found of it
+warning: Unused variable: `h`.
+   --> tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:31:2
+    |
+ 31 | \tlet h = Holder { span: Span2 { lo: 1, hi: 2 }, xs: [1] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: If this is intentional, prefix it with an underscore.
+warning: Unused variable: `h`.
+   --> tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:36:2
+    |
+ 36 | \tlet h = Holder { span: s, xs: [1] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: If this is intentional, prefix it with an underscore.
+
+--- program "drive_local_tests" (tests/drive_local_tests.nika)
+standard output (- expected, + printed):
+  …
+  compiler runs: copy
+  copies left: 0
+- == timed out in the batch only
+- LOCAL tests drive
+- SUITE <sha8> timed out in the batch, once more alone: drive_x
+- TIMEOUT under load, alone: ok (<n> s): drive_x
+- LOCAL green
+- compiler runs: copy copy
+- copies left: 0
+- == timed out alone too
+- LOCAL tests drive
+- SUITE <sha8> timed out in the batch, once more alone: drive_x
+- TIMEOUT under load, alone: RED (<n> s): drive_x
+- LOCAL red
+- failures:
+- 
+- --- program "drive_x" (tests/drive_x.nika)
+- timed out after 300 s
+- 
+- test result: FAILED. 0 passed; 1 failed
+- compiler runs: copy copy
+- copies left: 0
+- == timed out beside a failing test
+- LOCAL tests drive
+- SUITE <sha8> timed out in the batch, once more alone: drive_x
+- TIMEOUT under load, alone: ok (<n> s): drive_x
+- LOCAL red
+- --- program "drive_x" (tests/drive_x.nika)
+- timed out after 300 s
+- 
+- --- program "drive_y" (tests/drive_y.nika)
+- wrong
+- 
+- test result: FAILED. 0 passed; 2 failed
+- 
+- 
+- TIMEOUT under load, alone: ok (<n> s): drive_x
+- compiler runs: copy copy
+- copies left: 0
+timed out after 300 s
+
+--- program "drive_merge_check" (tests/drive_merge_check.nika)
+standard output (- expected, + printed):
+  …
+  exit 0, steps run: 11
+  == red: --lib
+- LOCAL GREEN cargo test --test it
+- LOCAL GREEN cargo test --test it
+- LOCAL GREEN nikaia run scripts/ledgers.nika -- --check
+- LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+- LOCAL GREEN nikaia run scripts/unproved.nika -- --check
+- LOCAL GREEN nikaia run scripts/workgate.nika
+- LOCAL GREEN nikaia test --std
+- LOCAL GREEN nikaia test of the changed tests, scripts and areas
+- LOCAL RED cargo test -p nikaia --lib:  --lib is red
+- CHECK red
+- cargo test -p nikaia --lib
+- --lib is red
+- 
+- exit 1, steps run: 11
+- == red: --lib workgate unproved
+- LOCAL GREEN cargo test --test it
+- LOCAL GREEN cargo test --test it
+- LOCAL GREEN nikaia run scripts/ledgers.nika -- --check
+- LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+- LOCAL GREEN nikaia test --std
+- LOCAL GREEN nikaia test of the changed tests, scripts and areas
+- LOCAL RED cargo test -p nikaia --lib:  --lib is red
+- LOCAL RED nikaia run scripts/unproved.nika -- --check:  unproved is red
+- LOCAL RED nikaia run scripts/workgate.nika:  workgate is red
+- CHECK red
+- 3 steps red: cargo test -p nikaia --lib; nikaia run scripts/workgate.nika; nikaia run scripts/unproved.nika -- --check
+- 
+- cargo test -p nikaia --lib
+- --lib is red
+- 
+- nikaia run scripts/workgate.nika
+- workgate is red
+- 
+- nikaia run scripts/unproved.nika -- --check
+- unproved is red
+- 
+- 3 steps red: cargo test -p nikaia --lib; nikaia run scripts/workgate.nika; nikaia run scripts/unproved.nika -- --check
+- 
+- exit 1, steps run: 11
+- == red: ledgers.nika unproved
+- LOCAL GREEN cargo test --test it
+- LOCAL GREEN cargo test --test it
+- LOCAL GREEN cargo test -p nikaia --lib
+- LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+- LOCAL GREEN nikaia test --std
+- LOCAL GREEN nikaia test of the changed tests, scripts and areas
+- LOCAL RED nikaia run scripts/ledgers.nika -- --check:  ledgers.nika is red
+- LOCAL RED nikaia run scripts/unproved.nika -- --check:  unproved is red
+- CHECK red
+- 2 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/unproved.nika -- --check
+- 
+- nikaia run scripts/ledgers.nika -- --check
+- ledgers.nika is red
+- (the work gate not run: it needs the log of a green check)
+- 
+- nikaia run scripts/unproved.nika -- --check
+- unproved is red
+- 
+- 2 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/unproved.nika -- --check
+- 
+- exit 1, steps run: 10
+- == red: build --lib
+- 
+- CHECK red
+- cargo build --profile fast -p nikaia
+- build is red
+- 
+- exit 1, steps run: 1
+timed out after 300 s
+
+test result: FAILED. 1046 passed; 3 failed
+
+
+TIMEOUT under load, alone: ok (152 s): drive_local_tests drive_merge_check
+
+cargo test --test it
+....................................................................................... 696/2792
+.................................................................................iii... 783/2792
+..................................................................ii................... 870/2792
+....................................................................................... 957/2792
+....................................................................................... 1044/2792
+....................................................................................... 1131/2792
+....................................................................................... 1218/2792
+....................................................................................... 1305/2792
+....................................................................................... 1392/2792
+...............iiiii................................................................... 1479/2792
+....................................................................................... 1566/2792
+....................................................................................... 1653/2792
+...i................................................................................... 1740/2792
+....................................................................................... 1827/2792
+....................................................................................... 1914/2792
+....................................................................................... 2001/2792
+....................................................................................... 2088/2792
+....................................................................................... 2175/2792
+.............................................................................. 2253/2792
+specification::the_specifications_programs_are_the_ones_in_expected_txt --- FAILED
+....................................................................................... 2341/2792
+....................................................................................... 2428/2792
+....................................... 2467/2792
+specification::what_lowers_is_handed_to_rustc_and_the_verdicts_are_the_recorded_ones --- FAILED
+....................................................................................... 2555/2792
+....................................................................................... 2642/2792
+....................................................................................... 2729/2792
+...............................................................
+failures:
+
+---- specification::the_specifications_programs_are_the_ones_in_expected_txt stdout ----
+
+thread 'specification::the_specifications_programs_are_the_ones_in_expected_txt' (17221) panicked at crates/nikaia/tests/it/specification.rs:39:5:
+assertion `left == right` failed: the specification and tests/specification/EXPECTED.txt have drifted apart. If that is the change you meant, regenerate it with `cargo run -p nikaia --example specification > tests/specification/EXPECTED.txt` and read the diff - a block that stopped lowering is a defect in the page or in the compiler, and a block that started is progress worth seeing
+  left: "10-nikaia-light.md #1 lowered (a body)  let x = 10\n10-nikaia-light.md #2 lowered (a body)  let mut y = 10\n10-nikaia-light.md #3 refused (as written) [NK1117,NK2110,NK2605]  fn main() {\n10-nikaia-light.md #4 refused (a body) [NK1117]  immutable DUMP_DIR: String? = env::var(\"NIKAIA_DUMP_ACC…\n10-nikaia-light.md #5 refused (a body) [NK1117]  let h = h.wrapping_mul(31).wrapping_add(c)        // a …\n10-nikaia-light.md #6 lowered (as written)  fn fnv(key: String) -> u64 {\n10-nikaia-light.md #7 refused (items, then a body) [NK1117]  fn area(x: i32, y: i32) -> i64 {\n10-nikaia-light.md #8 refused (a body) [NK1117]  let average = (total as f64) / (count as f64)     // wi…\n10-nikaia-light.md #9 refused (a body) [NK1117]  let small = big.truncating_i32()                  // ke…\n10-nikaia-light.md #10 refused (a body) [NK1117]  let word = b.u32_le(0).bits_as_i32()              // 0x…\n10-nikaia-light.md #11 refused (a body) [NK1117]  let sum = a.checked_add(b) ?? return null         // nu…\n10-nikaia-light.md #12 refused (a body) [NK1117]  let (sum, overflowed) = a.overflowing_add(b)      // wr…\n10-nikaia-light.md #13 refused (a body) [NK1117]  let (q, r) = high.narrowing_div_rem(low, d) ?? return  …\n10-nikaia-light.md #14 refused (a body) [NK1117]  let t = Wide::product(a, x).add(Wide::product(b, y)) ??…\n10-nikaia-light.md #15 refused (items, then a body) [NK1117]  use std::bigint\n10-nikaia-light.md #16 lowered (a body) [about-a-refusal]  let strictly_string: String = \"Hello\"\n10-nikaia-light.md #17 fragment (as written) [sketch]  if x != null && x > 3 { use(x + 1) }   // `x` is an i64…\n10-nikaia-light.md #18 lowered (a body)  let name = \"Nikaia\"  // Compiler knows this is a String…\n10-nikaia-light.md #19 refused (a body) [NK1117]  let count = 42          // an i32: nothing asks, and an…\n10-nikaia-light.md #20 lowered (a body)  let c = 2000000000 + 2000000000   // an i64: nothing as…\n10-nikaia-light.md #21 refused (a body) [about-a-refusal NK1116]  let a = 2000000000        // an i32 - the first type th…\n10-nikaia-light.md #22 lowered (a body) [sketch NK1111]  let name = \"Nikaia\"\n10-nikaia-light.md #23 lowered (a body)  print(\"{}\")               // prints {}\n10-nikaia-light.md #24 fragment (as written) [sketch]  let preview = title.graphemes.take(10).collect()   // t…\n10-nikaia-light.md #25 refused (a body) [NK1117]  let m = line.find(\";\") ?? return\n10-nikaia-light.md #26 lowered (a body)  let s = \"abcdefg\"\n10-nikaia-light.md #27 lowered (as written)  fn two(a: String, b: String, p: text::Pos from a) -> te…\n10-nikaia-light.md #28 fragment (as written) [sketch]  let mut c = text::Cursor(t)\n10-nikaia-light.md #29 lowered (a body)  let result = {\n10-nikaia-light.md #30 lowered (a body)  let age = 18\n10-nikaia-light.md #31 refused (a body) [NK1117]  let grade = if score >= 90 {\n10-nikaia-light.md #32 fragment (as written) [sketch]  if p == (P { x: 1 }) {          // the parentheses say …\n10-nikaia-light.md #33 lowered (as written)  fn limit(speed: i64) -> i64 {\n10-nikaia-light.md #34 lowered (a body)  let mut count = 0\n10-nikaia-light.md #35 lowered (a body)  // Iterates from 0 to 4: `..<` stops before its end.\n10-nikaia-light.md #36 lowered (as written)  struct P { pub n: i64 }\n10-nikaia-light.md #37 refused (a body) [NK1117]  let mut first_even = 0 - 1\n10-nikaia-light.md #38 refused (a body) [about-a-refusal NK1117,NK1132]  for x in xs {\n10-nikaia-light.md #39 refused (a body) [NK1117]  for p in paths {\n10-nikaia-light.md #40 lowered (as written) [about-a-refusal]  use std::io\n10-nikaia-light.md #41 lowered (as written)  use std::io\n10-nikaia-light.md #42 lowered (a body)  let mut n = 0\n10-nikaia-light.md #43 lowered (a body)  let value = 2\n10-nikaia-light.md #44 refused (a body) [NK1117,NK1181]  match step {\n10-nikaia-light.md #45 refused (a body) [NK1117]  // If find_user returns null, 'name' becomes null.\n10-nikaia-light.md #46 lowered (as written)  // file: users.nika\n10-nikaia-light.md #47 lowered (as written)  pub struct Page {\n10-nikaia-light.md #48 lowered (as written)  pub struct Piece {\n10-nikaia-light.md #49 refused (as written) [NK1135]  // file: users.nika\n10-nikaia-light.md #50 lowered (a body)  let n = 10\n10-nikaia-light.md #51 refused (a body) [NK1117,NK1173]  let moved = p with { x: p.x + 1 }\n10-nikaia-light.md #52 lowered (as written) [about-a-refusal]  // file: main.nika\n10-nikaia-light.md #53 lowered (as written)  struct Position {\n10-nikaia-light.md #54 lowered (as written)  enum Shape {\n10-nikaia-light.md #55 lowered (as written)  enum Message {\n10-nikaia-light.md #56 lowered (as written)  enum Expr {\n10-nikaia-light.md #57 lowered (items, then a body)  enum Meters { Value(f64) }\n10-nikaia-light.md #58 lowered (a body)  let numbers = [1, 2, 3, 4]\n10-nikaia-light.md #59 refused (a body) [NK1117]  names.sort()                                  // by name\n10-nikaia-light.md #60 lowered (a body)  let pair = (\"*\", 3)          // (String, i64), the text…\n10-nikaia-light.md #61 lowered (items, then a body)  use std::collections\n10-nikaia-light.md #62 lowered (items, then a body)  struct Vector3 { parts: Array[f64, 3] }\n10-nikaia-light.md #63 lowered (as written)  struct Box[T] {\n10-nikaia-light.md #64 fragment (as written) [sketch]  pub struct Decimal[comptime precision: i64, comptime sc…\n10-nikaia-light.md #65 fragment (as written) [sketch]  pub fn get[F: Fn](self, comptime path: String, handler:…\n10-nikaia-light.md #66 fragment (as written) [about-a-refusal sketch]  fn reversed[comptime N: i64](xs: Array[i64, N]) -> Arra…\n10-nikaia-light.md #67 refused (as written) [about-a-refusal NK1126]  fn shout[T](x: T) -> String {\n10-nikaia-light.md #68 refused (as written) [NK1245]  trait Summarize {\n10-nikaia-light.md #69 lowered (as written)  use std::time\n10-nikaia-light.md #70 lowered (as written)  trait Summarize {\n10-nikaia-light.md #71 lowered (as written)  trait Store[T] {\n10-nikaia-light.md #72 fragment (as written) [about-a-refusal sketch]  // Definition\n10-nikaia-light.md #73 fragment (as written)  struct Opts { timeout: time::Duration, method: String }\n10-nikaia-light.md #74 lowered (as written)  fn init {\n10-nikaia-light.md #75 refused (a body) [NK1117]  let complex = users.map fn(user) {\n10-nikaia-light.md #76 refused (a body) [NK1117]  let ids = users.map fn(user) { user.id }\n10-nikaia-light.md #77 refused (a body) [NK1117]  Routes()\n10-nikaia-light.md #78 refused (a body) [NK1117]  // The count comes from the list, so a local may be cal…\n10-nikaia-light.md #79 lowered (a body)  let prefix = \"User: \"\n10-nikaia-light.md #80 lowered (a body) [about-a-refusal]  let prefix = \"Log: \"\n10-nikaia-light.md #81 lowered (as written)  struct Button { label: String, on_click: fn(i64) -> i64…\n10-nikaia-light.md #82 refused (a body) [about-a-refusal NK1117,NK1135]  let t: Vec[i64] = [1]\n10-nikaia-light.md #83 lowered (as written)  /// Multiplies a positive number.\n10-nikaia-light.md #84 fragment (as written) [sketch]  /// Options every command takes.\n10-nikaia-light.md #85 lowered (as written)  @inline\n10-nikaia-light.md #86 lowered (as written)  @cold\n10-nikaia-light.md #87 lowered (as written)  fn down(n: i64) -> i64 {\n10-nikaia-light.md #88 lowered (as written)  struct Cell { value: i64, next: Cell? }\n10-nikaia-light.md #89 fragment (as written) [sketch]  fn serve(db: Connection) { … }\n10-nikaia-light.md #90 refused (a body) [sketch NK1117,NK1181]  let db = SharedMut(postgres::connect(\"…\"))\n10-nikaia-light.md #91 refused (a body) [sketch NK1181]  let db = Shared(postgres::connect(\"…\"))\n10-nikaia-light.md #92 fragment (as written)  keep(Shared(connect(url)))                      // an a…\n10-nikaia-light.md #93 fragment (as written) [sketch]  let kasse: SharedMut[i32] = ...\n10-nikaia-light.md #94 lowered (as written)  struct FileHandle {\n10-nikaia-light.md #95 lowered (as written)  use std::fs\n10-nikaia-light.md #96 lowered (as written)  use std::fs\n10-nikaia-light.md #97 refused (as written) [sketch NK1135,NK1201]  use std::fs\n10-nikaia-light.md #98 refused (a body) [NK1117,NK1135]  let people: Vec[Person] = load()\n10-nikaia-light.md #99 lowered (as written)  struct Expr { n: i64 }\n10-nikaia-light.md #100 fragment (as written) [sketch]  struct Token {\n10-nikaia-light.md #101 lowered (as written)  struct Reading { name: String, temp: i32 }   // `name` …\n10-nikaia-light.md #102 fragment (as written) [sketch]  struct Reading { name: String, temp: i32 }\n10-nikaia-light.md #103 refused (as written) [NK1135]  impl Checker {\n10-nikaia-light.md #104 refused (a body) [NK1117,NK1301]  let mut y = \"short\".clone()\n10-nikaia-light.md #105 refused (a body) [about-a-refusal NK1117,NK1301]  let mut y = \"short\".clone()\n10-nikaia-light.md #106 refused (a body) [NK1117]  let mut users = load_users()\n10-nikaia-light.md #107 lowered (as written)  use std::mem\n10-nikaia-light.md #108 lowered (as written)  use std::collections\n10-nikaia-light.md #109 refused (as written) [NK2105]  use std::fs\n10-nikaia-light.md #110 lowered (as written)  enum ConfigError {\n10-nikaia-light.md #111 refused (a body) [NK1117,NK1181]  if !fs::exists(path, fs::Root::Anywhere) {\n10-nikaia-light.md #112 refused (a body) [NK1117]  let user = find(id) ?? throw NotFound(id)\n10-nikaia-light.md #113 refused (items, then a body) [NK1117]  fn invalid(field: String) -> never throws {\n10-nikaia-light.md #114 refused (as written) [NK1117,NK1135]  fn load() -> Config throws {\n10-nikaia-light.md #115 refused (a body) [NK1117]  let config = load() catch {\n10-nikaia-light.md #116 fragment (as written)  let port = read_port() catch { null }                //…\n10-nikaia-light.md #117 refused (a body) [NK1117,NK1181]  let config = load() catch {\n10-nikaia-light.md #118 lowered (as written)  enum Abort { Now(String) }\n10-nikaia-light.md #119 refused (a body) [NK1117,NK1181]  let n = run() catch { 0 }                    // an `Abo…\n10-nikaia-light.md #120 refused (a body) [NK1117]  eprintln(f\"{error}\")           // the message, and noth…\n10-nikaia-light.md #121 refused (as written) [NK1117]  use std::panic\n10-nikaia-light.md #122 refused (a body) [NK1117,NK1181,NK2127]  let user = async db::load_user(id)\n10-nikaia-light.md #123 lowered (a body)  let hits = SharedMut(0)\n10-nikaia-light.md #124 refused (a body) [NK1117,NK2127]  let a = async load(id)\n10-nikaia-light.md #125 refused (a body) [NK1117,NK1181,NK2127]  let page = async http::get(url) catch { Page::empty() }…\n10-nikaia-light.md #126 lowered (a body)  async(detached) fn { println(\"I am running in the backg…\n10-nikaia-light.md #127 refused (a body) [NK1117]  let h = async(detached) fn { fetch(url) }\n10-nikaia-light.md #128 lowered (a body) [about-a-refusal]  let message = \"Hello\"\n10-nikaia-light.md #129 lowered (a body)  let message = \"Hello\"\n10-nikaia-light.md #130 lowered (as written)  // file: src/parse.nika      (the same package as src/m…\n10-nikaia-light.md #131 refused (as written) [NK1117,NK1135]  // file: src/main.nika\n10-nikaia-light.md #132 refused (as written) [NK1245]  use http\n10-nikaia-light.md #133 lowered (as written)  // file: network.nika\n20-nikaia-advance.md #1 refused (as written) [NK1117,NK1135,NK1171,NK1181]  grammar Json {\n20-nikaia-advance.md #2 refused (as written) [NK1175,NK1181]  // The compiler runs the Json grammar at build time.\n20-nikaia-advance.md #3 refused (as written) [NK1181]  fn parse_input(input: String) throws {\n20-nikaia-advance.md #4 lowered (as written)  comptime ROUTES: Fixed[String, i64] = [(\"get\", 1), (\"po…\n20-nikaia-advance.md #5 lowered (as written)  fn describe[T: Struct](value: T) throws {\n20-nikaia-advance.md #6 refused (items, then a body) [NK1117]  fn schema[T](T) -> String {\n20-nikaia-advance.md #7 lowered (as written)  fn size[K](k: K) -> i64 sync {\n20-nikaia-advance.md #8 refused (as written) [NK1135]  struct User {\n20-nikaia-advance.md #9 refused (as written) [NK1135,NK1181]  @meta::Attribute(field)\n20-nikaia-advance.md #10 refused (as written) [NK1171]  use std::meta\n20-nikaia-advance.md #11 fragment (as written)  use sqlite                                // a driver p…\n20-nikaia-advance.md #12 lowered (as written)  impl Template {\n20-nikaia-advance.md #13 fragment (as written)  rule expr -> Expr # \"expression\" =\n20-nikaia-advance.md #14 fragment (as written)  // If parsing fails inside the block, skip ahead to the…\n20-nikaia-advance.md #15 fragment (as written)  // Up to \";\" - or to the end of the frame, whichever co…\n20-nikaia-advance.md #16 fragment (as written)  entry rule file -> Summary =\n20-nikaia-advance.md #17 refused (a body) [NK1117,NK1181]  let data = fs::map(path, fs::Root::Anywhere)\n20-nikaia-advance.md #18 fragment (as written) [sketch]  grammar Yml {\n20-nikaia-advance.md #19 fragment (as written) [sketch]  pub grammar Json {\n20-nikaia-advance.md #20 fragment (as written) [about-a-refusal sketch]  fn process_image(path: String) -> Image { ... }\n20-nikaia-advance.md #21 lowered (as written)  pub trait Admission {\n20-nikaia-advance.md #22 refused (items, then a body) [about-a-refusal NK1117,NK1135]  use std::fs\n20-nikaia-advance.md #23 refused (as written) [NK1135]  fn bonus(score: i32) -> i32 { score * 2 + 1 }   // no `…\n20-nikaia-advance.md #24 refused (a body) [NK1117]  counter.access fn(n) { n + xs.sort_by_key fn(x) { x } }…\n20-nikaia-advance.md #25 refused (a body) [NK1117]  counter.access fn(n) { xs.map fn(x) { fs::read(\"log\", f…\n20-nikaia-advance.md #26 lowered (as written)  fn apply(f: fn(i64) -> i64, x: i64) -> i64 sync(f) {\n20-nikaia-advance.md #27 lowered (as written)  fn charge(kasse: SharedMut[i64], wieviel: i64) throws {\n20-nikaia-advance.md #28 lowered (a body) [about-a-refusal]  let counter = SharedMut(0)\n20-nikaia-advance.md #29 fragment (as written) [about-a-refusal sketch]  let account_a = SharedMut(Account(…))\n20-nikaia-advance.md #30 refused (as written) [NK1104,NK1117]  use std::task\n20-nikaia-advance.md #31 lowered (items, then a body)  use std::channel\n20-nikaia-advance.md #32 refused (as written) [about-a-refusal NK2720]  use std::channel\n20-nikaia-advance.md #33 refused (a body) [NK1245]  let pixels = [/* 1 million pixels */]\n20-nikaia-advance.md #34 refused (a body) [NK1117,NK1181]  let pages = urls.par_iter(limit: 8).map fn(u) { http::g…\n20-nikaia-advance.md #35 refused (a body) [NK1117,NK1181]  let summary = rows.par_iter().fold(Summary, fn(acc, r) …\n20-nikaia-advance.md #36 refused (a body) [NK1117]  let page = mirrors.par_iter(limit: 4, race: task::Race:…\n20-nikaia-advance.md #37 fragment (as written)  let table = b.par_pieces(b'\\n').fold(Table, fn(t, piece…\n20-nikaia-advance.md #38 refused (a body) [NK1101,NK1117,NK1181,NK2127]  async(limit: 4) {\n20-nikaia-advance.md #39 refused (a body) [NK1117]  let s = task::Steps()\n20-nikaia-advance.md #40 fragment (as written) [sketch]  use std::supervisor\n30-nikaia-tooling.md #1 lowered (as written)  extern(library: \"sqlite3\") {\n30-nikaia-tooling.md #2 refused (as written) [NK1117]  test \"a blank line is counted\" {\n30-nikaia-tooling.md #3 lowered (as written)  fn divide(a: i64, b: i64) -> i64 sync {\n30-nikaia-tooling.md #4 fragment (as written)  struct User { name: String, age: i32 }\n30-nikaia-tooling.md #5 refused (as written) [NK1117,NK1135,NK1171]  impl Generator for User {\n30-nikaia-tooling.md #6 fragment (as written)  bench \"Sorting\" {\n30-nikaia-tooling.md #7 lowered (as written)  extern {\n30-nikaia-tooling.md #8 fragment (as written)  extern(library: \"GL\", thread_bound: true) {\n30-nikaia-tooling.md #9 lowered (as written)  extern {\n30-nikaia-tooling.md #10 lowered (as written)  extern {\n30-nikaia-tooling.md #11 lowered (as written)  use std::foreign\n30-nikaia-tooling.md #12 lowered (as written)  use std::raw\n30-nikaia-tooling.md #13 refused (a body) [about-a-refusal NK1117]  let blob = unsafe { sqlite3_column_blob(stmt, 0) } ?? []\n30-nikaia-tooling.md #14 lowered (as written)  use std::raw\n30-nikaia-tooling.md #15 lowered (as written)  // In code\n30-nikaia-tooling.md #16 refused (as written) [NK1109,NK1171]  // main.nika\n30-nikaia-tooling.md #17 refused (as written)  use std::backend::x86\n30-nikaia-tooling.md #18 fragment (as written)  pub fn read_to_string() -> String throws   // all of it…\n30-nikaia-tooling.md #19 lowered (as written)  use std::io\n30-nikaia-tooling.md #20 lowered (as written) [about-a-refusal]  use std::io\n30-nikaia-tooling.md #21 lowered (as written)  use std::io\n30-nikaia-tooling.md #22 refused (a body) [NK1117,NK1171]  io::stdout().whole fn {\n30-nikaia-tooling.md #23 refused (a body) [NK1117]  print(f\"{name}: \")\n30-nikaia-tooling.md #24 lowered (as written)  use std::time\n30-nikaia-tooling.md #25 lowered (as written)  use http\n30-nikaia-tooling.md #26 fragment (as written) [sketch]  pub struct Orders { db: shop::Db }\n30-nikaia-tooling.md #27 fragment (as written) [sketch]  http::Server(Orders { db }; caller: User)\n30-nikaia-tooling.md #28 fragment (as written)  impl http::Extract for User {\n30-nikaia-tooling.md #29 fragment (as written)  use std::fs\n30-nikaia-tooling.md #30 refused (a body) [NK1117,NK1181]  // The request chose this name; the call says which dir…\n30-nikaia-tooling.md #31 fragment (as written)  pub fn escape(text: String) -> String            // for…\n30-nikaia-tooling.md #32 lowered (as written)  fn row(name: String, shade: String) -> String {\n30-nikaia-tooling.md #33 fragment (as written)  <table>\n30-nikaia-tooling.md #34 fragment (as written)  // Subject: the path, and the root it may not leave ; C…\n30-nikaia-tooling.md #35 fragment (as written)  pub fn is_component(p: String) -> bool sync   // one co…\n30-nikaia-tooling.md #36 fragment (as written) [sketch]  let data = fs::map(path, fs::Root::Anywhere)\n30-nikaia-tooling.md #37 fragment (as written)  pub fn open(path: Path, root: Root; write: bool = false…\n30-nikaia-tooling.md #38 fragment (as written)  impl File {\n30-nikaia-tooling.md #39 fragment (as written)  pub fn map(path: Path, root: Root) -> Mapped throws    …\n30-nikaia-tooling.md #40 fragment (as written)  pub fn exists(path: Path, root: Root) -> bool throws\n30-nikaia-tooling.md #41 fragment (as written) [about-a-refusal]  use sqlite                                    // a driv…\n30-nikaia-tooling.md #42 refused (items, then a body) [NK1175,NK1181,NK1230]  comptime SCHEMA = asset(\"contact.schema.json\")\n30-nikaia-tooling.md #43 fragment (as written)  // std::collections::List\n"
+ right: "10-nikaia-light.md #1 lowered (a body)  let x = 10\n10-nikaia-light.md #2 lowered (a body)  let mut y = 10\n10-nikaia-light.md #3 refused (as written) [NK1117,NK2110,NK2605]  fn main() {\n10-nikaia-light.md #4 refused (a body) [NK1117]  immutable DUMP_DIR: String? = env::var(\"NIKAIA_DUMP_ACC…\n10-nikaia-light.md #5 refused (a body) [NK1117]  let h = h.wrapping_mul(31).wrapping_add(c)        // a …\n10-nikaia-light.md #6 lowered (as written)  fn fnv(key: String) -> u64 {\n10-nikaia-light.md #7 refused (items, then a body) [NK1117]  fn area(x: i32, y: i32) -> i64 {\n10-nikaia-light.md #8 refused (a body) [NK1117]  let average = (total as f64) / (count as f64)     // wi…\n10-nikaia-light.md #9 refused (a body) [NK1117]  let small = big.truncating_i32()                  // ke…\n10-nikaia-light.md #10 refused (a body) [NK1117]  let word = b.u32_le(0).bits_as_i32()              // 0x…\n10-nikaia-light.md #11 refused (a body) [NK1117]  let sum = a.checked_add(b) ?? return null         // nu…\n10-nikaia-light.md #12 refused (a body) [NK1117]  let (sum, overflowed) = a.overflowing_add(b)      // wr…\n10-nikaia-light.md #13 refused (a body) [NK1117]  let (q, r) = high.narrowing_div_rem(low, d) ?? return  …\n10-nikaia-light.md #14 refused (a body) [NK1117]  let t = Wide::product(a, x).add(Wide::product(b, y)) ??…\n10-nikaia-light.md #15 refused (items, then a body) [NK1117]  use std::bigint\n10-nikaia-light.md #16 lowered (a body) [about-a-refusal]  let strictly_string: String = \"Hello\"\n10-nikaia-light.md #17 fragment (as written) [sketch]  if x != null && x > 3 { use(x + 1) }   // `x` is an i64…\n10-nikaia-light.md #18 lowered (a body)  let name = \"Nikaia\"  // Compiler knows this is a String…\n10-nikaia-light.md #19 refused (a body) [NK1117]  let count = 42          // an i32: nothing asks, and an…\n10-nikaia-light.md #20 lowered (a body)  let c = 2000000000 + 2000000000   // an i64: nothing as…\n10-nikaia-light.md #21 refused (a body) [about-a-refusal NK1116]  let a = 2000000000        // an i32 - the first type th…\n10-nikaia-light.md #22 lowered (a body) [sketch NK1111]  let name = \"Nikaia\"\n10-nikaia-light.md #23 lowered (a body)  print(\"{}\")               // prints {}\n10-nikaia-light.md #24 fragment (as written) [sketch]  let preview = title.graphemes.take(10).collect()   // t…\n10-nikaia-light.md #25 refused (a body) [NK1117]  let m = line.find(\";\") ?? return\n10-nikaia-light.md #26 lowered (a body)  let s = \"abcdefg\"\n10-nikaia-light.md #27 lowered (as written)  fn two(a: String, b: String, p: text::Pos from a) -> te…\n10-nikaia-light.md #28 fragment (as written) [sketch]  let mut c = text::Cursor(t)\n10-nikaia-light.md #29 lowered (a body)  let result = {\n10-nikaia-light.md #30 lowered (a body)  let age = 18\n10-nikaia-light.md #31 refused (a body) [NK1117]  let grade = if score >= 90 {\n10-nikaia-light.md #32 fragment (as written) [sketch]  if p == (P { x: 1 }) {          // the parentheses say …\n10-nikaia-light.md #33 lowered (as written)  fn limit(speed: i64) -> i64 {\n10-nikaia-light.md #34 lowered (a body)  let mut count = 0\n10-nikaia-light.md #35 lowered (a body)  // Iterates from 0 to 4: `..<` stops before its end.\n10-nikaia-light.md #36 lowered (as written)  struct P { pub n: i64 }\n10-nikaia-light.md #37 refused (a body) [NK1117]  let mut first_even = 0 - 1\n10-nikaia-light.md #38 refused (a body) [about-a-refusal NK1117,NK1132]  for x in xs {\n10-nikaia-light.md #39 refused (a body) [NK1117]  for p in paths {\n10-nikaia-light.md #40 lowered (as written) [about-a-refusal]  use std::io\n10-nikaia-light.md #41 lowered (as written)  use std::io\n10-nikaia-light.md #42 lowered (a body)  let mut n = 0\n10-nikaia-light.md #43 lowered (a body)  let value = 2\n10-nikaia-light.md #44 refused (a body) [NK1117,NK1181]  match step {\n10-nikaia-light.md #45 refused (a body) [NK1117]  // If find_user returns null, 'name' becomes null.\n10-nikaia-light.md #46 lowered (as written)  // file: users.nika\n10-nikaia-light.md #47 lowered (as written)  pub struct Page {\n10-nikaia-light.md #48 lowered (as written)  pub struct Piece {\n10-nikaia-light.md #49 refused (as written) [NK1135]  // file: users.nika\n10-nikaia-light.md #50 lowered (a body)  let n = 10\n10-nikaia-light.md #51 refused (a body) [NK1117,NK1173]  let moved = p with { x: p.x + 1 }\n10-nikaia-light.md #52 lowered (as written) [about-a-refusal]  // file: main.nika\n10-nikaia-light.md #53 lowered (as written)  struct Position {\n10-nikaia-light.md #54 lowered (as written)  enum Shape {\n10-nikaia-light.md #55 lowered (as written)  enum Message {\n10-nikaia-light.md #56 lowered (as written)  enum Expr {\n10-nikaia-light.md #57 lowered (items, then a body)  enum Meters { Value(f64) }\n10-nikaia-light.md #58 lowered (a body)  let numbers = [1, 2, 3, 4]\n10-nikaia-light.md #59 refused (a body) [NK1117]  names.sort()                                  // by name\n10-nikaia-light.md #60 lowered (a body)  let pair = (\"*\", 3)          // (String, i64), the text…\n10-nikaia-light.md #61 lowered (items, then a body)  use std::collections\n10-nikaia-light.md #62 lowered (items, then a body)  struct Vector3 { parts: Array[f64, 3] }\n10-nikaia-light.md #63 lowered (as written)  struct Box[T] {\n10-nikaia-light.md #64 fragment (as written) [sketch]  pub struct Decimal[comptime precision: i64, comptime sc…\n10-nikaia-light.md #65 fragment (as written) [sketch]  pub fn get[F: Fn](self, comptime path: String, handler:…\n10-nikaia-light.md #66 fragment (as written) [about-a-refusal sketch]  fn reversed[comptime N: i64](xs: Array[i64, N]) -> Arra…\n10-nikaia-light.md #67 refused (as written) [about-a-refusal NK1126]  fn shout[T](x: T) -> String {\n10-nikaia-light.md #68 refused (as written) [NK1245]  trait Summarize {\n10-nikaia-light.md #69 lowered (as written)  use std::time\n10-nikaia-light.md #70 lowered (as written)  trait Summarize {\n10-nikaia-light.md #71 lowered (as written)  trait Store[T] {\n10-nikaia-light.md #72 fragment (as written) [about-a-refusal sketch]  // Definition\n10-nikaia-light.md #73 fragment (as written)  struct Opts { timeout: time::Duration, method: String }\n10-nikaia-light.md #74 lowered (as written)  fn init {\n10-nikaia-light.md #75 refused (a body) [NK1117]  let complex = users.map fn(user) {\n10-nikaia-light.md #76 refused (a body) [NK1117]  let ids = users.map fn(user) { user.id }\n10-nikaia-light.md #77 refused (a body) [NK1117]  Routes()\n10-nikaia-light.md #78 refused (a body) [NK1117]  // The count comes from the list, so a local may be cal…\n10-nikaia-light.md #79 lowered (a body)  let prefix = \"User: \"\n10-nikaia-light.md #80 lowered (a body) [about-a-refusal]  let prefix = \"Log: \"\n10-nikaia-light.md #81 lowered (as written)  struct Button { label: String, on_click: fn(i64) -> i64…\n10-nikaia-light.md #82 refused (a body) [about-a-refusal NK1117,NK1135]  let t: Vec[i64] = [1]\n10-nikaia-light.md #83 lowered (as written)  /// Multiplies a positive number.\n10-nikaia-light.md #84 fragment (as written) [sketch]  /// Options every command takes.\n10-nikaia-light.md #85 lowered (as written)  @inline\n10-nikaia-light.md #86 lowered (as written)  @cold\n10-nikaia-light.md #87 fragment (as written) [sketch]  fn serve(db: Connection) { … }\n10-nikaia-light.md #88 refused (a body) [sketch NK1117,NK1181]  let db = SharedMut(postgres::connect(\"…\"))\n10-nikaia-light.md #89 refused (a body) [sketch NK1181]  let db = Shared(postgres::connect(\"…\"))\n10-nikaia-light.md #90 fragment (as written)  keep(Shared(connect(url)))                      // an a…\n10-nikaia-light.md #91 fragment (as written) [sketch]  let kasse: SharedMut[i32] = ...\n10-nikaia-light.md #92 lowered (as written)  struct FileHandle {\n10-nikaia-light.md #93 lowered (as written)  use std::fs\n10-nikaia-light.md #94 lowered (as written)  use std::fs\n10-nikaia-light.md #95 refused (as written) [sketch NK1135,NK1201]  use std::fs\n10-nikaia-light.md #96 refused (a body) [NK1117,NK1135]  let people: Vec[Person] = load()\n10-nikaia-light.md #97 lowered (as written)  struct Expr { n: i64 }\n10-nikaia-light.md #98 fragment (as written) [sketch]  struct Token {\n10-nikaia-light.md #99 lowered (as written)  struct Reading { name: String, temp: i32 }   // `name` …\n10-nikaia-light.md #100 fragment (as written) [sketch]  struct Reading { name: String, temp: i32 }\n10-nikaia-light.md #101 refused (as written) [NK1135]  impl Checker {\n10-nikaia-light.md #102 refused (a body) [NK1117,NK1301]  let mut y = \"short\".clone()\n10-nikaia-light.md #103 refused (a body) [about-a-refusal NK1117,NK1301]  let mut y = \"short\".clone()\n10-nikaia-light.md #104 refused (a body) [NK1117]  let mut users = load_users()\n10-nikaia-light.md #105 lowered (as written)  use std::mem\n10-nikaia-light.md #106 lowered (as written)  use std::collections\n10-nikaia-light.md #107 refused (as written) [NK2105]  use std::fs\n10-nikaia-light.md #108 lowered (as written)  enum ConfigError {\n10-nikaia-light.md #109 refused (a body) [NK1117,NK1181]  if !fs::exists(path, fs::Root::Anywhere) {\n10-nikaia-light.md #110 refused (a body) [NK1117]  let user = find(id) ?? throw NotFound(id)\n10-nikaia-light.md #111 refused (items, then a body) [NK1117]  fn invalid(field: String) -> never throws {\n10-nikaia-light.md #112 refused (as written) [NK1117,NK1135]  fn load() -> Config throws {\n10-nikaia-light.md #113 refused (a body) [NK1117]  let config = load() catch {\n10-nikaia-light.md #114 fragment (as written)  let port = read_port() catch { null }                //…\n10-nikaia-light.md #115 refused (a body) [NK1117,NK1181]  let config = load() catch {\n10-nikaia-light.md #116 lowered (as written)  enum Abort { Now(String) }\n10-nikaia-light.md #117 refused (a body) [NK1117,NK1181]  let n = run() catch { 0 }                    // an `Abo…\n10-nikaia-light.md #118 refused (a body) [NK1117]  eprintln(f\"{error}\")           // the message, and noth…\n10-nikaia-light.md #119 refused (as written) [NK1117]  use std::panic\n10-nikaia-light.md #120 refused (a body) [NK1117,NK1181,NK2127]  let user = async db::load_user(id)\n10-nikaia-light.md #121 lowered (a body)  let hits = SharedMut(0)\n10-nikaia-light.md #122 refused (a body) [NK1117,NK2127]  let a = async load(id)\n10-nikaia-light.md #123 refused (a body) [NK1117,NK1181,NK2127]  let page = async http::get(url) catch { Page::empty() }…\n10-nikaia-light.md #124 lowered (a body)  async(detached) fn { println(\"I am running in the backg…\n10-nikaia-light.md #125 refused (a body) [NK1117]  let h = async(detached) fn { fetch(url) }\n10-nikaia-light.md #126 lowered (a body) [about-a-refusal]  let message = \"Hello\"\n10-nikaia-light.md #127 lowered (a body)  let message = \"Hello\"\n10-nikaia-light.md #128 lowered (as written)  // file: src/parse.nika      (the same package as src/m…\n10-nikaia-light.md #129 refused (as written) [NK1117,NK1135]  // file: src/main.nika\n10-nikaia-light.md #130 refused (as written) [NK1245]  use http\n10-nikaia-light.md #131 lowered (as written)  // file: network.nika\n20-nikaia-advance.md #1 refused (as written) [NK1117,NK1135,NK1171,NK1181]  grammar Json {\n20-nikaia-advance.md #2 refused (as written) [NK1175,NK1181]  // The compiler runs the Json grammar at build time.\n20-nikaia-advance.md #3 refused (as written) [NK1181]  fn parse_input(input: String) throws {\n20-nikaia-advance.md #4 lowered (as written)  comptime ROUTES: Fixed[String, i64] = [(\"get\", 1), (\"po…\n20-nikaia-advance.md #5 lowered (as written)  fn describe[T: Struct](value: T) throws {\n20-nikaia-advance.md #6 refused (items, then a body) [NK1117]  fn schema[T](T) -> String {\n20-nikaia-advance.md #7 lowered (as written)  fn size[K](k: K) -> i64 sync {\n20-nikaia-advance.md #8 refused (as written) [NK1135]  struct User {\n20-nikaia-advance.md #9 refused (as written) [NK1135,NK1181]  @meta::Attribute(field)\n20-nikaia-advance.md #10 fragment (as written)  use sqlite                                // a driver p…\n20-nikaia-advance.md #11 lowered (as written)  impl Template {\n20-nikaia-advance.md #12 fragment (as written)  rule expr -> Expr # \"expression\" =\n20-nikaia-advance.md #13 fragment (as written)  // If parsing fails inside the block, skip ahead to the…\n20-nikaia-advance.md #14 fragment (as written)  // Up to \";\" - or to the end of the frame, whichever co…\n20-nikaia-advance.md #15 fragment (as written)  entry rule file -> Summary =\n20-nikaia-advance.md #16 refused (a body) [NK1117,NK1181]  let data = fs::map(path, fs::Root::Anywhere)\n20-nikaia-advance.md #17 fragment (as written) [sketch]  grammar Yml {\n20-nikaia-advance.md #18 fragment (as written) [sketch]  pub grammar Json {\n20-nikaia-advance.md #19 fragment (as written) [about-a-refusal sketch]  fn process_image(path: String) -> Image { ... }\n20-nikaia-advance.md #20 lowered (as written)  pub trait Admission {\n20-nikaia-advance.md #21 refused (items, then a body) [about-a-refusal NK1117,NK1135]  use std::fs\n20-nikaia-advance.md #22 refused (as written) [NK1135]  fn bonus(score: i32) -> i32 { score * 2 + 1 }   // no `…\n20-nikaia-advance.md #23 refused (a body) [NK1117]  counter.access fn(n) { n + xs.sort_by_key fn(x) { x } }…\n20-nikaia-advance.md #24 refused (a body) [NK1117]  counter.access fn(n) { xs.map fn(x) { fs::read(\"log\", f…\n20-nikaia-advance.md #25 lowered (as written)  fn apply(f: fn(i64) -> i64, x: i64) -> i64 sync(f) {\n20-nikaia-advance.md #26 lowered (as written)  fn charge(kasse: SharedMut[i64], wieviel: i64) throws {\n20-nikaia-advance.md #27 lowered (a body) [about-a-refusal]  let counter = SharedMut(0)\n20-nikaia-advance.md #28 fragment (as written) [about-a-refusal sketch]  let account_a = SharedMut(Account(…))\n20-nikaia-advance.md #29 refused (as written) [NK1104,NK1117]  use std::task\n20-nikaia-advance.md #30 lowered (items, then a body)  use std::channel\n20-nikaia-advance.md #31 refused (as written) [about-a-refusal NK2720]  use std::channel\n20-nikaia-advance.md #32 refused (a body) [NK1245]  let pixels = [/* 1 million pixels */]\n20-nikaia-advance.md #33 refused (a body) [NK1117,NK1181]  let pages = urls.par_iter(limit: 8).map fn(u) { http::g…\n20-nikaia-advance.md #34 refused (a body) [NK1117,NK1181]  let summary = rows.par_iter().fold(Summary, fn(acc, r) …\n20-nikaia-advance.md #35 refused (a body) [NK1117]  let page = mirrors.par_iter(limit: 4, race: task::Race:…\n20-nikaia-advance.md #36 fragment (as written)  let table = b.par_pieces(b'\\n').fold(Table, fn(t, piece…\n20-nikaia-advance.md #37 refused (a body) [NK1101,NK1117,NK1181,NK2127]  async(limit: 4) {\n20-nikaia-advance.md #38 refused (a body) [NK1117]  let s = task::Steps()\n20-nikaia-advance.md #39 fragment (as written) [sketch]  use std::supervisor\n30-nikaia-tooling.md #1 lowered (as written)  extern(library: \"sqlite3\") {\n30-nikaia-tooling.md #2 refused (as written) [NK1117]  test \"a blank line is counted\" {\n30-nikaia-tooling.md #3 lowered (as written)  fn divide(a: i64, b: i64) -> i64 sync {\n30-nikaia-tooling.md #4 fragment (as written)  struct User { name: String, age: i32 }\n30-nikaia-tooling.md #5 refused (as written) [NK1117,NK1135,NK1171]  impl Generator for User {\n30-nikaia-tooling.md #6 fragment (as written)  bench \"Sorting\" {\n30-nikaia-tooling.md #7 lowered (as written)  extern {\n30-nikaia-tooling.md #8 fragment (as written)  extern(library: \"GL\", thread_bound: true) {\n30-nikaia-tooling.md #9 lowered (as written)  extern {\n30-nikaia-tooling.md #10 lowered (as written)  extern {\n30-nikaia-tooling.md #11 lowered (as written)  use std::foreign\n30-nikaia-tooling.md #12 lowered (as written)  use std::raw\n30-nikaia-tooling.md #13 refused (a body) [about-a-refusal NK1117]  let blob = unsafe { sqlite3_column_blob(stmt, 0) } ?? []\n30-nikaia-tooling.md #14 lowered (as written)  use std::raw\n30-nikaia-tooling.md #15 lowered (as written)  // In code\n30-nikaia-tooling.md #16 refused (as written) [NK1109,NK1171]  // main.nika\n30-nikaia-tooling.md #17 refused (as written)  use std::backend::x86\n30-nikaia-tooling.md #18 fragment (as written)  pub fn read_to_string() -> String throws   // all of it…\n30-nikaia-tooling.md #19 lowered (as written)  use std::io\n30-nikaia-tooling.md #20 lowered (as written) [about-a-refusal]  use std::io\n30-nikaia-tooling.md #21 lowered (as written)  use std::io\n30-nikaia-tooling.md #22 refused (a body) [NK1117,NK1171]  io::stdout().whole fn {\n30-nikaia-tooling.md #23 refused (a body) [NK1117]  print(f\"{name}: \")\n30-nikaia-tooling.md #24 lowered (as written)  use std::time\n30-nikaia-tooling.md #25 lowered (as written)  use http\n30-nikaia-tooling.md #26 fragment (as written)  comptime ROUTES = http::Routes()\n30-nikaia-tooling.md #27 fragment (as written) [sketch]  impl http::Extract for Session {\n30-nikaia-tooling.md #28 fragment (as written) [sketch]  pub comptime ROUTES = http::Routes()\n30-nikaia-tooling.md #29 refused (as written) [NK1127]  use std::fs\n30-nikaia-tooling.md #30 refused (a body) [NK1117,NK1181]  // The request chose this name; the call says which dir…\n30-nikaia-tooling.md #31 fragment (as written)  pub fn escape(text: String) -> String            // for…\n30-nikaia-tooling.md #32 lowered (as written)  fn row(name: String, shade: String) -> String {\n30-nikaia-tooling.md #33 fragment (as written)  <table>\n30-nikaia-tooling.md #34 fragment (as written)  // Subject: the path, and the root it may not leave ; C…\n30-nikaia-tooling.md #35 fragment (as written)  pub fn is_component(p: String) -> bool sync   // one co…\n30-nikaia-tooling.md #36 fragment (as written) [sketch]  let data = fs::map(path, fs::Root::Anywhere)\n30-nikaia-tooling.md #37 fragment (as written)  pub fn open(path: Path, root: Root; write: bool = false…\n30-nikaia-tooling.md #38 fragment (as written)  impl File {\n30-nikaia-tooling.md #39 fragment (as written)  pub fn map(path: Path, root: Root) -> Mapped throws    …\n30-nikaia-tooling.md #40 fragment (as written)  pub fn exists(path: Path, root: Root) -> bool throws\n30-nikaia-tooling.md #41 fragment (as written) [about-a-refusal]  use sqlite                                    // a driv…\n30-nikaia-tooling.md #42 refused (items, then a body) [NK1175,NK1181,NK1230]  comptime SCHEMA = asset(\"contact.schema.json\")\n30-nikaia-tooling.md #43 fragment (as written)  // std::collections::List\n"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- specification::what_lowers_is_handed_to_rustc_and_the_verdicts_are_the_recorded_ones stdout ----
+
+thread 'specification::what_lowers_is_handed_to_rustc_and_the_verdicts_are_the_recorded_ones' (17223) panicked at crates/nikaia/tests/it/specification.rs:353:5:
+assertion `left == right` failed: what the language below says about the specification's programs has changed. Regenerate with `cargo run -p nikaia --example specification --features regenerate` is not a thing - this baseline is written by this test, so copy the left-hand side in and read the diff: a block that stopped compiling is Part III C.1's class.
+
+What each refused block was refused with, on this toolchain - not compared, because it moves (see the verdict above):
+10-nikaia-light.md #52: error[E0433]
+20-nikaia-advance.md #12: error[E0425]
+30-nikaia-tooling.md #15: error[E0433]
+30-nikaia-tooling.md #25: error[E0433]
+
+  left: "10-nikaia-light.md #1 compiles\n10-nikaia-light.md #2 compiles\n10-nikaia-light.md #6 compiles\n10-nikaia-light.md #16 compiles\n10-nikaia-light.md #18 compiles\n10-nikaia-light.md #20 compiles\n10-nikaia-light.md #22 compiles\n10-nikaia-light.md #23 compiles\n10-nikaia-light.md #26 compiles\n10-nikaia-light.md #27 compiles\n10-nikaia-light.md #29 compiles\n10-nikaia-light.md #30 compiles\n10-nikaia-light.md #33 compiles\n10-nikaia-light.md #34 compiles\n10-nikaia-light.md #35 compiles\n10-nikaia-light.md #36 compiles\n10-nikaia-light.md #40 compiles\n10-nikaia-light.md #41 compiles\n10-nikaia-light.md #42 compiles\n10-nikaia-light.md #43 compiles\n10-nikaia-light.md #46 compiles\n10-nikaia-light.md #47 compiles\n10-nikaia-light.md #48 compiles\n10-nikaia-light.md #50 compiles\n10-nikaia-light.md #52 refused\n10-nikaia-light.md #53 compiles\n10-nikaia-light.md #54 compiles\n10-nikaia-light.md #55 compiles\n10-nikaia-light.md #56 compiles\n10-nikaia-light.md #57 compiles\n10-nikaia-light.md #58 compiles\n10-nikaia-light.md #60 compiles\n10-nikaia-light.md #61 compiles\n10-nikaia-light.md #62 compiles\n10-nikaia-light.md #63 compiles\n10-nikaia-light.md #69 compiles\n10-nikaia-light.md #70 compiles\n10-nikaia-light.md #71 compiles\n10-nikaia-light.md #74 compiles\n10-nikaia-light.md #79 compiles\n10-nikaia-light.md #80 compiles\n10-nikaia-light.md #81 compiles\n10-nikaia-light.md #83 compiles\n10-nikaia-light.md #85 compiles\n10-nikaia-light.md #86 compiles\n10-nikaia-light.md #87 compiles\n10-nikaia-light.md #88 compiles\n10-nikaia-light.md #94 compiles\n10-nikaia-light.md #95 compiles\n10-nikaia-light.md #96 compiles\n10-nikaia-light.md #99 compiles\n10-nikaia-light.md #101 compiles\n10-nikaia-light.md #107 compiles\n10-nikaia-light.md #108 compiles\n10-nikaia-light.md #110 compiles\n10-nikaia-light.md #118 compiles\n10-nikaia-light.md #123 compiles\n10-nikaia-light.md #126 compiles\n10-nikaia-light.md #128 compiles\n10-nikaia-light.md #129 compiles\n10-nikaia-light.md #130 compiles\n10-nikaia-light.md #133 compiles\n20-nikaia-advance.md #4 compiles\n20-nikaia-advance.md #5 compiles\n20-nikaia-advance.md #7 compiles\n20-nikaia-advance.md #12 refused\n20-nikaia-advance.md #21 compiles\n20-nikaia-advance.md #26 compiles\n20-nikaia-advance.md #27 compiles\n20-nikaia-advance.md #28 compiles\n20-nikaia-advance.md #31 compiles\n30-nikaia-tooling.md #1 compiles\n30-nikaia-tooling.md #3 compiles\n30-nikaia-tooling.md #7 compiles\n30-nikaia-tooling.md #9 compiles\n30-nikaia-tooling.md #10 compiles\n30-nikaia-tooling.md #11 compiles\n30-nikaia-tooling.md #12 compiles\n30-nikaia-tooling.md #14 compiles\n30-nikaia-tooling.md #15 refused\n30-nikaia-tooling.md #19 compiles\n30-nikaia-tooling.md #20 compiles\n30-nikaia-tooling.md #21 compiles\n30-nikaia-tooling.md #24 compiles\n30-nikaia-tooling.md #25 refused\n30-nikaia-tooling.md #32 compiles\n"
+ right: "10-nikaia-light.md #1 compiles\n10-nikaia-light.md #2 compiles\n10-nikaia-light.md #6 compiles\n10-nikaia-light.md #16 compiles\n10-nikaia-light.md #18 compiles\n10-nikaia-light.md #20 compiles\n10-nikaia-light.md #22 compiles\n10-nikaia-light.md #23 compiles\n10-nikaia-light.md #26 compiles\n10-nikaia-light.md #27 compiles\n10-nikaia-light.md #29 compiles\n10-nikaia-light.md #30 compiles\n10-nikaia-light.md #33 compiles\n10-nikaia-light.md #34 compiles\n10-nikaia-light.md #35 compiles\n10-nikaia-light.md #36 compiles\n10-nikaia-light.md #40 compiles\n10-nikaia-light.md #41 compiles\n10-nikaia-light.md #42 compiles\n10-nikaia-light.md #43 compiles\n10-nikaia-light.md #46 compiles\n10-nikaia-light.md #47 compiles\n10-nikaia-light.md #48 compiles\n10-nikaia-light.md #50 compiles\n10-nikaia-light.md #52 refused\n10-nikaia-light.md #53 compiles\n10-nikaia-light.md #54 compiles\n10-nikaia-light.md #55 compiles\n10-nikaia-light.md #56 compiles\n10-nikaia-light.md #57 compiles\n10-nikaia-light.md #58 compiles\n10-nikaia-light.md #60 compiles\n10-nikaia-light.md #61 compiles\n10-nikaia-light.md #62 compiles\n10-nikaia-light.md #63 compiles\n10-nikaia-light.md #69 compiles\n10-nikaia-light.md #70 compiles\n10-nikaia-light.md #71 compiles\n10-nikaia-light.md #74 compiles\n10-nikaia-light.md #79 compiles\n10-nikaia-light.md #80 compiles\n10-nikaia-light.md #81 compiles\n10-nikaia-light.md #83 compiles\n10-nikaia-light.md #85 compiles\n10-nikaia-light.md #86 compiles\n10-nikaia-light.md #92 compiles\n10-nikaia-light.md #93 compiles\n10-nikaia-light.md #94 compiles\n10-nikaia-light.md #97 compiles\n10-nikaia-light.md #99 compiles\n10-nikaia-light.md #105 compiles\n10-nikaia-light.md #106 compiles\n10-nikaia-light.md #108 compiles\n10-nikaia-light.md #116 compiles\n10-nikaia-light.md #121 compiles\n10-nikaia-light.md #124 compiles\n10-nikaia-light.md #126 compiles\n10-nikaia-light.md #127 compiles\n10-nikaia-light.md #128 compiles\n10-nikaia-light.md #131 compiles\n20-nikaia-advance.md #4 compiles\n20-nikaia-advance.md #5 compiles\n20-nikaia-advance.md #7 compiles\n20-nikaia-advance.md #11 refused\n20-nikaia-advance.md #20 compiles\n20-nikaia-advance.md #25 compiles\n20-nikaia-advance.md #26 compiles\n20-nikaia-advance.md #27 compiles\n20-nikaia-advance.md #30 compiles\n30-nikaia-tooling.md #1 compiles\n30-nikaia-tooling.md #3 compiles\n30-nikaia-tooling.md #7 compiles\n30-nikaia-tooling.md #9 compiles\n30-nikaia-tooling.md #10 compiles\n30-nikaia-tooling.md #11 compiles\n30-nikaia-tooling.md #12 compiles\n30-nikaia-tooling.md #14 compiles\n30-nikaia-tooling.md #15 refused\n30-nikaia-tooling.md #19 compiles\n30-nikaia-tooling.md #20 compiles\n30-nikaia-tooling.md #21 compiles\n30-nikaia-tooling.md #24 compiles\n30-nikaia-tooling.md #25 refused\n30-nikaia-tooling.md #32 compiles\n"
+
+
+failures:
+    specification::the_specifications_programs_are_the_ones_in_expected_txt
+    specification::what_lowers_is_handed_to_rustc_and_the_verdicts_are_the_recorded_ones
+
+test result: FAILED. 2778 passed; 2 failed; 12 ignored; 0 measured; 10 filtered out; finished in 180.86s
+
+warning: unused workspace dependency `clap`\n  --> Cargo.toml:40:1\n   |\n40 | clap = { version = "4.5", features = ["derive"] }\n   | ^^^^\n   |\n   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default\nhelp: consider removing the workspace dependency `clap`\nwarning: unused workspace dependency `serde`\n  --> Cargo.toml:38:1\n   |\n38 | serde = { version = "1.0", features = ["derive"] }\n   | ^^^^^\n   |\nhelp: consider removing the workspace dependency `serde`\nwarning: unused workspace dependency `serde_json`\n  --> Cargo.toml:39:1\n   |\n39 | serde_json = "1.0"\n   | ^^^^^^^^^^\n   |\nhelp: consider removing the workspace dependency `serde_json`\nwarning: unused workspace dependency `thiserror`\n  --> Cargo.toml:41:1\n   |\n41 | thiserror = "1.0"\n   | ^^^^^^^^^\n   |\nhelp: consider removing the workspace dependency `thiserror`\nerror: test failed, to rerun pass `-p nikaia --test it`\n
+
+nikaia run scripts/ledgers.nika -- --check
+kept: ledgers runs again with what it opened left plain: red after opening benches examples packages scripts tests/build-time tests/language tests/page-examples tests/compiler/nikaia.contracts tests/compiler/nikaia.derived tests/compiler/nikaia.lock tests/compiler/nikaia.proofs tests/compiler/nikaia.toml tests/compiler/src
+benches/lowering: ledger current
+examples/access-log: ledger current
+examples/c-library: ledger current
+examples/calc: ledger current
+examples/config: ledger current
+examples/crate-ledger: ledger current
+examples/escaping: ledger current
+examples/foreign-runtime/serve: ledger current
+examples/hello-http: ledger current
+examples/http: ledger current
+examples/inventory: ledger current
+examples/json: ledger current
+examples/k-nucleotide: ledger current
+examples/n-body: ledger current
+examples/report: ledger current
+examples/sqlite: ledger current
+examples/tally: ledger current
+examples/trend: ledger current
+packages/db: ledger current
+packages/json: ledger current
+packages/logic: ledger current
+packages/logic-sound: ledger current
+packages/logic/rod: ledger current
+packages/parser-generator: ledger stale
+Error: --locked: /tmp/nikaia-scratch-31989-0-870125573/packages/parser-generator/nikaia.proofs does not hold the prover's answers for these sources (it holds entries no question asked).
+Run `nikaia build` and commit `nikaia.proofs`.
+
+packages/yaml: ledger current
+tests/build-time: ledger current
+tests/compiler: ledger current
+tests/language: ledger current
+tests/page-examples: ledger current
+benches/lowering: built in 63 s\nexamples/access-log: built in 38 s\nexamples/c-library: built in 43 s\nexamples/calc: built in 1 s\nexamples/config: built in 1 s\nexamples/crate-ledger: built in 60 s\nexamples/escaping: built in 1 s\nexamples/foreign-runtime/serve: built in 25 s\nexamples/hello-http: built in 40 s\nexamples/http: built in 0 s\nexamples/inventory: built in 1 s\nexamples/json: built in 1 s\nexamples/k-nucleotide: built in 1 s\nexamples/n-body: built in 1 s\nexamples/report: built in 1 s\nexamples/sqlite: built in 0 s\nexamples/tally: built in 0 s\nexamples/trend: built in 0 s\npackages/db: built in 0 s\npackages/json: built in 0 s\npackages/logic: built in 63 s\npackages/logic-sound: built in 12 s\npackages/logic/rod: built in 21 s\npackages/parser-generator: built in 2 s\npackages/yaml: built in 1 s\ntests/build-time: built in 16 s\ntests/compiler: built in 1 s\ntests/language: built in 2 s\ntests/page-examples: built in 0 s\n
+(the work gate not run: it needs the log of a green check)
+
+4 steps red: nikaia run scripts/perfgate.nika -- --digests; nikaia test of the changed tests, scripts and areas; cargo test --test it; nikaia run scripts/ledgers.nika -- --check

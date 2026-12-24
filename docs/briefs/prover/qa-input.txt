@@ -1,0 +1,95 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from 2de93955c
+PERF check.gate 1065824675 1062689445 +0.30
+PERF check.chain 531052711 574288486 -7.53
+PERF brc.nikaia 16307557 16120481 +1.16 over 1%
+Perf: red brc.nikaia
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+2de93955c tests: a read after a shrink stays checked, not shown false, in the early-return test
+f6559158a prover: the nearest facts' search and the loop equations guard the values they index and add
+28f0fbd43 ledgers: regenerate for the tree under test
+5a58a3c41 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9a91d4d9b tests: the proof book of a dependency holds a question the cheap tier leaves open
+2448b42ff prover: many lists of one length do not fill the facts of a question, and an uncalled method's conditions are not read
+33d5461aa Merge commit '371a947fec06470aa80066f84112105a71e9ef7b' into HEAD
+371a947fe prover: a found rule is asked for where self is handed on, and a write through an element counts
+1fc888e6c Merge develop (0.0.1801) into the prover lane
+0819ca25f prover: a checked conversion is the number it took
+2c0e2c70c prover: a list an if chooses, or a map collects, has a known length
+12d264e3c prover: a loop's result stands past a branch that holds another branch
+33d940f73 prover: a type's rule holds of an element's field, past ?? return and under != null
+5ed08550b tests: the site searched once is one the cheap tier leaves open
+8b9ae092d prover: a field handed to a reader in another file keeps the type's rule in the package
+4b46b4986 prover: a break inside an expression ends the loop, and a loop with ?? return keeps its invariant
+f6a8b1630 prover: two lists a loop fills together, or a copy of both, are as long as each other
+e68d2e82f prover: a field of a field is a name the claim prover follows
+56966329b Merge queue/solver a689b9d5d into the prover lane: four long functions split at their inner loops
+d58a0baee prover: a field a loop writes is followed through its turns, not taken for unchanged
+32b0b88d3 A type's methods and values are proved alike in every file of its package (ADR-369 D2, ADR-prover-walk-v1 D3)
+a689b9d5d logic: four long functions split at their inner loops, for less bounds work
+e693656f3 A binding's rule is a fact after a call and a with copy too, and a copy is read through its fields (ADR-369 D3)
+73016f4b0 prover: a literal that reads the name it shadows gives no fact of the new binding
+f3b9557a5 A write from outside a type's methods keeps the type's written rule (ADR-369 D2)
+f682eb959 A type's written rule is a fact of a value read as a field of another (ADR-369 D3)
+fa5d085b6 A type's written rule is a fact in every file of its package (ADR-369 D3)
+1e3cdd415 Merge queue/solver a89d7a8c3 into the prover lane: bounding_nearest, walk version 18.0
+a89d7a8c3 prover: the facts nearest a goal are found without a list for each name
+386e9dbc3 tests: solver_run reads the counts of a search that stops on values that hold
+8661b4c1f it: the type-rule and proofs-file tests follow the followed list lengths and the cheap tier
+f6323fe87 The cache test asks a parity question the cheap tier leaves open, so its answer reaches the book
+c861a98d0 ledgers: regenerate for the tree under test
+99464ec8e Two raw-sink expectations name the root `root`, as the help writes it since fa6d3e8f6
+73c97186a solver: a search stops on values that hold, and does not start one it cannot finish
+ee45a24e5 Merge queue/solver into the prover lane, walk version 17.0
+d551bfefc Merge origin/develop into the prover lane, walk version 16.0
+8699198dd A searched entry replaces a stale one in the worker books
+7110a720e prover: a method that grows, clears or replaces two lists of self keeps the type's rule
+fbd7a7d6c ledgers: regenerate for the tree under test
+729ade098 ledgers: packages/logic/nikaia.proofs rebuilt cold after the develop merge
+0c889b07f tests: the referendum net's loops are spelled with ..<
+520583c80 tests: drive_queue_met asks the path text is_empty(), not len() (NK1383)
+b120d7f3d Merge origin/develop into the prover lane
+051503430 Merge queue/solver 54ff9962f into the prover lane: cheap tier budget, re-recorded solver tests
+de580eaef Merge queue/solver ab48ca4f4 into the prover lane, walk version 14.0
+daa9d6269 The first derived settle may add a claim its sites prove once their types' rules are held (ADR-prover-graph-v1 D4), walk version 13.0
+5a3fa4d19 unproved: guard the new checks in fold_bound and package_plan, drop the uncalled bounding_returns_count
+a3d4c5c46 emit_expr_written: a method call is dispatched from a small frame, so a long method chain fits the default stack
+69004c461 ledgers: regenerate for the tree under test
+b2c14a17f The body first in the derived order is entered before the first walk (ADR-prover-graph-v1 D4), walk version 12.0
+812a14e42 ledgers: regenerate for the tree under test
+7c4130d27 nikaia.proofs: the books as lower-std writes them after the settle by removal
+93fd0ca2e The bounds walk's rounds settle by removal, without a cap (ADR-prover-graph-v1 D4)
+a22ca39a4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+
+Briefs and reports of this batch (docs/briefs/prover/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/prover/issue-4044.md
+/home/user/Nikaia/docs/briefs/prover/issue-4044.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
