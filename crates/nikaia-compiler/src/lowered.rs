@@ -2907,6 +2907,17 @@ mod prover_walk_lowered {
 pub use prover_walk_lowered::*;
 
 #[allow(unsafe_code)]
+mod rebuilds_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rebuilds.rs");
+}
+#[allow(unused_imports)]
+pub use rebuilds_lowered::*;
+
+#[allow(unsafe_code)]
 mod render_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3259,6 +3270,28 @@ mod wait_order_lowered {
 pub use wait_order_lowered::*;
 
 #[allow(unsafe_code)]
+mod walker_digest_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/walker_digest.rs");
+}
+#[allow(unused_imports)]
+pub use walker_digest_lowered::*;
+
+#[allow(unsafe_code)]
+mod walker_kept_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/walker_kept.rs");
+}
+#[allow(unused_imports)]
+pub use walker_kept_lowered::*;
+
+#[allow(unsafe_code)]
 mod written_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3304,7 +3337,7 @@ pub mod bounds_matched {
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
-    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bounds_work_again, bp_comptimes_read};
+    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bounds_work_again, bp_comptimes_read};
 }
 pub mod bounds_reasons {
     #[allow(unused_imports)]
@@ -3963,7 +3996,7 @@ pub mod project_check {
 }
 pub mod project_drive {
     #[allow(unused_imports)]
-    pub use super::{ProjectDriveLowered, ProjectDriveFast, ProjectDriveHost, ProjectDriveRefusal, project_drive_drive_to, project_drive_no_std_for, project_drive_publishable, project_drive_spliced, project_drive_hand_modules, project_drive_backend_said, ProjectDriveKeptHost, project_drive_not_the_entry, project_drive_kept_root, project_drive_ran_record, project_drive_ran_write, project_drive_ran_var, project_drive_ran, project_drive_kept_for_file, ProjectDriveWrapperHost, project_drive_wrapper};
+    pub use super::{ProjectDriveLowered, ProjectDriveFast, ProjectDriveHost, ProjectDriveRefusal, project_drive_drive_to, project_drive_no_std_for, UNBUILT, project_drive_publishable, project_drive_spliced, project_drive_hand_modules, project_drive_backend_said, ProjectDriveKeptHost, project_drive_not_the_entry, project_drive_kept_root, project_drive_ran_record, project_drive_ran_write, project_drive_ran_var, project_drive_ran, project_drive_kept_for_file, ProjectDriveWrapperHost, project_drive_wrapper};
 }
 pub mod project_features {
     #[allow(unused_imports)]
@@ -4052,6 +4085,10 @@ pub mod prover_state {
 pub mod prover_walk {
     #[allow(unused_imports)]
     pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
+}
+pub mod rebuilds {
+    #[allow(unused_imports)]
+    pub use super::{keeps_rebuilds, rebuilds_parameter, CheckRebuildCall};
 }
 pub mod render {
     #[allow(unused_imports)]
@@ -4172,6 +4209,14 @@ pub mod views {
     pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_checked, views_checked_in, FieldsHeld, carrying, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
 }
 pub mod wait_order {}
+pub mod walker_digest {
+    #[allow(unused_imports)]
+    pub use super::{WalkerToken, WalkerFile, WalkerItem, walker_tokens, walker_items, walker_stem, WalkerHost, walker_named, walker_digest_of};
+}
+pub mod walker_kept {
+    #[allow(unused_imports)]
+    pub use super::{walker_own_key, walker_kept_text, walker_keeps, walker_words, walker_ids};
+}
 pub mod written {
     #[allow(unused_imports)]
     pub use super::{written_expression};
@@ -4212,6 +4257,8 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(toml_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(touch_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(ty_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(walker_digest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(walker_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(logic::nikaia_tests().into_iter().map(|(test, run)| (format!("logic::{test}"), run)));
     all
 }
@@ -4253,4 +4300,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "400287044b455920b6ce6d8a291f7589fa25558af82fe332062fc7f3093d01ed";
+pub const LOWERED_DIGEST: &str = "a08180a06bb655918169e1c5585d0418ca55ca3c037c0e05abfd0153d977ac53";

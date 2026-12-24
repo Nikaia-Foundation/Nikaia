@@ -1191,6 +1191,10 @@ fn check_core_expr_variable[H: CheckHost](
 		let ty: Ty = found ?? Ty::Unknown
 		state.declared_use(expr, CheckDeclared::Binding(state.binding_id(name) ?? -1))
 		state.a_read(expr, name, span)
+		if is_text_type(ty) && state.binding(name)?.literal != null
+			&& !(state.binding(name)?.written_mut ?? true) {
+				state.flow.literal_reads.insert(node_key(expr))
+			}
 		// **A `let mut` view of a number is the `&mut` of it** (#976): every
 		// mention reads through it.
 		if state.a_mut_view_name(world, expr) && a_copy_by_value(unviewed_type(ty)) {
