@@ -457,6 +457,16 @@ impl CheckState {
         check_core_ops_a_boxed_move(&mut *self, world, value, ty);
         let at = match self.flow.read_index.get(&(node_key(value), read_at)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
         if !a_name_or_a_field(value) { return; }
+        match value {
+            Expr::Variable(symbol, _) => {
+                let symbol = *symbol;
+                match self.binding(&nikaia_std::block::Text::from(world.words.resolve(symbol).to_string())) {
+                    None => { },
+                    Some(ref one) => { self.facts.boxes_handed.insert((one.id, node_key(value))); },
+                }
+            },
+            _ => { },
+        }
         let path = nikaia_std::block::Text::from((&self.reads_on_paths[nikaia_std::index::at(at)]).path.to_string());
         let seq = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }.seq;
         let choices = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }.choices.copy_owned();

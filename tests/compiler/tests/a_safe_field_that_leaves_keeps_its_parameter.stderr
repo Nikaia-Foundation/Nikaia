@@ -1,0 +1,125 @@
+error[NK1104]: You're returning a `Cell?` whose content is a view, but the function is declared to return a `Cell?` whose content is its own.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:18:9
+    |
+ 18 | 	return c?.next
+    |         ^^^^^^^
+    |
+    = help: Make it a `Cell?`.
+error[NK1104]: You're returning a `Cell?` whose content is a view, but the function is declared to return a `Cell?` whose content is its own.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:22:9
+    |
+ 22 | 	return c?.next?.next
+    |         ^^^^^^^^^^^^^
+    |
+    = help: Make it a `Cell?`.
+error[NK1104]: You're returning a `Cell?` whose content is a view, but the function is declared to return a `Cell?` whose content is its own.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:27:9
+    |
+ 27 | 	return n
+    |         ^
+    |
+    = help: Make it a `Cell?`.
+error[NK1102]: `Vec::push` expects `value` to be a `Cell?` whose content is its own here, but you're passing a `Cell?` whose content is a view.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:31:2
+    |
+ 31 | 	out.push(c?.next)
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into a `Cell` that something else owns.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs a `Cell?` of its own.
+    = help: Write `?.clone()` to copy it here: an empty option stays `null`.
+error[NK1106]: `Holder.held` holds a `Cell?` whose content is its own, but you're giving it a `Cell?` whose content is a view.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:35:24
+    |
+ 35 | 	return Holder { held: c?.next }
+    |                        ^^^^^^^
+    |
+    = help: Make it a `Cell?`.
+error[NK1102]: `store` expects `c` to be a `Cell?` whose content is its own, but you're passing a `Cell?` whose content is a view.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:39:8
+    |
+ 39 | 	store(c?.next, out)
+    |        ^^^^^^^
+    |
+    = note: It's declared as `store(c: Cell?, mut out: Vec[Cell?])`.
+    = help: Make it a `Cell?`.
+error[NK1185]: The two sides of `??` don't match: the left is a view of a `Cell`, the fallback a `Cell` of its own.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:43:2
+    |
+ 43 | 	return c?.next ?? other
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A view and the value it points into are different types, and `??` has to give back one type.
+    = note: Nikaia never makes a copy behind your back, so it can't make the two agree on its own.
+    = help: Make the fallback a view too - a text literal already is one, so `?? "…"` works and costs nothing - or, if you need a `Cell`, put the value in a name of its own first.
+error[NK1104]: You're returning a view of a `Cell`, but the function is declared to return a `Cell` of its own.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:43:9
+    |
+ 43 | 	return c?.next ?? other
+    |         ^^^^^^^^^^^^^^^^
+    |
+    = help: Write `.clone()` to turn this view into a value of its own.
+error[NK2105]: You're using `a` again, but it was passed to `returned`, which keeps it.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:53:2
+    |
+ 53 | 	println(f"{returned(a) == null} {a == null}")
+    |  ^
+    |
+    = note: `a` is a `Cell?`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `a?.clone()`.
+error[NK2105]: You're using `b` again, but it was passed to `returned_deeper`, which keeps it.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:55:2
+    |
+ 55 | 	println(f"{returned_deeper(b) == null} {b == null}")
+    |  ^
+    |
+    = note: `b` is a `Cell?`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `b?.clone()`.
+error[NK2105]: You're using `c` again, but it was passed to `returned_by_name`, which keeps it.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:57:2
+    |
+ 57 | 	println(f"{returned_by_name(c) == null} {c == null}")
+    |  ^
+    |
+    = note: `c` is a `Cell?`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `c?.clone()`.
+error[NK2105]: You're using `d` again, but it was passed to `pushed`, which keeps it.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:60:2
+    |
+ 60 | 	println(f"{d == null}")
+    |  ^
+    |
+    = note: `d` is a `Cell?`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `d?.clone()`.
+error[NK2105]: You're using `e` again, but it was passed to `held`, which keeps it.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:62:2
+    |
+ 62 | 	println(f"{held(e).held == null} {e == null}")
+    |  ^
+    |
+    = note: `e` is a `Cell?`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `e?.clone()`.
+error[NK2105]: You're using `f` again, but it was passed to `passed`, which keeps it.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:65:2
+    |
+ 65 | 	println(f"{f == null}")
+    |  ^
+    |
+    = note: `f` is a `Cell?`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `f?.clone()`.
+error[NK2105]: You're using `g` again, but it was passed to `chosen`, which keeps it.
+   --> tests/a_safe_field_that_leaves_keeps_its_parameter.nika:67:2
+    |
+ 67 | 	println(f"{chosen(g, Cell { value: 3, next: null }).value} {g == null}")
+    |  ^
+    |
+    = note: `g` is a `Cell?`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `g?.clone()`.
+8 type errors

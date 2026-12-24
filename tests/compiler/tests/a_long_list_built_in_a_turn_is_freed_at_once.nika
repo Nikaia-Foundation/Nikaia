@@ -1,4 +1,5 @@
-// Known defect: A long list built by a loop is freed at once with its turn or its task, instead of overflowing the stack (#4778)
+// **A list a loop builds in a turn is given back with the turn** (ADR-327 D18,
+// #4778): a million cells, and no drop walks them, so the stack holds them.
 struct Cell { value: i64, next: Cell? }
 
 fn chain(n: i64) -> Cell sync {

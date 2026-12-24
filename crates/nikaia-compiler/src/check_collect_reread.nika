@@ -95,17 +95,20 @@ impl CheckState {
 				Stmt::Let { names, mutable, value, .. } => {
 					if !mutable && names.len() == 1 {
 						let chain = a_collect_of_a_chain(world, value)
+						// **A list that is not built copies nothing**
+						// (ADR-chain-loop-v2 D1, #4770).
 						if chain != null
+							&& !self.facts.unbuilt_lets.contains_key(stmt.span.start as i64)
 							&& self.flow.listed_collects.contains(id_of(value) as i64) {
-								self.a_collect_only_reread_at(
-									world,
-									block,
-									at,
-									world.words.resolve(names[0]).clone(),
-									chain ?? return,
-									stmt.span,
-								)
-							}
+							self.a_collect_only_reread_at(
+								world,
+								block,
+								at,
+								world.words.resolve(names[0]).clone(),
+								chain ?? return,
+								stmt.span,
+							)
+						}
 					}
 				},
 				else => {},
@@ -224,20 +227,20 @@ impl CheckState {
 			&& index.starts.len() == 0
 			&& index.steps == 1
 			&& reread_one_walk_by_index(words, block, at, list, first) {
-				let mut item = "c"
-				for alias in uses.aliases {
-					item = alias
-				}
-				self.a_collect_reread_said(
-					span,
-					f"`{list}` copies `{shown}` into a list only to read each item once, front to back: the sequence reads them so itself.",
-					[f"`{list}` is only counted and read at `{first}`, which starts at 0 and grows by 1 at the end of the one loop that reads it, so every item is read once, in order."],
-					f"Write `for {item} in {shown}` and read `{item}` for `{list}[{first}]`; the loop ends where `{list}.len()` items are read.",
-					labels,
-					null,
-				)
-				return
+			let mut item = "c"
+			for alias in uses.aliases {
+				item = alias
 			}
+			self.a_collect_reread_said(
+				span,
+				f"`{list}` copies `{shown}` into a list only to read each item once, front to back: the sequence reads them so itself.",
+				[f"`{list}` is only counted and read at `{first}`, which starts at 0 and grows by 1 at the end of the one loop that reads it, so every item is read once, in order."],
+				f"Write `for {item} in {shown}` and read `{item}` for `{list}[{first}]`; the loop ends where `{list}.len()` items are read.",
+				labels,
+				null,
+			)
+			return
+		}
 		// (c) only compared with ASCII characters.
 		if !uses.ascii || !reread_scalars_of_text(self, words, chain) {
 			return
@@ -1329,8 +1332,8 @@ fn reread_index_expr(
 		Expr::Index { base, index: at, .. } => {
 			if reread_named(words, base) == index.list
 				&& index.names.contains(reread_named(words, at)) {
-					return
-				}
+				return
+			}
 			reread_index_expr(words, base, nested, index)
 			reread_index_expr(words, at, nested, index)
 		},
@@ -1338,12 +1341,12 @@ fn reread_index_expr(
 			if reread_compares(op) {
 				if index.names.contains(reread_named(words, lhs))
 					&& reread_length_of(words, rhs) == index.list {
-						return
-					}
+					return
+				}
 				if index.names.contains(reread_named(words, rhs))
 					&& reread_length_of(words, lhs) == index.list {
-						return
-					}
+					return
+				}
 			}
 			reread_index_expr(words, lhs, nested, index)
 			reread_index_expr(words, rhs, nested, index)

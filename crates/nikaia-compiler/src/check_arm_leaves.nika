@@ -802,6 +802,19 @@ impl CheckState {
 		if !a_name_or_a_field(value) {
 			return
 		}
+		// **A name handed over whole, by its binding** (#4763): a boxed part
+		// every read of which is one may stay shut until it is handed.
+		match value {
+			Expr::Variable(symbol, _) => {
+				match self.binding(world.words.resolve(symbol).clone()) {
+					null => {},
+					one => {
+						self.facts.boxes_handed.insert((one.id, node_key(value)))
+					},
+				}
+			},
+			else => {},
+		}
 		let path = self.reads_on_paths[at].path.clone()
 		let seq = self.reads_on_paths[at].seq
 		let choices = self.reads_on_paths[at].choices.clone()

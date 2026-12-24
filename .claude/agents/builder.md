@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an issue (its To build list, up to its Done when) in this repository, commits each step to develop and reports. Use for every implementation agent the supervisor starts.
+description: Builds an issue (its To build list, up to its Done when) in this repository, commits each step locally and reports. Use for every implementation agent the supervisor starts.
 tools: Bash, Read, Edit, Write, Grep, Glob
 ---
 
