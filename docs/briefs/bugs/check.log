@@ -1,0 +1,224 @@
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+warning[NK1350]: `bin` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> /home/user/Nikaia/scripts/drive.nika:3172:142
+      |
+ 3172 | 		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
+      |                                                                                                                                              ^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> /home/user/Nikaia/scripts/drive.nika:3201:18
+      |
+ 3201 | 	if drive_pinned(dir.clone()) && drive_pin_scope(paths) { return "pinned" }
+      |                  ^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `exe.clone()` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:3245:2
+      |
+ 3245 | 	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `exe.clone()` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: `exe` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> /home/user/Nikaia/scripts/drive.nika:3245:45
+      |
+ 3245 | 	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
+      |                                             ^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `exe` reaches the program `process::command` names, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:3247:2
+      |
+ 3247 | 	let ran = process::command(exe, ["test", "--filter", "solver_", "--filter", "prover_"]).dir("tests/compiler").env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `exe` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `drive_abs(fresh)` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:3329:2
+      |
+ 3329 | 	let (failed, passed) = drive_package_tests(drive_abs(fresh), package)
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `drive_abs(fresh)` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: `ended` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> /home/user/Nikaia/scripts/drive.nika:6338:13
+      |
+ 6338 | 		drive_log(ended.clone())
+      |             ^^^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `p.clone()` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:7014:4
+      |
+ 7014 | 			if !(fs::exists(p.clone(), fs::Root::Anywhere) catch { false }) { continue }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::size` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:7015:4
+      |
+ 7015 | 			bytes += fs::size(p.clone(), fs::Root::Anywhere) catch { 0 }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::remove` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:7016:4
+      |
+ 7016 | 			fs::remove(p.clone(), fs::Root::Anywhere; recursive: true) catch {}
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to remove paths from `file`, `untrusted-paths-remove = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `waits` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_queue_plan`, and it comes from outside the program.
+     --> /home/user/Nikaia/scripts/drive.nika:9511:2
+      |
+ 9511 | 	for line in drive_queue_plan(dir, list, waits, true, false) {
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `waits` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Push into `waits` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: `args` is only lent to this call: `.clone()` copies it only to lend the copy.
+      --> /home/user/Nikaia/scripts/drive.nika:10243:38
+       |
+ 10243 | 		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+       |                                      ^^^^^^^^^^^^^^^
+       |
+       = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+       = help: Delete `.clone()`.
+warning[NK1308]: `open` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_queue_plan`, and it comes from outside the program.
+      --> /home/user/Nikaia/scripts/drive.nika:10270:3
+       |
+ 10270 | 		for line in drive_queue_plan(dir, list, open, check, true) {
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `open` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Push into `open` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `open` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_issue_check`, and it comes from outside the program.
+      --> /home/user/Nikaia/scripts/drive.nika:10276:17
+       |
+ 10276 | 				if k == m { print(drive_check_comment(m.clone(), drive_issue_check(m, body, true, open))) }
+       |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `open` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Push into `open` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+      --> /home/user/Nikaia/scripts/drive.nika:10450:3
+       |
+ 10450 | 		println(f"{drive_old_deps(dirs)} old deps variants")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `dirs` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(dirs) if !path::is_component(dirs)` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from outside, `untrusted-paths-read = true` under `[allow]` in the manifest builds it.
+warning: Value assigned to `at` is never read.
+     --> /home/user/Nikaia/scripts/drive.nika:3827:2
+      |
+ 3827 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> /home/user/Nikaia/scripts/drive.nika:3835:2
+      |
+ 3835 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Unused variable: `dir`.
+     --> /home/user/Nikaia/scripts/drive.nika:4360:1
+      |
+ 4360 | fn drive_landable(dir: String, state: String) -> bool throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: If this is intentional, prefix it with an underscore.
+MERGE 5bdde3a1 short checks
+LOCAL nikaia run scripts/check-adr-refs.nika
+LOCAL GREEN nikaia run scripts/check-adr-refs.nika (3 s)
+LOCAL cargo fmt --all --check
+LOCAL GREEN cargo fmt --all --check (1 s)
+LOCAL nikaia interpret tests/samples/*.nika
+LOCAL GREEN nikaia interpret tests/samples/*.nika (0 s)
+LOCAL perfgate --digests
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests (5 s)
+LOCAL tests drive gate pre_push release tokenspeed kani solver_ prover_ bounds_ std_contracts_hand_ lowered_digest_names_its_set a_binding_named_like_a_function_keeps_its_derived_claim a_binding_of_a_ruled_type_holds_its_rule_after_construction_and_a_changing_call a_builder_calling_its_method_in_a_loop_keeps_the_length_rule a_bytes_parameter_and_a_counter_one_below_it_are_derived a_call_found_at_least_its_argument_is_proved a_call_summed_to_zero_on_a_short_list_proves_the_index a_call_that_appends_into_the_room_leaves_the_room_to_its_caller a_call_that_returns_a_masked_value_bounds_its_caller a_callee_of_a_function_in_a_recursion_cycle_keeps_its_derived_precondition a_callees_return_found_in_a_later_round_reaches_its_caller a_caller_walked_before_its_types_rule_is_walked_again a_caller_walked_before_its_types_rule_is_walked_again_in_either_order a_capped_list_field_holds_across_a_backjump_truncate a_capped_list_field_holds_across_a_loop_that_backjumps_through_a_method a_capped_list_field_keeps_its_bound_through_a_loop_that_grows_the_other a_capped_list_field_shrunk_below_its_elements_keeps_the_check a_check_past_three_loops_reads_each_invariant a_checked_conversion_is_the_number_it_took a_cleared_map_has_length_zero a_comparison_held_in_a_bool_let_proves_under_its_if a_computed_comptime_bounds_an_index a_conversion_to_a_whole_number_names_the_element_it_reads a_counter_a_parameter_starts_and_a_literals_characters_are_proved a_counter_field_below_its_limit_field_is_a_found_rule a_counter_handed_to_a_variant_keeps_its_bound a_counter_of_a_lists_growth_on_one_branch_stays_below_the_length a_counter_over_find_all_is_bounded_by_the_bytes a_counter_raised_under_an_if_keeps_its_turn_bound a_counter_reason_names_only_a_loop_that_raises_the_binding_the_site_reads a_counter_returned_past_a_conjunct_lies_within_its_list a_counter_set_back_to_zero_stays_below_the_turns a_counter_set_from_the_loop_index_in_an_outer_loop_keeps_its_bounds a_counter_set_from_the_loop_index_keeps_its_bound_past_the_loop a_counter_set_from_the_loop_index_past_its_end_stays_checked a_counter_set_past_an_inner_scan_keeps_its_indexes_proved a_counter_set_to_a_calls_linear_result_keeps_growing a_counter_set_to_an_if_value_keeps_its_bounds a_counter_started_at_a_min_is_proved a_counter_stepped_by_eight_proves_the_reads_of_its_block a_counter_stepped_by_four_past_a_length_no_multiple_keeps_its_check a_counter_stepped_by_twos_under_an_even_length_proves_the_next_read a_counter_stepping_by_a_length_from_the_data_keeps_its_start a_cursor_clamped_after_each_pop_stays_within_the_text a_cursor_left_past_a_pop_keeps_its_check a_cursor_zeroed_after_each_pop_stays_within_the_text a_cut_is_as_long_as_its_ends_are_apart a_cut_on_the_left_of_an_assignment_is_written_into a_cut_up_to_a_min_is_proved a_derived_claim_on_an_element_is_taken_among_many_facts a_derived_precondition_drops_only_the_rules_whose_walks_read_it a_difference_of_two_values_not_below_zero_is_proved a_divisor_is_listed_proved_or_checked a_divisor_not_zero_is_derived a_fact_held_again_takes_one_place_of_a_question a_field_lends_what_it_is_given a_field_writer_reading_a_field_found_later_is_walked_again a_fold_counter_grows_by_the_folded_rules_proved_range a_fold_counter_is_proved_beside_another_structs_field_of_the_same_name a_fold_counter_that_fits_only_below_a_length_is_proved_below_it a_fold_steps_accumulator_is_of_the_folds_struct a_for_binding_over_a_parameter_list_takes_its_derived_element_claim a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length a_found_length_rule_survives_a_method_holding_more_facts_than_the_cap a_found_minus_one_or_a_position_is_an_index_past_a_guard a_found_minus_one_or_a_position_is_an_index_past_each_guard a_found_relation_bounds_a_result_below_twice_a_length a_found_rule_asks_again_where_a_field_bound_it_read_changed a_found_rule_beside_a_mut_list_parameter a_found_rule_bounds_a_list_below_twice_another_length a_found_rule_holds_while_derived_claims_grow_over_many_methods a_found_rule_is_asked_for_where_self_is_handed_on a_found_rule_over_pub_fields a_found_rules_check_keeps_what_a_call_on_self_read_of_the_owner a_found_rules_check_reads_a_pending_return_as_absent_but_where_asked a_function_a_test_calls_derives_no_precondition a_generic_struct_s_rule_is_kept_by_its_mut_self_method_and_a_fact a_generic_types_lending_method_keeps_its_rule a_guard_at_the_call_proves_an_index_into_a_local_list a_guard_comparing_a_name_with_text_bounds_its_branch a_guard_on_outside_data_proves_the_index_it_reaches a_guard_on_the_overflow_flag_proves_the_next_index a_guarded_field_index_lacks_its_floor a_heap_parent_lies_below_its_child a_heap_pop_keeps_its_top_bound_past_many_length_equations a_helper_that_appends_in_a_counted_loop_leaves_the_room_to_its_caller a_helper_that_hands_its_list_on_counts_the_appends_of_its_callee a_join_under_a_root_from_outside_stays_a_raw_sink a_lambda_handing_a_borrowed_parameter_to_a_call_keeps_its_length a_large_pinned_i64_is_not_refuted_inside_its_type a_length_kept_across_a_growing_call_in_a_loop_is_never_negative a_let_list_of_text_goes_whole_into_std a_let_of_an_if_or_match_value_is_proved a_list_a_call_shrinks_inside_its_counted_loop_keeps_the_check a_list_a_callee_only_grows_keeps_its_index_across_the_call a_list_field_pushed_a_smaller_value_keeps_its_check a_list_grown_in_both_branches_keeps_its_length a_list_handed_to_a_call_keeps_what_a_result_lies_within a_list_made_with_one_element_keeps_its_length_past_a_loop_left_by_break a_list_made_with_room_ahead_starts_empty_for_the_bounds a_list_not_empty_is_derived a_list_pair_built_and_handed_back_inside_another_literal_is_proved a_list_pair_built_by_a_wrong_list_or_a_loop_after_a_length_test_stays_checked a_list_pair_built_by_an_empty_list_or_a_loop_after_a_length_test_is_proved a_list_pair_built_from_clones_of_another_rows_fields_is_proved a_list_pair_built_from_clones_of_two_rows_fields_stays_checked a_list_pair_built_from_locals_after_a_length_guard_is_proved a_list_pair_built_from_locals_without_a_length_guard_stays_checked a_list_pair_emptied_in_one_branch_beside_a_wrong_list_stays_checked a_list_pair_emptied_in_one_branch_is_proved a_list_pair_handed_back_by_its_name_alone_unequal_stays_checked a_list_pair_handed_back_inside_another_literal_unequal_stays_checked a_list_pair_pushed_apart_under_an_if_in_a_for_stays_checked a_list_pair_pushed_together_under_an_if_in_a_for_is_proved a_list_returning_change_drops_only_the_rule_walks_that_asked_it a_list_started_from_a_literal_is_not_empty_at_the_call a_list_written_through_its_elements_keeps_no_fact_of_them a_lists_first_or_last_with_a_literal_fallback_is_a_view a_literal_in_a_test_block_is_read_as_a_literal_not_a_write a_local_named_like_a_method_keeps_its_derived_claim a_loop_calling_a_method_keeps_the_found_rules a_loop_that_masks_a_value_keeps_its_interval a_map_field_of_positions_bounds_its_values_by_a_list_field a_map_value_held_under_a_nullable_name_keeps_its_bound a_mask_by_a_term_bounds_the_let_it_names a_mask_or_a_shift_inside_a_value_is_a_number_the_walk_bounds a_masked_value_converts_back_unchecked a_match_arm_that_returns_does_not_reach_the_join a_match_on_a_bool_guards_its_arms_as_an_if_does a_method_compared_in_an_early_return_proves_the_read a_method_summed_to_zero_on_a_short_list_proves_the_index a_methods_derived_precondition_over_its_own_fields a_methods_found_facts_through_self a_min_or_max_of_a_counter_started_by_a_literal_is_bounded a_min_read_before_its_name_moves_bounds_nothing_after a_name_set_only_to_the_for_binding_lies_below_it a_nullable_result_bounds_its_value_after_the_null_test a_number_method_on_a_nested_element_keeps_the_found_length_rule a_parameter_below_a_multiple_of_a_length_is_derived a_parameter_no_precondition_bounds_names_its_gate a_parameter_shifted_right_by_a_literal_proposes_not_negative a_perfect_hash_table_build_keeps_its_proofs a_position_of_a_list_the_callee_never_sees_is_derived_below_the_most_length a_position_on_a_path_of_fields_is_derived a_product_inside_a_proved_sum_is_proved_too a_product_of_values_a_call_hands_back_is_proved a_push_is_a_write_at_the_old_length a_quotient_and_a_remainder_by_a_constant_keep_their_bounds a_quotient_of_a_byte_by_16_reads_one_of_16_digits a_range_end_divided_is_read_where_the_loop_is_reached a_range_end_reading_a_parameter_gets_a_derived_claim a_range_over_a_for_elements_field_proves_its_index_on_outside_data a_read_of_an_element_its_callers_compare_is_derived a_remainder_by_a_known_divisor_bounds_what_it_multiplies a_resize_sets_the_length_the_bounds_walk_knows a_returned_constant_length_is_a_found_fact a_returned_list_lengths_are_found_facts a_row_built_by_a_helper_by_insert_and_read_in_a_loop_keeps_its_twin_lists a_rule_check_keeps_its_verdict_where_the_held_rules_differ a_search_over_a_struct_parameters_list_bounds_its_twin_list a_segment_patched_in_a_loop_stepping_by_a_data_length_is_proved a_shift_a_flip_and_a_quotient_are_numbers_the_walk_bounds a_shift_in_one_branch_is_not_read_past_the_join a_shift_in_one_branch_leaves_the_other_branch_its_own_axioms a_simd_load_proved_within_a_list_is_unchecked a_simd_mask_position_inline_is_below_its_lane_count a_split_collected_is_one_piece_at_least a_square_compared_bounds_its_root a_step_that_cannot_overflow_is_derived a_struct_result_unwrapped_by_a_jump_keeps_its_list_lengths a_struct_results_field_carries_the_callees_found_facts a_summary_that_leaves_an_empty_list_open_keeps_the_check a_table_filled_in_place_before_a_guarded_sum_keeps_the_guard a_task_whose_index_a_private_summary_proves_needs_no_throws a_terms_type_is_its_range_for_a_field_counter_and_a_quotient a_test_that_breaks_a_found_rule_keeps_its_check a_test_that_writes_a_list_field_keeps_its_bound a_text_option_parameter_read_through_coalesce_in_a_loop_is_lent a_texts_len_and_its_bytes_len_are_one_length a_throw_in_a_guarded_half_is_caught a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail a_trait_method_gives_the_index_no_summary a_tuple_arm_beside_a_call_arm_holds_its_nullable_parts a_tuple_part_bound_without_a_type_is_a_number_of_the_walk a_tuple_results_part_carries_the_callees_found_facts a_types_rule_is_a_fact_of_a_value_read_as_a_field_of_another a_u32_built_from_bytes_keeps_its_range a_u32_field_cast_to_i64_fits_a_subtraction a_u64_product_of_two_u32_values_is_proved a_value_handed_on_in_a_format_hole_is_no_builders_literal a_value_read_before_a_truncate_keeps_its_element_bound a_value_read_out_of_a_list_holds_the_rules_of_its_type a_value_read_out_of_a_list_lies_inside_its_element_type a_value_scaled_by_itself_keeps_its_check a_value_taken_out_of_an_optional_keeps_its_facts_only_where_it_holds_one a_while_local_that_takes_only_the_counters_values_follows_it a_whole_number_a_match_arm_binds_keeps_its_guards a_whole_number_handed_to_a_call_has_no_length a_whole_number_out_of_a_choice_keeps_its_guard a_window_loop_from_a_parameter_takes_its_bound_from_the_callers a_write_above_twice_a_length_keeps_the_read_checked a_write_at_the_read_index_drops_the_read a_write_keeps_the_reads_at_indexes_it_cannot_touch a_write_through_another_index_keeps_an_elements_check an_append_in_a_helper_is_proved_from_the_room_of_its_caller an_append_past_the_room_keeps_its_growth_path an_append_proved_within_the_room_has_no_growth_path an_array_value_appended_within_the_room_has_no_growth_path an_ascending_list_field_bounds_every_element_by_its_last an_element_handed_back_keeps_its_lists_ends an_element_of_a_list_of_positions_proves_a_callees_precondition an_element_under_a_guard_is_proved an_extend_grows_the_length_by_what_it_appends an_extend_of_a_fixed_count_is_followed_through_a_loop an_index_after_a_loop_that_grew_a_list_is_proved an_index_reached_by_outside_data_is_refused_at_the_call an_inner_loop_that_returns_keeps_the_outer_interval an_inner_scan_from_a_named_start_keeps_its_indexes_proved an_is_empty_guard_proves_the_first_index an_outer_counter_set_from_an_inner_scan_keeps_its_index_proved an_outside_i64_difference_after_a_guard_is_proved_by_the_prover an_outside_i64_product_with_no_bound_reads_not_proved an_outside_i64_sum_after_a_guard_reads_a_goal an_outside_index_the_bounds_walk_proves_is_not_refused an_outside_let_mut_with_an_unreadable_value_reads_a_goal an_outside_operation_reads_a_method_result_as_a_fresh_variable bounds_a_loops_guess_carries_a_later_loops bounds_a_push_into_an_inner_list_keeps_every_inner_length_as_a_floor bounds_an_inner_lists_length_is_a_length_of_the_walk bounds_array_moved_items bounds_capped_rules_probe bounds_counter_inner_length bounds_loop_exit_kept bounds_reason_groups bounds_reason_names_the_loop_of_an_unbounded_counter bounds_reason_names_where_an_element_comes_from bounds_simd_lane_index describe_reads_a_tuple_parameter for_element_struct_fields_have_lengths found_facts_through_a_nullable_result http1_head_size_and_length_have_ranges length_of_zero_size_elements list_clone_copies_each_item many_lists_grown_together_keep_their_length_rules_through_a_recursive_method match_ref_map_key mut_list_length_kept_across_call mut_list_length_kept_proved narrowing_div_rem_proves_an_index_by_its_rest outside_data_an_i64_operation_the_ranges_prove_is_proved outside_data_reaching_a_divisor_or_an_operation_is_marked overlaps_lists_every_async_task overlaps_names_each_par_iter_execution prove_a_builders_lengths prove_a_checked_read_bounds_its_position prove_a_checked_read_of_a_typed_list prove_a_counter_bounded_through_a_second_counter prove_a_field_list_of_lists_bounds_its_values prove_a_flag_a_search_loop_sets_bounds_the_stretch_after prove_a_flag_set_in_a_branch_keeps_what_held_there prove_a_found_bound_is_a_length prove_a_found_result_bounds_a_read prove_a_list_twice_as_long prove_a_match_arm_keeps_the_facts prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read prove_a_read_after_many_lists prove_a_remainder_set_each_turn prove_a_test_of_a_tuple_part_bounds_its_read prove_a_text_loop_by_its_bytes prove_a_value_read_out_of_a_map prove_a_value_scaled_in_a_counted_loop prove_a_whole_number_a_for_binds_is_tested prove_an_early_return_on_a_comparison_bounds_what_follows prove_call_keeps_untouched_fields prove_check_after_loop prove_derived_precondition prove_derived_precondition_call_sites prove_derived_precondition_methods prove_derived_precondition_methods_none prove_derived_precondition_one_caller_over prove_element_bound_end prove_element_bound_field prove_element_bound_field_over prove_element_bound_grows prove_element_bound_one_caller_over prove_element_bound_parameter prove_element_bound_popped prove_element_bound_pub_field prove_for_counts_its_turns prove_in_loop_assert_bounds prove_loop_counter_bounds prove_no_index_from_an_element_fact_of_an_empty_list prove_outer_counter_over_inner_loop prove_own_length_broken_by_a_write prove_own_length_union_find prove_struct_rule_candidates prove_struct_rule_parallel_and_arena prove_the_values_a_call_returns_bound_a_read prove_while_counter_relative prove_while_name_only_falls reads_at_indexes_proved_equal_are_one_value room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path room_through_two_ifs_on_opposite_conditions room_through_two_ifs_on_the_same_condition_is_checked self_in_an_impl_parameter_is_the_impl_type simd_float_lanes simd_made_in_a_method_argument simd_made_where_it_stands simd_store the_bounds_report_is_unchanged_by_the_query_key the_bounds_report_takes_the_kept_proof the_proof_key_is_the_hash_of_the_normal_text the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller two_lists_every_caller_hands_equally_long_bound_each_other two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length two_lists_that_hold_each_others_positions_are_a_found_rule type_rules_asserts_broken type_rules_asserts_found type_rules_found_field_handed what_is_known_outside_a_match_holds_in_its_arms wide_add_narrowed_keeps_the_range_of_its_sum wide_narrow_gives_a_bounded_value wide_narrowed_past_its_range_stays_checked wide_of_narrowed_keeps_the_range_of_its_value wide_product_narrowed_keeps_its_interval a_built_value_views_a_lent_struct_unless_its_result_outlives_it a_call_inside_throw_keeps_into_its_frame a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused a_channel_of_requests_holding_a_sender_is_refused a_channel_received_by_its_sender_is_refused a_channel_that_carries_a_channel_end_is_refused a_checked_list_bound_to_another_name_or_extended_keeps_its_proof a_coalesce_reads_each_kind_of_option a_compound_write_through_a_narrowed_option a_crawler_feeding_its_own_queue_by_try_send_is_refused a_crawler_feeding_its_own_queue_is_refused a_field_of_a_narrowed_option_is_lent_whole a_field_or_variant_declared_twice_is_refused a_fixed_array_parameter_handed_back_whole_is_a_copy a_fold_counter_grows_by_what_the_folded_rule_is_proved_within a_function_type_that_writes_keep_lets_a_lambda_keep_code a_function_with_two_references_throws_a_struct_of_static_text a_lambda_that_keeps_a_lent_code_parameter_is_refused a_lambda_typed_by_its_words_that_fails_is_called a_lambda_typed_by_use_is_awaited_where_called_directly a_lent_value_put_into_a_variant_is_refused a_let_mut_past_a_block_that_jumps_changes_the_place a_let_mut_through_a_narrowed_option_changes_the_place a_let_over_a_list_of_a_narrowed_option_views_it a_list_lent_to_a_call_outlives_the_list_the_call_fills a_lists_first_kept_as_a_string_of_its_own_is_refused_with_the_copy_to_write a_lists_first_or_last_of_options_is_one_option a_lists_own_map_takes_the_list a_lists_read_kept_in_a_field_or_behind_null_is_copied_out a_lists_read_kept_in_a_field_or_behind_null_is_refused_with_the_copy_to_write a_map_in_a_hull_or_a_tuple_is_typed_by_its_use a_map_nothing_types_in_a_hull_or_a_tuple_is_refused a_method_without_mut_self_does_not_change_self a_methods_result_viewing_a_local_struct_keeps_the_struct a_mut_lambda_parameter_for_a_plain_fn_param_is_nk1102 a_named_variant_s_field_from_a_parameter_is_a_view_of_it a_number_a_name_read_from_a_map_is_copied_past_a_jump a_number_read_past_a_jump_is_the_number a_part_of_a_let_mut_view_through_coalesce_returned a_part_of_a_lists_element_behind_a_fallback_is_not_given_away a_qualified_call_keeps_or_changes_what_a_view_still_reads a_raw_read_as_a_blocks_value_draws_no_warning a_read_kept_in_a_field_a_with_or_beside_an_option_is_copied_out a_read_kept_in_a_field_a_with_or_beside_an_option_is_refused a_seeded_call_in_a_functions_tail_takes_its_hasher a_sink_chain_written_caller_first_is_followed_to_its_end a_stream_grammar_with_positions_reads_bytes_that_are_not_utf8 a_struct_built_in_a_steps_lambda_over_a_lent_list_views_it a_struct_of_views_thrown_into_a_typed_channel_owns_its_text a_struct_whose_view_is_copied_is_still_changed_and_moved a_text_call_result_of_a_by_value_parameter_is_refused a_text_key_of_each_kind_looks_up_a_map a_text_made_in_a_block_and_ending_it_is_moved_out a_thrown_struct_of_views_owns_its_text_in_the_box a_thrown_struct_stores_no_view_of_a_lent_value a_type_parameter_no_field_names_is_held a_value_taken_in_a_match_arm_is_not_read_after_it a_value_taken_in_one_match_arm_is_read_in_another a_variant_part_from_a_lent_struct_is_a_view_of_it admission_reads_the_machine_once_per_many_starts an_any_order_lock_written_through_a_callee_meets_nothing an_element_moved_out_through_a_fallback_is_refused an_element_of_an_unlent_list_handed_back_by_value_is_refused an_element_read_handed_back_by_value an_element_that_copies_or_is_viewed_is_handed_back_from_a_list an_empty_list_in_a_hull_is_refused an_empty_list_made_with_vec_is_refused an_empty_list_made_with_vec_is_typed_by_its_use an_empty_list_walked_by_for_typed_by_a_lent_element an_option_element_of_a_lent_list_bound_and_handed_back_is_refused an_option_element_of_a_lent_list_copied_with_a_word an_option_element_of_a_lent_list_handed_back_is_refused an_option_element_of_a_lent_list_that_copies_is_handed_back an_optional_buffer_opened_by_a_fallback_is_kept an_optional_buffer_the_result_views_is_kept an_uncaught_read_within_a_deadline_passes_its_timeout_on bytes_view_as_map_key bytes_view_in_list drive_cleanup for_takes_elements_a_method_or_a_variant_keeps for_takes_elements_a_package_function_keeps grammar_here_in_a_lexical_rule_consumes_nothing instant_difference_takes_duration_methods kani_driver_names_a_refusal kani_driver_takes_an_absolute_project kept_fn_taking_lent_code lambda_plain_end_in_a_nullable_code_result lower_std_test_block_for_takes_at_last_use outside_data_in_a_list_a_private_function_fills_reaches_process_run par_walks_in_a_list perfgate_trust views_a_counted_cut_handed_on_ties_nothing views_a_number_stored_from_a_lent_list_ties_nothing views_a_source_a_method_stored_is_watched views_a_source_a_method_stores_lives_as_long_as_the_list views_a_source_handed_on_to_a_call_that_stores_it_is_shared views_a_text_a_method_keeps_lives_as_long_as_the_list views_a_traits_from_stores_into_a_field_of_both_kinds wait_until_waits_beside_the_task_that_writes walks_a_list_lends_by_a_read_are_not_used_up
+LOCAL GREEN nikaia test of the changed tests, scripts and areas (532 s)
+LOCAL tests of it (all but 7 heavy)
+LOCAL GREEN cargo test --test it (378 s)
+LOCAL nikaia test --std
+LOCAL GREEN nikaia test --std (18 s)
+LOCAL page examples
+LOCAL GREEN nikaia test --project tests/page-examples (8 s)
+LOCAL unproved checks
+LOCAL packages/logic-sound
+LOCAL perfgate brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+LOCAL tests of the other workspace crates
+LOCAL clippy
+LOCAL std for wasm32
+LOCAL ledgers --check (the work gate's log)
+LOCAL GREEN cargo test --workspace --exclude nikaia (4 s)
+LOCAL GREEN cargo check -p nikaia-std --target wasm32-unknown-unknown (4 s)
+LOCAL GREEN nikaia test --project packages/logic-sound (213 s)
+LOCAL GREEN cargo clippy --all-targets (240 s)
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check (337 s)
+CLEANUP after the perf gate freed 2 MB, 16780 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia (362 s)
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check (364 s)
+LOCAL workgate
+LOCAL GREEN nikaia run scripts/workgate.nika (0 s)
+LOCAL warnings (177 .nika files)
+CHECK green
