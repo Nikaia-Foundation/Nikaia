@@ -3855,7 +3855,16 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 		}
 		if needs_lower {
 			at = drive_now()
-			let old_lowered = process::command("sh", ["-c", f"cd '{wt}' && {lower} 2>&1"]).run()
+			// LOWER may name this checkout's binary, the one from before the
+			// merge (a check's merge, drive_check_suite): with their emitter it
+			// is the compiler just built in the tree target that lowers first.
+			// The later rounds take LOWER as given, built from the merged tree.
+			let first_lower = if side == "emitter" {
+				lower.replace(drive_abs("target/fast/nikaia"), drive_abs(drive_tree_target()) + "/fast/nikaia")
+			} else {
+				lower.clone()
+			}
+			let old_lowered = process::command("sh", ["-c", f"cd '{wt}' && {first_lower} 2>&1"]).run()
 			let which = if side == "emitter" { "their lower-std" } else { "old lower-std" }
 			times.push(f"{which} {drive_now() - at}s")
 			if !old_lowered.ok {
