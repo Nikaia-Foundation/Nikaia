@@ -300,6 +300,61 @@ impl EmitState {
 		return found.clone()
 	}
 
+	/// **The `Arc<dyn Fn>` kept code is bound as** where nothing around it
+	/// names its type (#1043, #4236), else none. A `let` and not a cast: only
+	/// a type that is expected ties a view the code hands back to the
+	/// parameter it is of. What plain Rust cannot spell is left open for a
+	/// lambda a `let` bound, and elsewhere leaves the whole type out.
+	fn emit_kept_code_type[H: EmitHost](
+		ref self,
+		host: ref H,
+		key: i64,
+		pauses: bool,
+		fails: bool,
+		from_a_let: bool,
+	) -> String? {
+		let code = self.facts.kept_code_types.get(key) ?? return null
+		let given: Vec[Ty] = match code {
+			Ty::Fn { params, .. } => params.clone(),
+			else => return null,
+		}
+		let handed: Ty = match code {
+			Ty::Fn { result, .. } => result?.clone() ?? Ty::Unknown,
+			else => Ty::Unknown,
+		}
+		let mut params: Vec[String] = []
+		let mut lent = false
+		for one in given {
+			let spelled = kept_code_part(one)
+			if spelled == "_" && !from_a_let {
+				return null
+			}
+			if spelled.contains("&") {
+				lent = true
+			}
+			params.push(spelled)
+		}
+		let mut outcome: String = (kept_result_spelling(handed) ?? "_").clone()
+		if lent && kept_code_part(handed).starts_with("&") {
+			outcome = kept_code_part(handed)
+		}
+		if fails {
+			outcome = f"{self.rust_result()}<{outcome}, std::boxed::Box<dyn std::error::Error>>"
+		}
+		let overlaps = host.overlaps_user_code()
+		if pauses {
+			outcome = f"{emit_boxed_future_in(overlaps)}<{if lent { "'call" } else { "'static" }}, {outcome}>"
+		}
+		let mut of_a_call: String = ""
+		if lent {
+			of_a_call = "for<'call> "
+			params = params.iter().map(fn(one) { one.replace("&", "&'call ") }).collect()
+			outcome = outcome.replace("&", "&'call ")
+		}
+		let crossing = if overlaps { " + std::marker::Send + std::marker::Sync" } else { "" }
+		return f"std::sync::Arc<dyn {of_a_call}Fn({params.join(", ")}) -> {outcome}{crossing}>"
+	}
+
 	/// The scope inside a lambda: nothing around it but the `mut` names.
 	fn emit_flow_inside_scope(
 		ref self,
@@ -584,8 +639,9 @@ impl EmitState {
 		// handed its arguments, so `fn(mut conn)` is a binding it may change,
 		// written `mut conn`, and not the address a lock's door hands an `update`
 		// block.
-		// **One an untyped `let` bound** (#1043) is cast below, so its
-		// parameters' types are written, as nothing else says them.
+		// **One an untyped `let` bound** (#1043), or one in a list no type is
+		// declared for (#4236), is bound as the `dyn Fn` it is kept as, since
+		// nothing else says it.
 		let from_a_let = self.facts.let_kept_lambdas.contains(node_key(node))
 		let mut spelled: Vec[String] = names.clone()
 		if from_a_let {
@@ -603,7 +659,12 @@ impl EmitState {
 				bound.push(name)
 			}
 		}
-		out.push(f"nikaia_std::func::Kept(std::sync::Arc::new(move |{bound.join(", ")}| ")
+		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let)
+		out.push("nikaia_std::func::Kept(")
+		if named != null {
+			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")
+		}
+		out.push(f"std::sync::Arc::new(move |{bound.join(", ")}| ")
 		let mut changed: Vec[winnow_grammar::Symbol] = []
 		for each in scope.changed {
 			if !params.contains(each) {
@@ -689,21 +750,7 @@ impl EmitState {
 				out.push(" }")
 			}
 		}
-		// **One an untyped `let` bound** (#1043) names no type for the
-		// closure to be unsized to: cast to the `dyn Fn` of its arity.
-		if from_a_let {
-			let mut each: Vec[String] = []
-			for p in params {
-				each.push("_")
-			}
-			let mut crossing: String = ""
-			if host.overlaps_user_code() {
-				crossing = " + std::marker::Send + std::marker::Sync"
-			}
-			out.push(f") as std::sync::Arc<dyn Fn({each.join(", ")}) -> _{crossing}>)")
-		} else {
-			out.push("))")
-		}
+		out.push(if named != null { "); __nikaia_code })" } else { "))" })
 		if block {
 			out.push(" }")
 		}
@@ -3085,4 +3132,18 @@ fn emit_core_flow_typed_names(names: ref Vec[String], given: ref Vec[Ty]) -> Vec
 		at += 1
 	}
 	return out
+}
+
+/// A parameter or a view a kept function type names, as plain Rust spells it:
+/// a list lent is a slice, as in a function type written out, and `_` is what
+/// it cannot spell.
+fn kept_code_part(ty: ref Ty) -> String {
+	return match ty {
+		Ty::Named { name, args, view } => if view && name != "str" && name != "String" {
+			a_list_read_as_a_slice(f"&{plain_named(name, args, false)}")
+		} else {
+			plain_rust_spelling(ty)
+		},
+		else => plain_rust_spelling(ty),
+	}
 }

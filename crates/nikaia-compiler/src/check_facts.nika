@@ -860,8 +860,13 @@ pub struct CheckFacts {
 	/// keeps a function value, as a typed `let`'s is.
 	pub let_lambdas: collections::BTreeMap[i64, Expr],
 	/// **Such a lambda, made kept by a use**, by the lambda (#1043): the
-	/// `let` names no type, so its closure is cast to the `dyn Fn` below.
+	/// `let` names no type, so its closure is written as a `dyn Fn` below.
 	pub let_kept_lambdas: collections::BTreeSet[i64],
+	/// **The function type of code kept where nothing below names one**, by
+	/// the lambda or the function named: such a `let`'s lambda, and what a
+	/// list literal without a declared type holds (#4236). Each lambda is a
+	/// type of its own below, and the list holds one.
+	pub kept_code_types: collections::BTreeMap[i64, Ty],
 	/// **Which text a position or a match a `let` holds belongs to**
 	/// (ADR-text-positions-v3 D5), by the binding.
 	pub pos_texts: collections::BTreeMap[i64, CheckPosText],
@@ -1813,6 +1818,7 @@ impl CheckFacts {
 			lambda_params_by_use: collections::BTreeMap(),
 			let_lambdas: collections::BTreeMap(),
 			let_kept_lambdas: collections::BTreeSet(),
+			kept_code_types: collections::BTreeMap(),
 			pos_texts: collections::BTreeMap(),
 			pos_moves: collections::BTreeMap(),
 			pos_cursor_moves: collections::BTreeSet(),

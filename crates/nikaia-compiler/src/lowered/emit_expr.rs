@@ -700,7 +700,10 @@ impl EmitState {
             let n = *n;
             names.push_in(emit_text(world, n), nikaia_std::block::place::Block);
         }
-        out.push(&format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));
+        let named = self.emit_kept_code_type(host, at, pauses, fails, false);
+        out.push("nikaia_std::func::Kept(");
+        if named.is_some() { out.push(&format!("{{ let __nikaia_code: {} = ", nikaia_std::index::or(named.as_deref(), || ""))); }
+        out.push(&format!("std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));
         let inside = EmitFlow { can_throw: fails, statement: flow.statement, ..EmitFlow::plain() };
         if pauses { out.push("std::boxed::Box::pin(async move "); }
         if fails { out.push("{ Ok("); } else { out.push("{ "); }
@@ -710,7 +713,7 @@ impl EmitState {
         walk.in_a_kept_call = outer;
         if fails { out.push(") }"); } else { out.push(" }"); }
         if pauses { out.push(&format!(") as {}<'_, _>", emit_boxed_future_in(host.overlaps_user_code()))); }
-        out.push("))");
+        out.push(&if named.is_some() { String::from("); __nikaia_code })") } else { String::from("))") });
         Ok(true)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

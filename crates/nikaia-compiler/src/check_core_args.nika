@@ -719,6 +719,11 @@ fn check_core_arguments_given[H: CheckHost](
 				span,
 			))
 			state.flow.lambda_expected = null
+			// A list lent is made before it is lent, where nothing below
+			// names what it holds (#4236).
+			if at < expected.len() && a_list_of_code_wanted(arg, expected[at]) != null {
+				state.code_is_kept_as(expected[at], arg)
+			}
 		}
 		if declared_here && at < expected.len() {
 			bind(expected[at], out[at], bound)
@@ -940,6 +945,11 @@ fn check_core_arguments_bound[H: CheckHost](
 				span,
 			))
 			state.flow.lambda_expected = null
+			// A list lent is made before it is lent, where nothing below
+			// names what it holds (#4236).
+			if at < expected.len() && a_list_of_code_wanted(arg, expected[at]) != null {
+				state.code_is_kept_as(expected[at], arg)
+			}
 		}
 		if at < patterns.len() {
 			let before = bound.len()
@@ -1379,6 +1389,69 @@ fn check_core_args_fn_element(declared: ref Ty?) -> Ty? {
 	return null
 }
 
+/// The element of a list declared to hold code, in whatever it holds (#4236).
+fn check_core_args_code_element(declared: ref Ty?) -> Ty? sync {
+	let ty = declared ?? return null
+	return match ty {
+		Ty::Named { args, .. } => if holds_kept_code(ty) { args[0].clone() } else { null },
+		else => null,
+	}
+}
+
+/// Whether a list's element is code that takes the element type its place
+/// declares (#4236): a lambda or a function named, which fits it. A value
+/// bound before has the type it was bound with.
+fn check_core_args_code_made_as(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	item: ref Expr,
+	found: ref Ty,
+	code: ref Ty?,
+) -> bool sync {
+	let want = code ?? return false
+	if !a_function_type(want) || !a_function_type(found) || !found.fits(want) {
+		return false
+	}
+	return match item {
+		Expr::Closure { .. } => true,
+		Expr::Variable(name, _) => {
+			let local = state.binding(world.words.resolve(name)) ?? return true
+			state.facts.let_lambdas.contains_key(local.id)
+				&& !state.facts.kept_lambdas.contains_key(
+					node_key(state.facts.let_lambdas.get(local.id) ?? return false),
+				)
+		},
+		else => false,
+	}
+}
+
+/// **A lambda beside a function value is kept as that value is** (Part I
+/// 5.3), as the list's place declares it, else as its elements agree. Where
+/// no place declares it, or one that lends the list, each element says its
+/// type below (#4236).
+fn check_core_args_list_keeps[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	items: ref Vec[Expr],
+	agreed: ref Ty,
+	declared: ref Ty?,
+	span: ref Span,
+) sync {
+	if !holds_kept_code(agreed) {
+		return
+	}
+	let said: Ty? = check_core_args_code_element(declared)
+	let undeclared = said == null
+	let kept: Ty = said ?? agreed.clone()
+	for item in items {
+		check_core_a_kept_lambda(state, world, host, kept, item, span)
+		if undeclared {
+			state.code_is_kept_as(kept, item)
+		}
+	}
+}
+
 /// The name of a plain named type, or "" for any other.
 fn check_core_args_plain_name(ty: ref Ty) -> String {
 	return match ty {
@@ -1440,7 +1513,7 @@ fn check_core_list_literal[H: CheckHost](
 			state.flow.lambda_expected = check_simd_wanted(
 				world,
 				item,
-				check_simd_element(declared),
+				check_simd_element(declared) ?? check_core_args_code_element(declared),
 			)
 		}
 		let found = check_core_expr(state, world, host, item, span)
@@ -1474,6 +1547,7 @@ fn check_core_list_literal[H: CheckHost](
 		let met = state.arms_meet_at_null(world, arms)
 		if met != null {
 			let element_ty: Ty = met ?? Ty::Unknown
+			check_core_args_list_keeps(state, world, host, items, element_ty, declared, span)
 			return Ty::Named { name: "Vec", args: [element_ty], view: false }
 		}
 	}
@@ -1529,9 +1603,15 @@ fn check_core_list_literal[H: CheckHost](
 		j += 1
 	}
 	let mut open_integers = false
+	let code: Ty? = check_core_args_code_element(declared)
 	let mut k = 0
 	for item in items {
-		let found: Ty = check_core_args_declared_nulls(item, founds[k], declared)
+		let mut found: Ty = check_core_args_declared_nulls(item, founds[k], declared)
+		// **Code made here is of the type the place declares** (#4236): a
+		// lambda a `let` bound is kept as that, beside one written here.
+		if check_core_args_code_made_as(state, world, item, found, code) {
+			found = code?.clone() ?? Ty::Unknown
+		}
 		k += 1
 		// **A number beside text, where neither has a type yet** (Part III C.1).
 		let shape = element_kind(item, found)
@@ -1620,17 +1700,7 @@ fn check_core_list_literal[H: CheckHost](
 			}
 		}
 	}
-	// **A lambda beside a function value is kept as that value is** (Part I 5.3).
-	let mut a_fn = false
-	match agreed {
-		Ty::Fn { .. } => { a_fn = true },
-		else => {},
-	}
-	if a_fn {
-		for item in items {
-			check_core_a_kept_lambda(state, world, host, agreed, item, span)
-		}
-	}
+	check_core_args_list_keeps(state, world, host, items, agreed, declared, span)
 	// **A list refused for its elements has no type to compare** (#728):
 	// `NK1154` is the one thing said about it.
 	if said {
