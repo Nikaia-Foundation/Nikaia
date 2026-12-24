@@ -1017,7 +1017,7 @@ fn reached_of(
 			let aliased = walk.aliases[name] ?? return found
 			found.extend(aliased.clone())
 		}
-		Expr::Field { base, name, .. } => {
+		Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
 			if through_calls {
 				found.extend(keeps_viewed_of(base, interner, context, own, library, walk))
 			}
@@ -1043,6 +1043,21 @@ fn reached_of(
 				if one != "self" && !copies {
 					found.insert(one.clone())
 				}
+			}
+			// **A part reached through a second `?.` is a part of what the
+			// first reached** (#4788): `c?.next?.next` handed back keeps `c`,
+			// unless it is a scalar, which copies out.
+			match base {
+				Expr::SafeField { .. } => {
+					if !keeps_a_copied_scalar(
+						keeps_place_type(expr, interner, context, own, library, walk.parts),
+					) {
+						found.extend(
+							reached_of(base, interner, context, own, library, walk, false),
+						)
+					}
+				},
+				else => {},
 			}
 			let parameter = parameter_named(base, interner, context) ?? return found
 			if parameter != "self"
@@ -1115,7 +1130,7 @@ fn keeps_viewed_of(
 			let viewing = walk.views[interner.resolve(ident)] ?? return found
 			found.extend(viewing.clone())
 		}
-		Expr::Field { base, .. } => return keeps_viewed_of(
+		Expr::Field { base, .. } | Expr::SafeField { base, .. } => return keeps_viewed_of(
 			base,
 			interner,
 			context,
@@ -1771,9 +1786,9 @@ fn classify(
 		}
 		// `[x; n]` holds `x` as many times as it says.
 		Expr::ListRepeat { value, .. } => keep_part(value, interner, context, own, library, walk),
-		// **Three shapes the lowering consumes**: `a ?? b` is
-		// `unwrap_or_else`, `x?.f` takes the value it reaches through, and `x?`
-		// unwraps one - each moves the value in the language below. **A
+		// **Two shapes the lowering consumes**: `a ?? b` is
+		// `unwrap_or_else`, and `x?` unwraps one - each moves the value in the
+		// language below. **A
 		// moving part on the left of `??` keeps its parameter too** (#891):
 		// `p.0 ?? ".."` and `s.name ?? ".."` move the option out of it, as a
 		// part handed back does.
@@ -1797,23 +1812,10 @@ fn classify(
 				))
 			}
 		},
-		// **A read through `?.` of a field that copies keeps nothing**
-		// (ADR-views-v5 D2, #1254): `row?.id ?? 0` copies the number out and
-		// leaves the row where it is.
-		// **A text's view through `?.` keeps nothing** (ADR-text-representation-v2 D5, ADR-320
-		// D3, #2911): `label?.bytes.len() ?? 0` reads the text, as
-		// `label.bytes.len()` does.
-		Expr::SafeField { base, name, .. } => {
-			if ["bytes", "scalars", "graphemes"].contains(interner.resolve(name))
-				&& keeps_a_text_parameter(base, interner, context) {
-				return
-			}
-			let parameter = parameter_named(base, interner, context)
-			if parameter == null
-				|| !a_field_that_copies(parameter ?? "", interner.resolve(name), context) {
-				keep_named(base, interner, context, own, library, walk)
-			}
-		},
+		// **A read through `?.` keeps nothing** (Part I 2.3, ADR-views-v5 D2,
+		// #4788): `x?.f` reaches the field where it lies, as `x.f` does, so it
+		// has no arm here. Where the part goes decides, as for `Expr::Field`:
+		// `part_of_a_parameter` and `reached_of` name the parameter it is of.
 		Expr::Try(value, _) => keep_named(value, interner, context, own, library, walk),
 		Expr::Async(value, _, _, _, _) => keep_named(value, interner, context, own, library, walk),
 		// **`p with { .. }` builds a value out of the whole of `p`** (Part I
@@ -2106,7 +2108,7 @@ fn keep_receiver(
 				viewed.push(one)
 			}
 		}
-		Expr::Field { .. } => {
+		Expr::Field { .. } | Expr::SafeField { .. } => {
 			// **A field of a parameter a method takes whole moves out of the
 			// parameter** (`b.xs.drain()`): the parameter is kept, or it is
 			// lowered as a `&B` whose field the body cannot give away. Only
@@ -2179,7 +2181,7 @@ fn keeps_text_view(
 	context: ref KeepsBody,
 ) -> bool {
 	match receiver {
-		Expr::Field { base, name, .. } => return keeps_view_of_a_text(
+		Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => return keeps_view_of_a_text(
 			base,
 			interner.resolve(name),
 			interner,
@@ -2226,7 +2228,11 @@ fn keeps_field_root(
 	context: ref KeepsBody,
 ) -> String? {
 	match expr {
-		Expr::Field { base, .. } => return keeps_field_root(base, interner, context),
+		Expr::Field { base, .. } | Expr::SafeField { base, .. } => return keeps_field_root(
+			base,
+			interner,
+			context,
+		),
 		Expr::Variable(ident, _) => {
 			if context.parameters.contains(interner.resolve(ident)) {
 				return interner.resolve(ident).clone()
@@ -2451,7 +2457,7 @@ fn keeps_field_owner(
 	library: ref Ledger,
 ) -> String? {
 	match receiver {
-		Expr::Field { base, name, .. } => {
+		Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
 			let root = match base {
 				Expr::Variable(ident, _) => interner.resolve(ident),
 				else => return null,
@@ -2858,7 +2864,7 @@ fn keeps_held_by_a_literal(name: String, context: ref KeepsBody) -> bool {
 fn keeps_place_root(expr: ref Expr, interner: ref winnow_grammar::InternerContext) -> String? {
 	return match expr {
 		Expr::Variable(ident, _) => interner.resolve(ident).clone(),
-		Expr::Field { base, .. } => keeps_place_root(base, interner),
+		Expr::Field { base, .. } | Expr::SafeField { base, .. } => keeps_place_root(base, interner),
 		Expr::Index { base, .. } => keeps_place_root(base, interner),
 		else => null,
 	}
@@ -2916,9 +2922,13 @@ fn keeps_handed_as(
 		else => {}
 	}
 	let mut names: Vec[String] = []
-	let part = part_of_a_parameter(expr, interner, context)
-	if part != null {
-		names.push(part ?? "")
+	// **A text's view through `?.` is not a part of the text** (ADR-320 D3,
+	// #2911): `label?.bytes ?? ..` unwraps the view and leaves the text.
+	if viewed || !keeps_text_view_of_an_option(expr, interner, context, own, library, walk.parts) {
+		let part = part_of_a_parameter(expr, interner, context)
+		if part != null {
+			names.push(part ?? "")
+		}
 	}
 	// **Keeping a cut of a `ref Bytes` keeps it** (ADR-373 D4, #2214): the
 	// cut is a view tethered to the parameter's owner, so the function takes
@@ -2973,6 +2983,35 @@ fn keeps_handed_as(
 		else => {}
 	}
 	return names
+}
+
+// Whether `expr` is `x?.bytes`, `x?.scalars` or `x?.graphemes` of a text `x`;
+// a field of that name of another type is a part of it.
+fn keeps_text_view_of_an_option(
+	expr: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	parts: ref collections::BTreeMap[String, Ty],
+) -> bool {
+	match expr {
+		Expr::SafeField { base, name, .. } => {
+			if !["bytes", "scalars", "graphemes"].contains(interner.resolve(name)) {
+				return false
+			}
+			return keeps_a_text(keeps_place_type(base, interner, context, own, library, parts))
+		},
+		else => return false,
+	}
+}
+
+fn keeps_a_text(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Nullable(inner) => keeps_a_text(inner),
+		Ty::Named { name, .. } => name == "String" || name == "str",
+		else => false,
+	}
 }
 
 // The parameter this expression **is**: a bare name and nothing else.
@@ -3097,7 +3136,7 @@ fn part_of_a_parameter(
 	context: ref KeepsBody,
 ) -> String? {
 	match expr {
-		Expr::Field { base, name, .. } => {
+		Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
 			if parameter_named(base, interner, context) == null {
 				let deeper = part_of_a_parameter(base, interner, context) ?? return null
 				return not_self(deeper)
@@ -3146,7 +3185,7 @@ fn kept_cut_of_bytes(
 fn field_root(expr: ref Expr, interner: ref winnow_grammar::InternerContext) -> String? {
 	return match expr {
 		Expr::Variable(ident, _) => interner.resolve(ident).clone(),
-		Expr::Field { base, .. } => field_root(base, interner),
+		Expr::Field { base, .. } | Expr::SafeField { base, .. } => field_root(base, interner),
 		else => null,
 	}
 }
@@ -3290,7 +3329,7 @@ fn keeps_place_type(
 			}
 			return parts[name]?.clone() ?? Ty::Unknown
 		},
-		Expr::Field { base, name, .. } => {
+		Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
 			let field = interner.resolve(name)
 			match parameter_named(base, interner, context) {
 				parameter => match context.fields[parameter] {
@@ -3306,9 +3345,11 @@ fn keeps_place_type(
 	}
 }
 
-/// The type of `ty`'s field `field`, where a ledger declares the struct.
+/// The type of `ty`'s field `field`, where a ledger declares the struct;
+/// `x?.f` reaches the field through an option of it.
 fn keeps_field_type(ty: ref Ty, field: String, own: ref Ledger, library: ref Ledger) -> Ty {
 	match ty {
+		Ty::Nullable(inner) => return keeps_field_type(inner, field, own, library),
 		Ty::Named { name, .. } => {
 			let ours = own.types.contains_key(name)
 			let contract = own.types[name] ?? library.types[name] ?? return Ty::Unknown
@@ -3601,7 +3642,7 @@ fn hands_on_a_bound_name(
 	return match value {
 		Expr::Variable(ident, _) => bound.contains(interner.resolve(ident))
 			&& !keeps_a_copied_scalar(keeps_part_place(value, interner, own, library, types)),
-		Expr::Field { base, .. } => hands_on_a_bound_name(
+		Expr::Field { base, .. } | Expr::SafeField { base, .. } => hands_on_a_bound_name(
 			base,
 			interner,
 			bound,
@@ -3649,7 +3690,7 @@ fn keeps_part_place(
 ) -> Ty {
 	return match place {
 		Expr::Variable(ident, _) => types[interner.resolve(ident)]?.clone() ?? Ty::Unknown,
-		Expr::Field { base, name, .. } => keeps_field_type(
+		Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => keeps_field_type(
 			keeps_part_place(base, interner, own, library, types),
 			interner.resolve(name),
 			own,
