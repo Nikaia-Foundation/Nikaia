@@ -1,0 +1,55 @@
+STARTED 30932
+STOP-HOOK watch 2026-12-24T12:24:52Z: emptied in /root, written 950 s ago, container up 993 s
+STOP-HOOK start 2026-12-24T12:24:52Z: emptied in /root, written 950 s ago, container up 993 s
+RESUME c88c32e5 from drive-backup/priority: 24 commits, 130 lane files
+RESTART drive: the backup brought scripts/drive.nika
+STOP-HOOK start 2026-12-24T12:32:07Z: already empty in /root
+RESUME c88c32e5 from drive-backup/priority: 0 commits, 0 lane files
+BACKUP c88c32e5 and docs/briefs/priority pushed to drive-backup/priority
+QUEUED-FLAG +#4749
+QUEUED-FLAG +#4746
+QUEUED-FLAG +#4747
+QUEUED-FLAG +#4748
+CLEANUP after the ledgers freed 1402 MB, 55758 MB free: target/ledger-target/fast/incremental 1563 MB, 0 stale sandboxes
+MERGE timing build 169s, old lower-std 209s, round 1 build 183s, lower-std 217s, badges 2s, ledgers 152s, total 935s
+MERGE 8ce8bbc8 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 8ce8bbc8 pulled 56 commits
+RESTART drive: the merge brought scripts/drive.nika scripts/gate.nika scripts/ledgers.nika scripts/release.nika
+STOP-HOOK start 2026-12-24T12:48:38Z: already empty in /root
+RESUME c88c32e5 from drive-backup/priority: 0 commits, 0 lane files
+BACKUP 8ce8bbc8 and docs/briefs/priority pushed to drive-backup/priority
+CHECK 8ce8bbc8 started: merged with develop, the short checks, docs/briefs/priority/check.log
+BINS 8ce8bbc8cbfe made
+WATCH the driver 30932 runs: watched
+builder done 28316b30 report /home/user/Nikaia/docs/briefs/priority/issue-4749.md.report.md cost 14.175730200000006 turns 154
+FOUND issue-4749: Found: `fn end(failed: Bad) throws { throw failed }`, a parameter thrown whole, is NK1343 (rustc: mismatched types, "the return type of thi...
+FOUND issue-4749: Found: a call through a parameter of code whose type has no `throws` puts the unnamed error `?` into its function's set, so an entry point ...
+FOUND issue-4749: Found: `why.message()` on another package's error is NK1343 where that `message` is not written `sync`: rustc expected `String` and found a...
+FOUND issue-4749: Found: no decision yet: a method of a WebAssembly library that changes its handle and gives back text or bytes of more than 256 bytes runs ...
+FILED #5043 issue-4749
+FILED #5044 issue-4749
+FILED #5045 issue-4749
+FILED #5046 issue-4749
+COMMENT #4749 issue-4749
+BACKUP 28316b30 and docs/briefs/priority pushed to drive-backup/priority
+BACKUP 28316b30 and docs/briefs/priority pushed to drive-backup/priority
+QUEUED #5043 priority
+QUEUED #5044 priority
+QUEUED #5045 priority
+QUEUED-FLAG +#5043
+QUEUED-FLAG +#5044
+QUEUED-FLAG +#5045
+CLEANUP after the ledgers freed 1355 MB, 43499 MB free: target/ledger-target/fast/incremental 1516 MB, 0 stale sandboxes
+MERGE timing build 241s, old lower-std 192s, round 1 build 176s, lower-std 183s, round 2 build 65s, lower-std 195s, badges 1s, ledgers 131s, total 1187s
+MERGE ef94dfeb re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-std/src/runtime/lowered.rs
+MERGE ef94dfeb pulled 38 commits
+RESTART drive: the merge brought scripts/solver.nika
+STOP-HOOK start 2026-12-24T15:10:00Z: already empty in /root
+RESUME 28316b30 from drive-backup/priority: 0 commits, 0 lane files
+BACKUP ef94dfeb and docs/briefs/priority pushed to drive-backup/priority
+CHECK 8ce8bbc8 green: checked/priority
+CHECK ef94dfeb started: merged with develop, the short checks, docs/briefs/priority/check.log
+BINS ef94dfeb9bb4 made
+builder done 4b960535 report /home/user/Nikaia/docs/briefs/priority/issue-5043.md.report.md cost 1.8091408000000004 turns 3
+FOUND issue-5043: Found: a text parameter handed back whole is refused with NK2302 where the function's only call passes a literal. Probe, `nikaia run`: `str...
+FILED #5066 issue-5043
