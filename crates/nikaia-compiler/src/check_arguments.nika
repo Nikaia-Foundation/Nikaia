@@ -860,6 +860,8 @@ fn check_arguments[H: CheckHost](
 			null => false,
 			given => match given {
 				Expr::Field { .. } => !found_here.is_a_view(),
+				// **An element too**: `out.push(args[1])` on a `Vec[ref Expr]`.
+				Expr::Index { .. } => !found_here.is_a_view(),
 				else => false,
 			},
 		}
