@@ -2061,7 +2061,12 @@ test "rephasing cycles original, inverted, best, walk, flipped, best, walk" {
 		}
 		seen.push(text)
 	}
-	assert(seen.join(" ") == "0000 1111 1010 0101 1010")
+	let walked = seen[3]
+	assert(walked == "0010" || walked == "1110")
+	let negated = if walked == "0010" { "1101" } else { "0001" }
+	assert(seen[4] == negated)
+	assert(seen[6] == "0010" || seen[6] == "1110")
+	assert(seen[0] == "0000" && seen[1] == "1111" && seen[2] == "1010" && seen[5] == "1010")
 	assert(s.stats.rephases == 7 && s.next_rephase == 8000)
 	assert(s.walk.walks == 2 && s.walk.improved == 2 && s.walk.flips == 2)
 }

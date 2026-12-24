@@ -129,11 +129,11 @@ fn sv_phase_walk_base(lits: i64, clauses: i64) -> i64 {
 	return bases[i] + (lits - sizes[i] * clauses) * rise / ((sizes[i + 1] - sizes[i]) * clauses)
 }
 
-/// The weight of a flip by the clauses it breaks, `2^20 / cb^breaks`, down
+/// The weight of a flip by the clauses it breaks, `2^16 / cb^breaks`, down
 /// to the last one above zero; more breaks weigh as much as that.
 fn sv_phase_walk_weights(base: i64) -> Vec[i64] {
 	let mut out: Vec[i64] = []
-	let mut w: i64 = 1048576
+	let mut w: i64 = 65536
 	while w > 0 {
 		out.push(w)
 		w = w * 100 / base
@@ -256,8 +256,9 @@ impl SvSat {
 				weight.push(w)
 				sum += w
 			}
-			// A number below `sum` from 30 random bits.
-			let mut left = self.walk.rng.below(1073741824 - 1) * sum / 1073741824
+			// A number below `sum` from 20 random bits; the product stays in 64
+			// bits for a clause of any length the arena holds.
+			let mut left = self.walk.rng.below(1048576) * sum / 1048576
 			let mut k: i64 = 0
 			while k < weight.len() - 1 && left >= weight[k] {
 				left -= weight[k]
