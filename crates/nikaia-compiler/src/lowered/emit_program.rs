@@ -60,6 +60,15 @@ impl EmitState {
                 out.record(&item.span, again);
                 out.push("\n");
             }
+            let owned = self.emit_owned_version(world, &item.node);
+            if owned != "" {
+                walk.owned_param = owned;
+                let again = out.mark();
+                self.emit_item(world, walk, out, host, item)?;
+                walk.owned_param = String::from("");
+                out.record(&item.span, again);
+                out.push("\n");
+            }
         }
         if !walk.copied.is_empty() {
             let copies = emit_item_copied_all(&walk.copied);

@@ -656,6 +656,9 @@ fn check_arguments[H: CheckHost](
 		}
 	}
 	let own = world.own.functions.contains_key(key)
+	if own {
+		state.a_rebuilding_call_seen(world, key, contract, given, found, span)
+	}
 	let offset = if signature.takes_a_receiver() { 1 } else { 0 }
 	// **Text of two tiers meeting in one type variable** (ADR-views-v5 D12,
 	// #1498): a type variable this program's function lends holds what the
