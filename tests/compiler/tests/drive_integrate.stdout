@@ -46,3 +46,19 @@ LEDGERS not refreshed: the compiler of 4ea11d56fa0426e1ce97f66aef6d34f91d30687f 
 error: manifest path `TMP/red2/target/ledger-tree/Cargo.toml` does not exist
 QUEUE timing ...
 QUEUE-REGENERATE failed (develop's compiler: the build of the re-lowered files; solver: its compiler did not build) for the batch of solver; HEAD holds its merges with the generated files not made again; `git reset --keep <Merge queue/bugs into develop>` takes the batch back
+== a batch whose ledgers fail
+QUEUE-MERGED solver <the solver lane work>: 0 reports
+LEDGERS failed
+
+QUEUE timing ...
+QUEUE regenerated: nothing changed
+RED-NEXT not published: the ledgers of <Merge queue/solver into develop> were not refreshed green (target/drive-ledgers.failed); repair them, or take the batch back with `git reset --keep <a ledgers script>`, then push red/next
+QUEUE HEAD <Merge queue/solver into develop>
+<a ledgers script>
+== the same batch, its ledgers green
+QUEUE-MERGED solver <the solver lane work>: 0 reports
+QUEUE timing ...
+QUEUE regenerated: nothing changed
+RED-NEXT <Merge queue/solver into develop>
+QUEUE HEAD <Merge queue/solver into develop>
+<Merge queue/solver into develop>

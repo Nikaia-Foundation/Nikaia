@@ -4,8 +4,8 @@
 pub(crate) fn mem_offered(head: &str) -> bool { head == "i32" || head == "i64" || head == "u8" || head == "u32" || head == "u64" || head == "f32" || head == "f64" || head == "bool" || head == "char" || head == "scalar" || head == "String" || head == "str" || head == "Vec" || head == "HashMap" || head == "HashSet" || head == "Array" || head == "Seq" || head == "Par" }
 
 pub(crate) fn mem_member_under(key: &str, prefix: &str) -> String {
-    if !key.starts_with(AsRef::<str>::as_ref(prefix)) { return String::from(""); }
-    let rest = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix(AsRef::<str>::as_ref(prefix)), || "").to_string());
+    if !key.starts_with(::core::convert::AsRef::<str>::as_ref(prefix)) { return String::from(""); }
+    let rest = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix(::core::convert::AsRef::<str>::as_ref(prefix)), || "").to_string());
     if rest.contains("::") { return String::from(""); }
     rest
 }
@@ -30,7 +30,7 @@ pub(crate) fn mem_also(head: &str) -> Vec<&'static str> {
 pub(crate) fn mem_a_said_code(code: &str) -> bool { code == "NK1189" || code == "NK1126" || code == "NK1210" }
 
 #[inline(always)]
-pub(crate) fn mem_unit_has_trait(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+pub(crate) fn mem_unit_has_trait(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     for item in unit.items.iter() {
         let found = match &item.node {
             Item::Trait { name: declared, .. } => { let declared = *declared; unit.text(declared) == name },
@@ -49,7 +49,7 @@ pub(crate) fn mem_a_trait_is_declared(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn mem_unit_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, head: &str, member: &str) -> bool {
+pub(crate) fn mem_unit_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, head: &str, member: &str) -> bool {
     for item in unit.items.iter() {
         let implemented = match &item.node {
             Item::Impl { trait_name, target, .. } => { let trait_name = *trait_name; mem_an_impl_provides(world, unit, trait_name, target, head, member) },
@@ -60,7 +60,7 @@ pub(crate) fn mem_unit_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
     false
 }
 
-pub(crate) fn mem_an_impl_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, head: &str, member: &str) -> bool {
+pub(crate) fn mem_an_impl_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, head: &str, member: &str) -> bool {
     let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return false };
     if unit.text(target.name) != head { return false; }
     let written = unit.text(symbol);
@@ -105,7 +105,11 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_member_is_refused(&mut self, head: &str, member: &str, method: bool, members: &[String], span: &Span) {
         if !method && head == "process" && member == "shell" {
-            self.findings.push(check_refusal("NK1314", span, String::from("no shell is configured: `std` runs no shell (ADR-raw-sinks-1 D9)."), vec![String::from("A shell reads its text as code, and a check of that text holds only for the one shell that reads it, so `std` starts none, on any platform.")], Some(String::from("Write the command as `process::run(\"PROGRAM\", [\"ARG\", ...])`, whose arguments reach the program one by one and are never read as code."))));
+            self.findings.push(check_refusal("NK1314", span, String::from("no shell is configured: `std` runs no shell (ADR-raw-sinks-1 D9)."), vec![String::from("A shell reads its text as code, and a check of that text holds only for the one shell that reads it, so `std` starts none, on any platform.")], Some(String::from("Write the command as `process::command(\"PROGRAM\", [\"ARG\", ...]).run()`, whose arguments reach the program one by one and are never read as code."))));
+            return;
+        }
+        if !method && head == "process" && (member == "run" || member == "spawn") {
+            self.findings.push(check_refusal("NK2732", span, format!("`process::{}` is replaced by `process::command` (ADR-process-command-v1 D6).", member), vec![String::from("A program is started one way: `process::command(program, args)` makes the command as a value, its links (`dir`, `env`, `stdin`, `within`, ...) say how, and only the ending runs it.")], Some(format!("Write `process::command(PROGRAM, ARGS)`, a link for each option (`; dir: d` is `.dir(d)`), and `.{}()` at the end.", member))));
             return;
         }
         let mut shown: String = nikaia_std::block::Text::from(head.to_string());

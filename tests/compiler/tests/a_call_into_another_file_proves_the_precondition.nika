@@ -32,7 +32,7 @@ fn half_source() -> String {
 
 fn package(main: String) -> fs::Root throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"across\"\nversion = \"0.1.0\"\n")
 	fs::write("src/half.nika", tmp, half_source())
 	fs::write("src/main.nika", tmp, main)
@@ -43,21 +43,21 @@ fn main() throws {
 	let nikaia = toolchain()
 	// Refuted: the arguments show the precondition false.
 	let wrong = package("fn main() throws {\n\tprintln(half(0))\n\tlet b = Box { k: 1 }\n\tprintln(b.take(0))\n}\n")
-	let refuted = process::run(nikaia, ["build"]; dir: wrong.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let refuted = process::command(nikaia, ["build"]).dir(wrong.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"refuted: exit {refuted.code}")
 	println(said(refuted.stderr))
 	// Proved, behind a guard and by the arguments.
 	let right = package("fn main() throws {\n\tprintln(half(4))\n\tlet v: Vec[i64] = [0, 3]\n\tlet n: i64 = v.iter().sum()\n\tif n >= 2 {\n\t\tprintln(half(n))\n\t}\n\tlet b = Box { k: 1 }\n\tif n >= 1 {\n\t\tprintln(b.take(n))\n\t}\n}\n")
-	let proved = process::run(nikaia, ["run"]; dir: right.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let proved = process::command(nikaia, ["run"]).dir(right.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"proved: exit {proved.code}")
 	print(proved.stdout)
 	println(said(proved.stderr))
 	// Unproved: refused at build, checked and stopped under `warn`.
 	let open = package("fn main() throws {\n\tprintln(half(4))\n\tlet b = Box { k: 1 }\n\tprintln(b.take(2))\n\tlet v: Vec[i64] = [0, 1]\n\tlet n: i64 = v.iter().sum()\n\tprintln(b.take(n + 1))\n\tprintln(half(n))\n}\n")
-	let refused = process::run(nikaia, ["build"]; dir: open.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let refused = process::command(nikaia, ["build"]).dir(open.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"unproved: exit {refused.code}")
 	println(said(refused.stderr))
-	let warned = process::run(nikaia, ["run", "--unproved-claims=warn"]; dir: open.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let warned = process::command(nikaia, ["run", "--unproved-claims=warn"]).dir(open.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"warn: exit {warned.code}")
 	print(warned.stdout)
 	println(said(warned.stderr))

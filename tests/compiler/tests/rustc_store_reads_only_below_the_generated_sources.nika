@@ -19,35 +19,30 @@ fn toolchain() -> String throws {
 
 // What the store said since the last call, the crate's tag left out.
 fn verdicts(trace: ref fs::Root) -> String throws {
-	let said = process::run(
+	let said = process::command(
 		"sh",
 		["-c", f"grep ' rustc ' {trace.path().to_text()} | sed -E 's/_[0-9a-f]{{16,}} / /'; rm -f {trace.path().to_text()}"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	return said.replace("\n", ", ")
 }
 
 // Another compiler, as far as the build can tell: the same Rust, the
 // Cargo-fresh record gone.
 fn another_compiler(p: ref fs::Root) throws {
-	process::run(
+	process::command(
 		"sh",
 		[
 			"-c",
 			"sed -i '$ s/.*/another-compiler/' target/nikaia/gen/switches; find target -name cargo-fresh -delete",
-		]; dir: p.path().to_text(),
-	)
+		],
+	).dir(p.path().to_text()).run()
 }
 
 fn build(nikaia: String, p: ref fs::Root, cache: ref fs::Root, trace: ref fs::Root) -> String throws {
-	let built = process::run(
+	let built = process::command(
 		nikaia,
-		["build"]; dir: p.path().to_text(),
-		env: [
-			("RUST_BACKTRACE", "0"),
-			("NIKAIA_CACHE_DIR", cache.path().to_text()),
-			("NIKAIA_WRAPPER_TRACE", trace.path().to_text()),
-		],
-	)
+		["build"],
+	).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).env("NIKAIA_WRAPPER_TRACE", trace.path().to_text()).run()
 	if built.code != 0 {
 		eprintln(built.stderr)
 	}
@@ -55,7 +50,7 @@ fn build(nikaia: String, p: ref fs::Root, cache: ref fs::Root, trace: ref fs::Ro
 }
 
 fn ran(p: ref fs::Root) -> String throws {
-	return process::run(f"{p.path().to_text()}/target/nikaia/bin/outside", []).stdout.trim().clone()
+	return process::command(f"{p.path().to_text()}/target/nikaia/bin/outside", []).run().stdout.trim().clone()
 }
 
 fn main() throws {
@@ -64,7 +59,7 @@ fn main() throws {
 	let cache = tmp.join("cache")
 	let trace = tmp.join("trace")
 	let p = tmp.join("outside")
-	process::run("mkdir", ["-p", f"{p.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{p.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", p, "[package]\nname = \"outside\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"hi\")\n}\n")
 	println(f"first: {build(nikaia, p, cache, trace)}; {verdicts(trace)}; says {ran(p)}")
@@ -72,10 +67,10 @@ fn main() throws {
 	// digest as it is now.
 	fs::write("planted", tmp, "outside the generated sources\n")
 	let planted = f"{tmp.path().to_text()}/planted"
-	process::run(
+	process::command(
 		"sh",
 		["-c", f"sum=$(sha256sum {planted} | cut -c1-64); for d in {cache.path().to_text()}/rustc/*/kept; do printf 'file\\t%s\\t%s\\n' $sum {planted} >> $d/inputs; done"],
-	)
+	).run()
 	another_compiler(p)
 	println(f"an input outside: {build(nikaia, p, cache, trace)}; {verdicts(trace)}; says {ran(p)}")
 	another_compiler(p)

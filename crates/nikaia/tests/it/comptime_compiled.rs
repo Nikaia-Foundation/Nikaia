@@ -572,7 +572,7 @@ fn a_program_with_a_grammar_compiles_its_other_comptimes() {
     );
 }
 
-/// **An option's computed default is compiled too** (ADR-318 D1, ADR-321 D1):
+/// **An option's computed default is compiled too** (ADR-option-default-v1 D1, ADR-321 D1):
 /// the ledger records what the run came to, so a call that leaves the option
 /// out gets it, and a default that overflows stops the build at the default.
 #[test]
@@ -838,7 +838,7 @@ fn a_check_with_a_build_time_dir_computes_the_same_comptime() {
     assert!(rust.contains("const B: i64 = 1;"), "{rust}");
 }
 
-/// **An option's default that calls a function, both ways** (ADR-318 D1,
+/// **An option's default that calls a function, both ways** (ADR-option-default-v1 D1,
 /// ADR-321 D1, D19): compiled where the check has a build-time directory, `NK1127` at
 /// the default where it has none.
 #[test]

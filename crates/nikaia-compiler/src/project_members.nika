@@ -95,8 +95,8 @@ fn project_members_taken_in[H: ProjectMembersHost](
 			|| manifest.keys.contains(name)
 			|| manifest.foreign.contains(name)
 			|| project_members_holds_sources(src.join(name)) {
-				continue
-			}
+			continue
+		}
 		out.push((name.clone(), host.shipped().join(name)))
 	}
 	return out
@@ -276,10 +276,9 @@ fn project_members_packages_in[H: ProjectMembersHost](
 		// **Its own keys**, so its `use` lines are read the way its own
 		// build would read them (ADR-286 D21).
 		// A Rust crate among them under the name a call writes it by.
-		let mut reachable: collections::BTreeSet[String] = dependency.keys.iter().map(fn(x) {
-			x.clone()
-		}).collect()
-		reachable.extend(dependency.foreign.clone())
+		let mut reachable: collections::BTreeSet[String] = dependency.keys.iter().chain(
+			dependency.foreign.iter(),
+		).map(fn(x) { x.clone() }).collect()
 		// And the official packages it takes in by a `use` (ADR-338 D3).
 		reachable.extend(project_members_taken_in(dependency, root, host).iter().map(fn(pair) {
 			pair.0.clone()
@@ -646,7 +645,7 @@ fn project_members_fetched_of[H: ProjectMembersHost](
 	project_members_write(cargo_toml, text)
 	project_members_write(dir.join("lib.rs"), "")
 	let cargo = env::var("CARGO") ?? "cargo"
-	let said = process::run(
+	let said = process::command(
 		cargo,
 		[
 			"metadata",
@@ -654,8 +653,8 @@ fn project_members_fetched_of[H: ProjectMembersHost](
 			"1",
 			"--manifest-path",
 			cargo_toml.display(),
-		]; dir: root.display(),
-	) catch {
+		],
+	).dir(root.display()).run() catch {
 		throw ProjectMembersRefusal::Refused(f"Running Cargo to find the packages by version failed: {error}")
 	}
 	if !said.ok {
@@ -1203,7 +1202,7 @@ fn project_members_sources_that_moved[H: ProjectMembersForeignHost](
 	if ledger.sources.is_empty() {
 		return []
 	}
-	let crate_root = host.crate_root(root, name.clone()) ?? return []
+	let crate_root = host.crate_root(root, name) ?? return []
 	let mut out: Vec[String] = []
 	for (file, recorded) in ledger.sources {
 		// **A file that cannot be read is not a file that moved.** A

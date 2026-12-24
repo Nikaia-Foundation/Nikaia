@@ -134,7 +134,7 @@ impl EmitState {
         for (_, kept) in plan.kept_walks.iter() { if nikaia_std::list::contains(&kept.counted, &name) { return nikaia_std::block::Text::from(kept.counting.to_string()); } }
         String::from("")
     }
-    pub(crate) fn received_held_type(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, value: &Expr) -> Option<String> {
+    pub(crate) fn received_held_type(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, value: &Expr) -> Option<String> {
         let receiver = match emit_keeps_received_on(world, value) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -144,14 +144,14 @@ impl EmitState {
                     let held = self.held_type_counted(walk, &stream.counting);
                     return Some(match value {
                         Expr::Coalesce { .. } => held,
-                        _ => format!("Option<{}>", held),
+                        _ => format!("{}<{}>", self.rust_option(), held),
                     });
                 }
             }
         }
         None
     }
-    pub(crate) fn made_channel_types<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, function: &str, callee: &Expr) -> String {
+    pub(crate) fn made_channel_types<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, function: &str, callee: &Expr) -> String {
         let at = node_key(callee);
         let item: &Ty = match self.facts.channel_items.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let key = self.keep_plan_key(&walk, function);
@@ -227,7 +227,7 @@ impl EmitState {
         for held in contract.views.iter() { if held.position == position && held.state == State::Tethered { return true; } }
         false
     }
-    pub(crate) fn reads_through_handle(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, expr: &Expr) -> bool {
+    pub(crate) fn reads_through_handle(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, expr: &Expr) -> bool {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -239,18 +239,18 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn names_borrowing(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Type) -> bool {
+    pub(crate) fn names_borrowing(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
         let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return self.names_borrowing_written(world, ty) };
         let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.names_borrowing(world, result)
     }
     #[inline(always)]
-    pub(crate) fn names_borrowing_written(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, ty: &Type) -> bool {
+    pub(crate) fn names_borrowing_written(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
         if self.borrowing.contains(nikaia_std::index::as_text(&(world.words.resolve(ty.name)))) { return true; }
         for inner in ty.generics.iter() { if self.names_borrowing(world, inner) { return true; } }
         false
     }
-    pub(crate) fn held_field_carries_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, keeper: &Expr, field: winnow_grammar::Symbol) -> bool {
+    pub(crate) fn held_field_carries_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, keeper: &Expr, field: winnow_grammar::Symbol) -> bool {
         match keeper {
             Expr::Variable(held, _) => {
                 let held = *held;
@@ -275,7 +275,7 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_returned_by(world: &EmitWorld<'_, '_, '_, '_, '_>, wanted: &str) -> Option<Type> {
+pub(crate) fn emit_returned_by(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, wanted: &str) -> Option<Type> {
     for item in world.items.iter() {
         match &item.node {
             Item::Fn { name, ret_type, .. } => {
@@ -292,7 +292,7 @@ pub(crate) fn emit_returned_by(world: &EmitWorld<'_, '_, '_, '_, '_>, wanted: &s
     None
 }
 
-pub(crate) fn emit_tethered_type(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: Option<&Type>, value: &Expr) -> Option<Type> {
+pub(crate) fn emit_tethered_type(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: Option<&Type>, value: &Expr) -> Option<Type> {
     if ty.is_some() {
         return match ty {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -306,7 +306,7 @@ pub(crate) fn emit_tethered_type(world: &EmitWorld<'_, '_, '_, '_, '_>, ty: Opti
     }
 }
 
-pub(crate) fn emit_tethered_call(world: &EmitWorld<'_, '_, '_, '_, '_>, call: &Expr) -> Option<Type> {
+pub(crate) fn emit_tethered_call(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, call: &Expr) -> Option<Type> {
     match call {
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -352,7 +352,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_held_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, keeps: &str, buffers: &[i64], place: Option<(i64, bool)>, function: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_held_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, keeps: &str, buffers: &[i64], place: Option<(i64, bool)>, function: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let key = nikaia_std::index::or(self.keep_plan_key(&walk, function), || "".into());
         let plan = self.keep_plans.get(nikaia_std::index::as_text(&key));
         let parts: collections::BTreeSet<i64> = nikaia_std::index::or(match plan.as_ref().map(|__nikaia_it| &__nikaia_it.plain_parts) {
@@ -388,7 +388,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_held_arms_plain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, value: &Expr, parts: &collections::BTreeSet<i64>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_held_arms_plain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, value: &Expr, parts: &collections::BTreeSet<i64>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         match value {
             Expr::If { then_branch, else_branch, .. } => {
                 let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
@@ -412,7 +412,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_held_arm<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, keeps: &str, buffer: i64, parts: &collections::BTreeSet<i64>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_held_arm<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, keeps: &str, buffer: i64, parts: &collections::BTreeSet<i64>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match value {
             Expr::If { cond, then_branch, else_branch, .. } => {
                 let cond = nikaia_std::boxed::open(cond);
@@ -441,7 +441,7 @@ impl EmitState {
         }
         Ok(())
     }
-    pub(crate) fn emit_held_fields(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, value: &Expr, named: Option<collections::BTreeMap<String, (i64, bool)>>, place: Option<(i64, bool)>, buffers: &[i64], packed: bool) -> Option<String> {
+    pub(crate) fn emit_held_fields(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr, named: Option<collections::BTreeMap<String, (i64, bool)>>, place: Option<(i64, bool)>, buffers: &[i64], packed: bool) -> Option<String> {
         let name = match value {
             Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
             _ => return None,
@@ -486,7 +486,7 @@ impl EmitState {
         let joined = nikaia_std::block::Text::from(at.join(", "));
         Some(format!("[{}]", joined))
     }
-    pub(crate) fn emit_held_view_fields(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, name: &str) -> i64 {
+    pub(crate) fn emit_held_view_fields(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> i64 {
         let mut count: i64 = 0;
         for item in world.items.iter() {
             match &item.node {
@@ -499,7 +499,7 @@ impl EmitState {
         }
         count
     }
-    pub(crate) fn emit_held_field_at(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, name: &str, written: &str, place: Option<(i64, bool)>, buffers: &[i64]) -> Option<String> {
+    pub(crate) fn emit_held_field_at(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: &str, written: &str, place: Option<(i64, bool)>, buffers: &[i64]) -> Option<String> {
         let mut declared: Option<Vec<FieldDef>> = None;
         for item in world.items.iter() {
             match &item.node {
@@ -521,7 +521,7 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_keeps_received_on(world: &EmitWorld<'_, '_, '_, '_, '_>, value: &Expr) -> Option<String> {
+pub(crate) fn emit_keeps_received_on(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<String> {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]

@@ -37,34 +37,28 @@ fn compile(nikaia: String, tmp: ref fs::Root, more: Vec[String]) -> String throw
 	for arg in more {
 		args.push(arg.clone())
 	}
-	let ran = process::run(
+	let ran = process::command(
 		nikaia,
-		args; dir: at,
-		env: [
-			("NIKAIA_RUSTC_WRAPPER", "1"),
-			("NIKAIA_GEN_DIR", f"{at}/gen"),
-			("NIKAIA_CACHE_DIR", f"{at}/cache"),
-			("NIKAIA_WRAPPER_TRACE", f"{at}/trace"),
-		],
-	)
-	let said = process::run(
+		args,
+	).dir(at).env("NIKAIA_RUSTC_WRAPPER", "1").env("NIKAIA_GEN_DIR", f"{at}/gen").env("NIKAIA_CACHE_DIR", f"{at}/cache").env("NIKAIA_WRAPPER_TRACE", f"{at}/trace").run()
+	let said = process::command(
 		"sh",
 		["-c", f"grep ' rustc ' {at}/trace | sed 's/^p //'; rm -f {at}/trace; wc -l < {at}/count"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	return f"exit {ran.code}; {said.replace("\n", "; compiled ")}"
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/out"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/out"]).run()
 	fs::write("src/main.nika", tmp, "fn main() throws {\n\tprintln(\"hi\")\n}\n")
 	fs::write(
 		"rustc.sh",
 		tmp,
 		"#!/bin/sh\nif [ \"$1\" = \"-vV\" ]; then exec rustc -vV; fi\nout=\"\"\nwhile [ $# -gt 0 ]; do [ \"$1\" = \"--out-dir\" ] && out=\"$2\"; shift; done\necho compiled >> \"$out/../count\"\n: > \"$out/p.d\"; : > \"$out/p\"; : > \"$out/p.symtab.out\"\n",
 	)
-	process::run("chmod", ["+x", f"{tmp.path().to_text()}/rustc.sh"])
+	process::command("chmod", ["+x", f"{tmp.path().to_text()}/rustc.sh"]).run()
 	println(f"rustc: {compile(nikaia, tmp, [])}")
 	println(f"rustc again: {compile(nikaia, tmp, [])}")
 	println(f"kani: {compile(nikaia, tmp, ["--kani-compiler"])}")

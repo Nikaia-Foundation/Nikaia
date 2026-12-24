@@ -17,9 +17,9 @@ fn toolchain(repo: String) -> String throws {
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     for pushed in ["local 8dd3d1da", "local 8dd3d1da (56c79be2 A check; 8dd3d1da its CI)", "8dd3d1da", "  local  8dd3d1da  "] {
-        let out = process::run(nikaia.clone(), ["run", "scripts/release.nika", "--", "--sha", pushed.clone()]; dir: repo.clone()).stdout.trim().clone()
+        let out = process::command(nikaia, ["run", "scripts/release.nika", "--", "--sha", pushed.clone()]).dir(repo).run().stdout.trim().clone()
         println(f"[{pushed}] -> {out}")
     }
 }

@@ -1,8 +1,8 @@
 //! What the C boundary lends: a view, and no raw pointer
-//! ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D5).
+//! ([ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D5).
 //!
 //! `extern { fn malloc(size: usize) -> Pointer[u8] }` was refused with
-//! `NK1135`, and [ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) left
+//! `NK1135`, and [ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) left
 //! it that way on purpose — *a pointer that outlives what it points at wants a
 //! record with a lifetime story, not a name.* What that cost was most of C:
 //! every function whose signature has a pointer in it was unwritable, so
@@ -167,7 +167,7 @@ fn the_shapes_do_not_fit_each_other() {
 /// **`ref mut` is the C boundary's and nowhere else's** (`NK1158`), and since
 /// 0.0.127 that is the whole of the rule
 /// ([ADR-179](../../../docs/specification/adr/adr-179.md) D1, which supersedes
-/// [ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D5 in part).
+/// [ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D5 in part).
 ///
 /// A parameter this language may change is written `mut name: T`
 /// (ADR-views-v5 D3) — the word goes
@@ -455,7 +455,7 @@ fn an_opaque_handle_is_an_address_and_a_cleanup() {
     // a handle **is** the address, so what C is handed is the pointer.
     assert!(rust.contains("#[repr(transparent)]"), "{rust}");
     // The hull is **non-null**, which is
-    // [ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D11: a handle holds
+    // [ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D11: a handle holds
     // an address and `T?` is the absence of one, so `Option<T>` is the same
     // machine word and `ref mut T?` is `T **`.
     assert!(
@@ -464,7 +464,7 @@ fn an_opaque_handle_is_an_address_and_a_cleanup() {
     );
     // Part I 6.4's `cleanup` read at the C boundary: the release runs at the
     // end of the handle's scope, so a handle cannot be forgotten.
-    assert!(rust.contains("impl Drop for FILE"), "{rust}");
+    assert!(rust.contains("impl ::core::ops::Drop for FILE"), "{rust}");
     assert!(
         rust.contains("let _released = unsafe { fclose(self.lent()) };"),
         "{rust}"
@@ -488,7 +488,7 @@ fn a_handle_is_lent_and_only_its_release_takes_it() {
          \x20   opaque type FILE released by fclose\n\
          \x20   fn fopen(path: ref Array[u8], mode: ref Array[u8]) -> FILE\n\
          \x20   fn fclose(f: FILE) -> i32\n\
-         \x20   fn fileno(f: FILE) -> i32\n\
+         \x20   fn fileno(ref f: FILE) -> i32\n\
          }\n\
          \n\
          fn main() throws {\n\
@@ -573,7 +573,7 @@ extern {
     opaque type FILE released by fclose
     fn fopen(path: ref Array[u8], mode: ref Array[u8]) -> FILE
     fn fclose(f: FILE) -> i32
-    fn fileno(f: FILE) -> i32
+    fn fileno(ref f: FILE) -> i32
 }
 
 fn main() throws {
@@ -631,7 +631,7 @@ fn returned_text_is_copied_by_std() {
     let rust = lowered(source);
     // The declaration hands back the **address**, and the hull goes on at the
     // call, where the claim it made can be checked
-    // ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D12). The copy is a
+    // ([ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D12). The copy is a
     // `std` call with no `unsafe` of the program's own around it.
     assert!(
         rust.contains("fn getenv(name: *const u8) -> Option<nikaia_std::foreign::CText>;"),
@@ -715,7 +715,7 @@ fn main() throws {
 }
 
 /// **A handle that may be absent is a `T?`**
-/// ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D10), meaning what it
+/// ([ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D10), meaning what it
 /// means everywhere else: `??` and `?.` are how a program gets past it.
 #[test]
 fn a_handle_may_be_absent() {
@@ -893,14 +893,14 @@ fn main() throws {
 }
 
 /// **`sqlite3` from end to end**
-/// ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) step 5), which is
+/// ([ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) step 5), which is
 /// that record's own check that its four decisions are enough — for a **real
 /// library's** surface rather than for four libc calls.
 ///
 /// Everything the boundary offers is in `examples/sqlite/src/main.nika` and nothing
 /// else is: a buffer lent for the call, an opaque handle with its `cleanup`, a
 /// handle that may be absent filled through an out-parameter
-/// ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D10), and text the
+/// ([ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D10), and text the
 /// library owns copied once by `std`. What closes the database and the
 /// statement is written **nowhere**.
 ///
@@ -923,13 +923,17 @@ fn sqlite3_from_end_to_end() {
         // D1: a buffer lent for the call.
         "sql: *const u8",
         // D3: a handle, its cleanup, and the lending.
-        "impl Drop for sqlite3",
-        "sqlite3_step(stmt.lent())",
-        // ADR-c-boundary-v1 D10 and D11: the out-parameter, one pointer to one pointer.
+        "impl ::core::ops::Drop for sqlite3",
+        "sqlite3_step(stmt.lent_mut())",
+        // ADR-c-boundary-v2 D10 and D11: the out-parameter, one pointer to one pointer.
         "out: *mut Option<sqlite3>",
         "let mut slot: Option<sqlite3> = None;",
         // D4: text the library owns, copied by `std`.
         "foreign::CStr::maybe(sqlite3_column_text(",
+        // D15, D19: memory a handle owns, made a run of the length it is
+        // declared with.
+        "#[link_name = \"sqlite3_column_blob\"]",
+        "core::slice::from_raw_parts(address, length as usize)",
     ] {
         assert!(
             rust.contains(expected),
@@ -965,7 +969,7 @@ fn sqlite3_from_end_to_end() {
     let _ = std::fs::remove_dir_all(&copy);
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout).trim(),
-        "opened 0\nprepared 0\nstepped 100\nhello, C",
+        "opened 0\nprepared 0\nstepped 100\nhello, C\nblob 3 bytes, first 1",
         "{}",
         String::from_utf8_lossy(&ran.stderr)
     );

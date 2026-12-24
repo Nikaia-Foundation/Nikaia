@@ -19,7 +19,7 @@ pub(crate) fn emit_is_a_par_fold(rule: &GrammarRule) -> bool {
     false
 }
 
-pub(crate) fn emit_either_at(world: &EmitWorld<'_, '_, '_, '_, '_>, item: &Item, own: &str, at: i64) -> i64 {
+pub(crate) fn emit_either_at(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, item: &Item, own: &str, at: i64) -> i64 {
     match item {
         Item::Fn { name, args, .. } => {
             let name = *name;
@@ -33,7 +33,7 @@ pub(crate) fn emit_either_at(world: &EmitWorld<'_, '_, '_, '_, '_>, item: &Item,
     -1
 }
 
-pub(crate) fn emit_callee_text(world: &EmitWorld<'_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
+pub(crate) fn emit_callee_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -59,7 +59,7 @@ pub(crate) fn integer_limit_below(path: &str) -> String {
 }
 
 impl EmitState {
-    pub(crate) fn enters_a_grammar(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
+    pub(crate) fn enters_a_grammar(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
         match receiver {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -71,7 +71,7 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn emit_enters_by_path(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn emit_enters_by_path(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
@@ -84,7 +84,7 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn a_tail_that_enters_a_grammar(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, stmt: &Stmt) -> bool {
+    pub(crate) fn a_tail_that_enters_a_grammar(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt) -> bool {
         let mut inside: Vec<&Expr> = vec![];
         match stmt {
             Stmt::Expr(expr) => { inside = visited_in_expr(expr); },
@@ -100,8 +100,8 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn uses_driver(&self, world: &EmitWorld<'_, '_, '_, '_, '_>) -> bool { emit_uses_driver(world, &self.grammars) }
-    pub(crate) fn either_param(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, callee: &str, at: i64) -> bool {
+    pub(crate) fn uses_driver(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>) -> bool { emit_uses_driver(world, &self.grammars) }
+    pub(crate) fn either_param(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, callee: &str, at: i64) -> bool {
         let own = emit_base(callee);
         let mut seen = 0;
         for item in world.items.iter() {
@@ -122,7 +122,7 @@ impl EmitState {
         }
         seen > 0
     }
-    pub(crate) fn takes_either_by_impl(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, callee: &str, at: i64) -> bool {
+    pub(crate) fn takes_either_by_impl(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, callee: &str, at: i64) -> bool {
         if callee.contains("::") {
             let found = self.own_contracts.functions.get(nikaia_std::index::as_text(&callee));
             if found.is_some() {
@@ -145,7 +145,7 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn either_result(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    pub(crate) fn either_result(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         let func = match value {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
             _ => return false,
@@ -176,7 +176,7 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn either_catch_parts(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, guarded: &Expr) -> Vec<bool> {
+    pub(crate) fn either_catch_parts(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> Vec<bool> {
         let mut lets: Vec<&Block> = vec![];
         let value = either_catch_value(guarded, &mut lets);
         let mut parts: Vec<bool> = vec![];
@@ -199,7 +199,7 @@ impl EmitState {
         if !any { return vec![]; }
         parts
     }
-    pub(crate) fn either_catch_tuple(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, value: &Expr, lets: &[&Block]) -> Vec<bool> {
+    pub(crate) fn either_catch_tuple(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr, lets: &[&Block]) -> Vec<bool> {
         let inner = either_catch_value(value, &mut vec![]);
         let func = match inner {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
@@ -245,7 +245,7 @@ impl EmitState {
         }
         vec![]
     }
-    pub(crate) fn either_catch_whole(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, value: &Expr, lets: &[&Block]) -> bool {
+    pub(crate) fn either_catch_whole(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr, lets: &[&Block]) -> bool {
         let inner = either_catch_value(value, &mut vec![]);
         match inner {
             Expr::Variable(name, _) => {
@@ -265,7 +265,7 @@ impl EmitState {
             _ => return self.either_result(world, inner),
         }
     }
-    pub(crate) fn note_either_arms(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, value: &Expr, function: &str) -> bool {
+    pub(crate) fn note_either_arms(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, value: &Expr, function: &str) -> bool {
         let kind = call_either_kind(world.words, world.items, function);
         if kind == 0 { return false; }
         let mut leaves: Vec<&Expr> = vec![];
@@ -288,7 +288,7 @@ impl EmitState {
         }
         true
     }
-    pub(crate) fn note_owned_either_arms(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, value: &Expr, function: &str) {
+    pub(crate) fn note_owned_either_arms(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, value: &Expr, function: &str) {
         if call_returns_either(world.words, world.items, function) { return; }
         let mut leaves: Vec<&Expr> = vec![];
         emit_choice_leaves(value, &mut leaves);
@@ -298,7 +298,7 @@ impl EmitState {
             if self.either_result(world, leaf) { walk.owned_either_arms.insert(node_key(leaf)); }
         }
     }
-    pub(crate) fn note_owned_let_arms(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, value: &Expr) {
+    pub(crate) fn note_owned_let_arms(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, value: &Expr) {
         let mut declared = false;
         let mut nullable = false;
         let choice: &Expr = match value {
@@ -350,8 +350,8 @@ impl EmitState {
             }
         }
     }
-    pub(crate) fn either_into_owned(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, value: &Expr, function: &str, at: i64) -> bool { !self.facts.lent_returns.contains(&at) && !call_returns_either(world.words, world.items, function) && self.either_result(world, value) }
-    pub(crate) fn ledger_either_result(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    pub(crate) fn either_into_owned(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr, function: &str, at: i64) -> bool { !self.facts.lent_returns.contains(&at) && !call_returns_either(world.words, world.items, function) && self.either_result(world, value) }
+    pub(crate) fn ledger_either_result(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         let func = match value {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
             _ => return false,
@@ -360,7 +360,7 @@ impl EmitState {
         if !callee.contains("::") || !self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&callee)) { return false; }
         self.either_result(world, value)
     }
-    pub(crate) fn owned_text_field(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, owner: &str, field: &str) -> bool {
+    pub(crate) fn owned_text_field(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, owner: &str, field: &str) -> bool {
         for item in world.items.iter() {
             match &item.node {
                 Item::Struct { name, fields, .. } => {
@@ -372,7 +372,7 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn either_field(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, owner: &str, field: winnow_grammar::Symbol) -> bool {
+    pub(crate) fn either_field(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, owner: &str, field: winnow_grammar::Symbol) -> bool {
         let wanted = world.words.resolve(field);
         if owner.contains("::") {
             let found = self.own_contracts.types.get(nikaia_std::index::as_text(&owner));
@@ -393,7 +393,7 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn is_variant(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, owner: &str, variant: &str) -> bool {
+    pub(crate) fn is_variant(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, owner: &str, variant: &str) -> bool {
         for item in world.items.iter() {
             match &item.node {
                 Item::Enum { name, variants, .. } => {
@@ -407,7 +407,7 @@ impl EmitState {
         for each in entry.variants.iter() { if each.name == variant { return true; } }
         false
     }
-    pub(crate) fn decided_by_its_lambda(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, func: &Expr) -> bool {
+    pub(crate) fn decided_by_its_lambda(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> bool {
         let name = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.lambda_decides(&unaliased_in(world.aliases, &name))
     }
@@ -418,7 +418,7 @@ impl EmitState {
         let found = match self.shared.get(nikaia_std::index::as_text(&key)).copied() { Some(__nikaia_value) => __nikaia_value, None => return Count::Atomic };
         found
     }
-    pub(crate) fn quiet_lock(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, scope: &EmitScope, lock: &Expr) -> bool {
+    pub(crate) fn quiet_lock(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, scope: &EmitScope, lock: &Expr) -> bool {
         let function = if scope.function != "" { nikaia_std::block::Text::from(scope.function.to_string()) } else { nikaia_std::block::Text::from(walk.keep_function.to_string()) };
         match lock {
             Expr::Variable(name, _) => { let name = *name; self.quiet.contains(nikaia_std::index::as_text(&(format!("{}::{}", function, emit_text(world, name))))) },
@@ -426,17 +426,17 @@ impl EmitState {
         }
     }
     #[inline(always)]
-    pub(crate) fn emit_any_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, statement: i64, all: &[Expr]) -> bool {
+    pub(crate) fn emit_any_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, statement: i64, all: &[Expr]) -> bool {
         for each in all.iter() { if self.branch_can_fail(world, statement, each) { return true; } }
         false
     }
     #[inline(always)]
-    pub(crate) fn emit_config_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, statement: i64, config: &[ConfigArg]) -> bool {
+    pub(crate) fn emit_config_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, statement: i64, config: &[ConfigArg]) -> bool {
         for each in config.iter() { if self.branch_can_fail(world, statement, &each.value) { return true; } }
         false
     }
-    pub(crate) fn emit_method_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, statement: i64, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg]) -> bool { self.enters_a_grammar(world, receiver, method) || self.method_can_fail(node_key(receiver)) || self.branch_can_fail(world, statement, receiver) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config) }
-    pub(crate) fn emit_block_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, statement: i64, block: &Block) -> bool {
+    pub(crate) fn emit_method_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, statement: i64, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg]) -> bool { self.enters_a_grammar(world, receiver, method) || self.method_can_fail(node_key(receiver)) || self.branch_can_fail(world, statement, receiver) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config) }
+    pub(crate) fn emit_block_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, statement: i64, block: &Block) -> bool {
         for stmt in block.stmts.iter() {
             let at = stmt.span.start as i64;
             if nikaia_std::index::or(self.facts.settle_lets.get(&at), || false) { return true; }
@@ -450,7 +450,7 @@ impl EmitState {
         false
     }
     #[inline(always)]
-    pub(crate) fn emit_handler_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, statement: i64, handler: &Block) -> bool {
+    pub(crate) fn emit_handler_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, statement: i64, handler: &Block) -> bool {
         for stmt in handler.stmts.iter() {
             match &stmt.node {
                 Stmt::Expr(value) => { if self.branch_can_fail(world, statement, value) { return true; } },
@@ -459,7 +459,7 @@ impl EmitState {
         }
         false
     }
-    pub fn branch_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, statement: i64, value: &Expr) -> bool {
+    pub fn branch_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, statement: i64, value: &Expr) -> bool {
         match value {
             Expr::Call { func, args, config, .. } => {
                 let func = nikaia_std::boxed::open(func);
@@ -501,21 +501,31 @@ impl EmitState {
 }
 
 impl EmitState {
-    pub fn path(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, trusting: bool, unpinned: bool, segments: &[String]) -> String {
+    pub fn path(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, trusting: bool, unpinned: bool, segments: &[String]) -> String {
         if segments.len() == 2 && *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } == "scalar" && *unsafe { nikaia_std::proven::read(&segments, (1) as usize) } == "from" { return String::from("nikaia_std::num::scalar_from"); }
         if segments.len() == 2 && *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } == "int" && (*unsafe { nikaia_std::proven::read(&segments, (1) as usize) } == "MIN" || *unsafe { nikaia_std::proven::read(&segments, (1) as usize) } == "MAX") { return integer_limit_below(&nikaia_std::block::Text::from(segments.join("::"))); }
-        if segments.len() == 2 && *unsafe { nikaia_std::proven::read(&segments, (1) as usize) } == "new" {
-            if unpinned && (*unsafe { nikaia_std::proven::read(&segments, (0) as usize) } == "HashMap" || *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } == "HashSet") { return format!("{}::default", *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }); }
-            let chosen = self.map_name(trusting, unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
-            if chosen == "HashMap" { return String::from("HashMap::<_, _>::default"); }
-            if chosen != *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } { return format!("{}::default", chosen); }
+        if segments.len() == 2 && *unsafe { nikaia_std::proven::read(&segments, (1) as usize) } == "new" && !self.prelude_taken.contains(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }))) {
+            let made = self.map_constructor(trusting, unpinned, unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
+            if made.is_some() { return made.unwrap(); }
         }
         let mut mapped: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        mapped.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() { mapped.push_in(escaped_name(&self.map_name(trusting, segment)), nikaia_std::block::place::Block); }
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, segment) = __nikaia_item; 
+            let named = if at == 0 { self.bare_map_name(trusting, segment) } else { self.map_name(trusting, segment) };
+            mapped.push_in(escaped_name(&named), nikaia_std::block::place::Block);
+        } } } }
         let joined = nikaia_std::block::Text::from(mapped.join("::"));
         unaliased_in(world.aliases, &joined)
     }
-    pub(crate) fn written_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, crossings: bool, trusting: bool, name: &str, count: &Count) -> String {
+    pub(crate) fn map_constructor(&self, trusting: bool, unpinned: bool, name: &str) -> Option<String> {
+        if unpinned && (name == "HashMap" || name == "HashSet") { return Some(format!("{}::default", name)); }
+        let chosen = self.map_name(trusting, name);
+        if chosen == "HashMap" { return Some(String::from("HashMap::<_, _>::default")); }
+        if chosen != name { return Some(format!("{}::default", chosen)); }
+        None
+    }
+    pub fn module_constructor(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, trusting: bool, unpinned: bool, name: &str) -> String { nikaia_std::index::or(self.map_constructor(trusting, unpinned, name), || self.path(world, trusting, unpinned, &vec![nikaia_std::block::Text::from(name.to_string()), String::from("new")]).into()) }
+    pub(crate) fn written_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, crossings: bool, trusting: bool, name: &str, count: &Count) -> String {
         if name == "Shared" { return rust_name(&count); }
         if name == "Locked" {
             if !crossings { return lock_name(&Count::Plain); }
@@ -525,13 +535,13 @@ impl EmitState {
         let mapped = self.mapped_path(trusting, name);
         unaliased_in(world.aliases, &mapped)
     }
-    pub(crate) fn hull_new(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, crossings: bool, trusting: bool, name: &str, count: &Count) -> Option<Vec<String>> {
+    pub(crate) fn hull_new(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, crossings: bool, trusting: bool, name: &str, count: &Count) -> Option<Vec<String>> {
         if name == "Shared" { return Some(vec![self.written_name(world, crossings, trusting, "Shared", &count)]); }
         if name == "Locked" { return Some(vec![self.written_name(world, crossings, trusting, "Locked", &count)]); }
         if name == "SharedMut" { return Some(vec![self.written_name(world, crossings, trusting, "Shared", &count), self.written_name(world, crossings, trusting, "Locked", &count)]); }
         None
     }
-    pub(crate) fn attributes_read(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, wanted: &str, args: &[Expr], texts: &[String]) -> String {
+    pub(crate) fn attributes_read(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, wanted: &str, args: &[Expr], texts: &[String]) -> String {
         let mut written: String = String::from("");
         if !args.is_empty() { written = nikaia_std::index::or(emit_callee_text(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }), || "".into()); }
         let asked = unaliased_in(world.aliases, &written);
@@ -553,7 +563,7 @@ impl EmitState {
 }
 
 #[inline(always)]
-pub(crate) fn emit_is_a_shape_bound(world: &EmitWorld<'_, '_, '_, '_, '_>, bound: &str) -> bool {
+pub(crate) fn emit_is_a_shape_bound(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, bound: &str) -> bool {
     if bound != "Struct" && bound != "Enum" { return false; }
     for item in world.items.iter() {
         match &item.node {
@@ -568,7 +578,7 @@ pub(crate) fn emit_is_a_shape_bound(world: &EmitWorld<'_, '_, '_, '_, '_>, bound
 }
 
 #[inline(always)]
-pub(crate) fn emit_is_the_hash_bound(world: &EmitWorld<'_, '_, '_, '_, '_>, bound: &str) -> bool {
+pub(crate) fn emit_is_the_hash_bound(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, bound: &str) -> bool {
     if bound != "Hash" { return false; }
     for item in world.items.iter() {
         match &item.node {
@@ -582,13 +592,13 @@ pub(crate) fn emit_is_the_hash_bound(world: &EmitWorld<'_, '_, '_, '_, '_>, boun
     true
 }
 
-pub(crate) fn emit_bounded_with(world: &EmitWorld<'_, '_, '_, '_, '_>, param: &GenericParam, args: &[String]) -> String {
+pub(crate) fn emit_bounded_with(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, param: &GenericParam, args: &[String]) -> String {
     let name = escaped_name(world.words.resolve(param.name));
     let mut bounds: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, bound) = __nikaia_item; 
         let written = escaped_name(world.words.resolve(*bound));
-        if emit_is_the_hash_bound(world, &written) { bounds.push_in(String::from("::core::hash::Hash + Eq"), nikaia_std::block::place::Block); } else if !emit_is_a_shape_bound(world, &written) {
+        if emit_is_the_hash_bound(world, &written) { bounds.push_in(String::from("::core::hash::Hash + ::core::cmp::Eq"), nikaia_std::block::place::Block); } else if !emit_is_a_shape_bound(world, &written) {
             let given = if at < args.len() as i64 { nikaia_std::block::Text::from((*(&args[nikaia_std::index::at(at)])).to_string()) } else { String::new() };
             bounds.push_in(format!("{}{}", written, given), nikaia_std::block::place::Block);
         }
@@ -598,7 +608,7 @@ pub(crate) fn emit_bounded_with(world: &EmitWorld<'_, '_, '_, '_, '_>, param: &G
     format!("{}: {}", name, joined)
 }
 
-pub(crate) fn emit_below_an_enum_named(world: &EmitWorld<'_, '_, '_, '_, '_>, wanted: &str) -> bool {
+pub(crate) fn emit_below_an_enum_named(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, wanted: &str) -> bool {
     for item in world.items.iter() {
         match &item.node {
             Item::Enum { name, .. } => {
@@ -612,7 +622,7 @@ pub(crate) fn emit_below_an_enum_named(world: &EmitWorld<'_, '_, '_, '_, '_>, wa
 }
 
 #[inline(always)]
-pub(crate) fn emit_enters_a_parallel_rule(grammars: &collections::BTreeMap<String, GrammarDef>, world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+pub(crate) fn emit_enters_a_parallel_rule(grammars: &collections::BTreeMap<String, GrammarDef>, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
     match expr {
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -630,7 +640,7 @@ pub(crate) fn emit_enters_a_parallel_rule(grammars: &collections::BTreeMap<Strin
     false
 }
 
-pub(crate) fn emit_uses_driver(world: &EmitWorld<'_, '_, '_, '_, '_>, grammars: &collections::BTreeMap<String, GrammarDef>) -> bool {
+pub(crate) fn emit_uses_driver(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, grammars: &collections::BTreeMap<String, GrammarDef>) -> bool {
     for item in world.items.iter() {
         match &item.node {
             Item::Fn { body, .. } => { for expr in visited_in_block(body) { if emit_enters_a_parallel_rule(grammars, world, expr) { return true; } } },

@@ -26,11 +26,11 @@ fn main() throws {
     let cache = f"NIKAIA_CACHE_DIR={tmp.path().to_text()}/cache NIKAIA_CACHE_LIMIT=64M"
     for round in 0..<rounds {
         fs::write("same_script_at_once.nika", tmp, "fn main() throws {\n" + f"    println(\"round {round}\")\n" + "}\n")
-        let all = process::run("sh", ["-c", f"for i in $(seq {runs}); do {cache} \"$0\" run \"$1\" > \"$2/out$i\" 2> \"$2/err$i\" & done; wait; cat \"$2\"/out*", nikaia.clone(), script.clone(), tmp.path().to_text()])
+        let all = process::command("sh", ["-c", f"for i in $(seq {runs}); do {cache} \"$0\" run \"$1\" > \"$2/out$i\" 2> \"$2/err$i\" & done; wait; cat \"$2\"/out*", nikaia.clone(), script.clone(), tmp.path().to_text()]).run()
         let printed = all.stdout.lines().filter(fn(line) { line == f"round {round}" }).count()
         if printed != runs {
             missing += runs - printed
-            let said = process::run("sh", ["-c", "cat \"$0\"/err* | grep -v '^ *$' | grep -m 1 -A 2 -i 'error'", tmp.path().to_text()]).stdout.trim().clone()
+            let said = process::command("sh", ["-c", "cat \"$0\"/err* | grep -v '^ *$' | grep -m 1 -A 2 -i 'error'", tmp.path().to_text()]).run().stdout.trim().clone()
             println(f"round {round}: {printed} of {runs} runs printed their line: {said.replace(tmp.path().to_text(), "T")}")
         }
     }

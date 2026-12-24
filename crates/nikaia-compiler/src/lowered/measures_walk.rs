@@ -107,7 +107,7 @@ pub(crate) fn measures_at_call<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn measures_call<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+pub(crate) fn measures_call<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     if !context.measures.on || walk.collecting || walk.checking { return; }
     let node = node_key(expr);
     let callee = match context.measures.calls.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -126,7 +126,7 @@ pub(crate) fn measures_call<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
     }
 }
 
-pub(crate) fn measures_compare<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, own: i64, handed: i64, facts: &BoundsFacts, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> i64 {
+pub(crate) fn measures_compare<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, own: i64, handed: i64, facts: &BoundsFacts, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) -> i64 {
     let kept = walk.arena.le(handed, own);
     if !bounding_proves(walk, facts, kept, &mut *ask) { return MEASURE_OPEN; }
     let zero = walk.arena.int(0);
@@ -252,7 +252,7 @@ pub(crate) fn measures_of_loop<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
     out
 }
 
-pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, stmt: &Stmt, entry: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, stmt: &Stmt, entry: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     if !context.measures.loops || walk.collecting || walk.checking { return; }
     let start = walk.at;
     if walk.proven.ended.contains_key(&start) { return; }

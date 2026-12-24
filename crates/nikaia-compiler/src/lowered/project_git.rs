@@ -83,7 +83,7 @@ pub(crate) async fn project_git_checkout(cache: &std::path::Path, url: &str, rev
 pub(crate) async fn project_git_run(dir: &std::path::Path, url: &str, args: Vec<String>) -> Result<String, nikaia_std::error::Thrown<Refused>> {
     let mut all: Vec<String> = vec![String::from("-c"), String::from("core.hooksPath=/dev/null"), String::from("-c"), String::from("advice.detachedHead=false")];
     all.extend(args);
-    let ran = match process::run("git", all, &nikaia_std::fs::path::display(&(dir)), vec![(String::from("GIT_TERMINAL_PROMPT"), String::from("0"))], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    let ran = match process::command("git", all).dir(&nikaia_std::fs::path::display(&(dir))).env("GIT_TERMINAL_PROMPT", "0").run().await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("fetching {}: `git` could not be run: {}", url, error)), &"project_git_run")) },
     };
@@ -160,7 +160,7 @@ pub(crate) async fn project_git_hash(checkout: &std::path::Path, rev: &str, subd
         if spaces != 2 { return Err(nikaia_std::error::throwing(Refused::Because(format!("reading `{}` in {}: `git cat-file` gave no object", path, nikaia_std::fs::path::display(&(checkout)))), &"project_git_hash")); }
         if end > all.len() as i64 { return Err(nikaia_std::error::throwing(Refused::Because(format!("reading `{}` in {}: `git cat-file` gave no whole object", path, nikaia_std::fs::path::display(&(checkout)))), &"project_git_hash")); }
         project_git_u64(&mut stream, size as u64);
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(at, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_count_2: usize = nikaia_std::count::of(size); for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(at, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_count_2: usize = nikaia_std::count::of(size); for __nikaia_item in __nikaia_cursor {
             if __nikaia_count_2 == 0 { break; } let __nikaia_item = *__nikaia_item; __nikaia_count_2 -= 1; let b = __nikaia_item; 
             stream.push(b);
         } } } }
@@ -180,7 +180,7 @@ pub(crate) async fn project_git_objects(checkout: &std::path::Path, objects: &co
         Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("reading the files of {}: {}", nikaia_std::fs::path::display(&(checkout)), error)), &"project_git_objects")) },
     };
     let into = nikaia_std::fs::path::join(&(nikaia_std::runtime::root_path(&(scratch))), std::path::Path::new(&("objects")));
-    let ran = match process::run("git", vec![String::from("-c"), String::from("core.hooksPath=/dev/null"), String::from("cat-file"), String::from("--batch")], &nikaia_std::fs::path::display(&(checkout)), vec![], vec![], false, None, process::Input::Text(::core::convert::Into::into(asked)), process::Stream::File(::core::convert::Into::into(nikaia_std::fs::path::display(&(into)))), process::Stream::Captured).await {
+    let ran = match process::command("git", vec![String::from("-c"), String::from("core.hooksPath=/dev/null"), String::from("cat-file"), String::from("--batch")]).dir(&nikaia_std::fs::path::display(&(checkout))).stdin(&process::Input::Text(::core::convert::Into::into(asked))).stdout(&process::Stream::File(::core::convert::Into::into(nikaia_std::fs::path::display(&(into))))).run().await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("reading the files of {}: `git` could not be run: {}", nikaia_std::fs::path::display(&(checkout)), error)), &"project_git_objects")) },
     };

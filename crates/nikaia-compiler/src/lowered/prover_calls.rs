@@ -155,7 +155,7 @@ pub(crate) fn whole_type(ty: Option<&Type>, words: &winnow_grammar::InternerCont
     t.generics.is_empty() && is_whole_number(words.resolve(t.name))
 }
 
-pub(crate) fn may_throw(call: &Expr, in_throwing: bool, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl FnMut(&str) -> String) -> bool {
+pub(crate) fn may_throw(call: &Expr, in_throwing: bool, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
     if !in_throwing { return false; }
     let name = match thrower_named(call, words, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return true };
     let function = free_function(program, words, &name);
@@ -178,7 +178,7 @@ pub(crate) fn fails_by_the_program(fails_with: &[String]) -> bool {
     false
 }
 
-pub(crate) fn thrower_named(call: &Expr, words: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String) -> Option<String> {
+pub(crate) fn thrower_named(call: &Expr, words: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<String> {
     match call {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
@@ -197,7 +197,7 @@ pub(crate) fn thrower_named(call: &Expr, words: &winnow_grammar::InternerContext
     }
 }
 
-pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -291,27 +291,27 @@ pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>,
     }
 }
 
-pub(crate) fn tail_from_outside(block: &Block, tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn tail_from_outside(block: &Block, tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return false };
     from_outside(tail, tainted, words, library, state, &mut &mut *holes_of)
 }
 
-pub(crate) fn maybe_from_outside(expr: Option<&Expr>, tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn maybe_from_outside(expr: Option<&Expr>, tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     let present = match expr { Some(__nikaia_value) => __nikaia_value, None => return false };
     from_outside(present, tainted, words, library, state, &mut &mut *holes_of)
 }
 
-pub(crate) fn any_from_outside(exprs: &[Expr], tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn any_from_outside(exprs: &[Expr], tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     for e in exprs.iter() { if from_outside(e, tainted, words, library, state, &mut &mut *holes_of) { return true; } }
     false
 }
 
-pub(crate) fn config_from_outside(config: &[ConfigArg], tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn config_from_outside(config: &[ConfigArg], tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     for c in config.iter() { if from_outside(&c.value, tainted, words, library, state, &mut &mut *holes_of) { return true; } }
     false
 }
 
-pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
+pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -430,7 +430,7 @@ pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String
     }
 }
 
-pub(crate) fn outside_source_in(exprs: &[Expr], tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
+pub(crate) fn outside_source_in(exprs: &[Expr], tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
     for e in exprs.iter() {
         let found = outside_source(e, tainted, sources, words, library, state, &mut &mut *holes_of);
         if found.is_some() { return std::convert::identity(found); }
@@ -438,7 +438,7 @@ pub(crate) fn outside_source_in(exprs: &[Expr], tainted: &collections::BTreeSet<
     None
 }
 
-pub(crate) fn outside_filled(expr: &Expr, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> Option<(String, String)> {
+pub(crate) fn outside_filled(expr: &Expr, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<(String, String)> {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -465,7 +465,7 @@ pub(crate) fn outside_filled(expr: &Expr, tainted: &collections::BTreeSet<String
     }
 }
 
-pub(crate) fn outside_fills(stmt: &Stmt, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> collections::BTreeMap<String, String> {
+pub(crate) fn outside_fills(stmt: &Stmt, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> collections::BTreeMap<String, String> {
     let mut fills: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     match stmt {
         Stmt::Expr(inner) => {
@@ -490,7 +490,7 @@ pub(crate) fn outside_fills(stmt: &Stmt, tainted: &collections::BTreeSet<String>
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn outside_fills_block<'a>(block: &'a Block, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, locals: &collections::BTreeSet<String>, fills: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, blocks: &mut Vec<&'a Block>) {
+pub(crate) fn outside_fills_block<'a>(block: &'a Block, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, locals: &collections::BTreeSet<String>, fills: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, blocks: &mut Vec<&'a Block>) {
     let mut seen = tainted.copy_owned();
     let mut named = sources.copy_owned();
     let mut inner = locals.copy_owned();
@@ -510,7 +510,7 @@ pub(crate) fn outside_fills_block<'a>(block: &'a Block, tainted: &mut collection
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, locals: &mut collections::BTreeSet<String>, declared: &mut collections::BTreeSet<String>, fills: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, blocks: &mut Vec<&'a Block>) {
+pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, locals: &mut collections::BTreeSet<String>, declared: &mut collections::BTreeSet<String>, fills: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, blocks: &mut Vec<&'a Block>) {
     match stmt {
         Stmt::Let { names, value, .. } => {
             let start = blocks.len() as i64;
@@ -530,7 +530,7 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
                 declared.insert(nikaia_std::block::Text::from(n.to_string()));
                 if outside {
                     tainted.insert(nikaia_std::block::Text::from(n.to_string()));
-                    if !source.is_empty() { sources.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(source.to_string())); }
+                    if !source.is_empty() { sources.insert(n, nikaia_std::block::Text::from(source.to_string())); }
                 } else { tainted.remove(nikaia_std::index::as_text(&n)); }
             }
             return;
@@ -547,7 +547,7 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
                 inner.insert(nikaia_std::block::Text::from(n.to_string()));
                 if outside {
                     seen.insert(nikaia_std::block::Text::from(n.to_string()));
-                    if !source.is_empty() { named.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(source.to_string())); }
+                    if !source.is_empty() { named.insert(n, nikaia_std::block::Text::from(source.to_string())); }
                 } else { seen.remove(nikaia_std::index::as_text(&n)); }
             }
             for turn in 0..2 {
@@ -701,7 +701,7 @@ impl ProverOutside {
     }
 }
 
-pub(crate) fn prover_outside(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> ProverOutside {
+pub(crate) fn prover_outside(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, state: &ProverState, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> ProverOutside {
     let mut found = ProverOutside { results: state.outside.results.copy_owned(), fields: state.outside.fields.copy_owned(), returning: collections::BTreeSet::new(), valued: collections::BTreeSet::new(), leads: collections::BTreeMap::new(), operand_valued: collections::BTreeSet::new(), starts: collections::BTreeMap::new(), unstarted: collections::BTreeSet::new(), empties: collections::BTreeSet::new() };
     let leaving = ProverLeaving::of(program, own, words);
     let mut nodes: Vec<&Expr> = vec![];
@@ -721,7 +721,7 @@ pub(crate) fn prover_outside(program: &Program, words: &winnow_grammar::Interner
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_outside_function<'a>(found: &mut ProverOutside, item: &'a Spanned<Item>, owner: Option<&str>, leaving: &ProverLeaving, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, nodes: &mut Vec<&'a Expr>, blocks: &mut Vec<&'a Block>) {
+pub(crate) fn prover_outside_function<'a>(found: &mut ProverOutside, item: &'a Spanned<Item>, owner: Option<&str>, leaving: &ProverLeaving, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, nodes: &mut Vec<&'a Expr>, blocks: &mut Vec<&'a Block>) {
     match &item.node {
         Item::Fn { name, body, ret_type, receiver, args, .. } => {
             let name = *name;
@@ -742,10 +742,10 @@ pub(crate) fn prover_outside_function<'a>(found: &mut ProverOutside, item: &'a S
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_outside_block<'a>(found: &mut ProverOutside, block: &'a Block, key: &str, tail: bool, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, proof: &mut OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, nodes: &mut Vec<&'a Expr>, blocks: &mut Vec<&'a Block>) {
+pub(crate) fn prover_outside_block<'a>(found: &mut ProverOutside, block: &'a Block, key: &str, tail: bool, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, proof: &mut OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, nodes: &mut Vec<&'a Expr>, blocks: &mut Vec<&'a Block>) {
     let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
     let before = proof.mark();
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
         match &stmt.node {
             Stmt::Let { names, value, mutable, .. } => {
@@ -863,7 +863,7 @@ pub(crate) fn prover_outside_block<'a>(found: &mut ProverOutside, block: &'a Blo
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_outside_tail<'a>(found: &mut ProverOutside, expr: &'a Expr, key: &str, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, proof: &mut OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, nodes: &mut Vec<&'a Expr>, blocks: &mut Vec<&'a Block>) {
+pub(crate) fn prover_outside_tail<'a>(found: &mut ProverOutside, expr: &'a Expr, key: &str, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, proof: &mut OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, nodes: &mut Vec<&'a Expr>, blocks: &mut Vec<&'a Block>) {
     match expr {
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
@@ -882,7 +882,7 @@ pub(crate) fn prover_outside_tail<'a>(found: &mut ProverOutside, expr: &'a Expr,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_outside_result(found: &mut ProverOutside, value: &Expr, key: &str, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn prover_outside_result(found: &mut ProverOutside, value: &Expr, key: &str, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     if !proof.operand_proved(value, &state.outside, words) { found.operand_valued.insert(nikaia_std::block::Text::from(key.to_string())); }
     found.started(key, prover_start(value, tainted, proof, words, library, state, &mut *holes_of));
     if proof.ends_empty(value, words) { found.empties.insert(nikaia_std::block::Text::from(key.to_string())); }
@@ -906,7 +906,7 @@ pub(crate) fn prover_outside_result(found: &mut ProverOutside, value: &Expr, key
     found.results.insert(nikaia_std::block::Text::from(key.to_string()), source);
 }
 
-pub(crate) fn prover_start(value: &Expr, tainted: &collections::BTreeSet<String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> Option<i64> {
+pub(crate) fn prover_start(value: &Expr, tainted: &collections::BTreeSet<String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<i64> {
     if literal_only(value) { return Some(-1); }
     match value {
         Expr::If { then_branch, else_branch, .. } => {
@@ -972,7 +972,7 @@ pub(crate) fn prover_start(value: &Expr, tainted: &collections::BTreeSet<String>
     None
 }
 
-pub(crate) fn prover_start_tail(block: &Block, tainted: &collections::BTreeSet<String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> Option<i64> {
+pub(crate) fn prover_start_tail(block: &Block, tainted: &collections::BTreeSet<String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<i64> {
     if block.stmts.len() != 1 { return None; }
     let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return None };
     prover_start(tail, tainted, proof, words, library, state, &mut &mut *holes_of)
@@ -1077,7 +1077,7 @@ pub(crate) enum OutsideUndo {
 impl OutsideProof {
     pub(crate) fn of(args: &[FnArg], method: bool, leaving: ProverLeaving, returns: bool, empty_calls: collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> OutsideProof {
         let mut proof = OutsideProof { params: collections::BTreeMap::new(), fixed: collections::BTreeSet::new(), guarded: collections::BTreeSet::new(), joined: collections::BTreeMap::new(), clean: collections::BTreeSet::new(), operands: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), empty: collections::BTreeSet::new(), empty_calls, leaving, returns, trail: vec![] };
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
             if arg.mutable { continue; }
             let n = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
@@ -1353,7 +1353,7 @@ impl OutsideProof {
         let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.operand_proved(tail, outside, words)
     }
-    pub(crate) fn reads_clean(&self, value: &Expr, functions: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+    pub(crate) fn reads_clean(&self, value: &Expr, functions: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
         if literal_only(value) { return true; }
         match value {
             Expr::Variable(name, _) => { let name = *name; self.clean.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
@@ -1395,7 +1395,7 @@ impl OutsideProof {
         }
     }
     #[inline(always)]
-    pub(crate) fn bind(&mut self, names: &[winnow_grammar::Symbol], mutable: bool, value: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
+    pub(crate) fn bind(&mut self, names: &[winnow_grammar::Symbol], mutable: bool, value: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
         let mut leads: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let carried = names.len() == 1 && !mutable && !literal_only(value) && self.proved(value, words, &mut *holes_of, &mut leads);
         for name in names.iter() {
@@ -1450,7 +1450,7 @@ impl OutsideProof {
             _ => { },
         }
     }
-    pub(crate) fn proved(&self, value: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, leads: &mut collections::BTreeSet<i64>) -> bool {
+    pub(crate) fn proved(&self, value: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, leads: &mut collections::BTreeSet<i64>) -> bool {
         if literal_only(value) { return true; }
         match value {
             Expr::If { then_branch, else_branch, .. } => {
@@ -1498,7 +1498,7 @@ impl OutsideProof {
         }
         true
     }
-    pub(crate) fn proved_tail(&self, block: &Block, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, leads: &mut collections::BTreeSet<i64>) -> bool {
+    pub(crate) fn proved_tail(&self, block: &Block, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, leads: &mut collections::BTreeSet<i64>) -> bool {
         if block.stmts.len() != 1 { return false; }
         let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.proved(tail, words, &mut &mut *holes_of, leads)
@@ -1713,7 +1713,7 @@ pub(crate) fn always_leaves(block: &Block, leaving: &ProverLeaving, words: &winn
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &str, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &str, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     match expr {
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
@@ -1730,7 +1730,7 @@ pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &
                 match &field.value {
                     None => {
                         if tainted.contains(nikaia_std::index::as_text(&named)) {
-                            found.fields.insert(nikaia_std::block::Text::from(at.to_string()), nikaia_std::index::or(match *nikaia_std::index::get(&sources, named) {
+                            found.fields.insert(at, nikaia_std::index::or(match *nikaia_std::index::get(&sources, named) {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
                             }, || nikaia_std::block::Text::from(named.to_string()).into()));
@@ -1739,7 +1739,7 @@ pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &
                     Some(given) => {
                         if from_outside(given, tainted, words, library, state, &mut *holes_of) {
                             let source = nikaia_std::index::or(outside_source(given, tainted, sources, words, library, state, &mut *holes_of), || nikaia_std::block::Text::from(at.to_string()).into());
-                            found.fields.insert(nikaia_std::block::Text::from(at.to_string()), source);
+                            found.fields.insert(at, source);
                         }
                     },
                 }

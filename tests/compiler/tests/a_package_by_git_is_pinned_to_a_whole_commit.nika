@@ -20,7 +20,7 @@ fn main() throws {
 	let nikaia = toolchain()
 	let scratch = fs::scratch()
 	let tmp = scratch.path().to_text()
-	process::run("mkdir", ["-p", f"{tmp}/src"])
+	process::command("mkdir", ["-p", f"{tmp}/src"]).run()
 	fs::write("src/main.nika", scratch, "fn main() throws { println(\"hi\") }\n")
 	let url = "https://example.invalid/lib"
 	let rev = "537cde1b055f38066d4e47de21c76fa984f26fdf"
@@ -35,7 +35,7 @@ fn main() throws {
 	]
 	for entry in entries {
 		fs::write("nikaia.toml", scratch, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {entry}\n")
-		let out = process::run(nikaia, ["build"]; dir: tmp, env: [("RUST_BACKTRACE", "0")])
+		let out = process::command(nikaia, ["build"]).dir(tmp).env("RUST_BACKTRACE", "0").run()
 		println(f"exit {out.code}: {out.stderr.trim().replace(tmp, "TMP")}")
 	}
 }

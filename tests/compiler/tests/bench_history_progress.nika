@@ -26,7 +26,7 @@ fn root() -> String throws {
 fn tool(nikaia: String, repo: String, dir: String, words: Vec[String]) throws {
 	let mut args: Vec[String] = ["run", f"{repo}/tools/bench-history.nika", "--"]
 	for w in words { args.push(w.clone()) }
-	let r = process::run(nikaia, args; dir: dir)
+	let r = process::command(nikaia, args).dir(dir).run()
 	print(r.stdout)
 	if !r.ok { println(f"refused: {r.stderr.trim()}") }
 }

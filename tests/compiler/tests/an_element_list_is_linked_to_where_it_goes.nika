@@ -1,0 +1,29 @@
+// A list inside a list is linked to where it goes, as a list by itself is
+// (ADR-text-representation-v2 D16, #980): handed to a `mut` parameter, pushed
+// into, and bound by a `let` first.
+fn add(mut all: Vec[String], x: String) {
+	all.push(x.clone())
+}
+
+fn count(v: Vec[Vec[String]]) -> i64 {
+	return v.len()
+}
+
+fn main() throws {
+	let mut lists: Vec[Vec[String]] = [[], ["q"]]
+	add(lists[1], "r")
+	let mut e = lists[1]
+	add(e, "r")
+	println(lists[1].len())
+
+	let mut pushed: Vec[Vec[String]] = [["x"], []]
+	pushed[0].push(f"y{1}")
+	pushed[0][0] = f"w{2}"
+	let mut held = pushed[0]
+	held.push("lit")
+	println(f"{pushed[0].join(" ")} {pushed[1].len()}")
+
+	println(f"{count([["q"], []])} {count([[], []])}")
+	let pairs: Vec[Vec[(String, String)]] = [[], [("a", "b")]]
+	println(pairs[1][0].1)
+}

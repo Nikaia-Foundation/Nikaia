@@ -19,22 +19,23 @@
 # The x86 counts are instructions since 2026-12-21: the gate had summed
 # callgrind's `summary:` and `totals:` line of each file, twice the count,
 # and every row it blessed was halved. check.gate, recorded by plain
-# callgrind, was re-recorded 24 % under its line; check.chain's x86 row
-# follows the raise of its ARM row (owner, 2026-12-19, 7d647f766).
+# callgrind, was re-recorded 24 % under its line. check.chain's x86 row
+# had followed the raise of its ARM row (2026-12-19, 7d647f766) to 559860923;
+# #4580 won that back, and the row is lowered to its count.
 #
 # The compiler, the measured one.
-build CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia --manifest-path {repo}/Cargo.toml
+compiler CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia --manifest-path {repo}/Cargo.toml
 # The Rust references: brc's in the workspace, the
 # game's entries in a workspace of their own, the solver kernels by rustc.
 # The game and the kernels only on `callgrind-x86_64`: their x86 SIMD does
 # not build on aarch64, where only the Nikaia rows are counted.
-build CARGO_INCREMENTAL=1 cargo build --quiet --release -p brc-bench --manifest-path {repo}/Cargo.toml
-on callgrind-x86_64 build CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_TARGET_DIR={work}/game-target cargo build --quiet --release --manifest-path {repo}/benches/game/Cargo.toml --bin n-body --bin spectral-norm --bin fannkuch-redux --bin binary-trees
-on callgrind-x86_64 build mkdir -p {work}/bin && rustc --edition 2021 -C opt-level=3 -C codegen-units=1 -o {work}/bin/kernels.rust {repo}/benches/solver-workload/kernels.rs
+for brc build CARGO_INCREMENTAL=1 cargo build --quiet --release -p brc-bench --manifest-path {repo}/Cargo.toml
+on callgrind-x86_64 for n-body,spectral-norm,fannkuch-redux,binary-trees,reverse-complement-v3 build CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_TARGET_DIR={work}/game-target cargo build --quiet --release --manifest-path {repo}/benches/game/Cargo.toml --bin n-body --bin spectral-norm --bin fannkuch-redux --bin binary-trees --bin fasta
+on callgrind-x86_64 for kernels build mkdir -p {work}/bin && rustc --edition 2021 -C opt-level=3 -C codegen-units=1 -o {work}/bin/kernels.rust {repo}/benches/solver-workload/kernels.rs
 # brc's input, 100 000 rows from the fixed generator. `examples/1brc.nika`
 # beside the naive Rust entry: `benches/brc/fast.nika`, the tuned one, does
 # not build at 0.0.1556 (NK1300 on `Table::slot_of` and `Table::run`).
-build {repo}/target/release/gen 100000 {work}/measurements.txt
+for brc build {repo}/target/release/gen 100000 {work}/measurements.txt
 # The Nikaia programs, each a project of its own. The gate wrote brc's input
 # and chose its command line, so its project trusts both, as `brc.sh`'s and
 # the `[trust]` 1brc.nika's header names (ADR-trust-v1 D1, D2).
@@ -42,33 +43,62 @@ nikaia brc examples/1brc.nika trust=args,files
 nikaia n-body benches/game/n-body/speed.nika
 nikaia spectral-norm benches/game/spectral-norm/speed.nika
 nikaia fannkuch-redux benches/game/fannkuch-redux/speed.nika
+# The two game programs with a path of their own where the CPU level looks up
+# sixteen bytes in one instruction (`target::has`, #4758): the baseline level
+# x86-64 never runs it, so each is built at x86-64-v3 too. On aarch64 the
+# plain build takes that path. reverse-complement reads fasta's output.
+on callgrind-x86_64 nikaia fannkuch-redux-v3 benches/game/fannkuch-redux/speed.nika cpu=x86-64-v3
+on callgrind-x86_64 nikaia reverse-complement-v3 benches/game/reverse-complement/speed.nika trust=stdin cpu=x86-64-v3
+on callgrind-x86_64 for reverse-complement-v3 build {work}/game-target/release/fasta 250000 > {work}/fasta.input
 nikaia binary-trees benches/game/binary-trees/main.nika
 nikaia kernels benches/solver-kernels.nika
 # The VCF benchmark's programs and input (#4145, `benches/vcf/README.md`):
 # 100 000 records of the fixed GIAB-like generator, the Rust control, and
 # bcftools 1.16, cloned from GitHub and built once into `{work}/bin`. Only
 # on `callgrind-x86_64` until the arm runner records the rows.
-on callgrind-x86_64 build {nikaia} run benches/vcf/vcf.nika -- --input 100000 > {work}/vcf.input
-on callgrind-x86_64 build mkdir -p {work}/bin && rustc --edition 2021 -C opt-level=3 -C codegen-units=1 -o {work}/bin/vcf.rust {repo}/benches/vcf/control.rs
-on callgrind-x86_64 build {nikaia} run benches/vcf/vcf.nika -- --bcftools {work}
+on callgrind-x86_64 for vcf build {nikaia} run benches/vcf/vcf.nika -- --input 100000 > {work}/vcf.input
+on callgrind-x86_64 for vcf build mkdir -p {work}/bin && rustc --edition 2021 -C opt-level=3 -C codegen-units=1 -o {work}/bin/vcf.rust {repo}/benches/vcf/control.rs
+on callgrind-x86_64 for vcf build {nikaia} run benches/vcf/vcf.nika -- --bcftools {work}
 on callgrind-x86_64 nikaia vcf benches/vcf/nikaia-vcf/src/main.nika trust=stdin,args
 #
 # Compile rows, 2 %: the checker and the bounds prover on whole programs.
+# Two rules hold for them (#4588, owner 2026-12-22; `docs/measuring.md`):
+# a compile row measures the checker, never the growth of its input.
+# 1. Its input changes only on purpose. `benches/compile/drive.frozen` and
+#    `gate.frozen` are scripts/drive.nika and scripts/gate.nika as of
+#    95c726f1b (2026-12-22), and no work on `scripts/` touches them. A copy
+#    is renewed only in a commit of its own, with `--bless` and the commit it
+#    was taken at written here; one today's compiler no longer checks is
+#    renewed the same way. That is a new input, not a raise. (Not named
+#    `.nika`: the formatter's, warnings' and corpus checks read every `.nika`
+#    file of the repository.)
+# 2. Its figure is instructions per token: `<count>/<tokens>`, the tokens of
+#    the files its `reads` line names, all the source the check reads (`std`
+#    through its ledger, the only part of it a check reads). The 2 % hold
+#    against that rate, so a `std` that grows by a module turns no row red
+#    (nor one that shrinks: a red row's count is over the 2 % too).
+#    Lowering a recorded token count raises the rate and is forbidden as a
+#    raised count is.
+#
 # `packages/logic/src/sv_simplex.nika` is not here: `check --bounds` on it
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
-row check.drive compile 33148034752 2 818f8c13aa86e1f2 {nikaia} check --bounds scripts/drive.nika
-count perf-aarch64 check.drive 35792033848
-row check.gate compile 1062689445 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
-count perf-aarch64 check.gate 1043066514
+row check.drive compile 33148034752/79009 2 9ffbfff8c4c02037 {nikaia} check --bounds benches/compile/drive.frozen
+count perf-aarch64 check.drive 34438182280/79009
+reads check.drive benches/compile/drive.frozen crates/nikaia-std/std.contracts
+row check.gate compile 1062689445/28158 2 afba2507d1540049 {nikaia} check --bounds benches/compile/gate.frozen
+count perf-aarch64 check.gate 1043066514/28158
+reads check.gate benches/compile/gate.frozen crates/nikaia-std/std.contracts
 # A chain of 256 additions to one variable (#3768): the walk's fact over the
 # sum grew by a part per line, and the check cost more per line the longer
 # the chain. Recorded at fad3d8f95: x86 by `--bless`, arm64 from CI run
 # 49666958592.
-row check.chain compile 574288486 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
-count perf-aarch64 check.chain 522670500
+row check.chain compile 505379362/25520 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
+count perf-aarch64 check.chain 522670500/25520
+reads check.chain benches/sum-chain.nika crates/nikaia-std/std.contracts
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
+# Rule 1 above is that decision for every compile row.
 #
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.
 # brc.nikaia runs in {work} and names its input relatively: `examples/1brc.nika`
@@ -87,6 +117,8 @@ count perf-aarch64 spectral-norm.nikaia 58003286
 on callgrind-x86_64 row spectral-norm.rust run 39605818 1 4f44d8ca1b8c1656 RAYON_NUM_THREADS=1 {work}/game-target/release/spectral-norm 300
 row fannkuch-redux.nikaia run 60162860 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux/runtime.toml {work}/bin/fannkuch-redux 9
 count perf-aarch64 fannkuch-redux.nikaia 27498407
+on callgrind-x86_64 row fannkuch-redux-v3.nikaia run 23270516 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux-v3/runtime.toml {work}/bin/fannkuch-redux-v3 9
+on callgrind-x86_64 row reverse-complement-v3.nikaia run 4838225 1 8722f28c80fa027f NIKAIA_RUNTIME_CONFIG={work}/reverse-complement-v3/runtime.toml {work}/bin/reverse-complement-v3 < {work}/fasta.input
 on callgrind-x86_64 row fannkuch-redux.rust run 36137016 1 8240a83dc671a190 RAYON_NUM_THREADS=1 {work}/game-target/release/fannkuch-redux 9
 row binary-trees.nikaia run 176415030 1 b0af3a8c1c6ccf57 NIKAIA_RUNTIME_CONFIG={work}/binary-trees/runtime.toml {work}/bin/binary-trees 14
 count perf-aarch64 binary-trees.nikaia 172758992

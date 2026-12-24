@@ -145,7 +145,7 @@ pub(crate) fn check_texts_ends_in_literal(expr: &Expr, text: bool) -> bool {
     match expr {
         Expr::LitStr { .. } => return text,
         Expr::LitChar(_, _) => return true,
-        Expr::ListLit { items, .. } => return text && !items.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { a_text_literal_expr(item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::ListLit { items, .. } => return text && !items.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { a_text_literal_expr(item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         Expr::If { then_branch, else_branch, .. } => {
             let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
             let first = block_tail(then_branch);
@@ -648,7 +648,7 @@ pub(crate) fn check_texts_text_for(element: &Ty, item: &Expr) -> bool {
             let view = *view;
             if !view && name == "Vec" && args.len() == 1 {
                 return match item {
-                    Expr::ListLit { items: nested, .. } => !nested.is_empty() && check_texts_all_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, nested),
+                    Expr::ListLit { items: nested, .. } => if nested.is_empty() { check_texts_holds_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { check_texts_all_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, nested) },
                     _ => false,
                 };
             }
@@ -663,6 +663,31 @@ pub(crate) fn check_texts_text_for(element: &Ty, item: &Expr) -> bool {
     match item {
         Expr::Tuple(parts, _) => (parts.len() as i64) == each.len() as i64 && check_texts_tuple_all_text(&each, parts),
         _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_texts_holds_text(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    if a_plain_string(ty) { return true; }
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Ty::Named { name, args, view } => { let view = *view; !view && name == "Vec" && args.len() == 1 && check_texts_holds_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
+        Ty::Tuple(each) => {
+            for part in each.iter() { if !check_texts_holds_text(part) { return false; } }
+            return !each.is_empty();
+        },
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

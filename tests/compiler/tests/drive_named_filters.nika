@@ -16,7 +16,7 @@ fn root() -> String throws {
 }
 
 fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, paths: String) throws {
-    let out = process::run(nikaia, ["run", "scripts/drive.nika", "--", "--named-filters"]; dir: repo, stdin: process::Input::Text(paths))
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--named-filters"]).dir(repo).stdin(process::Input::Text(paths)).run()
     println(f"== {name}")
     println(out.stdout.trim())
 }
@@ -25,9 +25,9 @@ fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    case(nikaia.clone(), repo.clone(), tmp, "drive", "scripts/drive.nika\ndocs/a.md\n")
-    case(nikaia.clone(), repo.clone(), tmp, "first-word", "scripts/agent-facts.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "untested", "scripts/zz-nothing.nika\ncrates/nikaia/src/main.rs\n")
-    case(nikaia.clone(), repo.clone(), tmp, "nested", "scripts/sub/drive.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "twice", "scripts/drive.nika\nscripts/drive.nika\n")
+    case(nikaia, repo, tmp, "drive", "scripts/drive.nika\ndocs/a.md\n")
+    case(nikaia, repo, tmp, "first-word", "scripts/agent-facts.nika\n")
+    case(nikaia, repo, tmp, "untested", "scripts/zz-nothing.nika\ncrates/nikaia/src/main.rs\n")
+    case(nikaia, repo, tmp, "nested", "scripts/sub/drive.nika\n")
+    case(nikaia, repo, tmp, "twice", "scripts/drive.nika\nscripts/drive.nika\n")
 }

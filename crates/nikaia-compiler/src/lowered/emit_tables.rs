@@ -187,7 +187,7 @@ pub(crate) fn emit_tables_method_into(words: &winnow_grammar::InternerContext, o
     }
 }
 
-pub(crate) fn emit_tables_structs_beside(beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_structs_beside(beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for other in beside.iter() {
         for item in other.items.iter() {
@@ -203,7 +203,7 @@ pub(crate) fn emit_tables_structs_beside(beside: &[ParsedView<'_, '_, '_, '_, '_
     out
 }
 
-pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
         for item in unit.items.iter() {
@@ -213,19 +213,19 @@ pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, 
                 Item::Trait { name, .. } => { let name = *name; unit.text(name) },
                 _ => String::new(),
             };
-            if declared == "Result" || declared == "Option" { out.insert(declared); }
+            if nikaia_std::list::contains(&vec!["Result", "Option", "HashMap", "HashSet"], &declared) { out.insert(declared); }
         }
     }
     out
 }
 
-pub(crate) fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() { out.extend(declared_errors(unit.words, unit.items)); }
     out
 }
 
-pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
         if unit.package.is_some() { continue; }
@@ -246,7 +246,7 @@ pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_
     out
 }
 
-pub(crate) fn emit_tables_tethered(own: &Ledger, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_tethered(own: &Ledger, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, contract) in own.types.iter() { if !contract.tethered.is_empty() { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
     let none: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -272,7 +272,7 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
     out
 }
 
-pub fn emit_tables_package_borrowing(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn emit_tables_package_borrowing(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut grew = true;
     while grew {
@@ -280,7 +280,7 @@ pub fn emit_tables_package_borrowing(units: &[ParsedView<'_, '_, '_, '_, '_, '_,
         for unit in units.iter() {
             let mut more: Vec<String> = vec![];
             for held in emit_tables_borrowing_structs_beside(unit.words, unit.items, &found) { more.push(unit.text(held)); }
-            found.extend(more.iter().cloned());
+            found.extend(more);
         }
         grew = (found.len() as i64) != before;
     }

@@ -45,6 +45,11 @@ pub struct EmitWorld {
 	pub items: ref Vec[Spanned[Item]],
 	/// `std`'s contracts, as `std` ships them.
 	pub library: ref Ledger,
+	/// The own contracts' functions by a method's name, the package's index
+	/// where it made one for all its files (#4388).
+	pub own_methods: ref MethodIndex,
+	/// `library`'s functions by a method's name, made once (#4388).
+	pub library_methods: ref MethodIndex,
 	/// **The conditions a weight stood around**, by their nodes, `true` for
 	/// `@likely` (ADR-370 D3).
 	pub weights: ref collections::BTreeMap[i64, bool],
@@ -56,10 +61,6 @@ pub struct EmitState {
 	pub facts: CheckFacts,
 	/// This unit's own contracts, inferred from the source.
 	pub own_contracts: Ledger,
-	/// `own_contracts`' functions by a method's name.
-	pub own_methods: MethodIndex,
-	/// The library's functions by a method's name.
-	pub library_methods: MethodIndex,
 	/// A described crate's contracts (ADR-rust-boundary-1).
 	pub described: Ledger,
 	/// The structs and enums that hold a view, and so take a lifetime.
@@ -221,6 +222,10 @@ pub struct EmitState {
 	/// **The package is offered to Rust** (`artifact = "rust-library"`,
 	/// ADR-393 D1): its error sums are `pub`, as `std`'s are (#1447).
 	pub offered_to_rust: bool,
+	/// **The file holds a library's grammar copied for its caller**
+	/// (ADR-specialization-1 D9, #3583): another file walks its `@stream`
+	/// entries, as another package walks a `pub` grammar's.
+	pub a_copy: bool,
 	/// **Every item is `pub`** (ADR-403 D4): the package as it is lowered for
 	/// its own `tests/` programs, which reach its private names.
 	pub every_item_public: bool,
@@ -304,7 +309,7 @@ pub struct EmitWalk {
 	/// there owns what it captures (`emit_arg_future`).
 	pub in_a_pausing_kept_lambda: i64,
 	/// **How many of the program's own `unsafe` blocks the walk is inside**
-	/// (ADR-c-boundary-v1 D3, #3628): a proved operation there opens no
+	/// (ADR-c-boundary-v2 D3, #3628): a proved operation there opens no
 	/// second `unsafe`, which `rustc` would call unnecessary. It is the walk's,
 	/// not a buffer's, since the emitter writes a block's parts into buffers
 	/// of their own.
@@ -543,6 +548,10 @@ pub struct EmitWalk {
 	/// 8.2, #987): set by a block's loop for a statement that is not its
 	/// tail, so the block can finish the cell at its end.
 	pub async_keeps: bool,
+	/// **The block being written cuts into regions of its own** (ADR-327
+	/// D21): it opened with a `block::Lives`, so a `let` of `turn_regions`
+	/// in it is cut into its region.
+	pub turn_lives: bool,
 	/// The cells of rests the statement being written asked for, declared
 	/// before it once it is written.
 	pub async_kept: Vec[String],
@@ -757,6 +766,7 @@ impl EmitWalk {
 			async_pending: [],
 			async_handles: collections::BTreeMap(),
 			async_keeps: false,
+			turn_lives: false,
 			async_kept: [],
 			async_rests: [],
 			async_body_ret: null,

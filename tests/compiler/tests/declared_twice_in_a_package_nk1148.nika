@@ -12,11 +12,11 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"pk\"\nversion = \"0.1.0\"\n")
     fs::write("src/a.nika", tmp, "pub struct Row {\n    pub id: i64\n}\n")
     fs::write("src/main.nika", tmp, "fn main() {}\n\nstruct Row {\n    id: i64\n}\n")
-    let out = process::run(toolchain(), ["check", "src/main.nika"]; dir: tmp.path().to_text())
+    let out = process::command(toolchain(), ["check", "src/main.nika"]).dir(tmp.path().to_text()).run()
     print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
     println(f"exit {out.code}")
 }

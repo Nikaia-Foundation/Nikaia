@@ -37,6 +37,10 @@ impl CheckState {
         if loop_at < 0 { return; }
         let source = match room_loop_source(world, block, loop_at, &unsafe { nikaia_std::proven::read(&block.stmts, (loop_at) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return };
         if source.name == out { return; }
+        match self.binding(&source.name) {
+            None => { },
+            Some(ref local) => { if !room_a_text(&local.ty) { return; } },
+        }
         let body = match room_loop_body(&unsafe { nikaia_std::proven::read(&block.stmts, (loop_at) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return };
         if room_pushes(world, block, loop_at, body, out, &source) <= 0 { return; }
         for said in self.findings.iter() { if said.code == "NK1385" && said.span.start == span.start { return; } }
@@ -45,6 +49,13 @@ impl CheckState {
         warned.severity = CheckSeverity::Warning;
         warned.edit = room_edit(world, stmt_value(&unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node), &room);
         self.findings.push(warned);
+    }
+}
+
+pub(crate) fn room_a_text(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, .. } => name == "String" || name == "str",
+        _ => false,
     }
 }
 

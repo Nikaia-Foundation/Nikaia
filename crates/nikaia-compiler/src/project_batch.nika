@@ -167,7 +167,7 @@ fn project_batch_lowered[H: ProjectDriveWrapperHost](
 		// none, so a file of an earlier run never stands for this one: the
 		// wrapper says none, and the test harness puts them in front of
 		// what the program writes on standard error.
-		let entry = entries[k].clone()
+		let entry = entries[k]
 		fs::write(project_batch_warned(entry), fs::Root::Anywhere, warnings) catch {
 			throw ProjectDriveRefusal::Failed(f"writing the warnings of {entry.display()}: {error}")
 		}

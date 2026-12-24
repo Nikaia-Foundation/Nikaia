@@ -1,0 +1,82 @@
+== red: 
+LOCAL GREEN cargo test --test it
+LOCAL GREEN cargo test --test it
+LOCAL GREEN cargo test -p nikaia --lib
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check
+LOCAL GREEN nikaia run scripts/workgate.nika
+LOCAL GREEN nikaia test --std
+LOCAL GREEN nikaia test of the changed tests, scripts and areas
+CHECK green
+
+exit 0, steps run: 11
+== red: --lib
+LOCAL GREEN cargo test --test it
+LOCAL GREEN cargo test --test it
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check
+LOCAL GREEN nikaia run scripts/workgate.nika
+LOCAL GREEN nikaia test --std
+LOCAL GREEN nikaia test of the changed tests, scripts and areas
+LOCAL RED cargo test -p nikaia --lib:  --lib is red
+CHECK red
+cargo test -p nikaia --lib
+--lib is red
+
+exit 1, steps run: 11
+== red: --lib workgate unproved
+LOCAL GREEN cargo test --test it
+LOCAL GREEN cargo test --test it
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+LOCAL GREEN nikaia test --std
+LOCAL GREEN nikaia test of the changed tests, scripts and areas
+LOCAL RED cargo test -p nikaia --lib:  --lib is red
+LOCAL RED nikaia run scripts/unproved.nika -- --check:  unproved is red
+LOCAL RED nikaia run scripts/workgate.nika:  workgate is red
+CHECK red
+3 steps red: cargo test -p nikaia --lib; nikaia run scripts/workgate.nika; nikaia run scripts/unproved.nika -- --check
+
+cargo test -p nikaia --lib
+--lib is red
+
+nikaia run scripts/workgate.nika
+workgate is red
+
+nikaia run scripts/unproved.nika -- --check
+unproved is red
+
+3 steps red: cargo test -p nikaia --lib; nikaia run scripts/workgate.nika; nikaia run scripts/unproved.nika -- --check
+
+exit 1, steps run: 11
+== red: ledgers.nika unproved
+LOCAL GREEN cargo test --test it
+LOCAL GREEN cargo test --test it
+LOCAL GREEN cargo test -p nikaia --lib
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+LOCAL GREEN nikaia test --std
+LOCAL GREEN nikaia test of the changed tests, scripts and areas
+LOCAL RED nikaia run scripts/ledgers.nika -- --check:  ledgers.nika is red
+LOCAL RED nikaia run scripts/unproved.nika -- --check:  unproved is red
+CHECK red
+2 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/unproved.nika -- --check
+
+nikaia run scripts/ledgers.nika -- --check
+ledgers.nika is red
+(the work gate not run: it needs the log of a green check)
+
+nikaia run scripts/unproved.nika -- --check
+unproved is red
+
+2 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/unproved.nika -- --check
+
+exit 1, steps run: 10
+== red: build --lib
+
+CHECK red
+cargo build --profile fast -p nikaia
+build is red
+
+exit 1, steps run: 1

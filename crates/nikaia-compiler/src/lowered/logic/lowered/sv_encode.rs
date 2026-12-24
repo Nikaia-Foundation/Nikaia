@@ -368,7 +368,7 @@ pub(crate) fn sv_encode_covers(ws: &[i64], rest: &[i64], at: i64, sum: i64, slac
         return (out.len() as i64) <= cap;
     }
     if ((at) as usize) >= ws.len() { return true; }
-    let most = nikaia_std::index::or(sum.checked_add(*(&rest[(at) as usize])), || 9223372036854775807i64);
+    let most = nikaia_std::index::or(sum.checked_add(*unsafe { nikaia_std::proven::read(&rest, (at) as usize) }), || 9223372036854775807i64);
     if most <= slack { return true; }
     chosen.push(at);
     let taken = nikaia_std::index::or(sum.checked_add(*unsafe { nikaia_std::proven::read(&ws, (at) as usize) }), || 9223372036854775807i64);

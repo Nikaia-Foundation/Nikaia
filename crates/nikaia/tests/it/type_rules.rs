@@ -268,7 +268,7 @@ impl Ring {
     fn swap_last(ref mut self, n: i64) throws {
         let was = self.slots.pop() ?? 0
         let m = checked(n)
-        self.slots.push(m + was)
+        self.slots.insert(0, m + was)
     }
 }
 
@@ -461,7 +461,7 @@ impl Table {
     }
 
     fn grow(ref mut self) {
-        self.slots.push(0)
+        self.slots.insert(0, 0)
     }
 }
 

@@ -14,7 +14,7 @@ fn toolchain() -> String throws {
 }
 
 fn build(nikaia: String, tmp: fs::Root, label: String) throws {
-    let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["build"]).dir(tmp.path().to_text()).run()
     println(f"-- {label}")
     let mut inside = false
     let mut warned = false
@@ -42,7 +42,7 @@ fn build(nikaia: String, tmp: fs::Root, label: String) throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"pieces\"\nversion = \"0.1.0\"\n")
     let pure = "fn step(n: i64) -> i64 {\n    return n * 2\n}\n"
     let paused = "use std::time\n\nfn step(n: i64) -> i64 {\n    return wait(n)\n}\n\nfn wait(n: i64) -> i64 {\n    time::sleep(1.millis())\n    return n * 2\n}\n"

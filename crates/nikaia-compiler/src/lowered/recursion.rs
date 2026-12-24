@@ -86,7 +86,7 @@ pub(crate) struct RecAround {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::InternerContext], sources: &[&str], paths: &[String], facts: &[&CheckFacts], methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(i64, &Expr) -> Vec<Expr>) -> RecGraph {
+pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::InternerContext], sources: &[&str], paths: &[String], facts: &[&CheckFacts], methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> RecGraph {
     let mut around = RecAround { bodies: collections::BTreeSet::new(), outside: true, public_traits: collections::BTreeSet::new(), private_traits: collections::BTreeSet::new(), named: collections::BTreeMap::new(), asked: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), elsewhere: collections::BTreeSet::new() };
     for file in 0..programs.len() as i64 {
         for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() {
@@ -192,7 +192,7 @@ pub(crate) fn rec_plain_type(ty: &str) -> bool { is_whole_number(ty) || ty == "f
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, unit: i64, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, inner: &mut collections::BTreeSet<String>) -> RecFunction {
+pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, unit: i64, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, inner: &mut collections::BTreeSet<String>) -> RecFunction {
     let mut out = RecFunction { key: String::from(""), unit, at: item.span.start as i64, public: false, params: vec![], types: vec![], fixed: vec![], pauses: false, drops: String::from(""), sites: vec![], opaque: vec![], loops: vec![] };
     match &item.node {
         Item::Fn { name, receiver, args, config, body, is_public, .. } => {
@@ -457,7 +457,7 @@ pub(crate) fn rec_strictly(on: &[(i64, bool)]) -> Vec<(i64, bool)> {
 pub(crate) fn rec_leaves(expr: &Expr) -> bool { matches!(expr, Expr::Return(_, _) | Expr::Throw(_, _) | Expr::Break(_) | Expr::Continue(_)) }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_block(walk: &mut RecWalk, block: &Block, env: &collections::BTreeMap<String, Vec<(i64, bool)>>, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn rec_block(walk: &mut RecWalk, block: &Block, env: &collections::BTreeMap<String, Vec<(i64, bool)>>, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     let mut here = env.copy_owned();
     let mut left = block.stmts.len() as i64;
     for stmt in block.stmts.iter() {
@@ -535,7 +535,7 @@ pub(crate) fn rec_changes(body: &Block, words: &winnow_grammar::InternerContext)
         match expr {
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                let steps = matches!(AsRef::<str>::as_ref(&(words.resolve(method))), "push" | "pop" | "insert" | "remove" | "clear" | "extend" | "next" | "truncate" | "take");
+                let steps = matches!(::core::convert::AsRef::<str>::as_ref(&(words.resolve(method))), "push" | "pop" | "insert" | "remove" | "clear" | "extend" | "next" | "truncate" | "take");
                 if steps {
                     let root = rec_root(receiver, words);
                     if !root.is_empty() { moved.insert(root); }
@@ -735,7 +735,7 @@ pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, metho
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
         }, || collections::BTreeSet::new().into()) {
-            if ::core::convert::identity(match (AsRef::<str>::as_ref(&(field)), AsRef::<str>::as_ref(&(method)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix(".")).is_some() }) {
+            if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(field)), ::core::convert::AsRef::<str>::as_ref(&(method)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix(".")).is_some() }) {
                 fields += 1;
                 rec_site(walk, expr, nikaia_std::block::Text::from(field.to_string()), (on).as_ref(), args, env, false, words);
             }
@@ -774,7 +774,7 @@ pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receive
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, env: &collections::BTreeMap<String, Vec<(i64, bool)>>, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, env: &collections::BTreeMap<String, Vec<(i64, bool)>>, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     let mut parts: Vec<(i64, bool)> = vec![];
     match expr {
         Expr::Call { func, args, .. } => {
@@ -854,7 +854,7 @@ pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, env: &collections::BTree
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn rec_lambda(walk: &mut RecWalk, params: &[winnow_grammar::Symbol], body: &Block, given: &[(i64, bool)], env: &collections::BTreeMap<String, Vec<(i64, bool)>>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn rec_lambda(walk: &mut RecWalk, params: &[winnow_grammar::Symbol], body: &Block, given: &[(i64, bool)], env: &collections::BTreeMap<String, Vec<(i64, bool)>>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     let mut inside = env.copy_owned();
     for name in params.iter() {
         let name = *name;
@@ -895,7 +895,7 @@ pub(crate) fn rec_joined(functions: Vec<RecFunction>, inner: collections::BTreeS
         let mut to: collections::BTreeSet<i64> = collections::BTreeSet::new();
         for site in function.sites.iter() { to.insert(nikaia_std::index::or(index.get(nikaia_std::index::as_text(&site.callee)), || unknown)); }
         if !function.opaque.is_empty() { to.insert(unknown); }
-        edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match to.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+        edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match to.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
     }
     for (first, again) in twins.iter() {
         let first = *first;let again = *again;
@@ -916,11 +916,11 @@ pub(crate) fn rec_joined(functions: Vec<RecFunction>, inner: collections::BTreeS
             open.insert(nikaia_std::block::Text::from(place.to_string()), why);
             to.insert(unknown);
         }
-        edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match to.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+        edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match to.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
     }
     let mut anything: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for k in 0..count { if around.outside && unsafe { nikaia_std::proven::read(&functions, (k) as usize) }.public || valued.contains(nikaia_std::index::as_text(&unsafe { nikaia_std::proven::read(&functions, (k) as usize) }.key)) { anything.insert(k); } }
-    edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match anything.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+    edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match anything.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
     let group = rec_components(&edges, -1);
     let known = rec_components(&edges, unknown);
     RecGraph { cycle: rec_cycles(&edges, &group), known_cycle: rec_cycles(&edges, &known), functions, index, places, edges, group, known, starts, paths: paths.copy_owned(), open }

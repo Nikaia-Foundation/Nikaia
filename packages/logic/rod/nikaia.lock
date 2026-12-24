@@ -5,10 +5,10 @@
 # `[[dependencies]]` are the crates Cargo resolved, written back as its
 # `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.
 version = 1
-toolchain = "rustc 1.97.0 (2d8144b78 2026-07-07)"
+toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
-source = "522db5adfdbe5e34edfe7a722c95f4f695c50921b2cc4837fa2e37b12da6b159"
+source = "b13d0c45f482f57909501663d8bd810e0608346f480a928decd7348166c7e0b4"
 
 [[dependencies]]
 name = "ahash"
@@ -426,6 +426,7 @@ dependencies = [
  "rayon",
  "ref-or-box",
  "regex-automata",
+ "register-hint",
  "rustix",
  "rustls",
  "rustls-native-certs",
@@ -597,6 +598,10 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[dependencies]]
+name = "register-hint"
+version = "0.1.0"
 
 [[dependencies]]
 name = "ring"

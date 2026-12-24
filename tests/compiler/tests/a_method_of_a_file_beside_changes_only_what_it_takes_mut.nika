@@ -17,7 +17,7 @@ fn toolchain() -> String throws {
 }
 
 fn project(tmp: ref fs::Root, name: String, main: String, other: String) throws {
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
 	fs::write(f"{name}/nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
 	fs::write(f"{name}/src/main.nika", tmp, main)
 	fs::write(f"{name}/src/other.nika", tmp, other)
@@ -25,10 +25,10 @@ fn project(tmp: ref fs::Root, name: String, main: String, other: String) throws 
 
 /// The bounds report of `src/main.nika`, without the other file's.
 fn bounds(tmp: ref fs::Root, name: String) throws {
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["check", "--bounds", "src/main.nika"]; dir: f"{tmp.path().to_text()}/{name}",
-	)
+		["check", "--bounds", "src/main.nika"],
+	).dir(f"{tmp.path().to_text()}/{name}").run()
 	println(f"== {name}")
 	let mut on = false
 	for line in out.stdout.lines() {

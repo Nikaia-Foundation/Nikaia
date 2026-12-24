@@ -33,12 +33,12 @@ fn main() throws {
 	let nikaia = toolchain()
 	let dir = tmp.path().to_text()
 	let warned = "fn first(s: ref String) -> bool {\n\treturn s.is_empty()\n}\n\nfn main() throws {\n\tprintln(f\"{first(\"a\")}\")\n}\n"
-	process::run("mkdir", ["-p", f"{dir}/project/src", f"{dir}/project/tests"])
+	process::command("mkdir", ["-p", f"{dir}/project/src", f"{dir}/project/tests"]).run()
 	fs::write("warned.nika", tmp, warned)
 	println("check, warnings allowed:")
-	shown(process::run(nikaia, ["check", "warned.nika"]; dir: dir))
+	shown(process::command(nikaia, ["check", "warned.nika"]).dir(dir).run())
 	println("check --deny-warnings:")
-	shown(process::run(nikaia, ["check", "--deny-warnings", "warned.nika"]; dir: dir))
+	shown(process::command(nikaia, ["check", "--deny-warnings", "warned.nika"]).dir(dir).run())
 	fs::write("project/nikaia.toml", tmp, "[package]\nname = \"warned\"\nversion = \"0.1.0\"\n")
 	fs::write("project/src/main.nika", tmp, "fn main() {}\n")
 	fs::write("project/tests/warns.nika", tmp, warned)
@@ -47,13 +47,13 @@ fn main() throws {
 	fs::write("project/tests/pinned.stdout", tmp, "false\n")
 	let project = f"{dir}/project"
 	// The `.stderr` that pins the warning, as the run without the switch says it.
-	process::run(nikaia, ["test", "--bless-stderr", "--filter", "pinned"]; dir: project)
+	process::command(nikaia, ["test", "--bless-stderr", "--filter", "pinned"]).dir(project).run()
 	let pinned = fs::read_to_string("project/tests/pinned.stderr", tmp) catch { "" }
 	println(f"pinned.stderr names NK1261: {pinned.contains("NK1261")}")
 	println("test, warnings allowed:")
-	shown(process::run(nikaia, ["test"]; dir: project))
+	shown(process::command(nikaia, ["test"]).dir(project).run())
 	println("test --deny-warnings:")
-	shown(process::run(nikaia, ["test", "--deny-warnings"]; dir: project))
+	shown(process::command(nikaia, ["test", "--deny-warnings"]).dir(project).run())
 	println("test with NIKAIA_DENY_WARNINGS=1:")
-	shown(process::run(nikaia, ["test"]; dir: project, env: [("NIKAIA_DENY_WARNINGS", "1")]))
+	shown(process::command(nikaia, ["test"]).dir(project).env("NIKAIA_DENY_WARNINGS", "1").run())
 }

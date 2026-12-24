@@ -32,7 +32,7 @@ fn main() throws {
 		tmp,
 		"fn main() throws {\n\tlet xs = [1, 2, 3]\n\tprintln(f\"{xs[5]}\")\n}\n",
 	)
-	let out = process::run(toolchain(), ["run", "--refuted-claims=warn", "refuted.nika"]; dir: tmp.path().to_text())
+	let out = process::command(toolchain(), ["run", "--refuted-claims=warn", "refuted.nika"]).dir(tmp.path().to_text()).run()
 	println(shown(tmp, f"{out.stdout}{out.stderr}"))
 	println(f"exit {out.code}")
 	fs::write(
@@ -40,10 +40,10 @@ fn main() throws {
 		tmp,
 		"fn repeated(n: i64, times: i64) -> String {\n\tlet mut out = String()\n\tfor _k in 0..<times {\n\t\tout.push(scalar::from(n))\n\t}\n\treturn out\n}\n\nfn main() throws {\n\tprintln(repeated(65, 2))\n}\n",
 	)
-	let again = process::run(
+	let again = process::command(
 		toolchain(),
-		["run", "--unproved-claims=warn", "unproved.nika"]; dir: tmp.path().to_text(),
-	)
+		["run", "--unproved-claims=warn", "unproved.nika"],
+	).dir(tmp.path().to_text()).run()
 	println(shown(tmp, f"{again.stdout}{again.stderr}"))
 	println(f"exit {again.code}")
 }

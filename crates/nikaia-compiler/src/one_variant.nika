@@ -119,7 +119,7 @@ fn ov_key(aliases: ref collections::BTreeMap[String, String], path: ref Vec[Stri
 	}
 	let joined = unaliased_in(aliases, path.join("::"))
 	return match joined.strip_prefix("std::") {
-		null => joined.clone(),
+		null => joined,
 		rest => rest.clone(),
 	}
 }

@@ -1,0 +1,8 @@
+warning[NK1350]: This `.clone()` is the last use of `abc`: it copies `abc` only to drop it.
+   --> tests/fs_canonical.nika:38:16
+    |
+ 38 |     let kept = abc.clone()
+    |                ^^^^^^^^^^^
+    |
+    = note: Nothing reads `abc` after it, so it can be handed over itself.
+    = help: Hand `abc` itself: write `abc` for `abc.clone()`.

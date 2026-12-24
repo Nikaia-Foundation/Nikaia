@@ -19,7 +19,7 @@ use std::text
 /// Whether `part` holds none of the characters markup reads as more than
 /// text: `&`, `<`, `>`, `"` and `'` (ADR-raw-sinks-1 D2, the precondition of
 /// `html::Raw`). The empty text is plain.
-pub fn is_plain(part: ref String) -> bool sync {
+pub fn is_plain(part: String) -> bool sync {
     for c in part.scalars {
         let steers = match c {
             '&' => true,
@@ -56,13 +56,13 @@ impl Error for HtmlError {
 
 /// Whether `text` is read as an operand, not as an option: it starts with
 /// neither `-` nor `/` (ADR-raw-sinks-1 D18, the precondition of the start of
-/// each argument of `process::run`). A program reads a word that starts with
+/// each argument of `process::command`). A program reads a word that starts with
 /// `-` as an option, and a Windows program one that starts with `/`
 /// (`findstr /G:file`); a program is built once for every target, so both
 /// are refused on every target (D18 item 6). A path that is meant passes as
 /// `"./" + name` or under a root. The empty text is one. A guard
 /// `if !process::is_operand(name) { process::exit(2) }` makes it a fact.
-pub fn is_operand(text: ref String) -> bool sync {
+pub fn is_operand(text: String) -> bool sync {
     return !text.starts_with("-") && !text.starts_with("/")
 }
 
@@ -211,7 +211,7 @@ pub fn runner_operand(runner: String, written: ref Vec[String]) -> i64 sync {
 /// `io::IoError::Other`, before the process starts: the program and the
 /// argument as written, escaped as the log escapes it.
 pub fn shell_refusal(program: String, argument: String) -> String sync {
-    return f"process::run refused to start `{text::escape_control(program.clone())}`: the argument `{text::escape_control(argument.clone())}` comes from outside the program, and `{text::escape_control(program.clone())}` runs it as code (ADR-raw-sinks-1 D19)"
+    return f"process::command refused to start `{text::escape_control(program.clone())}`: the argument `{text::escape_control(argument.clone())}` comes from outside the program, and `{text::escape_control(program.clone())}` runs it as code (ADR-raw-sinks-1 D19)"
 }
 
 /// The safe way in: escape first, and the result is markup by construction,

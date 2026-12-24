@@ -11,7 +11,7 @@
 /// FNV-1a and not SipHash, for ADR-010's reason one construct over: these
 /// keys are the compiler's own, so there is no remote peer to be protected
 /// from and the faster hash is the honest choice.
-pub fn fnv(key: ref String, seed: u64) -> u64 sync {
+pub fn fnv(key: String, seed: u64) -> u64 sync {
     let mut hash: u64 = 0xcbf29ce484222325 ^ seed
     for b in key.bytes() {
         hash ^= b as u64

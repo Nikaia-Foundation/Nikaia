@@ -23,10 +23,10 @@ fn toolchain() -> String throws {
 
 /// How many times Cargo was started since the last call, and the log emptied.
 fn calls(log: String) -> String throws {
-	let counted = process::run(
+	let counted = process::command(
 		"sh",
 		["-c", f"cat {log} 2>/dev/null | wc -l; rm -f {log}"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	return counted
 }
 
@@ -43,15 +43,15 @@ fn summary(said: String) -> String {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let real = process::run(
+	let real = process::command(
 		"sh",
 		["-c", "echo ${CARGO:-$(command -v cargo)}"],
-	).stdout.trim().clone()
-	let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/lib/tests", f"{tmp.path().to_text()}/bin"])
+	).run().stdout.trim().clone()
+	let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/lib/tests", f"{tmp.path().to_text()}/bin"]).run()
 	let shim = tmp.join("bin/cargo")
 	fs::write("bin/cargo", tmp, SHIM)
-	process::run("chmod", ["+x", shim.path().to_text()])
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
 	let log = f"{tmp.path().to_text()}/cargo.log"
 	let env = [
 		("RUST_BACKTRACE", "0"),
@@ -76,7 +76,7 @@ fn main() throws {
 		"fn main() throws {\n\tprintln(f\"{grown::one() + 1}\")\n}\n",
 	)
 	fs::write("tests/b1.stdout", lib, "2\n")
-	let first = process::run(nikaia, ["test"]; dir: lib.path().to_text(), env: env.clone())
+	let first = process::command(nikaia, ["test"]).dir(lib.path().to_text()).envs(env.clone()).run()
 	println(f"test: {first.code}, {summary(first.stdout)}")
 	calls(log)
 
@@ -95,7 +95,7 @@ fn main() throws {
 		"fn main() throws {\n\tprintln(f\"{grown::five()}\")\n}\n",
 	)
 	fs::write("tests/five.stdout", lib, "5\n")
-	let grown = process::run(nikaia, ["test"]; dir: lib.path().to_text(), env: env.clone())
+	let grown = process::command(nikaia, ["test"]).dir(lib.path().to_text()).envs(env.clone()).run()
 	println(f"test with a new source: {grown.code}, {summary(grown.stdout)}")
 	if grown.code != 0 {
 		eprintln(grown.stdout)
@@ -103,7 +103,7 @@ fn main() throws {
 	}
 	calls(log)
 
-	let again = process::run(nikaia, ["test"]; dir: lib.path().to_text(), env: env)
+	let again = process::command(nikaia, ["test"]).dir(lib.path().to_text()).envs(env).run()
 	println(f"test again: {again.code}, {summary(again.stdout)}, Cargo started: {calls(log)}")
 }
 

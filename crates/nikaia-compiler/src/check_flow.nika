@@ -135,6 +135,9 @@ pub struct CheckFlow {
 	pub raised: (u64?, u64?),
 	/// Whether this walk computes build-time values at all.
 	pub computes: bool,
+	/// The library the file's items were copied from (`ParsedView`), whose
+	/// private names they reach; empty for a file as it was written.
+	pub copied_from: String,
 	/// The addresses of the values a call names after its `;` (#455).
 	pub option_values: Vec[i64],
 	/// Which of them is a text literal, in the same order.
@@ -759,8 +762,12 @@ pub struct CheckPlaceClone {
 	pub binding: i64?,
 	/// The name the place starts from: `self` in `self.lower[v]`.
 	pub root: String,
-	/// The root's binding where this body owns it: a read of the whole root
-	/// after the `let` needs the copy (#2009).
+	/// The fields that lead to it, `res.out`; empty where the place goes
+	/// through an element, which the `let` views and does not take.
+	pub path: String,
+	/// The root's binding where this body owns it: a read of the whole root,
+	/// or of the place the `let` would take out of it, after the `let` needs
+	/// the copy (#2009, #4360).
 	pub whole: i64?,
 	/// The walk's read order and its count of reads where the `let` stands.
 	pub seq: i64,
@@ -797,6 +804,7 @@ impl CheckFlow {
 			tails: TailWalk::nothing(),
 			raised: (null, null),
 			computes: computes,
+			copied_from: "",
 			option_values: Vec(),
 			option_literals: Vec(),
 			option_integers: Vec(),

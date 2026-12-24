@@ -1,0 +1,8 @@
+warning[NK1350]: `the value` is an `R`, which copies by itself: `.clone()` makes nothing new.
+   --> tests/a_coalesce_over_a_map_of_package_copies_falls_back_on_a_call.nika:42:12
+    |
+ 42 | 	let had = (m.get(c) ?? zero()).clone()
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+    = help: Delete `.clone()`.

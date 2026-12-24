@@ -25,7 +25,7 @@ pub(crate) fn check_cleanup_in(ledger: &Ledger, name: &str, base: &str, qualifie
     for one in types.iter() {
         let tail = format!("::{}", one);
         let mut hit = false;
-        if qualified { hit = one == name || name.ends_with(AsRef::<str>::as_ref(&tail)); } else { hit = check_base(one) == base; }
+        if qualified { hit = one == name || name.ends_with(::core::convert::AsRef::<str>::as_ref(&tail)); } else { hit = check_base(one) == base; }
         if hit { return Some(nikaia_std::block::Text::from(one.to_string())); }
     }
     None
@@ -64,6 +64,10 @@ impl CheckState {
             }
             if option.default.ends_with(".start()") && a_text_pos(&option.ty) {
                 options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("nikaia_std::text::Pos::START")));
+                continue;
+            }
+            if option.default == "null" {
+                options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("None")));
                 continue;
             }
             options.push((nikaia_std::block::Text::from(option.name.to_string()), nikaia_std::block::Text::from(option.default.to_string())));

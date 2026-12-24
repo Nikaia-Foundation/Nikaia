@@ -108,8 +108,13 @@ use std::hash
 use std::path
 use std::process
 
+// The cache limit of the compiler runs started here: the caller's where it
+// gave one, else 2G. A fixed 2G, from the tests of this script, emptied the
+// cache all of a run's tests share, whatever limit the run had.
+fn cache_limit() -> String { return env::var("NIKAIA_CACHE_LIMIT") ?? "2G" }
+
 fn check(name: String, cmd: String, args: Vec[String], dir: String) -> bool throws {
-    let out = process::run(cmd, args; dir: dir)
+    let out = process::command(cmd, args).dir(dir).run()
     if out.code == 0 {
         println(f"{name} green")
         return true
@@ -146,12 +151,12 @@ fn page_examples(copy: String, staged: ref Vec[String]) -> bool throws {
         return true
     }
     let dir = f"{copy}/tests/page-examples"
-    process::run("cp", ["-r", "tests/page-examples/target", f"{dir}/"])
+    process::command("cp", ["-r", "tests/page-examples/target", f"{dir}/"]).run()
     let bin = pre_push_bin()
     let path = env::var("PATH") ?? ""
     // Started from the working directory, so that the literal relative path
     // names the build (ADR-raw-sinks-1 D11); the package goes by `--project`.
-    let out = process::run(pre_push_exe(), ["test", "--project", dir]; env: [("PATH", f"{bin}:{path}")])
+    let out = process::command(pre_push_exe(), ["test", "--project", dir]).env("PATH", f"{bin}:{path}").run()
     if out.code == 0 {
         println("page-examples green")
         return true
@@ -165,7 +170,7 @@ fn page_examples(copy: String, staged: ref Vec[String]) -> bool throws {
 // The staged paths, one per line.
 fn staged_paths() -> Vec[String] throws {
     let mut out: Vec[String] = []
-    for line in process::run("git", ["diff", "--cached", "--name-only"]).stdout.lines() {
+    for line in process::command("git", ["diff", "--cached", "--name-only"]).run().stdout.lines() {
         out.push(line.clone())
     }
     return out
@@ -180,7 +185,7 @@ fn changed_since(rev: String) -> Vec[String] throws {
         process::exit(2)
     }
     let mut out: Vec[String] = []
-    for line in process::run("git", ["diff", "--cached", "--name-only", rev]).stdout.lines() {
+    for line in process::command("git", ["diff", "--cached", "--name-only", rev]).run().stdout.lines() {
         out.push(line.clone())
     }
     return out
@@ -250,7 +255,7 @@ fn expectations(copy: String, staged: ref Vec[String]) -> bool throws {
 fn copy_tests(copy: String, filters: ref Vec[String]) -> process::Output throws {
     let dir = f"{copy}/tests/compiler"
     if !fs::exists("tests/compiler/target", fs::Root::Dir(copy.clone())) {
-        process::run("cp", ["-r", "tests/compiler/target", f"{dir}/"])
+        process::command("cp", ["-r", "tests/compiler/target", f"{dir}/"]).run()
     }
     let exe = match copy.rsplit("/").next() ?? "" {
         "1" => "target/pre-push/1/expectations-nikaia",
@@ -260,16 +265,36 @@ fn copy_tests(copy: String, filters: ref Vec[String]) -> process::Output throws 
     }
     // No build to copy (`nikaia` on PATH): that compiler itself runs.
     let built = pre_push_exe()
-    let run = match process::run("cp", [built.clone(), exe.clone()]).ok {
+    let run = match process::command("cp", [built.clone(), exe.clone()]).run().ok {
         true => exe,
         false => built,
     }
+    solver_program_built(copy, run, filters)
     let mut args: Vec[String] = ["test", "--project", dir]
     for name in filters {
         args.push("--filter")
         args.push(name.clone())
     }
-    return process::run(run, args; env: [("NIKAIA_CACHE_LIMIT", "2G")])
+    return process::command(run, args).env("NIKAIA_CACHE_LIMIT", cache_limit()).run()
+}
+
+// **The solver program built before the tests that run it**, as CI's build
+// job does (#2087), where a filter names one of them (`solver_`): each such
+// test found it missing and built it inside its own 300 s, the others waiting
+// on its lock inside theirs, and the test that built it was ended before it
+// was done, so none ever was. `scripts/solver.nika -- build` keeps it in
+// `target/solver-rod/` by its sources and the compiler's bytes; the copy uses
+// the repository's, so the next run with the same two builds nothing. A
+// program that does not build fails its tests, which say why.
+fn solver_program_built(copy: String, exe: String, filters: ref Vec[String]) throws {
+    let mut asked = false
+    for name in filters { if name.starts_with("solver_") { asked = true } }
+    if !asked { return }
+    process::command("mkdir", ["-p", "target/solver-rod", f"{copy}/target"]).run()
+    let kept = fs::canonical("target/solver-rod", fs::Root::Dir(".")).display()
+    process::command("ln", ["-sfn", kept, f"{copy}/target/solver-rod"]).run()
+    let named = fs::canonical(exe, fs::Root::Dir(".")).display()
+    process::command(named, ["run", "scripts/solver.nika", "--", "build"]).dir(copy).envs([("NIKAIA_CACHE_LIMIT", cache_limit())]).run()
 }
 
 // The `nikaia test --filter`s of the areas a staged path lies in, by the
@@ -488,7 +513,7 @@ fn pre_push_exe() -> String throws {
 fn pre_push_bin() -> String throws {
     for dir in ["target/fast", "target/release"] {
         if fs::exists(f"{dir}/nikaia", fs::Root::Anywhere) {
-            return process::run("realpath", [dir.clone()]).stdout.trim().clone()
+            return process::command("realpath", [dir.clone()]).run().stdout.trim().clone()
         }
     }
     return ""
@@ -506,7 +531,7 @@ fn pre_push_in_slot(args: Vec[String]) throws {
         again.push(args[i].clone())
         i += 1
     }
-    let ran = process::run(exe, again; stdout: process::Stream::Inherited, stderr: process::Stream::Inherited)
+    let ran = process::command(exe, again).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).run()
     process::exit(ran.code)
 }
 
@@ -522,7 +547,7 @@ fn warnings(copy: String, staged: ref Vec[String]) -> bool throws {
         return true
     }
     let exe = env::current_exe()?.display() ?? "nikaia"
-    let out = process::run(exe, args; dir: copy, env: [("NIKAIA_CACHE_LIMIT", "2G")])
+    let out = process::command(exe, args).dir(copy).env("NIKAIA_CACHE_LIMIT", cache_limit()).run()
     if out.code == 0 {
         println(out.stdout.lines().next() ?? "warnings green")
         return true
@@ -559,7 +584,7 @@ fn walk_version(staged: ref Vec[String], since: String) -> bool throws {
     }
     args.push("--")
     args.push("crates/nikaia-compiler/src/bounds_proven.nika")
-    for line in process::run("git", args).stdout.lines() {
+    for line in process::command("git", args).run().stdout.lines() {
         if line.starts_with("+pub comptime WALK_VERSION") {
             println("walk-version green")
             return true
@@ -610,7 +635,7 @@ fn main() throws {
         if badges && strict {
             ok = check("badges", "python3", ["scripts/badges.py", "--check"], copy) && ok
         } else if badges {
-            if process::run("python3", ["scripts/badges.py", "--check"]; dir: copy.clone()).code == 0 {
+            if process::command("python3", ["scripts/badges.py", "--check"]).dir(copy).run().code == 0 {
                 println("badges green")
             } else {
                 println("badges stale (the driver's)")

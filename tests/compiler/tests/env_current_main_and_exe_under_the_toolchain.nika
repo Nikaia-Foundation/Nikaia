@@ -2,7 +2,7 @@
 // stands in as its own `.nika` file (`env::current_main`, D2), and the
 // program that was started is the toolchain itself (`env::current_exe`, D1).
 // The variables that carry both are the launcher's (D3): `env::var` and
-// `env::vars` do not show them, and a child started with `process::run` does
+// `env::vars` do not show them, and a child started with `process::command` does
 // not inherit them.
 use std::env
 use std::fs
@@ -18,6 +18,6 @@ fn main() throws {
     println(f"env::var(NIKAIA_MAIN): {env::var("NIKAIA_MAIN") ?? "null"}")
     println(f"env::var(NIKAIA_EXE): {env::var("NIKAIA_EXE") ?? "null"}")
     println(f"env::vars(NIKAIA_) lists them: {env::vars("NIKAIA_").len() > 0 && env::vars("NIKAIA_MAIN").len() > 0}")
-    let child = process::run("sh", ["-c", "echo \"${NIKAIA_MAIN:-unset} ${NIKAIA_EXE:-unset}\""]).stdout.trim().clone()
+    let child = process::command("sh", ["-c", "echo \"${NIKAIA_MAIN:-unset} ${NIKAIA_EXE:-unset}\""]).run().stdout.trim().clone()
     println(f"a child sees: {child}")
 }

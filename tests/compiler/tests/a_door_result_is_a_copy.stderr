@@ -1,0 +1,8 @@
+warning[NK1395]: `make("changed")` gives the same value every time this is reached.
+   --> tests/a_door_result_is_a_copy.nika:14:38
+    |
+ 14 |     m.update fn(mut open) { open.t = make("changed") }
+    |                                      ^^^^^^^^^^^^^^^
+    |
+    = note: Its arguments are known while the program is built, and `make` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.
+    = help: Compute it once while the program is built: write `comptime MAKE = make("changed")` at item level and use `MAKE` in its place.

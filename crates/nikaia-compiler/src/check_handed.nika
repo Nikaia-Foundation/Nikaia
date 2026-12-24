@@ -18,6 +18,7 @@
 // that name, unless the syntax names the receiver's type (#1700).
 
 use std::collections
+use std::node_id
 
 /// The key the follow answers by: a function's key and a name in it.
 fn check_handed_key(function: String, name: String) -> String sync {
@@ -1050,4 +1051,511 @@ fn check_handed_pattern_names(view: ref ParsedView, pattern: ref MatchPattern) -
 		else => {},
 	}
 	return out
+}
+
+/// **A list in a C library's place, followed** (ADR-c-boundary-v2 D16-D18):
+/// memory an `extern` declaration's `Vec[T]` result hands its caller lives in
+/// a place of that declaration's own, which the list's end gives back with
+/// the `released by` declaration and a growth makes more of with the `grown
+/// by` one. The compiler follows such a list through the locals of the
+/// function that called the declaration and the parameters it lends
+/// it to; where the list would go on past that, into a parameter that keeps
+/// it, out of the function, into a field, a container or another name, it is
+/// `NK2509` and the program writes `.clone()` (D17: how far the compiler
+/// follows decides how often a `.clone()` is asked for, never whether one is
+/// made unseen). A growing call on such a list whose declaration says no
+/// `grown by` is `NK2510` (D18).
+///
+/// It reads the syntax only and errs on the side of a refusal: a name holds
+/// such a list from every `let` that binds it to one, anywhere in the
+/// function.
+fn check_handed_c_owned(mut state: CheckState, world: ref CheckWorld) sync {
+	// Each declaration whose result is such a list, with its release and,
+	// where it has one, its growth.
+	let mut released: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut grown: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in world.here.items {
+		match item.node {
+			Item::Extern { declarations, .. } => {
+				for declared in declarations {
+					let release = declared.node.ret_released ?? continue
+					let name = world.here.text(declared.node.name)
+					if declared.node.ret_grown != null {
+						grown.insert(name.clone())
+					}
+					released.insert(name, world.here.text(release).clone())
+				}
+			},
+			else => {},
+		}
+	}
+	if released.is_empty() {
+		return
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { body, .. } => {
+				check_handed_c_owned_in(state, world, released, grown, body, item.span)
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { body, .. } => {
+							check_handed_c_owned_in(
+								state,
+								world,
+								released,
+								grown,
+								body,
+								method.span,
+							)
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// The declaration whose list `expr` is, where it is one: a call of it, the
+/// value of an `unsafe` block or a block ending in one, `?`, or `??`'s left.
+fn check_handed_c_origin(
+	world: ref CheckWorld,
+	released: ref collections::BTreeMap[String, String],
+	owned: ref collections::BTreeMap[String, String],
+	expr: ref Expr,
+) -> String? {
+	match expr {
+		Expr::Call { func, .. } => {
+			match func {
+				Expr::Variable(name, _) => {
+					let called = world.here.text(name)
+					if released.contains_key(called) {
+						return called
+					}
+				},
+				else => {},
+			}
+		},
+		Expr::Variable(name, _) => {
+			return owned.get(world.here.text(name))?.clone()
+		},
+		Expr::Unsafe(inner, _) => return check_handed_c_tail(world, released, owned, inner),
+		Expr::Block(inner, _) => return check_handed_c_tail(world, released, owned, inner),
+		Expr::Try(inner, _) => return check_handed_c_origin(world, released, owned, inner),
+		Expr::Coalesce { value, .. } => {
+			return check_handed_c_origin(world, released, owned, value)
+		},
+		else => {},
+	}
+	return null
+}
+
+/// `check_handed_c_origin` of a block's value, its last statement.
+fn check_handed_c_tail(
+	world: ref CheckWorld,
+	released: ref collections::BTreeMap[String, String],
+	owned: ref collections::BTreeMap[String, String],
+	block: ref Block,
+) -> String? {
+	let count = block.stmts.len()
+	if count == 0 {
+		return null
+	}
+	return match block.stmts[count - 1].node {
+		Stmt::Expr(value) => check_handed_c_origin(world, released, owned, value),
+		else => null,
+	}
+}
+
+/// The names `block` binds to such a list, its nested blocks' too.
+fn check_handed_c_lets(
+	world: ref CheckWorld,
+	released: ref collections::BTreeMap[String, String],
+	mut owned: collections::BTreeMap[String, String],
+	block: ref Block,
+) sync {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					let origin = check_handed_c_origin(world, released, owned, value)
+					if origin != null {
+						owned.insert(world.here.text(names[0]), origin ?? continue)
+					}
+				}
+			},
+			Stmt::For { body, .. } => check_handed_c_lets(world, released, owned, body),
+			Stmt::While { body, .. } => check_handed_c_lets(world, released, owned, body),
+			else => {},
+		}
+	}
+}
+
+/// `check_handed_c_owned` in one function's body.
+fn check_handed_c_owned_in(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	released: ref collections::BTreeMap[String, String],
+	grown: ref collections::BTreeSet[String],
+	body: ref Block,
+	span: ref Span,
+) sync {
+	let mut owned: collections::BTreeMap[String, String] = collections::BTreeMap()
+	check_handed_c_lets(world, released, owned, body)
+	let visited = visited_in_block(body)
+	for each in visited {
+		match each {
+			Expr::Block(inner, _) => check_handed_c_lets(world, released, owned, inner),
+			Expr::Unsafe(inner, _) => check_handed_c_lets(world, released, owned, inner),
+			Expr::If { then_branch, else_branch, .. } => {
+				check_handed_c_lets(world, released, owned, then_branch)
+				match else_branch {
+					null => {},
+					other => check_handed_c_lets(world, released, owned, other),
+				}
+			},
+			else => {},
+		}
+	}
+	// Where such a list would go on: a parameter, a field, a container.
+	for each in visited {
+		match each {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let called = world.words.resolve(method)
+				match receiver {
+					Expr::Variable(name, _) => {
+						let origin = owned.get(world.here.text(name))
+						if origin != null
+							&& !grown.contains(origin ?? "")
+							&& check_handed_c_grows(called) {
+							check_handed_c_cannot_grow(
+								state,
+								world,
+								receiver,
+								origin ?? "",
+								released[origin ?? ""] ?? "",
+								called,
+								span,
+							)
+						}
+					},
+					else => {},
+				}
+				for arg in args {
+					check_handed_c_lost(
+						state,
+						world,
+						released,
+						owned,
+						arg,
+						f"into `{called}`'s argument",
+						"A method's parameter may keep what it is handed, past where the compiler follows the list.",
+						span,
+					)
+				}
+			},
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Variable(name, _) => world.here.text(name),
+					else => "",
+				}
+				if released.contains_key(callee) {
+					continue
+				}
+				let mut at = 0
+				for arg in args {
+					let parameter = check_handed_c_parameter(world, callee, at)
+					at += 1
+					match parameter {
+						null => {
+							check_handed_c_lost(
+								state,
+								world,
+								released,
+								owned,
+								arg,
+								f"into `{callee}`",
+								f"`{callee}` is no function of this file, so the compiler doesn't see what it does with the list.",
+								span,
+							)
+						},
+						found => {
+							let (named, public, lent) = found
+							if lent {
+								continue
+							}
+							let why = if public {
+								f"`{callee}` is `pub`: its callers outside the package hand it lists the compiler never sees, so its parameter `{named}` can't give back C's memory where it ends."
+							} else {
+								f"The compiler follows such a list through the locals of the function that called the declaration and the parameters it lends it to, not yet into a parameter that keeps it, as `{callee}`'s `{named}` does."
+							}
+							let into = if public {
+								f"into `pub fn {callee}`'s parameter `{named}`"
+							} else {
+								f"into `{callee}`'s parameter `{named}`"
+							}
+							check_handed_c_lost(state, world, released, owned, arg, into, why, span)
+						},
+					}
+				}
+			},
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					match field.value {
+						null => {
+							let shorthand = Expr::Variable(field.name, node_id::NodeId::fresh())
+							check_handed_c_lost(
+								state,
+								world,
+								released,
+								owned,
+								shorthand,
+								"into a field",
+								"A field holds the list past where the compiler follows it.",
+								span,
+							)
+						},
+						given => {
+							check_handed_c_lost(
+								state,
+								world,
+								released,
+								owned,
+								given,
+								"into a field",
+								"A field holds the list past where the compiler follows it.",
+								span,
+							)
+						},
+					}
+				}
+			},
+			Expr::ListLit { items, .. } => {
+				for one in items {
+					check_handed_c_lost(
+						state,
+						world,
+						released,
+						owned,
+						one,
+						"into a list",
+						"A container whose elements come from several places can't give each back with its own release.",
+						span,
+					)
+				}
+			},
+			Expr::Return(value, _) => {
+				check_handed_c_lost_maybe(state, world, released, owned, value, span)
+			},
+			else => {},
+		}
+	}
+	check_handed_c_moved_in(state, world, released, owned, body, span, true)
+}
+
+/// The statements of `block` that hand such a list on: a `let` or an
+/// assignment of a name holding one, a `return` of one, and the function's
+/// own value where `last` is its body.
+fn check_handed_c_moved_in(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	released: ref collections::BTreeMap[String, String],
+	owned: ref collections::BTreeMap[String, String],
+	block: ref Block,
+	span: ref Span,
+	last: bool,
+) sync {
+	let count = block.stmts.len()
+	let mut at = 0
+	for stmt in block.stmts {
+		at += 1
+		match stmt.node {
+			Stmt::Let { value, .. } => {
+				match value {
+					Expr::Variable(..) => check_handed_c_lost(
+						state,
+						world,
+						released,
+						owned,
+						value,
+						"into another name",
+						"The compiler follows such a list in the name the call's value was bound to.",
+						span,
+					),
+					else => {},
+				}
+			},
+			Stmt::Assign { value, .. } => {
+				check_handed_c_lost(
+					state,
+					world,
+					released,
+					owned,
+					value,
+					"into what is assigned",
+					"The compiler follows such a list in the name the call's value was bound to.",
+					span,
+				)
+			},
+			Stmt::Return(value) => check_handed_c_lost_maybe(
+				state,
+				world,
+				released,
+				owned,
+				value,
+				span,
+			),
+			Stmt::Expr(value) => {
+				if last && at == count {
+					check_handed_c_lost(
+						state,
+						world,
+						released,
+						owned,
+						value,
+						"out of the function",
+						"A result goes on in the caller, past where the compiler follows the list.",
+						span,
+					)
+				}
+			},
+			Stmt::For { body, .. } => check_handed_c_moved_in(
+				state,
+				world,
+				released,
+				owned,
+				body,
+				span,
+				false,
+			),
+			Stmt::While { body, .. } => check_handed_c_moved_in(
+				state,
+				world,
+				released,
+				owned,
+				body,
+				span,
+				false,
+			),
+			else => {},
+		}
+	}
+}
+
+/// `check_handed_c_lost` of a `return`'s value.
+fn check_handed_c_lost_maybe(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	released: ref collections::BTreeMap[String, String],
+	owned: ref collections::BTreeMap[String, String],
+	value: ref Expr?,
+	span: ref Span,
+) sync {
+	check_handed_c_lost(
+		state,
+		world,
+		released,
+		owned,
+		value ?? return,
+		"out of the function",
+		"A result goes on in the caller, past where the compiler follows the list.",
+		span,
+	)
+}
+
+/// The parameter `at` of the file's function `callee`: its name, whether the
+/// function is `pub`, and whether the call only lends it the list, by its `ref`
+/// or because the function does not keep it (ADR-views-v5 D1); `null` where
+/// `callee` is no function of the file.
+fn check_handed_c_parameter(
+	world: ref CheckWorld,
+	callee: ref String,
+	at: i64,
+) -> (String, bool, bool)? {
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name, args, is_public, .. } => {
+				let named = name ?? continue
+				if world.here.text(named) != callee || at >= args.len() {
+					continue
+				}
+				let arg = args[at]
+				return (
+					world.here.text(arg.name).clone(),
+					is_public,
+					(arg.ty.is_view && !arg.ty.is_mut) || check_handed_c_lent(world, callee, at),
+				)
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// Whether the contract of the file's `callee` lends its parameter `at`: the
+/// list stays the caller's, whoever else calls the function.
+fn check_handed_c_lent(world: ref CheckWorld, callee: String, at: i64) -> bool {
+	let contract = world.own.functions.get(callee) ?? return false
+	return lends_in(contract, at, [world.library])
+}
+
+/// Whether `method` grows a list (ADR-c-boundary-v2 D18).
+fn check_handed_c_grows(method: ref String) -> bool sync {
+	return [
+		"push", "insert", "reserve", "reserve_exact", "extend", "extend_from_slice", "resize",
+		"append",
+	].contains(method)
+}
+
+/// `NK2509` where `expr` is such a list, handed on `into` what the compiler
+/// does not follow, `why` saying so.
+fn check_handed_c_lost(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	released: ref collections::BTreeMap[String, String],
+	owned: ref collections::BTreeMap[String, String],
+	expr: ref Expr,
+	into: ref String,
+	why: ref String,
+	span: ref Span,
+) sync {
+	let origin = check_handed_c_origin(world, released, owned, expr) ?? return
+	let written = written_expression(world.words, expr)
+	let release = released[origin] ?? ""
+	state.findings.push(check_refusal(
+		"NK2509",
+		check_span_at(world, expr, span),
+		f"`{written}` is a list in `{origin}`'s memory, and the compiler can't follow it {into}.",
+		[
+			f"`{origin}` hands back memory its caller owns, which `{release}` gives back where the list ends: such a list goes on only where the compiler follows it to its end (ADR-c-boundary-v2 D16, D17).",
+			why.clone(),
+		],
+		f"Write `{written}.clone()` to hand on a copy in this language's memory.",
+	))
+}
+
+/// `NK2510`: a growing call on such a list whose declaration says no `grown
+/// by` (ADR-c-boundary-v2 D18).
+fn check_handed_c_cannot_grow(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+	origin: ref String,
+	release: ref String,
+	method: ref String,
+	span: ref Span,
+) sync {
+	let written = written_expression(world.words, receiver)
+	state.findings.push(check_refusal(
+		"NK2510",
+		check_span_at(world, receiver, span),
+		f"`{written}.{method}` would grow a list in `{origin}`'s memory, which its declaration gives no way to grow.",
+		[
+			f"`{origin}` says `released by {release}` and no `grown by`: more of C's memory is made only by the library's own growth, which the declaration names (ADR-c-boundary-v2 D18).",
+		],
+		f"Write `let mut copy = {written}.clone()` and grow the copy, or add `grown by` to `{origin}` naming the library's growth.",
+	))
 }

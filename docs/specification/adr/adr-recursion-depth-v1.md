@@ -9,10 +9,11 @@ or a stack that goes on in memory", #4786)
 * [ADR-termination-v1](adr-termination-v1.md): asks whether a recursion ends
   and lists how deep it can stand (`--stack`). It leaves open what is done
   about a depth and how large a frame is; this record decides both.
-* The record of tail calls (Part I 5.7, #4761): a self call that is the last thing done, or the one
-  recursive field of a returned constructor, is a loop. It is D1's first step.
-* The record of recursive drops (#4595): the walks the compiler writes itself (drop, clone,
-  `==`, hash).
+* [ADR-tail-calls-v1](adr-tail-calls-v1.md) (Part I 5.7): a self call that is
+  the last thing done, or the one recursive field of a returned constructor, is
+  a loop. It is D1's first step.
+* [ADR-recursive-drop-v1](adr-recursive-drop-v1.md): how a recursive value is
+  freed without a call per link.
 * [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D4, D8, D11: facts
   found across a call, by induction over a recursion.
 * [ADR-327](adr-327.md) D5, D6, D14: a task's memory budget, and what a full
@@ -97,7 +98,7 @@ one.
 ### D1 — The first step that holds is taken, for each cycle of calls.
 
 1. **A loop**, where a self call is the last thing done, or the one recursive
-   field of a returned constructor (#4761).
+   field of a returned constructor (ADR-tail-calls-v1 D1, D2).
 2. **The way back in the old nodes**, where a tree is rebuilt whose old form is
    dead. It follows the reuse of a node's memory (#4760, #577).
 3. **Proved to fit** (D2 to D5): nothing at run time.

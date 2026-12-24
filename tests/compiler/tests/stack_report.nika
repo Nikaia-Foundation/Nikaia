@@ -103,20 +103,20 @@ fn main() throws {
 	let tmp = fs::scratch()
 	fs::write("main.nika", tmp, PROGRAM)
 	let dir = tmp.path().to_text()
-	let out = process::run(toolchain(), ["check", "--stack", "main.nika"]; dir: dir)
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
 	for line in out.stdout.lines() {
 		println(line)
 	}
 	// A package without `main`: what it publishes others may hand code to,
 	// so a cycle may run through the parameter.
 	fs::write("library.nika", tmp, LIBRARY)
-	let open = process::run(toolchain(), ["check", "--stack", "library.nika"]; dir: dir)
+	let open = process::command(toolchain(), ["check", "--stack", "library.nika"]).dir(dir).run()
 	for line in open.stdout.lines() {
 		println(line)
 	}
-	process::run(toolchain(), ["lower", "--stack", "main.nika"]; dir: dir)
+	process::command(toolchain(), ["lower", "--stack", "main.nika"]).dir(dir).run()
 	let asked = fs::read_to_string("main.rs", tmp)
-	process::run(toolchain(), ["lower", "main.nika"]; dir: dir)
+	process::command(toolchain(), ["lower", "main.nika"]).dir(dir).run()
 	let plain = fs::read_to_string("main.rs", tmp)
 	println(f"same lowering: {asked == plain}")
 }

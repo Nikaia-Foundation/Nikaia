@@ -402,7 +402,7 @@ pub(crate) fn parameter_list(names: &[String]) -> String {
     let mut out: String = String::from("");
     for k in 0..names.len() as i64 {
         if k > 0 { out.push_str(", "); }
-        let one = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (k) as usize) }).to_string());
+        let one = unsafe { nikaia_std::proven::read(&names, (k) as usize) };
         out.push_str(&format!("`:{}`", one));
     }
     out

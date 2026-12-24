@@ -14,14 +14,16 @@ pub struct EmitKeptCall {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct EmitWorld<'a, 'a1, 'a2, 'a3, 'a4> {
+pub struct EmitWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     pub words: &'a winnow_grammar::InternerContext,
     pub aliases: &'a1 collections::BTreeMap<String, String>,
     pub items: &'a2 [Spanned<Item>],
     pub library: &'a3 Ledger,
-    pub weights: &'a4 collections::BTreeMap<i64, bool>,
+    pub own_methods: &'a4 MethodIndex,
+    pub library_methods: &'a5 MethodIndex,
+    pub weights: &'a6 collections::BTreeMap<i64, bool>,
 }
-impl<'a, 'a1, 'a2, 'a3, 'a4> EmitWorld<'a, 'a1, 'a2, 'a3, 'a4> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> EmitWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
@@ -30,8 +32,6 @@ impl<'a, 'a1, 'a2, 'a3, 'a4> EmitWorld<'a, 'a1, 'a2, 'a3, 'a4> {
 pub struct EmitState {
     pub facts: CheckFacts,
     pub own_contracts: Ledger,
-    pub own_methods: MethodIndex,
-    pub library_methods: MethodIndex,
     pub described: Ledger,
     pub borrowing: collections::BTreeSet<String>,
     pub tethered: collections::BTreeSet<String>,
@@ -92,6 +92,7 @@ pub struct EmitState {
     pub package_grammar: bool,
     pub crate_root: String,
     pub offered_to_rust: bool,
+    pub a_copy: bool,
     pub every_item_public: bool,
     pub environment_untrusted: bool,
     pub raw_path_checks: collections::BTreeMap<i64, i64>,
@@ -200,6 +201,7 @@ pub struct EmitWalk {
     pub async_pending: Vec<(String, String, i64)>,
     pub async_handles: collections::BTreeMap<String, String>,
     pub async_keeps: bool,
+    pub turn_lives: bool,
     pub async_kept: Vec<String>,
     pub async_rests: Vec<String>,
     pub async_body_ret: Option<String>,
@@ -242,7 +244,7 @@ pub struct EmitCopied {
 }
 
 impl EmitWalk {
-    pub fn fresh() -> EmitWalk { EmitWalk { plain_tasks: collections::BTreeSet::new(), dropped_catch: -1, compared_receiver: -1, fused: collections::BTreeSet::new(), dereffed_walks: collections::BTreeSet::new(), kani_unwound: vec![], kani_function: String::from(""), kani_scalar_lists: vec![], kani_lets: collections::BTreeMap::new(), kani_contracted: collections::BTreeSet::new(), stepping_receiver: -1, reached_copy: false, either_prelude: vec![], tail: EmitTailLoop::nothing(), in_a_kept_call: false, in_a_pausing_kept_lambda: 0, in_program_unsafe: 0, in_parameter: false, grammar_rule_types: collections::BTreeMap::new(), grammar_rules: collections::BTreeSet::new(), grammar_values: collections::BTreeMap::new(), grammar_members: vec![], grammar_bytes: false, grammar_name: String::new(), grammar_raw: false, grammar_nested: false, grammar_lexical: false, grammar_labelled: false, grammar_read: false, grammar_value_names: vec![], grammar_value_params: vec![], grammar_labels: vec![], grammar_scan_params: vec![], grammar_scan_names: vec![], grammar_scan_conds: vec![], preluded: collections::BTreeSet::new(), wrappers: vec![], holding: None, hold_args: None, hold_places: None, keep_function: String::from(""), dyn_code: false, nonnegative: collections::BTreeMap::new(), specialising: None, instance: false, slotted: false, at_field: None, field_names: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), field_owners: collections::BTreeMap::new(), field_copy: None, value_copy: None, value_bound: vec![], comptime_skipped: None, type_names: collections::BTreeMap::new(), projections: collections::BTreeMap::new(), code_parameter_runs: false, held: collections::BTreeMap::new(), held_options: collections::BTreeSet::new(), boxed_args: None, boxed_placed: false, boxed_turned: false, here_block: false, kept_fold: false, method_callee: None, hoisted_args: None, hoisted_lets: None, variant_counts: None, hull_count: None, trusting: false, unpinned: false, weighing: -1, returned_names: collections::BTreeSet::new(), open_fills: collections::BTreeSet::new(), pinned_values: collections::BTreeSet::new(), believing: false, place: emit_seeds_place(), floor: false, uncopied: -1, path_types: String::from(""), async_groups: vec![], async_pending: vec![], async_handles: collections::BTreeMap::new(), async_keeps: false, async_kept: vec![], async_rests: vec![], async_body_ret: None, async_top: -1, async_gated: collections::BTreeSet::new(), async_hoisted: vec![], async_declared: String::from(""), async_joining: collections::BTreeMap::new(), async_pausing: false, async_fallback: false, async_hold: String::from(""), async_within: String::from(""), async_admission: String::from(""), async_on: String::from(""), async_deferred: false, async_bound: String::from(""), async_fell: String::from(""), async_deadlines: vec![], async_gates: vec![], task_view: false, slots: vec![], slot_count: 0, statements_open: 0, declare_at: -1, kept_names: collections::BTreeMap::new(), each_body: None, deferred_streams: collections::BTreeMap::new(), closure_types: collections::BTreeMap::new(), stream_use: String::new(), read_into: None, stream_variants: collections::BTreeMap::new(), stream_enums: collections::BTreeMap::new(), plain_variants: collections::BTreeMap::new(), owned_either_tails: collections::BTreeSet::new(), either_arms: collections::BTreeMap::new(), owned_either_arms: collections::BTreeSet::new(), async_lent: collections::BTreeSet::new(), async_moved: collections::BTreeMap::new(), async_share_at: collections::BTreeMap::new(), async_share_copies: collections::BTreeMap::new(), async_share_views: collections::BTreeMap::new(), async_share_out: collections::BTreeMap::new(), copied: vec![] } }
+    pub fn fresh() -> EmitWalk { EmitWalk { plain_tasks: collections::BTreeSet::new(), dropped_catch: -1, compared_receiver: -1, fused: collections::BTreeSet::new(), dereffed_walks: collections::BTreeSet::new(), kani_unwound: vec![], kani_function: String::from(""), kani_scalar_lists: vec![], kani_lets: collections::BTreeMap::new(), kani_contracted: collections::BTreeSet::new(), stepping_receiver: -1, reached_copy: false, either_prelude: vec![], tail: EmitTailLoop::nothing(), in_a_kept_call: false, in_a_pausing_kept_lambda: 0, in_program_unsafe: 0, in_parameter: false, grammar_rule_types: collections::BTreeMap::new(), grammar_rules: collections::BTreeSet::new(), grammar_values: collections::BTreeMap::new(), grammar_members: vec![], grammar_bytes: false, grammar_name: String::new(), grammar_raw: false, grammar_nested: false, grammar_lexical: false, grammar_labelled: false, grammar_read: false, grammar_value_names: vec![], grammar_value_params: vec![], grammar_labels: vec![], grammar_scan_params: vec![], grammar_scan_names: vec![], grammar_scan_conds: vec![], preluded: collections::BTreeSet::new(), wrappers: vec![], holding: None, hold_args: None, hold_places: None, keep_function: String::from(""), dyn_code: false, nonnegative: collections::BTreeMap::new(), specialising: None, instance: false, slotted: false, at_field: None, field_names: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), field_owners: collections::BTreeMap::new(), field_copy: None, value_copy: None, value_bound: vec![], comptime_skipped: None, type_names: collections::BTreeMap::new(), projections: collections::BTreeMap::new(), code_parameter_runs: false, held: collections::BTreeMap::new(), held_options: collections::BTreeSet::new(), boxed_args: None, boxed_placed: false, boxed_turned: false, here_block: false, kept_fold: false, method_callee: None, hoisted_args: None, hoisted_lets: None, variant_counts: None, hull_count: None, trusting: false, unpinned: false, weighing: -1, returned_names: collections::BTreeSet::new(), open_fills: collections::BTreeSet::new(), pinned_values: collections::BTreeSet::new(), believing: false, place: emit_seeds_place(), floor: false, uncopied: -1, path_types: String::from(""), async_groups: vec![], async_pending: vec![], async_handles: collections::BTreeMap::new(), async_keeps: false, turn_lives: false, async_kept: vec![], async_rests: vec![], async_body_ret: None, async_top: -1, async_gated: collections::BTreeSet::new(), async_hoisted: vec![], async_declared: String::from(""), async_joining: collections::BTreeMap::new(), async_pausing: false, async_fallback: false, async_hold: String::from(""), async_within: String::from(""), async_admission: String::from(""), async_on: String::from(""), async_deferred: false, async_bound: String::from(""), async_fell: String::from(""), async_deadlines: vec![], async_gates: vec![], task_view: false, slots: vec![], slot_count: 0, statements_open: 0, declare_at: -1, kept_names: collections::BTreeMap::new(), each_body: None, deferred_streams: collections::BTreeMap::new(), closure_types: collections::BTreeMap::new(), stream_use: String::new(), read_into: None, stream_variants: collections::BTreeMap::new(), stream_enums: collections::BTreeMap::new(), plain_variants: collections::BTreeMap::new(), owned_either_tails: collections::BTreeSet::new(), either_arms: collections::BTreeMap::new(), owned_either_arms: collections::BTreeSet::new(), async_lent: collections::BTreeSet::new(), async_moved: collections::BTreeMap::new(), async_share_at: collections::BTreeMap::new(), async_share_copies: collections::BTreeMap::new(), async_share_views: collections::BTreeMap::new(), async_share_out: collections::BTreeMap::new(), copied: vec![] } }
 }
 
 impl EmitState {

@@ -488,7 +488,9 @@ question is searched and a walk can prove more), the checker's facts and the
 contracts the walk reads, and what the package's other files handed it; not
 the compiler. With each is what it asked of `nikaia.proofs`
 (`proofs::recorded`). A build that writes the book takes it only where the
-book still holds every answer and none of the questions it left open
+book still holds every answer as the walk read it (a digest of the entries:
+one edited since may not check, and is searched again, ADR-270 D20, #4665)
+and none of the questions it left open
 (`proofs::keep_recorded`, as `lower-std`'s cache, #2931), so the book it
 writes is the same; a run that writes no book takes it as kept, its answers
 checked when it was walked (`nikaia test` walks with the test functions'
@@ -496,6 +498,24 @@ checker facts and asks what the build's book lacks). Else the file is walked. A 
 with `--locked` or `--search-unproved`, where `CI` or `NIKAIA_FRESH_WALKS` is
 set, and where the walks are counted (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`):
 those walk afresh, so a raised `y` reaches the committed books and CI.
+
+*Amended 2026-12-22 (integration speed; the cause is measured in the commit):*
+**a run shares the walks it made itself.** `scripts/ledgers.nika -- --check`
+builds each package `--locked` in a new cache, and every package that depends
+on `packages/logic` walked it afresh. A caller that made the cache for its own
+run says so with `NIKAIA_RUN_WALKS`; then a kept walk is read under `--locked`,
+where `CI` is set and where the walks are counted by `NIKAIA_WORK_LOG` too.
+Nothing older can be read there, so a raised `y` still reaches the committed
+books and CI. Every such read, a dependency's included, is held to the strict
+rule: this walker's own `x.y` asked the record, and the open book holds every
+answer and trace in it and none of the questions it left open. The walk is a
+function of the key and those answers, which this run checked where it walked,
+so a fresh one would find the same. A kept walk holds its `WORK` line and logs
+it again, so the work gate's sums are those of walking each time. A `--locked` build whose book lacked an answer
+or a trace leaves a record nothing takes, with or without the variable: the
+record did not say what was lacking, and a build after it would have passed.
+Nothing else changes where the variable is not set.
+
 Criterion: `nikaia test --filter` in `packages/logic` after a compiler build
 that leaves `x` takes the kept walks, the frontend in seconds, not minutes.
 Rejected: keeping a walk for any compiler, which keeps a fact a soundness fix

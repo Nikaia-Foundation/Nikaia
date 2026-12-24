@@ -34,7 +34,7 @@ signature = "(ref mut self, name: ref String, start: u32, input: ref Bytes) -> N
 [fn."Loader::resolved"]
 sync = true
 throws = ["Error"]
-returns = "anchor: from self | n, raw: from self | n, style: from self | n, value: from self | n"
+returns = "anchor: from self | n, raw: from self | n, value: from self | n"
 keeps = ["n"]
 panics = true
 places = true
@@ -651,7 +651,7 @@ signature = "(t: String) -> bool"
 
 [fn."leaf_event"]
 sync = true
-returns = "anchor: from n, style: from n, text: from n, value: from n"
+returns = "anchor: from n, text: from n, value: from n"
 panics = true
 touches = []
 views = ["n: borrowed", "ds: borrowed", "<result>: borrowed"]
@@ -676,7 +676,7 @@ signature = "(t: ref String, at_break: bool) -> String from t"
 pub = true
 sync = true
 throws = ["Error"]
-returns = "anchor: from input, directives: from input, raw: from input, style: from input, value: from input"
+returns = "anchor: from input, directives: from input, raw: from input, value: from input"
 keeps = ["limits"]
 panics = true
 places = true
@@ -711,7 +711,7 @@ signature = "(input: ref Bytes, at: i64) -> i64"
 pub = true
 sync = true
 throws = ["Error"]
-returns = "anchor: from node, raw: from node, style: from node, tag: from node, value: from node"
+returns = "anchor: from node, raw: from node, tag: from node, value: from node"
 keeps = ["node"]
 panics = true
 places = true

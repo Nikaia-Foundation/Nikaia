@@ -19,19 +19,13 @@
 // walk would throw away (ADR-prover-found-facts-v1 D12), and it is never published (D4).
 
 use std::collections
+use std::text
 
 /// **The deepest a frame's path goes below its root.** A deeper one, which
 /// only a recursion through a part of a part reaches, is cut there and taken
 /// as written whole: the frames stay finite, and so does their search.
 fn frame_depth() -> i64 {
 	return 4
-}
-
-/// The most rounds the search takes; one that has not settled by then
-/// leaves the program without frames, every call writing what it wrote
-/// before.
-fn frame_rounds() -> i64 {
-	return 64
 }
 
 /// **What the program around every body says about a call**: each free
@@ -137,20 +131,21 @@ fn bounds_around(
 		context.around.frames.insert(key.clone(), nothing_changed())
 	}
 	frames_beside(context.around.frames, beside)
-	let mut round = 0
-	let mut settled = false
-	while round < frame_rounds() {
+	// **Settled by removal** (ADR-prover-graph-v1 D4): a frame is the claim
+	// that its function writes no path outside it, assumed while it stands; a
+	// round that finds a write outside removes that claim, joining the path
+	// in. Paths are cut at `frame_depth`, so there are finitely many, and a
+	// frame only grows: the search settles without a cap on its rounds.
+	while true {
 		let mut next = frames_round(program, context, words)
 		frames_beside(next, beside)
+		for (key, before) in context.around.frames {
+			frame_join(next, key.clone(), before.clone())
+		}
 		if next == context.around.frames {
-			settled = true
 			break
 		}
 		context.around.frames = next
-		round += 1
-	}
-	if !settled {
-		context.around.frames.clear()
 	}
 	// **The rules between list fields** read with the frames found
 	// (ADR-369 D4, `bounds_rules.nika`): checked where a body uses them.
@@ -165,7 +160,7 @@ fn bounds_around(
 	context.around.derived = derived_of(program, beside, foreign, taken, words)
 	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
 	// their bounds are found by `bounds_fields`, before the bodies' walks.
-	let seen = fields_seen(program, beside, words)
+	let seen = fields_seen(program, beside, context.around, words)
 	context.around.fields = seen.keys
 	context.around.field_writers = seen.writers
 	return context.around
@@ -651,6 +646,10 @@ struct FieldsScan {
 	/// reads it is not here. One reached through `self` in an `impl`, or
 	/// given in a literal, is named with its type (`Row.cols`).
 	changed: collections::BTreeSet[String],
+	/// Each field a call is handed one element of (`fill(t.occ[i])`), as
+	/// `callee|at|field` (`fields_callee`), the field named as `changed`
+	/// names it: changed where the callee takes that parameter `mut`.
+	handed: collections::BTreeSet[String],
 	/// The type of the `impl` scanned, `""` outside one.
 	self_type: String,
 	/// Each parameter of the function scanned, with the last name of its
@@ -698,11 +697,16 @@ pub struct BoundsBeside {
 	/// (#1755): a found rule over that field no longer holds of it. One
 	/// written through a local bound to a call is `f().field` (#1930).
 	pub changed: collections::BTreeSet[String],
+	/// Each field it hands a call one element of (`FieldsScan.handed`):
+	/// changed where the callee, in any file, takes that parameter `mut`.
+	pub handed: collections::BTreeSet[String],
 	/// The last name of the type each function of the file declares as its
 	/// result, where that is one plain type ([`fields_returns`]).
 	pub returns: collections::BTreeMap[String, String],
 	/// Each variant of its enums that carries values, as `Enum::Variant`,
-	/// with a `false` for each value: it changes none of them (#3371).
+	/// with a `false` for each value: it changes none of them (#3371). And
+	/// each free function, `true` for each parameter it takes `mut`: a name
+	/// is one function's in a package.
 	pub constructors: collections::BTreeMap[String, Vec[bool]],
 	/// The field types its structs declare ([`fields_types`]): a write
 	/// another file names by a path through a type declared here
@@ -866,6 +870,7 @@ pub fn bounds_beside(
 		recording: true,
 		lost: collections::BTreeSet(),
 		changed: collections::BTreeSet(),
+		handed: collections::BTreeSet(),
 		self_type: "",
 		typed: collections::BTreeMap(),
 		calls: collections::BTreeMap(),
@@ -888,6 +893,20 @@ pub fn bounds_beside(
 	}
 	let mut constructors: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
 	bounds_constructors(program, words, constructors)
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, args, .. } => {
+				let written = name ?? continue
+				if receiver == null {
+					constructors.insert(
+						words.resolve(written).clone(),
+						args.iter().map(fn(a) { a.mutable }).collect(),
+					)
+				}
+			},
+			else => {},
+		}
+	}
 	let mut frames: collections::BTreeMap[String, BoundsChanged] = collections::BTreeMap()
 	let mut changing_receivers: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut changing_params: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
@@ -900,6 +919,7 @@ pub fn bounds_beside(
 		has_main,
 		lost: scan.lost,
 		changed: scan.changed,
+		handed: scan.handed,
 		returns: fields_returns(program, words),
 		constructors,
 		field_types: scan.field_types,
@@ -916,8 +936,9 @@ pub fn bounds_beside(
 /// ([`rules_candidates`]) is not taken as holding. A literal of a named
 /// type is no change here: `rules_candidates` reads it as it reads the
 /// file's other literals, by what it builds each field as (#3262).
-pub fn bounds_tests_changed(
+fn bounds_tests_changed(
 	program: ref Program,
+	around: ref Around,
 	words: ref winnow_grammar::InternerContext,
 ) -> collections::BTreeSet[String] {
 	let mut scan = FieldsScan {
@@ -928,6 +949,7 @@ pub fn bounds_tests_changed(
 		recording: true,
 		lost: collections::BTreeSet(),
 		changed: collections::BTreeSet(),
+		handed: collections::BTreeSet(),
 		self_type: "",
 		typed: collections::BTreeMap(),
 		calls: collections::BTreeMap(),
@@ -947,7 +969,9 @@ pub fn bounds_tests_changed(
 			else => {},
 		}
 	}
-	return scan.changed
+	let mut out = scan.changed.clone()
+	out.extend(fields_handed_written(scan.handed, around))
+	return out
 }
 
 /// The last name of `ty` where it is one plain type, not generic, optional
@@ -1202,6 +1226,7 @@ fn fields_let(
 fn fields_seen(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
+	around: ref Around,
 	words: ref winnow_grammar::InternerContext,
 ) -> FieldsSeen {
 	let mut scan = FieldsScan {
@@ -1212,6 +1237,7 @@ fn fields_seen(
 		recording: false,
 		lost: collections::BTreeSet(),
 		changed: collections::BTreeSet(),
+		handed: collections::BTreeSet(),
 		self_type: "",
 		typed: collections::BTreeMap(),
 		calls: collections::BTreeMap(),
@@ -1253,6 +1279,12 @@ fn fields_seen(
 		for name in other.lost {
 			fields_lose(name, scan)
 		}
+		for name in fields_handed_written(other.handed, around) {
+			fields_lose(fields_last(name), scan)
+		}
+	}
+	for name in fields_handed_written(scan.handed, around) {
+		fields_lose(name, scan)
 	}
 	let mut keys: collections::BTreeSet[String] = collections::BTreeSet()
 	for (name, live) in scan.live {
@@ -1436,24 +1468,31 @@ fn fields_mark(
 	words: ref winnow_grammar::InternerContext,
 	mut scan: FieldsScan,
 ) {
-	if !scan.recording {
-		return
+	if scan.recording {
+		let named = fields_named(base, name, words, scan)
+		scan.changed.insert(named)
 	}
+}
+
+/// The field `name` of `base`, with its type where the scan can tell it.
+fn fields_named(
+	base: ref Expr,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	scan: ref FieldsScan,
+) -> String {
 	match base {
 		Expr::Variable(v, _) => {
 			if words.resolve(v) == "self" && !scan.self_type.is_empty() {
-				scan.changed.insert(f"{scan.self_type}.{name}")
-				return
+				return f"{scan.self_type}.{name}"
 			}
 			let ty = scan.typed.get(words.resolve(v))
 			if ty != null {
-				scan.changed.insert(f"{ty ?? ""}.{name}")
-				return
+				return f"{ty ?? ""}.{name}"
 			}
 			let called = scan.calls.get(words.resolve(v))
 			if called != null {
-				scan.changed.insert(f"{called ?? ""}().{name}")
-				return
+				return f"{called ?? ""}().{name}"
 			}
 		},
 		else => {
@@ -1462,12 +1501,90 @@ fn fields_mark(
 			// next: Vec[LoopPath]` is `LoopPath.values`.
 			let of = fields_type_of(base, words, scan)
 			if !of.is_empty() {
-				scan.changed.insert(f"{of}.{name}")
-				return
+				return f"{of}.{name}"
 			}
 		},
 	}
-	scan.changed.insert(name.clone())
+	return name.clone()
+}
+
+/// The key `FieldsScan.handed` names a call's callee by: a function by its
+/// name, a method as `.name`; `""` where the call names neither.
+fn fields_callee(func: ref Expr, words: ref winnow_grammar::InternerContext) -> String {
+	return match func {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		Expr::Path(segments, _) => {
+			let names: Vec[String] = segments.iter().map(fn(s) {
+				words.resolve(s).clone()
+			}).collect()
+			names.join("::")
+		},
+		else => "",
+	}
+}
+
+/// Each field `callee` is handed one element of, noted in `scan.handed`.
+fn fields_elements_handed(
+	callee: String,
+	args: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	mut scan: FieldsScan,
+) {
+	for (at, arg) in args.iter().enumerate() {
+		let named = fields_element_of(arg, words, scan) ?? continue
+		scan.handed.insert(f"{callee}|{at}|{named}")
+	}
+}
+
+/// The field `expr` is an element of (`t.occ[i]`, `t.occ[i][j]`), named as
+/// `changed` names it when recording, by its name alone elsewhere.
+fn fields_element_of(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	scan: ref FieldsScan,
+) -> String? {
+	return match expr {
+		Expr::Index { base, .. } => match base {
+			Expr::Field { base: owner, name, .. } => {
+				let text = words.resolve(name).clone()
+				if scan.recording { fields_named(owner, text, words, scan) } else { text }
+			},
+			else => fields_element_of(base, words, scan),
+		},
+		else => null,
+	}
+}
+
+/// The field alone of a name `Type.field`.
+fn fields_last(name: String) -> String {
+	return (name.rsplit(".").next() ?? "").clone()
+}
+
+/// Of `handed` (`FieldsScan.handed`), the fields the callee may change.
+fn fields_handed_written(
+	handed: ref collections::BTreeSet[String],
+	around: ref Around,
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for entry in handed {
+		let parts: Vec[ref String] = entry.split("|").collect()
+		if parts.len() != 3 {
+			continue
+		}
+		let callee = parts[0]
+		let at = text::parse_i64(parts[1]) ?? 0
+		let method = callee.strip_prefix(".")
+		let written = if method == null {
+			hands_on(around.functions.get(callee)?.clone(), at)
+		} else {
+			let name = method ?? ""
+			around.changing_methods.contains(name) && changes_argument(around, name, at)
+		}
+		if written {
+			out.push(parts[2].clone())
+		}
+	}
+	return out
 }
 
 /// Recording, each field handed to a call as it is: a `mut` parameter
@@ -1556,9 +1673,36 @@ fn fields_stmt(stmt: ref Stmt, words: ref winnow_grammar::InternerContext, mut s
 				else => fields_expr(target, words, scan),
 			}
 		},
-		Stmt::For { bindings, iter, body, .. } => {
+		Stmt::For { bindings, iter, body, mutable, mut_names, .. } => {
+			// `for mut x in t.xs` may write each element of the field.
+			let writes = mutable || mut_names.contains(true)
+			if writes {
+				match iter {
+					Expr::Field { base, name, .. } => fields_mark(
+						base,
+						words.resolve(name),
+						words,
+						scan,
+					),
+					// `for mut x in t.occ[i]`: an inner list's.
+					else => {
+						let inner = fields_element_of(iter, words, scan)
+						if inner != null {
+							let named = inner ?? ""
+							if scan.recording {
+								scan.changed.insert(named.clone())
+							}
+							fields_lose(fields_last(named), scan)
+						}
+					},
+				}
+			}
 			match iter {
-				Expr::Field { base, .. } => fields_expr(base, words, scan),
+				Expr::Field { base, .. } => fields_expr(
+					if writes { iter } else { base },
+					words,
+					scan,
+				),
 				else => fields_expr(iter, words, scan),
 			}
 			let inner = fields_items_of(iter, words, scan)
@@ -1666,10 +1810,13 @@ fn fields_expr(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut s
 				else => fields_expr(receiver, words, scan),
 			}
 			fields_handed(args, words, scan)
+			fields_elements_handed(f".{called}", args, words, scan)
 			fields_all(args, words, scan)
 		},
-		Expr::SafeMethod { receiver, args, .. } => {
+		Expr::SafeMethod { receiver, method, args, .. } => {
 			fields_expr(receiver, words, scan)
+			fields_handed(args, words, scan)
+			fields_elements_handed(f".{words.resolve(method)}", args, words, scan)
 			fields_all(args, words, scan)
 		},
 		Expr::StructLit { name, fields, .. } => {
@@ -1709,6 +1856,7 @@ fn fields_expr(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut s
 		Expr::Call { func, args, .. } => {
 			fields_expr(func, words, scan)
 			fields_handed(args, words, scan)
+			fields_elements_handed(fields_callee(func, words), args, words, scan)
 			fields_all(args, words, scan)
 		},
 		Expr::Match { value, arms, .. } => {

@@ -44,6 +44,8 @@ pub struct EmitContractsBuild {
 	pub crate_root: String,
 	/// The package is offered to Rust (`Build::offered_to_rust`, ADR-393 D1).
 	pub offered_to_rust: bool,
+	/// The file holds what was copied from a library (`ParsedView`, #3583).
+	pub a_copy: bool,
 	/// Every item is `pub`, for the package's own `tests/` programs
 	/// (`Build::every_item_public`, ADR-403 D4).
 	pub every_item_public: bool,
@@ -71,9 +73,17 @@ pub struct EmitContractsMade {
 pub trait EmitContractsHost {
 	/// The check's facts with every `comptime` and default left alone
 	/// (`check::propagation_leaving_values`).
-	fn propagation_leaving_values(ref self, own: ref Ledger) -> CheckFacts sync
+	fn propagation_leaving_values(
+		ref self,
+		own: ref Ledger,
+		own_methods: ref MethodIndex,
+	) -> CheckFacts sync
 	/// The check's facts against the ledgers (`check::propagation_against`).
-	fn propagation_against(ref self, own: ref Ledger) -> CheckFacts sync
+	fn propagation_against(
+		ref self,
+		own: ref Ledger,
+		own_methods: ref MethodIndex,
+	) -> CheckFacts sync
 	/// What the prover proves of `facts`' sites against `published` and
 	/// `std`'s ledger (`bounds::proven`); the host keeps the rest.
 	fn proven(ref self, facts: ref CheckFacts, published: ref Ledger) -> EmitContractsProven sync
@@ -91,8 +101,14 @@ pub trait EmitContractsHost {
 		ref self,
 		own: ref Ledger,
 	) -> collections::BTreeMap[i64, collections::BTreeSet[String]] sync
-	/// The keep plans of the file (`keep::buffer_plans`).
-	fn buffer_plans(ref self, own: ref Ledger) -> Vec[BufferPlan] sync
+	/// The keep plans of the file (`keep::buffer_plans_indexed`), against
+	/// `own` and the two ledgers' method indexes the caller made (#4396).
+	fn buffer_plans(
+		ref self,
+		own: ref Ledger,
+		own_methods: ref MethodIndex,
+		library_methods: ref MethodIndex,
+	) -> Vec[BufferPlan] sync
 	/// What the tier pass wrapped in each hole (`Parsed::hole_wraps`).
 	fn hole_wraps(ref self) -> collections::BTreeMap[i64, Vec[(i64, winnow_grammar::Symbol)]] sync
 }
@@ -115,6 +131,10 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	own_contracts: Ledger,
 	described: ref Ledger,
 	library: ref Ledger,
+	// **The two ledgers' method indexes** (#4388): `own_contracts`' and
+	// `library`'s, which the caller makes once for a package's files.
+	own_methods: ref MethodIndex,
+	library_methods: ref MethodIndex,
 	checked: CheckFacts?,
 	checked_plans: Vec[BufferPlan]?,
 	refused: ref collections::BTreeMap[i64, TierRefusal],
@@ -140,8 +160,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	// method calls: a receiver's type is the type checker's to know, and
 	// there is one type checker (ADR-288).
 	let propagation = match build.leaves_values {
-		true => host.propagation_leaving_values(own_contracts),
-		false => checked ?? host.propagation_against(own_contracts),
+		true => host.propagation_leaving_values(own_contracts, own_methods),
+		false => checked ?? host.propagation_against(own_contracts, own_methods),
 	}
 	let published_contracts = prove_with_published(own_contracts, propagation.published)
 	// **Proved at every build, written without the check only where the
@@ -200,7 +220,11 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	let unchecked = build.bounds_removed || build.overflow_removed
 	let fold_callees = emit_holes_fold_callees(parsed, words, tables.grammars)
 	let loop_callees = emit_holes_loop_callees(parsed, words, items)
-	let keep_plans: collections::BTreeMap[String, BufferPlan] = (checked_plans ?? host.buffer_plans(own_contracts))
+	let keep_plans: collections::BTreeMap[String, BufferPlan] = (checked_plans ?? host.buffer_plans(
+		own_contracts,
+		own_methods,
+		library_methods,
+	))
 		.drain()
 		.map(fn(plan) {
 			(plan.key.clone(), plan)
@@ -280,8 +304,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		// **The ensures the prover published** (#2725): the program's own
 		// ledger gets them only after it is lowered.
 		for (name, function) in published_contracts.functions.iter() {
-			let ensures = function.ensures?.clone() ?? []
-			if !ensures.is_empty() { kani_ensures.insert(name.clone(), ensures) }
+			let ensures = function.ensures
+			if !ensures.is_empty() { kani_ensures.insert(name.clone(), ensures.clone()) }
 		}
 	}
 	let mut state = EmitState {
@@ -332,6 +356,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		}),
 		crate_root: build.crate_root.clone(),
 		offered_to_rust: build.offered_to_rust,
+		a_copy: build.a_copy,
 		every_item_public: build.every_item_public,
 		environment_untrusted: build.environment_untrusted,
 		kani: kani,
@@ -374,8 +399,6 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		built_at_build_time: emit_holes_built_at_build_time(parsed, words, items),
 		pausing_reach: made_graphs.pausing_reach,
 		code_cycle_graph: made_graphs.code_cycle_graph,
-		own_methods: method_index(own_contracts),
-		library_methods: method_index(library),
 		own_contracts: own_contracts,
 		dsl_drivers: drivers(words, items).drain().collect(),
 		foreign_params: foreign_params(words, items),
@@ -395,6 +418,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		aliases: units[0].aliases,
 		items: items,
 		library: library,
+		own_methods: own_methods,
+		library_methods: library_methods,
 		weights: units[0].weights,
 	}
 	state.here_functions = state.emit_here_functions(world)

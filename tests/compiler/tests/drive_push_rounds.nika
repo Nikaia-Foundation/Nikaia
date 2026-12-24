@@ -23,7 +23,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -36,10 +36,10 @@ fn setup(tmp: ref fs::Root, name: String, rejects: i64) -> String throws {
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
     sh(tmp.path().to_text(), f"mkdir -p {name}; cd {name}; git init -q --bare origin.git; git init -q -b develop work")
     let work = f"{base}/work"
-    sh(work.clone(), f"{id}; echo base > a.txt; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop; echo target/ >> .git/info/exclude")
-    sh(base.clone(), "git clone -q -b develop origin.git other")
+    sh(work, f"{id}; echo base > a.txt; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop; echo target/ >> .git/info/exclude")
+    sh(base, "git clone -q -b develop origin.git other")
     sh(f"{base}/other", f"{id}; echo theirs > b.txt; git add -A; git commit -q -m theirs; git push -q origin develop")
-    sh(work.clone(), "echo ours > c.txt; git add -A; git commit -q -m ours")
+    sh(work, "echo ours > c.txt; git add -A; git commit -q -m ours")
     let hook = f"#!/bin/sh\nn=$(cat count 2>/dev/null || echo 0)\nn=$((n+1))\necho $n > count\ntest $n -gt {rejects}\n"
     fs::write(f"{name}/origin.git/hooks/pre-receive", tmp, hook)
     sh(base, "chmod +x origin.git/hooks/pre-receive")
@@ -49,9 +49,10 @@ fn setup(tmp: ref fs::Root, name: String, rejects: i64) -> String throws {
 fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, rejects: i64, tries: i64, check: String) throws {
     let work = setup(tmp, name.replace(" ", "-").replace(",", ""), rejects)
     if tries > 0 { sh(work, f"mkdir -p target; echo {tries} > target/push-tries") }
-    let ours = sh(work.clone(), "git rev-parse HEAD")
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--push-merges", ours.clone(), "true", "true", "true", check]; dir: work.clone())
-    let head = sh(work.clone(), "git rev-parse HEAD").bytes[0..<8].text().clone()
+    let ours = sh(work, "git rev-parse HEAD")
+    if !process::is_operand(ours) { return }
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--push-merges", ours.clone(), "true", "true", "true", check]).dir(work).run()
+    let head = sh(work, "git rev-parse HEAD").bytes[0..<8].text().clone()
     println(f"== {name}")
     println(out.stdout.trim().replace(head, "SHA").replace(ours.bytes[0..<8].text(), "OURS"))
     println(f"exit ok: {out.ok}")
@@ -62,9 +63,9 @@ fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    case(nikaia.clone(), repo.clone(), tmp, "pushed in round one", 0, 0, "true")
-    case(nikaia.clone(), repo.clone(), tmp, "rejected twice, pushed in round three", 2, 0, "true")
-    case(nikaia.clone(), repo.clone(), tmp, "rejected in every round", 3, 0, "true")
-    case(nikaia.clone(), repo.clone(), tmp, "short checks red", 0, 0, "echo the short checks failed; false")
+    case(nikaia, repo, tmp, "pushed in round one", 0, 0, "true")
+    case(nikaia, repo, tmp, "rejected twice, pushed in round three", 2, 0, "true")
+    case(nikaia, repo, tmp, "rejected in every round", 3, 0, "true")
+    case(nikaia, repo, tmp, "short checks red", 0, 0, "echo the short checks failed; false")
     case(nikaia, repo, tmp, "short checks red after two rejected pushes", 0, 2, "echo the short checks failed; false")
 }

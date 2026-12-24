@@ -19,14 +19,14 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let fresh = process::run("date", ["+%s%N"]).stdout.trim().clone()
+	let fresh = process::command("date", ["+%s%N"]).run().stdout.trim().clone()
 	let p = tmp.join("p")
-	process::run("mkdir", ["-p", f"{p.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{p.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", p, "[package]\nname = \"two\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, "comptime TOTAL: i64 = triple(14)\n\nfn main() throws {\n\tprintln(TOTAL)\n}\n")
 	let tail = "\n}\n"
 	let head = "pub fn triple(n: i64) -> i64 sync {\n\treturn n * 3\n}\n\npub fn fresh() -> i64 {\n\treturn "
 	fs::write("src/other.nika", p, f"{head}{fresh}{tail}")
-	let out = process::run(nikaia, ["run"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let out = process::command(nikaia, ["run"]).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"{out.stdout.trim()} (exit {out.code})")
 }

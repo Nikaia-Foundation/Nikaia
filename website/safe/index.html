@@ -107,7 +107,7 @@ percent(140)</code></pre></div><div class="home-code markdown-body"><pre class="
         <span class="safe-chip safe-chip-build">Caught at compile time</span>
         <h3>What crosses into C</h3>
         <p>A call into a C library is written inside <code>unsafe</code>, and what crosses is a view that lives for the call or an opaque handle that a cleanup releases; an address C keeps is a raw pointer, written inside <code>unsafe</code> too. A lock may go into a task of the program's own, and the compiler refuses it where it would reach code that nothing describes.</p>
-        <a class="safe-more" href="{{ "/docs/specification/adr/adr-c-boundary-v1.html" | relative_url }}">ADR-c-boundary-v1 →</a>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-c-boundary-v2.html" | relative_url }}">ADR-c-boundary-v2 →</a>
       </div>
     </div>
   </div>
@@ -125,7 +125,7 @@ percent(140)</code></pre></div><div class="home-code markdown-body"><pre class="
 </details>
         <h3><a href="{{ "/safe/outside-data.html" | relative_url }}">A guard where the data arrives</a></h3>
         <p>Everything read while the program runs is from outside: the command line, the environment, standard input, files, other programs and the network. A claim about such a value, an <code>assert</code> or a function's precondition, is refused until a guard handles the bad case. After the guard the claim is proved. Words taken as parameters of <code>main</code> are checked against its preconditions before the body runs.</p>
-<div class="home-code markdown-body"><pre><code class="language-nika">let out = process::run("git", ["rev-parse", "HEAD"])
+<div class="home-code markdown-body"><pre><code class="language-nika">let out = process::command("git", ["rev-parse", "HEAD"]).run()
 let n: int = out.stdout.bytes.len()
 assert(n == 41)</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: `n == 41` is a claim about data from outside the program.</b></code></pre></div>
         <a class="safe-more" href="{{ "/safe/outside-data.html" | relative_url }}">In depth →</a>
@@ -164,10 +164,10 @@ assert(n == 41)</code></pre></div><div class="home-code markdown-body"><pre clas
       </div>
       <div class="safe-tile safe-tile-b" id="raw-sinks">
         <details class="safe-why"><summary class="safe-chip safe-chip-part">Built; warns by default</summary>
-<p><span class="why why-limit">Where the check ends today</span> The check warns by default; <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2332">The raw path sink check (NK1308) is switched from warn to deny (#2332)</a> makes it a refusal. A shell or an interpreter named as the program of <code>process::run</code>, such as <code>sh</code> with <code>-c</code>, is not caught yet (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2723">#2723</a>), and the run-time check on an argument's start is still open (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2722">#2722</a>). The platform calls below <code>std</code> are written in Rust; each is one call with its error mapping and is trusted, not proved (ADR-platform-layer-v1).</p>
+<p><span class="why why-limit">Where the check ends today</span> The check warns by default; <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2332">The raw path sink check (NK1308) is switched from warn to deny (#2332)</a> makes it a refusal. A shell or an interpreter named as the program of <code>process::command</code>, such as <code>sh</code> with <code>-c</code>, is not caught yet (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2723">#2723</a>), and the run-time check on an argument's start is still open (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2722">#2722</a>). The platform calls below <code>std</code> are written in Rust; each is one call with its error mapping and is trusted, not proved (ADR-platform-layer-v1).</p>
 </details>
         <h3>Raw markup, SQL, paths and programs</h3>
-        <p>Every boundary escapes by default: SQL takes its values as parameters, a process its arguments as a list, a path its root, a template escapes what it inserts. What reaches past that is a raw sink: <code>html::Raw</code>, <code>db::raw</code>, a path under <code>fs::Root::Anywhere</code>, the program of <code>process::run</code> and the start of each of its arguments, which that program may read as an option: one that starts with <code>-</code>, or with <code>/</code> on Windows, so <code>process::is_operand</code> refuses both on every target, and a path that is meant goes as <code>"./" + name</code> or under a root. Data from outside goes there only when it is proved to meet the sink's precondition, or when the manifest allows the sink's key under <code>[allow]</code>; else the compiler reports it, <code>NK1308</code>, and follows the data into called functions, through lists and through a library's public parameters. While the check warns, <code>db::raw</code> and <code>html::Raw</code> check the part again while the program runs and throw when it is not one SQL identifier or not plain text. A library's own <code>[allow]</code> does not count in the application that uses it: the application allows it under <code>[allow.packages.lib]</code>, or the build is refused with <code>NK1309</code>. <code>std</code> starts no shell; <code>process::shell</code> is refused with <code>NK1314</code>, and a command is written as <code>process::run</code> with its arguments as a list.</p>
+        <p>Every boundary escapes by default: SQL takes its values as parameters, a process its arguments as a list, a path its root, a template escapes what it inserts. What reaches past that is a raw sink: <code>html::Raw</code>, <code>db::raw</code>, a path under <code>fs::Root::Anywhere</code>, the program of <code>process::command</code> and the start of each of its arguments, which that program may read as an option: one that starts with <code>-</code>, or with <code>/</code> on Windows, so <code>process::is_operand</code> refuses both on every target, and a path that is meant goes as <code>"./" + name</code> or under a root. Data from outside goes there only when it is proved to meet the sink's precondition, or when the manifest allows the sink's key under <code>[allow]</code>; else the compiler reports it, <code>NK1308</code>, and follows the data into called functions, through lists and through a library's public parameters. While the check warns, <code>db::raw</code> and <code>html::Raw</code> check the part again while the program runs and throw when it is not one SQL identifier or not plain text. A library's own <code>[allow]</code> does not count in the application that uses it: the application allows it under <code>[allow.packages.lib]</code>, or the build is refused with <code>NK1309</code>. <code>std</code> starts no shell; <code>process::shell</code> is refused with <code>NK1314</code>, and a command is written as <code>process::command</code> with its arguments as a list.</p>
 <div class="home-code markdown-body"><pre><code class="language-nika">let column = form.get("sort") ?? "name"
 throw BadInput(column) if !db::is_identifier(column)
 db::raw(f"ORDER BY {column}")</code></pre></div><p>The guard where the value arrives is the proof; past it, the call builds. Where no proof can hold, as for a program named by another program's output, only the manifest's key lets it through:</p><div class="home-code markdown-body"><pre><code class="language-toml">[allow]
@@ -178,7 +178,7 @@ untrusted-program = true</code></pre></div>
         <span class="safe-chip safe-chip-run">Specified, not built yet</span>
         <h3>SQL checked against the schema</h3>
         <p>In the specification a database statement is SQL that the driver's grammar checks against the schema while the program is built, and the rows it returns are matched to the program's struct by name. <code>std::db</code> is not built yet.</p>
-        <a class="safe-more" href="{{ "/docs/specification/adr/adr-database-v1.html" | relative_url }}">ADR-database-v1 →</a>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-database-v2.html" | relative_url }}">ADR-database-v2 →</a>
       </div>
       <div class="safe-tile safe-tile-b">
         <span class="safe-chip safe-chip-build">Checked while the program runs</span>
@@ -288,13 +288,13 @@ untrusted-program = true</code></pre></div>
         <span class="safe-chip safe-chip-build">Checked while the program runs</span>
         <h3>A request whose handler fails</h3>
         <p><code>net::serve</code> runs each connection in a task of its own, so a client that sends nothing holds up only its own connection. The HTTP server answers <code>500</code> to a request whose handler panics and goes on serving the others.</p>
-        <a class="safe-more" href="{{ "/docs/specification/adr/adr-326.html" | relative_url }}">ADR-326 →</a>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-net-serve-v1.html" | relative_url }}">ADR-net-serve-v1 →</a>
       </div>
       <div class="safe-tile safe-tile-a">
         <span class="safe-chip safe-chip-build">Checked while the program runs</span>
         <h3>Clients that send slowly</h3>
         <p>The HTTP server gives a request's head ten seconds from its first byte, however the client splits it, and asks a body to arrive at 500 bytes a second once two seconds have passed. A client that falls behind gets 408 and its connection closes. Between requests a connection stays open for 75 seconds, and a quiet one is closed after that. Each limit is an option of <code>http::listen</code>, and each read waits with <code>read(within:)</code>, so no task waits on a timer.</p>
-        <a class="safe-more" href="{{ "/docs/specification/adr/adr-326.html" | relative_url }}">ADR-326, D6-D9 →</a>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-http-server-v1.html" | relative_url }}">ADR-http-server-v1, D5-D7 →</a>
       </div>
     </div>
   </div>

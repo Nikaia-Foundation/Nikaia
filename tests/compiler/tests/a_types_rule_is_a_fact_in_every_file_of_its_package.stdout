@@ -1,0 +1,20 @@
+no file changes it:
+4  r.ks[i]     proved
+13  e.ks[i]     proved
+23  self.ks[i]  proved
+34  b.ks[i]     proved
+a third file pushes to `cols` alone, which is refused:
+4  r.ks[i]     proved
+13  e.ks[i]     proved
+23  self.ks[i]  proved
+34  b.ks[i]     proved
+a third file changes `cols` in what it hands back:
+4  r.ks[i]     checked: the length of another list, which bounds the loop and not this index (#388)
+13  e.ks[i]     checked: the length of another list, which bounds the loop and not this index (#388)
+23  self.ks[i]  checked: the length of another list, which bounds the loop and not this index (#388)
+34  b.ks[i]     checked: the length of another list, which bounds the loop and not this index (#388)
+the type's own file does:
+4  r.ks[i]     checked: the length of another list, which bounds the loop and not this index (#388)
+13  e.ks[i]     checked: the length of another list, which bounds the loop and not this index (#388)
+23  self.ks[i]  checked: the length of another list, which bounds the loop and not this index (#388)
+34  b.ks[i]     checked: the length of another list, which bounds the loop and not this index (#388)

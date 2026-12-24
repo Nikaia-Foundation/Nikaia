@@ -75,7 +75,7 @@ pub(crate) fn follows_only_counter(body: &Block, name: &str, counter: &str, word
 
 pub(crate) fn set_once(body: &Block, name: &str, binding: &str, words: &winnow_grammar::InternerContext) -> Option<i64> {
     let mut at: Option<i64> = None;
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, each) = __nikaia_item; 
         match &each.node {
             Stmt::Assign { target, op, .. } => {
@@ -91,7 +91,7 @@ pub(crate) fn set_once(body: &Block, name: &str, binding: &str, words: &winnow_g
     let ask = Ask::Follows(nikaia_std::block::Text::from(name.to_string()), String::from("#"));
     let mut others = tally();
     let mut continues = tally();
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, each) = __nikaia_item; 
         if (k as i64) == found {
             match &each.node {
@@ -595,18 +595,21 @@ pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
 }
 
 pub(crate) fn changes_length_in_statement(stmt: &Stmt, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+    if list.contains('.') { return seek_statement(stmt, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words); }
     let mut changes = tally();
     tally_statement(stmt, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
 }
 
 pub(crate) fn changes_length_in_expr(expr: &Expr, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+    if list.contains('.') { return seek_expr(expr, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words); }
     let mut changes = tally();
     tally_expr(expr, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
 }
 
 pub(crate) fn changes_length_in(body: &Block, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
+    if list.contains('.') { return seek_block(body, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words); }
     let mut changes = tally();
     tally_block(body, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0

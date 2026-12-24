@@ -17,6 +17,6 @@ fn main() throws {
     let nikaia = toolchain()
     let program = "use std::time\n\nfn slow(n: i64) -> i64 {\n    time::sleep(1.millis())\n    return n\n}\n\nfn main() throws {\n    let xs = [1, 2, 3]\n    let quick: Vec[i64] = xs.par_iter().map(fn(x) { x * 2 }).collect()\n    let paused: Vec[i64] = xs.par_iter(limit: 2).map(fn(x) { slow(x) + 1 }).collect()\n    println(quick.len() + paused.len())\n}\n"
     fs::write("main.nika", tmp, program)
-    let ran = process::run(nikaia, ["check", "--overlaps", "main.nika"]; dir: tmp.path().to_text())
+    let ran = process::command(nikaia, ["check", "--overlaps", "main.nika"]).dir(tmp.path().to_text()).run()
     print(ran.stdout)
 }

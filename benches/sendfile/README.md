@@ -1,6 +1,6 @@
 # `sendfile` — what it costs to answer a request with a file
 
-[ADR-289](../../docs/specification/adr/adr-289.md)'s evidence.
+[ADR-http-v1](../../docs/specification/adr/adr-http-v1.md)'s evidence.
 [`docs/history/zero-copy-send.md`](../../docs/history/zero-copy-send.md) is the write-up: the
 method, the numbers, what they settled and the two confounds they survive.
 

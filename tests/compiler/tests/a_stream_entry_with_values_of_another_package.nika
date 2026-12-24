@@ -14,12 +14,12 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/words/src", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/words/src", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("words/nikaia.toml", tmp, "[package]\nname = \"words\"\nversion = \"0.1.0\"\n")
     fs::write("words/src/main.nika", tmp, "pub struct Item {\n\tpub word: String,\n}\n\npub struct Limits {\n\tpub most: i64,\n}\n\npub grammar Words {\n\t@stream entry rule items(n: i64) -> Item = item{n}\n\t@stream entry rule some(lim: Limits; least: i64 = 1) -> Item = item{least, lim.most} until(\"!\") \"!\"\n\trule item -> Item = w:until(\";\") \";\" -> { Item { word: w.clone() } }\n}\n")
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nwords = { path = \"../words\" }\n")
     fs::write("app/src/main.nika", tmp, "use words\n\nfn least_two(text: String) -> i64 throws {\n\tlet mut seen = 0\n\tfor it in words::Words::some(text, words::Limits { most: 3 }; least: 2) {\n\t\tprintln(f\"least two: {it.word}\")\n\t\tseen += 1\n\t}\n\treturn seen\n}\n\nfn main() throws {\n\tlet n = 1\n\tfor it in words::Words::items(\"x;y;\", n + 1) {\n\t\tprintln(it.word)\n\t}\n\tfor it in words::Words::some(\"a;b;c;!\", words::Limits { most: 2 }) {\n\t\tprintln(f\"most two: {it.word}\")\n\t}\n\tlet short = least_two(\"a;!\") catch { -1 }\n\tprintln(f\"short: {short}\")\n\tprintln(least_two(\"a;b;!\"))\n}\n")
-    let out = process::run(toolchain(), ["run", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["run", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     let mut shown: Vec[String] = []
     for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
         let text = line.trim()

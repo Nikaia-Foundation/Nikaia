@@ -26,10 +26,10 @@ fn cache() -> String throws {
 // The place of the program `name` of the project at `dir`
 // (`project_tests_places`, then `<setting>-<name>`).
 fn place(cache: String, dir: String, name: String) -> String throws {
-	let tag = process::run(
+	let tag = process::command(
 		"sh",
 		["-c", "printf %s \"$(realpath \"$1\")\" | sha256sum | cut -c1-16", "sh", dir],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	return f"{cache}/test-places/{tag}/0-{name}"
 }
 
@@ -51,13 +51,12 @@ fn main() throws {
 	)
 	fs::write("scratches/tests/writes.stdout", tmp, "wrote\n")
 	let at = cache()
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["test"]; dir: dir.clone(),
-		env: [("NIKAIA_CACHE_DIR", at.clone())],
-	)
+		["test"],
+	).dir(dir).env("NIKAIA_CACHE_DIR", at).run()
 	println(f"test: exit {out.code}")
-	let names = process::run("ls", [place(at, dir, "writes")]).stdout
+	let names = process::command("ls", [place(at, dir, "writes")]).run().stdout
 	for name in names.lines() {
 		println(f"left in the place: {name}")
 	}

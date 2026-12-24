@@ -20,11 +20,11 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let fresh = process::run("date", ["+%s%N"]).stdout.trim().clone()
+	let fresh = process::command("date", ["+%s%N"]).run().stdout.trim().clone()
 	let file = f"{tmp.path().to_text()}/pick.nika"
 	let head = "fn pick(xs: Vec[i64], i: i64) -> i64 sync {\n\tif i >= 0 && i < xs.len() {\n\t\treturn xs[i]\n\t}\n\treturn 0\n}\n\nfn fresh() -> i64 {\n\treturn "
 	let tail = "\n}\n\ncomptime PICKED: i64 = pick([3, 5, 7, 11], 2)\n\nfn main() throws {\n\tprintln(PICKED)\n}\n"
 	fs::write("pick.nika", tmp, f"{head}{fresh}{tail}")
-	let out = process::run(nikaia, ["run", file]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let out = process::command(nikaia, ["run", file]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"{out.stdout.trim()} (exit {out.code})")
 }

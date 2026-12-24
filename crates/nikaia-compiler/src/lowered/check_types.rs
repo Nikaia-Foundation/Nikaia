@@ -62,7 +62,7 @@ pub(crate) fn a_view_or_views(t: &Ty) -> bool {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Ty = '__nikaia_again: { return {
     match t {
-        Ty::Tuple(parts) => !parts.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |p| { p.is_a_view() }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => !parts.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |p| { p.is_a_view() }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => t.is_a_view(),
     }
@@ -437,8 +437,8 @@ pub(crate) fn wholly_known(ty: &Ty) -> bool {
     match ty {
         Ty::Unknown | Ty::OpenInteger => false,
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { wholly_known(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { wholly_known(arg) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { wholly_known(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { wholly_known(arg) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => true,
     }
 } };
@@ -475,9 +475,9 @@ pub(crate) fn a_copied_part(ty: &Ty, copies: &collections::BTreeSet<String>) -> 
     match ty {
         Ty::Named { name, view: true, .. } => name != "String" && name != "str",
         Ty::Pointed { mutable, .. } => { let mutable = *mutable; !mutable },
-        Ty::Named { name, args, view } => { let view = *view; if name == "Array" { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { a_count(arg) || a_copied_part(arg, copies) }) { __nikaia_found = false; break; } } __nikaia_found } } }) } else { !view && args.is_empty() && (a_copied_scalar(name) || copies.contains(nikaia_std::index::as_text(&name))) } },
+        Ty::Named { name, args, view } => { let view = *view; if name == "Array" { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { a_count(arg) || a_copied_part(arg, copies) }) { __nikaia_found = false; break; } } __nikaia_found } } }) } else { !view && args.is_empty() && (a_copied_scalar(name) || copies.contains(nikaia_std::index::as_text(&name))) } },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { a_copied_part(part, copies) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { a_copied_part(part, copies) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => false,
     }
 } };

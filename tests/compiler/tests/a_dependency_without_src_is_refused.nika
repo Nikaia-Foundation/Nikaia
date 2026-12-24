@@ -12,7 +12,7 @@ fn toolchain() -> String throws {
 }
 
 fn run_app(root: String) throws {
-    let out = process::run(toolchain(), ["run"]; dir: f"{root}/app")
+    let out = process::command(toolchain(), ["run"]).dir(f"{root}/app").run()
     print(out.stderr.replace(root, "TMP"))
     println(f"exit {out.code}")
 }
@@ -20,7 +20,7 @@ fn run_app(root: String) throws {
 fn main() throws {
     let tmp = fs::scratch()
     let root = tmp.path().to_text()
-    process::run("mkdir", ["-p", f"{root}/missing", f"{root}/empty/src", f"{root}/app/src"])
+    process::command("mkdir", ["-p", f"{root}/missing", f"{root}/empty/src", f"{root}/app/src"]).run()
     fs::write("missing/nikaia.toml", tmp, "[package]\nname = \"missing\"\nversion = \"0.1.0\"\n")
     fs::write("missing/nikaia.contracts", tmp, "")
     fs::write("empty/nikaia.toml", tmp, "[package]\nname = \"empty\"\nversion = \"0.1.0\"\n")

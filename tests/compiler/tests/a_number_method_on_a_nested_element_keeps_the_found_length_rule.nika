@@ -1,0 +1,46 @@
+// A method on a whole number read out of a list changes nothing of the list:
+// `self.row.ks[i].checked_add(x)` in another type's method leaves the found
+// rule of `Row`, that its two lists are as long as each other (ADR-369 D4).
+
+struct Row {
+	cols: Vec[i64],
+	ks: Vec[i64],
+}
+
+impl Row {
+	fn put(ref mut self, c: i64, k: i64) sync {
+		self.cols.push(c)
+		self.ks.push(k)
+	}
+
+	fn sum(ref self) -> i64 sync {
+		let mut s = 0
+		let mut i = 0
+		while i < self.cols.len() {
+			s = s.wrapping_add(self.ks[i])
+			i += 1
+		}
+		return s
+	}
+}
+
+struct Held {
+	row: Row,
+	total: i64,
+}
+
+impl Held {
+	fn first_and(ref mut self, x: i64) sync {
+		if self.row.ks.is_empty() {
+			return
+		}
+		self.total = self.row.ks[0].checked_add(x) ?? 0
+	}
+}
+
+fn main() throws {
+	let mut h = Held { row: Row { cols: [], ks: [] }, total: 0 }
+	h.row.put(1, 5)
+	h.first_and(4)
+	println(f"{h.total} {h.row.sum()}")
+}
