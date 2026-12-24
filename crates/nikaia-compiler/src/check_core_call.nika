@@ -1690,8 +1690,6 @@ fn check_core_call_names(
 	state.a_constructor_nothing_describes(world, name, args, span)
 }
 
-/// Whether `name`'s constructor in `std`'s ledger takes options, as
-/// `collections::HashMap::new` takes `capacity` (#2114).
 /// **`raw::static_bytes(b, n)`'s byte and length, as the build knows them**
 /// (ADR-pointers-v1 D17): a literal, a `comptime` or a `let` the fold reads;
 /// `b` a byte and `n` at least 1. Each that is not is `NK1305`; else the
@@ -1778,6 +1776,8 @@ fn check_core_folded_count(
 	return integer_as_count(known.value)
 }
 
+/// Whether `name`'s constructor in `std`'s ledger takes options, as
+/// `collections::HashMap::new` takes `capacity` (#2114).
 fn check_core_a_constructor_with_options(world: ref CheckWorld, name: String) -> bool sync {
 	let contract = ledger_function(world, f"{name}::new") ?? return false
 	let signature = contract.signature ?? return false
@@ -1936,10 +1936,12 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **A struct literal written like a call** (ADR-140 D1), unless the
 	// type's constructor takes options: `collections::HashMap(capacity: 8)`
-	// is its constructor called with one (#2114).
+	// is its constructor called with one (#2114). A library type with no
+	// fields has no literal to point at (#3020): its constructor's options,
+	// or the name, answer below.
 	if config.len() > 0
 		&& args.len() == 0
-		&& state.declares_a_type(world, name)
+		&& state.a_type_with_a_literal(world, name)
 		&& !check_core_a_constructor_with_options(world, name) {
 		state.a_literal_written_like_a_call(world, name, config, span)
 		for option in config {

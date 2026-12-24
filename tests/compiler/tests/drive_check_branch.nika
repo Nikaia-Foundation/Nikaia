@@ -1,0 +1,127 @@
+// scripts/drive.nika --check-branch BRANCH NAME (#4838; owner, 2026-12-24):
+// the collector tests a foreign branch alone as a lane's driver tests its
+// lane, merged with develop in the check worktree, and on green sets
+// `checked/<NAME>` for exactly that commit; the branch itself is never pushed.
+// A lane's own queue ref it takes after 12 hours without movement. Red or a
+// conflict: exit 1, no mark; no result: exit 3. `cargo`, `gh` and the compiler
+// are stubs: `bin/gate` is what the short checks do.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// SAID with each commit of the repository WORK named by its subject.
+// The check runs meanwhile, and `git log --all` fails ("bad object
+// worktrees/tree/HEAD") while its worktree is being made: then it reads again.
+fn named(work: String, said: String) -> String throws {
+	let mut out = said.clone()
+	for line in sh(work, "n=0; until l=$(git log --all --reflog --format='%H %s' 2> /dev/null); do n=$((n+1)); [ $n -lt 50 ]; sleep 0.1; done; echo \"$l\" | while read -r h s; do case $s in Merge*) s=\"merge of $(git log -1 --format=%s $h^1)\" ;; esac; echo \"$h $s\"; done").split("\n") {
+		let parts: Vec[String] = line.splitn(2, " ").collect()
+		if parts.len() == 2 {
+			out = out.replace(parts[0].clone(), f"<{parts[1]}>").replace(parts[0].bytes[0..<8].text(), f"<{parts[1]}>")
+		}
+	}
+	return out
+}
+
+struct Bench {
+	base: String,
+	work: String,
+	path: String,
+	cargo: String,
+}
+
+fn collect(bench: ref Bench, title: String, gate: String, branch: String, name: String, memory: String) throws {
+	let work = bench.work.clone()
+	println(f"== {title}")
+	fs::write("bin/gate", fs::Root::Dir(work.clone()), gate)
+	let before = sh(work, "git ls-remote origin | grep -v /checked | sort")
+	let out = process::command(
+		toolchain(),
+		["run", f"{root()}/scripts/drive.nika", "--", "--check-branch", branch, name],
+	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", memory).env("NIKAIA_DRIVE_CHECK_POLL", "1").run()
+	for line in out.stdout.split("\n") {
+		if line.starts_with("CHECK") || line.starts_with("refused") { println(named(work, named(work, line))) }
+	}
+	let same = if sh(work, "git ls-remote origin | grep -v /checked | sort") == before { "as they were" } else { "changed" }
+	println(f"exit {out.code}, marked: {marks(work)}, other refs {same}")
+}
+
+fn marks(work: String) -> String throws {
+	sh(work, "git fetch -q origin '+refs/heads/checked*:refs/remotes/origin/checked*'")
+	let said = sh(work, "git for-each-ref --format='%(refname:lstrip=3) %(objectname)' 'refs/remotes/origin/checked/*' 'refs/remotes/origin/checked-at/*' | tr '\\n' ' '")
+	return if said == "" { "nothing" } else { named(work, named(work, said)) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let base = tmp.path().to_text()
+	let work = f"{base}/work"
+	sh(base, "git init -q --bare origin.git; mkdir work")
+	sh(work, "mkdir -p bin target/ledger-target/fast crates scripts docs/briefs/lane")
+	let real = if toolchain().starts_with("/") { toolchain() } else { sh(".", f"realpath {toolchain()}") }
+	fs::write(
+		"work/bin/nikaia",
+		tmp,
+		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) pwd -P > {work}/bin/where; . {work}/bin/gate ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
+	)
+	fs::write(
+		"work/bin/cargo",
+		tmp,
+		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n",
+	)
+	fs::write("work/bin/gh", tmp, "#!/bin/sh\nexit 0\n")
+	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
+	sh(work, f"ln -s '{drive}/scripts/drive.nika' scripts/drive.nika")
+	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\ndocs/\\nscripts/drive.nika\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
+	sh(work, "git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop")
+	sh(work, "git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates")
+	let bench = Bench {
+		base: base.clone(),
+		work: work.clone(),
+		path: sh(work, "echo $PATH"),
+		cargo: env::var("CARGO") ?? sh(work, "command -v cargo"),
+	}
+	let green = "echo 'CHECK green'; exit 0\n"
+	let red = "echo 'a.rs differs'; echo 'CHECK red'; echo 'lower-std tests'; exit 1\n"
+	sh(work, "git checkout -q -b claude/lost; echo lost > lost; git add -A; git commit -q -m 'lost work' -m 'Fixes #1'; git push -q origin claude/lost; git checkout -q -b clash develop; echo clash > notes; GIT_COMMITTER_DATE=\"$(( $(date +%s) - 19800 )) +0000\" git commit -q -am 'clashing work'; git push -q origin clash clash:queue/lane; git checkout -q develop; echo theirs > notes; git commit -q -am 'develop moves'; git push -q origin develop")
+	collect(bench, "red", red, "claude/lost", "lost", "16000")
+	collect(bench, "incomplete", "exit 0\n", "claude/lost", "lost", "16000")
+	collect(bench, "no room", green, "claude/lost", "lost", "4000")
+	collect(bench, "green", green, "claude/lost", "lost", "16000")
+	println(f"holds the branch and develop: {sh(work, "git merge-base --is-ancestor origin/claude/lost origin/checked/lost && git merge-base --is-ancestor origin/develop origin/checked/lost && echo yes || echo no")}, {named(work, sh(work, "git log -1 --format=%s origin/checked-at/lost"))}")
+	collect(bench, "marked already", red, "claude/lost", "lost", "16000")
+	sh(work, "git checkout -q claude/lost; echo more > lost; git commit -q -am 'more lost work'; git push -q origin claude/lost")
+	fs::write("origin.git/hooks/pre-receive", tmp, "#!/bin/sh\nexit 1\n")
+	sh(base, "chmod +x origin.git/hooks/pre-receive")
+	collect(bench, "the branch moved, the mark's push refused", green, "claude/lost", "lost", "16000")
+	sh(base, "rm origin.git/hooks/pre-receive")
+	collect(bench, "again: the mark without a second run", red, "claude/lost", "lost", "16000")
+	collect(bench, "a conflict with develop", green, "clash", "clash", "16000")
+	collect(bench, "a lane's name", green, "claude/lost", "lane", "16000")
+	collect(bench, "an active lane", green, "queue/lane", "lane", "16000")
+	sh(work, "git checkout -q -b still develop; echo still > still; git add -A; GIT_COMMITTER_DATE=\"$(( $(date +%s) - 46800 )) +0000\" git commit -q -m 'a still lane'; git push -q origin still:queue/still")
+	collect(bench, "a lane still for 13 hours", green, "queue/still", "still", "16000")
+	sh(work, "git checkout -q develop; echo on > on; git add -A; git commit -q -m 'develop moves on'; git push -q origin develop")
+	collect(bench, "marked, but develop moved", green, "queue/still", "still", "16000")
+	collect(bench, "no such branch", green, "claude/none", "none", "16000")
+	collect(bench, "no name", green, "claude/lost", "a/b", "16000")
+	sh(work, "mkdir -p target/check-run; echo \"$(git rev-parse HEAD) lane lane docs/briefs/lane\" > target/check-run/run; : > target/check-run/out; setsid sh -c 'sleep 60; : drive' > /dev/null 2>&1 < /dev/null & echo $! > target/check-run/pid")
+	collect(bench, "another check runs", green, "clash", "clash", "16000")
+	sh(work, "kill -- -$(cat target/check-run/pid)")
+}
