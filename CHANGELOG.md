@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1812] — 2026-12-24
+
+**The bounds report looks a line up in a table of line starts (#727)**
+- `nikaia check --bounds` and the checks' report find the line of a site by a binary search in a table of where the lines start; until now they counted from the top of the file for every site. What is printed does not change; checking `scripts/drive.nika` takes about 5 percent fewer instructions.
+
 ## [0.0.1811] — 2026-12-24
 
 **The emitter's package tables are made once per program (#727)**
