@@ -51,7 +51,8 @@ use nikaia_compiler::text_tiers_write::{TierBeside, tier_alone, tier_beside, tie
 
 /// One file alone: nothing beside it.
 pub fn refine(parsed: &mut Parsed) {
-    refine_with(parsed, &tier_alone());
+    let alone = tier_alone(parsed.view());
+    refine_with(parsed, &alone);
 }
 
 /// **One package's files, each decided against the published fields of all
