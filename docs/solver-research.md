@@ -1092,7 +1092,8 @@ noise. The average length at 30,000 conflicts explains it: 95.7, 42.9 and
 30.9 literals on three files, against 97.5, 59.7 and 36.3 before it and 27,
 24 and 28 in kissat. Shrinking dropped 4.5 %, 8.4 % and 2.6 % of the minimised
 literals. What keeps the first file's clauses three times as long as kissat's
-is not found yet; the search without inprocessing (#4435) is the suspect.
+was not found here; the search without inprocessing (#4435) was the suspect,
+and §7.8 confirms it in part.
 
 ### 7.6 Bounded variable addition proved by Define steps (#4447)
 
@@ -1149,6 +1150,61 @@ Times are beyond the compile of the program (9 to 11 s), measured by
 and 653,936 log steps, in 3 min 27 s. Not measured: a Booth multiplier and
 the QF_BV multiplier files, since the bit-blaster (#4249) is not on this
 lane, and the engine is not yet routed from the strategy layer.
+
+### 7.8 Variable elimination between restarts, with gates (#4435)
+
+Measured 2026-12-24 on 38f88a5d2b, the 128 files of §7, 60 s, three at once,
+ours only, one run after the other. The first row is 547e80bdc9, the state
+before #4435. `elim=0` keeps the rounds between restarts and eliminates
+nothing, `elim=1` eliminates by resolving all clauses, `elim=2`, the default,
+resolves on a variable's gate definition where it has one.
+
+| run | solved | wrong | PAR-2 | peak memory |
+| :--- | ---: | ---: | ---: | ---: |
+| before #4435 | 20 | 0 | 103.2 s | 1669 MiB |
+| `elim=0` | 18 | 0 | 105.2 s | 1807 MiB |
+| `elim=1` | 21 | 0 | 103.0 s | 2407 MiB |
+| `elim=2` | 23 | 0 | 101.2 s | 1851 MiB |
+| `elim=2`, repeated | 22 | 0 | 102.1 s | 1574 MiB |
+
+The gain over the state before is two to three files, at the edge of the
+noise of one or two files that §7.5 found. The order of the three settings is
+the expected one, but one run each does not prove it. The state before
+solved 20 here; an earlier commit solved 24 in §7.5 on another day, and why
+is not known, so only the rows of one table are compared.
+
+Behind the small sum, single files move a lot. Both runs of `elim=2` solve
+seven files that the state before does not:
+
+* crafted-cec/0876c518, cryptography-simon/84282cd4, ktf/86173292,
+  multiplier-circuits/362d153b
+* purdom/d07b7175, school-timetabling/1d18837c, termination-analysis/ad9eb96b
+
+Both lose four: cryptography-simon/8af30680, edge-matching/64cb3656,
+influence-maximization/931621d9 and unknown-cases/2de9b799. Two files stay
+solved and slow down, purdom/e318e2ac from 5.0 s to 46.8 s and
+polynomial-multiplication/7e58b502 from 2.0 s to 22.8 s.
+
+**Learned clauses.** §7.5 suspected the missing inprocessing behind the long
+clauses of its first file. The average length after 30,000 conflicts, in
+literals:
+
+| file | `elim=0` | `elim=1` | `elim=2` | kissat (§7.2) |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector/9b5f767e | 100.2 | 79.3 | 63.2 | 27 |
+| hardware-verification/d672bdbc | 44.6 | 42.9 | 38.0 | 24 |
+| termination-analysis/ad9eb96b | 34.3 | 27.1 | 26.8 | 28 |
+
+The suspicion holds in part: elimination takes 37 % off the first file's
+clauses, and they are still more than twice as long as kissat's. The third
+file reaches kissat's length.
+
+**Proofs checked from outside.** `elim=2` refutes eight files of the sample.
+VeriPB accepts all eight proofs. drat-trim accepts seven; the eighth,
+tseitin-formulas/42f1311c, needs XOR reasoning, which DRAT mode switches off,
+and gets no answer there. Gates are used in two of the eight,
+belpyramid-puzzle/09cd83e2 (8996 variables) and termination-analysis/ad9eb96b
+(2131). The records are `target/research/issue-4435-*.rec`, not committed.
 
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
