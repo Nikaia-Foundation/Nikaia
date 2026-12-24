@@ -1,0 +1,130 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo clippy --all-targets
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+error: could not compile `nikaia-compiler` (lib)
+
+Caused by:
+  process didn't exit successfully: `/root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/clippy-driver /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc --crate-name nikaia_compiler --edition=2024 crates/nikaia-compiler/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type lib --emit=dep-info,metadata -C opt-level=1 -C embed-bitcode=no -C debug-assertions=on --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("trace"))' -C metadata=f9aad0d37a48459c -C extra-filename=-4a59ac77783ed730 --out-dir /home/user/Nikaia/target/debug/build/nikaia-compiler/4a59ac77783ed730/out -C incremental=/home/user/Nikaia/target/debug/incremental -C strip=debuginfo -L dependency=/home/user/Nikaia/target/debug/build/ahash/602d580db123dea0/out -L dependency=/home/user/Nikaia/target/debug/build/aho-corasick/1928c1cd14245aaa/out -L dependency=/home/user/Nikaia/target/debug/build/allocator-api2/f7cb128af229d3c8/out -L dependency=/home/user/Nikaia/target/debug/build/base85n/13db2de47a5f5ffb/out -L dependency=/home/user/Nikaia/target/debug/build/bitflags/b79a7110606d980f/out -L dependency=/home/user/Nikaia/target/debug/build/byte-blocks/cefed19a6d53bafd/out -L dependency=/home/user/Nikaia/target/debug/build/byte-window/23d9ccc023d696e4/out -L dependency=/home/user/Nikaia/target/debug/build/c-boundary/3cc3365f6e2b9711/out -L dependency=/home/user/Nikaia/target/debug/build/c-text/6025ec59c73f75b5/out -L dependency=/home/user/Nikaia/target/debug/build/cfg-if/a3a6a2ea645c128b/out -L dependency=/home/user/Nikaia/target/debug/build/checked-text/675463d835af9b46/out -L dependency=/home/user/Nikaia/target/debug/build/child-usage/033f94e0cfb6794c/out -L dependency=/home/user/Nikaia/target/debug/build/crc32c/a42799ddbd6afe4d/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-deque/0825d242cd0077bd/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-epoch/606f6ef4a3dd6d17/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-utils/29466eec77a3650c/out -L dependency=/home/user/Nikaia/target/debug/build/dashmap/ae96ee89db6014cc/out -L dependency=/home/user/Nikaia/target/debug/build/either/aad3a15faf99c5fd/out -L dependency=/home/user/Nikaia/target/debug/build/file-ring/76879e27d60e095f/out -L dependency=/home/user/Nikaia/target/debug/build/float-lanes/6afdbd78dd6b9518/out -L dependency=/home/user/Nikaia/target/debug/build/getrandom/a76359c23bdb7676/out -L dependency=/home/user/Nikaia/target/debug/build/getrandom/ab793a949ed85a05/out -L dependency=/home/user/Nikaia/target/debug/build/hashbrown/129a6a78ddceb7df/out -L dependency=/home/user/Nikaia/target/debug/build/io-uring/2db58b342abf5da3/out -L dependency=/home/user/Nikaia/target/debug/build/joined-borrow/a2e0bf73451041b4/out -L dependency=/home/user/Nikaia/target/debug/build/lasso/9ef3293657f23236/out -L dependency=/home/user/Nikaia/target/debug/build/libc/7bf28be2b0553123/out -L dependency=/home/user/Nikaia/target/debug/build/linux-raw-sys/7b08f02394553d9e/out -L dependency=/home/user/Nikaia/target/debug/build/lock_api/b53dcc677a388d75/out -L dependency=/home/user/Nikaia/target/debug/build/low-bits/2b23e1eaa09ce4c9/out -L dependency=/home/user/Nikaia/target/debug/build/memchr/bd74284b3e732eb8/out -L dependency=/home/user/Nikaia/target/debug/build/memmap2/3fdc408dfe3484b5/out -L dependency=/home/user/Nikaia/target/debug/build/moved-task/a5e7d0addba27894/out -L dependency=/home/user/Nikaia/target/debug/build/once_cell/7a55af533a77bc97/out -L dependency=/home/user/Nikaia/target/debug/build/openssl-probe/7402dbe604250319/out -L dependency=/home/user/Nikaia/target/debug/build/parking_lot_core/6ce95371b1d543a9/out -L dependency=/home/user/Nikaia/target/debug/build/paste/d8c2c17acb6d0022/out -L dependency=/home/user/Nikaia/target/debug/build/polled/ace50518bdc0d1eb/out -L dependency=/home/user/Nikaia/target/debug/build/polling/7bdf928f53279a95/out -L dependency=/home/user/Nikaia/target/debug/build/privileged-start/c72df0c0f52cfb66/out -L dependency=/home/user/Nikaia/target/debug/build/proc-macro2/f7f2faafca148802/out -L dependency=/home/user/Nikaia/target/debug/build/proven-index/8b330e2839029550/out -L dependency=/home/user/Nikaia/target/debug/build/quote/4dea327cdcbf760a/out -L dependency=/home/user/Nikaia/target/debug/build/rayon-core/e1cfe4a751e5057b/out -L dependency=/home/user/Nikaia/target/debug/build/rayon/d4c6c85439572122/out -L dependency=/home/user/Nikaia/target/debug/build/ref-or-box/63c3036f515cf718/out -L dependency=/home/user/Nikaia/target/debug/build/regex-automata/816f3c326b63c6af/out -L dependency=/home/user/Nikaia/target/debug/build/regex-syntax/f7c5744464a0d71e/out -L dependency=/home/user/Nikaia/target/debug/build/register-hint/79abfb98a17ff1de/out -L dependency=/home/user/Nikaia/target/debug/build/ring/163bce62119f097b/out -L dependency=/home/user/Nikaia/target/debug/build/rustix/8abef427d9e04dbd/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-native-certs/7960a70ad8ddb26c/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-pki-types/e48092bf427eb75a/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-webpki/af89fae99e96c65f/out -L dependency=/home/user/Nikaia/target/debug/build/rustls/52e3a1094b7f5e34/out -L dependency=/home/user/Nikaia/target/debug/build/scopeguard/f836ba586b41f1b3/out -L dependency=/home/user/Nikaia/target/debug/build/sha256-ni/4eb34d9a9567d356/out -L dependency=/home/user/Nikaia/target/debug/build/shared-bytes/82cdbf5ba2b993fb/out -L dependency=/home/user/Nikaia/target/debug/build/simdutf8/38039b27ba703da8/out -L dependency=/home/user/Nikaia/target/debug/build/single-lock/e160ec49d9684734/out -L dependency=/home/user/Nikaia/target/debug/build/smallvec/8f77966b23f017aa/out -L dependency=/home/user/Nikaia/target/debug/build/sockets/9fd02ad454dd00e9/out -L dependency=/home/user/Nikaia/target/debug/build/stand-in/ddf94b43ba933ef5/out -L dependency=/home/user/Nikaia/target/debug/build/subtle/5ec7e0e9643e2c12/out -L dependency=/home/user/Nikaia/target/debug/build/task-block/6bc843abbb1c38a9/out -L dependency=/home/user/Nikaia/target/debug/build/tether/7fbb856289bd0496/out -L dependency=/home/user/Nikaia/target/debug/build/text-key/3c7ad66a5149787f/out -L dependency=/home/user/Nikaia/target/debug/build/tinyvec/003d0e3c99c89505/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-ident/5b7aca299fa85960/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-normalization/09e514fc8f21edd6/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-segmentation/ef8a902975438862/out -L dependency=/home/user/Nikaia/target/debug/build/untrusted/b679f8114355e0bd/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar-macros/c3572da796716e25/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar-rt/9d27404b9eb48711/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar/89c7a0242df8a046/out -L dependency=/home/user/Nikaia/target/debug/build/winnow/d71b849101b3cfd7/out -L dependency=/home/user/Nikaia/target/debug/build/zerocopy/6712146e150e30f2/out -L dependency=/home/user/Nikaia/target/debug/build/zeroize/363f5be1b88b9a77/out --extern nikaia_std=/home/user/Nikaia/target/debug/build/nikaia-std/58f14517e7040be3/out/libnikaia_std-58f14517e7040be3.rmeta --extern winnow=/home/user/Nikaia/target/debug/build/winnow/d71b849101b3cfd7/out/libwinnow-d71b849101b3cfd7.rmeta --extern winnow_grammar=/home/user/Nikaia/target/debug/build/winnow-grammar/89c7a0242df8a046/out/libwinnow_grammar-89c7a0242df8a046.rmeta --force-warn=unused_crate_dependencies -L native=/home/user/Nikaia/target/debug/build/ring/dbd7b877a015753a/out` (signal: 9, SIGKILL: kill)
+warning: unused dependency `hashbrown`
+  --> benches/fallible/Cargo.toml:15:1
+   |
+15 | hashbrown = { version = "0.17", default-features = false, features = ["allocator-api2", "inline-more"] }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `hashbrown`
+warning: unused dependency `crc32c`
+   --> crates/nikaia-std/Cargo.toml:120:1
+    |
+120 | crc32c = { path = "../unsafe/crc32c" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `crc32c`
+warning: unused dependency `float-lanes`
+   --> crates/nikaia-std/Cargo.toml:114:1
+    |
+114 | float-lanes = { path = "../unsafe/float-lanes" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `float-lanes`
+warning: unused dependency `low-bits`
+   --> crates/nikaia-std/Cargo.toml:111:1
+    |
+111 | low-bits = { path = "../unsafe/low-bits" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `low-bits`
+warning: unused dependency `sha256-ni`
+   --> crates/nikaia-std/Cargo.toml:122:1
+    |
+122 | sha256-ni = { path = "../unsafe/sha256-ni" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `sha256-ni`
+warning: unused dependency `single-lock`
+  --> crates/nikaia-std/Cargo.toml:98:1
+   |
+98 | single-lock = { path = "../unsafe/single-lock" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `single-lock`
+warning: unused dependency `which`
+  --> crates/orchestrator/Cargo.toml:16:1
+   |
+16 | which = "6.0"
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `which`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+8bf31c26c4 ledgers: regenerate for the tree under test
+e939baabd7 badges: regenerate for the tree under test
+493f00590c Merge the height of a recursive value into the prover lane, walk version 48.1 (#4792)
+92fce4fc1b Merge develop into the prover lane (generated files follow with the next merge)
+7978327cef The height of a value that reaches itself is a number of the proof (ADR-recursion-depth-v1 D2, D3)
+38e8b5d2cd The parts of a tuple a lent nullable holds are read out of it past a jump
+20411ef4ba Merge develop into the prover lane, walk version 47.0
+02e5e3058f known: a_bound_of_a_result_is_found_through_a_recursion.nika passes, moved into tests/
+eecf168a50 ledgers: regenerate for the tree under test
+6c0a1c5276 Merge the relation of a result and a depth into the prover lane, walk version 45.1
+3236c183a3 The prover finds that a result and a depth handed down add up to at most a constant (ADR-prover-found-facts-v1 D8)
+43a3671af6 A pattern may bind a name that is a Rust keyword
+4641117fbc A name a catch arm gives an error of several types has its `message()`
+32787358ae ledgers: regenerate for the tree under test
+80ebd0a606 badges: regenerate for the tree under test
+b538df2f25 Merge develop db97a4f627 into the prover lane, walk version 45.0
+fa9969d38f Merge the span rule and the asserts by found relations into the prover lane, walk version 42.1
+1f0fe49b50 Merge remote-tracking branch 'origin/develop' into develop
+10d750759b An `assert` is proved by the relation the bounds walk finds of a call's result (ADR-prover-found-facts-v1 D8)
+0743101410 The rows of a flat list are a found rule, and a written field is named with its type (ADR-369 D4)
+2b35d4a7a9 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c323a40de8 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+8f5f859f35 Merge origin/develop 0.0.1804 into the prover lane, walk version 41.2
+5c0966d6ec ledgers: regenerate for the tree under test
+08c6187899 Merge origin/develop 0.0.1802 (batch H) into the prover lane, walk version 41.1
+84cfd30b77 work baseline: sv_fast.nika at the prover batch's measured questions
+4d00d635b4 ADR-prover-found-facts-v1 D8: an assert may read a relation the bounds walk finds (Part of #4841)
+3afc5d93c4 work baseline: three files of packages/logic at the prover batch's measured questions
+b733c96fd2 Merge two fixes of wrong bounds proofs into the prover lane, walk version 41.0
+95e9a7240d A field written past an element of a list ends the found rules over it (ADR-prover-found-facts-v1 D12)
+e7c42d88fd prover: the mark of a list assigned whole is not reported as a field no rule is read over
+89abe39959 ledgers: parser-generator's proof book holds the questions its build asks
+3dd028421d perf.baseline: record check.drive's output with the sites the walk now proves
+38fd4a4d9f A known defect: a program refused with NK1207 where the callee leaves before the read (Part of #4876)
+6354028348 What a call is found to return holds only where it did not return null (ADR-prover-found-facts-v1 D4)
+e07344f2e0 tests/specification: two new lowered blocks of the light page compile
+662d0dabea tests/specification: the report follows the pages batch H changed
+22de6d6236 ledgers: regenerate for the tree under test
+5dff58e176 badges: regenerate for the tree under test
+666d082714 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9f2dcada22 Merge origin/develop c1dc7f6be5 into the prover lane
+5ae3476a30 prove_a_remainder_set_each_turn expects the subtraction the lower bound now proves (Part of #4790)
+f84fe8cd21 A bound of a result holds through a recursion for the indexes, and only where the call returned (Part of #4790)
+539383d599 Merge batch H 702aaa236e into the prover lane
+284b789e2a Merge the found rules of a field and the function-field fix into the prover lane
+307deb2c90 prover: a call through a function field changes what the field takes `mut`
+e4402c3370 prover: a type's found rules hold where another type's methods fill its lists
+ed7b06e84e prover: a list keeps its length under a new name, and an if that is a value joins its branches
+b84a53ca93 prover: a kept walk's key is the text of the facts the walk is handed, so none can be left out
+9383bde453 std: the sets have retain, as Vec and the maps do
+
+Briefs and reports of this batch (docs/briefs/prover/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/prover/issue-4776.md
+/home/user/Nikaia/docs/briefs/prover/issue-4776.md.report.md
+/home/user/Nikaia/docs/briefs/prover/issue-4790.md
+/home/user/Nikaia/docs/briefs/prover/issue-4790.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
