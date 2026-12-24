@@ -79,6 +79,9 @@ pub struct WalkerItem {
 }
 
 fn walker_slice(text: String, a: i64, b: i64) -> String {
+	if a < 0 || a > b || b > text.bytes.len() {
+		return ""
+	}
 	let cut = text.bytes[a..<b].text() catch { "" }
 	return cut.clone()
 }
@@ -124,8 +127,11 @@ fn walker_text_end(text: String, at: i64) -> i64 {
 /// starts there.
 fn walker_raw_end(text: String, at: i64) -> i64 {
 	let n = text.bytes.len()
+	if at < 0 || at >= n {
+		return at
+	}
 	let mut k = at
-	while walker_byte(text, k) == 35 {
+	while k < n && walker_byte(text, k) == 35 {
 		k += 1
 	}
 	let marks = k - at
@@ -135,12 +141,12 @@ fn walker_raw_end(text: String, at: i64) -> i64 {
 	k += 1
 	while k < n {
 		if walker_byte(text, k) == 34 {
-			let mut met = 0
-			while met < marks && walker_byte(text, k + 1 + met) == 35 {
-				met += 1
+			let mut past = k + 1
+			while past < n && past - k <= marks && walker_byte(text, past) == 35 {
+				past += 1
 			}
-			if met == marks {
-				return k + 1 + marks
+			if past - k > marks {
+				return past
 			}
 		}
 		k += 1
@@ -174,12 +180,16 @@ fn walker_comment_end(text: String, at: i64) -> i64 {
 
 /// Past the character or the lifetime whose `'` is at `at`.
 fn walker_quote_end(text: String, at: i64) -> i64 {
+	let n = text.bytes.len()
+	if at < 0 || at >= n {
+		return n
+	}
 	if walker_byte(text, at + 1) == 92 {
 		let mut k = at + 3
-		while k < text.bytes.len() && walker_byte(text, k) != 39 {
+		while k < n && walker_byte(text, k) != 39 {
 			k += 1
 		}
-		return k + 1
+		return if k < n { k + 1 } else { n }
 	}
 	// A character is one scalar of at most four bytes, then the `'`.
 	let lead = walker_byte(text, at + 1)
@@ -195,10 +205,16 @@ fn walker_quote_end(text: String, at: i64) -> i64 {
 		return at + 2 + width
 	}
 	let mut k = at + 1
-	while walker_word_byte(walker_byte(text, k)) {
+	while k < n && walker_word_byte(walker_byte(text, k)) {
 		k += 1
 	}
 	return k
+}
+
+/// Whether a number goes on at `at`: a digit or letter, or a point before one.
+fn walker_number_byte(text: String, at: i64) -> bool {
+	let b = walker_byte(text, at)
+	return walker_word_byte(b) || b == 46 && walker_digit(walker_byte(text, at + 1))
 }
 
 /// **The tokens of a Rust file.** The words inside a text count as words of
@@ -225,13 +241,12 @@ pub fn walker_tokens(text: String) -> Vec[WalkerToken] {
 		} else if b == 39 {
 			at = walker_quote_end(text, at)
 		} else if walker_digit(b) {
-			while walker_word_byte(walker_byte(text, at))
-				|| (walker_byte(text, at) == 46 && walker_digit(walker_byte(text, at + 1))) {
+			while at < n && walker_number_byte(text, at) {
 				at += 1
 			}
 		} else if walker_word_byte(b) {
 			let start = at
-			while walker_word_byte(walker_byte(text, at)) {
+			while at < n && walker_word_byte(walker_byte(text, at)) {
 				at += 1
 			}
 			let word = walker_slice(text, start, at)
@@ -326,7 +341,7 @@ fn walker_head(file: ref WalkerFile, from: i64, to: i64) -> i64 {
 		}
 		if word == "async" || word == "unsafe" || word == "extern" {
 			k += 1
-			if k < to && file.tokens[k].kind == WALKER_TEXT {
+			if k < to && (file.tokens.get(k)?.kind ?? WALKER_MARK) == WALKER_TEXT {
 				k += 1
 			}
 			continue
@@ -341,6 +356,9 @@ fn walker_head(file: ref WalkerFile, from: i64, to: i64) -> i64 {
 fn walker_owner(file: ref WalkerFile, at: i64, to: i64) -> (Vec[String], bool) {
 	let mut words: Vec[String] = []
 	let mut of_trait = false
+	if at < 0 || at >= to {
+		return (words, of_trait)
+	}
 	let mut k = at + 1
 	while k < to && walker_mark(file, k, to) != 123 {
 		let word = walker_word(file, k, to)
@@ -353,6 +371,30 @@ fn walker_owner(file: ref WalkerFile, at: i64, to: i64) -> (Vec[String], bool) {
 		k += 1
 	}
 	return (words, of_trait)
+}
+
+/// The name of the declaration whose word is at `head`, empty where it has
+/// none.
+fn walker_item_name(file: ref WalkerFile, head: i64, end: i64) -> String {
+	if head < 0 || head >= end {
+		return ""
+	}
+	let word = walker_word(file, head, end)
+	let at = head + 1
+	if at >= end {
+		return ""
+	}
+	let named = word == "fn"
+		|| word == "struct"
+		|| word == "enum"
+		|| word == "trait"
+		|| word == "union"
+		|| word == "mod"
+		|| walker_ends_with_mark(word) && word != "use"
+	if word == "macro_rules" || named && walker_word(file, at, end) == "mut" {
+		return walker_word(file, at + 1, end)
+	}
+	return if named { walker_word(file, at, end) } else { "" }
 }
 
 /// **The declarations of the tokens `from` to `to`**, each with everything
@@ -382,21 +424,13 @@ pub fn walker_items(file: ref WalkerFile, index: i64, from: i64, to: i64) -> Vec
 				break
 			}
 		}
-		let mut name: String = ""
+		let name = walker_item_name(file, head, end)
 		let mut owner: Vec[String] = []
 		let mut of_trait = false
 		if word == "impl" {
 			let (words, for_one) = walker_owner(file, head, end)
 			owner = words
 			of_trait = for_one
-		} else if word == "macro_rules" {
-			name = walker_word(file, head + 2, end)
-		} else if word == "fn" || word == "struct" || word == "enum" || word == "trait" || word == "union" || word == "mod" || until_mark && word != "use" {
-			let mut at = head + 1
-			if walker_word(file, at, end) == "mut" {
-				at += 1
-			}
-			name = walker_word(file, at, end)
 		}
 		out.push(WalkerItem {
 			file: index,
@@ -439,13 +473,11 @@ fn walker_words_of_text(
 fn walker_item_words(file: ref WalkerFile, item: ref WalkerItem) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for k in item.from..<item.to {
-		if k < file.tokens.len() {
-			let token = file.tokens[k]
-			if token.kind == WALKER_WORD {
-				out.insert(walker_slice(file.text, token.start, token.end).clone())
-			} else if token.kind == WALKER_TEXT {
-				walker_words_of_text(file.text, token.start, token.end, out)
-			}
+		let token = file.tokens.get(k) ?? break
+		if token.kind == WALKER_WORD {
+			out.insert(walker_slice(file.text, token.start, token.end).clone())
+		} else if token.kind == WALKER_TEXT {
+			walker_words_of_text(file.text, token.start, token.end, out)
 		}
 	}
 	return out
@@ -453,10 +485,13 @@ fn walker_item_words(file: ref WalkerFile, item: ref WalkerItem) -> collections:
 
 /// The source text of `item`, from its first token to its last.
 fn walker_item_text(file: ref WalkerFile, item: ref WalkerItem) -> String {
-	if item.from >= item.to || item.to > file.tokens.len() {
+	let to = item.to
+	if item.from >= to || to < 1 {
 		return ""
 	}
-	return walker_slice(file.text, file.tokens[item.from].start, file.tokens[item.to - 1].end)
+	let first = file.tokens.get(item.from) ?? return ""
+	let last = file.tokens.get(to - 1) ?? return ""
+	return walker_slice(file.text, first.start, last.end)
 }
 
 /// The module a path names: its stem, and for a `mod.rs` its directory.
@@ -504,12 +539,16 @@ fn walker_listed(mut map: collections::BTreeMap[String, Vec[i64]], name: String,
 /// Whether the tokens of `item` before its word say `cfg(test)`.
 fn walker_only_tests(file: ref WalkerFile, item: ref WalkerItem) -> bool {
 	let head = walker_head(file, item.from, item.to)
-	let mut k = item.from
-	while k + 2 < head {
-		if walker_word(file, k, head) == "cfg" && walker_word(file, k + 2, head) == "test" {
+	// `cfg`, the mark after it, `test`: the two words before the one looked at.
+	let mut second: String = ""
+	let mut first: String = ""
+	for k in item.from..<head {
+		let word = walker_word(file, k, head)
+		if second == "cfg" && word == "test" {
 			return true
 		}
-		k += 1
+		second = first
+		first = word
 	}
 	return false
 }
@@ -521,6 +560,16 @@ fn walker_opens(file: ref WalkerFile, item: ref WalkerItem) -> i64 {
 		open += 1
 	}
 	return open
+}
+
+/// The declarations inside the braces of `item`, none where it has none.
+fn walker_held(file: ref WalkerFile, item: ref WalkerItem) -> Vec[WalkerItem] {
+	let open = walker_opens(file, item)
+	let to = item.to
+	if open < 0 || open >= to {
+		return []
+	}
+	return walker_items(file, item.file, open + 1, to - 1)
 }
 
 /// What each `Y` of a `use X as Y` is called where it is declared, over all
@@ -571,11 +620,10 @@ fn walker_rust(files: Vec[WalkerFile]) -> WalkerRust {
 			if walker_only_tests(file, item) {
 				continue
 			}
-			let open = walker_opens(file, item)
-			if item.kind == "mod" && open < item.to {
+			if item.kind == "mod" && walker_opens(file, item) < item.to {
 				// A module written in place: what it holds, as a file's.
 				stems.insert(item.name.clone())
-				for held in walker_items(file, index, open + 1, item.to - 1) {
+				for held in walker_held(file, item) {
 					let mut one = held.clone()
 					one.stem = item.name.clone()
 					every.push(one)
@@ -611,13 +659,13 @@ fn walker_rust(files: Vec[WalkerFile]) -> WalkerRust {
 						walker_listed(impls, owner, at)
 					}
 					items.push(of_type)
-					for found in walker_items(file, index, open + 1, item.to - 1) {
+					for found in walker_held(file, item) {
 						of_traits.entry(found.name.clone()).or_default().push((at, items.len()))
 						items.push(found)
 					}
 					continue
 				}
-				for found in walker_items(file, index, open + 1, item.to - 1) {
+				for found in walker_held(file, item) {
 					let mut method = found.clone()
 					method.owner = owner.clone()
 					for owner in owner.iter() {
@@ -860,7 +908,8 @@ fn walker_rust_words(rust: ref WalkerRust) -> collections::BTreeSet[String]? {
 					continue
 				}
 				let mut before: String = ""
-				if walker_mark(file, k - 1, item.to) == 58
+				if k > 0
+					&& walker_mark(file, k - 1, item.to) == 58
 					&& walker_mark(file, k - 2, item.to) == 58 {
 					before = walker_word(file, k - 3, item.to).clone()
 					if steps < 0 {
@@ -993,7 +1042,7 @@ fn walker_reached(files: ref Vec[WalkerFile], words: ref collections::BTreeSet[S
 			}
 		}
 		fresh = []
-		if next == queue.len() {
+		if next >= queue.len() {
 			break
 		}
 		let item = items.get(queue[next]) ?? return null
