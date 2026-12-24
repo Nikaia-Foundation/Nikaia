@@ -531,14 +531,15 @@ pub(crate) fn vc_method_keeps(method: &str, index: i64, ask: &VcAsk<'_, '_, '_, 
 
 #[inline(always)]
 pub(crate) fn vc_method_lends(method: &str, index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &VcWalk) -> bool {
+    if index < 0 || index > 65535 { return false; }
     let known = match *nikaia_std::index::get(&walk.methods, method) { Some(__nikaia_value) => __nikaia_value, None => return false };
     for entry in known.iter() {
         if entry.0 {
             let contract = match *nikaia_std::index::get(&ask.own.functions, &entry.1) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if vc_subject_first(contract) && lends_in_own(contract, index + 1, &vec![ask.library]) { return true; }
+            if vc_subject_first(contract) && lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(index, 1) }, &vec![ask.library]) { return true; }
         } else {
             let contract = match *nikaia_std::index::get(&ask.library.functions, &entry.1) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if vc_subject_first(contract) && lends_in(contract, index + 1, &vec![ask.library]) { return true; }
+            if vc_subject_first(contract) && lends_in(contract, unsafe { nikaia_std::proven::add::<i64>(index, 1) }, &vec![ask.library]) { return true; }
         }
     }
     false
