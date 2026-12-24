@@ -1,0 +1,75 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/selfhosting/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: nikaia run scripts/ledgers.nika -- --refresh; nikaia run scripts/unproved.nika -- --check
+
+nikaia run scripts/ledgers.nika -- --refresh
+    = help: Write `String` without `ref`.
+benches/lowering: built in 40 s
+examples/access-log: built in 28 s
+examples/c-library: built in 29 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 37 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 18 s
+examples/hello-http: built in 28 s
+examples/http: built in 0 s
+examples/inventory: built in 0 s
+examples/json: built in 1 s
+examples/k-nucleotide: built in 1 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 103 s
+packages/logic-sound: built in 15 s
+packages/logic/rod: built in 26 s
+packages/parser-generator: built in 21 s
+packages/yaml: built in 2 s
+tests/build-time: built in 20 s
+tests/compiler: built in 1 s
+tests/language: built in 3 s
+tests/page-examples: built in 1 s
+
+(ledgers.nika -- --check and the work gate not run: they need the refresh green)
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: grew: index 11 (ledger 9), overflow 66 (ledger 64)
+  line_breaks.nika index 2 (ledger 0), overflow 2 (ledger 0)
+  each is listed by `nikaia check crates/nikaia-std/src/runtime/abort_lines.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+crates/nikaia-compiler/src: grew: index 987 (ledger 985)
+  emit_grammar.nika index 12 (ledger 10)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: nikaia run scripts/ledgers.nika -- --refresh; nikaia run scripts/unproved.nika -- --check
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+4486148f58 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+faf96fe3db Grammar: a span and a text end where the last part that matched ended
+e75edffb44 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+219d1be431 Regenerate the generated files after merging develop into the self-hosting lane
+b6dcde4a84 Merge remote-tracking branch 'origin/queue/selfhosting' into develop
+441ed54122 Merge origin/develop into the self-hosting lane: the grammar tests start programs with process::command
+110b921da0 spec: a ParseError says where the parse stopped and what was expected there (#4785)
+0cb79a9b9e Merge remote-tracking branch 'origin/develop' into HEAD
+976d8a5f1b perfgate: a counted command sees a fixed few environment variables, not the container's
+527017c79b builder.md: a new test is formatted, checked for warnings and run alone before a full cycle
+8de78bcc5d compiler: prove the new index and overflow checks of check_arm_leaves and parser_compare
+b3ee4e76b3 ledgers: regenerate for the tree under test
+8f4f5107f7 grammar: every rule of the compiler's Rust grammar stands in parser_grammar.nika, and both read the same trees
+662ae6d6e1 grammar: a span(..) that binds names may end in fail("…")
+dd169f8c39 check: a generic struct's constructor takes its arguments' types, and an entry without a type hands back nothing
+eb42312bbc check: a match whose arms each hand over the same name takes it once on every path
+
+Briefs and reports of this batch (docs/briefs/selfhosting/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/selfhosting/issue-4781.md
+/home/user/Nikaia/docs/briefs/selfhosting/issue-4781.md.report.md
