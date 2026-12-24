@@ -611,7 +611,7 @@ pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &E
         Some(ref bound) => state.flow.any_order_locks.contains(&bound.id),
         None => false,
     };
-    let how: String = if lock == "SharedMut" && write && marked { String::from("any_order") } else if lock == "SharedMut" && door == "update" && args.len() == 1 { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &check_walks_held_name(&held), words) } else { String::from("") };
+    let how: String = if lock == "SharedMut" && write && marked { String::from("any_order") } else if lock == "SharedMut" && door == "update" && args.len() == 1 { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &check_walks_held_name(&held), words) } else if door == "wait_until" { String::from("wait") } else { String::from("") };
     let mut reaches: Vec<Reached> = vec![Reached { kind: String::from("lock"), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write, how }];
     for arg in args.iter() {
         let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
