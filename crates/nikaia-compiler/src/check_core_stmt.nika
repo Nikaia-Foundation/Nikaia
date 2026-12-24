@@ -1759,8 +1759,16 @@ fn check_core_stmt_let[H: CheckHost](
 	if typed_by_use {
 		let want: Ty = by_use ?? Ty::Unknown
 		match want {
-			Ty::Fn { params, is_sync, .. } => {
+			Ty::Fn { params, result, is_sync, can_throw, .. } => {
 				state.facts.lambda_params_by_use.insert(id_of(value) as i64, params.clone())
+				// Code whose type says `throws` hands back a `Result`, as the
+				// same lambda written into the call does (#1360).
+				if can_throw {
+					state.facts.failing_lambdas.insert(id_of(value) as i64)
+				}
+				if (result?.is_a_view() ?? false) && !check_arguments_names_a_var(want) {
+					state.facts.lending_let_lambdas.insert(id_of(value) as i64, want.clone())
+				}
 				// A use that may pause runs it as the language below's
 				// `async` closure, as the same lambda written into the
 				// call is (#1046).
@@ -6342,7 +6350,14 @@ fn check_core_stmt_code_field(
 fn check_core_stmt_code_parameter(world: ref CheckWorld, func: ref Expr, at: i64) -> Ty? sync {
 	let callee: String = match func {
 		Expr::Variable(n, _) => world.words.resolve(n).clone(),
+		// A package's function (`shapes::each(f)`) types it as the file's own
+		// does, where it only runs it and names no type of its own (#4704).
+		Expr::Path(segments, _) => world.here.unaliased(check_core_call_joined(world, segments)),
 		else => return null,
+	}
+	let by_path = match func {
+		Expr::Path(_, _) => true,
+		else => false,
 	}
 	let resolved: CheckResolved = resolve_call(world, callee) ?? return null
 	let expected = expected_arguments(resolved.contract)
@@ -6350,6 +6365,17 @@ fn check_core_stmt_code_parameter(world: ref CheckWorld, func: ref Expr, at: i64
 	// kept one (#1043, `check_core_a_kept_lambda`).
 	if at >= expected.len() as i64 {
 		return null
+	}
+	if by_path {
+		let signature = resolved.contract.signature ?? return null
+		let taken = call_arguments(signature)
+		if at >= taken.len() as i64 {
+			return null
+		}
+		if resolved.contract.keeps.contains(taken[at].0)
+			|| check_arguments_names_a_var(expected[at]) {
+			return null
+		}
 	}
 	return match expected[at] {
 		Ty::Fn { .. } => expected[at].clone(),
