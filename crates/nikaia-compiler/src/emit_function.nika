@@ -443,6 +443,41 @@ impl EmitState {
 		return !c.sync_claim.is_sync()
 	}
 
+	/// A list whose elements are views of a type that views nothing itself:
+	/// `ref Vec[ref Whole]`.
+	fn emit_fn_a_list_of_views(ref self, world: ref EmitWorld, ty: ref Type) -> bool {
+		if emit_text(world, ty.name) != "Vec"
+			|| ty.generics.len() != 1
+			|| ty.is_nullable
+			|| ty.is_slice {
+			return false
+		}
+		let element = ty.generics[0]
+		return element.is_view
+			&& !element.is_nullable
+			&& element.code == null
+			&& element.generics.is_empty()
+			&& !self.borrows(world, element.name)
+	}
+
+	/// Whether a result of this type may view a list itself, not its elements
+	/// alone: a view of one, a struct that holds views, a function.
+	fn emit_fn_may_view_a_list(ref self, world: ref EmitWorld, ty: ref Type?) -> bool {
+		let whole = ty ?? return false
+		if whole.code != null
+			|| whole.is_slice
+			|| self.borrows(world, whole.name)
+			|| (whole.is_view && emit_text(world, whole.name) == "Vec") {
+			return true
+		}
+		for inner in whole.generics {
+			if self.emit_fn_may_view_a_list(world, inner) {
+				return true
+			}
+		}
+		return false
+	}
+
 	/// **A parameter lowered as a view** (ADR-tether-v1 D24): one the body changes,
 	/// or one it only reads. `at` counts the arguments, not the receiver.
 	fn emit_fn_lowered_as_a_view(
@@ -958,6 +993,8 @@ impl EmitState {
 				// **A value holding views of several parameters at once**
 				// (ADR-352).
 				let mut several_at: Vec[i64] = []
+				// Of them, the lists whose elements alone the result views.
+				let mut elements_at: Vec[i64] = []
 				// A receiver the result does not view, by value or `ref mut`,
 				// takes no part in the lifetime (#1230: `fn pick(self, a, b) ->
 				// String from a | b`).
@@ -1009,7 +1046,17 @@ impl EmitState {
 									inside = true
 								}
 							}
-							if !inside {
+							// **A list of views** (`some: ref Vec[ref Whole]`) of
+							// what holds none has the one its elements are
+							// written with: `fn both<'r>(w: &'r Whole, some:
+							// &[&'r Whole]) -> Vec<&'r Part>`.
+							let listed = inside
+								&& !self.emit_fn_changes(key, emit_text(world, args[at].name))
+								&& self.emit_fn_a_list_of_views(world, args[at].ty)
+							if listed && !self.emit_fn_may_view_a_list(world, ret_type) {
+								elements_at.push(at)
+							}
+							if !inside || listed {
 								found.push(at)
 							}
 						}
@@ -1311,7 +1358,7 @@ impl EmitState {
 						// hands it unwrapped, `Some(view)`, not `EitherText`.
 						ty.either = false
 					}
-					let lifted = is_source && shared && !source_nested
+					let lifted = is_source && shared && !source_nested && !elements_at.contains(k)
 					let mut reference: String = ""
 					if changes {
 						if lifted {
@@ -1408,6 +1455,9 @@ impl EmitState {
 							&& spelled.starts_with("&'a Vec<")
 							&& emit_stores_its_elements(world, args, stores, each) {
 							spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
+						}
+						if elements_at.contains(k) && spelled.starts_with("&'r ") {
+							spelled = f"&{(spelled.strip_prefix("&'r ") ?? "").clone()}"
 						}
 						if on_a_cycle
 							&& runs
@@ -2033,7 +2083,7 @@ impl EmitState {
 				// The result's empty `let` is written over by the walk, and a
 				// version another file may call is not called by all of them.
 				if owned_version {
-					out.push("#[allow(dead_code, unused_assignments, unused_mut)]\n")
+					out.push("#[allow(dead_code, unused_assignments, unused_mut, unused_variables)]\n")
 					out.push(pad)
 				}
 				// **A function takes the parameters the program wrote** (#459).

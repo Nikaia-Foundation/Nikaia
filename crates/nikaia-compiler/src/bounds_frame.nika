@@ -52,6 +52,7 @@ fn bounds_around(
 		changing_methods: bm_changing_methods(ledgers),
 		changing_params: bm_changing_params(ledgers),
 		changing_receivers: collections::BTreeSet(),
+		lands: bm_lands(ledgers),
 		frames: collections::BTreeMap(),
 		rules: [],
 		rules_unread: collections::BTreeSet(),

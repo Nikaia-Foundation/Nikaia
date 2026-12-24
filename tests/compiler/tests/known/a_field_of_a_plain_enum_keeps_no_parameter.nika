@@ -1,0 +1,14 @@
+// Known defect: Returning a field whose enum holds nothing counts as keeping the parameter (#4868)
+
+enum Kind { A, B }
+struct In { kind: Kind, name: String }
+
+fn kind(i: In) -> Kind {
+	return i.kind
+}
+
+fn main() throws {
+	let i = In { kind: Kind::B, name: "x" }
+	println(kind(i) == Kind::B)
+	println(i.name)
+}

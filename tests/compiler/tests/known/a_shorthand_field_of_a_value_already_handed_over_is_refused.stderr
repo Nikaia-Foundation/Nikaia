@@ -1,0 +1,10 @@
+error[NK2105]: You're using `p` again, but it was passed to `push`, which keeps it.
+   --> tests/a_shorthand_field_of_a_value_already_handed_over_is_refused.nika:15:2
+    |
+ 15 | 	let w = Wrap { p }
+    |  ^
+    |
+    = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.clone()`.
+

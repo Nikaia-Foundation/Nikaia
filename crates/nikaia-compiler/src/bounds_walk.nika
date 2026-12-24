@@ -17076,7 +17076,8 @@ fn bounding_expr(
 					program,
 					words,
 				)
-				bounding_by_frame(walk, facts, given, func, args, words)
+				let key = bounding_variable(func, words) ?? ""
+				bounding_by_frame(walk, facts, given, func, args, context.around.lands[key], words)
 				bounding_call_left(walk, facts, left, given, args, words)
 				return
 			}
@@ -17658,7 +17659,8 @@ fn bounding_method_call(
 	}
 	if frame != null {
 		let known = frame ?? nothing_changed()
-		bounding_by_frame(walk, facts, known, receiver, args, words)
+		let key = f"{context.std_receivers.get(node_key(call)) ?? ""}::{method}"
+		bounding_by_frame(walk, facts, known, receiver, args, context.around.lands[key], words)
 		let written = frame_at_call(known, receiver_path, frame_handed(args, words))
 		rules_after_call(walk, facts, call, path_of(receiver, words), context, false, written)
 		return
@@ -18844,13 +18846,15 @@ fn frame_handed(args: ref Vec[Expr], words: ref winnow_grammar::InternerContext)
 /// **What a call forgets by its callee's frame**: the paths it names, put
 /// onto the receiver (`on`) and the arguments; and where it writes through
 /// one that is an element, that element's same fields of every element
-/// (#781). A free function's `on` is its name, never written.
+/// (#781). A free function's `on` is its name, never written. `lands` are the
+/// places of the arguments it makes exactly one longer (ADR-views-v5 D37).
 fn bounding_by_frame(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
 	frame: ref BoundsChanged,
 	on: ref Expr,
 	args: ref Vec[Expr],
+	lands: ref Vec[i64]?,
 	words: ref winnow_grammar::InternerContext,
 ) {
 	if frame_writes(frame, "#self") {
@@ -18872,9 +18876,20 @@ fn bounding_by_frame(
 	// loop whose head forgot `0 <= len(xs)`, `let before = xs.len()` then
 	// a call that grows `xs` kept `before == old` alone, and `before - 5`
 	// stood unproved.
+	//
+	// **A list the callee pushes one value onto and changes no further**
+	// (ADR-views-v5 D37) is one longer, so it has an element: said also where
+	// no fact read its length.
+	let handed = frame_handed(args, words)
+	let mut landed: collections::BTreeSet[String] = collections::BTreeSet()
+	for at in lands ?? [] {
+		let name = handed.get(at) ?? continue
+		landed.insert((name ?? continue).clone())
+	}
 	let mut grown: Vec[(String, i64)] = []
 	for name in changed.lengths {
-		if frame_only_grows(changed, name) && bounding_reads_name(walk, facts, length_of(name)) {
+		if frame_only_grows(changed, name)
+			&& (landed.contains(name) || bounding_reads_name(walk, facts, length_of(name))) {
 			let old = bounding_rename(walk, facts, length_of(name))
 			let zero = walk.arena.int(0)
 			let floor = walk.arena.ge(old, zero)
@@ -18885,8 +18900,17 @@ fn bounding_by_frame(
 	bounding_after_change(walk, facts, changed)
 	for (name, old) in grown {
 		let len = walk.arena.var(length_of(name))
-		let fact = walk.arena.ge(len, old)
-		bounding_push(walk, facts, fact)
+		if landed.contains(name) {
+			let one = walk.arena.int(1)
+			let longer = walk.arena.add(old, one)
+			let least = walk.arena.ge(len, longer)
+			let most = walk.arena.ge(longer, len)
+			bounding_push(walk, facts, least)
+			bounding_push(walk, facts, most)
+		} else {
+			let fact = walk.arena.ge(len, old)
+			bounding_push(walk, facts, fact)
+		}
 	}
 	// **A list a call changes loses what was known of its room**
 	// (ADR-prover-checks-v2 D13): the call may grow it, or set it anew.
