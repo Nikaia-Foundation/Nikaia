@@ -1,0 +1,44 @@
+// Known defect: a `for` in a test block `lower-std` checks lends at the list's last use (#3809)
+//
+// A `test` block of the compiler's package is checked by `lower-std` as the
+// block it is, before it becomes a function: a `for` over a list nothing
+// reads later takes the elements there too (ADR-views-v5 D34), so one can be
+// handed to a parameter the callee keeps. A list read later is lent, and
+// that hand-over is refused.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn lowered(title: String, last: String) throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	let dir = tmp.join("crates/nikaia-compiler/src")
+	process::command("mkdir", ["-p", dir.path().to_text(), f"{root}/crates/nikaia-std/src"]).run()
+	fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
+	let code = "/// A part.\npub struct Part {\n\tpub name: String,\n}\n\n/// Takes a part in.\npub fn enrol(mut team: Vec[Part], keep one: Part) sync {\n\tteam.push(one)\n}\n\ntest \"everyone\" {\n\tlet all: Vec[Part] = [Part { name: \"a\" }, Part { name: \"b\" }]\n\tlet mut team: Vec[Part] = []\n\tfor one in all {\n\t\tenrol(team, one)\n\t}\n\tassert(team.len() == 2)\n"
+	fs::write("a.nika", dir, f"{code}{last}}}\n")
+	let out = process::command(toolchain(), ["lower-std", "--sysroot", f"{root}/crates"])
+		.dir(root)
+		.env("NIKAIA_CACHE_DIR", f"{root}/cache")
+		.env("NIKAIA_LOWER_CACHE_SALT", "last-use")
+		.run()
+	println(f"{title}: exit {out.code}")
+	for line in out.stderr.lines() {
+		if line.contains("NK") {
+			println(line)
+		}
+	}
+}
+
+fn main() throws {
+	lowered("last use", "")
+	lowered("read later", "\tassert(all.len() == 2)\n")
+}
