@@ -591,17 +591,15 @@ fn lsp_range(source: String, span: ref Span, word: String) -> json::Value {
 	let text = lines[line]
 	let mut column = 1
 	let mut covered = 0
-	let mut pending = 0
+	let mut seen = 0
 	let mut bytes = start
 	for c in text.scalars {
 		if bytes < at {
 			column += 1
 		} else if bytes < end {
-			if c == ' ' || c == '\t' || c == '\r' {
-				pending += 1
-			} else {
-				covered += pending + 1
-				pending = 0
+			seen += 1
+			if c != ' ' && c != '\t' && c != '\r' {
+				covered = seen
 			}
 		}
 		let code = c as i64
