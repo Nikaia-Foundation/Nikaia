@@ -198,6 +198,10 @@ pub(crate) fn thrower_named(call: &Expr, words: &winnow_grammar::InternerContext
 }
 
 pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -238,18 +242,18 @@ pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>,
         Expr::MethodCall { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); from_outside(receiver, tainted, words, library, state, &mut &mut *holes_of) || any_from_outside(args, tainted, words, library, state, &mut &mut *holes_of) || config_from_outside(config, tainted, words, library, state, &mut &mut *holes_of) },
         Expr::SafeMethod { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); from_outside(receiver, tainted, words, library, state, &mut &mut *holes_of) || any_from_outside(args, tainted, words, library, state, &mut &mut *holes_of) || config_from_outside(config, tainted, words, library, state, &mut &mut *holes_of) },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); from_outside(lhs, tainted, words, library, state, &mut &mut *holes_of) || from_outside(rhs, tainted, words, library, state, &mut &mut *holes_of) },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); from_outside(expr, tainted, words, library, state, &mut &mut *holes_of) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); from_outside(inner, tainted, words, library, state, &mut &mut *holes_of) },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); from_outside(inner, tainted, words, library, state, &mut &mut *holes_of) },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); from_outside(inner, tainted, words, library, state, &mut &mut *holes_of) },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); from_outside(expr, tainted, words, library, state, &mut &mut *holes_of) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; outside_field(base, name, words, state).is_some() || from_outside(base, tainted, words, library, state, &mut &mut *holes_of) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); from_outside(base, tainted, words, library, state, &mut &mut *holes_of) },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); from_outside(base, tainted, words, library, state, &mut &mut *holes_of) || from_outside(index, tainted, words, library, state, &mut &mut *holes_of) },
         Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); from_outside(start, tainted, words, library, state, &mut &mut *holes_of) || from_outside(end, tainted, words, library, state, &mut &mut *holes_of) },
         Expr::Tuple(parts, _) => any_from_outside(parts, tainted, words, library, state, &mut &mut *holes_of),
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); from_outside(value, tainted, words, library, state, &mut &mut *holes_of) || from_outside(fallback, tainted, words, library, state, &mut &mut *holes_of) },
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); from_outside(expr, tainted, words, library, state, &mut &mut *holes_of) },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::If { then_branch, else_branch, .. } => {
             if tail_from_outside(then_branch, tainted, words, library, state, &mut &mut *holes_of) { return true; }
             let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -279,6 +283,12 @@ pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>,
         },
         _ => false,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn tail_from_outside(block: &Block, tainted: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
@@ -302,6 +312,10 @@ pub(crate) fn config_from_outside(config: &[ConfigArg], tainted: &collections::B
 }
 
 pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -356,14 +370,14 @@ pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String
             return nikaia_std::index::or_maybe(outside_source(receiver, tainted, sources, words, library, state, &mut &mut *holes_of), || outside_source_in(args, tainted, sources, words, library, state, &mut &mut *holes_of));
         },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); return nikaia_std::index::or_maybe(outside_source(lhs, tainted, sources, words, library, state, &mut &mut *holes_of), || outside_source(rhs, tainted, sources, words, library, state, &mut &mut *holes_of)); },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return outside_source(expr, tainted, sources, words, library, state, &mut &mut *holes_of); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return outside_source(inner, tainted, sources, words, library, state, &mut &mut *holes_of); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return outside_source(expr, tainted, sources, words, library, state, &mut &mut *holes_of); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; return nikaia_std::index::or_maybe(outside_field(base, name, words, state), || outside_source(base, tainted, sources, words, library, state, &mut &mut *holes_of)); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return outside_source(base, tainted, sources, words, library, state, &mut &mut *holes_of); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); return nikaia_std::index::or_maybe(outside_source(index, tainted, sources, words, library, state, &mut &mut *holes_of), || outside_source(base, tainted, sources, words, library, state, &mut &mut *holes_of)); },
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); return nikaia_std::index::or_maybe(outside_source(value, tainted, sources, words, library, state, &mut &mut *holes_of), || outside_source(fallback, tainted, sources, words, library, state, &mut &mut *holes_of)); },
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return outside_source(expr, tainted, sources, words, library, state, &mut &mut *holes_of); },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
         Expr::If { then_branch, else_branch, .. } => {
             let then_tail = tail_value_of(then_branch);
             if then_tail.is_some() {
@@ -372,11 +386,11 @@ pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String
             }
             let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return None };
             let else_tail = match tail_value_of(other) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return outside_source(else_tail, tainted, sources, words, library, state, &mut &mut *holes_of);
+            return break '__nikaia_again else_tail;
         },
         Expr::Block(block, _) => {
             let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return outside_source(tail, tainted, sources, words, library, state, &mut &mut *holes_of);
+            return break '__nikaia_again tail;
         },
         Expr::Match { arms, .. } => {
             for arm in arms.iter() {
@@ -404,10 +418,16 @@ pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String
         },
         Expr::ListLit { items, .. } => { return outside_source_in(items, tainted, sources, words, library, state, &mut &mut *holes_of); },
         Expr::Tuple(parts, _) => { return outside_source_in(parts, tainted, sources, words, library, state, &mut &mut *holes_of); },
-        Expr::ListRepeat { value, .. } => { let value = nikaia_std::boxed::open(value); return outside_source(value, tainted, sources, words, library, state, &mut &mut *holes_of); },
+        Expr::ListRepeat { value, .. } => { let value = nikaia_std::boxed::open(value); return break '__nikaia_again value; },
         _ => { },
     }
     outside_source_in(&holes_of(expr), tainted, sources, words, library, state, &mut &mut *holes_of)
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn outside_source_in(exprs: &[Expr], tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
@@ -419,8 +439,12 @@ pub(crate) fn outside_source_in(exprs: &[Expr], tainted: &collections::BTreeSet<
 }
 
 pub(crate) fn outside_filled(expr: &Expr, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> Option<(String, String)> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return outside_filled(inner, tainted, sources, words, library, state, &mut &mut *holes_of) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             let name = match receiver {
@@ -432,6 +456,12 @@ pub(crate) fn outside_filled(expr: &Expr, tainted: &collections::BTreeSet<String
             return None;
         },
         _ => return None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -958,14 +988,24 @@ pub(crate) fn prover_start_joined(one: Option<i64>, other: Option<i64>) -> Optio
 }
 
 pub(crate) fn prover_root_base(arg: &Expr) -> Expr {
+    let mut arg = arg;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match arg {
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            if args.len() == 1 { return prover_root_base(receiver); }
+            if args.len() == 1 { return break '__nikaia_again receiver; }
         },
         _ => { },
     }
     arg.clone()
+} };
+        #[allow(unused_assignments)]
+        {
+            arg = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn empty_text(value: &Expr) -> bool {

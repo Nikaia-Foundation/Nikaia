@@ -586,6 +586,16 @@ pub(crate) fn check_core_ops_not_plain(inner: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_never_absent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, value: &Expr, span: &Span) {
+    let path = match dotted_path(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
+    match check_narrow_proved(&state, &path, span.start as i64) {
+        CheckProved::Yes(_) => { state.facts.unmade_fallbacks.insert(id_of(expr) as i64); },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_slot_fits(view: &Ty, other: &Ty) -> bool {
     for held in viewed_from_type(view) { if check_core_ops_same_or_open(&held, other) { return true; } }
     false
@@ -612,11 +622,21 @@ pub(crate) fn check_core_ops_same_or_open(a: &Ty, b: &Ty) -> bool {
 pub(crate) fn check_core_ops_a_number_written(node: &Expr) -> bool { matches!(node, Expr::LitInt { .. } | Expr::LitFloat { .. }) }
 
 pub(crate) fn check_core_ops_number_written_kind(node: &Expr) -> String {
+    let mut node = node;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match node {
         Expr::LitInt { .. } => String::from("integer"),
         Expr::LitFloat { .. } => String::from("float"),
-        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); if *op == UnaryOp::Neg { check_core_ops_number_written_kind(expr) } else { String::from("") } },
+        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); if *op == UnaryOp::Neg { break '__nikaia_again expr } else { String::from("") } },
         _ => String::from(""),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            node = __nikaia_next;
+        }
     }
 }
 
@@ -838,11 +858,15 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     }
     if nullable && !from_a_map && inner.is_a_view() && !other.is_a_view() && state.a_package_copy(world, &unviewed_type(&inner)) && state.a_value_written_out(world, fallback) { return unviewed_type(&inner); }
     if nullable && !from_a_map && inner.is_a_view() && !other.is_a_view() && check_core_ops_not_plain(&inner) && state.a_value_written_out(world, fallback) {
-        if made_in_the_call(fallback) { state.facts.slot_fallbacks.insert(id_of(expr) as i64, false); } else { Some(state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)); }
+        if made_in_the_call(fallback) {
+            state.facts.slot_fallbacks.insert(id_of(expr) as i64, false);
+            check_core_ops_never_absent(state, world, expr, value, span);
+        } else { state.facts.lent_map_fallbacks.insert(id_of(expr) as i64); }
         return inner;
     }
     if nullable && !from_a_map && inner.is_a_view() && !other.is_a_view() && made_in_the_call(fallback) && !state.jumps(world, fallback) && moves(&other) && check_core_ops_slot_fits(&inner, &other) && (check_core_ops_lent_root(&state, world, value) || check_core_ops_behind_a_view(&state, world, value)) {
         state.facts.slot_fallbacks.insert(id_of(expr) as i64, check_core_ops_plain_text(&other));
+        if !check_core_ops_plain_text(&other) { check_core_ops_never_absent(state, world, expr, value, span); }
         return inner;
     }
     if nullable && from_a_map && !check_core_ops_variable(value) && check_core_ops_plain_text(&inner) && check_core_ops_plain_text(&other) && made_in_the_call(fallback) && !state.jumps(world, fallback) {

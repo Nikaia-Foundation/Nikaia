@@ -2060,6 +2060,17 @@ mod emit_tables_lowered {
 pub use emit_tables_lowered::*;
 
 #[allow(unsafe_code)]
+mod emit_tail_calls_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/emit_tail_calls.rs");
+}
+#[allow(unused_imports)]
+pub use emit_tail_calls_lowered::*;
+
+#[allow(unsafe_code)]
 mod emit_text_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3050,6 +3061,17 @@ mod sysroot_package_lowered {
 pub use sysroot_package_lowered::*;
 
 #[allow(unsafe_code)]
+mod tail_calls_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/tail_calls.rs");
+}
+#[allow(unused_imports)]
+pub use tail_calls_lowered::*;
+
+#[allow(unsafe_code)]
 mod tasks_view_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3754,6 +3776,10 @@ pub mod emit_tables {
     #[allow(unused_imports)]
     pub use super::{emit_tables_borrowing_structs_beside, EmitTablesItems, emit_tables_described_maps, emit_tables_package_borrowing};
 }
+pub mod emit_tail_calls {
+    #[allow(unused_imports)]
+    pub use super::{EmitTailLoop};
+}
 pub mod emit_text {
     #[allow(unused_imports)]
     pub use super::{format_of, truncating, checked};
@@ -4102,6 +4128,10 @@ pub mod sysroot_package {
     #[allow(unused_imports)]
     pub use super::{SysrootPackageHand, SysrootPackageHost, sysroot_package_every_refusal, sysroot_package_render, sysroot_package_assemble, sysroot_package_with_dependencies};
 }
+pub mod tail_calls {
+    #[allow(unused_imports)]
+    pub use super::{TailCall, TailWalk};
+}
 pub mod tasks_view {
     #[allow(unused_imports)]
     pub use super::{tasks_view_show};
@@ -4252,4 +4282,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "1975aba08507541a0ea7c060a16f9cc4d7a0bdc654419d0565e1dafe8e2ef8b7";
+pub const LOWERED_DIGEST: &str = "1908b643980bb9d2654b6cb830a3bfa5d95d58b9fc34104ca0546232aab4e011";

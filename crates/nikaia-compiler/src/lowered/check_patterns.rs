@@ -177,14 +177,24 @@ impl CheckState {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn pattern_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Vec<String> {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &MatchPattern = '__nikaia_again: { return {
     match pattern {
         MatchPattern::Path(segments) => if segments.len() == 1 { vec![nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string())] } else { vec![] },
         MatchPattern::Tuple { parts, .. } => names_of_parts(world, parts),
         MatchPattern::List(parts) => names_of_parts(world, parts),
         MatchPattern::RestNamed(name) => { let name = *name; vec![nikaia_std::block::Text::from(world.words.resolve(name).to_string())] },
         MatchPattern::Named { fields, .. } => names_of_fields(world, fields),
-        MatchPattern::Or(alternatives) => if !alternatives.is_empty() { pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }) } else { vec![] },
+        MatchPattern::Or(alternatives) => if !alternatives.is_empty() { break '__nikaia_again unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) } } else { vec![] },
         _ => vec![],
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -210,6 +220,7 @@ pub(crate) fn pattern_is_rest(part: &MatchPattern) -> bool { matches!(part, Matc
 pub(crate) fn pattern_list_element(on: &Ty) -> Option<Ty> {
     match on {
         Ty::Named { name, args, .. } => { if (name == "Vec" || name == "Array" || name == "List") && !args.is_empty() { return Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()); } },
+        Ty::Pointed { item, slice: true, .. } => { let item = nikaia_std::boxed::open(item); return Some(item.clone()); },
         _ => { },
     }
     None

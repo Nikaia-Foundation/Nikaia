@@ -124,7 +124,7 @@ impl EmitState {
             }
             walk.async_pausing = outer_pausing;
         } else if group == 0 {
-            self.emit_function_body(world, walk, out, host, body, depth, throws_, returns_value, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+            self.emit_function_looped(world, walk, out, host, body, depth, throws_, returns_value, awaited, key, channel)?;
             walk.async_pausing = outer_pausing;
         } else {
             let mut inner = EmitOut::empty();
@@ -1001,6 +1001,7 @@ impl EmitState {
                         None => { },
                     }
                 }
+                walk.tail = self.emit_tail_planned(&walk, &key, &params, recv, &returned);
                 let returns_value = ret_type.is_some();
                 let settle = self.facts.settle_fns.get(nikaia_std::index::as_text(&key));
                 match (settle).copied() {
@@ -1218,10 +1219,20 @@ pub(crate) fn emit_struct_named(world: &EmitWorld<'_, '_, '_, '_, '_>, target: &
 }
 
 pub(crate) fn emit_rooted_at(world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr, param: &str) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) == param },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); emit_rooted_at(world, base, param) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

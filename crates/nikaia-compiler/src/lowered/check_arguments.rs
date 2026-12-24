@@ -29,26 +29,46 @@ pub(crate) fn check_arguments_var_name(ty: &Ty) -> Option<String> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_names_a_var(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Var { .. } => true,
         Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_arguments_names_a_var(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_arguments_names_a_var(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_arguments_names_a_var(inner) },
-        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); check_arguments_names_a_var(item) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_holds_a_sequence(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Seq { .. } => true,
         Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_arguments_holds_a_sequence(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_arguments_holds_a_sequence(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_arguments_holds_a_sequence(inner) },
-        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); check_arguments_holds_a_sequence(item) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -153,11 +173,21 @@ pub(crate) fn check_arguments_a_variable(value: Option<&Expr>) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_a_place(value: Option<&Expr>) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: Option<&Expr> = '__nikaia_again: { return {
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
     match given {
         Expr::Variable(_, _) => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_arguments_a_place(Some(base)) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again Some(base) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -174,6 +204,11 @@ pub(crate) fn check_arguments_wrote_ref(value: Option<&Expr>) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_holds_text_inside(ty: &Ty, depth: i64) -> bool {
+    let mut ty = ty;
+    let mut depth = depth;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Ty, i64) = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, view } => {
             let view = *view;
@@ -185,9 +220,16 @@ pub(crate) fn check_arguments_holds_text_inside(ty: &Ty, depth: i64) -> bool {
             for part in parts.iter() { if check_arguments_holds_text_inside(part, depth + 1) { return true; } }
             false
         },
-        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); check_arguments_holds_text_inside(item, depth + 1) },
-        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); check_arguments_holds_text_inside(held, depth + 1) },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again (item, depth + 1) },
+        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); break '__nikaia_again (held, depth + 1) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next.0;
+            depth = __nikaia_next.1;
+        }
     }
 }
 

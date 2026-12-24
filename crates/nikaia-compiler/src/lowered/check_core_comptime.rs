@@ -748,6 +748,10 @@ pub(crate) fn check_core_comptime_fn_args(world: &CheckWorld<'_, '_, '_, '_, '_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_known_by_rule(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::LitInt { .. } => true,
         Expr::LitStr { .. } => true,
@@ -755,12 +759,12 @@ pub(crate) fn check_core_known_by_rule(state: &CheckState, world: &CheckWorld<'_
         Expr::LitBool(_, _) => true,
         Expr::LitFloat(_, _) => true,
         Expr::Variable(name, _) => { let name = *name; check_core_a_comptime_named(state, world, name) },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); check_core_known_by_rule(state, world, inner) },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             check_core_known_by_rule(state, world, lhs) && check_core_known_by_rule(state, world, rhs)
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_known_by_rule(state, world, base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             check_core_known_by_rule(state, world, base) && check_core_known_by_rule(state, world, index)
@@ -776,6 +780,12 @@ pub(crate) fn check_core_known_by_rule(state: &CheckState, world: &CheckWorld<'_
             }
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

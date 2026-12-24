@@ -1,0 +1,641 @@
+// crates/nikaia-compiler/src/emit_tail_calls.nika
+//
+// **A self call at a function's end, written as a loop** (#4761).
+// `tail_calls.nika` says which calls; here the body is written as one turn of
+// a `loop`:
+//
+//     let mut a = a;
+//     loop {
+//         let __nikaia_next: i64 = '__nikaia_again: { return { body } };
+//         a = __nikaia_next;
+//     }
+//
+// The call is `break '__nikaia_again a - 1`. **The arguments leave the turn
+// before a parameter is assigned**, so every one is computed first, and what
+// the turn made, borrows of its parameters included, is over by then. The type
+// on the `let` is the parameters', which writes an argument as a call would
+// (`&Vec<T>` where a `&[T]` is wanted).
+use std::collections
+
+/// **The function whose body is being written as a loop**: `params` as its
+/// signature has them, the receiver first; `changed` the places of those a
+/// turn gives a new value. `open` while the body is written.
+pub struct EmitTailLoop {
+	pub open: bool,
+	pub params: Vec[String],
+	pub recv: i64,
+	pub calls: Vec[TailCall],
+	pub changed: Vec[i64],
+	/// The function's result, where what stands around a call asks for its
+	/// type: text both kinds of flow into.
+	pub typed: String,
+}
+
+impl EmitTailLoop {
+	pub fn nothing() -> EmitTailLoop {
+		return EmitTailLoop { open: false, params: [], recv: 0, calls: [], changed: [], typed: "" }
+	}
+}
+
+/// The name of a parameter as the signature has it, `mut n: i64` as `n`.
+fn emit_tail_name(param: String) -> String {
+	let named = param.split(": ").next() ?? ""
+	if param.ends_with("self") && !param.contains(":") {
+		return "__nikaia_self"
+	}
+	return (named.strip_prefix("mut ") ?? named).clone()
+}
+
+/// The type of a parameter, its lifetimes left to Rust: each turn's value may
+/// come from another place than the last one's.
+fn emit_tail_type(param: String) -> String {
+	if !param.contains(":") {
+		return param.replace("self", "Self")
+	}
+	let written = param.split_once(": ") ?? return ""
+	let chars: Vec[scalar] = written.1.scalars.collect()
+	let mut out = String()
+	let mut i = 0
+	while i < chars.len() {
+		if chars[i] != '\'' {
+			out.push(chars[i])
+			i += 1
+			continue
+		}
+		let mut name = String()
+		i += 1
+		while i < chars.len() && emit_call_word_scalar(chars[i]) {
+			name.push(chars[i])
+			i += 1
+		}
+		out.push_str(if name == "static" { "'static" } else { "'_" })
+	}
+	return out
+}
+
+/// Whether a value of this written type may hold a reference.
+fn emit_tail_views(ty: String) -> bool {
+	return ty.contains("&") || ty.contains("'") || ty.contains("dyn ")
+}
+
+/// Whether an argument written for a reference makes the value it lends.
+fn emit_tail_made_here(written: String) -> bool {
+	return [
+		".clone()", "::from(", ".to_string()", ".to_owned()", "format!", "vec!", "&Some(", "let ",
+		".collect", ".lock(", ".borrow(",
+	].iter().any(fn(one) { written.contains(one) })
+}
+
+/// The places of a word in Rust text, outside its literals.
+fn emit_tail_words(text: String, word: String) -> Vec[i64] {
+	let n = text.bytes.len()
+	let long = word.bytes.len()
+	let mut out: Vec[i64] = []
+	let mut at = 0
+	while at < n {
+		let b = (text.bytes[at]) as i64
+		let starts = at == 0 || !sysroot_package_word_byte((text.bytes[at - 1]) as i64)
+		let raw = if starts && (b == 114 || b == 98) {
+			sysroot_package_raw_string(text, at) ?? -1
+		} else {
+			-1
+		}
+		if raw >= 0 {
+			at = raw
+		} else if b == 34 {
+			at += 1
+			while at < n && text.bytes[at] != 34 {
+				if text.bytes[at] == 92 {
+					at += 1
+				}
+				at += 1
+			}
+		} else if b == 39 && at + 2 < n && text.bytes[at + 1] == 92 {
+			// `'\''`; a lifetime has no closing quote.
+			at += 3
+			while at < n && text.bytes[at] != 39 {
+				at += 1
+			}
+		} else if b == 39 && at + 2 < n && text.bytes[at + 2] == 39 {
+			at += 2
+		} else if starts && long > 0 && sysroot_package_at(text, at, word) {
+			let ends = at + long >= n
+				|| !sysroot_package_word_byte((text.bytes[at + long]) as i64)
+			if ends {
+				out.push(at)
+			}
+			at += long - 1
+		}
+		at += 1
+	}
+	return out
+}
+
+impl EmitState {
+	/// **What of a function's self calls is written as a loop**, asked where
+	/// its signature is known: nothing where the body is a copy's, a proof's,
+	/// or ends at a settle point.
+	fn emit_tail_planned(
+		ref self,
+		walk: ref EmitWalk,
+		key: String,
+		params: ref Vec[String],
+		recv: i64,
+		returned: String,
+	) -> EmitTailLoop sync {
+		let found = self.facts.tail_calls.get(key) ?? return EmitTailLoop::nothing()
+		if self.kani != null
+			|| walk.specialising != null
+			|| walk.value_copy != null
+			|| self.facts.settle_fns.contains_key(key) {
+			return EmitTailLoop::nothing()
+		}
+		let mut planned = EmitTailLoop::nothing()
+		planned.params = params.clone()
+		planned.recv = recv
+		if returned.contains("either_text") {
+			planned.typed = returned.clone()
+		}
+		for call in found {
+			// A parameter with no place at the call is the lowering's own.
+			if recv + call.args.len() as i64 != params.len() as i64 {
+				continue
+			}
+			if call.loops.iter().any(fn(opened) { self.facts.turn_loops.contains(opened) }) {
+				continue
+			}
+			let mut answers = call.args.clone()
+			if recv == 1 {
+				answers.insert(0, call.receiver)
+			}
+			let mut fits = true
+			let mut place = 0
+			for answer in answers {
+				if answer != TAIL_SAME {
+					let ty = emit_tail_type(params[place])
+					if ty.contains("impl ") || ty.contains("for<") {
+						fits = false
+					}
+					if answer == TAIL_MADE && emit_tail_views(ty) {
+						fits = false
+					}
+				}
+				place += 1
+			}
+			if !fits {
+				continue
+			}
+			place = 0
+			for answer in answers {
+				if answer != TAIL_SAME && !planned.changed.contains(place) {
+					planned.changed.push(place)
+				}
+				place += 1
+			}
+			planned.calls.push(call.clone())
+		}
+		planned.changed.sort()
+		return planned
+	}
+
+	/// A function's body, as a loop where a self call at its end starts it
+	/// again. What the body takes in first is taken once.
+	fn emit_function_looped[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		body: ref Block,
+		depth: i64,
+		throws_: bool,
+		returns_value: bool,
+		awaited: ref Vec[winnow_grammar::Symbol],
+		key: String,
+		channel: String,
+	) sync throws {
+		let mut planned = walk.tail.clone()
+		walk.tail = EmitTailLoop::nothing()
+		if planned.calls.len() == 0 {
+			self.emit_function_body(
+				world,
+				walk,
+				out,
+				host,
+				body,
+				depth,
+				throws_,
+				returns_value,
+				awaited,
+				key,
+				channel,
+				host.counts_steps(),
+				host.skip_free_at_exit(),
+			)
+			return
+		}
+		let prelude = walk.either_prelude.clone()
+		walk.either_prelude = []
+		planned.open = true
+		walk.tail = planned.clone()
+		let mut inner = EmitOut::empty()
+		self.emit_function_body(
+			world,
+			walk,
+			inner,
+			host,
+			body,
+			depth,
+			throws_,
+			returns_value,
+			awaited,
+			key,
+			channel,
+			host.counts_steps(),
+			host.skip_free_at_exit(),
+		)
+		walk.tail = EmitTailLoop::nothing()
+		if !inner.buf.contains("break '__nikaia_again") {
+			if !prelude.is_empty() {
+				inner.insert_after_first_brace(f" {prelude.join(" ")}")
+			}
+			out.append(inner)
+			return
+		}
+		if planned.recv == 1 && planned.changed.contains(0) {
+			let places = emit_tail_words(inner.buf, "self")
+			let mut at = places.len()
+			while at > 0 {
+				at = at - 1
+				inner.insert_at(places[at], "__nikaia_")
+			}
+		}
+		let pad = "    ".repeat(depth + 1)
+		let mut types: Vec[String] = []
+		let mut lets = String()
+		let mut puts = String()
+		let mut nth = 0
+		for place in planned.changed {
+			let param = planned.params[place]
+			let name = emit_tail_name(param)
+			let from = if name == "__nikaia_self" { "self" } else { name.clone() }
+			types.push(emit_tail_type(param))
+			lets.push_str(f"{pad}let mut {name} = {from};\n")
+			let part = if planned.changed.len() == 1 { "" } else { f".{nth}" }
+			puts.push_str(f"{pad}        {name} = __nikaia_next{part};\n")
+			nth += 1
+		}
+		// A parameter only handed on as it is was used by the call.
+		let mut place = 0
+		for param in planned.params {
+			let name = emit_tail_name(param)
+			if name != "__nikaia_self"
+				&& !planned.changed.contains(place)
+				&& emit_tail_words(inner.buf, name).is_empty() {
+				lets.push_str(f"{pad}let _ = &{name};\n")
+			}
+			place += 1
+		}
+		let ty = if types.len() == 1 { types[0].clone() } else { f"({types.join(", ")})" }
+		out.push("{\n")
+		for line in prelude {
+			out.push(f"{pad}{line}\n")
+		}
+		out.push(lets)
+		out.push(f"{pad}loop {{\n{pad}    #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]\n")
+		out.push(f"{pad}    let __nikaia_next: {ty} = '__nikaia_again: {{ return ")
+		out.append(inner)
+		out.push(f" }};\n{pad}    #[allow(unused_assignments)]\n{pad}    {{\n{puts}{pad}    }}\n{pad}}}\n{"    ".repeat(depth)}}}")
+	}
+
+	/// **The call that starts the next turn**, where `node` is one. False
+	/// where it stays a call, and nothing is written then.
+	fn emit_tail_again[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		// A lambda, a `catch` or a closure of the lowering's own is between
+		// the call and the loop.
+		if flow.in_lambda || flow.caught || flow.returns_out || flow.breaks_to >= 0 {
+			return false
+		}
+		let at = node_key(node)
+		let planned = walk.tail.clone()
+		let mut found: TailCall? = null
+		for call in planned.calls {
+			if call.node == at {
+				found = call.clone()
+			}
+		}
+		let call = found ?? return false
+		let mut lets = EmitOut::empty()
+		let mut parts: Vec[EmitOut] = []
+		walk.tail.open = false
+		let written = self.emit_tail_parts(
+			world,
+			walk,
+			host,
+			node,
+			call,
+			planned,
+			lets,
+			parts,
+			depth,
+			flow,
+			scope,
+		)
+		walk.tail.open = true
+		if !written {
+			return false
+		}
+		let bound = lets.buf != "" || planned.typed != ""
+		if bound {
+			out.push("{ ")
+			out.append(lets)
+		}
+		if planned.typed != "" {
+			out.push(f"let __nikaia_never: {planned.typed} = ")
+		}
+		out.push("break '__nikaia_again")
+		if parts.len() > 0 {
+			out.push(if parts.len() == 1 { " " } else { " (" })
+			let count = parts.len()
+			let mut n = 0
+			for part in parts {
+				if n > 0 {
+					out.push(", ")
+				}
+				out.append(part)
+				n += 1
+			}
+			if count > 1 {
+				out.push(")")
+			}
+		}
+		if planned.typed != "" {
+			out.push("; __nikaia_never")
+		}
+		if bound {
+			out.push(" }")
+		}
+		return true
+	}
+
+	/// The values of the next turn, one per changed parameter, and before them
+	/// the callee's preconditions the call has to check.
+	fn emit_tail_parts[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		node: ref Expr,
+		call: ref TailCall,
+		planned: ref EmitTailLoop,
+		mut lets: EmitOut,
+		mut parts: Vec[EmitOut],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let mut args: Vec[Expr] = []
+		let mut config: Vec[ConfigArg] = []
+		let mut callee: String = ""
+		let mut method_callee: String? = null
+		let mut takes: Vec[bool] = []
+		let mut options: Vec[ConfigContract] = []
+		let mut reach: CallReach? = null
+		let mut on: Expr? = null
+		match node {
+			Expr::Call { func, args: given, config: passed, .. } => {
+				let asked = node_key(func)
+				if self.facts.value_copy_calls.contains_key(asked)
+					|| self.facts.unrolled_calls.contains_key(asked)
+					|| self.facts.within_calls.contains(asked) {
+					return false
+				}
+				// **Only the instance being written** (ADR-threads-v3 D4).
+				let routed = self.instancing.routes[asked]
+				if walk.instance != (routed != null) {
+					return false
+				}
+				args = given.clone()
+				config = passed.clone()
+				callee = self.emit_call_callee(world, func).clone()
+				takes = self.takes_a_handle_at(world, func)
+				options = self.options_of(world, func)
+				let checked = self.emit_call_checked_callee(world, func)
+				if checked != null {
+					let mut written: Vec[String] = []
+					for arg in given {
+						written.push(host.written(arg))
+					}
+					reach = self.facts.reaches.get((checked ?? "", written.join(", ")))?.clone()
+				}
+			},
+			Expr::MethodCall { receiver, args: given, config: passed, .. } => {
+				if walk.instance {
+					return false
+				}
+				let key: String = self.facts.method_callees[node_key(receiver)]?.clone()
+					?? return false
+				args = given.clone()
+				config = passed.clone()
+				method_callee = key.clone()
+				takes = self.takes_a_handle(world, key)
+				let contract = self.own_contracts.functions.get(key) ?? return false
+				options = lowered_options(contract)
+				reach = self.emit_method_reach(host, receiver, node_key(receiver), given)
+				on = receiver.clone()
+			},
+			else => return false,
+		}
+		if args.len() + options.len() != call.args.len() {
+			return false
+		}
+		let mut through = false
+		match reach {
+			null => {},
+			how => match how {
+				CallReach::Proved => {},
+				CallReach::Checked(checks) => {
+					for check in checks {
+						lets.push(emit_call_failed_check(check))
+					}
+				},
+				CallReach::Through(names, checks) => {
+					// The checks read the arguments by the parameters' names.
+					if call.receiver > TAIL_SAME {
+						return false
+					}
+					for arg in args {
+						if self.facts.mut_args.contains(node_key(arg)) {
+							return false
+						}
+					}
+					through = true
+				},
+			},
+		}
+		for place in planned.changed {
+			let param = planned.params[place]
+			let ty = emit_tail_type(param)
+			let mut one = EmitOut::empty()
+			if place < planned.recv {
+				if call.receiver == TAIL_SAME {
+					one.push("self")
+				} else if !self.emit_tail_receiver(world,
+					walk,
+					one,
+					host,
+					on,
+					param,
+					depth,
+					flow,
+					scope) {
+						return false
+					}
+				parts.push(one)
+				continue
+			}
+			let i = place - planned.recv
+			if call.args[i] == TAIL_SAME {
+				one.push(emit_tail_name(param))
+				parts.push(one)
+				continue
+			}
+			if i < args.len() {
+				self.emit_core_argument(
+					world,
+					walk,
+					one,
+					host,
+					if method_callee == null { callee.clone() } else {
+						emit_text_method(world, node)
+					},
+					method_callee?.clone(),
+					args[i],
+					i,
+					[],
+					"new",
+					[],
+					takes,
+					depth,
+					flow,
+					scope,
+				)
+			} else {
+				let option = options[i - args.len()]
+				self.emit_call_option(world, walk, one, host, option, config, depth, flow, scope)
+			}
+			// **What it lends has to be there in the next turn.**
+			if emit_tail_views(ty) && emit_tail_made_here(one.buf) {
+				return false
+			}
+			if through && i < args.len() {
+				lets.push(f"let __nikaia_arg{i} = ")
+				lets.append(one)
+				lets.push("; ")
+				one = EmitOut::empty()
+				one.push(f"__nikaia_arg{i}")
+			}
+			parts.push(one)
+		}
+		if through {
+			match reach {
+				null => {},
+				how => match how {
+					CallReach::Through(names, checks) => {
+						let mut bound: Vec[i64] = []
+						for i in 0..<args.len() {
+							bound.push(i)
+						}
+						let receiver: String? = if planned.recv == 1 { "self" } else { null }
+						let mut text = emit_call_bound_checks(names, bound, checks, receiver)
+						for i in 0..<args.len() {
+							if call.args[i] == TAIL_SAME {
+								let name = emit_tail_name(planned.params[i + planned.recv])
+								text = text.replace(f"&__nikaia_arg{i})", f"&{name})")
+									.replace(f"&__nikaia_arg{i},", f"&{name},")
+							}
+						}
+						lets.push(text)
+					},
+					else => {},
+				},
+			}
+		}
+		return true
+	}
+
+	/// The next turn's `self`.
+	fn emit_tail_receiver[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		receiver: ref Expr?,
+		param: String,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let on = receiver ?? return false
+		let mut written = EmitOut::empty()
+		self.emit_core_receiver(world, walk, written, host, receiver, depth, flow, scope, false)
+		// A name and a proved read are a reference already; a field or an element
+		// is the place.
+		let place = match on {
+			Expr::Field { .. } => true,
+			Expr::Index { .. } => true,
+			else => false,
+		} && !self.facts.narrowed_reads.contains_key(node_key(on))
+		if param == "&self" {
+			if emit_tail_made_here(written.buf) {
+				return false
+			}
+			if place {
+				out.push("&")
+			}
+		} else if param == "&mut self" {
+			if emit_tail_made_here(written.buf) {
+				return false
+			}
+			let named = match on {
+				Expr::Variable(_, _) => true,
+				Expr::Field { .. } => true,
+				Expr::Index { .. } => true,
+				else => false,
+			}
+			if !named {
+				return false
+			}
+			out.push(if place { "&mut " } else { "&mut *" })
+		} else if self.facts.by_value_self.contains(scope.function) {
+			// A small copy, read out of wherever it stands.
+			out.push("*(&")
+			out.append(written)
+			out.push(" as &Self)")
+			return true
+		} else {
+			return false
+		}
+		out.append(written)
+		return true
+	}
+}
+
+/// The method a call names.
+fn emit_text_method(world: ref EmitWorld, node: ref Expr) -> String {
+	return match node {
+		Expr::MethodCall { method, .. } => emit_text(world, method),
+		else => "",
+	}
+}

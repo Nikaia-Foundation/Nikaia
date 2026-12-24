@@ -258,6 +258,8 @@ COMPILER_NIKA = {
     "emit_build.nika": "emit: the build switch reentrancy-check, the target triples Rust knows (E12-4a) (0.0.X)",
     "check_compare.nika": "check: whether a type compares, NK1188 NK1164 NK1247 NK1249 NK2204 NK2605, lent parts (0.0.894)",
     "check_overflow.nika": "check: an operation on constants that overflows, the wrap a slot takes, unsigned slots, moved refusals (0.0.900)",
+    "tail_calls.nika": "check: which self calls at a function's end start its body again (#4761)",
+    "emit_tail_calls.nika": "emit: a self call at a function's end written as a loop (#4761)",
     "check_arguments.nika": "check: the count and the types of what a call passes (C-5h, arguments) (0.0.905)",
     "check_copies.nika": "check: which declared types derive Copy, what the types beside are made of (0.0.900)",
     "check_collect.nika": "check: the program's structs, enums and bounds collected before the walk (0.0.900)",

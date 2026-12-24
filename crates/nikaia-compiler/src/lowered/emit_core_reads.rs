@@ -26,25 +26,45 @@ pub(crate) fn emit_read_a_call(expr: &Expr) -> bool {
 pub(crate) fn emit_read_is_call(expr: &Expr) -> bool { matches!(expr, Expr::Call { .. }) }
 
 pub(crate) fn emit_read_made_for_the_statement(expr: &Expr, cut: bool) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::MethodCall { .. } => cut,
         Expr::Block(block, _) => {
             let last = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return false };
             match &last.node {
-                Stmt::Expr(value) => emit_read_made_for_the_statement(value, cut),
+                Stmt::Expr(value) => break '__nikaia_again value,
                 _ => false,
             }
         },
         _ => emit_read_a_call(expr),
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn emit_read_root(world: &EmitWorld<'_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    let mut place = place;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match place {
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); emit_read_root(world, base) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); emit_read_root(world, base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Variable(name, _) => { let name = *name; Some(emit_text(world, name)) },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            place = __nikaia_next;
+        }
     }
 }
 

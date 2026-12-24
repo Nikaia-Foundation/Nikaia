@@ -59,6 +59,10 @@ pub(crate) fn statement(stmt: &Stmt, words: &winnow_grammar::InternerContext, de
 }
 
 pub(crate) fn expression(e: &Expr, words: &winnow_grammar::InternerContext, debug: &mut dyn FnMut(&Expr) -> String, format_of: &mut dyn FnMut(&[FPart]) -> String, out: &mut Vec<String>) {
+    let mut e = e;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match e {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -84,7 +88,7 @@ pub(crate) fn expression(e: &Expr, words: &winnow_grammar::InternerContext, debu
             match body {
                 Expr::Block(b, _) => { block(b, words, &mut &mut *debug, &mut &mut *format_of, out); },
                 Expr::AsyncGroup(b, _, _, _, _) => { block(b, words, &mut &mut *debug, &mut &mut *format_of, out); },
-                _ => { expression(body, words, &mut &mut *debug, &mut &mut *format_of, out); },
+                _ => { break '__nikaia_again body; },
             }
         },
         Expr::LitStr { .. } => { },
@@ -93,6 +97,12 @@ pub(crate) fn expression(e: &Expr, words: &winnow_grammar::InternerContext, debu
         Expr::AsyncGroup(b, _, _, _, _) => { block(b, words, &mut &mut *debug, &mut &mut *format_of, out); },
         Expr::Dsl { target, .. } => { let target = *target; out.push(format!("[Nikaia Runtime] DSL Block '{}' (Skipped)", words.resolve(target))); },
         _ => { out.push(format!("[Nikaia Runtime] Eval: {}", debug(e))); },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            e = __nikaia_next;
+        }
     }
 }
 

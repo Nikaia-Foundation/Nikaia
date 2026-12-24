@@ -1229,6 +1229,10 @@ pub(crate) fn bounding_census_open<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
 }
 
 pub(crate) fn bounding_fact_form(arena: &logic::TermArena, fact: i64) -> i64 {
+    let mut fact = fact;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: i64 = '__nikaia_again: { return {
     match arena.at(fact) {
         logic::SolverTerm::And(ref parts) => {
             let mut most: i64 = 0;
@@ -1243,7 +1247,7 @@ pub(crate) fn bounding_fact_form(arena: &logic::TermArena, fact: i64) -> i64 {
         logic::SolverTerm::Not(a) => {
             return match arena.at(a) {
                 logic::SolverTerm::Eq(_, _) => 6,
-                _ => bounding_fact_form(arena, a),
+                _ => break '__nikaia_again a,
             };
         },
         logic::SolverTerm::Le(a, b) => return bounding_compare_form(arena, a, b),
@@ -1252,6 +1256,12 @@ pub(crate) fn bounding_fact_form(arena: &logic::TermArena, fact: i64) -> i64 {
         logic::SolverTerm::Gt(a, b) => return bounding_compare_form(arena, a, b),
         logic::SolverTerm::Eq(a, b) => return bounding_compare_form(arena, a, b),
         _ => return 0,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            fact = __nikaia_next;
+        }
     }
 }
 
@@ -1278,6 +1288,11 @@ pub(crate) fn bounding_compare_form(arena: &logic::TermArena, a: i64, b: i64) ->
 }
 
 pub(crate) fn bounding_linear_into(arena: &logic::TermArena, id: i64, scale: i64, sides: &mut collections::BTreeMap<String, i64>) -> bool {
+    let mut id = id;
+    let mut scale = scale;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (i64, i64) = '__nikaia_again: { return {
     match arena.at(id) {
         logic::SolverTerm::Int(_) => return true,
         logic::SolverTerm::Bool(_) => return true,
@@ -1288,17 +1303,17 @@ pub(crate) fn bounding_linear_into(arena: &logic::TermArena, id: i64, scale: i64
         },
         logic::SolverTerm::Neg(a) => {
             let minus = match scale.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return false };
-            return bounding_linear_into(arena, a, minus, sides);
+            return break '__nikaia_again (a, minus);
         },
         logic::SolverTerm::Mul(a, b) => {
             let left = arena.constant(a);
             if left.is_some() {
                 let factor = match scale.checked_mul(nikaia_std::index::or(left, || 0)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                return bounding_linear_into(arena, b, factor, sides);
+                return break '__nikaia_again (b, factor);
             }
             let right = match arena.constant(b) { Some(__nikaia_value) => __nikaia_value, None => return false };
             let factor = match scale.checked_mul(right) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            return bounding_linear_into(arena, a, factor, sides);
+            return break '__nikaia_again (a, factor);
         },
         _ => {
             let name = arena.text(id);
@@ -1307,6 +1322,13 @@ pub(crate) fn bounding_linear_into(arena: &logic::TermArena, id: i64, scale: i64
             sides.insert(name, after);
             return true;
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            id = __nikaia_next.0;
+            scale = __nikaia_next.1;
+        }
     }
 }
 
@@ -1594,6 +1616,10 @@ pub(crate) fn bounding_shape_key(arena: &logic::TermArena, facts: &[i64], goal: 
 }
 
 pub(crate) fn bounding_shape(arena: &logic::TermArena, id: i64, fresh: &mut Vec<i64>, out: &mut Vec<i64>) {
+    let mut id = id;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: i64 = '__nikaia_again: { return {
     let (kind, a, b) = bounding_two_children(arena, id);
     if kind != 0 {
         out.push(kind);
@@ -1628,18 +1654,18 @@ pub(crate) fn bounding_shape(arena: &logic::TermArena, id: i64, fresh: &mut Vec<
         logic::SolverTerm::Neg(x) => {
             let x = *x;
             out.push(15);
-            bounding_shape(arena, x, fresh, out);
+            break '__nikaia_again x;
         },
         logic::SolverTerm::Not(x) => {
             let x = *x;
             out.push(16);
-            bounding_shape(arena, x, fresh, out);
+            break '__nikaia_again x;
         },
         logic::SolverTerm::Quot(x, d) => {
             let d = *d; let x = *x;
             out.push(17);
             out.push(d);
-            bounding_shape(arena, x, fresh, out);
+            break '__nikaia_again x;
         },
         logic::SolverTerm::And(parts) => {
             out.push(18);
@@ -1661,12 +1687,18 @@ pub(crate) fn bounding_shape(arena: &logic::TermArena, id: i64, fresh: &mut Vec<
             let l = *l; let x = *x;
             out.push(21);
             bounding_shape(arena, l, fresh, out);
-            bounding_shape(arena, x, fresh, out);
+            break '__nikaia_again x;
         },
         _ => {
             out.push(20);
             out.push(id);
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            id = __nikaia_next;
+        }
     }
 }
 
@@ -1687,6 +1719,11 @@ pub(crate) fn bounding_obvious(arena: &logic::TermArena, facts: &[i64], goal: i6
 pub(crate) fn bounding_among(arena: &logic::TermArena, facts: &[i64], term: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |fact| { bounding_same(arena, fact, term) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn bounding_same(arena: &logic::TermArena, a: i64, b: i64) -> bool {
+    let mut a = a;
+    let mut b = b;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (i64, i64) = '__nikaia_again: { return {
     if a == b { return true; }
     let (kind, a1, a2) = bounding_two_children(arena, a);
     if kind != 0 {
@@ -1707,11 +1744,11 @@ pub(crate) fn bounding_same(arena: &logic::TermArena, a: i64, b: i64) -> bool {
             _ => false,
         },
         logic::SolverTerm::Neg(x) => { let x = *x; match (&arena.nodes[nikaia_std::index::at(b)]) {
-            logic::SolverTerm::Neg(y) => { let y = *y; bounding_same(arena, x, y) },
+            logic::SolverTerm::Neg(y) => { let y = *y; break '__nikaia_again (x, y) },
             _ => false,
         } },
         logic::SolverTerm::Not(x) => { let x = *x; match (&arena.nodes[nikaia_std::index::at(b)]) {
-            logic::SolverTerm::Not(y) => { let y = *y; bounding_same(arena, x, y) },
+            logic::SolverTerm::Not(y) => { let y = *y; break '__nikaia_again (x, y) },
             _ => false,
         } },
         logic::SolverTerm::Quot(x, d) => { let d = *d; let x = *x; match (&arena.nodes[nikaia_std::index::at(b)]) {
@@ -1731,6 +1768,13 @@ pub(crate) fn bounding_same(arena: &logic::TermArena, a: i64, b: i64) -> bool {
             _ => false,
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            a = __nikaia_next.0;
+            b = __nikaia_next.1;
+        }
     }
 }
 
@@ -2492,10 +2536,20 @@ pub(crate) fn bounding_not_negative<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
 }
 
 pub(crate) fn bounding_is_element_read(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Index { .. } => return true,
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return bounding_is_element_read(inner) },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         _ => return false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -3079,11 +3133,21 @@ pub(crate) fn bounding_element_written(expr: &Expr, words: &winnow_grammar::Inte
 }
 
 pub(crate) fn bounding_root_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); bounding_root_of(base, words) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); bounding_root_of(base, words) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -3140,10 +3204,20 @@ pub(crate) fn bounding_forget_written<__S0: nikaia_std::hash::Seed>(walk: &mut B
 }
 
 pub(crate) fn bounding_written_index(target: &Expr) -> Option<&Expr> {
+    let mut target = target;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match target {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); bounding_written_index(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); Some(index) },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            target = __nikaia_next;
+        }
     }
 }
 
@@ -3161,15 +3235,19 @@ pub(crate) fn bounding_named_index<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
 }
 
 pub(crate) fn bounding_reads_of(arena: &logic::TermArena, id: i64, version: &str, out: &mut Vec<i64>) {
+    let mut id = id;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: i64 = '__nikaia_again: { return {
     match (&arena.nodes[nikaia_std::index::at(id)]) {
         logic::SolverTerm::Read(l, x) => {
             let l = *l; let x = *x;
             if arena.is_the_variable(l, version) { out.push(x); }
-            bounding_reads_of(arena, x, version, out);
+            break '__nikaia_again x;
         },
-        logic::SolverTerm::Neg(a) => { let a = *a; bounding_reads_of(arena, a, version, out); },
-        logic::SolverTerm::Not(a) => { let a = *a; bounding_reads_of(arena, a, version, out); },
-        logic::SolverTerm::Quot(a, _) => { let a = *a; bounding_reads_of(arena, a, version, out); },
+        logic::SolverTerm::Neg(a) => { let a = *a; break '__nikaia_again a; },
+        logic::SolverTerm::Not(a) => { let a = *a; break '__nikaia_again a; },
+        logic::SolverTerm::Quot(a, _) => { let a = *a; break '__nikaia_again a; },
         logic::SolverTerm::Add(a, b) => { let a = *a; let b = *b; bounding_reads_of_both(arena, a, b, version, out); },
         logic::SolverTerm::Sub(a, b) => { let a = *a; let b = *b; bounding_reads_of_both(arena, a, b, version, out); },
         logic::SolverTerm::Mul(a, b) => { let a = *a; let b = *b; bounding_reads_of_both(arena, a, b, version, out); },
@@ -3192,6 +3270,12 @@ pub(crate) fn bounding_reads_of(arena: &logic::TermArena, id: i64, version: &str
             }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            id = __nikaia_next;
+        }
     }
 }
 
@@ -3716,6 +3800,10 @@ pub(crate) fn bounding_narrowed<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 }
 
 pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     if !walk.call_names.is_empty() {
         let named = match walk.call_names.get(&node_key(expr)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -3824,7 +3912,7 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             let expr = nikaia_std::boxed::open(expr);
             if ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)) {
                 if context.char_codes.contains(&node_key(expr)) { return Some(bounding_code_of(walk, expr, context, words)); }
-                return bounding_lin(walk, expr, facts, context, program, words);
+                return break '__nikaia_again expr;
             }
         },
         Expr::Call { func, args, config, .. } => {
@@ -3885,7 +3973,7 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             if last < 0 { return None; }
             for k in 0..last { if !bounding_an_assert(&unsafe { nikaia_std::proven::read(&block.stmts, (k) as usize) }.node, words) { return None; } }
             return match &unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node {
-                Stmt::Expr(inner) => bounding_lin(walk, inner, facts, context, program, words),
+                Stmt::Expr(inner) => break '__nikaia_again inner,
                 _ => None,
             };
         },
@@ -3894,13 +3982,19 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             if last < 0 { return None; }
             for k in 0..last { if !bounding_an_assert(&unsafe { nikaia_std::proven::read(&block.stmts, (k) as usize) }.node, words) { return None; } }
             return match &unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node {
-                Stmt::Expr(inner) => bounding_lin(walk, inner, facts, context, program, words),
+                Stmt::Expr(inner) => break '__nikaia_again inner,
                 _ => None,
             };
         },
         _ => { },
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn bounding_an_assert(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> bool {
@@ -4928,6 +5022,10 @@ pub(crate) fn bounding_return_scale(block: &Block) -> i64 {
 }
 
 pub(crate) fn bounding_scale_of(expr: &Expr) -> i64 {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -4943,8 +5041,14 @@ pub(crate) fn bounding_scale_of(expr: &Expr) -> i64 {
             }
             return most;
         },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return bounding_scale_of(expr) },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr },
         _ => return 0,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -5021,6 +5125,10 @@ pub(crate) fn bounding_called<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
 }
 
 pub(crate) fn bounding_inline<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, env: &collections::BTreeMap<String, i64>, depth: i64, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
@@ -5044,7 +5152,7 @@ pub(crate) fn bounding_inline<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
         },
         Expr::Cast { expr, ty, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            if ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)) { return bounding_inline(walk, expr, env, depth, program, words); }
+            if ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)) { return break '__nikaia_again expr; }
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -5067,6 +5175,12 @@ pub(crate) fn bounding_inline<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWal
         _ => { },
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn bounding_claim<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
@@ -5393,22 +5507,32 @@ pub(crate) fn bounding_assume_not<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
 }
 
 pub(crate) fn bounding_name_calls<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, cond: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) {
+    let mut cond = cond;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match cond {
         Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); match op {
-            UnaryOp::Not => { bounding_name_calls(walk, facts, expr, context, program, words); },
+            UnaryOp::Not => { break '__nikaia_again expr; },
             _ => { },
         }; },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op == BinaryOp::And || *op == BinaryOp::Or {
                 bounding_name_calls(walk, facts, lhs, context, program, words);
-                bounding_name_calls(walk, facts, rhs, context, program, words);
+                break '__nikaia_again rhs;
             } else if *op == BinaryOp::Lt || *op == BinaryOp::Le || *op == BinaryOp::Gt || *op == BinaryOp::Ge || *op == BinaryOp::Eq || *op == BinaryOp::Ne {
                 bounding_name_call(walk, facts, lhs, context, program, words);
                 bounding_name_call(walk, facts, rhs, context, program, words);
             }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            cond = __nikaia_next;
+        }
     }
 }
 
@@ -7047,6 +7171,10 @@ pub(crate) fn bounding_gcd(a: i64, b: i64) -> i64 {
 }
 
 pub(crate) fn bounding_compared(cond: &Expr, words: &winnow_grammar::InternerContext) -> String {
+    let mut cond = cond;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match cond {
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -7054,23 +7182,33 @@ pub(crate) fn bounding_compared(cond: &Expr, words: &winnow_grammar::InternerCon
             if *op == BinaryOp::And {
                 let left = bounding_compared(lhs, words);
                 if !left.is_empty() { return left; }
-                return bounding_compared(rhs, words);
+                return break '__nikaia_again rhs;
             }
             return String::from("");
         },
         _ => return String::from(""),
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            cond = __nikaia_next;
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_counter_below<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, cond: &Expr, x: &str, changed: &BoundsChanged, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<i64> {
+    let mut cond = cond;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match cond {
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op == BinaryOp::And {
                 let left = bounding_counter_below(walk, lhs, x, changed, facts, context, program, words, &mut &mut *ask);
                 if left.is_some() { return std::convert::identity(left); }
-                return bounding_counter_below(walk, rhs, x, changed, facts, context, program, words, &mut &mut *ask);
+                return break '__nikaia_again rhs;
             }
             let end = match bounding_counter_end(walk, cond, x, changed, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let now = walk.arena.var(x);
@@ -7080,30 +7218,50 @@ pub(crate) fn bounding_counter_below<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
         },
         _ => return None,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            cond = __nikaia_next;
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_counter_end<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, cond: &Expr, x: &str, changed: &BoundsChanged, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let mut cond = cond;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match cond {
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op == BinaryOp::And {
                 let left = bounding_counter_end(walk, lhs, x, changed, facts, context, program, words);
                 if left.is_some() { return std::convert::identity(left); }
-                return bounding_counter_end(walk, rhs, x, changed, facts, context, program, words);
+                return break '__nikaia_again rhs;
             }
             if *op != BinaryOp::Lt || nikaia_std::index::or(path_of(lhs, words), || "".into()) != x || !bounding_unchanged_end(rhs, changed, words) { return None; }
             return bounding_lin(walk, rhs, facts, context, program, words);
         },
         _ => return None,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            cond = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn bounding_unchanged_end(end: &Expr, changed: &BoundsChanged, words: &winnow_grammar::InternerContext) -> bool {
+    let mut end = end;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let named = path_of(end, words);
     if named.is_some() { return !bounding_changes_name(changed, nikaia_std::index::or(named.as_deref(), || "")); }
     match end {
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return bounding_unchanged_end(expr, changed, words) },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if !args.is_empty() || words.resolve(method) != "len" { return false; }
@@ -7111,6 +7269,12 @@ pub(crate) fn bounding_unchanged_end(end: &Expr, changed: &BoundsChanged, words:
             return !bounding_changes_name(changed, &length_of(&list));
         },
         _ => return false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            end = __nikaia_next;
+        }
     }
 }
 
@@ -8160,6 +8324,10 @@ pub(crate) fn bounding_arm_facts<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
 }
 
 pub(crate) fn bounding_read_out_of<'r>(value: &'r Expr, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &'_ Expr = '__nikaia_again: { return {
     match value {
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); Some(base) },
         Expr::MethodCall { receiver, method, args, .. } => {
@@ -8169,23 +8337,39 @@ pub(crate) fn bounding_read_out_of<'r>(value: &'r Expr, words: &winnow_grammar::
         },
         Expr::Coalesce { value: inner, fallback, .. } => {
             let inner = nikaia_std::boxed::open(inner); let fallback = nikaia_std::boxed::open(fallback);
-            if bounding_leaves(fallback) { return bounding_read_out_of(inner, words); }
+            if bounding_leaves(fallback) { return break '__nikaia_again inner; }
             return None;
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn bounding_leaves(expr: &Expr) -> bool { matches!(expr, Expr::Return(_, _) | Expr::Continue(_) | Expr::Break(_)) }
 
 pub(crate) fn bounding_unwrapped(value: &Expr) -> &Expr {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Coalesce { value: inner, fallback, .. } => {
             let inner = nikaia_std::boxed::open(inner); let fallback = nikaia_std::boxed::open(fallback);
-            if bounding_leaves(fallback) { return bounding_unwrapped(inner); }
+            if bounding_leaves(fallback) { return break '__nikaia_again inner; }
             value
         },
         _ => value,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -9077,6 +9261,10 @@ pub(crate) fn bounding_built<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
 }
 
 pub(crate) fn bounding_place<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, target: &Expr, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    let mut target = target;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match target {
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -9084,8 +9272,14 @@ pub(crate) fn bounding_place<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk
             bounding_expr(walk, index, facts, context, program, words, &mut &mut *ask);
             bounding_index(walk, base, index, &facts, context, program, words, &mut &mut *ask);
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); bounding_place(walk, base, facts, context, program, words, &mut &mut *ask); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            target = __nikaia_next;
+        }
     }
 }
 
@@ -10191,6 +10385,10 @@ pub(crate) fn changed_in_maybe(expr: Option<&Expr>, context: &BoundsContext, wor
 pub(crate) fn changed_in_all(exprs: &[Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext, out: &mut BoundsChanged) { for e in exprs.iter() { changed_in_expr(e, context, words, out); } }
 
 pub(crate) fn changed_in_expr(expr: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext, out: &mut BoundsChanged) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     changed_by(expr, context, words, out);
     match expr {
         Expr::Match { value, arms, .. } => {
@@ -10204,13 +10402,13 @@ pub(crate) fn changed_in_expr(expr: &Expr, context: &BoundsContext, words: &winn
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             changed_in_expr(start, context, words, out);
-            changed_in_expr(end, context, words, out);
+            break '__nikaia_again end;
         },
         Expr::Tuple(items, _) => { changed_in_all(items, context, words, out); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             changed_in_expr(value, context, words, out);
-            changed_in_expr(count, context, words, out);
+            break '__nikaia_again count;
         },
         Expr::ListLit { items, .. } => { changed_in_all(items, context, words, out); },
         Expr::LitInterpolated { parts, .. } => {
@@ -10233,7 +10431,7 @@ pub(crate) fn changed_in_expr(expr: &Expr, context: &BoundsContext, words: &winn
             changed_in_all(args, context, words, out);
             for c in config.iter() { changed_in_expr(&c.value, context, words, out); }
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); changed_in_expr(body, context, words, out); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again body; },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             changed_in_expr(receiver, context, words, out);
@@ -10246,19 +10444,19 @@ pub(crate) fn changed_in_expr(expr: &Expr, context: &BoundsContext, words: &winn
             changed_in_all(args, context, words, out);
             for c in config.iter() { changed_in_expr(&c.value, context, words, out); }
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); changed_in_expr(base, context, words, out); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); changed_in_expr(base, context, words, out); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::StructLit { fields, .. } => { for field in fields.iter() { changed_in_maybe((field.value).as_ref(), context, words, out); } },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             changed_in_expr(base, context, words, out);
             for field in fields.iter() { changed_in_maybe((field.value).as_ref(), context, words, out); }
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); changed_in_expr(expr, context, words, out); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); changed_in_expr(inner, context, words, out); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); changed_in_expr(inner, context, words, out); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); changed_in_expr(inner, context, words, out); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); changed_in_expr(expr, context, words, out); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             changed_in_expr(expr, context, words, out);
@@ -10267,18 +10465,18 @@ pub(crate) fn changed_in_expr(expr: &Expr, context: &BoundsContext, words: &winn
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             changed_in_expr(lhs, context, words, out);
-            changed_in_expr(rhs, context, words, out);
+            break '__nikaia_again rhs;
         },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); changed_in_maybe((value).as_ref(), context, words, out); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             changed_in_expr(base, context, words, out);
-            changed_in_expr(index, context, words, out);
+            break '__nikaia_again index;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             changed_in_expr(value, context, words, out);
-            changed_in_expr(fallback, context, words, out);
+            break '__nikaia_again fallback;
         },
         Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() {
@@ -10291,6 +10489,12 @@ pub(crate) fn changed_in_expr(expr: &Expr, context: &BoundsContext, words: &winn
         Expr::Unsafe(b, _) => { changed_in_block(b, context, words, out); },
         Expr::Closure { body, .. } => { changed_in_block(body, context, words, out); },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -11292,13 +11496,18 @@ pub(crate) fn bounding_return_lengths<__S0: nikaia_std::hash::Seed>(walk: &mut B
 }
 
 pub(crate) fn bounding_fixed_size(value: &Expr, m: &str, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let mut value = value;
+    let mut m = m;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, &str) = '__nikaia_again: { return {
     if !m.is_empty() {
         match value {
             Expr::StructLit { fields, .. } => {
                 for field in fields.iter() {
                     if words.resolve(field.name) == m {
                         let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-                        return bounding_fixed_size(given, "", words);
+                        return break '__nikaia_again (given, "");
                     }
                 }
                 return None;
@@ -11315,6 +11524,13 @@ pub(crate) fn bounding_fixed_size(value: &Expr, m: &str, words: &winnow_grammar:
             Some(copies)
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next.0;
+            m = __nikaia_next.1;
+        }
     }
 }
 

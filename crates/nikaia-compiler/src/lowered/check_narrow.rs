@@ -346,12 +346,22 @@ pub(crate) fn check_narrow_path_read(state: &mut CheckState, world: &CheckWorld<
 }
 
 pub(crate) fn check_narrow_not_a_path(expr: &Expr) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_narrow_not_a_path(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { .. } => Some(String::from("an index")),
         Expr::Call { .. } => Some(String::from("a call's result")),
         Expr::MethodCall { .. } => Some(String::from("a call's result")),
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -365,14 +375,24 @@ pub(crate) fn check_narrow_handed(state: &mut CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_narrow_written_through(state: &mut CheckState, expr: &Expr) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let walked = check_peeled(expr);
     let node = id_of(walked) as i64;
     let bits = nikaia_std::index::or(state.facts.narrowed_reads.get(&node), || -1);
     if bits >= 0 && bits % 32 < 16 { state.facts.narrowed_reads.insert(node, bits + 16); }
     match walked {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_narrow_written_through(state, base); },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); check_narrow_written_through(state, base); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

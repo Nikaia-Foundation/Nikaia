@@ -37,11 +37,21 @@ pub(crate) fn emit_rule_checks_after(facts: &CheckFacts, start: i64) -> Option<S
 }
 
 pub(crate) fn emit_rule_path(base: &Expr) -> bool {
+    let mut base = base;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match base {
         Expr::Variable(..) => true,
-        Expr::Field { base: inner, .. } => { let inner = nikaia_std::boxed::open(inner); emit_rule_path(inner) },
+        Expr::Field { base: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::Index { base: inner, index, .. } => { let inner = nikaia_std::boxed::open(inner); let index = nikaia_std::boxed::open(index); emit_rule_path(inner) && matches!(index, Expr::Variable(..) | Expr::LitInt { .. }) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            base = __nikaia_next;
+        }
     }
 }
 
@@ -384,11 +394,21 @@ pub(crate) fn emit_chain_a_kept_range(facts: &CheckFacts, expr: &Expr) -> bool {
 pub(crate) fn emit_chain_a_range(expr: &Expr) -> bool { matches!(expr, Expr::Range { .. }) }
 
 pub(crate) fn emit_list_place(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(..) => true,
         Expr::Path(..) => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); emit_list_place(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -493,6 +513,11 @@ pub(crate) fn emit_paused_fails(facts: &CheckFacts, steps: &[(Expr, String, Vec<
 }
 
 pub(crate) fn emit_plain_chain(facts: &CheckFacts, expr: &Expr, stepped: bool) -> bool {
+    let mut expr = expr;
+    let mut stepped = stepped;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     match expr {
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
@@ -502,10 +527,17 @@ pub(crate) fn emit_plain_chain(facts: &CheckFacts, expr: &Expr, stepped: bool) -
             if nikaia_std::index::or(facts.failing_through_calls.get(&node_key(receiver)), || 0) != 0 || nikaia_std::index::or(facts.failing_through_calls.get(&node_key(expr)), || 0) != 0 { return false; }
             for arg in args.iter() { if facts.failing_lambdas.contains(&node_key(arg)) || facts.pausing_lambdas.contains_key(&node_key(arg)) { return false; } }
             if named == "Seq::zip" && (args.len() != 1 || !emit_plain_chain(facts, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, false)) { return false; }
-            emit_plain_chain(facts, receiver, true)
+            break '__nikaia_again (receiver, true)
         },
         Expr::Range { .. } => stepped,
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next.0;
+            stepped = __nikaia_next.1;
+        }
     }
 }
 
@@ -3951,11 +3983,21 @@ impl EmitState {
 }
 
 pub(crate) fn emit_pure_place(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(_, _) => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); emit_pure_place(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); emit_pure_place(base) && !made_in_the_call(index) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

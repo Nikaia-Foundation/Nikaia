@@ -4,15 +4,25 @@
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn roots_in_a_binding(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(_, _) => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); roots_in_a_binding(base) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); roots_in_a_binding(base) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); roots_in_a_binding(base) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); roots_in_a_binding(inner) },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); roots_in_a_binding(inner) },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); roots_in_a_binding(expr) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -81,10 +91,20 @@ pub(crate) fn plainly_a_value(expr: &Expr) -> bool { matches!(expr, Expr::Variab
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn an_element_beneath(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); !matches!(index, Expr::Range { .. }) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); an_element_beneath(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

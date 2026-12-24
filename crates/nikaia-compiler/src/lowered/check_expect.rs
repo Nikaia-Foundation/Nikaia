@@ -11,8 +11,13 @@ pub(crate) fn several_errors_of(ty: &Ty) -> Vec<Ty> {
 }
 
 pub(crate) fn check_float_literal_fits(value: &Expr, want: &Ty) -> bool {
+    let mut value = value;
+    let mut want = want;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, &Ty) = '__nikaia_again: { return {
     match want {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_float_literal_fits(value, inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (value, inner) },
         Ty::Named { name, args, .. } => {
             if name == "f32" && args.is_empty() { return check_floats_written(value); }
             if (name == "Vec" || name == "Array") && !args.is_empty() {
@@ -22,13 +27,20 @@ pub(crate) fn check_float_literal_fits(value: &Expr, want: &Ty) -> bool {
                         for item in items.iter() { if !check_float_literal_fits(item, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { all = false; } }
                         all
                     },
-                    Expr::ListRepeat { value: repeated, .. } => { let repeated = nikaia_std::boxed::open(repeated); check_float_literal_fits(repeated, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
+                    Expr::ListRepeat { value: repeated, .. } => { let repeated = nikaia_std::boxed::open(repeated); break '__nikaia_again (repeated, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
                     _ => false,
                 };
             }
             false
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next.0;
+            want = __nikaia_next.1;
+        }
     }
 }
 
@@ -42,8 +54,13 @@ pub(crate) fn check_floats_written(value: &Expr) -> bool {
 }
 
 pub(crate) fn check_floats_beyond_f32(value: &Expr, want: &Ty) -> bool {
+    let mut value = value;
+    let mut want = want;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, &Ty) = '__nikaia_again: { return {
     match want {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_floats_beyond_f32(value, inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (value, inner) },
         Ty::Named { name, args, .. } => {
             if name == "f32" && args.is_empty() { return check_core_places_beyond_f32(value); }
             if (name == "Vec" || name == "Array") && !args.is_empty() {
@@ -53,13 +70,20 @@ pub(crate) fn check_floats_beyond_f32(value: &Expr, want: &Ty) -> bool {
                         for item in items.iter() { if check_floats_beyond_f32(item, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { any = true; } }
                         any
                     },
-                    Expr::ListRepeat { value: repeated, .. } => { let repeated = nikaia_std::boxed::open(repeated); check_floats_beyond_f32(repeated, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
+                    Expr::ListRepeat { value: repeated, .. } => { let repeated = nikaia_std::boxed::open(repeated); break '__nikaia_again (repeated, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
                     _ => false,
                 };
             }
             false
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next.0;
+            want = __nikaia_next.1;
+        }
     }
 }
 

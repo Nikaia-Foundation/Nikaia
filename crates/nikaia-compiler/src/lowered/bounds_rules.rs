@@ -1410,6 +1410,10 @@ pub(crate) fn rules_named_list(value: Option<&Expr>, field: &str, words: &winnow
 }
 
 pub(crate) fn rules_list_path(given: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut given = given;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match given {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -1422,11 +1426,17 @@ pub(crate) fn rules_list_path(given: &Expr, words: &winnow_grammar::InternerCont
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) == "clone" && args.is_empty() { return rules_list_path(receiver, words); }
+            if words.resolve(method) == "clone" && args.is_empty() { return break '__nikaia_again receiver; }
         },
         _ => { },
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            given = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn rules_names_lists(body: &Block, owner: &str, of_impl: &str, held: &[BoundsRule], words: &winnow_grammar::InternerContext) -> bool {
@@ -1523,6 +1533,10 @@ pub(crate) fn rules_literal_side<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
 }
 
 pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
@@ -1551,13 +1565,13 @@ pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMa
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             rules_built(start, owner, lists, defaults, built, dropped, words);
-            rules_built(end, owner, lists, defaults, built, dropped, words);
+            break '__nikaia_again end;
         },
         Expr::Tuple(items, _) => { rules_built_all(items, owner, lists, defaults, built, dropped, words); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             rules_built(value, owner, lists, defaults, built, dropped, words);
-            rules_built(count, owner, lists, defaults, built, dropped, words);
+            break '__nikaia_again count;
         },
         Expr::ListLit { items, .. } => { rules_built_all(items, owner, lists, defaults, built, dropped, words); },
         Expr::LitInterpolated { parts, .. } => {
@@ -1594,14 +1608,14 @@ pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMa
             rules_built_all(args, owner, lists, defaults, built, dropped, words);
             for c in config.iter() { rules_built(&c.value, owner, lists, defaults, built, dropped, words); }
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); rules_built(body, owner, lists, defaults, built, dropped, words); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); rules_built(base, owner, lists, defaults, built, dropped, words); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); rules_built(base, owner, lists, defaults, built, dropped, words); },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); rules_built(inner, owner, lists, defaults, built, dropped, words); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); rules_built(inner, owner, lists, defaults, built, dropped, words); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); rules_built(inner, owner, lists, defaults, built, dropped, words); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); rules_built(inner, owner, lists, defaults, built, dropped, words); },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); rules_built(inner, owner, lists, defaults, built, dropped, words); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again body; },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
             rules_built(inner, owner, lists, defaults, built, dropped, words);
@@ -1610,18 +1624,18 @@ pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMa
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             rules_built(lhs, owner, lists, defaults, built, dropped, words);
-            rules_built(rhs, owner, lists, defaults, built, dropped, words);
+            break '__nikaia_again rhs;
         },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); rules_built_maybe((value).as_ref(), owner, lists, defaults, built, dropped, words); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             rules_built(base, owner, lists, defaults, built, dropped, words);
-            rules_built(index, owner, lists, defaults, built, dropped, words);
+            break '__nikaia_again index;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             rules_built(value, owner, lists, defaults, built, dropped, words);
-            rules_built(fallback, owner, lists, defaults, built, dropped, words);
+            break '__nikaia_again fallback;
         },
         Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() {
@@ -1634,6 +1648,12 @@ pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMa
         Expr::Unsafe(b, _) => { rules_built_block(b, owner, lists, defaults, built, dropped, words); },
         Expr::Closure { body, .. } => { rules_built_block(body, owner, lists, defaults, built, dropped, words); },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -2594,6 +2614,10 @@ pub(crate) fn rules_list_named(base: &Expr, words: &winnow_grammar::InternerCont
 }
 
 pub(crate) fn rules_inner_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); match index {
             Expr::Range { .. } => None,
@@ -2601,10 +2625,16 @@ pub(crate) fn rules_inner_of(expr: &Expr, words: &winnow_grammar::InternerContex
         } },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if args.is_empty() && words.resolve(method) == "clone" { return rules_inner_of(receiver, words); }
+            if args.is_empty() && words.resolve(method) == "clone" { return break '__nikaia_again receiver; }
             return None;
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -2790,6 +2820,10 @@ pub(crate) fn rules_element_read<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
 }
 
 pub(crate) fn rules_read_base<'r>(value: &'r Expr, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &'_ Expr = '__nikaia_again: { return {
     match value {
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); match index {
             Expr::Range { .. } => None,
@@ -2804,10 +2838,16 @@ pub(crate) fn rules_read_base<'r>(value: &'r Expr, words: &winnow_grammar::Inter
                     if args.len() == 1 && words.resolve(method) == "get" { return Some(receiver); }
                     None
                 },
-                _ => rules_read_base(inner, words),
+                _ => break '__nikaia_again inner,
             };
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -3259,9 +3299,19 @@ pub(crate) fn rules_pair_written(stmt: &Stmt, words: &winnow_grammar::InternerCo
 }
 
 pub(crate) fn rules_uncast(e: &Expr) -> &Expr {
+    let mut e = e;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match e {
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); rules_uncast(expr) },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         _ => e,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            e = __nikaia_next;
+        }
     }
 }
 

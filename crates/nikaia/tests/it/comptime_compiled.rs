@@ -287,11 +287,12 @@ fn a_recursion_past_the_budget_is_refused_and_one_inside_it_passes() {
 }
 
 /// **A recursion with no base case meets the call depth** (D7) before the
-/// budget, and is named as that.
+/// budget, and is named as that. It adds to what it gets back: a self call that
+/// is the last thing done is a loop, and only the budget stops it (#4761).
 #[test]
 fn a_recursion_without_a_base_case_meets_the_call_depth() {
     let source = "fn down(n: i64) -> i64 {\n\
-                  \x20   return down(n + 1)\n\
+                  \x20   return 1 + down(n + 1)\n\
                   }\n\
                   \n\
                   comptime D = down(0)\n\

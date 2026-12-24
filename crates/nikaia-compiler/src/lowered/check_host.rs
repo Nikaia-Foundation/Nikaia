@@ -73,6 +73,10 @@ pub(crate) fn host_stopped_line(said: &str) -> String {
 }
 
 pub(crate) fn host_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, enums: &collections::BTreeSet<String>) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::LitInt { .. } => true,
         Expr::LitFloat(_, _) => true,
@@ -82,10 +86,10 @@ pub(crate) fn host_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, val
         Expr::Path(_, _) => true,
         Expr::Tuple(parts, _) => host_all_fold(world, parts, enums),
         Expr::ListLit { items, .. } => host_all_fold(world, items, enums),
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); host_folds(world, expr, enums) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); host_folds(world, lhs, enums) && host_folds(world, rhs, enums) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); host_folds(world, base, enums) && host_folds(world, index, enums) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); host_folds(world, base, enums) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::StructLit { fields, .. } => {
             let mut all = true;
             for field in fields.iter() {
@@ -128,6 +132,12 @@ pub(crate) fn host_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, val
             }
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

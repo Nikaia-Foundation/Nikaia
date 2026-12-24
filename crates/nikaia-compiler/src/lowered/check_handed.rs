@@ -634,24 +634,38 @@ pub(crate) fn check_handed_params_in(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_handed_root(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    let mut place = place;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match place {
         Expr::Variable(name, _) => { let name = *name; Some(view.text(name)) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_handed_root(view, base) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); check_handed_root(view, base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            place = __nikaia_next;
+        }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_handed_carries(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, expr: &Expr, held: &collections::BTreeMap<String, String>) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, id) => { let id = *id; let name = *name; return check_handed_holds(view, key, name, id.get(), held); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return check_handed_carries(world, view, key, base, held); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return check_handed_carries(world, view, key, base, held); },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return check_handed_carries(world, view, key, base, held); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return check_handed_carries(world, view, key, inner, held); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return check_handed_carries(world, view, key, expr, held); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
         Expr::Block(block, _) => { return check_handed_carries_block(world, view, key, block, held); },
         Expr::If { then_branch, else_branch, .. } => {
             let first = check_handed_carries_block(world, view, key, then_branch, held);
@@ -699,6 +713,12 @@ pub(crate) fn check_handed_carries(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         if origin.is_some() { return std::convert::identity(origin); }
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

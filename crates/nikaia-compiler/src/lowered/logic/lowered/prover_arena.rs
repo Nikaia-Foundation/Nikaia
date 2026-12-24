@@ -263,14 +263,18 @@ impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn mentions(&self, id: i64, name: &str) -> bool {
+        let mut id = id;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: i64 = '__nikaia_again: { return {
         match (&self.nodes[nikaia_std::index::at(id)]) {
             SolverTerm::Var(n) => n == name,
-            SolverTerm::Neg(a) => { let a = *a; self.mentions(a, name) },
-            SolverTerm::Not(a) => { let a = *a; self.mentions(a, name) },
+            SolverTerm::Neg(a) => { let a = *a; break '__nikaia_again a },
+            SolverTerm::Not(a) => { let a = *a; break '__nikaia_again a },
             SolverTerm::Add(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
             SolverTerm::Sub(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
             SolverTerm::Mul(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
-            SolverTerm::Quot(a, _) => { let a = *a; self.mentions(a, name) },
+            SolverTerm::Quot(a, _) => { let a = *a; break '__nikaia_again a },
             SolverTerm::Read(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
             SolverTerm::Le(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
             SolverTerm::Lt(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
@@ -281,6 +285,12 @@ impl TermArena {
             SolverTerm::And(parts) => self.any_mentions(parts, name),
             SolverTerm::Or(parts) => self.any_mentions(parts, name),
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                id = __nikaia_next;
+            }
         }
     }
     pub(crate) fn any_mentions(&self, parts: &[i64], name: &str) -> bool {
@@ -299,6 +309,10 @@ impl TermArena {
         self.variables_once(id, names, &mut seen);
     }
     pub(crate) fn variables_tree(&self, id: i64, names: &mut collections::BTreeSet<String>, visits: &mut i64) -> bool {
+        let mut id = id;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: i64 = '__nikaia_again: { return {
         *visits += 1;
         if *visits > 512 { return false; }
         match (&self.nodes[nikaia_std::index::at(id)]) {
@@ -306,12 +320,12 @@ impl TermArena {
                 if !names.contains(nikaia_std::index::as_text(&name)) { names.insert(nikaia_std::block::Text::from(name.to_string())); }
                 true
             },
-            SolverTerm::Neg(a) => { let a = *a; self.variables_tree(a, names, visits) },
-            SolverTerm::Not(a) => { let a = *a; self.variables_tree(a, names, visits) },
+            SolverTerm::Neg(a) => { let a = *a; break '__nikaia_again a },
+            SolverTerm::Not(a) => { let a = *a; break '__nikaia_again a },
             SolverTerm::Add(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
             SolverTerm::Sub(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
             SolverTerm::Mul(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
-            SolverTerm::Quot(a, _) => { let a = *a; self.variables_tree(a, names, visits) },
+            SolverTerm::Quot(a, _) => { let a = *a; break '__nikaia_again a },
             SolverTerm::Read(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
             SolverTerm::Le(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
             SolverTerm::Lt(a, b) => { let a = *a; let b = *b; self.both_variables_tree(a, b, names, visits) },
@@ -322,6 +336,12 @@ impl TermArena {
             SolverTerm::And(parts) => self.parts_variables_tree(parts, names, visits),
             SolverTerm::Or(parts) => self.parts_variables_tree(parts, names, visits),
             _ => true,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                id = __nikaia_next;
+            }
         }
     }
     pub(crate) fn both_variables_tree(&self, a: i64, b: i64, names: &mut collections::BTreeSet<String>, visits: &mut i64) -> bool {

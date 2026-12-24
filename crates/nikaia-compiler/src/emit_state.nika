@@ -295,6 +295,8 @@ pub struct EmitWalk {
 	pub reached_copy: bool,
 	/// The lines an `Either` parameter needs before the body.
 	pub either_prelude: Vec[String],
+	/// The function being written whose self calls are a loop (#4761).
+	pub tail: EmitTailLoop,
 	/// The walk is inside the arguments of a call that keeps them.
 	pub in_a_kept_call: bool,
 	/// **How many kept lambdas that pause the walk is inside** (#2669): their
@@ -684,6 +686,7 @@ impl EmitWalk {
 			stepping_receiver: -1,
 			reached_copy: false,
 			either_prelude: [],
+			tail: EmitTailLoop::nothing(),
 			in_a_kept_call: false,
 			in_a_pausing_kept_lambda: 0,
 			in_program_unsafe: 0,

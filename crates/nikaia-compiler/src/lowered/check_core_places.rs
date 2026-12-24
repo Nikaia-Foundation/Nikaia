@@ -333,6 +333,10 @@ pub(crate) fn check_core_places_stored_keys<H: CheckHost>(state: &mut CheckState
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_code_keys(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr) -> Vec<String> {
+    let mut target = target;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let mut keys: Vec<String> = vec![];
     match target {
         Expr::Variable(bound, _) => {
@@ -352,7 +356,7 @@ pub(crate) fn check_core_places_code_keys(state: &CheckState, world: &CheckWorld
         },
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            return check_core_places_code_keys(state, world, base);
+            return break '__nikaia_again base;
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
@@ -390,11 +394,21 @@ pub(crate) fn check_core_places_code_keys(state: &CheckState, world: &CheckWorld
         _ => { },
     }
     keys
+} };
+        #[allow(unused_assignments)]
+        {
+            target = __nikaia_next;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_code_into<H: CheckHost>(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, v: &Expr, stored: &mut CheckStoredCode) {
+    let mut v = v;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match v {
         Expr::Closure { body, .. } => {
             stored.free.extend(host.free_calls(body));
@@ -420,7 +434,7 @@ pub(crate) fn check_core_places_code_into<H: CheckHost>(state: &CheckState, worl
             }
         },
         Expr::ListLit { items, .. } => { for item in items.iter() { check_core_places_code_into(state, world, host, item, stored); } },
-        Expr::ListRepeat { value, .. } => { let value = nikaia_std::boxed::open(value); check_core_places_code_into(state, world, host, value, stored); },
+        Expr::ListRepeat { value, .. } => { let value = nikaia_std::boxed::open(value); break '__nikaia_again value; },
         Expr::Match { arms, .. } => { for arm in arms.iter() { check_core_places_code_into(state, world, host, &arm.body, stored); } },
         Expr::If { then_branch, else_branch, .. } => {
             check_core_places_tail_into(state, world, host, then_branch, stored);
@@ -430,6 +444,12 @@ pub(crate) fn check_core_places_code_into<H: CheckHost>(state: &CheckState, worl
             }
         },
         _ => { stored.unresolved = true; },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            v = __nikaia_next;
+        }
     }
 }
 
@@ -611,10 +631,20 @@ pub(crate) fn check_core_places_a_kept_fn(state: &CheckState, name: &str, given:
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_a_handle(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, view, .. } => { let view = *view; !view && (name == "Shared" || name == "SharedMut") },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_core_places_a_handle(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -770,11 +800,21 @@ pub(crate) fn check_core_places_lent_field(want: &Ty, given: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_a_local_lent(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(name, _) => { let name = *name; state.binding(world.words.resolve(name)).is_some() },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_places_a_local_lent(state, world, base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); check_core_places_a_range(index) && check_core_places_a_local_lent(state, world, base) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -992,6 +1032,10 @@ pub(crate) fn check_pos_block_text(state: &CheckState, world: &CheckWorld<'_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<CheckPosText> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
@@ -1001,8 +1045,8 @@ pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '
             } { Some(__nikaia_value) => __nikaia_value, None => return None };
             if key == "str::start" || key == "str::end" || key == "str::find" || key == "str::rfind" { return check_pos_text_placed(state, world, receiver); }
             if (key == "regex::Regex::find" || key == "regex::Regex::captures") && args.len() == 1 { return check_pos_text_placed(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
-            if key == "regex::Captures::group" || key == "regex::Captures::named" { return check_pos_text_of(state, world, receiver); }
-            if key == "text::Pos::forward" || key == "text::Pos::back" { return check_pos_text_of(state, world, receiver); }
+            if key == "regex::Captures::group" || key == "regex::Captures::named" { return break '__nikaia_again receiver; }
+            if key == "text::Pos::forward" || key == "text::Pos::back" { return break '__nikaia_again receiver; }
             if key == "text::Cursor::at" {
                 let made: Option<CheckPosText> = check_pos_text_of(state, world, receiver);
                 if made.is_some() { return std::convert::identity(made); }
@@ -1017,7 +1061,7 @@ pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if key == "text::Pos::forward" || key == "text::Pos::back" { return check_pos_text_of(state, world, receiver); }
+            if key == "text::Pos::forward" || key == "text::Pos::back" { return break '__nikaia_again receiver; }
             return None;
         },
         Expr::Call { func, args, .. } => {
@@ -1037,13 +1081,13 @@ pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let field = world.words.resolve(name);
-            if field == "start" || field == "end" { return check_pos_text_of(state, world, base); }
+            if field == "start" || field == "end" { return break '__nikaia_again base; }
             return None;
         },
         Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let field = world.words.resolve(name);
-            if field == "start" || field == "end" { return check_pos_text_of(state, world, base); }
+            if field == "start" || field == "end" { return break '__nikaia_again base; }
             return None;
         },
         Expr::Variable(name, _) => {
@@ -1069,6 +1113,12 @@ pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '
         },
         _ => return None,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1088,10 +1138,20 @@ pub(crate) fn check_pos_block_none(block: &Block) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_pos_carrying(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => args.is_empty() && (name == "text::Pos" || name == "text::Match"),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_pos_carrying(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -1196,6 +1256,10 @@ pub(crate) fn check_pos_text_parameter(words: &winnow_grammar::InternerContext, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_pos_of_parameter(words: &winnow_grammar::InternerContext, position: &str, expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; words.resolve(name) == position },
         Expr::Field { base, name, .. } => {
@@ -1218,37 +1282,53 @@ pub(crate) fn check_pos_of_parameter(words: &winnow_grammar::InternerContext, po
             let called = words.resolve(method);
             (called == "forward" || called == "back") && check_pos_of_parameter(words, position, receiver)
         },
-        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); check_pos_of_parameter(words, position, value) },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); break '__nikaia_again value },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_pos_of_text_parameter(words: &winnow_grammar::InternerContext, texts: &[String], expr: &Expr) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let called = words.resolve(method);
-            if called == "start" || called == "end" || called == "find" || called == "rfind" { check_pos_text_parameter(words, texts, receiver) } else if called == "forward" || called == "back" { check_pos_of_text_parameter(words, texts, receiver) } else { None }
+            if called == "start" || called == "end" || called == "find" || called == "rfind" { check_pos_text_parameter(words, texts, receiver) } else if called == "forward" || called == "back" { break '__nikaia_again receiver } else { None }
         },
         Expr::SafeMethod { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let called = words.resolve(method);
-            if called == "forward" || called == "back" { check_pos_of_text_parameter(words, texts, receiver) } else { None }
+            if called == "forward" || called == "back" { break '__nikaia_again receiver } else { None }
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let field = words.resolve(name);
-            if field == "start" || field == "end" { check_pos_of_text_parameter(words, texts, base) } else { None }
+            if field == "start" || field == "end" { break '__nikaia_again base } else { None }
         },
         Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let field = words.resolve(name);
-            if field == "start" || field == "end" { check_pos_of_text_parameter(words, texts, base) } else { None }
+            if field == "start" || field == "end" { break '__nikaia_again base } else { None }
         },
-        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); check_pos_of_text_parameter(words, texts, value) },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); break '__nikaia_again value },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -1662,14 +1742,24 @@ pub(crate) fn check_core_index<H: CheckHost>(state: &mut CheckState, world: &Che
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_through_a_pointer(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    let mut place = place;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match place {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_places_through_a_pointer(state, world, base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             let kind: Option<String> = check_core_places_a_pointer(state, world, base);
-            if kind.is_some() { std::convert::identity(kind) } else { check_core_places_through_a_pointer(state, world, base) }
+            if kind.is_some() { std::convert::identity(kind) } else { break '__nikaia_again base }
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            place = __nikaia_next;
+        }
     }
 }
 

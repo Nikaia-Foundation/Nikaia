@@ -23,6 +23,10 @@ pub(crate) fn emit_held_all(items: &[Expr], lazy: bool, called: bool) -> (Vec<&E
 }
 
 pub(crate) fn emit_held_in(expr: &Expr, lazy: bool, called: bool) -> (Vec<&Expr>, EmitHeldFound) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let mut found: Vec<&Expr> = vec![];
     let mut flags: Vec<bool> = vec![];
     let mut ran = called;
@@ -95,9 +99,9 @@ pub(crate) fn emit_held_in(expr: &Expr, lazy: bool, called: bool) -> (Vec<&Expr>
                 ran = last.called;
             }
         },
-        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); return emit_held_in(cond, lazy, called); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return emit_held_in(base, lazy, called); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return emit_held_in(base, lazy, called); },
+        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); return break '__nikaia_again cond; },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
         Expr::ListRepeat { value: base, count: index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let (inner, after) = emit_held_in(base, lazy, ran);
@@ -118,10 +122,10 @@ pub(crate) fn emit_held_in(expr: &Expr, lazy: bool, called: bool) -> (Vec<&Expr>
             flags.extend(last.safe);
             ran = last.called;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return emit_held_in(expr, lazy, called); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return emit_held_in(inner, lazy, called); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return emit_held_in(inner, lazy, called); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return emit_held_in(expr, lazy, called); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
         Expr::Tuple(parts, _) => { return emit_held_all(parts, lazy, called); },
         Expr::ListLit { items, .. } => { return emit_held_all(items, lazy, called); },
         Expr::StructLit { fields, .. } => {
@@ -136,6 +140,12 @@ pub(crate) fn emit_held_in(expr: &Expr, lazy: bool, called: bool) -> (Vec<&Expr>
         _ => { },
     }
     (found, EmitHeldFound { safe: flags, called: ran })
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn emit_text(world: &EmitWorld<'_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> String { nikaia_std::block::Text::from(world.words.resolve(name).to_string()) }

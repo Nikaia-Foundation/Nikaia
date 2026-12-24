@@ -187,6 +187,10 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_holds_a_symbol(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, seen: &mut collections::BTreeSet<String>) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => {
             for arg in args.iter() { if check_holds_a_symbol(state, world, arg, seen) { return true; } }
@@ -212,8 +216,14 @@ pub(crate) fn check_holds_a_symbol(state: &CheckState, world: &CheckWorld<'_, '_
             for part in parts.iter() { if check_holds_a_symbol(state, world, part, seen) { return true; } }
             return false;
         },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return check_holds_a_symbol(state, world, inner, seen) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         _ => return false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

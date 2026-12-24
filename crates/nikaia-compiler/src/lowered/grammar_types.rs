@@ -120,29 +120,39 @@ pub(crate) fn grammar_types_wanted(def: &GrammarDef) -> bool {
 }
 
 pub(crate) fn grammar_types_has_members(pattern: &Spanned<Pattern>) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Spanned<Pattern> = '__nikaia_again: { return {
     match &pattern.node {
         Pattern::Members { .. } => { return true; },
         Pattern::Seq(parts) => { for part in parts.iter() { if grammar_types_has_members(part) { return true; } } },
         Pattern::Choice(parts) => { for part in parts.iter() { if grammar_types_has_members(part) { return true; } } },
         Pattern::Bind { pat, .. } => {
             let pat = nikaia_std::boxed::open(pat);
-            return grammar_types_has_members(pat);
+            return break '__nikaia_again pat;
         },
         Pattern::Repeat { pat, .. } => {
             let pat = nikaia_std::boxed::open(pat);
-            return grammar_types_has_members(pat);
+            return break '__nikaia_again pat;
         },
         Pattern::Group(inner) => {
             let inner = nikaia_std::boxed::open(inner);
-            return grammar_types_has_members(inner);
+            return break '__nikaia_again inner;
         },
         Pattern::Counted { pat, .. } => {
             let pat = nikaia_std::boxed::open(pat);
-            return grammar_types_has_members(pat);
+            return break '__nikaia_again pat;
         },
         _ => { },
     }
     false
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn grammar_types_called(words: &winnow_grammar::InternerContext, rule: &str, types: &[Type]) -> String {

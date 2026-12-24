@@ -457,12 +457,22 @@ pub(crate) fn steps(op: Option<&BinaryOp>, value: &Expr, name: &str, words: &win
 pub(crate) fn is_choice(value: &Expr) -> bool { matches!(value, Expr::If { .. } | Expr::Match { .. }) }
 
 pub(crate) fn is_element(value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Index { .. } => true,
-        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); is_element(value, words) },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); break '__nikaia_again value },
         Expr::MethodCall { method, .. } => { let method = *method; element_method(words.resolve(method)) },
         Expr::SafeMethod { method, .. } => { let method = *method; element_method(words.resolve(method)) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -569,15 +579,25 @@ pub(crate) fn choice() -> String { String::from("an `if` or `match` value, which
 pub(crate) fn element() -> String { String::from("a value read out of a list, of which the walk knows no fact (#797, #798)") }
 
 pub(crate) fn reason_element_from(value: &Expr, top: &Block, words: &winnow_grammar::InternerContext) -> String {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Coalesce { value: inner, .. } => { let inner = nikaia_std::boxed::open(inner); match inner {
             Expr::Index { .. } => reason_map(),
-            _ => reason_element_from(inner, top, words),
+            _ => break '__nikaia_again inner,
         } },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); reason_element_of(base, top, words) },
         Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; reason_element_by(receiver, words.resolve(method), top, words) },
         Expr::SafeMethod { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; reason_element_by(receiver, words.resolve(method), top, words) },
         _ => format!("{}: another read", element()),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -591,11 +611,15 @@ pub(crate) fn reason_element_by(receiver: &Expr, method: &str, top: &Block, word
 }
 
 pub(crate) fn reason_element_of(list: &Expr, top: &Block, words: &winnow_grammar::InternerContext) -> String {
+    let mut list = list;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match list {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = words.resolve(method);
-            if !args.is_empty() { reason_called() } else if name == "keys" || name == "values" { reason_map() } else if reason_a_walk(name) { reason_element_of(receiver, top, words) } else { reason_called() }
+            if !args.is_empty() { reason_called() } else if name == "keys" || name == "values" { reason_map() } else if reason_a_walk(name) { break '__nikaia_again receiver } else { reason_called() }
         },
         Expr::SafeMethod { .. } => reason_called(),
         Expr::Call { .. } => reason_called(),
@@ -604,6 +628,12 @@ pub(crate) fn reason_element_of(list: &Expr, top: &Block, words: &winnow_grammar
             if reason_bound_to_call(top, words.resolve(name), words) { reason_called() } else { format!("{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", element()) }
         },
         _ => { if a_path(list) { format!("{}: an element of a named list (ADR-prover-found-facts-v1 D1, D2)", element()) } else { format!("{}: another read", element()) } },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            list = __nikaia_next;
+        }
     }
 }
 
@@ -643,11 +673,15 @@ pub(crate) fn site_shape(a: &Expr, b: &Expr) -> String {
 }
 
 pub(crate) fn site_reads(expr: &Expr, read: &mut SiteReads) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             if !a_path(base) { read.field = true; }
-            site_reads(base, read);
+            break '__nikaia_again base;
         },
         Expr::Call { args, .. } => {
             read.call = true;
@@ -672,23 +706,39 @@ pub(crate) fn site_reads(expr: &Expr, read: &mut SiteReads) {
                 _ => { },
             }
             site_reads(base, read);
-            site_reads(index, read);
+            break '__nikaia_again index;
         },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             site_reads(lhs, read);
-            site_reads(rhs, read);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); site_reads(expr, read); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn a_path(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(_, _) => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); a_path(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

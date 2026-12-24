@@ -60,6 +60,11 @@ pub(crate) fn forced_overflow_values(arena: &mut logic::TermArena, facts: &[i64]
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn fact_bounds(arena: &logic::TermArena, fact: i64, negated: bool, lows: &mut collections::BTreeMap<String, i64>, highs: &mut collections::BTreeMap<String, i64>) {
+    let mut fact = fact;
+    let mut negated = negated;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (i64, bool) = '__nikaia_again: { return {
     match arena.at(fact) {
         logic::SolverTerm::And(ref parts) => {
             if !negated {
@@ -69,7 +74,7 @@ pub(crate) fn fact_bounds(arena: &logic::TermArena, fact: i64, negated: bool, lo
                 }
             }
         },
-        logic::SolverTerm::Not(a) => { fact_bounds(arena, a, !negated, lows, highs); },
+        logic::SolverTerm::Not(a) => { break '__nikaia_again (a, !negated); },
         logic::SolverTerm::Le(a, b) => { if negated { bound_below(arena, b, a, true, lows, highs); } else { bound_below(arena, a, b, false, lows, highs); } },
         logic::SolverTerm::Lt(a, b) => { if negated { bound_below(arena, b, a, false, lows, highs); } else { bound_below(arena, a, b, true, lows, highs); } },
         logic::SolverTerm::Ge(a, b) => { if negated { bound_below(arena, a, b, true, lows, highs); } else { bound_below(arena, b, a, false, lows, highs); } },
@@ -81,6 +86,13 @@ pub(crate) fn fact_bounds(arena: &logic::TermArena, fact: i64, negated: bool, lo
             }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            fact = __nikaia_next.0;
+            negated = __nikaia_next.1;
+        }
     }
 }
 

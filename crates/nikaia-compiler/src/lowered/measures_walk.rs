@@ -142,10 +142,15 @@ pub(crate) fn measures_compare<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn measures_of_comparison<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, cond: &Expr, holds: bool, origin: String, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, out: &mut Vec<(i64, String)>) {
+    let mut cond = cond;
+    let mut holds = holds;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     match cond {
         Expr::Unary { op, expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            if *op == UnaryOp::Not { measures_of_comparison(walk, expr, !holds, origin, facts, context, program, words, out); }
+            if *op == UnaryOp::Not { break '__nikaia_again (expr, !holds); }
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -171,6 +176,13 @@ pub(crate) fn measures_of_comparison<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
             if apart || down == holds { out.push((walk.arena.sub(a, b), origin)); }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            cond = __nikaia_next.0;
+            holds = __nikaia_next.1;
+        }
     }
 }
 

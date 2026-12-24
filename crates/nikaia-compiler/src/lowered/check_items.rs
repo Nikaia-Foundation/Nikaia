@@ -199,6 +199,10 @@ pub(crate) fn item_all_unit(variants: &[EnumVariant]) -> bool {
 }
 
 pub(crate) fn a_c_value(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Type = '__nikaia_again: { return {
     if ty.is_view || ty.is_nullable || ty.is_tuple || (*ty.code).is_some() { return false; }
     let name = view.text(ty.name);
     if ty.generics.is_empty() {
@@ -206,8 +210,14 @@ pub(crate) fn a_c_value(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &
         for item in view.items.iter() { if item_c_enum(view, &item.node, &name) { return true; } }
         return false;
     }
-    if name == "Array" && ty.generics.len() == 2 { return a_c_value(view, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }); }
+    if name == "Array" && ty.generics.len() == 2 { return break '__nikaia_again unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }; }
     false
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn implements_error(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], ty: &str) -> bool {

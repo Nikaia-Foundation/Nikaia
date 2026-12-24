@@ -36,11 +36,21 @@ pub(crate) fn callee_named(names: &winnow_grammar::InternerContext, written: Str
 }
 
 pub(crate) fn called_name(names: &winnow_grammar::InternerContext, func: &Expr) -> Option<String> {
+    let mut func = func;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match func {
         Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(names.resolve(symbol).to_string())) },
         Expr::Path(segments, _) => Some(written_path(names, segments)),
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); called_name(names, base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            func = __nikaia_next;
+        }
     }
 }
 

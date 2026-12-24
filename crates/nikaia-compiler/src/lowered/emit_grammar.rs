@@ -9,14 +9,24 @@ pub(crate) fn emit_members_tuple(parts: &[String]) -> String {
 }
 
 pub(crate) fn emit_writes_a_list(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &Spanned<Pattern>) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Spanned<Pattern> = '__nikaia_again: { return {
     match &pattern.node {
         Pattern::Seq(parts) => emit_any_writes_a_list(world, parts),
         Pattern::Choice(parts) => emit_any_writes_a_list(world, parts),
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_list(world, pat) },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_list(world, pat) },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_list(world, pat) },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat },
         Pattern::Ref { name, args, .. } => { let name = *name; emit_text(world, name) == "list" && args.len() == 2 || emit_any_writes_a_list(world, args) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -86,19 +96,34 @@ pub(crate) fn emit_same_line_function(name: &str, stream: bool) -> String {
 }
 
 pub(crate) fn emit_writes_a_built_in(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern, called: &str, arity: i64) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_writes_a_built_in(world, walk, &part.node, called, arity) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Pattern::Choice(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_writes_a_built_in(world, walk, &part.node, called, arity) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
         Pattern::Ref { name, generics, args, .. } => { let name = *name; emit_text(world, name) == called && generics.is_empty() && (args.len() as i64) == arity && !walk.grammar_rules.contains(nikaia_std::index::as_text(&called)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_writes_a_built_in(world, walk, &arg.node, called, arity) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn emit_span_bindings(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern, found: &mut Vec<String>, ranges: &mut Vec<String>, nested: bool) {
+    let mut pattern = pattern;
+    let mut nested = nested;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Pattern, bool) = '__nikaia_again: { return {
     match pattern {
         Pattern::Bind { name, pat: grouped } => {
             let grouped = nikaia_std::boxed::open(grouped); let name = *name;
@@ -117,7 +142,7 @@ pub(crate) fn emit_span_bindings(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &E
                 }
                 found.push(said);
             }
-            emit_span_bindings(world, walk, &pat.node, found, ranges, nested);
+            break '__nikaia_again (&pat.node, nested);
         },
         Pattern::Seq(parts) => { for part in parts.iter() { emit_span_bindings(world, walk, &part.node, found, ranges, nested); } },
         Pattern::Choice(parts) => { for part in parts.iter() { emit_span_bindings(world, walk, &part.node, found, ranges, true); } },
@@ -125,13 +150,24 @@ pub(crate) fn emit_span_bindings(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &E
             let open = !nested && (emit_is_a_binding_span(world, walk, pattern, false) || emit_is_a_binding_text(world, walk, pattern));
             for arg in args.iter() { emit_span_bindings(world, walk, &arg.node, found, ranges, !open); }
         },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_span_bindings(world, walk, &pat.node, found, ranges, true); },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); emit_span_bindings(world, walk, &pat.node, found, ranges, nested); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (&pat.node, true); },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (&pat.node, nested); },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next.0;
+            nested = __nikaia_next.1;
+        }
     }
 }
 
 pub(crate) fn emit_text_bindings(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Spanned<Pattern>, found: &mut Vec<String>, ranges: &mut Vec<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Spanned<Pattern> = '__nikaia_again: { return {
     match &pattern.node {
         Pattern::Bind { name, pat: grouped } => {
             let grouped = nikaia_std::boxed::open(grouped); let name = *name;
@@ -143,8 +179,14 @@ pub(crate) fn emit_text_bindings(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &E
         },
         Pattern::Ref { args, .. } => { if emit_is_a_binding_text(world, walk, &pattern.node) { emit_text_binding(world, walk, emit_hidden_text(pattern), args, found, ranges); } },
         Pattern::Seq(parts) => { for part in parts.iter() { emit_text_bindings(world, walk, part, found, ranges); } },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); emit_text_bindings(world, walk, pat, found, ranges); },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -157,6 +199,10 @@ pub(crate) fn emit_text_binding(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &Em
 }
 
 pub(crate) fn emit_bytes_bindings(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &Pattern, found: &mut Vec<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Bind { name, pat } => {
             let pat = nikaia_std::boxed::open(pat); let name = *name;
@@ -167,13 +213,19 @@ pub(crate) fn emit_bytes_bindings(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern
                 },
                 _ => { },
             }
-            emit_bytes_bindings(world, &pat.node, found);
+            break '__nikaia_again &pat.node;
         },
         Pattern::Seq(parts) => { for part in parts.iter() { emit_bytes_bindings(world, &part.node, found); } },
         Pattern::Choice(parts) => { for part in parts.iter() { emit_bytes_bindings(world, &part.node, found); } },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_bytes_bindings(world, &pat.node, found); },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); emit_bytes_bindings(world, &pat.node, found); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -728,14 +780,18 @@ pub(crate) fn stream_one_emitting_fold(world: &EmitWorld<'_, '_, '_, '_, '_>, ru
 }
 
 pub(crate) fn stream_label_used(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &Pattern, label: &str) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Call { args, config, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_mentions(world, arg, label) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |option| { emit_mentions(world, &option.value, label) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Pattern::Ref { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { stream_label_used(world, &arg.node, label) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { stream_label_used(world, &part.node, label) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Pattern::Choice(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { stream_label_used(world, &part.node, label) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); stream_label_used(world, &inner.node, label) },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); stream_label_used(world, &pat.node, label) },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); stream_label_used(world, &pat.node, label) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
         Pattern::Counted { pat, low, high, .. } => { let pat = nikaia_std::boxed::open(pat); stream_label_used(world, &pat.node, label) || emit_mentions(world, low, label) || match high {
             Some(bound) => emit_mentions(world, bound, label),
             None => false,
@@ -743,9 +799,19 @@ pub(crate) fn stream_label_used(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: 
         Pattern::Guard { cond, .. } => emit_mentions(world, cond, label),
         _ => false,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn stream_label_type(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern, label: &str) -> Option<String> {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Bind { name, pat } => {
             let pat = nikaia_std::boxed::open(pat); let name = *name;
@@ -761,7 +827,7 @@ pub(crate) fn stream_label_type(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &Em
                 } { Some(__nikaia_value) => __nikaia_value, None => return None };
                 return Some(emit_grammar_input_lifetime(&ty));
             }
-            return stream_label_type(world, walk, &pat.node, label);
+            return break '__nikaia_again &pat.node;
         },
         Pattern::Seq(parts) => {
             for part in parts.iter() {
@@ -770,8 +836,14 @@ pub(crate) fn stream_label_type(world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &Em
             }
             return None;
         },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); return stream_label_type(world, walk, &inner.node, label) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again &inner.node },
         _ => return None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -784,11 +856,21 @@ pub(crate) fn stream_item_emits(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: 
 }
 
 pub(crate) fn stream_item_rule(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &Pattern) -> Option<String> {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Ref { name, .. } => { let name = *name; Some(emit_text(world, name)) },
         Pattern::Call { name, .. } => { let name = *name; Some(emit_text(world, name)) },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); stream_item_rule(world, &inner.node) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -909,20 +991,40 @@ pub(crate) fn stream_fold(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &Patte
 }
 
 pub(crate) fn stream_item(pattern: &Pattern) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Ref { .. } => true,
         Pattern::Call { .. } => true,
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); stream_item(&inner.node) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn emit_passes_a_cut(pattern: &Pattern) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Cut => true,
         Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_passes_a_cut(&part.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); emit_passes_a_cut(&inner.node) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 

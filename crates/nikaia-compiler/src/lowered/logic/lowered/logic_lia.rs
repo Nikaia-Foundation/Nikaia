@@ -144,8 +144,20 @@ pub(crate) fn lg_sub(a: LgLin, b: &LgLin) -> Option<LgLin> {
 pub(crate) fn lg_add_constant(a: LgLin, c: i64) -> LgLin { LgLin { terms: a.terms, constant: a.constant.saturating_add(c) } }
 
 pub(crate) fn lg_gcd(a: i64, b: i64) -> i64 {
+    let mut a = a;
+    let mut b = b;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (i64, i64) = '__nikaia_again: { return {
     if b == 0 { return a; }
-    lg_gcd(b, a % b)
+    break '__nikaia_again (b, a % b)
+} };
+        #[allow(unused_assignments)]
+        {
+            a = __nikaia_next.0;
+            b = __nikaia_next.1;
+        }
+    }
 }
 
 pub(crate) fn lg_tightened(a: &LgLin) -> LgLin {
@@ -298,13 +310,18 @@ pub(crate) fn lg_negated(op: i64) -> i64 {
 }
 
 pub(crate) fn lg_formula(arena: &TermArena, id: i64, holds: bool, why: &mut LgWhy) -> Option<LgFormula> {
+    let mut id = id;
+    let mut holds = holds;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (i64, bool) = '__nikaia_again: { return {
     let node = (&arena.nodes[nikaia_std::index::at(id)]);
     match node {
         SolverTerm::Bool(b) => {
             let b = *b;
             if b == holds { Some(LgFormula::True) } else { Some(LgFormula::False) }
         },
-        SolverTerm::Not(a) => { let a = *a; lg_formula(arena, a, !holds, why) },
+        SolverTerm::Not(a) => { let a = *a; break '__nikaia_again (a, !holds) },
         SolverTerm::And(parts) => lg_junction(arena, parts, holds, holds, why),
         SolverTerm::Or(parts) => lg_junction(arena, parts, holds, !holds, why),
         SolverTerm::Le(a, b) => { let a = *a; let b = *b; lg_compare(arena, a, b, 1, holds, why) },
@@ -317,6 +334,13 @@ pub(crate) fn lg_formula(arena: &TermArena, id: i64, holds: bool, why: &mut LgWh
             why.unknown = LgUnknown::OutsideTheTheory;
             None
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            id = __nikaia_next.0;
+            holds = __nikaia_next.1;
+        }
     }
 }
 

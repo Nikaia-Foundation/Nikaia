@@ -2,10 +2,20 @@
 // Edit emit_tables.nika in the directory above, not this file.
 
 pub(crate) fn emit_tables_names_outside(words: &winnow_grammar::InternerContext, ty: &Type, outside: &collections::BTreeSet<String>) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Type = '__nikaia_again: { return {
     if outside.is_empty() { return false; }
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return emit_tables_named_plain(words, ty, outside) };
     let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    emit_tables_names_outside(words, result, outside)
+    break '__nikaia_again result
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
 }
 
 #[inline(always)]
@@ -16,12 +26,22 @@ pub(crate) fn emit_tables_named_plain(words: &winnow_grammar::InternerContext, t
 }
 
 pub(crate) fn emit_tables_names_borrowing(ty: &Type, borrowing: &[winnow_grammar::Symbol]) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Type = '__nikaia_again: { return {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return emit_tables_borrowing_plain(ty, borrowing) };
     let mut named: i64 = 0;
     for part in ty.generics.iter() { if !holds_view(part) && emit_tables_names_borrowing(part, borrowing) { named = unsafe { nikaia_std::proven::add::<i64>(named, 1) }; } }
     if views_the_call_s(ty, named) { return false; }
     let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    emit_tables_names_borrowing(result, borrowing)
+    break '__nikaia_again result
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
 }
 
 #[inline(always)]

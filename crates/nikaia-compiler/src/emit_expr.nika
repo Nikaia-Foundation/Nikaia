@@ -61,6 +61,11 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = node_key(node)
+		// **A self call at the function's end starts its body again** (#4761).
+		if walk.tail.open
+			&& self.emit_tail_again(world, walk, out, host, node, depth, flow, scope) {
+			return
+		}
 		// **A copy of a run no program could tell from its original**
 		// (ADR-views-v5 D35, #4059): a view of the run.
 		let run: String = (self.facts.run_views.get(at) ?? "").clone()

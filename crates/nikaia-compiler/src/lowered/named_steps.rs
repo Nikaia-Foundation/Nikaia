@@ -191,6 +191,10 @@ pub(crate) fn named_steps_pattern(words: &winnow_grammar::InternerContext, bound
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn named_steps_expr(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, expr: &mut Expr, span: &Span) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &mut Expr = '__nikaia_again: { return {
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -215,37 +219,37 @@ pub(crate) fn named_steps_expr(words: &winnow_grammar::InternerContext, known: &
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             named_steps_expr(words, known, bound, &mut *lhs, span);
-            named_steps_expr(words, known, bound, &mut *rhs, span);
+            break '__nikaia_again &mut *rhs;
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, bound, &mut *inner, span); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, bound, &mut *inner, span); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, bound, &mut *inner, span); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, bound, &mut *inner, span); },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, bound, &mut *inner, span); },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut *inner; },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); named_steps_maybe(words, known, bound, &mut *value, span); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); named_steps_expr(words, known, bound, &mut *base, span); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); named_steps_expr(words, known, bound, &mut *base, span); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again &mut *base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again &mut *base; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             named_steps_expr(words, known, bound, &mut *base, span);
-            named_steps_expr(words, known, bound, &mut *index, span);
+            break '__nikaia_again &mut *index;
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             named_steps_expr(words, known, bound, &mut *start, span);
-            named_steps_expr(words, known, bound, &mut *end, span);
+            break '__nikaia_again &mut *end;
         },
         Expr::Tuple(items, _) => { named_steps_all(words, known, bound, &mut *items, span); },
         Expr::ListLit { items, .. } => { named_steps_all(words, known, bound, &mut *items, span); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             named_steps_expr(words, known, bound, &mut *value, span);
-            named_steps_expr(words, known, bound, &mut *count, span);
+            break '__nikaia_again &mut *count;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             named_steps_expr(words, known, bound, &mut *value, span);
-            named_steps_expr(words, known, bound, &mut *fallback, span);
+            break '__nikaia_again &mut *fallback;
         },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
@@ -284,9 +288,15 @@ pub(crate) fn named_steps_expr(words: &winnow_grammar::InternerContext, known: &
             }
             named_steps_block(words, known, bound, &mut *body, span);
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); named_steps_expr(words, known, bound, &mut *body, span); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again &mut *body; },
         Expr::LitInterpolated { parts, .. } => { for part in parts.iter_mut() { named_steps_part(words, known, bound, &mut *part, span); } },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

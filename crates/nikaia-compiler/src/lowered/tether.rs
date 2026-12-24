@@ -192,12 +192,22 @@ pub(crate) fn declares_text(names: &winnow_grammar::InternerContext, ty: Option<
 }
 
 pub fn makes_a_buffer(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dyn FnMut(&str) -> String) -> Buffer {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::MethodCall { method, receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; a_method_buffer(asked.names.resolve(method), receiver) },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); a_call_buffer(func, asked, &mut &mut *unaliased) },
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); makes_a_buffer(expr, asked, &mut &mut *unaliased) },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::LitInterpolated { .. } => Buffer::Named(String::from("String")),
         _ => Buffer::None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

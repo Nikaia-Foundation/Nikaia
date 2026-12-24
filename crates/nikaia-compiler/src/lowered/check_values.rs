@@ -279,9 +279,19 @@ pub(crate) fn text_length_zero(expr: &Expr) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn a_view_kept_owner(want: &Ty) -> Ty {
+    let mut want = want;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match want {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_view_kept_owner(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => want.clone(),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            want = __nikaia_next;
+        }
     }
 }
 

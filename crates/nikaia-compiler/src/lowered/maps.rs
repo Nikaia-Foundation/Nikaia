@@ -1055,11 +1055,21 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
 pub(crate) fn mp_made_name(name: &str) -> bool { name == "HashMap" || name == "HashSet" }
 
 pub(crate) fn mp_root_is_expr(e: &Expr) -> bool {
+    let mut e = e;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match e {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); mp_root_is_expr(base) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); mp_root_is_expr(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Variable(..) => false,
         _ => true,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            e = __nikaia_next;
+        }
     }
 }
 

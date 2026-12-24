@@ -254,17 +254,27 @@ pub(crate) fn a_part_assigned(words: &winnow_grammar::InternerContext, target: &
 }
 
 pub(crate) fn a_body_never_ends(body: &Block) -> bool {
+    let mut body = body;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Block = '__nikaia_again: { return {
     if body.stmts.is_empty() { return false; }
     let last = unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) };
     match &last.node {
         Stmt::While { cond, body } => { return a_true_literal(cond) && !a_jump_leaves(body, 0); },
         Stmt::Expr(expr) => {
             return match expr {
-                Expr::Unsafe(inner, _) => a_body_never_ends(inner),
+                Expr::Unsafe(inner, _) => break '__nikaia_again inner,
                 _ => false,
             };
         },
         _ => { return false; },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            body = __nikaia_next;
+        }
     }
 }
 

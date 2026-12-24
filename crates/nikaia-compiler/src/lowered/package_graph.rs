@@ -268,6 +268,10 @@ pub(crate) fn graph_field(base: &Expr, name: winnow_grammar::Symbol, words: &win
 }
 
 pub(crate) fn graph_type_of(expr: &Expr, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, scan: &GraphScan) -> String {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(v, _) => {
             let v = *v;
@@ -319,8 +323,14 @@ pub(crate) fn graph_type_of(expr: &Expr, words: &winnow_grammar::InternerContext
                 None => None,
             }, || "".into());
         },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return graph_type_of(inner, words, declared, scan) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         _ => return String::from(""),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -407,6 +417,10 @@ pub(crate) fn graph_call(key: &str, args: &[Expr], declared: &GraphDeclared, sca
 }
 
 pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Index { base, index, id } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); let id = *id;
@@ -523,9 +537,9 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             graph_expr(value, words, declared, library, scan);
-            graph_expr(count, words, declared, library, scan);
+            break '__nikaia_again count;
         },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); graph_expr(base, words, declared, library, scan); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::Closure { body, .. } => {
             let at = scan.at;
             let result = nikaia_std::block::Text::from(scan.result.to_string());
@@ -534,15 +548,15 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
             scan.result = result;
             scan.at = at;
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); graph_expr(inner, words, declared, library, scan); },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             graph_expr(lhs, words, declared, library, scan);
-            graph_expr(rhs, words, declared, library, scan);
+            break '__nikaia_again rhs;
         },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); graph_expr(inner, words, declared, library, scan); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); graph_expr(inner, words, declared, library, scan); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); graph_expr(inner, words, declared, library, scan); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
             let returned = match value { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -552,7 +566,7 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             graph_expr(start, words, declared, library, scan);
-            graph_expr(end, words, declared, library, scan);
+            break '__nikaia_again end;
         },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
@@ -562,11 +576,11 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
                 graph_expr(value, words, declared, library, scan);
             }
         },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); graph_expr(inner, words, declared, library, scan); },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             graph_expr(value, words, declared, library, scan);
-            graph_expr(fallback, words, declared, library, scan);
+            break '__nikaia_again fallback;
         },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
@@ -575,7 +589,7 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
             graph_block(handler, "", words, declared, library, scan);
             scan.at = at;
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); graph_expr(body, words, declared, library, scan); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again body; },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
                 match part {
@@ -585,6 +599,12 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
             }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

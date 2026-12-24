@@ -86,6 +86,7 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     if check_core_expr_makes_a_value(expr) { check_crossings_a_value_with_a_cleanup_made(state, world, expr, &ty, span); }
     state.a_member_of_an_unknown_lambda_parameter(world, expr, span);
     if ty.is_unknown() && !said_inside { state.a_value_of_no_known_type(world, expr, span); }
+    if state.flow.tails.on { tail_walked(state, expr, &ty); }
     ty
 }
 
@@ -1048,15 +1049,25 @@ pub(crate) fn check_core_task_pools(state: &mut CheckState, world: &CheckWorld<'
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_task_small(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, task: &Expr, depth: i64) -> bool {
+    let mut task = task;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match task {
         Expr::LitInt { .. } | Expr::LitFloat(_, _) | Expr::LitBool(_, _) | Expr::LitChar(_, _) | Expr::LitStr { .. } | Expr::LitNull(_) | Expr::Variable(_, _) | Expr::Path(_, _) | Expr::Field { .. } => true,
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); check_core_task_small(world, inner, depth) },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); check_core_task_small(world, inner, depth) },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); check_core_task_small(world, lhs, depth) && check_core_task_small(world, rhs, depth) },
         Expr::Tuple(parts, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_task_small(world, part, depth) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         Expr::Closure { params, body, .. } => params.is_empty() && check_core_task_small_block(world, body, depth),
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); depth > 0 && config.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { check_core_task_small(world, arg, depth) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && check_core_task_small_callee(world, func, unsafe { nikaia_std::proven::sub::<i64>(depth, 1) }) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            task = __nikaia_next;
+        }
     }
 }
 
@@ -1161,9 +1172,19 @@ pub(crate) fn check_core_task_shares_in(state: &CheckState, world: &CheckWorld<'
 }
 
 pub(crate) fn check_core_shares_freely(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; if (name == "Shared" || name == "SharedMut" || name == "Locked") && args.len() == 1 { check_core_shares_freely(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else if view { name == "str" || check_core_crosses_freely(state, world, &Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }) } else { check_core_crosses_freely(state, world, ty) } },
+        Ty::Named { name, args, view } => { let view = *view; if (name == "Shared" || name == "SharedMut" || name == "Locked") && args.len() == 1 { break '__nikaia_again unsafe { nikaia_std::proven::read(&args, (0) as usize) } } else if view { name == "str" || check_core_crosses_freely(state, world, &Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }) } else { check_core_crosses_freely(state, world, ty) } },
         _ => check_core_crosses_freely(state, world, ty),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -1180,11 +1201,21 @@ pub(crate) fn check_core_task_may_take(state: &CheckState, world: &CheckWorld<'_
 }
 
 pub(crate) fn check_core_crosses_freely(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; !view && (name == "()" || name == "String" && args.is_empty() || state.a_word_by_its_kind(world, ty) || name == "Vec" && args.len() == 1 && check_core_crosses_freely(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) })) },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_crosses_freely(state, world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_core_crosses_freely(state, world, inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

@@ -149,6 +149,9 @@ fn check_core_expr[H: CheckHost](
 	if ty.is_unknown() && !said_inside {
 		state.a_value_of_no_known_type(world, expr, span)
 	}
+	if state.flow.tails.on {
+		tail_walked(state, expr, ty)
+	}
 	return ty
 }
 

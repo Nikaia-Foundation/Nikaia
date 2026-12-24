@@ -20,6 +20,11 @@ pub(crate) fn lin_term(expr: &Expr, words: &winnow_grammar::InternerContext, var
 pub(crate) fn goal_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>, calls: &mut Vec<i64>) -> Option<i64> { lin_term_in(expr, words, &mut *var, &mut *pinned, out, true, calls) }
 
 pub(crate) fn lin_term_in(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut dyn FnMut(&str) -> bool, pinned: &mut dyn FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>, fresh: bool, calls: &mut Vec<i64>) -> Option<i64> {
+    let mut expr = expr;
+    let mut fresh = fresh;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     match expr {
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
@@ -78,7 +83,7 @@ pub(crate) fn lin_term_in(expr: &Expr, words: &winnow_grammar::InternerContext, 
         Expr::Cast { expr, ty, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             if !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) { return None; }
-            lin_term_in(expr, words, &mut &mut *var, &mut &mut *pinned, out, false, calls)
+            break '__nikaia_again (expr, false)
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -122,6 +127,13 @@ pub(crate) fn lin_term_in(expr: &Expr, words: &winnow_grammar::InternerContext, 
             }
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next.0;
+            fresh = __nikaia_next.1;
+        }
     }
 }
 
@@ -246,12 +258,16 @@ pub(crate) fn element_name(expr: &Expr, words: &winnow_grammar::InternerContext)
 }
 
 pub(crate) fn element_index(index: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut index = index;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match index {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
         Expr::Cast { expr, ty, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             if !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) { return None; }
-            return element_index(expr, words);
+            return break '__nikaia_again expr;
         },
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
@@ -260,6 +276,12 @@ pub(crate) fn element_index(index: &Expr, words: &winnow_grammar::InternerContex
             Some(format!("{}", n))
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            index = __nikaia_next;
+        }
     }
 }
 

@@ -663,6 +663,10 @@ impl ProverState {
 }
 
 pub(crate) fn unread_path(expr: &Expr, root: &str, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -684,10 +688,16 @@ pub(crate) fn unread_path(expr: &Expr, root: &str, scope: &ProverScope, words: &
             return None;
         },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); return nikaia_std::index::or_maybe(unread_path(lhs, root, scope, words), || unread_path(rhs, root, scope, words)) },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return unread_path(inner, root, scope, words) },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return unread_path(inner, root, scope, words) },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); return nikaia_std::index::or_maybe(unread_path(base, root, scope, words), || unread_path(index, root, scope, words)) },
         _ => return None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -839,6 +849,10 @@ pub(crate) fn summed_notes(arena: &mut logic::TermArena, scope: &ProverScope, re
 }
 
 pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, expr: &Expr, scope: &ProverScope, pinned: &collections::BTreeMap<String, i64>) -> Option<i64> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::ListLit { items, .. } => {
             let count: i64 = items.len() as i64;
@@ -871,7 +885,7 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if !args.is_empty() || words.resolve(method) != "clone" { return None; }
-            return length_given(arena, words, receiver, scope, pinned);
+            return break '__nikaia_again receiver;
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -880,13 +894,19 @@ pub(crate) fn length_given(arena: &mut logic::TermArena, words: &winnow_grammar:
                 Expr::Variable(callee, _) => {
                     let callee = *callee;
                     let named = words.resolve(callee);
-                    if named == "Bytes" && !scope.locals.contains(nikaia_std::index::as_text(&named)) { return length_given(arena, words, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, scope, pinned); }
+                    if named == "Bytes" && !scope.locals.contains(nikaia_std::index::as_text(&named)) { return break '__nikaia_again unsafe { nikaia_std::proven::read(&args, (0) as usize) }; }
                 },
                 _ => { },
             }
             return None;
         },
         _ => return None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

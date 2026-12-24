@@ -252,6 +252,10 @@ pub(crate) fn proofs_write_held(arena: &logic::TermArena, id: i64, terms: &mut V
 }
 
 pub(crate) fn proofs_write_term(arena: &logic::TermArena, id: i64, out: &mut String) {
+    let mut id = id;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: i64 = '__nikaia_again: { return {
     if id < 0 || id >= arena.nodes.len() as i64 {
         out.push_str("?");
         return;
@@ -282,24 +286,30 @@ pub(crate) fn proofs_write_term(arena: &logic::TermArena, id: i64, out: &mut Str
         logic::SolverTerm::Neg(a) => {
             let a = *a;
             out.push_str("n");
-            proofs_write_term(arena, a, out);
+            break '__nikaia_again a;
         },
         logic::SolverTerm::Not(a) => {
             let a = *a;
             out.push_str("~");
-            proofs_write_term(arena, a, out);
+            break '__nikaia_again a;
         },
         logic::SolverTerm::Quot(a, k) => {
             let a = *a; let k = *k;
             out.push_str("q");
             logic::lg_write_int(k, out);
             out.push_str(",");
-            proofs_write_term(arena, a, out);
+            break '__nikaia_again a;
         },
         logic::SolverTerm::Read(a, b) => { let a = *a; let b = *b; proofs_write_two("[", arena, a, b, out); },
         logic::SolverTerm::And(parts) => { proofs_write_all("&", arena, parts, out); },
         logic::SolverTerm::Or(parts) => { proofs_write_all("|", arena, parts, out); },
         logic::SolverTerm::Other => { out.push_str("o"); },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            id = __nikaia_next;
+        }
     }
 }
 

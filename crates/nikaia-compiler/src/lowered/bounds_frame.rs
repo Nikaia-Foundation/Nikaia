@@ -221,6 +221,10 @@ pub(crate) fn frame_lambda_aliases(receiver: &Expr, args: &[Expr], roots: &colle
 }
 
 pub(crate) fn frame_source(expr: &Expr, roots: &collections::BTreeMap<String, String>, aliases: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let path = path_of(expr, words);
     if path.is_some() {
         let found = nikaia_std::index::or(path, || "".into());
@@ -229,16 +233,22 @@ pub(crate) fn frame_source(expr: &Expr, roots: &collections::BTreeMap<String, St
         return None;
     }
     match expr {
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); frame_source(base, roots, aliases, words) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); frame_source(base, roots, aliases, words) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); frame_source(base, roots, aliases, words) },
-        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); frame_source(receiver, roots, aliases, words) },
-        Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); frame_source(receiver, roots, aliases, words) },
-        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); frame_source(value, roots, aliases, words) },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); frame_source(expr, roots, aliases, words) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); frame_source(inner, roots, aliases, words) },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); frame_source(expr, roots, aliases, words) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
+        Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); break '__nikaia_again value },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -511,6 +521,10 @@ pub(crate) fn fields_types(program: &Program, words: &winnow_grammar::InternerCo
 }
 
 pub(crate) fn fields_type_of(expr: &Expr, words: &winnow_grammar::InternerContext, scan: &FieldsScan) -> String {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(v, _) => {
             let v = *v;
@@ -534,7 +548,7 @@ pub(crate) fn fields_type_of(expr: &Expr, words: &winnow_grammar::InternerContex
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return fields_items_of(base, words, scan) },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if words.resolve(method) == "clone" && args.is_empty() { return fields_type_of(receiver, words, scan); }
+            if words.resolve(method) == "clone" && args.is_empty() { return break '__nikaia_again receiver; }
             let of = fields_type_of(receiver, words, scan);
             if of.is_empty() { return String::from(""); }
             let path = format!("{}.{}()", of, words.resolve(method));
@@ -554,9 +568,19 @@ pub(crate) fn fields_type_of(expr: &Expr, words: &winnow_grammar::InternerContex
         },
         _ => return String::from(""),
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn fields_items_of(expr: &Expr, words: &winnow_grammar::InternerContext, scan: &FieldsScan) -> String {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(v, _) => { let v = *v; return nikaia_std::index::or(match scan.items.get(nikaia_std::index::as_text(&(words.resolve(v)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -575,10 +599,16 @@ pub(crate) fn fields_items_of(expr: &Expr, words: &winnow_grammar::InternerConte
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let m = words.resolve(method);
-            if (m == "clone" || m == "iter") && args.is_empty() { return fields_items_of(receiver, words, scan); }
+            if (m == "clone" || m == "iter") && args.is_empty() { return break '__nikaia_again receiver; }
             return String::from("");
         },
         _ => return String::from(""),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -907,16 +937,20 @@ pub(crate) fn fields_inits(fields: &[FieldInit], of: &str, words: &winnow_gramma
 }
 
 pub(crate) fn fields_expr(expr: &Expr, words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             fields_lose(words.resolve(name), scan);
-            fields_expr(base, words, scan);
+            break '__nikaia_again base;
         },
         Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             fields_lose(words.resolve(name), scan);
-            fields_expr(base, words, scan);
+            break '__nikaia_again base;
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -924,7 +958,7 @@ pub(crate) fn fields_expr(expr: &Expr, words: &winnow_grammar::InternerContext, 
                 Expr::Field { base: owner, .. } => { let owner = nikaia_std::boxed::open(owner); fields_expr(owner, words, scan); },
                 _ => { fields_expr(base, words, scan); },
             }
-            fields_expr(index, words, scan);
+            break '__nikaia_again index;
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -1004,22 +1038,22 @@ pub(crate) fn fields_expr(expr: &Expr, words: &winnow_grammar::InternerContext, 
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             fields_expr(value, words, scan);
-            fields_expr(count, words, scan);
+            break '__nikaia_again count;
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); fields_expr(inner, words, scan); },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             fields_expr(lhs, words, scan);
-            fields_expr(rhs, words, scan);
+            break '__nikaia_again rhs;
         },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); fields_expr(inner, words, scan); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); fields_expr(inner, words, scan); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); fields_maybe((value).as_ref(), words, scan); },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); fields_expr(inner, words, scan); },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             fields_expr(value, words, scan);
-            fields_expr(fallback, words, scan);
+            break '__nikaia_again fallback;
         },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
@@ -1035,6 +1069,12 @@ pub(crate) fn fields_expr(expr: &Expr, words: &winnow_grammar::InternerContext, 
             }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

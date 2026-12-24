@@ -1142,13 +1142,17 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
 }
 
 pub(crate) fn a_variable_in(ty: &Ty, name: &str) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Var { name: written, .. } => written == name,
         Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { a_variable_in(arg, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_variable_in(part, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_variable_in(inner, name) },
-        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); a_variable_in(item, name) },
-        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); a_variable_in(item, name) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
+        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
         Ty::Fn { params, result, .. } => {
             let result = nikaia_std::boxed::open(result);
             ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { a_variable_in(param, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || a_variable_in(&nikaia_std::index::or(match result {
@@ -1157,6 +1161,12 @@ pub(crate) fn a_variable_in(ty: &Ty, name: &str) -> bool {
             }, || Ty::Unknown), name)
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

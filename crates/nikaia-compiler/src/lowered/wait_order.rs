@@ -353,10 +353,20 @@ pub(crate) fn wait_order_made_by(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_callee_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, made: &str) -> bool {
+    let mut func = func;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match func {
         Expr::Path(segments, _) => segments.len() == 2 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "channel" && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == made,
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); wait_order_callee_is(world, base, made) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            func = __nikaia_next;
+        }
     }
 }
 
@@ -417,6 +427,10 @@ pub(crate) fn wait_order_span(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(sym, _) => {
             let sym = *sym;
@@ -501,14 +515,14 @@ pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             wait_order_expr(walk, world, start);
-            wait_order_expr(walk, world, end);
+            break '__nikaia_again end;
         },
         Expr::Tuple(items, _) => { wait_order_all(walk, world, items); },
         Expr::ListLit { items, .. } => { wait_order_all(walk, world, items); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             wait_order_expr(walk, world, value);
-            wait_order_expr(walk, world, count);
+            break '__nikaia_again count;
         },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -523,33 +537,33 @@ pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
             wait_order_expr(walk, world, receiver);
             wait_order_all(walk, world, args);
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); wait_order_expr(walk, world, base); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); wait_order_expr(walk, world, base); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::StructLit { fields, .. } => { wait_order_fields(walk, world, fields); },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             wait_order_expr(walk, world, base);
             wait_order_fields(walk, world, fields);
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); wait_order_expr(walk, world, expr); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             wait_order_expr(walk, world, lhs);
-            wait_order_expr(walk, world, rhs);
+            break '__nikaia_again rhs;
         },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); wait_order_expr(walk, world, inner); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); wait_order_expr(walk, world, inner); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); wait_order_expr(walk, world, expr); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); wait_order_maybe(walk, world, (value).as_ref()); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             wait_order_expr(walk, world, base);
-            wait_order_expr(walk, world, index);
+            break '__nikaia_again index;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             wait_order_expr(walk, world, value);
-            wait_order_expr(walk, world, fallback);
+            break '__nikaia_again fallback;
         },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
@@ -560,6 +574,12 @@ pub(crate) fn wait_order_expr(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '
         Expr::Unsafe(b, _) => { wait_order_block(walk, world, b); },
         Expr::Closure { body, .. } => { wait_order_block(walk, world, body); },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

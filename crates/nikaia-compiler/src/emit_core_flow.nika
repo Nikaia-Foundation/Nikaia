@@ -1430,6 +1430,14 @@ impl EmitState {
 			out.push(")")
 			return
 		}
+		// **One a test proved is never made** (#4761): what the left side
+		// holds may then outlive this pass.
+		if self.facts.unmade_fallbacks.contains(node_key(node)) {
+			out.push("match ")
+			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			out.push(" { Some(__nikaia_value) => __nikaia_value, None => unreachable!() }")
+			return
+		}
 		// **A value made here beside a view goes into a slot** (#1256): the
 		// slot is declared before the statement and filled only on `None`, so
 		// the fallback runs only then, is not copied, and outlives the `??`.

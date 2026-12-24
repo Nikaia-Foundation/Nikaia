@@ -654,19 +654,29 @@ pub(crate) fn emit_choice_leaves<'a>(value: &'a Expr, out: &mut Vec<&'a Expr>) {
 }
 
 pub(crate) fn either_catch_value<'r: 'a, 'a>(value: &'r Expr, lets: &mut Vec<&'a Block>) -> &'r Expr {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &'_ Expr = '__nikaia_again: { return {
     match value {
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return either_catch_value(inner, lets) },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         Expr::AsyncGroup(block, _, _, _, _) => {
             let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return value };
             lets.push(block);
-            return either_catch_value(tail, lets);
+            return break '__nikaia_again tail;
         },
         Expr::Block(block, _) => {
             let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return value };
             lets.push(block);
-            return either_catch_value(tail, lets);
+            return break '__nikaia_again tail;
         },
         _ => return value,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

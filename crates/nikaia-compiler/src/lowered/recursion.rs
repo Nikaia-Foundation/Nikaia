@@ -364,16 +364,30 @@ pub(crate) fn rec_names(block: &Block, words: &winnow_grammar::InternerContext, 
 }
 
 pub(crate) fn rec_root(expr: &Expr, words: &winnow_grammar::InternerContext) -> String {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); rec_root(base, words) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); rec_root(base, words) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); rec_root(base, words) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => String::from(""),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
 pub(crate) fn rec_inside(expr: &Expr, env: &collections::BTreeMap<String, Vec<(i64, bool)>>, words: &winnow_grammar::InternerContext) -> Vec<(i64, bool)> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::index::or(match env.get(nikaia_std::index::as_text(&(words.resolve(name)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -382,12 +396,12 @@ pub(crate) fn rec_inside(expr: &Expr, env: &collections::BTreeMap<String, Vec<(i
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); rec_strictly(&rec_inside(base, env, words)) },
         Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); rec_strictly(&rec_inside(base, env, words)) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); match index {
-            Expr::Range { .. } => rec_inside(base, env, words),
+            Expr::Range { .. } => break '__nikaia_again base,
             _ => rec_strictly(&rec_inside(base, env, words)),
         } },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
-            if rec_leaves(fallback) { rec_inside(value, env, words) } else { vec![] }
+            if rec_leaves(fallback) { break '__nikaia_again value } else { vec![] }
         },
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -398,6 +412,12 @@ pub(crate) fn rec_inside(expr: &Expr, env: &collections::BTreeMap<String, Vec<(i
             rec_inside_method(words.resolve(method), rec_inside(receiver, env, words))
         },
         _ => vec![],
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -536,6 +556,10 @@ pub(crate) fn rec_for(iter: &Expr, body: &Block, at: i64, facts: &CheckFacts, li
 }
 
 pub(crate) fn rec_walked(iter: &Expr, facts: &CheckFacts, library: &Ledger, words: &winnow_grammar::InternerContext) -> String {
+    let mut iter = iter;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     if facts.std_lengths.contains(&(id_of(iter) as i64)) { return String::from(""); }
     match iter {
         Expr::Range { .. } => return String::from(""),
@@ -553,13 +577,13 @@ pub(crate) fn rec_walked(iter: &Expr, facts: &CheckFacts, library: &Ledger, word
                 Some(__nikaia_it) => Some(__nikaia_it.is_sync()),
                 None => None,
             }, || true) && key.starts_with("io::") { return String::from("a stream, which ends when its source does"); }
-            return rec_walked(receiver, facts, library, words);
+            return break '__nikaia_again receiver;
         },
         Expr::Variable(_, _) => return String::from(""),
         Expr::Field { .. } => return String::from(""),
         Expr::SafeField { .. } => return String::from(""),
         Expr::Index { .. } => return String::from(""),
-        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return rec_walked(value, facts, library, words) },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return break '__nikaia_again value },
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
             let named = nikaia_std::index::or(called_name(words, func), || "".into());
@@ -567,9 +591,19 @@ pub(crate) fn rec_walked(iter: &Expr, facts: &CheckFacts, library: &Ledger, word
         },
         _ => return String::from(""),
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            iter = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn rec_plain_argument(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::LitInt { .. } => true,
         Expr::LitFloat(_, _) => true,
@@ -578,11 +612,17 @@ pub(crate) fn rec_plain_argument(expr: &Expr) -> bool {
         Expr::LitNull(_) => true,
         Expr::Variable(_, _) => true,
         Expr::Field { .. } => true,
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); rec_plain_argument(base) },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); rec_plain_argument(inner) },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); rec_plain_argument(inner) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); rec_plain_argument(lhs) && rec_plain_argument(rhs) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

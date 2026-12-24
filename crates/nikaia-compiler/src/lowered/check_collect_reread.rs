@@ -162,14 +162,24 @@ pub(crate) fn reread_named(words: &winnow_grammar::InternerContext, expr: &Expr)
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_root(words: &winnow_grammar::InternerContext, expr: &Expr) -> String {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(..) => reread_named(words, expr),
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); reread_root(words, base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            if args.is_empty() && config.is_empty() { reread_root(words, receiver) } else { String::from("") }
+            if args.is_empty() && config.is_empty() { break '__nikaia_again receiver } else { String::from("") }
         },
         _ => String::from(""),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -387,6 +397,10 @@ pub(crate) fn reread_ascii_compared(words: &winnow_grammar::InternerContext, ite
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, list: &str, uses: &mut RereadUses) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     if !uses.ok { return; }
     match expr {
         Expr::Variable(..) => {
@@ -402,7 +416,7 @@ pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, 
                 return;
             }
             reread_expr(words, base, list, uses);
-            reread_expr(words, index, list, uses);
+            break '__nikaia_again index;
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -411,10 +425,10 @@ pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, 
                 if reread_ascii_compared(words, rhs, lhs, list, uses) { return; }
             }
             reread_expr(words, lhs, list, uses);
-            reread_expr(words, rhs, list, uses);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_expr(words, expr, list, uses); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_expr(words, expr, list, uses); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if reread_named(words, receiver) == list {
@@ -444,13 +458,13 @@ pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, 
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             reread_expr(words, value, list, uses);
-            reread_expr(words, fallback, list, uses);
+            break '__nikaia_again fallback;
         },
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
             match value {
                 None => { },
-                Some(given) => { reread_expr(words, given, list, uses); },
+                Some(given) => { break '__nikaia_again given; },
             }
         },
         Expr::LitInt { .. } => { },
@@ -465,6 +479,12 @@ pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, 
             if reread_mentions(words, expr, list) { uses.ok = false; }
             if reread_mentions_any(words, expr, &uses.aliases) { uses.ascii = false; }
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -565,11 +585,15 @@ pub(crate) fn reread_one_walk_by_index(words: &winnow_grammar::InternerContext, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_bounded_by(words: &winnow_grammar::InternerContext, cond: &Expr, list: &str, index: &str) -> bool {
+    let mut cond = cond;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match cond {
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             match op {
-                BinaryOp::And => { return reread_bounded_by(words, lhs, list, index); },
+                BinaryOp::And => { return break '__nikaia_again lhs; },
                 BinaryOp::Lt => { return reread_named(words, lhs) == index && reread_length_of(words, rhs) == list; },
                 _ => { },
             }
@@ -577,13 +601,23 @@ pub(crate) fn reread_bounded_by(words: &winnow_grammar::InternerContext, cond: &
         _ => { },
     }
     false
+} };
+        #[allow(unused_assignments)]
+        {
+            cond = __nikaia_next;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_length_of(words: &winnow_grammar::InternerContext, expr: &Expr) -> String {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return reread_length_of(words, expr); },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if args.is_empty() && words.resolve(method) == "len" { return reread_named(words, receiver); }
@@ -591,6 +625,12 @@ pub(crate) fn reread_length_of(words: &winnow_grammar::InternerContext, expr: &E
         _ => { },
     }
     String::from("")
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -613,10 +653,20 @@ pub(crate) fn reread_adds(op: Option<&BinaryOp>) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_literal(expr: &Expr) -> i64 {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { -1 } else { i64::try_from(value).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")) } },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_literal(expr) },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         _ => -1,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -736,8 +786,12 @@ pub(crate) fn reread_prefix(words: &winnow_grammar::InternerContext, cond: &Expr
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_start(words: &winnow_grammar::InternerContext, expr: &Expr, under: &mut Vec<(String, i64)>, facts: &collections::BTreeMap<String, String>) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return reread_start(words, expr, under, facts); },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
         Expr::LitInt { .. } => {
             let value = reread_literal(expr);
             if value == 0 { return Some(String::from("")); }
@@ -769,6 +823,12 @@ pub(crate) fn reread_start(words: &winnow_grammar::InternerContext, expr: &Expr,
         _ => { },
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -893,6 +953,10 @@ pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &Expr, nested: bool, index: &mut RereadIndex) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     if !index.ok { return; }
     match expr {
         Expr::Variable(..) => { if index.names.contains(nikaia_std::index::as_text(&(reread_named(words, expr)))) { index.ok = false; } },
@@ -900,7 +964,7 @@ pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &
             let base = nikaia_std::boxed::open(base); let at = nikaia_std::boxed::open(at);
             if reread_named(words, base) == index.list && index.names.contains(nikaia_std::index::as_text(&(reread_named(words, at)))) { return; }
             reread_index_expr(words, base, nested, index);
-            reread_index_expr(words, at, nested, index);
+            break '__nikaia_again at;
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -909,10 +973,10 @@ pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &
                 if index.names.contains(nikaia_std::index::as_text(&(reread_named(words, rhs)))) && reread_length_of(words, lhs) == index.list { return; }
             }
             reread_index_expr(words, lhs, nested, index);
-            reread_index_expr(words, rhs, nested, index);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_index_expr(words, expr, nested, index); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_index_expr(words, expr, nested, index); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             for setting in config.iter() { if reread_mentions_any(words, &setting.value, &index.names) { index.ok = false; } }
@@ -941,13 +1005,13 @@ pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             reread_index_expr(words, value, nested, index);
-            reread_index_expr(words, fallback, nested, index);
+            break '__nikaia_again fallback;
         },
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
             match value {
                 None => { },
-                Some(given) => { reread_index_expr(words, given, nested, index); },
+                Some(given) => { break '__nikaia_again given; },
             }
         },
         Expr::LitInt { .. } => { },
@@ -959,6 +1023,12 @@ pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &
         Expr::Break(..) => { },
         Expr::Continue(..) => { },
         _ => { if reread_mentions_any(words, expr, &index.names) { index.ok = false; } },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -1075,6 +1145,10 @@ pub(crate) fn reread_calls_stmt(words: &winnow_grammar::InternerContext, stmt: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_calls_expr(words: &winnow_grammar::InternerContext, expr: &Expr, calls: &mut RereadCalls) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     if !calls.ok { return; }
     match expr {
         Expr::Call { func, args, config, .. } => {
@@ -1099,22 +1173,22 @@ pub(crate) fn reread_calls_expr(words: &winnow_grammar::InternerContext, expr: &
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             reread_calls_expr(words, lhs, calls);
-            reread_calls_expr(words, rhs, calls);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_calls_expr(words, expr, calls); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_calls_expr(words, expr, calls); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); reread_calls_expr(words, inner, calls); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             reread_calls_expr(words, receiver, calls);
             for arg in args.iter() { reread_calls_expr(words, arg, calls); }
             for setting in config.iter() { reread_calls_expr(words, &setting.value, calls); }
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); reread_calls_expr(words, base, calls); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             reread_calls_expr(words, base, calls);
-            reread_calls_expr(words, index, calls);
+            break '__nikaia_again index;
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
@@ -1132,16 +1206,22 @@ pub(crate) fn reread_calls_expr(words: &winnow_grammar::InternerContext, expr: &
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             reread_calls_expr(words, value, calls);
-            reread_calls_expr(words, fallback, calls);
+            break '__nikaia_again fallback;
         },
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
             match value {
                 None => { },
-                Some(given) => { reread_calls_expr(words, given, calls); },
+                Some(given) => { break '__nikaia_again given; },
             }
         },
         _ => { if reread_mentions(words, expr, &calls.name) { calls.ok = false; } },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

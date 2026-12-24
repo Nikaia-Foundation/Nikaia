@@ -129,6 +129,8 @@ pub struct CheckLambdaReturn {
 /// **What the walk of a body keeps beside the scope**: see the Rust `Checker`'s
 /// history for each field's reason; the comments here say what it is.
 pub struct CheckFlow {
+	/// What the walk leaves of a body with a self call at its end (#4761).
+	pub tails: TailWalk,
 	/// The bounds the `comptime` being computed raised: steps and bytes.
 	pub raised: (u64?, u64?),
 	/// Whether this walk computes build-time values at all.
@@ -792,6 +794,7 @@ impl CheckFlow {
 	/// The flow at the start of a body's walk.
 	pub fn start(computes: bool, harvesting: bool) -> CheckFlow {
 		return CheckFlow {
+			tails: TailWalk::nothing(),
 			raised: (null, null),
 			computes: computes,
 			option_values: Vec(),

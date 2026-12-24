@@ -522,8 +522,12 @@ impl EmitState {
 }
 
 pub(crate) fn emit_keeps_received_on(world: &EmitWorld<'_, '_, '_, '_, '_>, value: &Expr) -> Option<String> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return emit_keeps_received_on(world, value) },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return break '__nikaia_again value },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if emit_text(world, method) != "recv" || !args.is_empty() { return None; }
@@ -533,6 +537,12 @@ pub(crate) fn emit_keeps_received_on(world: &EmitWorld<'_, '_, '_, '_, '_>, valu
             };
         },
         _ => return None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

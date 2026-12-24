@@ -379,17 +379,27 @@ pub(crate) fn a_whole_view(ty: &Ty) -> bool {
 }
 
 pub(crate) fn holds_a_view(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { args, view, .. } => { let view = *view; view || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         Ty::Var { view, .. } => { let view = *view; view },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); holds_a_view(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); nikaia_std::index::or(match result {
             Some(__nikaia_it) => Some(__nikaia_it.holds_views()),
             None => None,
         }, || false) },
-        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); holds_a_view(item) },
+        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -1249,10 +1259,20 @@ impl Ty {
         }
     }
     pub(crate) fn is_seen(&self) -> bool {
-        match self {
+        let mut __nikaia_self = self;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Self = '__nikaia_again: { return {
+        match __nikaia_self {
             Ty::Named { name, args, .. } => name == SEEN && args.len() == 1,
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_seen() },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                __nikaia_self = __nikaia_next;
+            }
         }
     }
     pub fn unseen(&self) -> Ty {
@@ -1273,12 +1293,22 @@ impl Ty {
         }
     }
     pub fn is_a_view(&self) -> bool {
-        match self {
+        let mut __nikaia_self = self;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Self = '__nikaia_again: { return {
+        match __nikaia_self {
             Ty::Named { view, .. } => { let view = *view; view },
             Ty::Var { view, .. } => { let view = *view; view },
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_a_view() },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
             Ty::Pointed { slice, mutable, .. } => { let mutable = *mutable; let slice = *slice; slice && !mutable },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                __nikaia_self = __nikaia_next;
+            }
         }
     }
     pub fn fits(&self, expected: &Ty) -> bool {
@@ -1490,12 +1520,22 @@ pub(crate) fn nullable_fits(found: &Ty, wanted: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn open_integer_fits(place: &Ty) -> bool {
+    let mut place = place;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match place {
         Ty::Named { name, args, .. } => args.is_empty() && an_integer_name(name),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); open_integer_fits(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Var { .. } => true,
         Ty::Unknown | Ty::OpenInteger => true,
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            place = __nikaia_next;
+        }
     }
 }
 
@@ -1533,6 +1573,11 @@ pub(crate) fn parameterised_name(name: &str, args: &[Ty], view: bool, parameters
 }
 
 pub fn bind(pattern: &Ty, actual: &Ty, out: &mut collections::BTreeMap<String, Ty>) {
+    let mut pattern = pattern;
+    let mut actual = actual;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Ty, &Ty) = '__nikaia_again: { return {
     match pattern {
         Ty::Var { name, .. } => {
             let before = out.get(nikaia_std::index::as_text(&name));
@@ -1563,11 +1608,18 @@ pub fn bind(pattern: &Ty, actual: &Ty, out: &mut collections::BTreeMap<String, T
         Ty::Nullable(inner) => {
             let inner = nikaia_std::boxed::open(inner);
             match actual {
-                Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); bind(inner, held, out); },
+                Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); break '__nikaia_again (inner, held); },
                 _ => { },
             }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next.0;
+            actual = __nikaia_next.1;
+        }
     }
 }
 
@@ -1655,11 +1707,21 @@ pub(crate) fn substituted(name: &str, view: bool, bound: &collections::BTreeMap<
 }
 
 pub(crate) fn views_text_slots(ty: &Ty, bound: &collections::BTreeMap<String, Ty>, owned: bool) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Var { name, view } => { let view = *view; view && text_bound(name, bound, owned) },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); views_text_slots(inner, bound, owned) },
-        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); views_text_slots(item, bound, owned) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

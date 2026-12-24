@@ -60,6 +60,10 @@ pub(crate) fn leaves_here(e: &Expr, throwing: &mut impl FnMut(&Expr) -> bool, wi
 }
 
 pub(crate) fn leaves_within(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, with_continue: bool, in_loop: bool) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     if leaves_here(expr, &mut &mut *throwing, with_continue, in_loop) { return true; }
     for hole in holes_of(expr) { if leaves_within(&hole, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) { return true; } }
     match expr {
@@ -71,19 +75,19 @@ pub(crate) fn leaves_within(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool
         Expr::MethodCall { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); leaves_within(receiver, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) || any_leaves_within(args, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) || config_leaves_within(config, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
         Expr::SafeMethod { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); leaves_within(receiver, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) || any_leaves_within(args, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) || config_leaves_within(config, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); leaves_within(lhs, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) || leaves_within(rhs, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); leaves_within(expr, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); leaves_within(inner, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); leaves_within(inner, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); leaves_within(inner, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); leaves_within(expr, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); leaves_within(base, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); leaves_within(base, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); leaves_within(base, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) || leaves_within(index, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
         Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); leaves_within(start, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) || leaves_within(end, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
         Expr::Tuple(parts, _) => any_leaves_within(parts, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop),
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); leaves_within(value, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) || leaves_within(fallback, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); leaves_within(expr, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); leaves_within(cond, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
+        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); break '__nikaia_again cond },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             if leaves_within(value, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) { return true; }
@@ -100,6 +104,12 @@ pub(crate) fn leaves_within(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool
             false
         },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

@@ -554,6 +554,9 @@ pub struct CheckFacts {
 	/// slot declared before the statement, filled only on `null`; `true`
 	/// where the answer is a view of text.
 	pub slot_fallbacks: collections::BTreeMap[i64, bool],
+	/// Those of `slot_fallbacks` whose left side a test proved not `null`
+	/// (#4761): the fallback is never made, and has no slot.
+	pub unmade_fallbacks: collections::BTreeSet[i64],
 	pub optional_fallbacks: collections::BTreeSet[i64],
 	pub flat_reads: collections::BTreeSet[i64],
 	/// **Where each `async e` task is waited for**, by the `async` node
@@ -710,6 +713,9 @@ pub struct CheckFacts {
 	/// of a turn-local function. The emitter opens the body with a
 	/// `block::Turn`, which goes back to the mark on every way out.
 	pub turn_loops: collections::BTreeSet[i64],
+	/// **The self calls that start their function's body again** (#4761), by
+	/// the function's key (`tail_calls.nika`).
+	pub tail_calls: collections::BTreeMap[String, Vec[TailCall]],
 	/// **The arguments lent in a turn that are not dropped** (ADR-327 D18,
 	/// *Built whole in the turn*), by the argument's key: the result of a
 	/// call that builds it whole in the turn, of a type that holds nothing
@@ -1723,6 +1729,7 @@ impl CheckFacts {
 			text_owned_fallbacks: collections::BTreeSet(),
 			lent_map_fallbacks: collections::BTreeSet(),
 			slot_fallbacks: collections::BTreeMap(),
+			unmade_fallbacks: collections::BTreeSet(),
 			map_gets: collections::BTreeSet(),
 			optional_fallbacks: collections::BTreeSet(),
 			flat_reads: collections::BTreeSet(),
@@ -1759,6 +1766,7 @@ impl CheckFacts {
 			grown_outside: collections::BTreeSet(),
 			placed_maps: collections::BTreeSet(),
 			turn_loops: collections::BTreeSet(),
+			tail_calls: collections::BTreeMap(),
 			unwalked_in_turn: collections::BTreeSet(),
 			view_list_rebinds: collections::BTreeMap(),
 			view_list_rebound: collections::BTreeSet(),

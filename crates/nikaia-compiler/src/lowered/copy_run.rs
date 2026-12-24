@@ -384,6 +384,10 @@ pub(crate) fn copy_run_original(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn copy_run_mentions(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, x: &str) -> i64 {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; return if world.words.resolve(name) == x { 1 } else { 0 } },
         Expr::Call { func, args, config, .. } => {
@@ -401,13 +405,19 @@ pub(crate) fn copy_run_mentions(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
             return n;
         },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); return copy_run_mentions(world, lhs, x) + copy_run_mentions(world, rhs, x) },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return copy_run_mentions(world, inner, x) },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return copy_run_mentions(world, inner, x) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return copy_run_mentions(world, base, x) },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); return copy_run_mentions(world, base, x) + copy_run_mentions(world, index, x) },
         Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); return copy_run_mentions(world, start, x) + copy_run_mentions(world, end, x) },
         Expr::LitInt { .. } | Expr::LitStr { .. } | Expr::LitBool(_, _) | Expr::LitFloat(_, _) | Expr::LitChar(_, _) | Expr::LitNull(_) => return 0,
         _ => return copy_run_unwalked(world, expr, x),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -430,6 +440,10 @@ pub(crate) fn copy_run_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn copy_run_only_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, c: &str, elements: bool) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; return world.words.resolve(name) != c },
         Expr::Call { func, args, config, .. } => {
@@ -469,14 +483,20 @@ pub(crate) fn copy_run_only_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
             if !copy_run_only_read(world, cond, c, elements) || !copy_run_block_only_reads(world, then_branch, c, elements) { return false; }
             return copy_run_block_only_reads(world, match else_branch { Some(__nikaia_value) => __nikaia_value, None => return true }, c, elements);
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return copy_run_only_read(world, inner, c, elements) },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return copy_run_only_read(world, inner, c, elements) },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             if copy_run_variable(world.words, base) == c { return false; }
-            return copy_run_only_read(world, base, c, elements);
+            return break '__nikaia_again base;
         },
         _ => return copy_run_unwalked(world, expr, c) == 0,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

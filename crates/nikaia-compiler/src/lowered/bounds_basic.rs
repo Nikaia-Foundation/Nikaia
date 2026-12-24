@@ -334,10 +334,20 @@ pub(crate) fn changes_through(receiver: &Expr, method: &str, list: &str, words: 
 }
 
 pub(crate) fn written_place(target: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut target = target;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match target {
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); written_place(base, words) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); nikaia_std::index::or_maybe(path_of(target, words), || written_place(base, words)) },
         _ => path_of(target, words),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            target = __nikaia_next;
+        }
     }
 }
 
@@ -516,6 +526,10 @@ pub(crate) fn seek_maybe_block(block: Option<&Block>, seek: &Seek, words: &winno
 pub(crate) fn seek_maybe(expr: Option<&Expr>, seek: &Seek, words: &winnow_grammar::InternerContext) -> bool { seek_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return false }, seek, words) }
 
 pub(crate) fn seek_expr(expr: &Expr, seek: &Seek, words: &winnow_grammar::InternerContext) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     if expression_says(expr, seek, words) { return true; }
     match seek {
         Seek::ValuesRead(name) => { match expr {
@@ -536,18 +550,18 @@ pub(crate) fn seek_expr(expr: &Expr, seek: &Seek, words: &winnow_grammar::Intern
         Expr::LitInterpolated { parts, .. } => seek_holes(parts, seek, words),
         Expr::If { cond, then_branch, else_branch, .. } => { let cond = nikaia_std::boxed::open(cond); seek_expr(cond, seek, words) || seek_block(then_branch, seek, words) || seek_maybe_block((else_branch).as_ref(), seek, words) },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); seek_expr(func, seek, words) || seek_all(args, seek, words) || seek_config(config, seek, words) },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); seek_expr(body, seek, words) },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again body },
         Expr::MethodCall { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); seek_expr(receiver, seek, words) || seek_all(args, seek, words) || seek_config(config, seek, words) },
         Expr::SafeMethod { receiver, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); seek_expr(receiver, seek, words) || seek_all(args, seek, words) || seek_config(config, seek, words) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); seek_expr(base, seek, words) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); seek_expr(base, seek, words) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::StructLit { fields, .. } => seek_fields(fields, seek, words),
         Expr::With { base, fields, .. } => { let base = nikaia_std::boxed::open(base); seek_expr(base, seek, words) || seek_fields(fields, seek, words) },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); seek_expr(expr, seek, words) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); seek_expr(inner, seek, words) },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); seek_expr(inner, seek, words) },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); seek_expr(inner, seek, words) },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); seek_expr(expr, seek, words) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::TryCatch { expr, handler, .. } => { let expr = nikaia_std::boxed::open(expr); seek_expr(expr, seek, words) || seek_block(handler, seek, words) },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); seek_expr(lhs, seek, words) || seek_expr(rhs, seek, words) },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); seek_maybe((value).as_ref(), seek, words) },
@@ -559,6 +573,12 @@ pub(crate) fn seek_expr(expr: &Expr, seek: &Seek, words: &winnow_grammar::Intern
         Expr::Unsafe(b, _) => seek_block(b, seek, words),
         Expr::Closure { body, .. } => seek_block(body, seek, words),
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
