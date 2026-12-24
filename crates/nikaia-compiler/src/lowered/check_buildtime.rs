@@ -93,7 +93,7 @@ impl CheckState {
     pub(crate) fn a_field_written_twice(&mut self, ty: &str, field: &str, span: &Span) { self.findings.push(check_refusal("NK1172", span, format!("You're setting `{}.{}` twice.", ty, field), vec![String::from("Each field gets its value once; Nikaia won't silently pick one of the two.")], Some(format!("Remove one of the two `{}`.", field)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn names_declared_once(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) {
+    pub(crate) fn names_declared_once(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) {
         match item {
             Item::Struct { name, fields, .. } => {
                 let name = *name;
@@ -120,7 +120,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn fields_declared_once(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, fields: &[FieldDef]) {
+    pub(crate) fn fields_declared_once(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, fields: &[FieldDef]) {
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         for field in fields.iter() {
             let written = nikaia_std::block::Text::from(world.words.resolve(field.name).to_string());

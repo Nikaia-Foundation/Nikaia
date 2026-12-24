@@ -108,7 +108,7 @@ pub(crate) fn check_core_args_a_run_parameter(state: &CheckState, world: &CheckW
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], given: &[Ty], code: &Ty, span: &Span) {
+pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], given: &[Ty], code: &Ty, own: bool, span: &Span) {
     let mut at: i64 = 0;
     for p in params.iter() {
         let p = *p;

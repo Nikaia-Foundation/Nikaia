@@ -8835,7 +8835,6 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
         let fact = bounding_each_guarded(walk, each);
         bounding_push(&walk, facts, fact);
     }
-    let held_before = facts.facts.copy_owned();
     rules_result_facts(walk, facts, &name, value, context, words);
     bounding_returned_facts(walk, facts, &name, unwrapped, context, words);
     bounding_relations_push(walk, facts, &name, &relations);
@@ -8856,7 +8855,6 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
     }
     rules_element_facts(walk, facts, &name, value, words);
     rules_ascending_facts(walk, facts, &name, value, context, program, words, &mut &mut *ask);
-    if bounding_nullable_call(value, ty, context, words) { bounding_held_only(walk, facts, &name, &held_before); }
     if whole {
         facts.ints.insert(nikaia_std::block::Text::from(name.to_string()));
         if value_lin.is_some() {
