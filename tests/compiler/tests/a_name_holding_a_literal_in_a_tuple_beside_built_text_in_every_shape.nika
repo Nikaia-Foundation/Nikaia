@@ -1,0 +1,50 @@
+// A choice between a tuple with a name that holds a text literal and a call that builds its text (#4884)
+fn owned(n: i32) -> (i32, String) {
+	return (n, f"text {n}")
+}
+
+fn owned_nested(n: i32) -> (i32, (String, bool)) {
+	return (n, (f"text {n}", true))
+}
+
+fn by_match(which: i32) -> String {
+	let word = "none"
+	let (code, text) = match which {
+		0 => (5, word),
+		1 => owned(6),
+		else => (7, "literal"),
+	}
+	return f"{code} [{text}]"
+}
+
+fn typed_number(short: bool) -> String {
+	let word = "none"
+	let number: i32 = 8
+	let (code, text) = if short { (number, word) } else { owned(9) }
+	return f"{code} [{text}]"
+}
+
+fn nested(short: bool) -> String {
+	let word = "none"
+	let (code, inner) = if short { (10, (word, false)) } else { owned_nested(11) }
+	let (text, built) = inner
+	return f"{code} [{text}] {built}"
+}
+
+fn name_last(short: bool) -> String {
+	let word = "none"
+	let (code, text) = if short { owned(12) } else { (13, word) }
+	return f"{code} [{text}]"
+}
+
+fn main() throws {
+	println(by_match(0))
+	println(by_match(1))
+	println(by_match(2))
+	println(typed_number(true))
+	println(typed_number(false))
+	println(nested(true))
+	println(nested(false))
+	println(name_last(true))
+	println(name_last(false))
+}

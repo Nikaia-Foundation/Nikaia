@@ -201,6 +201,26 @@ jobs:
           export PATH="$PWD/target/release:$PATH"
           cd tests/page-examples && nikaia test
 
+  # **The one name that says the whole run is green**: `develop`'s ruleset asks
+  # for this check, so a changed shard name does not change the ruleset. It
+  # always runs: a job that is skipped counts as passed for a required check.
+  tested:
+    needs: [changes, lint, suite, suite_arm64, examples]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job of this run passed or was not needed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+        run: |
+          echo "changes lint suite suite_arm64 examples: $RESULTS"
+          [ "$CHANGES" = success ] || exit 1
+          for r in $RESULTS; do
+            case $r in success | skipped) ;; *) exit 1 ;; esac
+          done
+
   # **`stage` moves only to a commit `develop` tested** (#437). Every job
   # above ran or was not needed, and none failed: `stage` is fast-forwarded to
   # this run's commit - never to `develop`'s tip, which may have moved on
@@ -211,7 +231,7 @@ jobs:
   # stops the promotion until `develop` has it. A run of `ci/integrator` moves
   # `develop` to its commit first (header).
   promote:
-    needs: [changes, lint, suite, suite_arm64, examples]
+    needs: [changes, lint, suite, suite_arm64, examples, tested]
     if: >-
       always() && github.event_name == 'push'
       && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/ci/integrator')
