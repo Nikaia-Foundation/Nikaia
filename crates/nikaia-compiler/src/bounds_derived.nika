@@ -494,11 +494,11 @@ pub fn bounds_mentions(files: ref Vec[ref BoundsBeside]) -> BoundsMentions {
 	let mut valued: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for file in files {
 		for name in file.called {
-			called.insert(name.clone(), (called[name] ?? 0) + 1)
+			called.insert(name.clone(), (called[name] ?? 0).wrapping_add(1))
 		}
 		for name in file.names {
 			if !file.called.contains(name) {
-				valued.insert(name.clone(), (valued[name] ?? 0) + 1)
+				valued.insert(name.clone(), (valued[name] ?? 0).wrapping_add(1))
 			}
 		}
 	}

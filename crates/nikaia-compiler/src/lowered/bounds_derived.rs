@@ -250,8 +250,8 @@ pub fn bounds_mentions(files: &[&BoundsBeside]) -> BoundsMentions {
     let mut valued: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for file in files.iter() {
         let file = *file;
-        for name in file.called.iter() { called.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&called, name), || 0) + 1); }
-        for name in file.names.iter() { if !file.called.contains(nikaia_std::index::as_text(&name)) { valued.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&valued, name), || 0) + 1); } }
+        for name in file.called.iter() { called.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&called, name), || 0).wrapping_add(1)); }
+        for name in file.names.iter() { if !file.called.contains(nikaia_std::index::as_text(&name)) { valued.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&valued, name), || 0).wrapping_add(1)); } }
     }
     BoundsMentions { called, valued }
 }
