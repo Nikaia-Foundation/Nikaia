@@ -931,7 +931,7 @@ fn rules_candidates(
 	let mut unread: collections::BTreeSet[String] = collections::BTreeSet()
 	for name in dropped {
 		let at = name.find(".") ?? continue
-		if lists.contains_key(name.before(at.start)) && !name.contains("#") {
+		if lists.contains_key(name.before(at.start)) && !name.contains("#") && !name.ends_with("=") {
 			unread.insert(name.clone())
 		}
 	}

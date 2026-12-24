@@ -344,6 +344,13 @@ the call has returned and nowhere else. It may speak of the arguments too
 the call has returned on its path: not past an `&&`, a `??` or a branch that
 may have passed the call over.
 
+*Amended 2026-12-24 (#4841):* an `assert` may be proved by such a relation: a
+claim the compiler has the fact for is not refused. The claim prover searches
+none itself; what the bounds walk finds is handed to it, and the claims still
+open are asked once more. A relation found on a walk that took a claim still
+open as a fact is not used, since it could prove the claim it rests on. A
+relation of another package's function proves no claim (`NK1263`).
+
 Which relations are tried is the walk's: those its [ADR-prover-walk-v1](adr-prover-walk-v1.md) D1 queries at the call
 sites need (the result against an argument it is compared with, against
 the lengths it indexes), not every one that holds.

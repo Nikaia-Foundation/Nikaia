@@ -8,6 +8,28 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1812] — 2026-12-24
+
+**The bounds report looks a line up in a table of line starts (#727)**
+- `nikaia check --bounds` and the checks' report find the line of a site by a binary search in a table of where the lines start; until now they counted from the top of the file for every site. What is printed does not change; checking `scripts/drive.nika` takes about 5 percent fewer instructions.
+
+## [0.0.1811] — 2026-12-24
+
+**The emitter's package tables are made once per program (#727)**
+- **Checking a program of many files does less work.** Every file of a program drew the same tables from the package's ledger (reach graphs, map seeds, own methods, result types); now the first file that needs them makes them and the others read them. The output is unchanged (Part of #727).
+- **An index an inner loop counts on is proved again.** The relation between a counter and a length said nothing about the length being a length, so the prover did not know it is at least zero, and an inner loop's counter lost its outer bounds (Part of #4790).
+
+## [0.0.1810] — 2026-12-24
+
+**The official package `toml`, five wrong bounds proofs gone, more indexes proved, and `retain` for the sets (#4775, #4776, #4737, #4742, #4755, #4739, #4619)**
+- Programs whose index check was left out although the index could lie outside the list are checked again: after a call through a function field that changes its argument (#4775), after a write past an element of a list (`h.walks[i].at = -9`), where a call's result was `null`, and where an `&&`, a `??` or a branch had passed a call over
+- A kept proof walk is taken again only where every fact it read is the same: its key left out the greatest value of a vector's lanes, the narrowing casts and the arguments a call may change (#4776)
+- More indexes are proved without a check: a type's found rules hold where another type's methods fill its lists (#4737), a list keeps its length under a new name (#4742), an `if` that is a value keeps what both its branches know (#4755), and a recursive function's result is bounded by its arguments
+- An `assert` may read a relation between lists that the bounds walk found (Part of #4841)
+- `HashSet` and `BTreeSet` have `retain`, as `Vec` and the maps do (#4739)
+- The official package `toml` (ADR-338): `use toml`, then `toml::read[File](text)` reads a TOML text into a struct the program declares and `toml::write(file)` writes one that reads back as the same value; double-quoted text takes TOML 1.0's escapes (#4619).
+- A package's generic function may hand its type to a typed grammar entry or walk its shape, `toml::read[File](text)`, `toml::write(file)`, for a type only the calling package declares (#4619).
+
 ## [0.0.1809] — 2026-12-24
 
 **The compiler reads, looks up and copies less per package (#727, #4715)**
