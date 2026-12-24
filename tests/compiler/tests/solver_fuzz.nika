@@ -12,6 +12,10 @@
 // `unsat-fixed`, printed with the stub's reason and our engine's answer
 // (#2258). Each file stating `unsat` is then a disagreement and the run
 // exits 1; a file stating `sat` alone exits 0.
+//
+// `fuzz 1 7` is run with the same stub: the fuzzer's own call of z3, on a
+// query in a scratch directory, answers and exits 0 (its query and the
+// negated one are both `sat`, as the stub says).
 use std::env
 use std::fs
 use std::process
@@ -54,6 +58,7 @@ fn main() throws {
 		["fuzz", "--self-test"],
 		["oracle", "--rlimit", "123", "tests/solver/smoke", "tests/solver/pre"],
 		["oracle", "--rlimit", "123", "tests/solver/smoke/sat-interval.smt2"],
+		["fuzz", "1", "7", "--rlimit", "123"],
 	]
 	for args in runs {
 		let mut all: Vec[String] = [

@@ -600,8 +600,8 @@ pub(crate) fn grammar_types_held(bound: &collections::BTreeMap<String, Type>, wo
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         held.extend(ty.generics);
         let name = words.resolve(ty.name);
-        let known = match work.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if opened.insert(nikaia_std::block::Text::from(name.to_string())) { held.reserve(known.fields.iter().size_hint().0); for field in known.fields.iter() { held.push(field.ty.clone()); } }
+        let found = match work.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if opened.insert(nikaia_std::block::Text::from(name.to_string())) { held.reserve(found.fields.iter().size_hint().0); for field in found.fields.iter() { held.push(field.ty.clone()); } }
     }
     held
 }

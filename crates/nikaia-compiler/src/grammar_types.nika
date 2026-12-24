@@ -1040,8 +1040,8 @@ fn grammar_types_rule(
 }
 
 /// **The types a copy is made for, and what a value of one holds**: each
-/// type `bound` names, its parts (`i64` of `Vec[i64]`) and, of a struct the
-/// package declares, its fields' types. The checker says nothing of a copy's
+/// type `bound` names, its parts (`i64` of `Vec[i64]`) and, of a struct this
+/// file declares, its fields' types. The checker says nothing of a copy's
 /// `.clone()` that another copy may need (`NK1350`, #4671).
 fn grammar_types_held(
 	bound: ref collections::BTreeMap[String, Type],
@@ -1059,9 +1059,9 @@ fn grammar_types_held(
 		at += 1
 		held.extend(ty.generics)
 		let name = words.resolve(ty.name)
-		let known = work.structs.get(name) ?? continue
+		let found = work.structs.get(name) ?? continue
 		if opened.insert(name.clone()) {
-			for field in known.fields {
+			for field in found.fields {
 				held.push(field.ty.clone())
 			}
 		}
