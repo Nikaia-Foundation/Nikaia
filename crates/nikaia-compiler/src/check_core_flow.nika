@@ -262,6 +262,113 @@ fn check_core_flow_meet_at_text(
 	return text
 }
 
+/// **Tuples that meet at text part by part** (ADR-text-representation-v2 D4):
+/// `(1, "")` beside a call that answers `(i32, String)` builds its `""` as
+/// text of its own, as `""` alone beside a `String` does; at any depth. An
+/// open number beside a typed one takes its type. `null` where a part does
+/// not meet, and then nothing was built: `builds` is asked only once every
+/// part is known to meet. A tuple that is not written out, a name's or a
+/// call's, has no literal to build and meets only as what it is.
+fn check_core_flow_tuples_meet_at_text(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[CheckArm],
+	span: ref Span,
+	builds: bool,
+) -> Ty? sync {
+	let mut rows: Vec[Vec[Ty]] = []
+	for arm in arms {
+		match arm.ty {
+			Ty::Tuple(parts) => rows.push(parts.clone()),
+			else => return null,
+		}
+	}
+	if rows.len() < 2 {
+		return null
+	}
+	let width = rows[0].len()
+	for row in rows {
+		if row.len() != width {
+			return null
+		}
+	}
+	let mut out: Vec[Ty] = []
+	for p in 0..<width {
+		let mut column: Vec[CheckArm] = []
+		for (arm, row) in arms.iter().zip(rows.iter()) {
+			for part in check_core_flow_arm_parts_at(arm.tail, width, p, row[p]) {
+				column.push(part)
+			}
+		}
+		out.push(check_core_flow_part_meets(state, world, column, span, builds) ?? return null)
+	}
+	return Ty::Tuple(out)
+}
+
+/// One part of an arm that is a tuple, one for each end it is written at.
+fn check_core_flow_arm_parts_at(
+	tail: ref Expr?,
+	width: i64,
+	at: i64,
+	ty: ref Ty,
+) -> Vec[CheckArm] sync {
+	let unwritten = [CheckArm { tail: null, ty: ty.clone() }]
+	let written: ref Expr = tail ?? return unwritten
+	let mut out: Vec[CheckArm] = []
+	for end in tuple_ends(written) {
+		let parts = literal_tuple_parts(end)
+		if parts.len() != width {
+			return unwritten
+		}
+		out.push(CheckArm { tail: parts[at], ty: ty.clone() })
+	}
+	return if out.len() == 0 { unwritten } else { out }
+}
+
+/// What one part of such tuples comes to.
+fn check_core_flow_part_meets(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	column: ref Vec[CheckArm],
+	span: ref Span,
+	builds: bool,
+) -> Ty? sync {
+	let text = check_core_flow_named("String")
+	let mut typed = column[0].ty.clone()
+	for part in column {
+		if part.ty == text || (typed.is_open() && !part.ty.is_open()) {
+			typed = part.ty.clone()
+		}
+	}
+	let mut meets = true
+	for part in column {
+		if part.ty == typed {
+			continue
+		}
+		let tail: ref Expr = part.tail ?? {
+			meets = false
+			continue
+		}
+		if typed == text && ends_in_text(tail) {
+			if builds {
+				state.text_literal(world, text, tail, true)
+			}
+		} else if part.ty.is_open()
+			&& integer_named(typed) != null
+			&& state.number_shaped(world, tail) {
+				if builds {
+					check_core_flow_number_open(state, world, typed, part.tail, span)
+				}
+			} else {
+			meets = false
+		}
+	}
+	if meets {
+		return typed
+	}
+	return check_core_flow_tuples_meet_at_text(state, world, column, span, builds)
+}
+
 /// **A `match` arm whose value is not used** (#596): the arm, and the tail of
 /// the block it is, are statements.
 fn check_core_flow_arm_discarded(mut state: CheckState, body: ref Expr) sync {
@@ -319,6 +426,9 @@ fn check_core_flow_meet(
 	let text = check_core_flow_meet_at_text(state, world, arms, span)
 	if text != null {
 		return text ?? Ty::Unknown
+	}
+	if check_core_flow_tuples_meet_at_text(state, world, arms, span, false) != null {
+		return check_core_flow_tuples_meet_at_text(state, world, arms, span, true) ?? Ty::Unknown
 	}
 	let at_null = state.arms_meet_at_null(world, arms)
 	if at_null != null {

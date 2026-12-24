@@ -189,6 +189,63 @@ pub(crate) fn check_core_flow_meet_at_text(state: &mut CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_tuples_meet_at_text(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>], span: &Span, builds: bool) -> Option<Ty> {
+    let mut rows: Vec<Vec<Ty>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for arm in arms.iter() {
+        match &arm.ty {
+            Ty::Tuple(parts) => { rows.push_in(parts.copy_owned(), nikaia_std::block::place::Block); },
+            _ => { return None; },
+        }
+    }
+    if rows.len() < 2 { return None; }
+    let width = (*unsafe { nikaia_std::proven::read(&rows, (0) as usize) }).len() as i64;
+    for row in rows.iter() { if (row.len() as i64) != width { return None; } }
+    let mut out: Vec<Ty> = vec![];
+    for p in 0..width {
+        let mut column: Vec<CheckArm<'_>> = vec![];
+        for (arm, row) in arms.iter().zip(rows.iter()) { for part in check_core_flow_arm_parts_at(arm.tail, width, p, (&row[(p) as usize])) { column.push(part); } }
+        out.push(match check_core_flow_part_meets(state, world, &column, span, builds) { Some(__nikaia_value) => __nikaia_value, None => return None });
+    }
+    Some(Ty::Tuple(out))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_flow_arm_parts_at<'r>(tail: Option<&'r Expr>, width: i64, at: i64, ty: &Ty) -> Vec<CheckArm<'r>> {
+    let unwritten = vec![CheckArm { tail: None, ty: ty.clone() }];
+    let written: &Expr = match tail { Some(__nikaia_value) => __nikaia_value, None => return unwritten };
+    let mut out: Vec<CheckArm<'_>> = vec![];
+    for end in tuple_ends(written) {
+        let parts = literal_tuple_parts(end);
+        if (parts.len() as i64) != width { return unwritten; }
+        out.push(CheckArm { tail: Some(*(&parts[(at) as usize])), ty: ty.clone() });
+    }
+    if out.is_empty() { unwritten } else { out }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_flow_part_meets(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, column: &[CheckArm<'_>], span: &Span, builds: bool) -> Option<Ty> {
+    let text = check_core_flow_named("String");
+    let mut typed = (&column[0]).ty.clone();
+    for part in column.iter() { if part.ty == text || typed.is_open() && !part.ty.is_open() { typed = part.ty.clone(); } }
+    let mut meets = true;
+    for part in column.iter() {
+        if part.ty == typed { continue; }
+        let tail: &Expr = match part.tail { Some(__nikaia_value) => __nikaia_value, None => {
+            meets = false;
+            continue;
+        } };
+        if typed == text && ends_in_text(tail) { if builds { state.text_literal(world, &text, tail, true); } } else if part.ty.is_open() && integer_named(&typed).is_some() && state.number_shaped(world, tail) { if builds { check_core_flow_number_open(state, world, &typed, part.tail, span); } } else { meets = false; }
+    }
+    if meets { return Some(typed); }
+    check_core_flow_tuples_meet_at_text(state, world, column, span, builds)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_arm_discarded(state: &mut CheckState, body: &Expr) {
     state.discarded.insert(id_of(body) as i64);
     state.discarded.insert(id_of(check_peeled(body)) as i64);
@@ -226,6 +283,7 @@ pub(crate) fn check_core_flow_disagree(state: &mut CheckState, world: &CheckWorl
 pub(crate) fn check_core_flow_meet(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, arms: &[CheckArm<'_>], span: &Span) -> Ty {
     let text = check_core_flow_meet_at_text(state, world, arms, span);
     if text.is_some() { return nikaia_std::index::or(text, || Ty::Unknown); }
+    if check_core_flow_tuples_meet_at_text(state, world, arms, span, false).is_some() { return nikaia_std::index::or(check_core_flow_tuples_meet_at_text(state, world, arms, span, true), || Ty::Unknown); }
     let at_null = state.arms_meet_at_null(world, arms);
     if at_null.is_some() { return nikaia_std::index::or(at_null, || Ty::Unknown); }
     let met_tuples = state.tuples_meet_at_null(world, arms);

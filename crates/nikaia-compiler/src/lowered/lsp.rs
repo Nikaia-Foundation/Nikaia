@@ -463,13 +463,13 @@ pub(crate) fn lsp_range(source: &str, span: &Span, word: &str) -> json::Value {
     }
     let text = *unsafe { nikaia_std::proven::read(&lines, (line) as usize) };
     let mut column: i64 = 1;
-    let mut covered = 0;
-    let mut pending = 0;
+    let mut covered: i64 = 0;
+    let mut pending: i64 = 0;
     let mut bytes: i64 = start;
     for c in text.chars() {
         if bytes < at { column += 1; } else if bytes < end {
-            if c == ' ' || c == '\t' || c == '\r' { pending += 1; } else {
-                covered += pending + 1;
+            if c == ' ' || c == '\t' || c == '\r' { pending = unsafe { nikaia_std::proven::add::<i64>(pending, 1) }; } else {
+                covered += unsafe { nikaia_std::proven::add::<i64>(pending, 1) };
                 pending = 0;
             }
         }
