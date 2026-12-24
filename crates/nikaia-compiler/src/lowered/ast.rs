@@ -519,8 +519,8 @@ pub enum ConfigZone {
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    if !(node_id::NodeId::numbered(1u32) == node_id::NodeId::numbered(2u32)) { nikaia_std::abort::assertion_failed("assert(node_id::NodeId::numbered(1) == node_id::NodeId::numbered(2))", None, &[("node_id::NodeId::numbered(1)", (&&nikaia_std::abort::Operand(&(node_id::NodeId::numbered(1u32)))).shown()), ("node_id::NodeId::numbered(2)", (&&nikaia_std::abort::Operand(&(node_id::NodeId::numbered(2u32)))).shown()), ]) };
-    if !(node_id::NodeId::numbered(1u32).get() != node_id::NodeId::numbered(2u32).get()) { nikaia_std::abort::assertion_failed("assert(node_id::NodeId::numbered(1).get() != node_id::NodeId::numbered(2).get())", None, &[("node_id::NodeId::numbered(1).get()", (&&nikaia_std::abort::Operand(&(node_id::NodeId::numbered(1u32).get()))).shown()), ("node_id::NodeId::numbered(2).get()", (&&nikaia_std::abort::Operand(&(node_id::NodeId::numbered(2u32).get()))).shown()), ]) };
+    match ((node_id::NodeId::numbered(1u32)), (node_id::NodeId::numbered(2u32)), ) { (__nikaia_left, __nikaia_right, ) => if !(__nikaia_left == __nikaia_right) { nikaia_std::abort::assertion_failed("assert(node_id::NodeId::numbered(1) == node_id::NodeId::numbered(2))", None, &[("node_id::NodeId::numbered(1)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("node_id::NodeId::numbered(2)", (&&nikaia_std::abort::Operand(&(__nikaia_right))).shown()), ]) } };
+    match ((node_id::NodeId::numbered(1u32).get()), (node_id::NodeId::numbered(2u32).get()), ) { (__nikaia_left, __nikaia_right, ) => if !(__nikaia_left != __nikaia_right) { nikaia_std::abort::assertion_failed("assert(node_id::NodeId::numbered(1).get() != node_id::NodeId::numbered(2).get())", None, &[("node_id::NodeId::numbered(1).get()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("node_id::NodeId::numbered(2).get()", (&&nikaia_std::abort::Operand(&(__nikaia_right))).shown()), ]) } };
     Ok(())
 }
 

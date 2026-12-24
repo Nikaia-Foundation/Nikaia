@@ -1726,7 +1726,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     let text = sv_log_text(&steps);
     if !(text == "sv:X3,S1.2,C4.7/5") { nikaia_std::abort::assertion_failed("assert(text == \"sv:X3,S1.2,C4.7/5\")", None, &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
     let back = nikaia_std::index::or(sv_log_of(&text), || vec![].into());
-    if !(sv_log_text(&back) == text) { nikaia_std::abort::assertion_failed("assert(sv_log_text(back) == text)", None, &[("sv_log_text(back)", (&&nikaia_std::abort::Operand(&(sv_log_text(&back)))).shown()), ("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
+    match (&(sv_log_text(&back)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == text) { nikaia_std::abort::assertion_failed("assert(sv_log_text(back) == text)", None, &[("sv_log_text(back)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) } };
     Ok(())
 }
 
@@ -1783,7 +1783,7 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
     let text = sv_log_text(&steps);
     if !(text == "sv:G0.1.2/1/0.1.2.3") { nikaia_std::abort::assertion_failed("assert(text == \"sv:G0.1.2/1/0.1.2.3\")", None, &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
     let back = nikaia_std::index::or(sv_log_of(&text), || vec![].into());
-    if !(sv_log_text(&back) == text) { nikaia_std::abort::assertion_failed("assert(sv_log_text(back) == text)", None, &[("sv_log_text(back)", (&&nikaia_std::abort::Operand(&(sv_log_text(&back)))).shown()), ("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
+    match (&(sv_log_text(&back)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == text) { nikaia_std::abort::assertion_failed("assert(sv_log_text(back) == text)", None, &[("sv_log_text(back)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) } };
     Ok(())
 }
 

@@ -206,7 +206,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let no_fields = crosses(&none);
     if !(no_fields == Crosses::Undecided) { nikaia_std::abort::assertion_failed("assert(no_fields == Crosses::Undecided)", None, &[("no_fields", (&&nikaia_std::abort::Operand(&(no_fields))).shown()), ("Crosses::Undecided", (&&nikaia_std::abort::Operand(&(Crosses::Undecided))).shown()), ]) };
     let inner = generic_of(" Option <u8>", "Option");
-    if !(nikaia_std::index::or(inner.as_deref(), || "none") == "u8") { nikaia_std::abort::assertion_failed("assert((inner ?? \"none\") == \"u8\")", None, &[("inner ?? \"none\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(inner.as_deref(), || "none")))).shown()), ]) };
+    match (&(nikaia_std::index::or(inner.as_deref(), || "none")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "u8") { nikaia_std::abort::assertion_failed("assert((inner ?? \"none\") == \"u8\")", None, &[("inner ?? \"none\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let longer = generic_of("Optional<u8>", "Option");
     if !(longer.is_none()) { nikaia_std::abort::assertion_failed("assert(longer == null)", None, &[("longer", (&&nikaia_std::abort::Operand(&(longer))).shown()), ]) };
     Ok(())

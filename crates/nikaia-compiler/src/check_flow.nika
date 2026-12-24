@@ -222,6 +222,11 @@ pub struct CheckFlow {
 	/// the guard, and is no certain `NK1118`. A branch of an `if` whose
 	/// condition folds the other way counts too (#1588).
 	pub short_circuited: i64,
+	/// **The comparison an `assert` claims**, by its operator's start (`-1`
+	/// for none), until its sides are walked: `claimed_words` then says
+	/// which of them is a value that copies (#4324).
+	pub claimed_at: i64,
+	pub claimed_words: (bool, bool),
 	/// The nearest boundary a jump may not cross (a lambda or a task).
 	pub barrier: String?,
 	/// **The innermost `async { }` around the expression in this function**
@@ -831,6 +836,8 @@ impl CheckFlow {
 			ending_arms: collections::BTreeSet(),
 			resuming_names: "",
 			short_circuited: 0,
+			claimed_at: -1,
+			claimed_words: (false, false),
 			barrier: null,
 			async_group: null,
 			async_group_block: null,

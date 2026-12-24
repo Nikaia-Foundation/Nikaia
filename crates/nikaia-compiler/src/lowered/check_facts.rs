@@ -60,6 +60,8 @@ pub struct FactClaim {
     pub written: String,
     pub left: Option<String>,
     pub right: Option<String>,
+    pub left_word: bool,
+    pub right_word: bool,
     pub assumed: bool,
     pub before_call: bool,
 }

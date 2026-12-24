@@ -367,9 +367,9 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let none: Vec<(String, String)> = vec![];
     let theirs: Vec<(String, Vec<(String, String)>)> = vec![]; #[allow(clippy::redundant_locals)] let none = none;
     let elsewhere: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let none = none; #[allow(clippy::redundant_locals)] let theirs = theirs;
-    if !(sysroot_package_with_dependencies(&none, &theirs, &elsewhere).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(none, theirs, elsewhere) == null)", None, &[("sysroot_package_with_dependencies(none, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&none, &theirs, &elsewhere)))).shown()), ]) };
+    match (&(sysroot_package_with_dependencies(&none, &theirs, &elsewhere)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(none, theirs, elsewhere) == null)", None, &[("sysroot_package_with_dependencies(none, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let one: Vec<(String, String)> = vec![(String::from("lowered.rs"), String::from(""))]; #[allow(clippy::redundant_locals)] let theirs = theirs; #[allow(clippy::redundant_locals)] let elsewhere = elsewhere;
-    if !(sysroot_package_with_dependencies(&one, &theirs, &elsewhere).is_some()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(one, theirs, elsewhere) != null)", None, &[("sysroot_package_with_dependencies(one, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&one, &theirs, &elsewhere)))).shown()), ]) };
+    match (&(sysroot_package_with_dependencies(&one, &theirs, &elsewhere)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_some()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(one, theirs, elsewhere) != null)", None, &[("sysroot_package_with_dependencies(one, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

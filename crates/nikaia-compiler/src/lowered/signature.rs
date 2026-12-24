@@ -193,19 +193,19 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let params: Vec<String> = vec![String::from("T")];
     let mut mentioned: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let params = params;
     let view = translate("&str", "db", &params, &types, &mut mentioned);
-    if !(view.ty.text() == "ref String") { nikaia_std::abort::assertion_failed("assert(view.ty.text() == \"ref String\")", None, &[("view.ty.text()", (&&nikaia_std::abort::Operand(&(view.ty.text()))).shown()), ]) };
+    match (&(view.ty.text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "ref String") { nikaia_std::abort::assertion_failed("assert(view.ty.text() == \"ref String\")", None, &[("view.ty.text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(!view.kept) { nikaia_std::abort::assertion_failed("assert(!view.kept)", None, &[]) };
     let own = translate("Vec<Conn>", "db", &params, &types, &mut mentioned);
-    if !(own.ty.text() == "Vec[db::Conn]") { nikaia_std::abort::assertion_failed("assert(own.ty.text() == \"Vec[db::Conn]\")", None, &[("own.ty.text()", (&&nikaia_std::abort::Operand(&(own.ty.text()))).shown()), ]) };
+    match (&(own.ty.text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "Vec[db::Conn]") { nikaia_std::abort::assertion_failed("assert(own.ty.text() == \"Vec[db::Conn]\")", None, &[("own.ty.text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(own.kept) { nikaia_std::abort::assertion_failed("assert(own.kept)", None, &[]) };
     let variable = translate("Option<T>", "db", &params, &types, &mut mentioned);
-    if !(variable.ty.text() == "$T?") { nikaia_std::abort::assertion_failed("assert(variable.ty.text() == \"$T?\")", None, &[("variable.ty.text()", (&&nikaia_std::abort::Operand(&(variable.ty.text()))).shown()), ]) };
+    match (&(variable.ty.text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "$T?") { nikaia_std::abort::assertion_failed("assert(variable.ty.text() == \"$T?\")", None, &[("variable.ty.text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(variable.kept) { nikaia_std::abort::assertion_failed("assert(variable.kept)", None, &[]) };
     let small = translate("u8", "db", &params, &types, &mut mentioned);
-    if !(small.ty.text() == "u8") { nikaia_std::abort::assertion_failed("assert(small.ty.text() == \"u8\")", None, &[("small.ty.text()", (&&nikaia_std::abort::Operand(&(small.ty.text()))).shown()), ]) };
+    match (&(small.ty.text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "u8") { nikaia_std::abort::assertion_failed("assert(small.ty.text() == \"u8\")", None, &[("small.ty.text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(!small.kept) { nikaia_std::abort::assertion_failed("assert(!small.kept)", None, &[]) };
     let lent = translate("&mut u8", "db", &params, &types, &mut mentioned);
-    if !(lent.ty.text() == "?") { nikaia_std::abort::assertion_failed("assert(lent.ty.text() == \"?\")", None, &[("lent.ty.text()", (&&nikaia_std::abort::Operand(&(lent.ty.text()))).shown()), ]) };
+    match (&(lent.ty.text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "?") { nikaia_std::abort::assertion_failed("assert(lent.ty.text() == \"?\")", None, &[("lent.ty.text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(!lent.kept) { nikaia_std::abort::assertion_failed("assert(!lent.kept)", None, &[]) };
     let foreign = translate("other::Thing", "db", &params, &types, &mut mentioned);
     if !(foreign.kept) { nikaia_std::abort::assertion_failed("assert(foreign.kept)", None, &[]) };
@@ -219,7 +219,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut mentioned: collections::BTreeSet<String> = collections::BTreeSet::new();
     let written = WrittenFn { names: vec![String::from("a"), String::from("b"), String::from("windows"), String::from("c")], types: vec![String::from("&OsStr"), String::from("&std::ffi::OsStr"), String::from("bool"), String::from("Option<&OsStr>")], result: String::from("bool"), pauses: false, parameters: vec![] };
     let entry = contract(&written, "process", &types, &mut mentioned);
-    if !(entry.os_text == vec!["a", "b"]) { nikaia_std::abort::assertion_failed("assert(entry.os_text == [\"a\", \"b\"])", None, &[("entry.os_text", (&&nikaia_std::abort::Operand(&(entry.os_text))).shown()), ("[\"a\", \"b\"]", (&&nikaia_std::abort::Operand(&(vec!["a", "b"]))).shown()), ]) };
+    match (&(vec!["a", "b"]), ) { (__nikaia_right, ) => if !(entry.os_text == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(entry.os_text == [\"a\", \"b\"])", None, &[("entry.os_text", (&&nikaia_std::abort::Operand(&(entry.os_text))).shown()), ("[\"a\", \"b\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let said = nikaia_std::index::or(match entry.signature.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.text()),
         None => None,
@@ -235,9 +235,9 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let none: Vec<String> = vec![];
     let mut mentioned: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let none = none;
     let own = result_of("Result<u8, Error>", "db", &none, &types, &mut mentioned);
-    if !(nikaia_std::index::or(own.fails.as_deref(), || "none") == "db::Error") { nikaia_std::abort::assertion_failed("assert((own.fails ?? \"none\") == \"db::Error\")", None, &[("own.fails ?? \"none\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(own.fails.as_deref(), || "none")))).shown()), ]) };
+    match (&(nikaia_std::index::or(own.fails.as_deref(), || "none")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "db::Error") { nikaia_std::abort::assertion_failed("assert((own.fails ?? \"none\") == \"db::Error\")", None, &[("own.fails ?? \"none\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let other = result_of("Result<(), io::Error>", "db", &none, &types, &mut mentioned);
-    if !(nikaia_std::index::or(other.fails.as_deref(), || "none") == "?") { nikaia_std::abort::assertion_failed("assert((other.fails ?? \"none\") == \"?\")", None, &[("other.fails ?? \"none\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(other.fails.as_deref(), || "none")))).shown()), ]) };
+    match (&(nikaia_std::index::or(other.fails.as_deref(), || "none")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "?") { nikaia_std::abort::assertion_failed("assert((other.fails ?? \"none\") == \"?\")", None, &[("other.fails ?? \"none\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let plain = result_of("u8", "db", &none, &types, &mut mentioned);
     if !(plain.fails.is_none()) { nikaia_std::abort::assertion_failed("assert(plain.fails == null)", None, &[("plain.fails", (&&nikaia_std::abort::Operand(&(plain.fails))).shown()), ]) };
     Ok(())
@@ -245,11 +245,11 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let variables = sends("T: Send + 'static, U: Clone, 'a: 'b");
-    if !(variables == vec!["T"]) { nikaia_std::abort::assertion_failed("assert(variables == [\"T\"])", None, &[("variables", (&&nikaia_std::abort::Operand(&(variables))).shown()), ("[\"T\"]", (&&nikaia_std::abort::Operand(&(vec!["T"]))).shown()), ]) };
+    match (&(vec!["T"]), ) { (__nikaia_right, ) => if !(variables == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(variables == [\"T\"])", None, &[("variables", (&&nikaia_std::abort::Operand(&(variables))).shown()), ("[\"T\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let names: Vec<String> = vec![String::from("job"), String::from("name"), String::from("f")];
     let types: Vec<String> = vec![String::from("&mut T"), String::from("&str"), String::from("impl FnOnce() + Send")]; #[allow(clippy::redundant_locals)] let names = names;
     let sent = sent_across(&names, &types, "T: Send, ");
-    if !(sent == vec!["job", "f"]) { nikaia_std::abort::assertion_failed("assert(sent == [\"job\", \"f\"])", None, &[("sent", (&&nikaia_std::abort::Operand(&(sent))).shown()), ("[\"job\", \"f\"]", (&&nikaia_std::abort::Operand(&(vec!["job", "f"]))).shown()), ]) };
+    match (&(vec!["job", "f"]), ) { (__nikaia_right, ) => if !(sent == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(sent == [\"job\", \"f\"])", None, &[("sent", (&&nikaia_std::abort::Operand(&(sent))).shown()), ("[\"job\", \"f\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 

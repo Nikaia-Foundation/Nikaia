@@ -65,17 +65,17 @@ pub(crate) fn joined(text: &str, back: bool) -> String {
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    if !(joined("a\r\nb\n\nc\r", false) == "|a|b||cR") { nikaia_std::abort::assertion_failed("assert(joined(\"a\\r\\nb\\n\\nc\\r\", false) == \"|a|b||cR\")", None, &[("joined(\"a\\r\\nb\\n\\nc\\r\", false)", (&&nikaia_std::abort::Operand(&(joined("a\r\nb\n\nc\r", false)))).shown()), ]) };
-    if !(joined("x\n\n", false) == "|x|") { nikaia_std::abort::assertion_failed("assert(joined(\"x\\n\\n\", false) == \"|x|\")", None, &[("joined(\"x\\n\\n\", false)", (&&nikaia_std::abort::Operand(&(joined("x\n\n", false)))).shown()), ]) };
-    if !(joined("", false) == "") { nikaia_std::abort::assertion_failed("assert(joined(\"\", false) == \"\")", None, &[("joined(\"\", false)", (&&nikaia_std::abort::Operand(&(joined("", false)))).shown()), ]) };
-    if !(joined("\n", false) == "|") { nikaia_std::abort::assertion_failed("assert(joined(\"\\n\", false) == \"|\")", None, &[("joined(\"\\n\", false)", (&&nikaia_std::abort::Operand(&(joined("\n", false)))).shown()), ]) };
+    match (&(joined("a\r\nb\n\nc\r", false)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "|a|b||cR") { nikaia_std::abort::assertion_failed("assert(joined(\"a\\r\\nb\\n\\nc\\r\", false) == \"|a|b||cR\")", None, &[("joined(\"a\\r\\nb\\n\\nc\\r\", false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(joined("x\n\n", false)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "|x|") { nikaia_std::abort::assertion_failed("assert(joined(\"x\\n\\n\", false) == \"|x|\")", None, &[("joined(\"x\\n\\n\", false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(joined("", false)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "") { nikaia_std::abort::assertion_failed("assert(joined(\"\", false) == \"\")", None, &[("joined(\"\", false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(joined("\n", false)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "|") { nikaia_std::abort::assertion_failed("assert(joined(\"\\n\", false) == \"|\")", None, &[("joined(\"\\n\", false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    if !(joined("a\r\nb\n\nc\r\n", true) == "|c||b|a") { nikaia_std::abort::assertion_failed("assert(joined(\"a\\r\\nb\\n\\nc\\r\\n\", true) == \"|c||b|a\")", None, &[("joined(\"a\\r\\nb\\n\\nc\\r\\n\", true)", (&&nikaia_std::abort::Operand(&(joined("a\r\nb\n\nc\r\n", true)))).shown()), ]) };
-    if !(joined("a\nb\r", true) == "|bR|a") { nikaia_std::abort::assertion_failed("assert(joined(\"a\\nb\\r\", true) == \"|bR|a\")", None, &[("joined(\"a\\nb\\r\", true)", (&&nikaia_std::abort::Operand(&(joined("a\nb\r", true)))).shown()), ]) };
-    if !(joined("\n", true) == "|") { nikaia_std::abort::assertion_failed("assert(joined(\"\\n\", true) == \"|\")", None, &[("joined(\"\\n\", true)", (&&nikaia_std::abort::Operand(&(joined("\n", true)))).shown()), ]) };
+    match (&(joined("a\r\nb\n\nc\r\n", true)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "|c||b|a") { nikaia_std::abort::assertion_failed("assert(joined(\"a\\r\\nb\\n\\nc\\r\\n\", true) == \"|c||b|a\")", None, &[("joined(\"a\\r\\nb\\n\\nc\\r\\n\", true)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(joined("a\nb\r", true)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "|bR|a") { nikaia_std::abort::assertion_failed("assert(joined(\"a\\nb\\r\", true) == \"|bR|a\")", None, &[("joined(\"a\\nb\\r\", true)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(joined("\n", true)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "|") { nikaia_std::abort::assertion_failed("assert(joined(\"\\n\", true) == \"|\")", None, &[("joined(\"\\n\", true)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

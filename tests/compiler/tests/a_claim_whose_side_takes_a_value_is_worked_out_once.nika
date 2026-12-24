@@ -1,0 +1,47 @@
+// A side of an unproved `assert` that takes a value away is worked out once (#4324).
+//
+// ADR-269 D2: a false claim shows the value of each operand of its
+// comparison, and a side that hands a value over is worked out once for the
+// comparison and the message.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let shared = "use std::bigint\n\nstruct N { a: i64, s: String }\n\nstruct P { a: String }\n\nimpl P {\n\tfn out(keep self) -> String { return self.a }\n}\n\nfn t() -> String {\n\tlet mut s = String()\n\ts.push_str(\"x\")\n\treturn s\n}\n\nfn own(keep s: String) -> Vec[String] { return [s] }\n\nfn maybe(keep s: String) -> Vec[String]? {\n\tif s == \"\" { return null }\n\treturn [s]\n}\n\nfn num(keep n: N) -> i64 {\n\tlet v = [n]\n\treturn v[0].a\n}\n\nfn main() throws {\n\tlet s = t()\n\tlet n = N { a: 7, s: t() }\n"
+	for body in [
+		"let mq = bigint::BigInt::of(6)\n\tlet lv = bigint::BigInt::of(7)\n\tassert(lv <= mq.add(bigint::BigInt::of(1)))\n\tprint(lv.sign())",
+		"let v = [t()]\n\tassert(own(s) == v)",
+		"let p = P { a: t() }\n\tassert(P { a: s } == p)",
+		"let y = t() + \"y\"\n\tassert(s + \"y\" == y)",
+		"assert(maybe(s) != null)",
+		"let k = 2\n\tassert(k > own(s).len())",
+		"let p = P { a: s }\n\tassert(p.out() < \"z\")",
+		"let p = P { a: s }\n\tassert(p.out() == f\"{t()}\")",
+		"assert(n.a == num(n))",
+		"let v = [8, 9]\n\tassert(v[0] <= num(n))",
+		"let v = [t() + \"q\"]\n\tassert(own(s) == v; message: \"two lists\")",
+	] {
+		fs::write("claim.nika", tmp, f"{shared}\t{body}\n\tprintln(\"ok\")\n}}\n")
+		let out = process::command(
+			"sh",
+			["-c", "\"$0\" run --unproved-claims=warn claim.nika", toolchain()],
+		).dir(tmp.path().to_text()).run()
+		print(out.stdout)
+		let mut stopped = false
+		for line in out.stderr.lines() {
+			stopped = stopped || line.contains("the program stopped")
+			if stopped || line.contains("NK1343") {
+				println(line)
+			}
+		}
+		println(f"exit {out.code}")
+	}
+}

@@ -748,6 +748,10 @@ fn check_core_ops_binary[H: CheckHost](
 	at: ref Span,
 	span: ref Span,
 ) -> Ty sync {
+	let claimed = state.flow.claimed_at == at.start as i64
+	if claimed {
+		state.flow.claimed_at = -1
+	}
 	let arithmetic = check_core_ops_arithmetic(op)
 	let reached: String? = state.flow.reached?.clone()
 	state.flow.reached = null
@@ -796,6 +800,12 @@ fn check_core_ops_binary[H: CheckHost](
 		&& state.text_literal(world, byte, rhs, false) != null {
 			right = byte
 		}
+	if claimed {
+		state.flow.claimed_words = (
+			state.a_word_by_its_kind(world, left.unseen()),
+			state.a_word_by_its_kind(world, right.unseen()),
+		)
+	}
 	// **An operator on a vector or a mask** (ADR-377 D3, D4).
 	if !check_simd_kind(value_of_a_copy(left.unseen())).is_empty()
 		|| !check_simd_kind(value_of_a_copy(right.unseen())).is_empty() {

@@ -432,7 +432,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let v = sv_check(&two, &sv_steps_of(&read));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}\n", text, if v.ok { String::from("accepted") } else { v.reason })));
     let expected = vec!["f(x) = f(y) from x = y: accepted (4 steps)", "g(f(x)) = g(f(y)) from x = y: accepted (4 steps)", "f(x) = y from x = y: rejected at step 2: euf clause: no equality of the clause follows by congruence from its negated ones", "without applications: rejected at step 2: euf clause: no equality of the clause follows by congruence from its negated ones", "sv:i0,i1,E1.4,l/0.1.2: accepted"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
@@ -513,7 +513,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
         let why = sv_check_euf(&atoms, &apps, &mut index, 6u32, c);
         out.push(if why == "" { "holds" } else { "refused" });
     }
-    if !(out.join(" ") == "holds refused holds holds refused refused holds") { nikaia_std::abort::assertion_failed("assert(out.join(\" \") == \"holds refused holds holds refused refused holds\")", None, &[("out.join(\" \")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(out.join(" "))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(out.join(" "))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "holds refused holds holds refused refused holds") { nikaia_std::abort::assertion_failed("assert(out.join(\" \") == \"holds refused holds holds refused refused holds\")", None, &[("out.join(\" \")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
@@ -527,7 +527,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
         let why = sv_check_euf(&atoms, &apps, &mut index, 6u32, c);
         out.push_in(format!("{} {}", if why == "" { "holds" } else { "refused" }, index.held.len() as i64), nikaia_std::block::place::Block);
     }
-    if !(out.join(", ") == "holds 1, holds 2, holds 2, refused 1") { nikaia_std::abort::assertion_failed("assert(out.join(\", \") == \"holds 1, holds 2, holds 2, refused 1\")", None, &[("out.join(\", \")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(out.join(", "))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(out.join(", "))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "holds 1, holds 2, holds 2, refused 1") { nikaia_std::abort::assertion_failed("assert(out.join(\", \") == \"holds 1, holds 2, holds 2, refused 1\")", None, &[("out.join(\", \")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

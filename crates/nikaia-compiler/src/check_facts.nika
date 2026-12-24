@@ -93,6 +93,9 @@ pub struct FactClaim {
 	pub written: String,
 	pub left: String?,
 	pub right: String?,
+	/// Whether each side of its comparison is a value that copies (#4324).
+	pub left_word: bool,
+	pub right_word: bool,
 	/// **An `assume`** (ADR-376): a fact from where it stands, never a goal.
 	pub assumed: bool,
 	/// **A type's rule claimed before a call that may fail** (ADR-369 D2,

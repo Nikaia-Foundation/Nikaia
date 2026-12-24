@@ -291,7 +291,7 @@ pub(crate) fn check_walked_proved(state: &mut CheckState, entries: collections::
     state.facts.published = published;
     for (key, written) in std_claims.iter() {
         let key = *key;
-        state.facts.claims.insert(key, FactClaim { held: None, written: nikaia_std::block::Text::from(written.to_string()), left: None, right: None, assumed: false, before_call: false });
+        state.facts.claims.insert(key, FactClaim { held: None, written: nikaia_std::block::Text::from(written.to_string()), left: None, right: None, left_word: false, right_word: false, assumed: false, before_call: false });
     }
     for (key, how) in held.iter() {
         let key = *key;

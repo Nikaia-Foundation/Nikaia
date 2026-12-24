@@ -48,7 +48,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(unsafe { nikaia_std::proven::read(&crates, (1) as usize) }.name == "rand" && unsafe { nikaia_std::proven::read(&crates, (1) as usize) }.version == "0.8.5") { nikaia_std::abort::assertion_failed("assert(crates[1].name == \"rand\" && crates[1].version == \"0.8.5\")", None, &[]) };
     if !(unsafe { nikaia_std::proven::read(&crates, (2) as usize) }.version == "0.9.2" && nikaia_std::index::or(unsafe { nikaia_std::proven::read(&crates, (2) as usize) }.checksum.as_deref(), || "") == "6db2") { nikaia_std::abort::assertion_failed("assert(crates[2].version == \"0.9.2\" && (crates[2].checksum ?? \"\") == \"6db2\")", None, &[]) };
     if !(unsafe { nikaia_std::proven::read(&crates, (0) as usize) }.source.is_none()) { nikaia_std::abort::assertion_failed("assert(crates[0].source == null)", None, &[("crates[0].source", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::read(&crates, (0) as usize) }.source))).shown()), ]) };
-    if !(project_pins_cargo_lock(&crates) == cargo) { nikaia_std::abort::assertion_failed("assert(project_pins_cargo_lock(crates) == cargo)", None, &[("project_pins_cargo_lock(crates)", (&&nikaia_std::abort::Operand(&(project_pins_cargo_lock(&crates)))).shown()), ("cargo", (&&nikaia_std::abort::Operand(&(cargo))).shown()), ]) };
+    match (&(project_pins_cargo_lock(&crates)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == cargo) { nikaia_std::abort::assertion_failed("assert(project_pins_cargo_lock(crates) == cargo)", None, &[("project_pins_cargo_lock(crates)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("cargo", (&&nikaia_std::abort::Operand(&(cargo))).shown()), ]) } };
     let record = project_pins_record(&crates);
     if !(record.starts_with("[[dependencies]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\n \"rand 0.8.5\",\n \"rand 0.9.2\",\n]\n\n[[dependencies]]\nname = \"rand\"\n")) { nikaia_std::abort::assertion_failed("assert(record.starts_with(\"[[dependencies]]\\nname = \\\"app\\\"\\nversion = \\\"0.1.0\\\"\\ndependencies = [\\n \\\"rand 0.8.5\\\",\\n \\\"rand 0.9.2\\\",\\n]\\n\\n[[dependencies]]\\nname = \\\"rand\\\"\\n\"))", None, &[]) };
     let again = match project_pins_of_record(&record) {
@@ -58,8 +58,8 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
             return Ok(());
         },
     };
-    if !(project_pins_record(&again) == record) { nikaia_std::abort::assertion_failed("assert(project_pins_record(again) == record)", None, &[("project_pins_record(again)", (&&nikaia_std::abort::Operand(&(project_pins_record(&again)))).shown()), ("record", (&&nikaia_std::abort::Operand(&(record))).shown()), ]) };
-    if !(project_pins_cargo_lock(&again) == cargo) { nikaia_std::abort::assertion_failed("assert(project_pins_cargo_lock(again) == cargo)", None, &[("project_pins_cargo_lock(again)", (&&nikaia_std::abort::Operand(&(project_pins_cargo_lock(&again)))).shown()), ("cargo", (&&nikaia_std::abort::Operand(&(cargo))).shown()), ]) };
+    match (&(project_pins_record(&again)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == record) { nikaia_std::abort::assertion_failed("assert(project_pins_record(again) == record)", None, &[("project_pins_record(again)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("record", (&&nikaia_std::abort::Operand(&(record))).shown()), ]) } };
+    match (&(project_pins_cargo_lock(&again)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == cargo) { nikaia_std::abort::assertion_failed("assert(project_pins_cargo_lock(again) == cargo)", None, &[("project_pins_cargo_lock(again)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("cargo", (&&nikaia_std::abort::Operand(&(cargo))).shown()), ]) } };
     Ok(())
 }
 
@@ -72,7 +72,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
         },
     };
     if !(none.is_empty()) { nikaia_std::abort::assertion_failed("assert(none.is_empty())", None, &[]) };
-    if !(project_pins_record(&none) == "") { nikaia_std::abort::assertion_failed("assert(project_pins_record(none) == \"\")", None, &[("project_pins_record(none)", (&&nikaia_std::abort::Operand(&(project_pins_record(&none)))).shown()), ]) };
+    match (&(project_pins_record(&none)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "") { nikaia_std::abort::assertion_failed("assert(project_pins_record(none) == \"\")", None, &[("project_pins_record(none)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

@@ -1087,6 +1087,48 @@ impl EmitWalk {
 	}
 }
 
+/// Whether an expression is a name or a field of one.
+fn emit_call_a_place(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Variable(_, _) => true,
+		Expr::Path(_, _) => true,
+		Expr::Field { base, .. } => emit_call_a_place(base),
+		else => false,
+	}
+}
+
+/// **Whether a side of a claim may hand a value over** (#4324), so that it
+/// cannot be written twice: a call, a value made of others, a joined text.
+/// Not a name, a field, an element, arithmetic of those, or the length of one.
+fn emit_call_may_hand_over(facts: ref CheckFacts, expr: ref Expr) -> bool {
+	if facts.run_views.contains_key(node_key(expr)) {
+		return false
+	}
+	return match expr {
+		Expr::LitInt { .. } => false,
+		Expr::LitFloat(_, _) => false,
+		Expr::LitStr { .. } => false,
+		Expr::LitChar(_, _) => false,
+		Expr::LitBool(_, _) => false,
+		Expr::LitNull(_) => false,
+		Expr::Variable(_, _) => false,
+		Expr::Path(_, _) => false,
+		Expr::Field { base, .. } => emit_call_may_hand_over(facts, base),
+		Expr::Index { base, index, .. } => emit_call_may_hand_over(facts, base)
+			|| emit_call_may_hand_over(facts, index),
+		Expr::Range { start, end, .. } => emit_call_may_hand_over(facts, start)
+			|| emit_call_may_hand_over(facts, end),
+		Expr::Unary { expr: inner, .. } => emit_call_may_hand_over(facts, inner),
+		Expr::Cast { expr: inner, .. } => emit_call_may_hand_over(facts, inner),
+		Expr::Binary { lhs, rhs, span, .. } => facts.concatenations.contains(span.start as i64)
+			|| emit_call_may_hand_over(facts, lhs)
+			|| emit_call_may_hand_over(facts, rhs),
+		Expr::MethodCall { receiver, .. } => !facts.std_lengths.contains(node_key(receiver))
+			|| emit_call_may_hand_over(facts, receiver),
+		else => true,
+	}
+}
+
 impl EmitState {
 	/// **Whether a `par_iter()` or `par_pieces` walk runs on every core**:
 	/// where tasks run on threads, except in the Kani mode (ADR-proof-kani-v1
@@ -1763,6 +1805,17 @@ impl EmitState {
 			out.push("()")
 			return true
 		}
+		let held = self.emit_call_claim_bound(
+			world,
+			walk,
+			out,
+			host,
+			claim,
+			condition,
+			depth,
+			flow,
+			scope,
+		)
 		out.push("if !(")
 		self.emit_expr(world, walk, out, host, condition, depth, flow, scope)
 		out.push(f") {{ nikaia_std::abort::{failed}({rust_string(claim.written)}, ")
@@ -1788,7 +1841,111 @@ impl EmitState {
 			else => {},
 		}
 		out.push("]) }")
+		if held.len() > 0 {
+			out.push(" }")
+		}
+		for node in held {
+			walk.held.remove(node)
+		}
 		return true
+	}
+
+	/// **A side of a claim that may hand a value over is worked out once**
+	/// (#4324): `match (&(l), &(r)) { (__nikaia_left, __nikaia_right) => `,
+	/// and the comparison and the message of a false claim both read the
+	/// names, since what the side handed over is gone after it. A side before
+	/// it is bound too where it does more than read a name, so that the two
+	/// run in the order written, and where it is a number, which the other
+	/// side may take away. The nodes that read as names, none where nothing
+	/// is bound.
+	fn emit_call_claim_bound[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		claim: ref FactClaim,
+		condition: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> Vec[i64] sync throws {
+		if self.facts.kind_compares.contains(node_key(condition)) {
+			return []
+		}
+		let (lhs, rhs) = match condition {
+			Expr::Binary { lhs, rhs, .. } => (lhs, rhs),
+			else => return [],
+		}
+		let right = claim.right != null && emit_call_may_hand_over(self.facts, rhs)
+		let left = claim.left != null
+			&& (emit_call_may_hand_over(self.facts, lhs)
+					|| (right && (claim.left_word || !emit_call_a_place(lhs))))
+		if !left && !right {
+			return []
+		}
+		let mut held: Vec[i64] = []
+		out.push("match (")
+		if left {
+			self.emit_call_claim_side(
+				world,
+				walk,
+				out,
+				host,
+				claim.left_word,
+				lhs,
+				depth,
+				flow,
+				scope,
+			)
+		}
+		if right {
+			self.emit_call_claim_side(
+				world,
+				walk,
+				out,
+				host,
+				claim.right_word,
+				rhs,
+				depth,
+				flow,
+				scope,
+			)
+		}
+		out.push(") { (")
+		if left {
+			out.push("__nikaia_left, ")
+			let read = if claim.left_word { "__nikaia_left" } else { "(*__nikaia_left)" }
+			walk.held.insert(node_key(lhs), read)
+			held.push(node_key(lhs))
+		}
+		if right {
+			out.push("__nikaia_right, ")
+			let read = if claim.right_word { "__nikaia_right" } else { "(*__nikaia_right)" }
+			walk.held.insert(node_key(rhs), read)
+			held.push(node_key(rhs))
+		}
+		out.push(") => ")
+		return held
+	}
+
+	/// One side `emit_call_claim_bound` binds: a value that copies as it is,
+	/// any other lent.
+	fn emit_call_claim_side[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		word: bool,
+		side: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		out.push(if word { "(" } else { "&(" })
+		self.emit_expr(world, walk, out, host, side, depth, flow, scope)
+		out.push("), ")
 	}
 
 	/// One operand of a failed claim, by the label the prover gave it.

@@ -16,7 +16,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(first.0 == 6 && first.1 == 7 && first.2 && !first.3) { nikaia_std::abort::assertion_failed("assert(first.0 == 6 && first.1 == 7 && first.2 && !first.3)", None, &[]) };
     let empty = nikaia_std::index::or(byte_line_cut(&"\n".as_bytes(), false, 16), || (-1, -1, false.into(), true.into()));
     if !(empty.0 == 0 && empty.1 == 1 && empty.2 && !empty.3) { nikaia_std::abort::assertion_failed("assert(empty.0 == 0 && empty.1 == 1 && empty.2 && !empty.3)", None, &[]) };
-    if !(byte_line_cut(&"GET /d".as_bytes(), false, 16).is_none()) { nikaia_std::abort::assertion_failed("assert(byte_line_cut(\"GET /d\".bytes, false, 16) == null)", None, &[("byte_line_cut(\"GET /d\".bytes, false, 16)", (&&nikaia_std::abort::Operand(&(byte_line_cut(&"GET /d".as_bytes(), false, 16)))).shown()), ]) };
+    match (&(byte_line_cut(&"GET /d".as_bytes(), false, 16)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(byte_line_cut(\"GET /d\".bytes, false, 16) == null)", None, &[("byte_line_cut(\"GET /d\".bytes, false, 16)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let last = nikaia_std::index::or(byte_line_cut(&"GET /d".as_bytes(), true, 16), || (-1, -1, true.into(), true.into()));
     if !(last.0 == 6 && last.1 == 6 && !last.2 && !last.3) { nikaia_std::abort::assertion_failed("assert(last.0 == 6 && last.1 == 6 && !last.2 && !last.3)", None, &[]) };
     Ok(())
@@ -25,7 +25,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let line = nikaia_std::index::or(byte_line_cut(&"ab\n".as_bytes(), true, 16), || (-1, -1, false.into(), true.into()));
     if !(line.0 == 2 && line.1 == 3 && line.2 && !line.3) { nikaia_std::abort::assertion_failed("assert(line.0 == 2 && line.1 == 3 && line.2 && !line.3)", None, &[]) };
-    if !(byte_line_cut(&"".as_bytes(), true, 16).is_none()) { nikaia_std::abort::assertion_failed("assert(byte_line_cut(\"\".bytes, true, 16) == null)", None, &[("byte_line_cut(\"\".bytes, true, 16)", (&&nikaia_std::abort::Operand(&(byte_line_cut(&"".as_bytes(), true, 16)))).shown()), ]) };
+    match (&(byte_line_cut(&"".as_bytes(), true, 16)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(byte_line_cut(\"\".bytes, true, 16) == null)", None, &[("byte_line_cut(\"\".bytes, true, 16)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
@@ -34,7 +34,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(full.0 == 4 && full.1 == 5 && full.2 && !full.3) { nikaia_std::abort::assertion_failed("assert(full.0 == 4 && full.1 == 5 && full.2 && !full.3)", None, &[]) };
     let last = nikaia_std::index::or(byte_line_cut(&"abcd".as_bytes(), true, 4), || (-1, -1, true.into(), true.into()));
     if !(last.0 == 4 && !last.2 && !last.3) { nikaia_std::abort::assertion_failed("assert(last.0 == 4 && !last.2 && !last.3)", None, &[]) };
-    if !(byte_line_cut(&"abcd".as_bytes(), false, 4).is_none()) { nikaia_std::abort::assertion_failed("assert(byte_line_cut(\"abcd\".bytes, false, 4) == null)", None, &[("byte_line_cut(\"abcd\".bytes, false, 4)", (&&nikaia_std::abort::Operand(&(byte_line_cut(&"abcd".as_bytes(), false, 4)))).shown()), ]) };
+    match (&(byte_line_cut(&"abcd".as_bytes(), false, 4)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(byte_line_cut(\"abcd\".bytes, false, 4) == null)", None, &[("byte_line_cut(\"abcd\".bytes, false, 4)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let ended = nikaia_std::index::or(byte_line_cut(&"abcde\nx".as_bytes(), false, 4), || (-1, -1, false.into(), false.into()));
     if !(ended.0 == 5 && ended.1 == 6 && ended.2 && ended.3) { nikaia_std::abort::assertion_failed("assert(ended.0 == 5 && ended.1 == 6 && ended.2 && ended.3)", None, &[]) };
     let going = nikaia_std::index::or(byte_line_cut(&"abcde".as_bytes(), false, 4), || (-1, -1, true.into(), false.into()));

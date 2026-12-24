@@ -238,7 +238,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut worst = Crossing::May;
     for answer in answers.into_iter() { worst = worst_of(worst, answer); }
     if !(!worst.may()) { nikaia_std::abort::assertion_failed("assert(!worst.may())", None, &[]) };
-    if !(nikaia_std::index::or(worst.refused_part(), || "".into()) == "Locked[i64]") { nikaia_std::abort::assertion_failed("assert((worst.refused_part() ?? \"\") == \"Locked[i64]\")", None, &[("worst.refused_part() ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(worst.refused_part(), || "".into())))).shown()), ]) };
+    match (&(nikaia_std::index::or(worst.refused_part(), || "".into())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "Locked[i64]") { nikaia_std::abort::assertion_failed("assert((worst.refused_part() ?? \"\") == \"Locked[i64]\")", None, &[("worst.refused_part() ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
@@ -322,27 +322,27 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
         let written = *written;
         if !(is_refused(&foreign(written))) { nikaia_std::abort::assertion_failed("assert(is_refused(foreign(written)))", None, &[]) };
     }
-    if !(refused_as(&foreign("Shared[Locked[i32]]")) == "Locked[i32] at -") { nikaia_std::abort::assertion_failed("assert(refused_as(foreign(\"Shared[Locked[i32]]\")) == \"Locked[i32] at -\")", None, &[("refused_as(foreign(\"Shared[Locked[i32]]\"))", (&&nikaia_std::abort::Operand(&(refused_as(&foreign("Shared[Locked[i32]]"))))).shown()), ]) };
+    match (&(refused_as(&foreign("Shared[Locked[i32]]"))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "Locked[i32] at -") { nikaia_std::abort::assertion_failed("assert(refused_as(foreign(\"Shared[Locked[i32]]\")) == \"Locked[i32] at -\")", None, &[("refused_as(foreign(\"Shared[Locked[i32]]\"))", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     for written in ["i64", "Vec[i64]", "Mapped", "?"] {
         let a = ours(written);
         let b = foreign(written);
-        if !(a.may() == b.may()) { nikaia_std::abort::assertion_failed("assert(a.may() == b.may())", None, &[("a.may()", (&&nikaia_std::abort::Operand(&(a.may()))).shown()), ("b.may()", (&&nikaia_std::abort::Operand(&(b.may()))).shown()), ]) };
-        if !(is_undecided(&a) == is_undecided(&b)) { nikaia_std::abort::assertion_failed("assert(is_undecided(a) == is_undecided(b))", None, &[("is_undecided(a)", (&&nikaia_std::abort::Operand(&(is_undecided(&a)))).shown()), ("is_undecided(b)", (&&nikaia_std::abort::Operand(&(is_undecided(&b)))).shown()), ]) };
-        if !(refused_as(&a) == refused_as(&b)) { nikaia_std::abort::assertion_failed("assert(refused_as(a) == refused_as(b))", None, &[("refused_as(a)", (&&nikaia_std::abort::Operand(&(refused_as(&a)))).shown()), ("refused_as(b)", (&&nikaia_std::abort::Operand(&(refused_as(&b)))).shown()), ]) };
+        match ((a.may()), (b.may()), ) { (__nikaia_left, __nikaia_right, ) => if !(__nikaia_left == __nikaia_right) { nikaia_std::abort::assertion_failed("assert(a.may() == b.may())", None, &[("a.may()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("b.may()", (&&nikaia_std::abort::Operand(&(__nikaia_right))).shown()), ]) } };
+        match ((is_undecided(&a)), (is_undecided(&b)), ) { (__nikaia_left, __nikaia_right, ) => if !(__nikaia_left == __nikaia_right) { nikaia_std::abort::assertion_failed("assert(is_undecided(a) == is_undecided(b))", None, &[("is_undecided(a)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("is_undecided(b)", (&&nikaia_std::abort::Operand(&(__nikaia_right))).shown()), ]) } };
+        match (&(refused_as(&a)), &(refused_as(&b)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(refused_as(a) == refused_as(b))", None, &[("refused_as(a)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("refused_as(b)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     }
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     for written in ["Shared[String]", "Shared[i64]", "Shared"] {
-        if !(why_word(&foreign(written)) == "count") { nikaia_std::abort::assertion_failed("assert(why_word(foreign(written)) == \"count\")", None, &[("why_word(foreign(written))", (&&nikaia_std::abort::Operand(&(why_word(&foreign(written))))).shown()), ]) };
+        match (&(why_word(&foreign(written))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "count") { nikaia_std::abort::assertion_failed("assert(why_word(foreign(written)) == \"count\")", None, &[("why_word(foreign(written))", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
         if !(!is_refused(&ours(written))) { nikaia_std::abort::assertion_failed("assert(!is_refused(ours(written)))", None, &[]) };
     }
-    if !(why_word(&foreign("Vec[Shared[i64]]")) == "count") { nikaia_std::abort::assertion_failed("assert(why_word(foreign(\"Vec[Shared[i64]]\")) == \"count\")", None, &[("why_word(foreign(\"Vec[Shared[i64]]\"))", (&&nikaia_std::abort::Operand(&(why_word(&foreign("Vec[Shared[i64]]"))))).shown()), ]) };
+    match (&(why_word(&foreign("Vec[Shared[i64]]"))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "count") { nikaia_std::abort::assertion_failed("assert(why_word(foreign(\"Vec[Shared[i64]]\")) == \"count\")", None, &[("why_word(foreign(\"Vec[Shared[i64]]\"))", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(!is_refused(&ours("Vec[Shared[i64]]"))) { nikaia_std::abort::assertion_failed("assert(!is_refused(ours(\"Vec[Shared[i64]]\")))", None, &[]) };
     let inside = foreign("Shared[Locked[i32]]");
-    if !(why_word(&inside) == "lock") { nikaia_std::abort::assertion_failed("assert(why_word(inside) == \"lock\")", None, &[("why_word(inside)", (&&nikaia_std::abort::Operand(&(why_word(&inside)))).shown()), ]) };
-    if !(refused_as(&inside) == "Locked[i32] at -") { nikaia_std::abort::assertion_failed("assert(refused_as(inside) == \"Locked[i32] at -\")", None, &[("refused_as(inside)", (&&nikaia_std::abort::Operand(&(refused_as(&inside)))).shown()), ]) };
+    match (&(why_word(&inside)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "lock") { nikaia_std::abort::assertion_failed("assert(why_word(inside) == \"lock\")", None, &[("why_word(inside)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(refused_as(&inside)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "Locked[i32] at -") { nikaia_std::abort::assertion_failed("assert(refused_as(inside) == \"Locked[i32] at -\")", None, &[("refused_as(inside)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let note = nikaia_std::index::or(foreign("Shared[String]").note(), || "no note".into());
     if !(note.contains("`Shared[String]`")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"`Shared[String]`\"))", None, &[]) };
     if !(note.contains("per value")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"per value\"))", None, &[]) };
@@ -354,8 +354,8 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let refused = Crossing::MayNot { part: String::from("Locked[i32]"), at: Some(String::from("hits")), why: Refusal::Lock };
-    if !(refused_as(&refused) == "Locked[i32] at hits") { nikaia_std::abort::assertion_failed("assert(refused_as(refused) == \"Locked[i32] at hits\")", None, &[("refused_as(refused)", (&&nikaia_std::abort::Operand(&(refused_as(&refused)))).shown()), ]) };
-    if !(why_word(&refused) == "lock") { nikaia_std::abort::assertion_failed("assert(why_word(refused) == \"lock\")", None, &[("why_word(refused)", (&&nikaia_std::abort::Operand(&(why_word(&refused)))).shown()), ]) };
+    match (&(refused_as(&refused)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "Locked[i32] at hits") { nikaia_std::abort::assertion_failed("assert(refused_as(refused) == \"Locked[i32] at hits\")", None, &[("refused_as(refused)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(why_word(&refused)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "lock") { nikaia_std::abort::assertion_failed("assert(why_word(refused) == \"lock\")", None, &[("why_word(refused)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let note = nikaia_std::index::or(refused.note(), || "no note".into());
     if !(note.contains("`Locked[i32]`")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"`Locked[i32]`\"))", None, &[]) };
     if !(note.contains("field `hits`")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"field `hits`\"))", None, &[]) };
@@ -389,8 +389,8 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
     for ty in ["Counter", "Report"] {
         if !(is_may(&crossing_of(ty, &own, Going::Ours))) { nikaia_std::abort::assertion_failed("assert(is_may(crossing_of(ty, own, Going::Ours)))", None, &[]) };
         let refused = crossing_of(ty, &own, Going::Foreign);
-        if !(refused_as(&refused) == "Locked[i64] at hits") { nikaia_std::abort::assertion_failed("assert(refused_as(refused) == \"Locked[i64] at hits\")", None, &[("refused_as(refused)", (&&nikaia_std::abort::Operand(&(refused_as(&refused)))).shown()), ]) };
-        if !(why_word(&refused) == "lock") { nikaia_std::abort::assertion_failed("assert(why_word(refused) == \"lock\")", None, &[("why_word(refused)", (&&nikaia_std::abort::Operand(&(why_word(&refused)))).shown()), ]) };
+        match (&(refused_as(&refused)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "Locked[i64] at hits") { nikaia_std::abort::assertion_failed("assert(refused_as(refused) == \"Locked[i64] at hits\")", None, &[("refused_as(refused)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+        match (&(why_word(&refused)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "lock") { nikaia_std::abort::assertion_failed("assert(why_word(refused) == \"lock\")", None, &[("why_word(refused)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
         if !(nikaia_std::index::or(refused.note(), || "".into()).contains("which its field `hits` holds")) { nikaia_std::abort::assertion_failed("assert((refused.note() ?? \"\").contains(\"which its field `hits` holds\"))", None, &[]) };
     }
     Ok(())
@@ -419,7 +419,7 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
             };
             worst = worst_of(worst, answer);
         }
-        if !(refused_as(&worst) == "Held at -") { nikaia_std::abort::assertion_failed("assert(refused_as(worst) == \"Held at -\")", None, &[("refused_as(worst)", (&&nikaia_std::abort::Operand(&(refused_as(&worst)))).shown()), ]) };
+        match (&(refused_as(&worst)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "Held at -") { nikaia_std::abort::assertion_failed("assert(refused_as(worst) == \"Held at -\")", None, &[("refused_as(worst)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     }
     let mut worst = Crossing::May;
     worst = worst_of(worst, Crossing::Undecided { part: String::from("?") });

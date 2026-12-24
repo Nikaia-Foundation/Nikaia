@@ -947,7 +947,14 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     }
     let condition = unsafe { nikaia_std::proven::read(&args, (0) as usize) };
     state.stored_frames.push(CheckStoredCode::empty());
+    state.flow.claimed_words = (false, false);
+    state.flow.claimed_at = match condition {
+        Expr::Binary { span: operator, .. } => operator.start as i64,
+        _ => -1,
+    };
     let found = check_core_expr(state, world, host, condition, span);
+    state.flow.claimed_at = -1;
+    let (left_word, right_word) = state.flow.claimed_words;
     let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
     let at = check_span_at(world, condition, span);
     state.expect_bool(&found, &at, "An `assert` checks a `bool`.");
@@ -1001,7 +1008,7 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     let mut claimed: String = format!("{}({}", word, written_expression(world.words, condition));
     if message >= 0 { claimed = format!("{}; message: {}", claimed, written_expression(world.words, &(&config[nikaia_std::index::at(message)]).value)); }
     claimed = format!("{})", claimed);
-    state.facts.claims.insert((span.start as i64, id_of(condition) as i64), FactClaim { held: None, written: claimed, left, right, assumed, before_call });
+    state.facts.claims.insert((span.start as i64, id_of(condition) as i64), FactClaim { held: None, written: claimed, left, right, left_word, right_word, assumed, before_call });
     unit
 }
 

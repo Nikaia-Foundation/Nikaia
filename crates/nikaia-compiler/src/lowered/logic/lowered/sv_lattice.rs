@@ -335,7 +335,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    if !(sv_lattice_test_lll(&vec![vec![1, 2], vec![2, 4]]) == "none") { nikaia_std::abort::assertion_failed("assert(sv_lattice_test_lll([[1, 2], [2, 4]]) == \"none\")", None, &[("sv_lattice_test_lll([[1, 2], [2, 4]])", (&&nikaia_std::abort::Operand(&(sv_lattice_test_lll(&vec![vec![1, 2], vec![2, 4]])))).shown()), ]) };
+    match (&(sv_lattice_test_lll(&vec![vec![1, 2], vec![2, 4]])), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "none") { nikaia_std::abort::assertion_failed("assert(sv_lattice_test_lll([[1, 2], [2, 4]]) == \"none\")", None, &[("sv_lattice_test_lll([[1, 2], [2, 4]])", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
