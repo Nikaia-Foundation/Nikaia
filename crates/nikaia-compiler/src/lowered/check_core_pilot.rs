@@ -24,8 +24,10 @@ pub(crate) fn check_walk_pairs(walked: &str, on: &str) -> Vec<(String, String)> 
     }
     let mut at: i64 = 0;
     for one in on.split(" & ") {
-        if ((at) as usize) < names.len() { out.push((nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()), nikaia_std::block::Text::from(one.to_string()))); }
-        at += 1;
+        if ((at) as usize) < names.len() {
+            out.push((nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()), nikaia_std::block::Text::from(one.to_string())));
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
     }
     out
 }
@@ -398,7 +400,8 @@ pub(crate) fn check_core_walked_call<H: CheckHost>(state: &mut CheckState, world
 pub(crate) fn check_core_argument_part<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, parameter: &str, signature: &Signature, place: i64, found: bool, arg: &Expr, span: &Span) -> (String, Vec<FieldContract>) {
     let taken = call_arguments(signature);
     let before = state.findings.len() as i64;
-    if found && (&taken[(place) as usize]).0 == "" {
+    let listed = found && place >= 0 && ((place) as usize) < taken.len();
+    if listed && unsafe { nikaia_std::proven::read(&taken, (place) as usize) }.0 == "" {
         let written = check_core_type_argument(state, world, arg, name, span);
         state.findings.truncate(nikaia_std::count::of(before));
         if !written.is_unknown() { return check_core_part(state, world, &written, false); }
@@ -414,21 +417,20 @@ pub(crate) fn check_core_argument_part<H: CheckHost>(state: &mut CheckState, wor
     let mut given = check_core_expr(state, world, host, arg, span);
     state.findings.truncate(nikaia_std::count::of(before));
     let literal = matches!(arg, Expr::LitInt { .. });
-    if found { given = nikaia_std::index::or(check_core_walk_given(&(&taken[(place) as usize]).1, &given, parameter), || given.into()); }
+    if listed { given = nikaia_std::index::or(check_core_walk_given(&unsafe { nikaia_std::proven::read(&taken, (place) as usize) }.1, &given, parameter), || given.into()); }
     check_core_part(state, world, &given, literal)
 }
 
 #[inline(always)]
 pub(crate) fn check_core_walk_argument(signature: &Signature, parameter: &str) -> i64 {
     let mut first: i64 = -1;
-    let mut at: i64 = 0;
-    for (name, ty) in call_arguments(signature) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match call_arguments(signature).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (name, ty)) = __nikaia_item; 
         if check_core_walk_given(&ty, &ty, parameter).is_some() {
             if name == "" { return at; }
             if first < 0 { first = at; }
         }
-        at += 1;
-    }
+    } } } }
     first
 }
 
@@ -594,28 +596,28 @@ pub(crate) fn check_walk_parts(state: &mut CheckState, world: &CheckWorld<'_, '_
         let mut own: Vec<FieldContract> = vec![];
         if check_fn_is_key(one) {
             let read = check_fn_read(one);
-            let mut count = nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| &__nikaia_it.names) {
+            let mut named = nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| &__nikaia_it.names) {
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
             }, || 0);
-            let __keep_34230 = nikaia_std::tether::Keep::new();
-            let options = ledger_function(world, (&__keep_34230).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
+            let __keep_34284 = nikaia_std::tether::Keep::new();
+            let options = ledger_function(world, (&__keep_34284).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
             }, || "".into()))).as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().map(|__nikaia_it| &__nikaia_it.config);
-            count += nikaia_std::index::or(match options {
+            let mut optional = nikaia_std::index::or(match options {
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
             }, || 0);
-            while count > 0 && from < fields.len() as i64 {
+            while (named > 0 || optional > 0) && from < fields.len() as i64 {
                 own.push((*unsafe { nikaia_std::proven::read(&fields, (from) as usize) }).clone());
                 from = unsafe { nikaia_std::proven::add::<i64>(from, 1) };
-                count = unsafe { nikaia_std::proven::sub::<i64>(count, 1) };
+                if named > 0 { named = unsafe { nikaia_std::proven::sub::<i64>(named, 1) }; } else if optional > 0 { optional = unsafe { nikaia_std::proven::sub::<i64>(optional, 1) }; }
             }
             state.facts.type_fields.insert(nikaia_std::block::Text::from(one.to_string()), own.copy_owned());
         } else {
             own = nikaia_std::index::or(state.shape_of(&world.here, world, one), || vec![].into());
-            from += own.len() as i64;
+            if from < fields.len() as i64 && (own.len() as i64) < fields.len() as i64 { from = unsafe { nikaia_std::proven::add::<i64>(from, own.len() as i64) }; }
             let mut kind = check_reflect_named_kind(&state, one, &vec![]);
             if !own.is_empty() && kind == "Opaque" { kind = String::from("Struct"); }
             if !own.is_empty() {
@@ -696,7 +698,7 @@ pub(crate) fn check_core_walk_headed(state: &CheckState, world: &CheckWorld<'_, 
     }
     if names.len() < 2 { return String::from(""); }
     match iter {
-        Expr::Path(segments, _) => check_core_walk_owner(state, &names, nikaia_std::either_text::either(world.words.resolve(*(&segments[0])))).into(),
+        Expr::Path(segments, _) if !segments.is_empty() => check_core_walk_owner(state, &names, nikaia_std::either_text::either(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }))).into(),
         _ => String::from(""),
     }
 }

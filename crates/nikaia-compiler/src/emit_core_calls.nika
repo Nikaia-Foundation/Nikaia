@@ -1203,7 +1203,7 @@ impl EmitState {
 		let mut handed: Vec[String] = []
 		match args[1] {
 			Expr::Closure { params, body, .. } => {
-				let first = emit_text(world, params[0])
+				let first = if params.len() > 0 { emit_text(world, params[0]) } else { "" }
 				let outer_name = walk.field_names.get(first)?.clone()
 				let outer_type = walk.field_types.get(first)?.clone()
 				let outer_owner = walk.field_owners.get(first)?.clone()
@@ -1254,8 +1254,10 @@ impl EmitState {
 					let option = i - positional
 					let lent = if option < 0 {
 						emit_arg_lends_own(contract, i + 1, world.library, self.described)
-					} else {
+					} else if option < signature.config.len() {
 						lends_option(contract, signature.config[option])
+					} else {
+						false
 					}
 					let opening = if emit_arg_plain_option(field.ty) && lent {
 						emit_arg_opening_plain(field.ty)

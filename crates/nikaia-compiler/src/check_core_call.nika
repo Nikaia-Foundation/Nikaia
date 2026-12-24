@@ -2057,7 +2057,7 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// The type written there is what the parameter stands for in the result.
 	for (slot, ty) in typed {
-		if slot < found.len() as i64 && !ty.is_unknown() {
+		if slot >= 0 && slot < found.len() && !ty.is_unknown() {
 			found[slot] = ty.clone()
 		}
 	}

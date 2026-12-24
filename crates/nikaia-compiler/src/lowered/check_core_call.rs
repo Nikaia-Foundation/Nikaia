@@ -1141,7 +1141,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     if !have && is_variable && state.run_code.contains(nikaia_std::index::as_text(&name)) { found = check_core_arguments_to_code(state, world, host, args, &expected, name, span); } else { found = check_core_arguments_given(state, world, host, args, &expected, declared_here, (callee).as_ref(), span); }
     for (slot, ty) in typed.iter() {
         let slot = *slot;
-        if slot < found.len() as i64 && !ty.is_unknown() { { let __nikaia_stored = ty.clone(); (found)[nikaia_std::index::at(slot)] = __nikaia_stored; } }
+        if slot >= 0 && slot < found.len() as i64 && !ty.is_unknown() { { let __nikaia_stored = ty.clone(); unsafe { nikaia_std::proven::write(&mut found, (slot) as usize, __nikaia_stored) }; } }
     }
     let mut seen_key: String = String::from("");
     if declared_here { seen_key = nikaia_std::block::Text::from(key.to_string()); }
