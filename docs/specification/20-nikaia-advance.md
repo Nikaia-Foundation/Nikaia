@@ -754,8 +754,8 @@ may **fail**, which is what an entry's `throws` is about: an entry throws
 `ParseError`. Printed, it is the parser's rendered message; `offset()` is the byte where
 the parse stopped, `expected()` and `also()` list what could have stood there and what
 could have continued, each a `Literal(")")` (a sign or word of the text, safe to compare
-with) or a `Rule("number")` (a name, for display), `found()` is what stood there (`null`
-at the end) and `reason()` the text of a `fail` or a guard
+with) or a `Rule("number")` (a name or a guard's text, for display), `found()` is what stood there (`null`
+at the end) and `reason()` the text of a `fail`
 ([ADR-grammar-actions-v1](adr/adr-grammar-actions-v1.md) D5). A grammar may be
 entered from a body that pauses; what is refused is a pause *inside* the parse.
 

@@ -103,7 +103,7 @@ Decided by the owner, December 23, 2026 ([#4785](https://github.com/Nikaia-Found
 | `expected()` | `Vec[Expected]` | what could have stood there |
 | `also()` | `Vec[Expected]` | what could have continued what was already read (an optional part, one more repetition) |
 | `found()` | `String?` | what stood there; `null` at the end of the input |
-| `reason()` | `String?` | the text of the `fail` or the guard that ended the parse; `null` where something expected was missing |
+| `reason()` | `String?` | the text of the `fail` that ended the parse; `null` where something expected was missing, a guard's condition included |
 
 ```nika
 enum Expected {
@@ -116,8 +116,13 @@ enum Expected {
   It changes only when the language the grammar describes changes, so a program
   may compare with it.
 * **`Rule("number")`** is a name for people: a rule's, a built-in element's, the
-  label an author wrote with `#`, or `end of input`. It changes when a rule is
+  label an author wrote with `#`, a guard's text, or `end of input`. It changes when a rule is
   renamed, so it is for display and not for comparison.
+* **A guard's text is an expectation, not a reason.** `if(m > n, "a deeper line")`
+  names what was expected (ADR-grammar-syntax-v1 D14), its alternative fails and
+  the next is tried, and the message says `expected a deeper line`; so it stands in
+  `expected()` as a `Rule`, beside what the other alternatives wanted there. A
+  sentence that says why an input is refused is a `fail("…")`.
 * **They are calls, not fields**, because the two lists are built when they are
   asked for: a program that only prints the error does not pay for them, and
   one that parses without failing pays for nothing.

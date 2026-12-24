@@ -38,6 +38,11 @@ a fail: offset 1
   also []
   found 3
   reason a setting takes no value here
+a guard: offset 2
+  expected [rule <two digits>]
+  also [rule <a digit>]
+  found null
+  reason null
 at the start: offset 0
   expected [literal <(>]
   also []

@@ -445,7 +445,7 @@ Paths: `grammar`, `parser`
   `Bytes(..)` as an entry argument. An option after `;` needs a default; a
   helper called from an action is `sync`. Remove a line when its issue closes.
 * A grammar entered with `Bytes` is lowered twice (`G` and `GOverBytes`), and `#[stream(each)]` is written in both. (issue-3465)
-* A catch arm `ParseError(error) =>` or `ParseError { .. } =>` on the struct `ParseError` is NK1343, and `ParseError =>` catches every error; in a test, use an armless `catch { … {error} }`. (issue-3465)
+* A catch arm `ParseError(error) =>` or `ParseError { .. } =>` on the struct `ParseError` is NK1343; write `ParseError =>`, which catches that error only, and call its methods on `error`. (issue-3465, #4785)
 * A `@stream` walk whose items view the input can't take a loop `catch` (NK1359); put the walk in a helper `fn … throws` and catch at the call. (issue-3465)
 * Which copy (text or bytes) an entry uses is chosen in `check_core_pilot.nika` `check_core_grammar_call` (`bytes_entries`, `bytes_grammars`, `stream_bytes`); the call is written in `emit_core_leaves.nika` (`emit_bytes_grammar`), the copies in `emit_grammar.nika` `emit_grammar_over` (commit 459834c0, 2026-12-07). (issue-3465)
 

@@ -13,6 +13,8 @@ grammar Setting {
 	entry rule many -> i64 = "[" item* "]" eof -> { 1 }
 	entry rule refused -> i64 = "=" fail("a setting takes no value here") -> { 1 }
 	entry rule text -> i64 = "äö" ")" -> { 1 }
+	// A guard's text names what was expected, so it is a name and no reason.
+	entry rule guarded -> i64 = "=" n:dec[i64](digit+) if(n > 9, "two digits") eof -> { n }
 	rule number -> i64 = digit+ -> { 1 }
 	rule name -> i64 # "a name" = alpha1 -> { 1 }
 	// The words the engine gives a `bool`: two literals, so a name.
@@ -53,6 +55,7 @@ fn main() throws {
 	Setting::tick("=x") catch { ParseError => told("a backtick", error) }
 	Setting::many("[x") catch { ParseError => told("the end", error) }
 	Setting::refused("=3") catch { ParseError => told("a fail", error) }
+	Setting::guarded("=7") catch { ParseError => told("a guard", error) }
 	Setting::literal("ä(") catch { ParseError => told("at the start", error) }
 	Setting::text("äö1") catch { ParseError => told("bytes", error) }
 }
