@@ -717,12 +717,17 @@ fn solver_z3_exe() -> String throws {
 
 // z3's answer to a file under `rlimit`: `sat`, `unsat`, `unknown`, or `error`
 // where it wrote an `(error ...)` before any (its answer is then to another
-// query than the file's). The wall clock `-T:30` stays an outer guard.
-fn solver_z3(exe: String, path: String, rlimit: i64) -> String throws {
-	if !process::is_operand(path) { process::exit(2) }
+// query than the file's). The wall clock `-T:30` stays an outer guard. z3
+// starts in `dir`, and `path` is relative to it: an absolute one is no
+// operand (NK1308), and the fuzzer's queries lie in a scratch directory.
+fn solver_z3(exe: String, dir: String, path: String, rlimit: i64) -> String throws {
+	if !process::is_operand(path) {
+		eprintln(f"not a file z3 is given: {path}")
+		process::exit(2)
+	}
 	let mut z3_args: Vec[String] = ["-smt2", "-T:30", f"rlimit={rlimit}"]
 	z3_args.push(path)
-	let out = process::command(exe, z3_args).run()
+	let out = process::command(exe, z3_args).dir(dir).run()
 	return solver_cli_answer(out.stdout)
 }
 
@@ -999,7 +1004,7 @@ fn solver_gen(args: Vec[String]) throws {
 			let path = f"{dir}/{family}/{family}-{solver_two(n)}.smt2"
 			fs::write(path, fs::Root::Dir("."), source.clone())
 			if oracle != "" {
-				let z3 = solver_z3(oracle, path.clone(), solver_rlimit())
+				let z3 = solver_z3(oracle, ".", path.clone(), solver_rlimit())
 				if z3 == "sat"
 					|| z3
 					== "unsat" {
@@ -1054,7 +1059,7 @@ fn solver_gen_market(args: Vec[String]) throws {
 			let path = f"{dir}/market-{m}x{10 * (m - 1)}-{seed}.smt2"
 			fs::write(path, fs::Root::Dir("."), source.clone())
 			if oracle != "" {
-				let z3 = solver_z3(oracle, path.clone(), solver_rlimit())
+				let z3 = solver_z3(oracle, ".", path.clone(), solver_rlimit())
 				if z3 == "sat" || z3 == "unsat" {
 					fs::write(path, fs::Root::Dir("."), solver_with_status(source, z3))
 				}
@@ -1258,8 +1263,14 @@ fn solver_mutants(mut r: SolverRandom, q: SolverQuery) -> Vec[(String, SolverQue
 // z3's status of the `i`th question, or the self-test's stub: `unsat` for
 // every third question, `sat` otherwise; it exercises the comparison, not the
 // queries.
-fn solver_fuzz_oracle(z3: String, i: i64, path: String, rlimit: i64) -> String throws {
-	if z3 != "" { return solver_z3(z3, path, rlimit) }
+fn solver_fuzz_oracle(
+	z3: String,
+	i: i64,
+	dir: String,
+	name: String,
+	rlimit: i64,
+) -> String throws {
+	if z3 != "" { return solver_z3(z3, dir, name, rlimit) }
 	if i % 3 == 0 { return "unsat" }
 	return "sat"
 }
@@ -1332,14 +1343,20 @@ fn solver_fuzz(repo: String, nikaia: String, args: Vec[String]) throws {
 				== "" { f"fuzz-{seed}-{i}.smt2" } else { f"fuzz-{seed}-{i}-{kind}.smt2" }
 			let path = f"{work.path().display()}/{name}"
 			fs::write(name, work, source.clone())
-			let (answer, _, _) = solver_answer(bin, "new", path.clone(), 60)
+			let (answer, _, _) = solver_answer(bin, "new", path, 60)
 			if answer == "proved" { proved += 1 }
 			if answer == "refuted" { refuted += 1 }
 			if answer.starts_with("unknown") { unknown += 1 }
 			let mut expected: String = original.clone()
 			let mut by = "the original's status"
 			if !same {
-				expected = solver_fuzz_oracle(z3_exe, asked, path, rlimit)
+				expected = solver_fuzz_oracle(
+					z3_exe,
+					asked,
+					work.path().display(),
+					name.clone(),
+					rlimit,
+				)
 				asked += 1
 				by = "z3"
 				if expected == "sat"
