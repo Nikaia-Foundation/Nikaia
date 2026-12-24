@@ -38,7 +38,7 @@ fn main() throws {
 	)
 	let path = sh(work, "echo $PATH")
 	let cargo = env::var("CARGO") ?? sh(work, "command -v cargo")
-	for red in ["", "--lib", "--lib workgate unproved", "ledgers.nika unproved", "logic-sound", "build --lib"] {
+	for red in ["", "--std", "--std workgate unproved", "ledgers.nika unproved", "logic-sound", "build --std"] {
 		println(f"== red: {red}")
 		fs::write("red", tmp, red)
 		sh(work, "rm -f ran target/drive-work*")

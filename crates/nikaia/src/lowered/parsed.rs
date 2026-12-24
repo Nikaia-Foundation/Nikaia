@@ -3,7 +3,7 @@
 
 // use compiler
 #[allow(unused_imports)]
-use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _};
+use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _, WalkerHost as _};
 
 #[derive(Debug)]
 pub struct Parsed {
@@ -66,8 +66,37 @@ impl Parsed {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub fn walk_read(&self, words: u32) -> String {
+        match self {
+            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, copied_from: library, package_root: _, refused_moves: _, holes: _, kept_calls: _, bounds_beside: _, next_id: _, typed_rules: _, comments: _, dumped_source: _ } => {
+                let mut said: String = String::from("");
+                match read {
+                    compiler::Program { items, set_aside } => {
+                        for item in items.iter() { said.push_str(&walk_read_hash(&format!("{:#?}", item))); }
+                        said.push('|');
+                        for item in set_aside.iter() { said.push_str(&walk_read_hash(&format!("{:#?}", item))); }
+                    },
+                }
+                said.push_str(&compiler::walker_words(names, words));
+                said.push_str(&walk_read_hash(&format!("{:?}{:?}{:?}{}{:?}{:?}{:?}{:?}{:?}{:?}{}", called, tiers, views, nikaia_std::index::or(match part_of {
+                    Some(__nikaia_it) => Some(__nikaia_it.quoted()),
+                    None => None,
+                }, || "none".into()), wraps, arms, pushes, lets, spans, weighed, nikaia_std::index::or(match library {
+                    Some(__nikaia_it) => Some(__nikaia_it.quoted()),
+                    None => None,
+                }, || "none".into()))));
+                hash::sha256_hex(said.as_bytes())
+            },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn written_ty(&self, ty: &compiler::Type) -> compiler::Ty { compiler::written_ty(&self.interner, &self.aliases, ty) }
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn walk_read_hash(text: &str) -> String { hash::sha256_hex(text.as_bytes()) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

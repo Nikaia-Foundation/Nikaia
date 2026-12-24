@@ -146,6 +146,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	if units.is_empty() {
 		return null
 	}
+	let first = units[0]
 	let words = units[0].words
 	let items = units[0].items
 	let tables = emit_tables_items(words, items)
@@ -336,6 +337,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		carries_input: host.carries_input(own_contracts),
 		fold_callees: fold_callees,
 		loop_callees: loop_callees,
+		files_beside: beside.iter().any(fn(other) { !emit_contracts_same_file(other, first) }),
 		by_name: tables.by_name,
 		grammars: tables.grammars,
 		methods: tables.methods,
@@ -456,6 +458,33 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		state: state,
 		order_proofs: order_proofs,
 	}
+}
+
+/// Whether two views are of one file: a package's lowering may hold the file
+/// among those `beside` it. No two files of a package name the same items at
+/// the same places.
+fn emit_contracts_same_file(a: ref ParsedView, b: ref ParsedView) -> bool {
+	if a.items.len() != b.items.len() {
+		return false
+	}
+	for (mine, theirs) in a.items.iter().zip(b.items.iter()) {
+		if mine.span != theirs.span {
+			return false
+		}
+		match mine.node {
+			Item::Fn { name, .. } => match theirs.node {
+				Item::Fn { name: other, .. } => {
+					let own = a.text(name ?? continue)
+					if own != b.text(other ?? return false) {
+						return false
+					}
+				},
+				else => return false,
+			},
+			else => {},
+		}
+	}
+	return true
 }
 
 /// **The two call graphs of a package's functions** (ADR-055 D6, ADR-277

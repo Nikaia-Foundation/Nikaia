@@ -489,24 +489,30 @@ the interleaving of the elements, not what the walk computes. The run names
 it once, as it names the allocator (D4 amendment 3): `par: sequential
 (ADR-proof-kani-v1 D6 amendment 3)`.
 
-### D7 — one run on `main`, once a day: the suite at `off`, then Kani
+### D7 — on `main`: the suite at `keep` once a day, Kani once a week
 
 *Changed by the owner (2026-12-11): once a day when `main` moved, not on each
 commit `main` is moved to; and the first leg builds the programs at `keep`
 (ADR-prover-checks-v2 D14) instead of with Rust's debug assertions, since a
 property of Nikaia does not hang on a flag of Rust.*
 
-A workflow (`.github/workflows/main-checks.yml`) runs once a day on `main`'s
-tip, when `main` moved since its last finished run, and on demand, beside and
-never in front of the CI that moves `main`. Neither a push nor `promote`
-starts it. It has two legs:
+*Changed by the owner (2026-12-24): Kani once a week, no longer every day
+after the first leg; the first leg stays daily. Kani over all programs took 34
+machine hours (2026-12-22), on the jobs the packages' CI also needs.*
 
-1. **Proofs checked**: the suite, with the programs of `tests/compiler`
+Two workflows run on `main`'s tip and on demand, beside and never in front of
+the CI that moves `main`. Neither a push nor `promote` starts them. Each runs
+only when `main` moved since the commit it last tested itself; for Kani that
+is the last run in which every shard ran to its end.
+
+1. **Proofs checked**, once a day (`.github/workflows/main-checks.yml`): the
+   suite, with the programs of `tests/compiler`
    built at `proven-bounds-checks:keep,proven-overflow-checks:keep`, where every
    check the walk proved runs and one that fails names the proof
    (ADR-prover-checks-v2 D14). ADR-002 D5 stands: no run turns debug
    assertions on.
-2. **Kani**: the tests' emitted crates in the Kani mode, checked with
+2. **Kani**, once a week, on Saturday (`.github/workflows/kani.yml`): all the
+   tests' emitted crates in the Kani mode, checked with
    `cargo kani -Z function-contracts -Z loop-contracts` on a pinned Kani
    release of at least 0.68.
 
@@ -543,7 +549,7 @@ follow.
 ### D8 — what fails is a prover defect
 
 A failed invariant, contract or proved check (ADR-prover-checks-v2 D14) in
-this run is a defect of the
+these runs is a defect of the
 prover (a fact it should not have proved) or of the mode (a fact written
 wrong), filed as a bug with the program, the fact and Kani's or the
 assertion's message. A failure is never answered by taking the fact out of the
