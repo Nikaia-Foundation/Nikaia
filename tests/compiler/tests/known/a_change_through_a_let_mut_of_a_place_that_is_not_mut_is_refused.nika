@@ -1,0 +1,98 @@
+// Known defect: a change through a `let mut` view of a place that is not `mut` is an internal compiler error (#3883)
+//
+// A `let mut` of an element is a view of the place (ADR-views-v5 D18), so a
+// change through it needs the place's root to say `mut`: `NK1138` for a
+// parameter, `NK1139` for a `let` and a `for` binding. The refusal stands at
+// the change; a view of such a view asks the first root.
+struct Row {
+	n: i64,
+	cells: Vec[i64],
+}
+
+struct Sheet {
+	rows: Vec[Row],
+}
+
+fn fill(mut v: Vec[i64]) {
+	v.push(7)
+}
+
+fn pushed(plain: Vec[Vec[i64]]) -> i64 {
+	let mut v = plain[0]
+	v.push(3)
+	return v.len()
+}
+
+fn typed(plain: Vec[Vec[i64]]) -> i64 {
+	let mut v: Vec[i64] = plain[0]
+	v[0] = 3
+	return v[0]
+}
+
+fn assigned(plain: Vec[Vec[i64]]) -> i64 {
+	let mut v = plain[0]
+	v = [5]
+	return v.len()
+}
+
+fn handed(plain: Vec[Vec[i64]]) -> i64 {
+	let mut v = plain[0]
+	fill(v)
+	return v.len()
+}
+
+fn field_of(rows: Vec[Row]) -> i64 {
+	let mut row = rows[0]
+	row.n = 3
+	return row.n
+}
+
+fn twice(plain: Vec[Vec[Vec[i64]]]) -> i64 {
+	let mut outer = plain[0]
+	let mut v = outer[0]
+	v.push(3)
+	return v.len()
+}
+
+fn last_of(plain: Vec[Vec[i64]]) -> i64 {
+	let mut v = plain.last() ?? return 0
+	v.push(3)
+	return v.len()
+}
+
+fn cut(plain: Vec[i64]) -> i64 {
+	let mut v = plain[0..<1]
+	v[0] = 3
+	return v[0]
+}
+
+fn walked(plain: Vec[Vec[i64]]) -> i64 {
+	let mut v = plain[0]
+	for mut x in v {
+		x += 1
+	}
+	return v[0]
+}
+
+impl Sheet {
+	fn grow(self) -> i64 {
+		let mut row = self.rows[0]
+		row.n = 4
+		return row.n
+	}
+}
+
+fn main() throws {
+	let grid = [[1, 2]]
+	let mut own = grid[0]
+	own.push(3)
+	for row in grid {
+		let mut mine = row
+		mine.push(4)
+		println(mine.len())
+	}
+	println(own.len() + pushed(grid) + typed(grid) + assigned(grid) + handed(grid) + last_of(grid))
+	println(cut([1, 2]) + walked(grid))
+	println(twice([[[1]]]) + field_of([Row { n: 1, cells: [] }]))
+	println(Sheet { rows: [Row { n: 1, cells: [] }] }.grow())
+}

@@ -1,0 +1,20 @@
+// Known defect: an element of a list of options moved out through `??` is an internal compiler error (#3883)
+//
+// `xs[i] ?? []` would take the element out of what `xs` keeps: `NK1131`, as
+// a part of an element is (#4597). The help's copy is reached with `?.`.
+use std::collections
+
+fn bound(xs: Vec[Vec[i64]?]) -> i64 {
+	let v = xs[0] ?? []
+	return v.len()
+}
+
+fn changed(maps: Vec[collections::BTreeMap[String, i64]?], k: i64) -> i64 {
+	let mut m = maps[k] ?? collections::BTreeMap()
+	m.insert("z", 1)
+	return m.len()
+}
+
+fn main() throws {
+	println(bound([[1, 2]]) + changed([null], 0))
+}

@@ -1,0 +1,89 @@
+// Known defect: a `let mut` of an entry past a block that jumps, or of `first()`, `last()` or with its type written, is an internal compiler error (#3883)
+//
+// `let mut v = xs[i] ?? { …; break }` is a view through which a change
+// reaches the place, as past a bare `break` (ADR-views-v5 D18, Part I 6.5);
+// so is one of a list's `first()` or `last()`, as of its `get`, one through
+// two brackets, one of a tuple, and one whose type is written (D5). A struct that copies past
+// such a block, and an option's `?.clone()`, are copies.
+use std::collections
+
+fn put(mut xs: Vec[Vec[i64]?], k: i64) -> i64 {
+	let mut missing = 0
+	for i in k..1 {
+		let mut v = xs[i] ?? {
+			missing += 1
+			continue
+		}
+		v.push(7)
+	}
+	return missing
+}
+
+fn entry(mut m: collections::BTreeMap[String, Vec[i64]]) -> i64 {
+	let mut v = m["a"] ?? { return -1 }
+	v.push(1)
+	return m["a"]?.len() ?? 0
+}
+
+fn ends(mut xs: Vec[Vec[i64]]) {
+	let mut first = xs.first() ?? return
+	first.push(1)
+	let mut last = xs.last() ?? { return }
+	last.push(2)
+	last.push(3)
+}
+
+fn pair(mut ps: Vec[(i64, Vec[i64])]) {
+	let mut p = ps[0]
+	p.0 = 4
+	p.1.push(1)
+}
+
+struct Point {
+	x: i64,
+}
+
+fn typed(mut xs: Vec[Vec[i64]]) {
+	let mut v: Vec[i64] = xs[0]
+	v.push(1)
+	v = [1, 2, 3]
+}
+
+fn deep(mut xs: Vec[Vec[Vec[i64]]]) {
+	let mut v = xs[0][1]
+	v.push(1)
+}
+
+fn point(ps: Vec[Point?]) -> i64 {
+	let mut p = ps[0] ?? { return 0 }
+	p.x += 4
+	return p.x
+}
+
+fn copied(xs: Vec[Vec[i64]?]) -> i64 {
+	let mut v = xs[0]?.clone() ?? []
+	v.push(3)
+	return v.len()
+}
+
+fn main() throws {
+	let mut xs: Vec[Vec[i64]?] = [[1, 2], null]
+	println(put(xs, 0))
+	println(xs[0]?.len() ?? 0)
+	println(copied(xs))
+	let mut m: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	m.insert("a", [1])
+	println(entry(m))
+	let mut ys: Vec[Vec[i64]] = [[], [], []]
+	ends(ys)
+	println(f"{ys[0].len()} {ys[1].len()} {ys[2].len()}")
+	typed(ys)
+	println(ys[0].len())
+	let mut zs: Vec[Vec[Vec[i64]]] = [[[], []]]
+	deep(zs)
+	println(f"{zs[0][0].len()} {zs[0][1].len()}")
+	println(point([Point { x: 1 }]))
+	let mut pairs: Vec[(i64, Vec[i64])] = [(1, [])]
+	pair(pairs)
+	println(f"{pairs[0].0} {pairs[0].1.len()}")
+}
