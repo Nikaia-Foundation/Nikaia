@@ -665,6 +665,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     state.flow.option_written = vec![];
     state.flow.call_written = String::from("");
     check_core_call_options_handed_over(state, world, contract, name, config, &typed_options, span);
+    check_core_call_read_ahead(state, world, contract, None, args, found);
     check_core_call_copied_whole(state, world, key, args, found, name, span);
     let mut bound = argument_bindings(contract, found);
     check_arguments_owned_literals_bind(&state, contract, args, &mut bound);
@@ -1594,5 +1595,44 @@ pub(crate) fn check_core_splat_lane_marked(state: &mut CheckState, made: &Ty, ar
     };
     let marked = lane_name == "u8" || lane_name == "u32" || lane_name == "u64" || lane_name == "i64" || lane_name == "i8" || lane_name == "u16" || lane_name == "i16";
     if written_out && marked { state.facts.unsigned_literals.insert(id_of(arg) as i64, lane_name); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_read_ahead(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, receiver: Option<&Expr>, args: &[Expr], found: &[Ty]) {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+    let mut changed: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    match receiver {
+        None => {
+            if signature.mutable.is_empty() { return; }
+            for i in 0..args.len() as i64 { if ((i) as usize) < signature.params.len() && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) && vc_is_a_place(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { changed.push_in((i, vc_path_in(unsafe { nikaia_std::proven::read(&args, (i) as usize) }, world.words)), nikaia_std::block::place::Block); } }
+        },
+        Some(on) => {
+            if !contract.mutates { return; }
+            changed.push_in((args.len() as i64, vc_path_in(on, world.words)), nikaia_std::block::place::Block);
+        },
+    }
+    for j in 0..args.len() as i64 {
+        let node = id_of(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) as i64;
+        if ((j) as usize) >= found.len() || !state.facts.lent_args.contains(&node) { continue; }
+        let copies = match unsafe { nikaia_std::proven::read(&found, (j) as usize) } {
+            Ty::OpenInteger => true,
+            ty => state.a_clone_that_copies(world, ty),
+        };
+        if copies && is_a_choice(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) {
+            state.facts.read_ahead.insert(node);
+            continue;
+        }
+        if !copies || !vc_is_a_place(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) || state.facts.narrowed_reads.contains_key(&node) { continue; }
+        let a_map_read = match unsafe { nikaia_std::proven::read(&args, (j) as usize) } {
+            Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); state.facts.map_keys.contains_key(&(node_key(index), false)) },
+            Expr::SafeField { .. } => true,
+            _ => false,
+        };
+        if a_map_read { continue; }
+        let path = vc_path_in(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, world.words);
+        let before = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match changed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { j < c.0 && c.1 != "" && vc_paths_meet(&path, &c.1) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if before { state.facts.read_ahead.insert(node); }
+    }
 }
 
