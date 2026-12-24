@@ -81,6 +81,7 @@ pub struct CheckAsyncWait {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckFacts {
     pub kept_by_calls: collections::BTreeMap<i64, (String, String)>,
+    pub lambda_lent_code: collections::BTreeMap<i64, Vec<(String, String)>>,
     pub std_helpers_reached: collections::BTreeSet<i64>,
     pub privates_reached: collections::BTreeMap<i64, String>,
     pub held_across_a_pause: collections::BTreeSet<(i64, String)>,

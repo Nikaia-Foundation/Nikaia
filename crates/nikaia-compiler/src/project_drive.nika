@@ -1646,10 +1646,8 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 	host.write_if_changed(build.join("kani-crate").join("cbmc-args"), said)
 	let mut args: Vec[String] = [
 		"kani",
-		"--manifest-path",
-		crate_manifest.to_text(),
-		"--target-dir",
-		target.to_text(),
+		f"--manifest-path={crate_manifest.to_text()}",
+		f"--target-dir={target.to_text()}",
 		"--output-format",
 		"terse",
 		"-Z",
