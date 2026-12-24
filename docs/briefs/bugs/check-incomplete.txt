@@ -1,0 +1,1 @@
+stopped: less than 3 GB of disk left
