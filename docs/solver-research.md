@@ -1206,6 +1206,60 @@ and gets no answer there. Gates are used in two of the eight,
 belpyramid-puzzle/09cd83e2 (8996 variables) and termination-analysis/ad9eb96b
 (2131). The records are `target/research/issue-4435-*.rec`, not committed.
 
+### 7.9 A local walk in the rephasing cycle (#4496): off by default
+
+Measured 2026-12-24 on a2e98df5, the 128 files of §7, 60 s, three at once,
+ours only. The walk (`sv_probsat.nika`) follows kissat 4.0.5: a ProbSAT walk
+over the irredundant clauses starts from the target phases and saves its best
+assignment where that has fewer false clauses. The stable mode then cycles
+original, inverted, best, walk, flipped, best, walk. `walk=N` gives it N per
+mille of the search's propagations since the last walk, counted as at least
+10 million. kissat takes 50.
+
+| run | solved | wrong | PAR-2 | peak memory |
+| :--- | ---: | ---: | ---: | ---: |
+| without the walk (fd37532e1e, §7.8) | 23 | 0 | 101.2 s | 1851 MiB |
+| without the walk, repeated | 22 | 0 | 102.1 s | 1574 MiB |
+| `walk=50` | 18 | 0 | 104.4 s | 1386 MiB |
+
+The third row ran once, on a machine that also built other work, so part of
+its gap may be load. Against the 22 files both runs without the walk solve,
+it gains two, hamiltonian/22df1827 and school-timetabling/24bde22f, and loses
+six: crafted-cec/0876c518, polynomial-multiplication/557d7d4d and 7e58b502,
+purdom/d07b7175, random-csp/9b998be0 and set-covering/0ccb0f85.
+
+To separate load from the walk, 17 files ran with and without it in mixed
+queues, with two larger bounds as well: the satisfiable files the search
+solves without the walk, except one it solves at once, and the three others
+named above. The table counts the files solved. The limit was 90 s for crafted-cec/0876c518,
+ensemble-computation/67aa1a25, set-covering/0ccb0f85 and the two gained
+files, and 75 s for the rest.
+
+| `walk` | 0 | 50 | 500 | 5000 |
+| :--- | ---: | ---: | ---: | ---: |
+| solved of 17 | 14 | 11 | 10 | 11 |
+
+* **Load explains one loss.** set-covering/0ccb0f85 is refuted at every
+  bound, in 55 s without the walk and 62 to 70 s with it.
+* **The walk causes the others.** Both polynomial-multiplication files and
+  random-csp/9b998be0 are solved in 18 to 55 s without it and at none of the
+  bounds within 75 s. At `walk=50`, purdom/d07b7175 takes 531,339 conflicts
+  instead of 71,833, and crafted-cec/0876c518 finds no answer in 90 s.
+* **The gains are not stable either.** hamiltonian/22df1827 is solved at 50
+  and 500 and not at 5000, school-timetabling/24bde22f only at 50.
+* **More effort does not help.** Nearly every walk that finished lowered the
+  number of false clauses, and a hundred times the steps lowered it further on
+  most files, but the search did not find models sooner for it.
+
+These 17 files favour `walk=0`, for most were chosen because the search
+without the walk solves them. The larger bounds did not run on the whole
+sample, so for them the loss is shown on these files only. The walk therefore
+stays in the code and out of the cycle: `walk=0` is the default. Two things
+could change that, neither of them tried. The walk does not see the native
+XORs and pseudo-Boolean rows, and kissat's warm-up, which propagates the
+phases before a walk, was left out. The record is
+`target/research/issue-4496-walk50.rec`, not committed.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
