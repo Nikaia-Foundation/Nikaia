@@ -314,6 +314,12 @@ pub struct CheckFacts {
 	/// (`x = x.add(y)`) or on a temporary. The value is handed to the call,
 	/// which works in its buffer.
 	pub consumed_last_uses: collections::BTreeSet[i64],
+	/// **The lists handed to a callee's owned version**, by the argument's
+	/// node (ADR-views-v5 D36, #4760): a value made for the call, or a whole
+	/// `let` nothing reads after it. The callee writes its result there.
+	pub owned_args: collections::BTreeSet[i64],
+	/// The functions a call of this file takes the owned version of (D36).
+	pub owned_calls: collections::BTreeSet[String],
 	/// **Each give and each reuse, narrated** (ADR-text-representation-v2 D35, #2514):
 	/// the first byte of the site and its line, `rest takes the buffer of
 	/// line` or `replace works in the buffer of x`, which `--tethers` prints
@@ -1697,6 +1703,8 @@ impl CheckFacts {
 			replaced_in_place: collections::BTreeSet(),
 			replaced_assigns: collections::BTreeSet(),
 			consumed_last_uses: collections::BTreeSet(),
+			owned_args: collections::BTreeSet(),
+			owned_calls: collections::BTreeSet(),
 			narrated: collections::BTreeSet(),
 			hasher_adds: collections::BTreeSet(),
 			receiver_views: collections::BTreeSet(),
