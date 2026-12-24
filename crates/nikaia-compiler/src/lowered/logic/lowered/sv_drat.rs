@@ -10,11 +10,14 @@ pub struct SvCnfRun {
     pub answer: String,
     pub why: String,
     pub model: Vec<bool>,
+    pub conflicts: i64,
+    pub rounds: i64,
+    pub eliminated: i64,
     pub(crate) query: SvQuery,
     pub(crate) steps: SvSteps,
 }
 
-pub(crate) fn sv_cnf_unknown(why: String) -> SvCnfRun { SvCnfRun { answer: String::from("unknown"), why, model: vec![], query: SvQuery { atoms: vec![], clauses: vec![], columns: 0, reals: vec![], xors: vec![], apps: vec![] }, steps: sv_steps() } }
+pub(crate) fn sv_cnf_unknown(why: String) -> SvCnfRun { SvCnfRun { answer: String::from("unknown"), why, model: vec![], conflicts: 0, rounds: 0, eliminated: 0, query: SvQuery { atoms: vec![], clauses: vec![], columns: 0, reals: vec![], xors: vec![], apps: vec![] }, steps: sv_steps() } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -31,12 +34,12 @@ pub fn sv_cnf_run(source: &str, budget: i64, xor: bool, sym: i64) -> SvCnfRun {
     match s.solve(budget) {
         SvSatAnswer::Sat => {
             if !sv_dimacs_model_holds(&query, &s) { return sv_cnf_unknown(String::from("the model breaks a clause")); }
-            SvCnfRun { answer: String::from("sat"), why: String::from(""), model: s.model(), query, steps: sv_steps() }
+            SvCnfRun { answer: String::from("sat"), why: String::from(""), model: s.model(), conflicts: s.stats.conflicts, rounds: s.inproc.rounds, eliminated: s.inproc.eliminated, query, steps: sv_steps() }
         },
         SvSatAnswer::Unsat => {
             let v = sv_check(&query, &s.book.log.steps);
             if !v.ok { return sv_cnf_unknown(format!("the log is rejected at step {}: {}", v.step, v.reason)); }
-            SvCnfRun { answer: String::from("unsat"), why: String::from(""), model: vec![], query, steps: s.book.log.steps }
+            SvCnfRun { answer: String::from("unsat"), why: String::from(""), model: vec![], conflicts: s.stats.conflicts, rounds: s.inproc.rounds, eliminated: s.inproc.eliminated, query, steps: s.book.log.steps }
         },
         SvSatAnswer::Unknown => sv_cnf_unknown(String::from("the budget is spent")),
     }

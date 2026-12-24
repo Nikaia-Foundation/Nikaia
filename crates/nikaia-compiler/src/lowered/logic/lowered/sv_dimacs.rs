@@ -79,7 +79,7 @@ pub fn sv_dimacs_line_tuned(source: &str, budget: i64, max_rows: i64, gather: i6
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_dimacs_line_limited(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, stats: bool) -> String { sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, 1, stats) }
+pub fn sv_dimacs_line_limited(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, stats: bool) -> String { sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, 2, stats) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -109,7 +109,7 @@ pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64,
         if a.breaks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; symmetry breaks {}", a.breaks))); }
         if a.defined > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; bva definitions {}, clauses replaced {}, clauses added {}", a.defined, a.replaced, a.added))); }
         if s.inproc.rounds > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; inprocessing rounds {}, satisfied clauses dropped {}", s.inproc.rounds, s.inproc.satisfied))); }
-        if s.inproc.eliminated > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; variables eliminated {}, clauses removed {}, resolvents {}", s.inproc.eliminated, s.inproc.removed, s.inproc.resolvents))); }
+        if s.inproc.eliminated > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; variables eliminated {}, by a gate {}, clauses removed {}, resolvents {}", s.inproc.eliminated, s.inproc.gates, s.inproc.removed, s.inproc.resolvents))); }
         if g.switched_off > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; xor switched off: {} of {} dense components, {} checks, {} propagated or conflicted", g.switched_off, s.xor_dense_components(), g.checks, g.hits))); }
     }
     out

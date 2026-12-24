@@ -338,6 +338,17 @@ mod sv_fast_lowered {
 pub use sv_fast_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_gates_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_gates.rs");
+}
+#[allow(unused_imports)]
+pub use sv_gates_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_hermite_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -730,6 +741,7 @@ pub mod sv_fast {
     #[allow(unused_imports)]
     pub use super::{SvFastEnd, SvFastRun};
 }
+pub mod sv_gates {}
 pub mod sv_hermite {
     #[allow(unused_imports)]
     pub use super::{SvHnf};
@@ -846,6 +858,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_egraph_theory_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_fast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_gates_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_hermite_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_inproc_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_lattice_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -902,4 +915,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b89f79e2ca45729c29a7b5e9614dd05a399b7d715bb19400c8af887ff544b71d";
+pub const LOWERED_DIGEST: &str = "d9642fdea981a11f920d56cbb8e821ab98725d37fdc7875c23e7832faefc1c07";
