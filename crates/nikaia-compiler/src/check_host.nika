@@ -575,6 +575,16 @@ fn host_ring(world: ref CheckWorld, value: ref Expr) -> Vec[String] {
 	return []
 }
 
+/// **The words the program stops with on an index outside a list** (ADR-321
+/// D17), for the one the checker folds: a negative index is refused before the
+/// length is asked, as `nikaia_std::index` does.
+fn host_index_stop(at: ref Integer, len: i64) -> String {
+	if at.negative {
+		return f"index out of bounds: the index is {integer_text(at)}"
+	}
+	return f"index out of bounds: the len is {len} but the index is {integer_text(at)}"
+}
+
 impl CheckState {
 	/// **`NK1175`: a file this build may not read** (ADR-310), with the way out
 	/// that can actually be taken.
@@ -662,9 +672,11 @@ impl CheckState {
 				return (some, false)
 			},
 			CheckBuilt::Unevaluable => return (null, false),
-			CheckBuilt::OutOfBounds { at, len } => self.a_build_time_index_is_not_there(
-				at,
-				len,
+			CheckBuilt::OutOfBounds { at, len } => self.a_build_time_run_that_stopped_at(
+				bound,
+				host_index_stop(at, len),
+				-1,
+				null,
 				span,
 			),
 			CheckBuilt::Circular { ring } => self.a_constant_built_from_itself(bound, ring, span),

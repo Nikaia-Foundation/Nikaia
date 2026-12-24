@@ -1,0 +1,21 @@
+// A bound at or below 0 is `NK1102` and says so; one the build does not know
+// keeps its own sentence (ADR-321 D18, #525). Nothing runs.
+
+fn one() -> i64 {
+	return 1
+}
+
+comptime ZERO = 0
+
+comptime(steps: -5) A = one()
+comptime(ram: 0) B = one()
+comptime(steps: 0) C = one()
+comptime(ram: -1) D = one()
+comptime(steps: ZERO) E = one()
+comptime(steps: one()) F = one()
+comptime(ram: one()) G = one()
+comptime(steps: 1000, ram: 1Mi) H = one()
+
+fn main() throws {
+	println(f"{A} {B} {C} {D} {E} {F} {G} {H}")
+}

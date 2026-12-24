@@ -376,6 +376,11 @@ pub(crate) fn host_ring(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, valu
     vec![]
 }
 
+pub(crate) fn host_index_stop(at: &Integer, len: i64) -> String {
+    if at.negative { return format!("index out of bounds: the index is {}", integer_text(at)); }
+    format!("index out of bounds: the len is {} but the index is {}", len, integer_text(at))
+}
+
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -418,7 +423,7 @@ impl CheckState {
                 return (some, false);
             },
             CheckBuilt::Unevaluable => { return (None, false); },
-            CheckBuilt::OutOfBounds { at, len } => { self.a_build_time_index_is_not_there(&at, len, span); },
+            CheckBuilt::OutOfBounds { at, len } => { self.a_build_time_run_that_stopped_at(bound, &host_index_stop(&at, len), -1, None, span); },
             CheckBuilt::Circular { ref ring } => { self.a_constant_built_from_itself(bound, ring, span); },
             CheckBuilt::NotHere { ref what, ref why, ref way_out } => { self.a_build_time_body_that_is_not_here(bound, what, why, way_out, span); },
             CheckBuilt::MayNotRead { ref path, ref why } => { self.a_file_this_build_may_not_read(path, why, span); },
