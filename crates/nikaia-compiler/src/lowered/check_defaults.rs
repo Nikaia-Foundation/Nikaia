@@ -44,7 +44,7 @@ pub(crate) fn check_defaults_a_text_for_string(value: &Expr, want: &Ty) -> bool 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_defaults_a_literal<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, declared: &Ty, value: &Expr, span: &Span) {
+pub(crate) fn check_defaults_a_literal<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, declared: &Ty, value: &Expr, span: &Span) {
     let walked_from = state.findings.len() as i64;
     let found = check_core_expr(state, world, host, value, span);
     if check_defaults_errors_since(&state, walked_from) { return; }
@@ -76,7 +76,7 @@ pub(crate) fn check_defaults_a_literal<H: CheckHost>(state: &mut CheckState, wor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_defaults_written_items(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span) -> bool {
+pub(crate) fn check_defaults_written_items(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span) -> bool {
     match want {
         Ty::Nullable(inner) => {
             let inner = nikaia_std::boxed::open(inner);
@@ -123,7 +123,7 @@ pub(crate) fn check_defaults_written_items(state: &mut CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_defaults_a_value_typed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, found: &Ty, want: &Ty, value: &Expr, span: &Span) {
+pub(crate) fn check_defaults_a_value_typed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, found: &Ty, want: &Ty, value: &Expr, span: &Span) {
     if check_float_literal_fits(value, want) {
         state.floats_beyond_f32(value, want, span);
         return;
@@ -138,7 +138,7 @@ pub(crate) fn check_defaults_a_value_typed(state: &mut CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_defaults_an_option_default<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, option: &ConfigParam) {
+pub(crate) fn check_defaults_an_option_default<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, option: &ConfigParam) {
     let name = world.here.text(option.name);
     let declared = host.type_of(&option.ty);
     if a_literal(&option.default) {
@@ -150,7 +150,7 @@ pub(crate) fn check_defaults_an_option_default<H: CheckHost>(state: &mut CheckSt
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_defaults_a_field_default<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, field: &FieldDef) {
+pub(crate) fn check_defaults_a_field_default<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, field: &FieldDef) {
     let given: Option<FieldDefault> = match field.default.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -169,7 +169,7 @@ pub(crate) fn check_defaults_a_field_default<H: CheckHost>(state: &mut CheckStat
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, ty: &Ty, default: &Expr, span: &Span, kind: &CheckComputing) {
+pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, ty: &Ty, default: &Expr, span: &Span, kind: &CheckComputing) {
     if a_literal(default) { return; }
     let asked = match kind {
         CheckComputing::Attribute => false,
@@ -277,7 +277,7 @@ pub(crate) fn check_defaults_a_part_of_here(state: &mut CheckState, name: &str, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_defaults_item_constants<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+pub(crate) fn check_defaults_item_constants<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     state.scope.push(vec![]);
     for (beside, declared) in host.constants_beside() {
         state.facts.comptime_names.insert(nikaia_std::block::Text::from(beside.to_string()));
@@ -313,7 +313,7 @@ pub(crate) fn check_defaults_item_constants<H: CheckHost>(state: &mut CheckState
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_defaults_fold<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, spec: &FoldSpec, span: &Span) {
+pub(crate) fn check_defaults_fold<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, spec: &FoldSpec, span: &Span) {
     let item = check_defaults_item_of(host, gram, spec);
     let promised = CheckPromises { may_pause: true, may_fail: true };
     let named: Option<Ty> = state.a_named_fold_part_that_may_pause(world, &spec.init, span);
@@ -394,7 +394,7 @@ pub(crate) fn check_defaults_item_of<H: CheckHost>(host: &H, gram: &GrammarDef, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_defaults_fold_part<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, part: &Expr, given: &[Ty], role: &str, owner: &str, acc: &Ty, promised: &CheckPromises, span: &Span) {
+pub(crate) fn check_defaults_fold_part<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, part: &Expr, given: &[Ty], role: &str, owner: &str, acc: &Ty, promised: &CheckPromises, span: &Span) {
     let mut found: Ty = Ty::Unknown;
     match part {
         Expr::Closure { params, mutable, body, .. } => {
@@ -412,7 +412,7 @@ pub(crate) fn check_defaults_fold_part<H: CheckHost>(state: &mut CheckState, wor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_defaults_folds_in<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, pattern: &Pattern, span: &Span) {
+pub(crate) fn check_defaults_folds_in<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, pattern: &Pattern, span: &Span) {
     match pattern {
         Pattern::Fold(spec) => { check_defaults_fold(state, world, host, gram, spec, span); },
         Pattern::Seq(parts) => { for part in parts.iter() { check_defaults_folds_in(state, world, host, gram, &part.node, &part.span); } },

@@ -70,7 +70,7 @@ pub(crate) fn copies_dropped_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn collect_copies(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    pub(crate) fn collect_copies(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         let declared = copies_declared_in(&world.here);
         #[allow(unused_mut)] let mut package: Vec<String> = declared.copy_owned();
         let mut at: i64 = 0;
@@ -150,7 +150,7 @@ pub(crate) fn copies_aligned(at: i64, align: i64) -> i64 { (at + align - 1) / al
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lent_by_value<H: CheckHost>(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Receiver>, target: Option<&str>, args: &[FnArg], ret_type: Option<&Type>) -> bool {
+    pub(crate) fn lent_by_value<H: CheckHost>(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Receiver>, target: Option<&str>, args: &[FnArg], ret_type: Option<&Type>) -> bool {
         let given = match receiver { Some(__nikaia_value) => __nikaia_value, None => return false };
         if !given.is_ref || given.is_mut || given.is_keep { return false; }
         let owner = match target { Some(__nikaia_value) => __nikaia_value, None => return false };

@@ -325,7 +325,7 @@ pub(crate) fn landed_nothing_yet() -> LandedEffect { LandedEffect { ended: None,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_landed_push(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64) {
+pub(crate) fn check_landed_push(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64) {
     if state.reading_only || !state.task_bindings.is_empty() || state.handed.is_empty() { return; }
     let stmt = match block.stmts.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let from = stmt.span.start as i64;
@@ -365,7 +365,7 @@ pub(crate) fn check_landed_push(state: &mut CheckState, world: &CheckWorld<'_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn landed_pair(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt) -> Option<(Expr, Expr)> {
+pub(crate) fn landed_pair(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt) -> Option<(Expr, Expr)> {
     let mut bound = false;
     let call = match stmt {
         Stmt::Expr(value) => value.clone(),
@@ -394,7 +394,7 @@ pub(crate) fn landed_pair(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn landed_contract(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<FnContract> {
+pub(crate) fn landed_contract(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<FnContract> {
     nikaia_std::index::or_maybe(match world.own.functions.get(nikaia_std::index::as_text(&key)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -414,7 +414,7 @@ pub(crate) fn landed_arguments(contract: &FnContract, args: &[Expr], bound: bool
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn landed_reads_decided(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) {
+pub(crate) fn landed_reads_decided(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) {
     if state.flow.landings.is_empty() { return; }
     let landings = state.flow.landings.copy_owned();
     let loans = state.flow.clone_loans.copy_owned();
@@ -447,7 +447,7 @@ pub(crate) fn landed_reads_decided(state: &mut CheckState, world: &CheckWorld<'_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn landed_walk(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, reads: &collections::BTreeMap<i64, Vec<i64>>, block: &Block, from: i64, before: &LandedState, loops: i64, caught: bool) {
+pub(crate) fn landed_walk(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, reads: &collections::BTreeMap<i64, Vec<i64>>, block: &Block, from: i64, before: &LandedState, loops: i64, caught: bool) {
     let mut now = before.clone();
     for i in from..block.stmts.len() as i64 {
         if now.over { return; }
@@ -478,7 +478,7 @@ pub(crate) fn landed_walk(state: &mut CheckState, world: &CheckWorld<'_, '_, '_,
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn landed_statement(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, reads: &collections::BTreeMap<i64, Vec<i64>>, stmt: &Stmt, span: &Span, tail: bool, now: &mut LandedState, loops: i64, caught: bool) {
+pub(crate) fn landed_statement(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, reads: &collections::BTreeMap<i64, Vec<i64>>, stmt: &Stmt, span: &Span, tail: bool, now: &mut LandedState, loops: i64, caught: bool) {
     let hidden = landed_nodes_out_of_reach(stmt);
     let blocks = landed_blocks(stmt, &hidden);
     let own = landed_own(stmt, &blocks);
@@ -528,7 +528,7 @@ pub(crate) fn landed_after(now: &mut LandedState, effect: &LandedEffect) {
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn landed_reads_judged(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, reads: &collections::BTreeMap<i64, Vec<i64>>, stmt: &Stmt, span: &Span, tail: bool, own: &[&Expr], hidden: &collections::BTreeSet<i64>, good: bool, ended: Option<&LandedEnd>) {
+pub(crate) fn landed_reads_judged(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, reads: &collections::BTreeMap<i64, Vec<i64>>, stmt: &Stmt, span: &Span, tail: bool, own: &[&Expr], hidden: &collections::BTreeSet<i64>, good: bool, ended: Option<&LandedEnd>) {
     let start = span.start as i64;
     let moving = landed_moving(&state, stmt, start, tail, own);
     let written = match stmt {
@@ -578,7 +578,7 @@ pub(crate) fn landed_reads_judged(state: &mut CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn landed_moved(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, node: i64, moving: &collections::BTreeSet<i64>, around: &collections::BTreeMap<i64, &Expr>) -> bool {
+pub(crate) fn landed_moved(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, node: i64, moving: &collections::BTreeSet<i64>, around: &collections::BTreeMap<i64, &Expr>) -> bool {
     let mut at = node;
     let mut ty: Option<Ty> = Some(one.ty.clone());
     while around.contains_key(&at) {
@@ -671,7 +671,7 @@ pub(crate) fn landed_all_moving(all: &[Expr], out: &mut collections::BTreeSet<i6
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn landed_effect(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, stmt: &Stmt, span: &Span, own: &[&Expr]) -> LandedEffect {
+pub(crate) fn landed_effect(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, stmt: &Stmt, span: &Span, own: &[&Expr]) -> LandedEffect {
     let start = span.start as i64;
     let mut out = landed_nothing_yet();
     let whole = landed_gives_whole(world, stmt, &one.name);
@@ -744,7 +744,7 @@ pub(crate) fn landed_effect(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn landed_block_effect(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, block: &Block, loops: i64, caught: bool, out: &mut LandedEffect) {
+pub(crate) fn landed_block_effect(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, block: &Block, loops: i64, caught: bool, out: &mut LandedEffect) {
     if landed_leaves(block, loops, caught) { return; }
     for stmt in block.stmts.iter() {
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -797,7 +797,7 @@ pub(crate) fn landed_leaves(block: &Block, loops: i64, caught: bool) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn landed_changes(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, expr: &Expr) -> bool {
+pub(crate) fn landed_changes(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, expr: &Expr) -> bool {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -834,7 +834,7 @@ pub(crate) fn landed_changes(state: &CheckState, world: &CheckWorld<'_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn landed_receiver_lent(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+pub(crate) fn landed_receiver_lent(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
     let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let contract = match landed_contract(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match match contract.signature.as_ref() {
@@ -846,7 +846,7 @@ pub(crate) fn landed_receiver_lent(state: &CheckState, world: &CheckWorld<'_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn landed_part_changed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, key: &str, args: &[Expr], before: i64) -> bool {
+pub(crate) fn landed_part_changed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, key: &str, args: &[Expr], before: i64) -> bool {
     if !lands_hands_a_part(world.words, args, &one.list) { return false; }
     let signature = match landed_contract(world, key).and_then(|__nikaia_it| __nikaia_it.signature) { Some(__nikaia_value) => __nikaia_value, None => return true };
     let skipped: i64 = if before == 1 && signature.takes_a_receiver() { 1 } else { 0 };
@@ -856,7 +856,7 @@ pub(crate) fn landed_part_changed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn landed_reads_of(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, expr: &Expr) -> (i64, i64) {
+pub(crate) fn landed_reads_of(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, expr: &Expr) -> (i64, i64) {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -886,7 +886,7 @@ pub(crate) fn landed_reads_of(state: &CheckState, world: &CheckWorld<'_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn landed_lent_to(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, key: &str, args: &[Expr]) -> (i64, i64) {
+pub(crate) fn landed_lent_to(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &Landing, key: &str, args: &[Expr]) -> (i64, i64) {
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { copy_run_variable(world.words, arg) == one.list }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return (0, 0); }
     let contract = match landed_contract(world, key) { Some(__nikaia_value) => __nikaia_value, None => return (0, 0) };
     let signature = match match contract.signature.as_ref() {
@@ -975,7 +975,7 @@ pub(crate) fn cond_holds_no_block(cond: &Expr) -> bool { !::core::convert::ident
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn landed_binds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, own: &[&Expr], list: &str) -> bool {
+pub(crate) fn landed_binds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, own: &[&Expr], list: &str) -> bool {
     match stmt {
         Stmt::For { bindings, .. } => {
             for word in bindings.iter() {
@@ -997,7 +997,7 @@ pub(crate) fn landed_binds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, s
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn landed_gives_whole(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, name: &str) -> bool {
+pub(crate) fn landed_gives_whole(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, name: &str) -> bool {
     match stmt {
         Stmt::Assign { target, op, .. } => op.is_none() && copy_run_variable(world.words, target) == name,
         _ => false,

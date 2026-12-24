@@ -4,7 +4,7 @@
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn bound_that_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, member: &str) -> Option<Ty> {
+    pub(crate) fn bound_that_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, member: &str) -> Option<Ty> {
         let bounds = match *nikaia_std::index::get(&self.type_parameters, parameter) { Some(__nikaia_value) => __nikaia_value, None => return None };
         for bound in bounds.iter() {
             let methods = match *nikaia_std::index::get(&world.own.traits, bound) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.traits, bound) { Some(__nikaia_value) => __nikaia_value, None => continue } };
@@ -14,7 +14,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn bound_replacements(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, bound: &str) -> collections::BTreeMap<String, Ty> {
+    pub(crate) fn bound_replacements(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, bound: &str) -> collections::BTreeMap<String, Ty> {
         let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
         let args = match *nikaia_std::index::get(&self.bound_arguments, &(format!("{} {}", parameter, bound))) { Some(__nikaia_value) => __nikaia_value, None => return out };
         for item in world.here.items.iter() {
@@ -152,7 +152,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn grammar_entry(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol) -> Option<String> {
+    pub(crate) fn grammar_entry(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol) -> Option<String> {
         match receiver {
             Expr::Variable(name, _) => { let name = *name; self.grammar_rule(world.words.resolve(name), world.words.resolve(method)) },
             _ => None,
@@ -186,7 +186,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn answers_for(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, trait_name: &str) -> bool {
+    pub(crate) fn answers_for(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, trait_name: &str) -> bool {
         if (trait_name == "Struct" || trait_name == "Enum") && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) {
             if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { return self.declares_bound(ty, trait_name); }
             let is_struct = self.structs.contains_key(nikaia_std::index::as_text(&ty));
@@ -224,7 +224,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn fields_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<Vec<FieldContract>> {
+    pub(crate) fn fields_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<Vec<FieldContract>> {
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) {
             let fields = match *nikaia_std::index::get(&self.structs, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return a_nonempty(fields);
@@ -239,7 +239,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn iterates_fallibly(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    pub(crate) fn iterates_fallibly(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
         let suffix = format!("::{}", name);
         for (entry_name, entry_value) in world.own.types.iter() { if (entry_name == name || entry_name.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix))) && entry_value.iterates_fallibly { return true; } }
         for (entry_name, entry_value) in world.library.types.iter() { if (entry_name == name || entry_name.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix))) && entry_value.iterates_fallibly { return true; } }
@@ -247,7 +247,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn function_value_key(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> String {
+    pub(crate) fn function_value_key(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> String {
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { key = format!("{}::new", name); }
         let direct = ledger_function(world, name).is_some();
@@ -257,7 +257,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn marks_an_optioned_function(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) {
+    pub(crate) fn marks_an_optioned_function(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, name: &str) {
         let key = self.function_value_key(world, name);
         let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -265,7 +265,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn function_as_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<Ty> {
+    pub(crate) fn function_as_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<Ty> {
         let key = self.function_value_key(world, name);
         let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };

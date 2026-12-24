@@ -25,7 +25,7 @@ pub(super) struct Host<'a> {
     pub(super) library_methods: &'a nikaia_compiler::ty::MethodIndex,
     /// The package's facts, made once for all its files (#2685), or `None`
     /// where each check makes its own.
-    pub(super) package: Option<&'a super::PackageFacts>,
+    pub(super) package: Option<&'a super::PackageFacts<'a>>,
     /// The program's digests, shared by every `comptime` of the check (#4211).
     pub(super) keys: &'a crate::comptime_run::ProgramKeys,
 }

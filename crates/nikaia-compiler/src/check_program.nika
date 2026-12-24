@@ -890,5 +890,6 @@ pub fn check_program_package(files: ref Vec[ParsedView]) -> CheckPackage {
 		names_read: check_core_names_read(files, true),
 		walks_fields: walks_fields,
 		boxed_members: boxed_members,
+		callees: check_package_callees(files),
 	}
 }

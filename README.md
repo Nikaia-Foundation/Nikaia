@@ -163,8 +163,13 @@ shows, without collector pauses, and can spread their work over every core.
   ```toml
   user-pool = 1    # 0, the default, uses every core the process may run on
   ```
-- Memory is released without `free` and without lifetimes written by hand: the
-  compiler works out when memory can be released, and the release is a point you can see.
+- Memory is released without `free`, without lifetimes written by hand and without a
+  garbage collector: the compiler works out when memory can be released, and the
+  release is a point you can see. The target goes further: a dead value's memory reused
+  where it lies, what lives and dies together freed at once, all decided at compile
+  time. 6 of its 22 parts are built; each part, its issue and the measurements, losses
+  included, are on the
+  [memory page](https://nikaia-lang.org/fast/no-garbage-collector.html).
 - An index or overflow check the compiler has proved cannot fail is removed
   from every build; `remove` is the default. A build setting keeps them:
 
