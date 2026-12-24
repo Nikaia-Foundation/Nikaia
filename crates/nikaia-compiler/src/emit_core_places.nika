@@ -1387,7 +1387,11 @@ impl EmitState {
 					out.push(".clone()")
 				}
 				out.push(after)
-			} else if wrapped || boxed || self.facts.kept_byte_fields.contains((
+			} else if wrapped || boxed || self.facts.lent_fields.contains(field_key(
+				node,
+				fields,
+				field,
+			)) || self.facts.kept_byte_fields.contains((
 				node_key(node),
 				plain.clone(),
 			)) || self.facts.kept_fn_fields.contains((node_key(node),
@@ -1398,6 +1402,15 @@ impl EmitState {
 						// writing the pair out. A name bound to `s.bytes` is copied into
 						// a `Bytes` of its own (ADR-320 D11).
 						let mut put = written.clone()
+						// **A name lent into a `ref` field** (D37), opened where it
+						// is a `T?` of its own (#4290), as the written pair is.
+						let key = field_key(node, fields, field)
+						let opened: String = self.facts.opened_fields.get(key)?.clone() ?? ""
+						if opened != "" {
+							put = f"({written}){opened}"
+						} else if self.facts.lent_fields.contains(key) {
+							put = f"&{written}"
+						}
 						if self.facts.kept_byte_fields.contains((node_key(node), plain.clone())) {
 							put = f"nikaia_std::bytes::Bytes::from({written})"
 						}
@@ -1409,14 +1422,9 @@ impl EmitState {
 							)) {
 								put = f"{written}.clone()"
 							}
-						if wrapped {
-							put = f"Some({put})"
-						}
-						if boxed {
-							out.push(f": nikaia_std::block::Boxed::{boxed_built}({put})")
-						} else {
-							out.push(f": {put}")
-						}
+						// What is around it is what is around a written value: a `T?`
+						// it is wrapped in, a type it is widened to, its box.
+						out.push(f": {before}{put}{after}")
 					}
 		}
 		walk.trusting = trusting
