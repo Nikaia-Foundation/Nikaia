@@ -394,7 +394,7 @@ fn magnitude_div_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
             }
             { let __nikaia_stored = (*unsafe { nikaia_std::proven::read(&u, (nikaia_std::proven::add::<i64>(j, n)) as usize) }).wrapping_add(if back { 1u64 } else { 0u64 }); unsafe { nikaia_std::proven::write(&mut u, (nikaia_std::proven::add::<i64>(j, n)) as usize, __nikaia_stored) }; }
         }
-        { let __nikaia_stored = qhat; (quotient)[nikaia_std::index::at(j)] = __nikaia_stored; }
+        { let __nikaia_stored = qhat; unsafe { nikaia_std::proven::write(&mut quotient, (j) as usize, __nikaia_stored) }; }
     }
     let mut low_part: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(n));
     for i in 0..n { { let __nikaia_pushed = *(&u[(i) as usize]); unsafe { nikaia_std::proven::push(&mut low_part, __nikaia_pushed) } }; }

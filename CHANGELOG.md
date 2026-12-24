@@ -8,7 +8,7 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1812] — 2026-12-24
+## [0.0.1814] — 2026-12-24
 
 **A `ParseError` answers what was expected, a span ends where its last part matched, and the solver's proofs are checked from outside (#4785, #4783, #4896, #4032, #4470, #4487, #4633, #4993, #4560, #4764, #4453)**
 - A changing method called through `?.` (`v?.push(x)`) changes the value in place, also over several hops and behind an index; the receiver needs `mut` as with `.`, and a view made through `?.` that is still used refuses the change with NK2305 (#4764).
@@ -21,6 +21,18 @@ has no heading here; `CLAUDE.md` draws the line.
 - The compiler's grammar written in Nikaia refuses with the same words and finds the same comments as the Rust one (#4783).
 - A choice or a sum of a literal and made text is lent from the kept text (Part of #4993).
 - `packages/logic`: the SAT search shrinks a learned clause per decision level (#4487), eliminates variables and works on its clauses between searches (Part of #4435), and `scripts/solver.nika judge` has its answers checked by drat-trim and VeriPB (#4993).
+
+## [0.0.1813] — 2026-12-24
+
+**A `catch` at a loop's end is seen by every proof that removes a check (#4841)**
+- **A check the program needs is kept again.** The `catch` block after a `for` loop runs when a step of the loop fails. The walk that proves indexes, the prover of claims and the rules of a type did not look into it: a block that emptied a list or moved an index left the checks behind it removed, and the program could read past the list. The block is now walked with the loop.
+- **More bounds are proved.** A bound on the result of a function that calls itself (#4790), a result and a depth that add up to at most a constant (#4791), the height of a recursive value (#4792) and the rows of a flat list (#4803) are found; an `assert` on such a result is proved too (#4841).
+- **Two programs compile that did not.** A pattern may bind a name that is a Rust keyword, and an error of several types has its `message()` in a `catch` arm.
+
+## [0.0.1812] — 2026-12-24
+
+**The bounds report looks a line up in a table of line starts (#727)**
+- `nikaia check --bounds` and the checks' report find the line of a site by a binary search in a table of where the lines start; until now they counted from the top of the file for every site. What is printed does not change; checking `scripts/drive.nika` takes about 5 percent fewer instructions.
 
 ## [0.0.1811] — 2026-12-24
 

@@ -1,0 +1,46 @@
+bounds in tests/a_found_rule_keeps_the_rows_of_a_flat_list.nika: 32 indexes, 32 proved; 11 operations, 4 proved
+    25  self.start[k]        proved
+    27  self.size[k]         proved
+    28  self.lits[from + j]  proved
+    28  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    46  row[i]               proved
+    47  i += 1               proved
+    56  self.start[k]        proved
+    58  self.size[k]         proved
+    59  self.lits[from + j]  proved
+    59  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    81  self.size[k]         proved
+    82  self.size[k]         proved
+    82  self.size[k] - 1     proved
+    82  self.size[k]         proved
+    86  self.size[k]         proved
+    87  self.size[k] -= 1    proved
+    87  self.size[k]         proved
+    94  self.start[k]        proved
+    96  self.size[k]         proved
+    97  self.lits[from + j]  proved
+    97  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   127  self.start[k]        proved
+   129  self.size[k]         proved
+   130  self.lits[from + j]  proved
+   130  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   160  self.start[k]        proved
+   162  self.size[k]         proved
+   163  self.lits[from + j]  proved
+   163  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   197  self.start[k]        proved
+   199  self.size[k]         proved
+   200  self.lits[from + j]  proved
+   200  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   226  gone[k]              proved
+   229  self.start[k]        proved
+   231  self.size[k]         proved
+   232  self.lits[from + j]  proved
+   232  from + j             proved
+   234  self.size[k]         proved
+   244  self.start[k]        proved
+   246  self.size[k]         proved
+   247  self.lits[from + j]  proved
+   247  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+  derived  drop_last: 0 <= k, k <= self.size.len(), proved at the calls on lines 265
+  derived  drop_one: 0 <= k, proved at the calls on lines 266
