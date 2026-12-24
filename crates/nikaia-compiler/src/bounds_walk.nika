@@ -19400,9 +19400,8 @@ fn bounding_by_frame(
 	let handed = frame_handed(args, words)
 	let mut landed: collections::BTreeSet[String] = collections::BTreeSet()
 	for at in lands ?? [] {
-		if at < handed.len() {
-			landed.insert((handed[at] ?? continue).clone())
-		}
+		let name = handed.get(at) ?? continue
+		landed.insert((name ?? continue).clone())
 	}
 	let mut grown: Vec[(String, i64)] = []
 	for name in changed.lengths {

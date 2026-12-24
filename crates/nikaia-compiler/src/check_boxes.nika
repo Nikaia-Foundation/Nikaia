@@ -830,7 +830,7 @@ impl CheckState {
 					match parts[at] {
 						MatchPattern::Path(one) => {
 							if one.len() == 1 && self.boxed_part(world, path, at) {
-								out.push(world.words.resolve(one[0]).clone())
+								out.push(world.words.resolve(one.get(0) ?? continue).clone())
 							}
 						},
 						else => out.extend(self.boxes_bound_whole(world, parts[at])),
@@ -842,7 +842,7 @@ impl CheckState {
 					match field.pat {
 						MatchPattern::Path(one) => {
 							if one.len() == 1 && self.boxed_field(world, path, field.name) {
-								out.push(world.words.resolve(one[0]).clone())
+								out.push(world.words.resolve(one.get(0) ?? continue).clone())
 							}
 						},
 						else => out.extend(self.boxes_bound_whole(world, field.pat)),

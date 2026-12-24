@@ -63,11 +63,13 @@ impl CheckState {
         if walk < 0 { return; }
         let mut next = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         while next <= walk {
-            named_walk_look(world, host, &(&block.stmts[nikaia_std::index::at(next)]).node, next == walk, false, &mut look);
-            next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
+            let stmt = match block.stmts.get(nikaia_std::count::of(next)) { Some(__nikaia_value) => __nikaia_value, None => break };
+            named_walk_look(world, host, &stmt.node, next == walk, false, &mut look);
+            next = next.wrapping_add(1);
         }
         if look.refused || look.uses != 1 || look.seen != look.allowed { return; }
-        self.a_named_walk_written(world, (&block.stmts[nikaia_std::index::at(walk)]), list, chain, start);
+        let written = match block.stmts.get(nikaia_std::count::of(walk)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        self.a_named_walk_written(world, &written, list, chain, start);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -77,7 +79,7 @@ impl CheckState {
             Stmt::For { bindings, mutable, mut_names, iter, handler, .. } => {
                 let mutable = *mutable;
                 if mutable || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mut_names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { one }) { __nikaia_found = true; break; } } __nikaia_found } } }) || handler.is_some() { return; }
-                let name = nikaia_std::block::Text::from(world.words.resolve(*(&bindings[0])).to_string());
+                let name = nikaia_std::block::Text::from(world.words.resolve(match bindings.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return }).to_string());
                 let direct = named_walk_is(world, iter, list) || named_walk_iter_of(world, iter, list);
                 if direct && bindings.len() != 1 { return; }
                 if direct {
@@ -353,7 +355,8 @@ pub(crate) fn named_walk_typed_chain(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             if name == "iter" { return true; }
             if !named_walk_typed_chain(world, receiver) { return false; }
             if name != "map" { return true; }
-            match (&args[0]) {
+            let given = match args.get(0) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            match given {
                 Expr::Closure { params, body, .. } => {
                     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
                     for param in params.iter() {
@@ -474,15 +477,15 @@ pub(crate) fn named_walk_look_at<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_
         Expr::Variable(name, _) => {
             let name = *name;
             let read = world.words.resolve(name);
-            if read == look.list { look.uses += 1; }
-            if look.strict.contains(nikaia_std::index::as_text(&read)) { look.seen += 1; }
+            if read == look.list { look.uses = look.uses.wrapping_add(1); }
+            if look.strict.contains(nikaia_std::index::as_text(&read)) { look.seen = look.seen.wrapping_add(1); }
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = world.words.resolve(method);
             if args.is_empty() && (name == "len" || name == "is_empty") {
                 match receiver {
-                    Expr::Variable(of, _) => { let of = *of; if look.strict.contains(nikaia_std::index::as_text(&(world.words.resolve(of)))) { look.allowed += 1; }; },
+                    Expr::Variable(of, _) => { let of = *of; if look.strict.contains(nikaia_std::index::as_text(&(world.words.resolve(of)))) { look.allowed = look.allowed.wrapping_add(1); }; },
                     _ => { },
                 }
             }
@@ -491,7 +494,7 @@ pub(crate) fn named_walk_look_at<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let one = !matches!(index, Expr::Range { .. });
             match base {
-                Expr::Variable(of, _) => { let of = *of; if one && look.fixed.contains(nikaia_std::index::as_text(&(world.words.resolve(of)))) { look.allowed += 1; }; },
+                Expr::Variable(of, _) => { let of = *of; if one && look.fixed.contains(nikaia_std::index::as_text(&(world.words.resolve(of)))) { look.allowed = look.allowed.wrapping_add(1); }; },
                 _ => { },
             }
         },
