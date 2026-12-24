@@ -193,6 +193,29 @@ impl EmitState {
 		return written
 	}
 
+	/// **A parameter of a `fn` type the checker read, written as
+	/// `emit_core_ty_named` writes the declared one** (#5119): `_` where the
+	/// checker's type has no written form.
+	fn emit_code_part_read(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		crossings: bool,
+		overlaps: bool,
+		ty: ref Ty,
+	) -> String {
+		let part = emit_type_read(world.words, ty) ?? return "_"
+		return a_list_read_as_a_slice(self.emit_code_part(
+			world,
+			walk,
+			crossings,
+			overlaps,
+			part,
+			EmitLifetimes::Elided,
+			Count::Atomic,
+		))
+	}
+
 	/// The type, written under the name `name` instead of the one it carries:
 	/// a specialised copy writes the type its parameter stands for (ADR-304 D6)
 	/// without a new type being made to hold it.
@@ -789,4 +812,56 @@ impl EmitState {
 			else => "_",
 		}
 	}
+}
+
+/// The checker's type as a program writes it, its names interned into the
+/// file's table; `_` for a part nothing is said of, and none for a type
+/// without a written form (a sequence, code, an open number).
+fn emit_type_read(words: ref winnow_grammar::InternerContext, ty: ref Ty) -> Type? {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			let written: String = match name {
+				"str" => "String",
+				"List" => "Vec",
+				else => name.clone(),
+			}
+			let parts = emit_types_read(words, args) ?? return null
+			grammar_types_named(words.intern_string(written), parts) with { is_view: view }
+		},
+		Ty::Tuple(items) => {
+			let parts = emit_types_read(words, items) ?? return null
+			grammar_types_named(words.intern_string("tuple"), parts) with { is_tuple: true }
+		},
+		Ty::Nullable(inner) => {
+			let part = emit_type_read(words, inner) ?? return null
+			part with { is_nullable: true }
+		},
+		Ty::Pointed { item, slice, mutable } => {
+			let part = emit_type_read(words, item) ?? return null
+			if !slice {
+				return part with { is_mut: mutable }
+			}
+			// `ref Array[T]?` and `ref Array[T?]` are read as one type.
+			if part.is_nullable {
+				return null
+			}
+			grammar_types_named(words.intern_string(ARRAY), [part]) with { is_view: true }
+		},
+		Ty::Count(n) => {
+			grammar_types_named(words.intern_string(f"{n}"), []) with { count: n }
+		},
+		Ty::Unknown => grammar_types_named(words.intern_string("_"), []),
+		Ty::Var { view, .. } => {
+			grammar_types_named(words.intern_string("_"), []) with { is_view: view }
+		},
+		else => null,
+	}
+}
+
+fn emit_types_read(words: ref winnow_grammar::InternerContext, parts: ref Vec[Ty]) -> Vec[Type]? {
+	let mut out: Vec[Type] = []
+	for part in parts {
+		out.push(emit_type_read(words, part) ?? return null)
+	}
+	return out
 }
