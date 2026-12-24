@@ -1,0 +1,55 @@
+// A constructor's height is one more than the greatest of its parts'
+// (ADR-recursion-depth-v1 D2): a reader that puts two levels on each step is
+// not found within its limit, and what is wrapped is no longer as low as what
+// it was made of. A value a `mut` name holds has no height, so nothing of it is
+// carried into a call.
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn lonely() -> Tree {
+	return Tree::Node(Tree::Leaf, 0, Tree::Leaf)
+}
+
+fn read(depth: i64) -> Tree {
+	if depth >= 100 { return Tree::Leaf }
+	return Tree::Node(Tree::Leaf, depth, read(depth + 1))
+}
+
+fn twice(depth: i64) -> Tree {
+	if depth >= 100 { return Tree::Leaf }
+	return Tree::Node(Tree::Node(twice(depth + 1), 1, Tree::Leaf), depth, Tree::Leaf)
+}
+
+fn wrapped(keep t: Tree) -> Tree {
+	return Tree::Node(t, 1, Tree::Leaf)
+}
+
+fn left(t: ref Tree) -> i64 {
+	return match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, _, _) => left(l) % 1000 + 1,
+	}
+}
+
+fn right(t: ref Tree) -> i64 {
+	return match t {
+		Tree::Leaf => 0,
+		Tree::Node(_, _, r) => right(r) % 1000 + 1,
+	}
+}
+
+fn deep(t: ref Tree) -> i64 {
+	return match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, _, _) => deep(l) % 1000 + 1,
+	}
+}
+
+fn main() throws {
+	println(right(read(0)))
+	println(deep(twice(0)))
+	let mut many = lonely()
+	for _ in 0..<3 {
+		many = wrapped(many)
+	}
+	println(left(many))
+}
