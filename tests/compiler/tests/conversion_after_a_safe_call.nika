@@ -1,0 +1,44 @@
+// A conversion after `?.` takes the number the reach found (ADR-278 D18,
+// found with #749): `checked_`, `truncating_` and `bits_as_`, `nanos` and a
+// span's own functions, on a call's answer, a name, a field, an element and a
+// map's entry.
+use std::collections
+use std::time
+
+struct P {
+	v: i64?,
+	f: f64?,
+}
+
+fn whole(there: bool) -> i64? sync {
+	if there {
+		return 300
+	}
+	return null
+}
+
+fn span(there: bool) -> time::Duration? sync {
+	if there {
+		return 2.seconds()
+	}
+	return null
+}
+
+fn main() throws {
+	println(f"{whole(true)?.checked_i32() ?? 0} {whole(true)?.checked_u8() ?? 9} {whole(false)?.checked_i32() ?? -1}")
+	println(f"{whole(true)?.truncating_u8() ?? 0} {whole(true)?.bits_as_u64() ?? 0}")
+	let named = whole(true)
+	println(f"{named?.truncating_i32() ?? 0} {named?.checked_u32() ?? 0}")
+	let p = P { v: -1, f: 2.5 }
+	println(f"{p.v?.bits_as_u64() ?? 0} {p.f?.truncating_i32() ?? 0}")
+	let mut counts: collections::HashMap[String, i64] = collections::HashMap()
+	counts.insert("a", 7)
+	println(f"{counts["a"]?.checked_u8() ?? 0} {counts["b"]?.truncating_i32() ?? -1}")
+	let some: Vec[i64?] = [5, null]
+	println(f"{some[0]?.checked_i32() ?? 0} {some[1]?.checked_i32() ?? -1}")
+	println(f"{whole(true)?.wrapping_add(1)?.checked_u32() ?? 0}")
+	let short = whole(true)?.nanos() ?? 0.seconds()
+	println(f"{short.in_nanos()}")
+	let longer = span(true)?.saturating_add(1.seconds()) ?? 0.seconds()
+	println(f"{longer.in_seconds()}")
+}
