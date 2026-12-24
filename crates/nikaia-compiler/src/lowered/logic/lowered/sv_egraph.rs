@@ -103,7 +103,7 @@ impl SvEgraph {
     pub(crate) fn signature(&self, p: i64) -> Vec<i64> {
         let mut key: Vec<i64> = vec![*(&self.func[(p) as usize])];
         let at = *unsafe { nikaia_std::proven::read(&self.arg_at, (p) as usize) };
-        for i in 0..*unsafe { nikaia_std::proven::read(&self.arg_len, (p) as usize) } { key.push(*(&self.rep[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&self.args, (nikaia_std::proven::add::<i64>(at, i)) as usize) })])); }
+        for i in 0..*unsafe { nikaia_std::proven::read(&self.arg_len, (p) as usize) } { key.push(*(&self.rep[nikaia_std::index::at(*(&self.args[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, i) })]))])); }
         key
     }
     pub fn watch_eq(&mut self, atom: i64, x: i64, y: i64) {
@@ -322,7 +322,7 @@ impl SvEgraph {
                             let pa = *unsafe { nikaia_std::proven::read(&self.arg_at, (n) as usize) };
                             let qa = *(&self.arg_at[nikaia_std::index::at(up)]);
                             for i in 0..*unsafe { nikaia_std::proven::read(&self.arg_len, (n) as usize) } {
-                                todo_a.push_in(*unsafe { nikaia_std::proven::read(&self.args, (nikaia_std::proven::add::<i64>(pa, i)) as usize) }, nikaia_std::block::place::Block);
+                                todo_a.push_in(*(&self.args[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(pa, i) })]), nikaia_std::block::place::Block);
                                 todo_b.push_in(*(&self.args[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(qa, i) })]), nikaia_std::block::place::Block);
                             }
                         }

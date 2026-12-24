@@ -1,0 +1,186 @@
+name: Kani
+
+# **Kani over the test programs, once a week on `main`** (ADR-proof-kani-v1
+# D7, second leg, #2727; owner, 2026-12-24: once a week, before that every day
+# after the proofs in `main-checks.yml`). `cargo kani` checks the emitted crate
+# of every program of `tests/compiler`.
+#
+# * **When**: Saturdays at 03:47 UTC, on `main`'s tip; GitHub starts the early
+#   schedules between about 09:00 and 11:00 UTC, so it is done late on
+#   Saturday, when the packages need the account's jobs least. Only when
+#   `main` moved since the last run that ran Kani (`changed`). A dispatch by
+#   hand always runs: `gh workflow run kani.yml --ref main`.
+# * **A workflow of its own**, not a second schedule in `main-checks.yml`: it
+#   takes about 12 hours, and in that workflow's concurrency group the daily
+#   run would wait for it; and each of the two asks its own runs what was
+#   tested last.
+# * **What**: the build of `suite.yml` alone (`build_only`), then 16 shards,
+#   3 at a time. All programs, every week.
+# * **Never in front of anything**: not a required check, started by neither
+#   a push nor `promote`. A refused harness is a defect of the prover or of the
+#   Kani mode (ADR-proof-kani-v1 D8), looked at by hand.
+on:
+  schedule:
+    - cron: "47 3 * * 6"
+  workflow_dispatch:
+
+concurrency:
+  group: kani
+  cancel-in-progress: false
+
+jobs:
+  # **Only when `main` moved since Kani last ran**: the newest finished run of
+  # this workflow in which all the shards ran Kani to its end, green or red,
+  # against the commit this run would test. A run that found nothing new, was
+  # cancelled, had no build or lost a runner (two shards of run 51032302491)
+  # did not check all programs and does not count.
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.compare.outputs.run }}
+    steps:
+      - name: Has main moved since Kani last ran?
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          # As many as `kani` has shards.
+          SHARDS: 16
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "started by hand: runs on $SHA"
+            echo "run=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          runs=$(gh api "repos/$REPO/actions/workflows/kani.yml/runs?branch=main&status=completed&per_page=50" \
+            --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | "\(.id) \(.head_sha)"')
+          last=""
+          while read -r id sha; do
+            [ -n "$id" ] || continue
+            ran=$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
+              --jq '[.jobs[] | select(any(.steps[]?; .name == "Kani over the test programs" and (.conclusion == "success" or .conclusion == "failure")))] | length')
+            echo "run $id on $sha: $ran of $SHARDS shards ran Kani"
+            if [ "$ran" -eq "$SHARDS" ]; then
+              last="$sha"
+              break
+            fi
+          done <<<"$runs"
+          if [ "$last" = "$SHA" ]; then
+            echo "main is still at $SHA, which Kani checked last: nothing to do"
+            echo "run=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "main is at $SHA, Kani last checked ${last:-nothing yet}"
+            echo "run=true" >>"$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/suite.yml
+    with:
+      arch: x64
+      runner: ubuntu-latest
+      build_only: true
+
+  # **Kani on the emitted crates**: each program of `tests/compiler`, lowered
+  # in Kani mode, goes through `cargo kani` (`tools/kani.nika`, one line per
+  # program: `proved`, its report lines, or `refused: <harness>: <Kani's
+  # line>`). It needs the release build only, so it runs also when a later step
+  # of the build failed; the driver's lines are this job's artifact. Sharded
+  # (`--shard K/16`, every 16th program): each program is its own crate and
+  # Kani run, too much for one runner and its 6-hour limit. On 2026-12-22, with
+  # all 16 at once, the shards took 34 machine hours, from under 10 minutes
+  # to 4.5 hours each. Exits 1 on a refusal.
+  kani:
+    needs: [changed, build]
+    if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      # 34 machine hours on 2026-12-22: about 12 hours at three (owner,
+      # 2026-12-24: a few jobs at a time).
+      max-parallel: 3
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    env:
+      KANI_VERSION: 0.68.0
+      SHARDS: 16
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain the repository names
+        run: rustup show
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-build-x64
+          path: ${{ runner.temp }}
+
+      - name: Unpack the build
+        run: tar -I zstd -xf "$RUNNER_TEMP/release.tar.zst"
+
+      # The emitted crates link the rlibs the build wrote, which only the
+      # rustc that wrote them reads (#2116); as in the suite's test shards.
+      - name: Use the rustc the build used
+        run: |
+          built="$(cat target/release/rustc-version)"
+          if [ "$(rustc -V)" != "$built" ]; then
+            version="$(echo "$built" | cut -d' ' -f2)"
+            rustup toolchain install "$version" --profile minimal
+            echo "RUSTUP_TOOLCHAIN=$version" >>"$GITHUB_ENV"
+            export RUSTUP_TOOLCHAIN="$version"
+          fi
+          baked="$(cat target/release/rustc-sysroot)"
+          if [ "$("$baked/bin/rustc" -V 2>/dev/null)" != "$built" ]; then
+            rm -rf "$baked"
+            ln -s "$(rustc --print sysroot)" "$baked"
+          fi
+          rustc -V
+
+      # Kani pinned, cached by its version (`cargo kani setup` fetches its own
+      # toolchain and CBMC into `~/.kani`).
+      - name: Cache Kani
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.kani
+            ~/.cargo/bin/kani
+            ~/.cargo/bin/cargo-kani
+          key: ${{ runner.os }}-kani-${{ env.KANI_VERSION }}
+
+      - name: Install Kani
+        run: |
+          if ! cargo kani --version 2>/dev/null | grep -q " $KANI_VERSION"; then
+            cargo install --locked "kani-verifier@$KANI_VERSION"
+          fi
+          cargo kani setup
+          cargo kani --version
+
+      # `changed` finds the last real run by this step's name.
+      - name: Kani over the test programs
+        env:
+          NIKAIA_CACHE_DIR: ${{ github.workspace }}/target/nikaia-project-tests
+          NIKAIA_CACHE_LIMIT: 4G
+        run: ./target/release/nikaia run tools/kani.nika -- --shard "${{ matrix.shard }}/$SHARDS" --out "kani-${{ matrix.shard }}.txt"
+
+      - name: Upload the driver's lines
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kani-${{ matrix.shard }}
+          path: kani-${{ matrix.shard }}.txt
+          if-no-files-found: warn
+          retention-days: 14
