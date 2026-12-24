@@ -1,0 +1,58 @@
+// The congruences of a list's reads are added after the first case is closed:
+// a hundred the values break are given up without them, and a proof that
+// needs one names it as the checker does, also where an index is a quotient
+// the query does not read elsewhere. Values of reads are no model the solver
+// can check, so what has a counterexample is unknown here.
+use logic
+
+fn answered(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> String {
+    return match logic::lg_check(arena, facts, goal, logic::lg_cheap_budget()) {
+        logic::LgAnswer::Proved { certificate } => {
+            if logic::lg_verify(arena, facts, goal, certificate) == null {
+                "proved, certificate checked"
+            } else {
+                "proved, certificate rejected"
+            }
+        }
+        logic::LgAnswer::Refuted { .. } => "refuted",
+        logic::LgAnswer::Unknown { .. } => "unknown",
+    }
+}
+
+fn main() throws {
+    let mut arena = logic::TermArena::empty()
+    let xs = arena.var("xs")
+    let mut kept: Vec[i64] = []
+    let mut broken: Vec[i64] = []
+    for n in 0..<100 {
+        let at = arena.var(f"i{n}")
+        let read = arena.read(xs, at)
+        let zero = arena.int(0)
+        let number = arena.int(n)
+        kept.push(arena.le(zero, read))
+        broken.push(arena.equal(read, number))
+    }
+    let no = arena.boolean(false)
+    println(f"kept: {answered(arena, kept, no)}")
+    println(f"broken: {answered(arena, broken, no)}")
+    let i = arena.var("i")
+    let j = arena.var("j")
+    let one = arena.int(1)
+    let apart = arena.lt(i, j)
+    let same = arena.equal(i, j)
+    let either = arena.or([same, apart])
+    let below = arena.le(j, i)
+    let at_i = arena.read(xs, i)
+    let at_j = arena.read(xs, j)
+    let equal = arena.equal(at_i, at_j)
+    println(f"needed: {answered(arena, [either, below], equal)}")
+    let half_i = arena.quot(i, 2)
+    let half_j = arena.quot(j, 2)
+    let by_i = arena.read(xs, half_i)
+    let by_j = arena.read(xs, half_j)
+    let halves = arena.equal(by_i, by_j)
+    println(f"needed of a quotient: {answered(arena, [same], halves)}")
+    let next = arena.add(j, one)
+    let shifted = arena.equal(i, next)
+    println(f"not so: {answered(arena, [shifted], equal)}")
+}

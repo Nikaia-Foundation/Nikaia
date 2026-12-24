@@ -204,7 +204,7 @@ pub fn lg_scale(a: ref LgLin, k: i64) -> LgLin? sync {
 /// takes, as `lg_add` does (#4297).
 fn lg_sub(a: LgLin, b: ref LgLin) -> LgLin? {
 	let constant = a.constant.checked_sub(b.constant) ?? return null
-    let mut terms = a.terms
+	let mut terms = a.terms
 	for (name, k) in b.terms {
 		let before = terms.get(name) ?? 0
 		let difference = before.checked_sub(k) ?? return null
@@ -354,7 +354,7 @@ fn lg_linear(arena: ref TermArena, id: i64, mut why: LgWhy) -> LgLin? {
 			if !why.reads.contains(id) {
 				why.reads.push(id)
 			}
-			lg_variable(f"read#{id}")
+			lg_variable(lg_read_name(id))
 		},
 		else => {
 			why.unknown = LgUnknown::OutsideTheTheory
@@ -595,16 +595,16 @@ impl LgIndexed {
 	/// What `formula` adds to a branch. `false` is the atom `1 <= 0`; a
 	/// disjunction with an alternative that adds nothing holds already, and one
 	/// with a single alternative is that alternative.
-    /// It takes `formula`: each atom moves into `atoms`, not a copy of
-    /// its terms (#4297).
-    fn items(ref mut self, formula: LgFormula) -> Vec[LgItem] {
+	/// It takes `formula`: each atom moves into `atoms`, not a copy of
+	/// its terms (#4297).
+	fn items(ref mut self, formula: LgFormula) -> Vec[LgItem] {
 		return match formula {
 			LgFormula::True => [],
 			LgFormula::False => self.atom(lg_constant(1)),
-            LgFormula::Le(lin) => self.atom(lin),
+			LgFormula::Le(lin) => self.atom(lin),
 			LgFormula::And(parts) => {
 				let mut out: Vec[LgItem] = []
-                for part in parts.drain() {
+				for part in parts.drain() {
 					out.extend(self.items(part))
 				}
 				out
@@ -628,7 +628,7 @@ impl LgIndexed {
 		let empty: Vec[Vec[LgItem]] = []
 		self.ors.push(empty)
 		let mut alternatives: Vec[Vec[LgItem]] = []
-        for part in parts.drain() {
+		for part in parts.drain() {
 			alternatives.push(self.items(part))
 		}
 		for alternative in alternatives {
@@ -640,7 +640,7 @@ impl LgIndexed {
 		for hull in self.hull(alternatives) {
 			items.extend(self.atom(hull))
 		}
-        self.ors[at] = alternatives
+		self.ors[at] = alternatives
 		return items
 	}
 }
@@ -667,6 +667,7 @@ pub fn lg_indexed(arena: ref TermArena, facts: ref Vec[i64], goal: i64, mut why:
 /// congruence may read a further quotient or read, which is added in turn.
 fn lg_definitions(arena: ref TermArena, mut why: LgWhy) -> Vec[LgFormula]? {
 	let mut all: Vec[LgFormula] = []
+	let mut rows: collections::BTreeMap[i64, LgLin] = collections::BTreeMap()
 	let mut q = 0
 	let mut r = 0
 	while q < why.quotients.len() || r < why.reads.len() {
@@ -674,14 +675,9 @@ fn lg_definitions(arena: ref TermArena, mut why: LgWhy) -> Vec[LgFormula]? {
 			all.push(lg_quotient(arena, why.quotients[q], why) ?? return null)
 			q += 1
 		} else {
-			let mut earlier = 0
-			while earlier < r {
-				let made = lg_congruence(arena, why.reads[earlier], why.reads[r], why)
-					?? return null
-				if made.len() == 1 {
-					all.push(made[0].clone())
-				}
-				earlier += 1
+			let pairs = lg_read_pairs(arena, r, rows, why) ?? return null
+			for pair in pairs {
+				all.push(lg_congruent(pair, rows, why) ?? return null)
 			}
 			r += 1
 		}
@@ -689,34 +685,148 @@ fn lg_definitions(arena: ref TermArena, mut why: LgWhy) -> Vec[LgFormula]? {
 	return all
 }
 
+/// Two reads of one list, by their places in the arena.
+struct LgReadPair {
+	a: i64,
+	b: i64,
+}
+
+/// The reads before `why.reads[r]` of the list it reads, each with it, in
+/// their order. `rows` gets the index of each read of a pair, read once for
+/// all its pairs; `null` where an index is outside the theory.
+fn lg_read_pairs(
+	arena: ref TermArena,
+	r: i64,
+	mut rows: collections::BTreeMap[i64, LgLin],
+	mut why: LgWhy,
+) -> Vec[LgReadPair]? {
+	let mut pairs: Vec[LgReadPair] = []
+	let b = why.reads[r]
+	let (list, _) = lg_read_at(arena, b) ?? return pairs
+	let mut earlier = 0
+	while earlier < r {
+		let a = why.reads[earlier]
+		earlier += 1
+		let (other, _) = lg_read_at(arena, a) ?? continue
+		if lg_same_list(arena, other, list) {
+			for read in [a, b] {
+				if !rows.contains_key(read) {
+					let (_, index) = lg_read_at(arena, read) ?? continue
+					rows.insert(read, lg_linear(arena, index, why) ?? return null)
+				}
+			}
+			pairs.push(LgReadPair { a: a, b: b })
+		}
+	}
+	return pairs
+}
+
+/// The list and the index of the read at `id`, `null` where it is none.
+fn lg_read_at(arena: ref TermArena, id: i64) -> (i64, i64)? {
+	return match arena.nodes[id] {
+		SolverTerm::Read(list, index) => (list, index),
+		else => null,
+	}
+}
+
 /// **`t1 == t2 ⊢ X[t1] == X[t2]`** for the reads at `a` and `b`
 /// (ADR-prover-array-terms-v1 D1): `t1 != t2 || X[t1] == X[t2]`, one formula
 /// where both read the same list, none where they read two; `null` where an
 /// index is outside the theory.
 fn lg_congruence(arena: ref TermArena, a: i64, b: i64, mut why: LgWhy) -> Vec[LgFormula]? {
-	let (la, ia) = match arena.nodes[a] {
-		SolverTerm::Read(l, i) => (l, i),
-		else => return [],
-	}
-	let (lb, ib) = match arena.nodes[b] {
-		SolverTerm::Read(l, i) => (l, i),
-		else => return [],
-	}
+	let (la, ia) = lg_read_at(arena, a) ?? return []
+	let (lb, ib) = lg_read_at(arena, b) ?? return []
 	if !lg_same_list(arena, la, lb) {
 		return []
 	}
-	let x = lg_linear(arena, ia, why) ?? return null
-	let y = lg_linear(arena, ib, why) ?? return null
-	let x_minus_y = lg_overflowed(lg_sub(x, y), why) ?? return null
-	let y_minus_x = lg_overflowed(lg_scale(x_minus_y.clone(), -1), why) ?? return null
+	let mut rows: collections::BTreeMap[i64, LgLin] = collections::BTreeMap()
+	rows.insert(a, lg_linear(arena, ia, why) ?? return null)
+	rows.insert(b, lg_linear(arena, ib, why) ?? return null)
+	return [lg_congruent(LgReadPair { a: a, b: b }, rows, why) ?? return null]
+}
+
+/// The congruence of `pair`, whose indexes `rows` holds; `null` where a
+/// difference leaves `i64`.
+fn lg_congruent(
+	pair: ref LgReadPair,
+	rows: ref collections::BTreeMap[i64, LgLin],
+	mut why: LgWhy,
+) -> LgFormula? {
+	let x = rows.get(pair.a) ?? return null
+	let y = rows.get(pair.b) ?? return null
+	let x_minus_y = lg_overflowed(lg_sub(x.clone(), y), why) ?? return null
+	let y_minus_x = lg_overflowed(lg_scale(x_minus_y, -1), why) ?? return null
 	let below = lg_overflowed(lg_add_constant_checked(x_minus_y, 1), why) ?? return null
 	let above = lg_overflowed(lg_add_constant_checked(y_minus_x, 1), why) ?? return null
-	let ra = lg_variable(f"read#{a}")
-	let rb = lg_variable(f"read#{b}")
+	let ra = lg_variable(lg_read_name(pair.a))
+	let rb = lg_variable(lg_read_name(pair.b))
 	let ra_minus_rb = lg_overflowed(lg_sub(ra, rb), why) ?? return null
-	let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb.clone(), -1), why) ?? return null
+	let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb, -1), why) ?? return null
 	let equal = LgFormula::And([LgFormula::Le(ra_minus_rb), LgFormula::Le(rb_minus_ra)])
-	return [LgFormula::Or([LgFormula::Le(below), LgFormula::Le(above), equal])]
+	return LgFormula::Or([LgFormula::Le(below), LgFormula::Le(above), equal])
+}
+
+/// The name the solver gives the read at `id`.
+fn lg_read_name(id: i64) -> String {
+	return f"read#{id}"
+}
+
+/// **A query without the congruences of its reads**, which are added only
+/// where the first case leaves something to split: a congruence is a
+/// disjunction no bound of which holds in each of its alternatives, so it
+/// adds none to the first case. It is numbered after all `indexed` holds, as
+/// `lg_indexed` numbers it.
+struct LgDeferred {
+	indexed: LgIndexed,
+	pairs: Vec[LgReadPair],
+	rows: collections::BTreeMap[i64, LgLin],
+}
+
+/// The query with its congruences deferred; `null` where it is outside the
+/// theory, where a congruence's index reads a quotient `indexed` would have
+/// to number after it, or where a difference of indexes may leave `i64`:
+/// `lg_indexed` says which.
+fn lg_deferred(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgDeferred? {
+	let mut why = lg_why()
+	let mut all: Vec[LgFormula] = []
+	for fact in facts {
+		all.push(lg_formula(arena, fact, true, why) ?? return null)
+	}
+	all.push(lg_formula(arena, goal, false, why) ?? return null)
+	let mut q = 0
+	while q < why.quotients.len() {
+		all.push(lg_quotient(arena, why.quotients[q], why) ?? return null)
+		q += 1
+	}
+	let mut rows: collections::BTreeMap[i64, LgLin] = collections::BTreeMap()
+	let mut pairs: Vec[LgReadPair] = []
+	let mut r = 0
+	while r < why.reads.len() {
+		pairs.extend(lg_read_pairs(arena, r, rows, why) ?? return null)
+		r += 1
+	}
+	if why.quotients.len() > q || !lg_small_rows(rows) {
+		return null
+	}
+	let mut indexed = LgIndexed { atoms: [], ors: [], top: [] }
+	indexed.top = indexed.items(LgFormula::And(all))
+	return LgDeferred { indexed: indexed, pairs: pairs, rows: rows }
+}
+
+/// Whether a difference of two of `rows` is far from leaving `i64`.
+fn lg_small_rows(rows: ref collections::BTreeMap[i64, LgLin]) -> bool {
+	let most = 1 << 60
+	for row in rows.values() {
+		if row.constant >= most || row.constant <= -most {
+			return false
+		}
+		for k in row.terms.values() {
+			if k >= most || k <= -most {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 /// Whether the list places `a` and `b` name the same list's version: the
@@ -753,7 +863,7 @@ fn lg_quotient(arena: ref TermArena, id: i64, mut why: LgWhy) -> LgFormula? {
 fn lg_quotient_of(arena: ref TermArena, id: i64, a: i64, k: i64, mut why: LgWhy) -> LgFormula? {
 	let e = lg_linear(arena, a, why) ?? return null
 	let kq = lg_overflowed(lg_scale(lg_variable(lg_quotient_name(id)), k), why) ?? return null
-    let e_minus_kq = lg_overflowed(lg_sub(e.clone(), kq), why) ?? return null
+	let e_minus_kq = lg_overflowed(lg_sub(e.clone(), kq), why) ?? return null
 	let kq_minus_e = lg_overflowed(lg_sub(kq, e), why) ?? return null
 	let negative = lg_add_constant(e.clone(), 1)
 	let not_negative = lg_overflowed(lg_scale(e, -1), why) ?? return null

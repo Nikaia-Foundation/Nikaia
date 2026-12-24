@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1806] — 2026-12-24
+
+**`check --bounds` asks the prover less**
+- `nikaia check --bounds` is about 5 % faster on a cold cache, with the same report: a question the cheap tier left open is not solved again in the same build, and the congruences of a list's reads are built only where a search splits
+
 ## [0.0.1805] — 2026-12-24
 
 **Tuples with a text literal meet tuples with built text, and a copy across a package boundary is warned about (#4883, #4884, #4861)**
