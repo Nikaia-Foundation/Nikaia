@@ -1,5 +1,7 @@
+// Known defect: After a dependency gets another name in the manifest, the next run takes the old generated Rust and fails (#5130)
+
 // A build lowered while the manifest called a package by one word is not
-// taken again once the manifest calls it by another (#5085): the generated
+// taken again once the manifest calls it by another (#5130): the generated
 // code names each crate by that word.
 use std::env
 use std::fs

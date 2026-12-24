@@ -46,11 +46,9 @@ pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTr
         match &item.node {
             Item::Import { path, alias } => {
                 let alias = *alias;
-                let third = grammar_packages_third(path, thirds, words);
-                if alias.is_some() && third.is_some() {
-                    let word = format!("{}", words.resolve(nikaia_std::index::or(alias, || (&path[0]).clone().into())));
-                    walk.thirds.insert(word, nikaia_std::index::or(third, || "".into()));
-                }
+                let word = match alias { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let third = match grammar_packages_third(path, thirds, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                walk.thirds.insert(format!("{}", words.resolve(word)), third);
             },
             _ => { },
         }

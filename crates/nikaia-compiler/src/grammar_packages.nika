@@ -131,11 +131,9 @@ pub fn grammar_packages_taken(
 	for item in items {
 		match item.node {
 			Item::Import { path, alias } => {
-				let third = grammar_packages_third(path, thirds, words)
-				if alias != null && third != null {
-					let word = f"{words.resolve(alias ?? path[0])}"
-					walk.thirds.insert(word, third ?? "")
-				}
+				let word = alias ?? continue
+				let third = grammar_packages_third(path, thirds, words) ?? continue
+				walk.thirds.insert(f"{words.resolve(word)}", third)
 			},
 			else => {},
 		}
