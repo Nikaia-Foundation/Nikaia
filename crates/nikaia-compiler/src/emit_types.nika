@@ -56,7 +56,7 @@ impl EmitState {
 		let parts: Vec[String] = owner.split("::").collect()
 		if parts.len() >= 2 {
 			let ty = parts[parts.len() - 2].clone()
-			let variant = parts[parts.len() - 1].clone()
+			let variant = parts[parts.len() - 1]
 			if self.facts.boxed_members.contains_key(ty) {
 				return self.is_boxed(ty, boxed_member(variant, -1, field))
 			}
@@ -84,7 +84,7 @@ impl EmitState {
 		}
 		let names = emit_segments(world, path)
 		let owner = names[names.len() - 2].clone()
-		let variant = names[names.len() - 1].clone()
+		let variant = names[names.len() - 1]
 		return self.facts.boxed_members.contains_key(owner)
 			&& self.is_boxed(owner, boxed_member(variant, at, ""))
 	}
@@ -102,7 +102,7 @@ impl EmitState {
 		}
 		let names = emit_segments(world, path)
 		let owner = names[names.len() - 2].clone()
-		let variant = names[names.len() - 1].clone()
+		let variant = names[names.len() - 1]
 		return self.facts.boxed_members.contains_key(owner)
 			&& self.is_boxed(owner, boxed_member(variant, -1, emit_text(world, field)))
 	}
@@ -252,7 +252,7 @@ impl EmitState {
 		if at < 0 || at >= params.len() {
 			return false
 		}
-		let ty = params[at].clone()
+		let ty = params[at]
 		return !ty.is_view && !ty.is_slice && world.words.resolve(ty.name) == "usize"
 	}
 

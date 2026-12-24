@@ -3182,7 +3182,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i32) -> i32?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: i32) -> i32?"
 
 # Subtraction of an `i32`, or `null` where the answer does not fit.
 [fn."i32::checked_sub"]
@@ -3190,7 +3191,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i32) -> i32?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: i32) -> i32?"
 
 # Multiplication of an `i32`, or `null` where the answer does not fit.
 [fn."i32::checked_mul"]
@@ -3222,6 +3224,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == -self"]
 signature = "(self) -> i32?"
 
 # The number without its sign of an `i32`, or `null` where the answer does not fit.
@@ -3238,7 +3241,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i64) -> i64?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: i64) -> i64?"
 
 # Subtraction of an `i64`, or `null` where the answer does not fit.
 [fn."i64::checked_sub"]
@@ -3246,7 +3250,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i64) -> i64?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: i64) -> i64?"
 
 # Multiplication of an `i64`, or `null` where the answer does not fit.
 [fn."i64::checked_mul"]
@@ -3278,6 +3283,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == -self"]
 signature = "(self) -> i64?"
 
 # The number without its sign of an `i64`, or `null` where the answer does not fit.
@@ -3294,7 +3300,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u32) -> u32?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: u32) -> u32?"
 
 # Subtraction of a `u32`, or `null` where the answer does not fit.
 [fn."u32::checked_sub"]
@@ -3302,7 +3309,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u32) -> u32?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: u32) -> u32?"
 
 # Multiplication of a `u32`, or `null` where the answer does not fit.
 [fn."u32::checked_mul"]
@@ -3334,7 +3342,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u8) -> u8?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: u8) -> u8?"
 
 # Subtraction of a `u8`, or `null` where the answer does not fit.
 [fn."u8::checked_sub"]
@@ -3342,7 +3351,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u8) -> u8?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: u8) -> u8?"
 
 # Multiplication of a `u8`, or `null` where the answer does not fit.
 [fn."u8::checked_mul"]
@@ -3374,7 +3384,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u64) -> u64?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: u64) -> u64?"
 
 # Subtraction of a `u64`, or `null` where the answer does not fit.
 [fn."u64::checked_sub"]
@@ -3382,7 +3393,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u64) -> u64?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: u64) -> u64?"
 
 # Multiplication of a `u64`, or `null` where the answer does not fit.
 [fn."u64::checked_mul"]
@@ -3778,6 +3790,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i32?"
 
 # An `i64` as a `u32`, or `null` where a `u32` does not hold it.
@@ -3786,6 +3799,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u32?"
 
 # An `i64` as a `u64`, or `null` where a `u64` does not hold it.
@@ -3794,6 +3808,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u64?"
 
 # A `u64` as an `i32`, or `null` where an `i32` does not hold it.
@@ -3802,6 +3817,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i32?"
 
 # A `u64` as an `i64`, or `null` where an `i64` does not hold it.
@@ -3810,6 +3826,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i64?"
 
 # A `u64` as a `u32`, or `null` where a `u32` does not hold it.
@@ -3818,6 +3835,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u32?"
 
 # An `i32` as a `u32`, or `null` where a `u32` does not hold it.
@@ -3826,6 +3844,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u32?"
 
 # An `i32` as a `u64`, or `null` where a `u64` does not hold it.
@@ -3834,6 +3853,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u64?"
 
 # A `u32` as an `i32`, or `null` where an `i32` does not hold it.
@@ -3842,6 +3862,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i32?"
 
 # An `i32` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3850,6 +3871,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # An `i64` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3858,6 +3880,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # A `u32` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3866,6 +3889,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # A `u64` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3874,6 +3898,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # The place in the map this key names, whether or not anything is there yet.
@@ -6094,6 +6119,25 @@ sync = true
 touches = []
 signature = "(self) -> bool"
 
+# Whether the character is one of the ASCII letters: `a` to `z` and `A` to `Z`.
+# A letter outside ASCII is none; `is_alphabetic` counts those too.
+[fn."scalar::is_ascii_alphabetic"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
+# Whether the character is an ASCII letter or an ASCII digit: `a` to `z`, `A`
+# to `Z` and `0` to `9`. A letter or a digit outside ASCII is none;
+# `is_alphanumeric` counts those too.
+[fn."scalar::is_ascii_alphanumeric"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
 # Whether the character is one of the ASCII hexadecimal digits: `0` to `9`,
 # `a` to `f` and `A` to `F`.
 [fn."scalar::is_ascii_hexdigit"]
@@ -6527,7 +6571,7 @@ panics = true
 sync = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> i64?"
+signature = "(text: String) -> i64?"
 
 # The whole number this text writes as an `i32`, or nothing where it writes
 # none or one an `i32` does not hold. The text is read as `parse_i64` reads
@@ -6538,7 +6582,7 @@ panics = true
 sync = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> i32?"
+signature = "(text: String) -> i32?"
 
 # The whole number this text writes as a `u32`, or nothing where it writes
 # none or one a `u32` does not hold. Decimal digits with an optional `+`; an
@@ -6549,7 +6593,7 @@ panics = true
 sync = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> u32?"
+signature = "(text: String) -> u32?"
 
 # The whole number this text writes as a `u8`, or nothing where it writes
 # none or one a `u8` does not hold, as `parse_u32` reads it.
@@ -6559,7 +6603,7 @@ panics = true
 sync = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> u8?"
+signature = "(text: String) -> u8?"
 
 # The whole number this text writes as a `u64`, or nothing where it writes
 # none or one a `u64` does not hold, as `parse_u32` reads it.
@@ -6569,7 +6613,7 @@ panics = true
 sync = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> u64?"
+signature = "(text: String) -> u64?"
 
 # The text with every character that could steer a log escaped, as a
 # string literal writes it: `\n`, `\r`, `\t`, `\\`, and `\u{1b}` for any
@@ -6673,7 +6717,7 @@ signature = "(text: ref String) -> f64?"
 # `touches` line above bought it (ADR-292). The claim is a promise about a
 # Rust type, written here and reviewed like code, exactly as `sync = true` is.
 # **Text a C library owns**
-# ([ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D8). An opaque handle with
+# ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D8). An opaque handle with
 # **no cleanup**, which is what tells it from that record's D3: a `FILE` is ours
 # to close and a C string is not ours at all, so nothing here frees anything.
 #
@@ -6696,7 +6740,7 @@ pub = true
 #
 # `throws` in the one way this can fail - bytes that are not UTF-8 - which is
 # what `fs::read_to_string` fails on for the same reason. *There is no text* was
-# the second until [ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D13 made it
+# the second until [ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D13 made it
 # a **value**: a declaration says `-> CStr?` where the library may find nothing,
 # and `getenv` finding nothing is an ordinary Tuesday rather than an error.
 # A copy of the text, owned by whoever asked for it.
@@ -7613,7 +7657,7 @@ pub = true
 # names, on either integer type.
 #
 # **A span computed while the program is built is written as its constructor
-# over its parts** (ADR-318 D5): a `comptime` or an option's default of this
+# over its parts** (ADR-option-default-v1 D5): a `comptime` or an option's default of this
 # type crosses as `time::Duration::new(30, 0)`.
 [type."time::Duration"]
 pub = true
@@ -8409,7 +8453,7 @@ panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
 keeps = ["args", "env", "env_remove", "stdin", "stdout", "stderr"]
-# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the child can do anything.
 signature = "(program: ref String, args: Vec[String], dir: ref String, env: Vec[(String, String)], env_remove: Vec[String], env_clear: bool, within: time::Duration?, stdin: process::Input, stdout: process::Stream, stderr: process::Stream, group: bool) -> process::Output"
 
 [fn."process::command_spawn"]
@@ -8419,7 +8463,7 @@ sync = true
 throws = ["io::IoError"]
 provenance = "untrusted"
 keeps = ["args", "env", "env_remove", "stdin", "stdout", "stderr"]
-# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the child can do anything.
 signature = "(program: ref String, args: Vec[String], dir: ref String, env: Vec[(String, String)], env_remove: Vec[String], env_clear: bool, stdin: process::Input, stdout: process::Stream, stderr: process::Stream, group: bool) -> process::Child"
 
 # **A joined command's platform call** (ADR-process-command-v1 D2, D4,
@@ -8432,7 +8476,7 @@ pub = false
 panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
-# No `touches` line (ADR-touch-kinds-v1 D6): the children can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the children can do anything.
 signature = "(whole: ref Command) -> process::Output"
 
 # **A joined command spawned** (ADR-process-command-v1 D3, D4,
@@ -8446,7 +8490,7 @@ panics = false
 sync = true
 throws = ["io::IoError"]
 provenance = "untrusted"
-# No `touches` line (ADR-touch-kinds-v1 D6): the children can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the children can do anything.
 signature = "(whole: ref Command) -> process::Child"
 
 # --- `process::command`: a command as a value (ADR-process-command-v1) -------
@@ -8619,7 +8663,7 @@ pub = true
 panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
-# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the child can do anything.
 signature = "(ref self) -> process::Output"
 
 # **`.text()`** (D3): `run`, and its standard output where it exited with
@@ -8631,7 +8675,7 @@ pub = true
 panics = false
 throws = ["process::ProcessError"]
 provenance = "untrusted"
-# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the child can do anything.
 signature = "(ref self) -> String"
 
 # **`.spawn()`** (D3): start it and hand it back running, a `process::Child`
@@ -8646,7 +8690,7 @@ panics = false
 sync = true
 throws = ["io::IoError"]
 provenance = "untrusted"
-# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the child can do anything.
 signature = "(ref self) -> process::Child"
 
 # **This process's id** (#3609): a platform primitive
@@ -9937,6 +9981,20 @@ signature = "(ref self, span: time::Duration)"
 
 [impl."time::Clock for task::StepClock"]
 
+# --- `hint`: what a program says to the code generator (ADR-hint-here-v1) ----
+#
+# **`hint::here(value)`: `value` is computed by this point of the program**
+# (D1). It changes no value. A platform primitive (ADR-platform-layer-v1): an
+# empty register barrier, nothing on wasm32 (D4). `value` is a number, a `bool`
+# or a `simd::Fixed` one vector register of the target holds; another is
+# `NK1420` (D3).
+[fn."hint::here"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(value: ?)"
+
 # --- `simd`: vectors a program holds (ADR-377, provisional) ------------------
 #
 # **`simd::Lanes[T]` holds as many lanes as the build's widest integer
@@ -11154,7 +11212,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> bigint::BigInt?"
+signature = "(text: String) -> bigint::BigInt?"
 
 [fn."bigint::BigInt::rem"]
 pub = true

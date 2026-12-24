@@ -88,7 +88,7 @@ impl CheckState {
     }
     pub(crate) fn bound_by_shapes_alone(&self, ty: &str) -> bool {
         let bounds = match self.type_parameters.get(nikaia_std::index::as_text(&ty)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |bound| { AsRef::<str>::as_ref(&(bound)) == AsRef::<str>::as_ref(&("Fn")) || AsRef::<str>::as_ref(&(bound)) == AsRef::<str>::as_ref(&("$Fn")) || AsRef::<str>::as_ref(&(bound)) == AsRef::<str>::as_ref(&("Struct")) || AsRef::<str>::as_ref(&(bound)) == AsRef::<str>::as_ref(&("Enum")) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |bound| { ::core::convert::AsRef::<str>::as_ref(&(bound)) == ::core::convert::AsRef::<str>::as_ref(&("Fn")) || ::core::convert::AsRef::<str>::as_ref(&(bound)) == ::core::convert::AsRef::<str>::as_ref(&("$Fn")) || ::core::convert::AsRef::<str>::as_ref(&(bound)) == ::core::convert::AsRef::<str>::as_ref(&("Struct")) || ::core::convert::AsRef::<str>::as_ref(&(bound)) == ::core::convert::AsRef::<str>::as_ref(&("Enum")) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -195,8 +195,8 @@ impl CheckState {
 // this was written - see `contracts::sync`.
 pub(crate) fn did_not_build(found: &CheckFinding) -> bool {
     if found.notes.is_empty() { return false; }
-    if found.code == "NK1127" { return (*unsafe { nikaia_std::proven::read(&found.notes, (0) as usize) }).starts_with(AsRef::<str>::as_ref(COMPTIME_NOT_LOWERED)); }
-    if found.code == "NK1343" { return (*unsafe { nikaia_std::proven::read(&found.notes, (0) as usize) }).starts_with(AsRef::<str>::as_ref(COMPTIME_RUSTC_SAID)); }
+    if found.code == "NK1127" { return (*unsafe { nikaia_std::proven::read(&found.notes, (0) as usize) }).starts_with(::core::convert::AsRef::<str>::as_ref(COMPTIME_NOT_LOWERED)); }
+    if found.code == "NK1343" { return (*unsafe { nikaia_std::proven::read(&found.notes, (0) as usize) }).starts_with(::core::convert::AsRef::<str>::as_ref(COMPTIME_RUSTC_SAID)); }
     if found.code != "NK1178" { return false; }
     (*unsafe { nikaia_std::proven::read(&found.notes, (0) as usize) }).starts_with("This is a bug in the compiler")
 }

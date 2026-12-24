@@ -4,6 +4,7 @@
 //     nikaia run scripts/ledgers.nika -- --check   [--tree TREE] [--exe NIKAIA]
 //     nikaia run scripts/ledgers.nika -- --refresh [--tree TREE] [--exe NIKAIA]
 //     nikaia run scripts/ledgers.nika -- --list    [--tree TREE]
+//     nikaia run scripts/ledgers.nika -- --names
 //
 // A ledger directory is every project built in place outside `crates/`
 // (#2797): `examples/*`, `examples/foreign-runtime/serve`, `packages/*`,
@@ -62,7 +63,10 @@
 // `--refresh` copies back.
 // `--check` and `--refresh` say on standard error how many seconds each
 // directory's build took (#2804).
-// `--list` prints each directory and the command it is built with. NIKAIA is
+// `--list` prints each directory and the command it is built with. `--names`
+// prints the files of the working tree a run copies, and `--names-from FILE`
+// copies those instead of asking git: a check run that way never opens `.git`,
+// so scripts/kept.nika can keep its verdict across a commit. NIKAIA is
 // the compiler, a path below the working directory (ADR-raw-sinks-1 D14,
 // D18); without `--exe`, the `nikaia` that runs this script
 // (`env::current_exe`, ADR-program-path-1 D3).
@@ -136,18 +140,31 @@ fn ledgers_command(dir: String, locked: bool) -> Vec[String] throws {
 	return args
 }
 
+// What of the checkout the ledger directories are.
+fn ledgers_roots() -> String {
+	return "examples packages benches/lowering tests/page-examples tests/language tests/build-time 'tests/compiler/nikaia.*' tests/compiler/src"
+}
+
+// The command that names the working tree's files of them.
+fn ledgers_named() -> String {
+	return f"git ls-files -co --exclude-standard -- {ledgers_roots()}"
+}
+
 // Copies the ledger directories of TREE ("" for the working tree) into a new
 // fresh directory of `fs::scratch()` and returns it (ADR-raw-sinks-1 D12).
-fn ledgers_copy(tree: String) -> fs::Root throws {
+// `names`, when not "", is a file below the working directory that names the
+// files to copy (`--names`).
+fn ledgers_copy(tree: String, names: String) -> fs::Root throws {
 	let copy = fs::scratch()
 	let tmp = copy.path().to_text()
-	let roots = "examples packages benches/lowering tests/page-examples tests/language tests/build-time 'tests/compiler/nikaia.*' tests/compiler/src"
+	let roots = ledgers_roots()
 	let copied = if tree == "" {
+		let listed = if names == "" { ledgers_named() } else { f"cat '{names}'" }
 		process::command(
 			"sh",
 			[
 				"-c",
-				f"git ls-files -co --exclude-standard -- {roots} | tar --ignore-failed-read -T - -cf - 2>/dev/null | tar -xf - -C '{tmp}'",
+				f"{listed} | tar --ignore-failed-read -T - -cf - 2>/dev/null | tar -xf - -C '{tmp}'",
 			],
 		).run()
 	} else {
@@ -279,6 +296,7 @@ fn main() throws {
 	let mut mode: String = ""
 	let mut tree: String = ""
 	let mut nikaia: String = ""
+	let mut names: String = ""
 	let mut i = 1
 	while i < args.len() {
 		if args[i] == "--tree" && i + 1 < args.len() {
@@ -287,13 +305,21 @@ fn main() throws {
 		} else if args[i] == "--exe" && i + 1 < args.len() {
 			nikaia = args[i + 1].clone()
 			i += 1
+		} else if args[i] == "--names-from" && i + 1 < args.len() {
+			names = args[i + 1].clone()
+			i += 1
 		} else {
 			mode = args[i].clone()
 		}
 		i += 1
 	}
+	if mode == "--names" {
+		print(process::command("sh", ["-c", ledgers_named()]).run().stdout)
+		return
+	}
+	if names != "" && (!path::is_below(names) || names.contains("'")) { mode = "" }
 	if mode != "--check" && mode != "--refresh" && mode != "--list" {
-		println("usage: nikaia run scripts/ledgers.nika -- --check|--refresh|--list [--tree TREE] [--exe NIKAIA]")
+		println("usage: nikaia run scripts/ledgers.nika -- --check|--refresh|--list|--names [--names-from FILE] [--tree TREE] [--exe NIKAIA]")
 		process::exit(2)
 	}
 	let here = fs::canonical(".", fs::Root::Dir(".")).display()
@@ -309,7 +335,8 @@ fn main() throws {
 		}
 		exe = fs::Root::Dir(here).join(rel).path().to_text()
 	}
-	let copy = ledgers_copy(tree)
+	if !process::is_operand(names) { process::exit(2) }
+	let copy = ledgers_copy(tree, names)
 	let tmp = copy.path().to_text()
 	let mut green = true
 	if mode == "--list" {

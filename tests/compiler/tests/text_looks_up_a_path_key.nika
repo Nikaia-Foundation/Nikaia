@@ -1,0 +1,45 @@
+// Text stands wherever an `fs::Path` is asked (ADR-319 D2), the key of a map
+// or a set and the item of a list among them (D9, #1116): a literal, text of
+// its own, a view and an `f"…"`, looked up part by part as a path is.
+use std::collections
+use std::fs
+
+fn known(seen: ref collections::HashSet[fs::Path], name: String) -> bool {
+	return seen.contains(name)
+}
+
+fn main() throws {
+	let n = 1
+	let own: String = f"a/b{n}"
+
+	let mut names: collections::BTreeSet[fs::Path] = collections::BTreeSet()
+	names.insert("a//b1")
+	names.insert("c")
+	println(f"{names.contains("a/b1")} {names.contains(own)} {names.contains("a/b")}")
+	println(f"{names.contains(f"a/b{n}")} {names.contains(if n == 1 { "c" } else { "d" })}")
+	println(f"{names.remove("c")} {names.remove("c")} {names.len()}")
+
+	let mut seen: collections::HashSet[fs::Path] = collections::HashSet()
+	seen.insert("a//b1")
+	println(f"{known(seen, own)} {known(seen, "x")} {seen.remove(own)} {seen.contains("a/b1")}")
+
+	let mut sizes: collections::BTreeMap[fs::Path, i64] = collections::BTreeMap()
+	sizes["a/b1"] = 4
+	sizes["d"] = 5
+	println(f"{sizes["a//b1"] ?? 0} {sizes[own] ?? 0} {sizes["e"] ?? 0}")
+	println(f"{sizes.get("d") ?? 0} {sizes.contains_key(own)} {sizes.remove("d") ?? 0}")
+	sizes.entry("a/b1").or_insert(9)
+	sizes.entry("f").or_insert(6)
+	println(f"{sizes.len()} {sizes["a/b1"] ?? 0} {sizes["f"] ?? 0}")
+
+	let mut hashed: collections::HashMap[fs::Path, String] = collections::HashMap()
+	hashed.insert("g", "one")
+	println(f"{hashed.get("g") ?? "-"} {hashed["h"] ?? "-"} {hashed.contains_key("g/")}")
+
+	let list: Vec[fs::Path] = names.iter().map(fn(name) { name.clone() }).collect()
+	println(f"{list.contains("a/b1")} {list.contains(own)} {list.contains("z")}")
+	if list.is_sorted() {
+		println(f"{list.binary_search("a/b1") ?? -1} {list.binary_search(own) ?? -1}")
+	}
+	println(own)
+}

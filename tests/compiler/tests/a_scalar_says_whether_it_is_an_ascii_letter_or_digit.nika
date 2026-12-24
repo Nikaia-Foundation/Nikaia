@@ -1,0 +1,10 @@
+// `scalar.is_ascii_alphabetic()` and `scalar.is_ascii_alphanumeric()`: a
+// letter or a digit outside ASCII is neither, where `is_alphabetic()` and
+// `is_alphanumeric()` count it (#924).
+fn main() throws {
+    for c in ['a', 'Z', '7', 'é', '٣', '_'] {
+        println(f"{c} {c.is_ascii_alphabetic()} {c.is_ascii_alphanumeric()} {c.is_alphabetic()} {c.is_alphanumeric()}")
+    }
+    let name = "my-lib"
+    println(name.scalars.find(fn(c) { !(c.is_ascii_alphanumeric() || c == '_') }) ?? ' ')
+}

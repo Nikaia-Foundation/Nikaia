@@ -1,0 +1,21 @@
+no `Shared` value here, so there is nothing to choose.
+
+Boxes of recursive types (ADR-327 D16):
+    build: `Tree::Node` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    crossing: `a` is not dropped box by box: it is only lent, and lies in region 1 of the turn: it is given back after its last use (ADR-327 D21)
+    crossing: `c` is not dropped box by box: it is only lent, and lies in region 2 of the turn: the turn's end gives it back (ADR-327 D21)
+    crossing: `b` is not dropped box by box: it is only lent, and lies in region 1 of the turn: the turn's end gives it back (ADR-327 D21)
+    five: `first` is not dropped box by box: it is only lent, and lies in region 1 of the turn: it is given back after its last use (ADR-327 D21)
+    five: `second` is not dropped box by box: it is only lent, and lies in region 2 of the turn: it is given back after its last use (ADR-327 D21)
+    five: `third` is not dropped box by box: it is only lent, and lies in region 3 of the turn: it is given back after its last use (ADR-327 D21)
+    five: `fourth` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    five: `fifth` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    five: `after` is not dropped box by box: it is only lent, and lies in region 1 of the turn: the turn's end gives it back (ADR-327 D21)
+    around: `outer` is not dropped box by box: it is only lent, and lies in region 1 of the turn: it is given back after its last use (ADR-327 D21)
+    around: `beside` is not dropped box by box: it is only lent, and lies in region 2 of the turn: the turn's end gives it back (ADR-327 D21)
+    around: `a` is not dropped box by box: it is only lent, and lies in region 3 of the turn: it is given back after its last use (ADR-327 D21)
+    around: `c` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    around: `b` is not dropped box by box: it is only lent, and lies in region 3 of the turn: the turn's end gives it back (ADR-327 D21)
+    around: `after` is not dropped box by box: it is only lent, and lies in region 1 of the turn: the turn's end gives it back (ADR-327 D21)
+    to_the_end: `a` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    to_the_end: `c` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)

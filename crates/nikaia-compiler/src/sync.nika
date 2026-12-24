@@ -362,7 +362,7 @@ pub fn sync_infer(
 		let node = graph.nodes[at] ?? continue
 		why.insert(
 			start.clone(),
-			ModulesPause { chain: chain.clone(), unit: node.unit, site: node.site?.clone() },
+			ModulesPause { chain: chain, unit: node.unit, site: node.site?.clone() },
 		)
 	}
 	return SyncNoted { by_code: by_code, why: why }

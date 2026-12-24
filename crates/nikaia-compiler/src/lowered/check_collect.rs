@@ -30,7 +30,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn collect_types_beside(&mut self, other: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) {
+    pub(crate) fn collect_types_beside(&mut self, other: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item) {
         match item {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
@@ -74,7 +74,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn collect_docs(&mut self, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>) {
+    pub(crate) fn collect_docs(&mut self, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>) {
         match &item.node {
             Item::Struct { name, fields, .. } => {
                 let name = *name;

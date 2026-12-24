@@ -648,3 +648,190 @@ fn check_boxes_a_whole_struct(
 		else => false,
 	}
 }
+
+impl CheckState {
+	/// **A name handed whole into a boxed member is a box that may move
+	/// through** (#4763): `r` of `Tree::Node(l, x, r)` put back into
+	/// `Tree::Node(grow(l, k), x, r)`. Recorded by the name's binding, for
+	/// the arm that bound it to decide (`boxes_passed_through`); `given` and
+	/// `want` are one plain type, so the box holds what the member does.
+	fn a_box_moved_in(
+		ref mut self,
+		world: ref CheckWorld,
+		built: String,
+		at: i64,
+		field: String,
+		arg: ref Expr,
+		given: ref Ty,
+		want: ref Ty,
+	) sync {
+		if !check_boxes_one_plain_type(given, want) {
+			return
+		}
+		let parts: Vec[String] = built.split("::").collect()
+		let mut owner = built.clone()
+		let mut member = field.clone()
+		if parts.len() >= 2 {
+			owner = parts[parts.len() - 2].clone()
+			member = boxed_member(parts[parts.len() - 1], at, field)
+		}
+		if !self.facts.boxed_members.contains_key(owner) {
+			return
+		}
+		let members = self.facts.boxed_members[owner]?.clone() ?? collections::BTreeSet()
+		if !members.contains(member) {
+			return
+		}
+		match arg {
+			Expr::Variable(symbol, _) => {
+				let local = self.binding(world.words.resolve(symbol).clone()) ?? return
+				self.facts.boxes_moved_in.insert((local.id, id_of(arg) as i64))
+			},
+			else => {},
+		}
+	}
+
+	/// **A name an arm bound out of a boxed part, and moves whole into one
+	/// boxed part it builds, keeps its box** (#4763): the arm does not open
+	/// it, and the part takes the box as it is, where it stands (ADR-327
+	/// D9: a box's place follows the value's moves). Only a name the arm
+	/// reads nowhere else, changes nowhere and binds by value: one read,
+	/// one move into a box, by the binding the move recorded
+	/// (`a_box_moved_in`).
+	fn boxes_passed_through[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		pattern: ref MatchPattern,
+		guard: ref Expr?,
+		body: ref Expr,
+	) sync {
+		let at = id_of(body) as i64
+		let guarded = self.facts.guards_reading_boxes[at]?.clone() ?? collections::BTreeSet()
+		let lent = self.facts.lent_bindings[at]?.clone() ?? collections::BTreeSet()
+		for name in self.boxed_names(world, pattern) {
+			if guarded.contains(name)
+				|| lent.contains(name)
+				|| self.facts.changed_bindings.contains((at, name.clone()))
+				|| self.facts.copied_bindings.contains((at, name.clone()))
+				|| self.facts.cloned_bindings.contains((at, name.clone())) {
+				continue
+			}
+			// The arm's own frame is the innermost still open.
+			let local = self.binding(name) ?? continue
+			if local.lent
+				|| self.narrowing.in_place_refs.contains(local.id)
+				|| self.narrowing.lent_part_refs.contains(local.id)
+				|| self.narrowing.got_refs.contains(local.id)
+				|| self.narrowing.option_refs.contains(local.id) {
+				continue
+			}
+			let mut kept: Vec[i64] = []
+			for (id, arg) in self.facts.boxes_moved_in {
+				if id == local.id {
+					kept.push(arg)
+				}
+			}
+			if kept.len() != 1 {
+				continue
+			}
+			let mut reads = check_boxes_reads_deep(world, host, body, name)
+			if guard != null {
+				let g: ref Expr = guard ?? continue
+				reads += check_boxes_reads_deep(world, host, g, name)
+			}
+			if reads != 1 {
+				continue
+			}
+			self.facts.boxes_passed.insert((at, name.clone()))
+			self.facts.boxes_kept.insert(kept[0])
+		}
+	}
+}
+
+/// **One plain type on both sides**: a named type without arguments, not
+/// a view, which a box moved through holds as the member does (#4763).
+fn check_boxes_one_plain_type(given: ref Ty, want: ref Ty) -> bool {
+	match given {
+		Ty::Named { name, args, view } => {
+			match want {
+				Ty::Named { name: wanted, args: wanted_args, view: wanted_view } => {
+					return name == wanted
+						&& args.is_empty()
+						&& wanted_args.is_empty()
+						&& !view
+						&& !wanted_view
+				},
+				else => return false,
+			}
+		},
+		else => return false,
+	}
+}
+
+/// **How often an expression names `name`**, its blocks and a literal's
+/// holes included, as the emitter's `emit_holes_read_deep` reads them: a
+/// shorthand field `E::A { v }` names `v` (Part I 4.1).
+fn check_boxes_reads_deep[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	name: String,
+) -> i64 sync {
+	let mut count = check_boxes_reads_in(world, host, expr, name)
+	for block in check_visit_expr_blocks(expr) {
+		count += check_boxes_reads_block(world, host, block, name)
+	}
+	return count
+}
+
+fn check_boxes_reads_block[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	block: ref Block,
+	name: String,
+) -> i64 sync {
+	let mut count = 0
+	for stmt in block.stmts {
+		for root in emit_holes_stmt_roots(stmt.node) {
+			count += check_boxes_reads_in(world, host, root, name)
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			count += check_boxes_reads_block(world, host, inner, name)
+		}
+	}
+	return count
+}
+
+fn check_boxes_reads_in[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	name: String,
+) -> i64 sync {
+	let mut count = 0
+	match expr {
+		Expr::Variable(symbol, _) => {
+			if world.words.resolve(symbol) == name {
+				count += 1
+			}
+		},
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				if field.value == null && world.words.resolve(field.name) == name {
+					count += 1
+				}
+			}
+		},
+		else => {},
+	}
+	if check_visit_has_holes(expr) {
+		for hole in host.literal_holes(expr) {
+			count += check_boxes_reads_in(world, host, hole, name)
+		}
+	}
+	for child in check_visit_children(expr) {
+		count += check_boxes_reads_in(world, host, child, name)
+	}
+	return count
+}

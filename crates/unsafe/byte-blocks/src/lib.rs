@@ -884,7 +884,26 @@ mod neon_bytes {
     #[inline]
     #[target_feature(enable = "neon")]
     pub(super) fn select(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
-        stored(vbslq_u8(load(mask), load(a), load(b)))
+        // `vbslq_u8` is an `and`/`orr` pair to LLVM, which reads one whose mask is a sign
+        // compare as arithmetic on the lanes (`smax`, `and`, `orr`) instead of the one
+        // `bsl`; written out, the instruction stays one.
+        #[cfg(miri)]
+        return stored(vbslq_u8(load(mask), load(a), load(b)));
+        #[cfg(not(miri))]
+        {
+            let mut chosen = load(mask);
+            // SAFETY: `bsl` reads and writes the three registers named alone.
+            unsafe {
+                core::arch::asm!(
+                    "bsl {chosen:v}.16b, {a:v}.16b, {b:v}.16b",
+                    chosen = inlateout(vreg) chosen,
+                    a = in(vreg) load(a),
+                    b = in(vreg) load(b),
+                    options(pure, nomem, nostack, preserves_flags),
+                );
+            }
+            stored(chosen)
+        }
     }
 
     #[inline]

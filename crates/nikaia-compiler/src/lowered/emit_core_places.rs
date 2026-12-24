@@ -601,7 +601,7 @@ impl EmitState {
                 let mut written = EmitOut::empty();
                 self.emit_core_nested(world, walk, &mut written, host, operand, 0, depth, flow, scope)?;
                 let open = format!(" as {}", into);
-                let already = written.buf.ends_with(AsRef::<str>::as_ref(&open));
+                let already = written.buf.ends_with(::core::convert::AsRef::<str>::as_ref(&open));
                 out.append(&written);
                 if already { return Ok(()); }
             } else if !lent && self.emit_flow_leads_with_a_match(world, operand, &flow) {
@@ -634,7 +634,8 @@ impl EmitState {
             out.push(&written);
             let wrapped = self.facts.nullable_fields.contains_key(&(node_key(node), nikaia_std::block::Text::from(plain.to_string())));
             let (around_before, around_after) = self.emit_place_around(node, &plain)?;
-            let boxed = self.is_boxed_field(&owner, &plain);
+            let kept = emit_place_kept_box(&self.facts.boxes_kept, (field.value).as_ref());
+            let boxed = self.is_boxed_field(&owner, &plain) && !kept;
             let mut before = nikaia_std::block::Text::from(around_before.to_string());
             let mut after = nikaia_std::block::Text::from(around_after.to_string());
             if boxed && walk.here_block && boxed_built != "new" {
@@ -685,7 +686,7 @@ impl EmitState {
             } else if wrapped || boxed || self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) {
                 let mut put = nikaia_std::block::Text::from(written.to_string());
                 if self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) { put = format!("nikaia_std::bytes::Bytes::from({})", written); }
-                if self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) { put = format!("{}.clone()", written); }
+                if self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), plain)) { put = format!("{}.clone()", written); }
                 if wrapped { put = format!("Some({})", put); }
                 if boxed { out.push(&format!(": nikaia_std::block::Boxed::{}({})", boxed_built, put)); } else { out.push(&format!(": {}", put)); }
             }
@@ -776,5 +777,10 @@ pub(crate) fn emit_core_with_names_every_field(world: &EmitWorld<'_, '_, '_, '_,
         }
     }
     false
+}
+
+pub(crate) fn emit_place_kept_box(kept: &collections::BTreeSet<i64>, value: Option<&Expr>) -> bool {
+    let v = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
+    kept.contains(&node_key(v))
 }
 

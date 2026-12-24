@@ -1225,7 +1225,10 @@ fn check_core_type_argument(
 			if state.type_parameters.contains_key(name) {
 				return Ty::Unknown
 			}
-			if state.lookup(name) == null && check_reflect_a_type(state, name) {
+			// A type another file of the package declares is one too (#3583).
+			let a_type = check_reflect_a_type(state, name)
+				|| state.shape_of(world.here, world, name) != null
+			if state.lookup(name) == null && a_type {
 				return Ty::Named { name: name, args: [], view: false }
 			}
 			// A name nothing declares is `NK1117`'s, a type or a value alike.
@@ -1717,10 +1720,15 @@ fn check_core_field_copies(
 		reached.push(turn.on.clone())
 	}
 	for on in reached {
+		// A struct of this file, or one another file of the package declares
+		// (#3583), which the ledger knows.
+		let beside = !on.contains("::")
+			&& world.own.types.contains_key(on)
+			&& !state.enums.contains_key(on)
 		let mut fields: Vec[FieldContract] = []
 		if check_functions_is_key(on) {
 			fields = state.facts.type_fields.get(on)?.clone() ?? continue
-		} else if state.structs.contains_key(on) {
+		} else if state.structs.contains_key(on) || beside {
 			fields = state.shape_of(world.here, world, on) ?? continue
 		} else {
 			continue

@@ -82,7 +82,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(ref self, name: ref String) -> String"
+signature = "(ref self, name: String) -> String"
 
 [fn."logic::LgNormal::text"]
 pub = true
@@ -4161,7 +4161,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> logic::LgParsed?"
+signature = "(text: String) -> logic::LgParsed?"
 
 [fn."logic::lg_certificate_of"]
 pub = true
@@ -4169,7 +4169,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> logic::LgCertificate?"
+signature = "(text: String) -> logic::LgCertificate?"
 
 [fn."logic::lg_certificate_text"]
 pub = true
@@ -4407,7 +4407,7 @@ panics = true
 places = true
 touches = []
 views = ["arena: borrowed", "parts: borrowed", "first: borrowed"]
-signature = "(arena: ref logic::TermArena, parts: ref Vec[i64], first: ref String) -> String"
+signature = "(arena: ref logic::TermArena, parts: ref Vec[i64], first: String) -> String"
 
 [fn."logic::lg_horn_write"]
 pub = true
@@ -4602,7 +4602,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> logic::LgModel?"
+signature = "(text: String) -> logic::LgModel?"
 
 [fn."logic::lg_model_text"]
 pub = true
@@ -4685,10 +4685,11 @@ signature = "(mut now: logic::LgNow, held: ref Vec[logic::LgHeld], rank: i64) ->
 
 [fn."logic::lg_number"]
 sync = "inferred"
+mixed = ["word"]
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: ref String) -> i64?"
+signature = "(word: String) -> i64?"
 
 [fn."logic::lg_numeral"]
 sync = "inferred"
@@ -4746,7 +4747,7 @@ sync = true
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: ref String) -> String"
+signature = "(name: String) -> String"
 
 [fn."logic::lg_proved"]
 pub = true
@@ -5076,7 +5077,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed"]
-signature = "(op: ref String, arena: ref logic::TermArena, a: i64, b: i64, shape: bool, mut out: String)"
+signature = "(op: String, arena: ref logic::TermArena, a: i64, b: i64, shape: bool, mut out: String)"
 
 [fn."logic::lg_write_int"]
 pub = true
@@ -5090,7 +5091,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed", "parts: borrowed"]
-signature = "(op: ref String, arena: ref logic::TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
+signature = "(op: String, arena: ref logic::TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
 
 [fn."logic::merged_ids"]
 sync = "inferred"
@@ -9157,12 +9158,13 @@ signature = "(cnf: ref logic::SvCnf, ids: ref Vec[u32], mut book: logic::SvBook,
 
 [fn."logic::sv_smt_ended"]
 sync = "inferred"
+keeps = ["end"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "arena: borrowed", "facts: borrowed"]
-signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], end: logic::SvSmtEnd, cnf: ref logic::SvCnf, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> logic::SvEngineRun"
+signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], keep end: logic::SvSmtEnd, cnf: ref logic::SvCnf, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> logic::SvEngineRun"
 
 [fn."logic::sv_smt_engine"]
 sync = "inferred"
@@ -9848,8 +9850,9 @@ signature = "(checked: ref logic::SvChecked) -> String"
 
 [fn."logic::sv_tidy"]
 sync = "inferred"
+keeps = ["h"]
 panics = true
-signature = "(h: logic::SvHeld, mut book: logic::SvBook) -> logic::SvHeld?"
+signature = "(keep h: logic::SvHeld, mut book: logic::SvBook) -> logic::SvHeld?"
 
 [fn."logic::sv_trim"]
 sync = "inferred"
@@ -10361,7 +10364,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["op: borrowed"]
-signature = "(op: ref String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> logic::SolverTerm sync) -> String"
+signature = "(op: String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> logic::SolverTerm sync) -> String"
 
 [fn."logic::term_inner"]
 sync = "inferred"
@@ -10378,7 +10381,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["op: borrowed", "parts: borrowed"]
-signature = "(op: ref String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> logic::SolverTerm sync) -> String"
+signature = "(op: String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> logic::SolverTerm sync) -> String"
 
 [fn."logic::term_ledger_text"]
 pub = true
@@ -10507,6 +10510,7 @@ fields = ["pub held: collections::BTreeSet[i64]", "pub open: collections::BTreeS
 compares = true
 equates = true
 hashes = true
+functions = ["absorb"]
 
 [type."logic::LgClosed"]
 variants = ["Refuted(logic::LgRefutation)", "Consistent { found: bool, values: collections::BTreeMap[String, i64] }", "Unknown(logic::LgUnknown)"]
@@ -10598,6 +10602,7 @@ fields = ["pub holds_at_entry: bool", "pub kept_by_a_turn: bool", "pub gives_the
 compares = true
 equates = true
 hashes = true
+functions = ["proved"]
 
 [type."logic::LgModel"]
 pub = true
@@ -10609,6 +10614,7 @@ hashes = true
 [type."logic::LgNormal"]
 pub = true
 fields = ["pub arena: logic::TermArena", "pub facts: Vec[i64]", "pub goal: i64", "pub names: Vec[String]"]
+functions = ["text", "named"]
 
 [type."logic::LgNow"]
 fields = ["in_now: Vec[bool]", "count: i64", "forms: collections::HashMap[Vec[i64], i64]", "occ: Vec[Vec[i64]]", "present: Vec[bool]", "ups: Vec[i64]", "downs: Vec[i64]", "reads: i64"]
@@ -11057,6 +11063,7 @@ fields = ["func: Vec[i64]", "arg_at: Vec[i64]", "arg_len: Vec[i64]", "args: Vec[
 compares = true
 equates = true
 hashes = true
+functions = ["add_node", "nodes", "find", "watch_eq", "mark", "assert_eq", "assert_neq", "close", "undo_to", "explain", "neq_of", "eq_sides"]
 
 [type."logic::SvEncoded"]
 pub = true
@@ -11277,6 +11284,7 @@ fields = ["steps: logic::SvSteps", "entries: u32", "atoms: u32", "columns: u32",
 compares = true
 equates = true
 hashes = true
+functions = ["delete"]
 
 [type."logic::SvMark"]
 fields = ["steps: i64", "entries: u32", "columns: u32"]
@@ -11526,6 +11534,7 @@ fields = ["book: logic::SvBook", "stats: logic::SvSatStats", "refuted: bool", "r
 compares = true
 equates = true
 hashes = true
+functions = ["holds", "model", "solve", "xor_judge", "xor_dense_components", "xor_model_holds"]
 
 [type."logic::SvSatAnswer"]
 pub = true
@@ -11557,6 +11566,7 @@ fields = ["names: Vec[String]", "col_var: collections::BTreeMap[u32, i64]", "var
 compares = true
 equates = true
 hashes = true
+functions = ["find_var"]
 
 [type."logic::SvSmt"]
 pub = true
@@ -11642,6 +11652,7 @@ fields = ["kinds: Vec[u8]", "starts: Vec[i64]", "words: Vec[u32]", "rich: Vec[lo
 compares = true
 equates = true
 hashes = true
+functions = ["len", "is_empty", "push", "at", "truncate", "pop", "list"]
 
 [type."logic::SvSubproblem"]
 pub = true
@@ -11836,6 +11847,7 @@ hashes = true
 [type."logic::TermArena"]
 pub = true
 fields = ["pub nodes: Vec[logic::SolverTerm]", "var_ids: collections::BTreeMap[String, i64]", "var_nodes: Vec[i64]", "reads: Vec[lock::Once[Vec[i64]]]"]
+functions = ["variable_ids", "kept_lists", "variable_numbers", "by_name", "variable_name", "variable_node", "variable_id", "counted", "var_number", "variable_count", "at", "boolean", "int", "var", "add", "sub", "neg", "mul", "quot", "read", "le", "lt", "ge", "gt", "equal", "unequal", "and", "or", "not", "mentions_numbered", "mentions", "variables", "constant", "int_value", "substitute", "size", "text", "adopt", "nodes_of", "is_the_variable"]
 
 [const."logic::SV_ASK_COMPARE"]
 type = "ref String"

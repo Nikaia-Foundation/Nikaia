@@ -132,9 +132,9 @@ pub fn absorb_into(
 	for (field, holds) in other.code_locks {
 		let (head, _) = field.split_once(".") ?? (field, "")
 		if qualified && declared.contains(head) {
-			ledger.code_locks.insert(f"{prefix}::{field}", holds.clone())
+			ledger.code_locks.insert(f"{prefix}::{field}", holds)
 		} else {
-			ledger.code_locks.insert(field.clone(), holds.clone())
+			ledger.code_locks.insert(field.clone(), holds)
 		}
 	}
 	for (field, set) in other.code_throws {
@@ -414,7 +414,7 @@ fn widen(mut ledger: Ledger, name: String, types: ref collections::BTreeSet[Stri
 }
 
 /// **A default's type names, under the name a caller writes them with**
-/// (ADR-318 D3): `Point { x: 1, y: 2 }` in `geo`'s ledger is
+/// (ADR-option-default-v1 D3): `Point { x: 1, y: 2 }` in `geo`'s ledger is
 /// `geo::Point { x: 1, y: 2 }` to a consumer, as its option's type is
 /// `geo::Point`. A word the package declares as a type, outside a string and
 /// not already after a `::`, is the one that changes.

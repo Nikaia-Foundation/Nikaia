@@ -13,47 +13,58 @@ the tuned Rust YAML libraries, at three levels:
 
 This table is the record of the run below; the [performance page](https://nikaia-lang.org/research/performance/) shows the daily count.
 
-Nikaia at `90b55b9e` (winnow-grammar `9562bd0`), rustc 1.97.0,
+Nikaia at `10d49ea8e3` (winnow-grammar `f148143`), 2026-12-22, rustc 1.100.1,
 serde_yaml 0.9.34 over unsafe-libyaml 0.2.11, saphyr and saphyr-parser
-0.0.6; an Intel Xeon at 2.10 GHz; large input 10 MB. Millions of
+0.0.6; an Intel Xeon at 2.30 GHz; large input 10 MB. Millions of
 instructions and of mispredicted branches; the last column is the
 instructions over those of the fastest Rust program of the row's input.
-Fewer instructions is better; below 1 Nikaia needs fewer.
+Fewer instructions is better; below 1 Nikaia needs fewer. A row `checks off`
+is the Nikaia program of the row above built without overflow checks.
 
 | input | program | instructions (M) | mispredicted (M) | instructions / fastest Rust |
 |---|---|---:|---:|---:|
-| small | yaml::events | 0.6 | 0.0 | 0.97 |
-| small | unsafe-libyaml | 0.7 | 0.0 | 1.10 |
-| small | saphyr-parser | 0.6 | 0.0 | 1.00 |
-| large | yaml::events | 2071.0 | 11.2 | 0.68 |
-| large | unsafe-libyaml | 3562.5 | 22.5 | 1.17 |
-| large | saphyr-parser | 3040.4 | 20.0 | 1.00 |
-| deep | yaml::events | 59.0 | 0.1 | 0.73 |
-| deep | unsafe-libyaml | 188.6 | 0.2 | 2.33 |
-| deep | saphyr-parser | 81.0 | 0.2 | 1.00 |
-| scalars | yaml::events | 86.8 | 0.3 | 0.56 |
-| scalars | unsafe-libyaml | 378.4 | 0.3 | 2.43 |
-| scalars | saphyr-parser | 155.6 | 0.2 | 1.00 |
-| suite | yaml::events | 4.8 | 0.1 | 0.91 |
-| suite | unsafe-libyaml | 6.6 | 0.1 | 1.24 |
-| suite | saphyr-parser | 5.3 | 0.1 | 1.00 |
-| small | yaml::load | 0.7 | 0.0 | 0.95 |
-| small | serde_yaml::Value | 0.9 | 0.0 | 1.20 |
-| small | saphyr::Yaml | 0.7 | 0.0 | 1.00 |
-| large | yaml::load | 3088.8 | 21.2 | 0.76 |
-| large | serde_yaml::Value | 5769.3 | 36.3 | 1.42 |
-| large | saphyr::Yaml | 4054.4 | 30.1 | 1.00 |
-| deep | yaml::load | 76.6 | 0.1 | 0.64 |
-| deep | serde_yaml::Value | 237.3 | 0.3 | 1.99 |
-| deep | saphyr::Yaml | 119.5 | 0.3 | 1.00 |
-| scalars | yaml::load | 90.4 | 0.3 | 0.61 |
-| scalars | serde_yaml::Value | 371.0 | 0.4 | 2.52 |
-| scalars | saphyr::Yaml | 147.1 | 0.4 | 1.00 |
-| suite | yaml::load | 5.0 | 0.1 | 0.84 |
-| suite | serde_yaml::Value | 8.7 | 0.1 | 1.47 |
-| suite | saphyr::Yaml | 5.9 | 0.1 | 1.00 |
-| large | nikaia_yaml::from_str | 3305.4 | 24.5 | 0.80 |
-| large | serde_yaml::from_str | 4107.7 | 27.7 | 1.00 |
+| small | yaml::events | 0.4 | 0.0 | 0.89 |
+| small | yaml::events, checks off | 0.4 | 0.0 | 0.89 |
+| small | unsafe-libyaml | 0.5 | 0.0 | 1.13 |
+| small | saphyr-parser | 0.4 | 0.0 | 1.00 |
+| large | yaml::events | 1978.7 | 10.5 | 0.66 |
+| large | yaml::events, checks off | 1975.2 | 12.9 | 0.66 |
+| large | unsafe-libyaml | 3515.1 | 22.1 | 1.17 |
+| large | saphyr-parser | 3012.2 | 20.9 | 1.00 |
+| deep | yaml::events | 56.4 | 0.1 | 0.70 |
+| deep | yaml::events, checks off | 56.4 | 0.1 | 0.70 |
+| deep | unsafe-libyaml | 188.1 | 0.3 | 2.34 |
+| deep | saphyr-parser | 80.2 | 0.2 | 1.00 |
+| scalars | yaml::events | 85.2 | 0.3 | 0.55 |
+| scalars | yaml::events, checks off | 85.1 | 0.3 | 0.55 |
+| scalars | unsafe-libyaml | 370.4 | 0.3 | 2.38 |
+| scalars | saphyr-parser | 155.3 | 0.2 | 1.00 |
+| suite | yaml::events | 4.4 | 0.1 | 0.87 |
+| suite | yaml::events, checks off | 4.4 | 0.1 | 0.87 |
+| suite | unsafe-libyaml | 6.3 | 0.1 | 1.25 |
+| suite | saphyr-parser | 5.1 | 0.1 | 1.00 |
+| small | yaml::load | 0.5 | 0.0 | 0.87 |
+| small | yaml::load, checks off | 0.5 | 0.0 | 0.87 |
+| small | serde_yaml::Value | 0.7 | 0.0 | 1.26 |
+| small | saphyr::Yaml | 0.5 | 0.0 | 1.00 |
+| large | yaml::load | 2987.6 | 20.0 | 0.75 |
+| large | yaml::load, checks off | 2961.7 | 20.3 | 0.74 |
+| large | serde_yaml::Value | 5701.1 | 38.6 | 1.42 |
+| large | saphyr::Yaml | 4005.2 | 30.7 | 1.00 |
+| deep | yaml::load | 72.6 | 0.1 | 0.61 |
+| deep | yaml::load, checks off | 72.1 | 0.1 | 0.61 |
+| deep | serde_yaml::Value | 236.3 | 0.4 | 2.00 |
+| deep | saphyr::Yaml | 118.3 | 0.3 | 1.00 |
+| scalars | yaml::load | 88.9 | 0.3 | 0.61 |
+| scalars | yaml::load, checks off | 88.8 | 0.3 | 0.61 |
+| scalars | serde_yaml::Value | 362.9 | 0.4 | 2.48 |
+| scalars | saphyr::Yaml | 146.2 | 0.4 | 1.00 |
+| suite | yaml::load | 4.6 | 0.1 | 0.81 |
+| suite | yaml::load, checks off | 4.6 | 0.1 | 0.80 |
+| suite | serde_yaml::Value | 8.4 | 0.1 | 1.48 |
+| suite | saphyr::Yaml | 5.7 | 0.1 | 1.00 |
+| large | nikaia_yaml::from_str | 3225.7 | 23.0 | 0.80 |
+| large | serde_yaml::from_str | 4049.8 | 30.2 | 1.00 |
 
 | program | tokens |
 |---|---:|
@@ -74,18 +85,18 @@ package's conformance is `packages/yaml/tests`, not this table).
 ## Where yaml is behind
 
 Both programs are ahead of saphyr's on every input, and of libyaml and
-serde_yaml: the events 0.56 to 0.97 times saphyr-parser, the trees 0.61
-to 0.95 times saphyr::Yaml, typed records 0.80 times serde_yaml (#3340).
-Exact counts, checks off, `90b55b9e`: events small 604,131 against
-saphyr-parser's 625,076, suite 4,849,785 against 5,309,258; load small
-679,994 against saphyr's 716,385, suite 4,989,564 against 5,916,161.
-Small is the closest, since the dynamic loader costs Nikaia more: its
-binary imports 76 symbols (saphyr's 63: `mmap`, `pthread_key_*`,
-`clock_gettime`, `dlsym`, `sched_yield`, `writev`, the backtrace's
-`_Unwind_*`, ...) and carries 696 relative relocations (372), so its
-`_dl_start` counts 328.8 thousand against 312.3. The program makes that
-up: load small's `main` counts 343.7 thousand against saphyr's 399.9
-thousand. The load program appends each node to its output, as the Rust
+serde_yaml: the events 0.55 to 0.89 times saphyr-parser, the trees 0.61
+to 0.87 times saphyr::Yaml, typed records 0.80 times serde_yaml (#3340).
+The overflow checks the default build keeps cost at most 0.9 % (load
+large). Small is the closest, since much of it is the start both sides
+share: of the 386,367 instructions of events small, against
+saphyr-parser's 435,580, and of the 457,058 of load small, against
+saphyr's 523,831, 136,970 are glibc reading its tunables from the
+environment (`__tunables_init`). The program itself counts 158.0 thousand
+in the events program's `main` against 209.5, and 228.7 thousand in the
+load program's against 297.2.
+
+The load program appends each node to its output, as the Rust
 programs do; at `90b55b9e` it still built an escaped `String` and an
 f-string per scalar, 39 thousand of small (715,430 to 676,298 alone,
 callgrind without branch simulation) and 455 million of large. The
@@ -277,11 +288,18 @@ the path, else a release build of the repository's own.
   and the `[build.x86_64-linux]` table `bench.nika` writes for the Nikaia
   projects, which build the package with the program). The Nikaia programs
   are built with the default `optimization` keys.
-* **Nikaia's default build against the fastest Rust**, as `game` measures:
-  every program is built with `RUSTFLAGS="-C overflow-checks=off"`. For
-  Nikaia that is its default build: it keeps the checks the compiler cannot
-  prove, written by Nikaia itself, and drops the ones it proves
-  (ADR-prover-checks-v2 D11). Cargo's release profile has them off too.
+* **Each side built as its users build it**, as `game` measures. The rows
+  `yaml::events` and `yaml::load` are Nikaia's default build: it keeps the
+  overflow checks the compiler cannot prove and drops the ones it proves
+  (ADR-prover-checks-v2 D11). The rows labelled `checks off` are the same
+  programs built with `RUSTFLAGS="-C overflow-checks=off"`. The Rust programs
+  are Cargo's release default, which has no overflow checks; so is
+  `nikaia_yaml::from_str`, a Rust program that Cargo builds with the package
+  as a crate, so it has one row.
+* **glibc linked statically on both sides**: a Nikaia program links it so
+  ([ADR-static-link-v1](../../docs/specification/adr/adr-static-link-v1.md)),
+  the Rust programs with `RUSTFLAGS="-C target-feature=+crt-static"`, and
+  neither side pays the dynamic loader.
 * **Each program a binary of its own**; the Rust programs are one crate with a
   workspace of its own, so its dependencies stay out of the repository's
   `Cargo.lock`.

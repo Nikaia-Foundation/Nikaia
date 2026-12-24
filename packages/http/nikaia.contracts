@@ -447,6 +447,7 @@ pub = true
 fields = ["pub path: String", "pub root: fs::Root", "pub status: i32", "pub size: i64"]
 compares = true
 equates = true
+functions = ["content_type"]
 
 [type."Method"]
 pub = true
@@ -462,6 +463,7 @@ fields = ["pub head: http1::Head", "pub body: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["method", "method_text", "path", "target", "body", "query", "header"]
 
 [type."Response"]
 pub = true
@@ -475,6 +477,7 @@ fields = ["bytes: Vec[u8]"]
 compares = true
 equates = true
 hashes = true
+functions = ["take", "len", "is_empty", "head_end", "head", "text_from", "text_between", "discard"]
 
 [type."http1::Field"]
 fields = ["name: ref String", "value: ref String"]
@@ -489,6 +492,7 @@ fields = ["method: String", "target: String", "length: i64", "size: i64", "keep_
 compares = true
 equates = true
 hashes = true
+functions = ["method", "path", "target", "query", "length", "size", "keep_alive", "header", "headers"]
 
 [type."http1::Header"]
 fields = ["name: String", "value: String"]

@@ -164,7 +164,7 @@ pub fn verdict(earlier: ref Operation, later: ref Operation) -> Verdict {
 	// Two `let`s of the same name would make the order decide which value
 	// survives. The parser allows shadowing, so this is reachable.
 	if earlier.binds != null && later.binds != null && earlier.binds == later.binds {
-		return Verdict::Shadowed(bound.clone())
+		return Verdict::Shadowed(bound)
 	}
 	for a in earlier.reaches {
 		for b in later.reaches {
@@ -189,7 +189,7 @@ pub fn verdict_beside(
 		return Verdict::DataDependency(bound.clone())
 	}
 	if earlier.binds != null && later.binds != null && earlier.binds == later.binds {
-		return Verdict::Shadowed(bound.clone())
+		return Verdict::Shadowed(bound)
 	}
 	for a in earlier.reaches {
 		for b in later.reaches {
@@ -1337,7 +1337,7 @@ pub fn par_report(
 			out.push_str(ref f"    par_iter {site.number}, line {line}: `{written}`\n")
 			let runs = match site.pausing {
 				null => "in pieces on the cores: no lambda of it pauses (ADR-async-v7 D25)",
-				pause => f"one task per element: a lambda of it pauses at its call of `{pause?.callee ?? ""}` (ADR-async-v7 D25)",
+				pause => f"one task per element: a lambda of it pauses at its call of `{pause.callee}` (ADR-async-v7 D25)",
 			}
 			out.push_str(ref f"        runs        {runs}\n")
 		}

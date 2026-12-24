@@ -3633,7 +3633,7 @@ signature = "(s: String) -> bool"
 [fn."resolve_all"]
 sync = "inferred"
 throws = ["?"]
-panics = true
+panics = false
 touches = []
 views = ["ps: borrowed", "names: borrowed", "typed: borrowed"]
 signature = "(ps: ref Vec[ModelPattern], names: ref Vec[String], typed: ref Vec[Vec[bool]]) -> Vec[ModelPattern]"
@@ -3660,7 +3660,7 @@ signature = "(mut rules: Vec[Rule], extern_rules: ref Vec[ExternRule])"
 [fn."resolve_walk"]
 sync = "inferred"
 throws = ["?"]
-panics = true
+panics = false
 touches = []
 views = ["p: borrowed", "names: borrowed", "typed: borrowed"]
 signature = "(p: ref ModelPattern, names: ref Vec[String], typed: ref Vec[Vec[bool]]) -> ModelPattern"
@@ -4455,12 +4455,14 @@ compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["insert", "insert_range", "union", "contains", "is_full", "members"]
 
 [type."Codegen"]
 pub = true
 fields = ["pub grammar_: GrammarDefinition", "pub user_rules: collections::HashSet[String]", "pub input_ident: String", "pub frames: Frames", "pub current_boundary: String?", "pub literal_rules: collections::HashMap[String, Vec[String]]", "pub consuming_rules: collections::HashSet[String]", "pub first_bytes: FirstBytes", "pub cut_counter: i64", "pub streams: Streams", "pub streaming: bool", "pub inexact: bool", "pub plain_steps: bool", "pub plain_calls: bool", "pub plain_items: bool", "pub each_body: bool", "pub held_body: bool", "pub shelf_body: bool", "pub async_body: bool", "pub current_rule: String", "pub emit_bounds: collections::HashMap[String, Vec[Vec[Tok]]]", "pub shelve_rules: collections::HashSet[String]", "pub dual: bool", "pub generic_ctx: bool", "pub tracked_rules: collections::HashSet[String]", "pub edge_k: i64", "pub reach: bool", "pub ws_empty: bool"]
 compares = true
 equates = true
+functions = ["state_bound", "collection", "ws", "step_name", "with_plain_calls", "edge_copy", "inner_name", "is_bytes", "input_ty", "held_input_ty", "ctx_ty", "ctx_param", "rule_emit_items", "emits_bound", "path_emits_bound", "shelves", "shelves_bound", "state_binding", "rt_error", "rts", "generate", "in_repetition_begin", "in_repetition_end", "edge", "moves_spans", "origin", "generate_sequence_steps", "cut_scope_stmts", "generate_sequence_steps_unscoped", "skip_stmt", "generate_step", "generate_delimited_step", "generate_argument_expr", "scan_terminator", "generate_rule_call_parser", "is_char_class", "generate_parser_expr", "generate_sequence_parser", "generate_delimited_expr", "field_run", "field_run_steps", "fixed_sequence_steps", "generate_rule", "generate_stream_fns", "stream_item_type", "generate_variants_body", "generate_recursive_loop_body"]
 
 [type."Crossings"]
 fields = ["carried: Vec[(String, Vec[Tok])]", "returned: Vec[(String, Vec[Tok])]"]
@@ -4521,6 +4523,7 @@ pub = true
 fields = ["rules: collections::HashMap[String, Rule]", "memo: collections::HashMap[String, Start]"]
 compares = true
 equates = true
+functions = ["alternative"]
 
 [type."FirstBytesWork"]
 fields = ["memo: collections::HashMap[String, Start]", "visiting: collections::HashSet[String]"]
@@ -4565,6 +4568,7 @@ pub = true
 fields = ["pub frames: collections::HashMap[String, String]", "pub bounded: collections::HashMap[String, String]", "pub par_folds: collections::HashMap[String, String]"]
 compares = true
 equates = true
+functions = ["boundary_for", "frame_names", "par_fold_names"]
 
 [type."GrammarAnalysis"]
 pub = true
@@ -4663,6 +4667,7 @@ fields = ["pub lits: Vec[String]", "pub line_ending: bool", "pub class: String?"
 compares = true
 equates = true
 hashes = true
+functions = ["needles"]
 
 [type."Scope"]
 pub = true
@@ -4692,6 +4697,7 @@ fields = ["pub ts: Vec[Tok]", "pub pos: i64"]
 compares = true
 equates = true
 hashes = true
+functions = ["is_empty", "nth", "peek_word", "peek_ident", "peek_punct_at", "peek_punct", "peek_group_at", "peek_group", "peek_lit", "peek_lit_str_at", "peek_lit_int", "next", "punct", "word", "ident", "ident_any", "ident_error", "group", "error", "lit", "lit_str", "since", "rest"]
 
 [type."StreamFlags"]
 fields = ["each: bool", "asynch: bool"]
@@ -4718,6 +4724,7 @@ pub = true
 fields = ["pub paths: collections::HashMap[String, StreamPath]"]
 compares = true
 equates = true
+functions = ["any"]
 
 [type."TermAlt"]
 variants = ["Lit(String)", "LineEnding", "Eof", "FrameEnd"]

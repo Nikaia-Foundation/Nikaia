@@ -5,7 +5,7 @@ pub fn published_entries(ledger: &Ledger, foreign: &collections::BTreeSet<String
 
 pub fn entries_beneath(ledger: &Ledger, foreign: &collections::BTreeSet<String>) -> Ledger { entries_where(ledger, &mut |key| { of_another(key, foreign) }) }
 
-pub(crate) fn entries_where(ledger: &Ledger, kept: &mut impl FnMut(&str) -> bool) -> Ledger {
+pub(crate) fn entries_where(ledger: &Ledger, kept: &mut impl ::core::ops::FnMut(&str) -> bool) -> Ledger {
     let mut out = ledger.clone();
     out.functions.clear();
     for (key, contract) in ledger.functions.iter() { if kept(key) { out.functions.insert(nikaia_std::block::Text::from(key.to_string()), contract.clone()); } }
@@ -51,7 +51,7 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
     for (field, holds) in other.code_locks.iter() {
         let holds = *holds;
         let (head, _) = nikaia_std::index::or(field.split_once('.'), || (field, ""));
-        if qualified && declared.contains(nikaia_std::index::as_text(&head)) { ledger.code_locks.insert(format!("{}::{}", prefix, field), holds.clone()); } else { ledger.code_locks.insert(nikaia_std::block::Text::from(field.to_string()), holds.clone()); }
+        if qualified && declared.contains(nikaia_std::index::as_text(&head)) { ledger.code_locks.insert(format!("{}::{}", prefix, field), holds); } else { ledger.code_locks.insert(nikaia_std::block::Text::from(field.to_string()), holds); }
     }
     for (field, set) in other.code_throws.iter() {
         let (head, _) = nikaia_std::index::or(field.split_once('.'), || (field, ""));

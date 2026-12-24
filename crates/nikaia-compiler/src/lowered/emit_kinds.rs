@@ -223,6 +223,10 @@ impl EmitFlow {
     pub fn place(self) -> EmitFlow { EmitFlow { in_a_place: true, ..self } }
     pub fn handling(self, named: bool) -> EmitFlow { EmitFlow { caught_named: named, ..self } }
     pub(crate) fn at(self, statement: i64) -> EmitFlow { EmitFlow { statement: statement, ..self } }
+    pub(crate) fn refused_at(&self) -> Option<i64> {
+        if self.statement < 0 { return None; }
+        Some(self.statement)
+    }
     pub fn widened(self) -> EmitFlow { EmitFlow { widen: true, ..self } }
     pub fn inferred(self) -> EmitFlow { EmitFlow { inferred: true, ..self } }
 }
@@ -240,9 +244,10 @@ pub struct EmitScope {
     pub awaited: Vec<winnow_grammar::Symbol>,
     pub tasks_channel: String,
     pub tasks_function: String,
+    pub fails_with: Vec<String>,
 }
 
 impl EmitScope {
-    pub fn plain() -> EmitScope { EmitScope { origin: String::from(""), function: String::from(""), channel: String::from("std::boxed::Box<dyn std::error::Error>"), caught_sum: None, caught_member: None, caught_boxed: vec![], bound: String::from(""), changed: vec![], awaited: vec![], tasks_channel: String::from(""), tasks_function: String::from("") } }
+    pub fn plain() -> EmitScope { EmitScope { origin: String::from(""), function: String::from(""), channel: String::from("std::boxed::Box<dyn std::error::Error>"), caught_sum: None, caught_member: None, caught_boxed: vec![], bound: String::from(""), changed: vec![], awaited: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), fails_with: vec![] } }
 }
 

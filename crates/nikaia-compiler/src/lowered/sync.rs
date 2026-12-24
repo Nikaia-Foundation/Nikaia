@@ -173,7 +173,7 @@ pub struct SyncNoted {
     pub why: collections::BTreeMap<String, ModulesPause>,
 }
 
-pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(i64, &Expr) -> Vec<Expr>) -> SyncNoted {
+pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> SyncNoted {
     let methods: collections::BTreeMap<String, MethodsCalled> = resolved.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), MethodsCalled { resolved: entry.1.resolved.copy_owned(), unseen: entry.1.unresolved || entry.1.code_pauses, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new() }) }).collect();
     let mut graph = SyncGraph { methods, nodes: collections::BTreeMap::new(), unit: 0 };
     for unit in 0..units.len() as i64 {
@@ -196,7 +196,7 @@ pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '
         let chain = pause_chain(&reached, &holds, start);
         let at = match chain.last() { Some(__nikaia_value) => __nikaia_value, None => continue };
         let node = match *nikaia_std::index::get(&graph.nodes, at) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        why.insert(nikaia_std::block::Text::from(start.to_string()), ModulesPause { chain: chain.copy_owned(), unit: node.unit, site: match node.site.as_ref() {
+        why.insert(nikaia_std::block::Text::from(start.to_string()), ModulesPause { chain, unit: node.unit, site: match node.site.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } });
@@ -224,7 +224,7 @@ pub struct SyncGraph {
     pub unit: i64,
 }
 
-pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut SyncGraph) {
+pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut SyncGraph) {
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, generics, args, body, is_sync, sync_by, .. } => {
@@ -295,7 +295,7 @@ pub(crate) fn declared_by(trait_name: Option<&winnow_grammar::Symbol>, method: &
 pub(crate) fn code_of(generics: &[GenericParam], args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, bool> {
     let mut code: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for arg in args.iter() {
-        let shaped = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |generic| { generic.name == arg.ty.name && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match generic.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |bound| { names.resolve(*bound) == "Fn" }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        let shaped = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |generic| { generic.name == arg.ty.name && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generic.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |bound| { names.resolve(*bound) == "Fn" }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         if shaped { code.insert(nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), true); }
         let declared = match (*arg.ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         code.insert(nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), !declared.is_sync);
@@ -440,13 +440,13 @@ pub(crate) struct Promise {
     pub(crate) allowed: collections::BTreeSet<String>,
 }
 
-pub fn sync_violations(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Vec<Violation> {
+pub fn sync_violations(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<Violation> {
     let mut found = unit_violations(view.items, view.words, &mut |name| { view.unaliased(name) }, &mut *holes_of, own, library);
     found.sort_by_key(|v| { v.span.start });
     found
 }
 
-pub(crate) fn unit_violations(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger) -> Vec<Violation> {
+pub(crate) fn unit_violations(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger) -> Vec<Violation> {
     let mut found: Vec<Violation> = vec![];
     for item in items.iter() {
         match &item.node {
@@ -488,7 +488,7 @@ pub(crate) fn once_per_site(found: &[Violation]) -> Vec<Violation> {
     kept
 }
 
-pub fn unit_pausing(program: &Program, names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, wanted: &[String]) -> Vec<bool> {
+pub fn unit_pausing(program: &Program, names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, wanted: &[String]) -> Vec<bool> {
     let mut answers: Vec<bool> = vec![];
     answers.reserve(wanted.iter().size_hint().0); for one in wanted.iter() {
         let mut pauses = false;

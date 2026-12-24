@@ -284,6 +284,7 @@ pub = true
 fields = ["pub path: String", "pub root: fs::Root", "pub status: i32", "pub size: i64"]
 compares = true
 equates = true
+functions = ["content_type"]
 
 [type."http::Method"]
 pub = true
@@ -299,6 +300,7 @@ fields = ["pub head: http1::Head", "pub body: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["method", "method_text", "path", "target", "body", "query", "header"]
 
 [type."http::Response"]
 pub = true

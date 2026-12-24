@@ -145,14 +145,14 @@ pub(crate) fn sv_hnf_inverse_row(hnf: &SvHnf, i: i64) -> Option<Vec<SvRat>> {
     let mut lambda: Vec<SvRat> = vec![];
     k = 0;
     while ((k) as usize) < hnf.h.len() {
-        lambda.push(sv_int(0));
+        lambda.push(SV_ZERO);
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     let top = *(&row_at[nikaia_std::index::at(i)]);
     { let __nikaia_stored = match sv_rat(1, *(&unsafe { nikaia_std::proven::read(&hnf.h, (top) as usize) }[nikaia_std::index::at(i)])) { Some(__nikaia_value) => __nikaia_value, None => return None }; unsafe { nikaia_std::proven::write(&mut lambda, (top) as usize, __nikaia_stored) }; }
     let mut j = unsafe { nikaia_std::proven::sub::<i64>(i, 1) };
     while j >= 0 {
-        let mut sum = sv_int(0);
+        let mut sum = SV_ZERO;
         let mut l = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         while l <= i {
             let r = *unsafe { nikaia_std::proven::read(&row_at, (l) as usize) };

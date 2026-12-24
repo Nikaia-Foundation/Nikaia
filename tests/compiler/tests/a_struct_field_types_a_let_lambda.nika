@@ -1,0 +1,8 @@
+struct H { f: fn(i64) -> i64 }
+fn main() throws {
+	let g = fn(_x) { 5 }
+	let h = H { f: g }
+	println(h.f(1))
+	let k = H { f: fn(_x) { 5 } }
+	println(k.f(1))
+}

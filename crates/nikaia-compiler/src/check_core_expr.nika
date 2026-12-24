@@ -1230,7 +1230,7 @@ fn check_core_expr_variable[H: CheckHost](
 	}
 	if check_core_call_the_prelude_claim(state, world, expr, "assume") {
 		state.an_assert_of_another_shape(
-			"`assume` is a function, and is called: write `unsafe { assume(cond) }`",
+			f"`assume` is a function, and is called: write `unsafe {{ assume(cond) }}`",
 			span,
 		)
 		return Ty::Unknown
@@ -1341,6 +1341,11 @@ fn check_core_expr_path(
 		let as_value: Ty? = state.function_as_a_value(world, f"{ty}::{member}")
 		if as_value != null {
 			let key = f"{ty}::{member}"
+			// **Its callers are no longer all in sight** (ADR-351 D4).
+			let mut entry: CheckStoredCode = state.stored_code.remove(AS_VALUE)
+				?? CheckStoredCode::empty()
+			entry.free.insert(key.clone())
+			state.stored_code.insert(AS_VALUE.clone(), entry)
 			if !state.facts.functions_as_values.contains_key(key) {
 				state.facts.functions_as_values.insert(key, span.clone())
 			}
@@ -1514,7 +1519,15 @@ fn check_core_expr_throw[H: CheckHost](
 		match thrown {
 			Ty::Unknown | Ty::OpenInteger => {},
 			else => {
-				guarded.thrown.insert(thrown.text())
+				// **One of several is each of them** (#3846): `throw error`
+				// in a handler several errors arrive at passes on any.
+				let several = several_errors_of(thrown)
+				for each in several {
+					guarded.thrown.insert(each.text())
+				}
+				if several.is_empty() {
+					guarded.thrown.insert(thrown.text())
+				}
 			},
 		}
 		state.flow.guarded = guarded

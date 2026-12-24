@@ -53,7 +53,7 @@ fn std_sum_opened(
 	for (member, _) in pairs {
 		arms = f"{arms}            {from}::{sum_variant(member)}(e) => e.into(),\n"
 	}
-	return f"impl{decl} From<{from}> for {name}{params} {{\n    fn from(error: {from}) -> {name}{params} {{\n        match error {{\n{arms}        }}\n    }}\n}}\n"
+	return f"impl{decl} ::core::convert::From<{from}> for {name}{params} {{\n    fn from(error: {from}) -> {name}{params} {{\n        match error {{\n{arms}        }}\n    }}\n}}\n"
 }
 
 impl EmitState {
@@ -62,6 +62,24 @@ impl EmitState {
 	pub fn sum_of(ref self, key: String) -> String? {
 		let contract = self.own_contracts.functions.get(key) ?? return null
 		let found = self.sums.get(contract.fails_with) ?? return null
+		return found.clone()
+	}
+
+	/// **What the code in `scope` fails with**: its function's set, and in a
+	/// lambda a `std` step fails through, which is no function, the lambda's
+	/// own (#3846).
+	fn set_in(ref self, scope: ref EmitScope) -> Vec[String] {
+		if scope.function == "" {
+			return scope.fails_with.clone()
+		}
+		let contract = self.own_contracts.functions.get(scope.function) ?? return []
+		return contract.fails_with.clone()
+	}
+
+	/// The generated sum the code in `scope` fails in, as `sum_of` says it of
+	/// a function.
+	fn sum_in(ref self, scope: ref EmitScope) -> String? {
+		let found = self.sums.get(self.set_in(scope)) ?? return null
 		return found.clone()
 	}
 
@@ -92,9 +110,13 @@ impl EmitState {
 	/// and this crate wrote one of the same members at its own. A call of
 	/// `key` hands the dependency's, and `.map_err` moves each variant into
 	/// this crate's, which every `catch` and `?` here reads. `""` where `key`
-	/// is no dependency's function failing with a sum.
-	fn dependency_sum_opened(ref self, key: String) -> String {
+	/// is no dependency's function failing with a sum, a trait's method among
+	/// them, which fails in the box.
+	fn dependency_sum_opened(ref self, world: ref EmitWorld, key: String) -> String {
 		let package = self.dependency_of(key) ?? return ""
+		if self.answers_a_trait(world, key) {
+			return ""
+		}
 		let contract = self.own_contracts.functions.get(key) ?? return ""
 		let ours = self.sums.get(contract.fails_with) ?? return ""
 		let prefix = f"{package}::"
@@ -553,7 +575,7 @@ impl EmitState {
 					let why = self.sum_member_value(world, "task::Abandoned", "why.clone()")
 					taken = f"{taken}        if let Some(why) = error.abandoned_by() {{\n            return {name}::{SUM_ABANDONED}({why});\n        }}\n"
 				}
-				out.push(f"impl{decl} From<nikaia_std::task::Crashed> for {name}{params} {{\n    fn from(error: nikaia_std::task::Crashed) -> {name}{params} {{\n{taken}        {rest}\n    }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<nikaia_std::task::Crashed> for {name}{params} {{\n    fn from(error: nikaia_std::task::Crashed) -> {name}{params} {{\n{taken}        {rest}\n    }}\n}}\n")
 			}
 			for member in members {
 				let variant = sum_variant(member)
@@ -561,7 +583,7 @@ impl EmitState {
 				if parted && member == "task::Crashed" {
 					continue
 				}
-				out.push(f"impl{decl} From<{held}> for {name}{params} {{\n    fn from(error: {held}) -> {name}{params} {{ {name}::{variant}(error) }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<{held}> for {name}{params} {{\n    fn from(error: {held}) -> {name}{params} {{ {name}::{variant}(error) }}\n}}\n")
 				// A `?` straight from `std` hands a library's error bare, and
 				// the member is its envelope (ADR-280 D13): put on here, with no
 				// site, as `From<E> for Thrown<E>` puts it on.
@@ -569,7 +591,7 @@ impl EmitState {
 				// envelope is named (#1360).
 				if self.name_of_error(world, member) == 2 {
 					let bare = library_error_path(member, self.is_std)
-					out.push(f"impl{decl} From<{bare}> for {name}{params} {{\n    fn from(error: {bare}) -> {name}{params} {{ {name}::{variant}(nikaia_std::error::Thrown::from(error)) }}\n}}\n")
+					out.push(f"impl{decl} ::core::convert::From<{bare}> for {name}{params} {{\n    fn from(error: {bare}) -> {name}{params} {{ {name}::{variant}(nikaia_std::error::Thrown::from(error)) }}\n}}\n")
 				}
 			}
 			// **`join(within:)` fails in two of `std`'s ways at once** (ADR-346
@@ -596,7 +618,7 @@ impl EmitState {
 				}
 			}
 			if escalated && handed {
-				out.push(f"impl{decl} From<nikaia_std::supervisor::Stopped> for {name}{params} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {name}{params} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<nikaia_std::supervisor::Stopped> for {name}{params} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {name}{params} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n")
 			}
 			// A connection's `read(within:)` fails one of two ways (ADR-net-serve-v1 D13).
 			let mut io_failed = false
@@ -606,7 +628,7 @@ impl EmitState {
 				}
 			}
 			if io_failed && timed_out {
-				out.push(f"impl{decl} From<nikaia_std::io::ReadFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<nikaia_std::io::ReadFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
 			}
 			// **And a sum `std` declares in Nikaia is taken apart too**
 			// (#3828, #4313), by a sum holding its members. Never one this
@@ -629,13 +651,13 @@ impl EmitState {
 				}
 			}
 			if io_failed && too_long {
-				out.push(f"impl{decl} From<nikaia_std::io::LineFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::LineFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::LineFailed::Io(e) => e.into(),\n            nikaia_std::io::LineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<nikaia_std::io::LineFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::LineFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::LineFailed::Io(e) => e.into(),\n            nikaia_std::io::LineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n")
 				if timed_out {
-					out.push(f"impl{decl} From<nikaia_std::io::TimedLineFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::TimedLineFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::TimedLineFailed::Io(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TimedOut(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n")
+					out.push(f"impl{decl} ::core::convert::From<nikaia_std::io::TimedLineFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::TimedLineFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::TimedLineFailed::Io(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TimedOut(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n")
 				}
 			}
 			if crashed && timed_out {
-				out.push(f"impl{decl} From<nikaia_std::task::Late> for {name}{params} {{\n    fn from(error: nikaia_std::task::Late) -> {name}{params} {{\n        match error {{\n            nikaia_std::task::Late::Crashed(e) => e.into(),\n            nikaia_std::task::Late::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
+				out.push(f"impl{decl} ::core::convert::From<nikaia_std::task::Late> for {name}{params} {{\n    fn from(error: nikaia_std::task::Late) -> {name}{params} {{\n        match error {{\n            nikaia_std::task::Late::Crashed(e) => e.into(),\n            nikaia_std::task::Late::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
 			}
 			out.push(f"impl{decl} std::fmt::Display for {name}{params} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        match self {{\n")
 			for member in members {
@@ -788,7 +810,7 @@ impl EmitState {
 							let variant = sum_variant(member)
 							cases = f"{cases}            {small}::{variant}(e) => {name}::{variant}(e),\n"
 						}
-						out.push(f"impl From<{small}> for {name} {{\n    fn from(error: {small}) -> {name} {{\n        match error {{\n{cases}        }}\n    }}\n}}\n\n")
+						out.push(f"impl ::core::convert::From<{small}> for {name} {{\n    fn from(error: {small}) -> {name} {{\n        match error {{\n{cases}        }}\n    }}\n}}\n\n")
 					}
 				}
 			}
@@ -898,12 +920,24 @@ impl EmitState {
 	/// opened into the channel before the `?`. Nothing where the channel is
 	/// the box itself.
 	fn box_into_channel(ref self, world: ref EmitWorld, scope: ref EmitScope) -> String {
-		if scope.channel == "std::boxed::Box<dyn std::error::Error>" || scope.function == "" {
+		let opening = self.box_opening(world, scope)
+		if opening == "" {
 			return ""
 		}
-		let contract = self.own_contracts.functions.get(scope.function) ?? return ""
+		return f".map_err({opening})"
+	}
+
+	/// **The closure that opens a function value's box into the channel**
+	/// (ADR-351 D1-D4): what a call's `?` maps its failure through, and what a
+	/// handler's `throw error` hands the box it holds to (#3836). Empty where
+	/// the channel is the box itself.
+	fn box_opening(ref self, world: ref EmitWorld, scope: ref EmitScope) -> String {
+		if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
+			return ""
+		}
+		let set = self.set_in(scope)
 		let mut arms: String = ""
-		for member in contract.fails_with {
+		for member in set {
 			let kind = self.name_of_error(world, member)
 			if kind == 0 {
 				return ""
@@ -927,7 +961,7 @@ impl EmitState {
 			let mut inside = members.len() > 0
 			let mut borrows = false
 			for member in members {
-				if !contract.fails_with.contains(member) {
+				if !set.contains(member) {
 					inside = false
 				}
 				if self.borrows_named(world, member) {
@@ -945,7 +979,26 @@ impl EmitState {
 			}
 		}
 		let channel = scope.channel.clone()
-		return f".map_err(|error: std::boxed::Box<dyn std::error::Error>| -> {channel} {{ {sums}{arms}unreachable!(\"a function value failed outside its set\") }})"
+		return f"|error: std::boxed::Box<dyn std::error::Error>| -> {channel} {{ {sums}{arms}unreachable!(\"a function value failed outside its set\") }}"
+	}
+
+	/// **Whether the method `key` answers a trait's declaration**
+	/// (`throws_answers_a_trait`): its failure channel is the box whatever
+	/// its set names (ADR-280 D1).
+	fn answers_a_trait(ref self, world: ref EmitWorld, key: String) -> bool {
+		return throws_answers_a_trait(self.own_contracts, world.library, key)
+	}
+
+	/// Whether a call of `key`, of this program's or a package's it uses,
+	/// hands its failure back in the box: its set holds a member nobody can
+	/// name here (`?`, `from(p)`), or it answers a trait.
+	fn fails_in_the_box(ref self, world: ref EmitWorld, key: String) -> bool {
+		if !self.own_contracts.functions.contains_key(key) {
+			return false
+		}
+		return self.answers_a_trait(world, key)
+			|| self.error_channel(world, key, false, "", "", false)
+			== "std::boxed::Box<dyn std::error::Error>"
 	}
 
 	/// The failure channel of the function `key`.
@@ -1051,7 +1104,7 @@ test "a sum of std is opened by the names std spells" {
 	let ours: Vec[String] = pairs.iter().map(fn(pair) { pair.1.clone() }).collect()
 	assert(ours == ["process::ProcessError", "io::IoError"])
 	let opened = std_sum_opened("Ours", "", "", theirs, pairs)
-	assert(opened.contains(f"impl From<nikaia_std::runtime::{theirs}> for Ours"))
+	assert(opened.contains(f"impl ::core::convert::From<nikaia_std::runtime::{theirs}> for Ours"))
 	assert(opened.contains(f"nikaia_std::runtime::{theirs}::ProcessError(e) => e.into()"))
 	assert(opened.contains(f"nikaia_std::runtime::{theirs}::io_IoError(e) => e.into()"))
 }

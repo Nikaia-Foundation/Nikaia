@@ -61,6 +61,7 @@ pub mod func;
 pub mod grammar;
 pub mod graphemes;
 pub mod hash;
+pub mod hint;
 pub mod html;
 pub mod index;
 pub mod io;
@@ -379,6 +380,8 @@ pub mod prelude {
     pub use crate::bytes::ByteReads as _;
     // `simd::Lanes`, `simd::Fixed`, `simd::Mask` and their operations (ADR-377).
     pub use crate::simd;
+    // `hint::here` (ADR-hint-here-v1).
+    pub use crate::hint;
     // `raw::Pointer`, `raw::PointerMut` and `raw::alloc` (ADR-pointers-v1).
     pub use crate::raw;
     // `p.to_address()` of a raw pointer (ADR-pointers-v1 D2).
@@ -406,7 +409,7 @@ pub mod prelude {
     pub use crate::either_text::{EitherItems, EitherPairs, IntoEither, IntoEitherMaybe};
     pub use crate::error::Full;
     // **The C boundary's one `std` type**
-    // ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D8): a program
+    // ([ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D8): a program
     // that declares `fn getenv(name: &[u8]) -> CStr` has to be able to name
     // it, and until [ADR-313](../../../docs/specification/adr/adr-313.md)
     // decides what the prelude is, this is how a name reaches a program.

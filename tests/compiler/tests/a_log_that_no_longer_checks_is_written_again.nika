@@ -1,0 +1,76 @@
+// A book's entry whose log no longer checks (one written by an older
+// solver, whose steps a newer one numbers otherwise) is searched again, and
+// the entry the search finds replaces it in `nikaia.proofs`. The entries a
+// worker's book found were cut to the keys its shelf did not hold, and
+// merged only where the build's book held none (#4173), so a replaced entry
+// was lost: every build searched the question again, and the walk with the
+// book alone kept other questions than the searching one, so `--locked`
+// found no trace and refused (`packages/logic`, `bv_operation`,
+// 2026-12-22). The log is the engine's proof of the parity question of
+// `a_proof_only_the_new_engine_finds_is_kept_as_its_log`, changed by one step.
+use std::env
+use std::fs
+use std::process
+use std::text
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn program() -> String {
+	let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"]
+	let mut params: Vec[String] = []
+	let mut ones: Vec[String] = []
+	for n in names {
+		params.push(f"{n}: i64")
+		ones.push(f"({n} == 1 || {n} == -1)")
+	}
+	let sum = names.join(" + ")
+	return f"fn odd({params.join(", ")}) -> i64 sync {{\n\tif {ones.join(" && ")} {{\n\t\tassert({sum} != 1)\n\t\treturn 1\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(odd(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1))\n}}\n"
+}
+
+// The book's entries that hold a log, inline or in `nikaia.proofs.d`.
+fn logs(tmp: ref fs::Root) -> i64 throws {
+	let out = process::command("sh", [
+			"-c",
+			"grep -c ' proved st:' nikaia.proofs; grep -l '^st:' nikaia.proofs.d/* 2>/dev/null | wc -l",
+		]).dir(tmp.path().to_text()).run()
+	let mut n = 0
+	for line in out.stdout.lines() {
+		n += text::parse_i64(line.trim()) ?? 0
+	}
+	return n
+}
+
+// The book's lines and side files.
+fn book(tmp: ref fs::Root) -> String throws {
+	return process::command("sh", ["-c", "cat nikaia.proofs nikaia.proofs.d/* 2>/dev/null"]).dir(tmp.path().to_text()).run().stdout.clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"parity\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, program())
+	process::command(nikaia, ["build", "--no-cache"]).dir(tmp.path().to_text()).run()
+	println(f"entries holding a log: {logs(tmp) > 0}")
+	let step = "s/,(l[0-9.]+)\\/([0-9.]+),/,\\1\\/\\27,/"
+	let tamper = f"if grep -q ' proved st:' nikaia.proofs; then sed -i -E '0,/ proved st:/ {{/ proved st:/ {step}}}' nikaia.proofs; else sed -i -E '1 {step}' \"$(grep -l '^st:' nikaia.proofs.d/* | head -1)\"; fi"
+	let before = book(tmp)
+	process::command("sh", ["-c", tamper]).dir(tmp.path().to_text()).run()
+	let tampered = book(tmp)
+	println(f"one step changed: {tampered != before}")
+	// A newer solver walks afresh (its walk version is another, D19): the
+	// walks the user cache kept were walked with the book before the change.
+	process::command(nikaia, ["build", "--no-cache"]).dir(tmp.path().to_text()).envs([("NIKAIA_FRESH_WALKS", "1")]).run()
+	let again = book(tmp)
+	println(f"the entry written again: {again != tampered}")
+	let locked = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(tmp.path().to_text()).run()
+	println(f"--locked: {locked.code}")
+}

@@ -76,7 +76,7 @@ shared-bytes = { path = "../unsafe/shared-bytes" }
 # first use (ADR-platform-layer-v1), and a file mapped and
 # checked (Part III 17.1).
 checked-text = { path = "../unsafe/checked-text", features = ["threads", "map", "simd"] }
-# Text a C library owns, copied out (ADR-c-boundary-v1 D8).
+# Text a C library owns, copied out (ADR-c-boundary-v2 D8).
 c-text = { path = "../unsafe/c-text" }
 c-boundary = { path = "../unsafe/c-boundary" }
 # An error's site in one word, or its cold part boxed (ADR-280 D24).
@@ -112,6 +112,9 @@ low-bits = { path = "../unsafe/low-bits" }
 # `simd::Fixed[f64, 4]`'s `+ - * /` as one AVX instruction where the build has
 # AVX, so LLVM keeps the four lanes one register (ADR-371 D2, ADR-377 D9, #3857).
 float-lanes = { path = "../unsafe/float-lanes" }
+# `hint::here(value)`: an empty `asm!` with the value in one register
+# (ADR-hint-here-v1 D2, ADR-platform-layer-v1).
+register-hint = { path = "../unsafe/register-hint" }
 # `hash::crc32c(crc, word)` as one `crc32` where the build has SSE 4.2
 # (ADR-371 D2, D5).
 crc32c = { path = "../unsafe/crc32c" }

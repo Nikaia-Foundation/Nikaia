@@ -157,9 +157,9 @@ until then it asks the reference solver. How the parts fit together is drawn und
 <p class="rq-note">Read-over-write lemmas on demand, the way towards reasoning about what a list holds, such as a sort that keeps its elements and leaves them in order. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D13)</p>
 </div>
 <div class="rq-comp">
-<div class="rq-comp-head"><span class="rq-comp-name">Bit-vectors</span><span class="rq-stage rq-stage-later">later</span></div>
-<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Bit-vectors, about 0 % built, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 0%"></span></span><span class="rq-unknown" style="width: 30%"></span></div><span class="rq-pct">0 %</span></div>
-<p class="rq-note">Masks, shifts and wrapping arithmetic, blasted into clauses for the CDCL skeleton. (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D13)</p>
+<div class="rq-comp-head"><span class="rq-comp-name">Bit-vectors</span><span class="rq-stage rq-stage-growing">partly built</span></div>
+<div class="rq-comp-bar"><div class="rq-build" role="img" aria-label="Bit-vectors, about 50 % built, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 71%"></span></span><span class="rq-unknown" style="width: 30%"></span></div><span class="rq-pct">50 %</span></div>
+<p class="rq-note">Masks, shifts and wrapping arithmetic, blasted into clauses for the CDCL skeleton. The solver package reads bit-vector problems in SMT-LIB and blasts the gates, the adder, the multiplier and divider and the shifters into clauses; the compiler's own claims do not use it yet (The solver decides bit-vectors (QF_BV) by bit-blasting, <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/3898">#3898</a>). (<a href="/docs/specification/adr/adr-270.html">ADR-270</a> D13, <a href="/docs/specification/adr/adr-solver-bv-v1.html">ADR-solver-bv-v1</a>)</p>
 </div>
 <div class="rq-comp">
 <div class="rq-comp-head"><span class="rq-comp-name">Rules over every element</span><span class="rq-stage rq-stage-growing">partly built</span></div>

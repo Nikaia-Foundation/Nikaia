@@ -1,0 +1,114 @@
+// The rule a type writes is a fact wherever a value of it is read (ADR-369
+// D3): a field of an element a `for` or a `let` takes, counted or not, of a
+// call's result, and a value past `?? return` or under `!= null`. It was one
+// only of a value of the type itself. A slice of the elements has no rule.
+struct Span2 {
+	lo: i64,
+	hi: i64,
+	assert(lo <= hi),
+}
+
+struct Holder {
+	span: Span2,
+	n: i64,
+}
+
+fn elem(xs: Vec[Span2]) {
+	for s in xs {
+		assert(s.lo <= s.hi)
+	}
+}
+
+fn elem_field(hs: Vec[Holder]) {
+	for h in hs {
+		assert(h.span.lo <= h.span.hi)
+	}
+}
+
+fn indexed(xs: Vec[Span2], i: i64) {
+	if i >= 0 && i < xs.len() {
+		let s = xs[i]
+		assert(s.lo <= s.hi)
+	}
+}
+
+fn indexed_field(hs: Vec[Holder], i: i64) {
+	if i >= 0 && i < hs.len() {
+		let h = hs[i]
+		assert(h.span.lo <= h.span.hi)
+		let s = hs[i].span
+		assert(s.lo <= s.hi)
+	}
+}
+
+fn make() -> Span2 {
+	return Span2 { lo: 1, hi: 2 }
+}
+
+fn hold() -> Holder {
+	return Holder { span: Span2 { lo: 1, hi: 2 }, n: 1 }
+}
+
+fn called() {
+	let s = make()
+	assert(s.lo <= s.hi)
+	let h = hold()
+	assert(h.span.lo <= h.span.hi)
+	let t = hold().span
+	assert(t.lo <= t.hi)
+}
+
+fn matched(o: Span2?) {
+	if o != null {
+		assert(o.lo <= o.hi)
+	}
+	let p = o ?? return
+	assert(p.lo <= p.hi)
+}
+
+fn list_field(xs: Vec[Holder]) {
+	for (i, h) in xs.iter().enumerate() {
+		assert(h.span.lo <= h.span.hi)
+	}
+}
+
+struct Box2 {
+	hs: Vec[Holder],
+	last: Holder?,
+}
+
+fn width(b: ref Box2) -> i64 {
+	let mut sum = 0
+	for h in b.hs[0..<2] {
+		sum = sum ^ h.span.hi ^ h.span.lo
+	}
+	let part = b.hs[0..<2]
+	let l = b.last ?? return sum
+	assert(l.span.lo <= l.span.hi)
+	if b.last != null {
+		sum = sum ^ part.len()
+	}
+	return sum
+}
+
+fn moved(mut b: Box2, mut o: Span2?) -> i64 {
+	if o != null {
+		o = Span2 { lo: 3, hi: 4 }
+		o = null
+	}
+	b.hs.clear()
+	return if o == null { 0 } else { 1 }
+}
+
+fn main() throws {
+	let h = Holder { span: Span2 { lo: 1, hi: 2 }, n: 1 }
+	let mut b = Box2 { hs: [h, h], last: h }
+	elem([Span2 { lo: 1, hi: 1 }])
+	elem_field(b.hs)
+	indexed([Span2 { lo: 1, hi: 1 }], 0)
+	indexed_field(b.hs, 1)
+	called()
+	matched(null)
+	list_field(b.hs)
+	println(f"{width(b)} {moved(b, null)}")
+}

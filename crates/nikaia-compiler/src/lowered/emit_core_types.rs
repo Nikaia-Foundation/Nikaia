@@ -147,18 +147,18 @@ impl EmitState {
                     let mut each = nikaia_std::block::Text::from(inner.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut called = called;
                     if code.can_throw { each = format!("{}<{}, std::boxed::Box<dyn std::error::Error>>", self.rust_result(), inner); }
                     if runs {
-                        if code.is_sync { return format!("impl for<'call> Fn({}) -> {}", nikaia_std::block::Text::from(called.join(", ")), each); }
-                        return format!("impl for<'call> AsyncFn({}) -> {}", nikaia_std::block::Text::from(called.join(", ")), each);
+                        if code.is_sync { return format!("impl for<'call> ::core::ops::Fn({}) -> {}", nikaia_std::block::Text::from(called.join(", ")), each); }
+                        return format!("impl for<'call> ::core::ops::AsyncFn({}) -> {}", nikaia_std::block::Text::from(called.join(", ")), each);
                     }
                     if code.is_sync {
                         let mut crossing: &'static str = "";
                         if overlaps { crossing = " + std::marker::Send + std::marker::Sync"; }
-                        return format!("nikaia_std::func::Kept<dyn for<'call> Fn({}) -> {}{}>", nikaia_std::block::Text::from(called.join(", ")), each, crossing);
+                        return format!("nikaia_std::func::Kept<dyn for<'call> ::core::ops::Fn({}) -> {}{}>", nikaia_std::block::Text::from(called.join(", ")), each, crossing);
                     }
                     let mut crossing: &'static str = ""; #[allow(unused_mut, clippy::redundant_locals)] let mut called = called;
                     if overlaps { crossing = " + std::marker::Send + std::marker::Sync"; }
                     let future = emit_boxed_future_in(overlaps); #[allow(unused_mut, clippy::redundant_locals)] let mut called = called;
-                    return format!("nikaia_std::func::Kept<dyn for<'call> Fn({}) -> {}<'call, {}>{}>", nikaia_std::block::Text::from(called.join(", ")), future, each, crossing);
+                    return format!("nikaia_std::func::Kept<dyn for<'call> ::core::ops::Fn({}) -> {}<'call, {}>{}>", nikaia_std::block::Text::from(called.join(", ")), future, each, crossing);
                 }
             }
             if !runs {
@@ -175,21 +175,21 @@ impl EmitState {
                     #[allow(unused_mut)] let mut called: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                     called.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for part in ty.generics.iter() { called.push_in(a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, part, &EmitLifetimes::Call, &count)), nikaia_std::block::place::Block); }
                     let future = emit_boxed_future_in(overlaps); #[allow(unused_mut, clippy::redundant_locals)] let mut called = called;
-                    return format!("nikaia_std::func::Kept<dyn for<'call> Fn({}) -> {}<'call, {}>{}>", nikaia_std::block::Text::from(called.join(", ")), future, outcome, crossing);
+                    return format!("nikaia_std::func::Kept<dyn for<'call> ::core::ops::Fn({}) -> {}<'call, {}>{}>", nikaia_std::block::Text::from(called.join(", ")), future, outcome, crossing);
                 }
                 if !code.is_sync {
                     let future = emit_boxed_future(overlaps);
                     outcome = format!("{}<{}>", future, outcome);
                 }
-                return format!("nikaia_std::func::Kept<dyn Fn({}) -> {}{}>", nikaia_std::block::Text::from(elided.join(", ")), outcome, crossing);
+                return format!("nikaia_std::func::Kept<dyn ::core::ops::Fn({}) -> {}{}>", nikaia_std::block::Text::from(elided.join(", ")), outcome, crossing);
             }
             if code.is_sync {
                 let mut shape: String = format!(" -> {}", outcome);
                 if (*code.result).is_none() && !code.can_throw { shape = String::from(""); }
-                return format!("impl Fn({}){}", nikaia_std::block::Text::from(params.join(", ")), shape);
+                return format!("impl ::core::ops::Fn({}){}", nikaia_std::block::Text::from(params.join(", ")), shape);
             }
-            if walk.code_parameter_runs { return format!("impl AsyncFn({}) -> {}", nikaia_std::block::Text::from(params.join(", ")), outcome); }
-            return format!("impl Fn({}) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {}>>>", nikaia_std::block::Text::from(params.join(", ")), outcome);
+            if walk.code_parameter_runs { return format!("impl ::core::ops::AsyncFn({}) -> {}", nikaia_std::block::Text::from(params.join(", ")), outcome); }
+            return format!("impl ::core::ops::Fn({}) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {}>>>", nikaia_std::block::Text::from(params.join(", ")), outcome);
         }
         if name == "Seen" && ty.generics.len() == 1 {
             let mut inner: Type = (*unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }).clone();
@@ -282,7 +282,7 @@ impl EmitState {
         let shortened = self.emit_core_ty(world, walk, crossings, overlaps, ty, &EmitLifetimes::Shortened);
         let needle = format!("type Of<'a> = {};", any);
         let mut found: i64 = -1;
-        for at in 0..walk.wrappers.len() as i64 { if found < 0 && (*unsafe { nikaia_std::proven::read(&walk.wrappers, (at) as usize) }).contains(AsRef::<str>::as_ref(&needle)) { found = at; } }
+        for at in 0..walk.wrappers.len() as i64 { if found < 0 && (*unsafe { nikaia_std::proven::read(&walk.wrappers, (at) as usize) }).contains(::core::convert::AsRef::<str>::as_ref(&needle)) { found = at; } }
         if found >= 0 { return format!("__Tethered{}", found); }
         let n = walk.wrappers.len() as i64;
         let text = format!("/// A value that carries the keep its views point into (ADR-tether-v1 D11), as a `Holding` over it.\n#[allow(non_camel_case_types)]\nenum __Tethered{} {{}}\n\nimpl nikaia_std::tether::Views for __Tethered{} {{\n    type Of<'a> = {};\n    fn shorten<'long: 's, 's>(x: &'s {}) -> &'s {} {{\n        x\n    }}\n}}\n", n, n, any, long, shortened);
@@ -296,13 +296,13 @@ impl EmitState {
         match ty {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("{}<{}>", self.rust_option(), self.copy_type_spelled(inner)) },
             Ty::Tuple(parts) => {
-                let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { self.copy_type_spelled(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { self.copy_type_spelled(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 if spelled.len() == 1 { format!("({},)", *unsafe { nikaia_std::proven::read(&spelled, (0) as usize) }) } else { format!("({})", nikaia_std::block::Text::from(spelled.join(", "))) }
             },
             Ty::Named { name, args, .. } => {
-                let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { self.copy_type_spelled(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { self.copy_type_spelled(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 if name == ARRAY && spelled.len() == 2 { return format!("[{}; {}]", *unsafe { nikaia_std::proven::read(&spelled, (0) as usize) }, *unsafe { nikaia_std::proven::read(&spelled, (1) as usize) }); }
-                let mut head: String = match AsRef::<str>::as_ref(&name) {
+                let mut head: String = match ::core::convert::AsRef::<str>::as_ref(&name) {
                     "scalar" => String::from("char"),
                     "str" => String::from("String"),
                     _ => nikaia_std::block::Text::from(name.to_string()),

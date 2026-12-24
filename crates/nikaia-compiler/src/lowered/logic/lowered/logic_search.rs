@@ -120,7 +120,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
                 if broken > budget.cases { return LgSearched::Unknown(LgUnknown::TooManyCases); }
             }
         },
-        LgClosed::Unknown(why) => { return LgSearched::Unknown(why.clone()); },
+        LgClosed::Unknown(why) => { return LgSearched::Unknown(why); },
     }
     let at = lg_next_split(indexed, state, &open);
     let mut rest = LgBranch { held_atoms: state.held_atoms.copy_owned(), held_why: state.held_why.copy_owned(), open_ors: vec![], open_why: vec![] };
@@ -140,7 +140,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
     let mut why = brought.copy_owned();
     why.insert(disjunction);
     let mut cases: Vec<LgCertificate> = vec![];
-    let mut reliance = brought.copy_owned();
+    let mut reliance = brought;
     for alternative in (*(&indexed.ors[nikaia_std::index::at(disjunction)])).iter() {
         let mut branch = LgBranch { held_atoms: rest.held_atoms.copy_owned(), held_why: rest.held_why.copy_owned(), open_ors: rest.open_ors.copy_owned(), open_why: rest.open_why.copy_owned() };
         branch.absorb(alternative, &why);
@@ -155,7 +155,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
                 cases.push(certificate.clone());
             },
             LgSearched::Consistent { found, ref values } => { return LgSearched::Consistent { found, values: values.copy_owned() }; },
-            LgSearched::Unknown(why_not) => { return LgSearched::Unknown(why_not.clone()); },
+            LgSearched::Unknown(why_not) => { return LgSearched::Unknown(why_not); },
         }
     }
     LgSearched::Done { certificate: LgCertificate::Split { disjunction, cases }, relies: reliance }
@@ -180,7 +180,7 @@ pub(crate) fn lg_refuted(arena: &TermArena, facts: &[i64], goal: i64, values: &c
 pub fn lg_check(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> LgAnswer {
     let mut why = lg_why();
     let read = lg_indexed(arena, facts, goal, &mut why);
-    if read.is_none() { return LgAnswer::Unknown { why: why.unknown.clone() }; }
+    if read.is_none() { return LgAnswer::Unknown { why: why.unknown }; }
     let indexed = match read { Some(__nikaia_value) => __nikaia_value, None => return LgAnswer::Unknown { why: LgUnknown::NoContradiction } };
     let mut state = LgBranch { held_atoms: vec![], held_why: vec![], open_ors: vec![], open_why: vec![] };
     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -190,7 +190,7 @@ pub fn lg_check(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) 
     match found {
         LgSearched::Done { ref certificate, .. } => LgAnswer::Proved { certificate: certificate.clone() },
         LgSearched::Consistent { found, ref values } => lg_consistent_answer(arena, facts, goal, found, values),
-        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not.clone() },
+        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not },
     }
 }
 
@@ -430,7 +430,7 @@ pub fn lg_replay(indexed: &LgIndexed, branch: &LgChecking, refutation: &LgRefuta
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     if !made.is_empty() {
-        let last = (*unsafe { nikaia_std::proven::read(&made, (nikaia_std::proven::sub::<i64>(made.len() as i64, 1)) as usize) }).clone();
+        let last = unsafe { nikaia_std::proven::read(&made, (nikaia_std::proven::sub::<i64>(made.len() as i64, 1)) as usize) };
         if last.terms.is_empty() && last.constant > 0 { return None; }
     }
     Some(LgRejected::NotAContradiction { case })

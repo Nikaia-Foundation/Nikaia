@@ -135,12 +135,14 @@ fields = ["text: ref String"]
 compares = true
 equates = true
 hashes = true
+functions = ["execute"]
 tethered = ["text"]
 
 [type."Row"]
 pub = true
 fields = ["pub columns: Vec[String]", "pub values: Vec[Value]"]
 compares = true
+functions = ["get", "text"]
 
 [type."Value"]
 pub = true

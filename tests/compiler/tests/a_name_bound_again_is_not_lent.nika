@@ -1,0 +1,60 @@
+// #4360: a `let` over a place lends its name, and the checker knew the name by
+// its frame's depth alone. A later binding of the same name at that depth, in
+// the next loop, an arm or the same block, owns what it holds: a part of it is
+// given away, and nothing is refused (`NK2106`) or called a needless copy
+// (`NK1350`).
+struct Tok {
+	text: String,
+	kind: i64,
+}
+
+struct Frame {
+	open: String,
+	inner: i64,
+}
+
+fn next_loop(mut frames: Vec[Frame], toks: ref Vec[Tok]) -> i64 {
+	let mut n = 0
+	for k in 0..<toks.len() {
+		let t = toks[k]
+		if t.kind == 1 {
+			n += 1
+		}
+	}
+	for k in 0..<toks.len() {
+		let t = toks[k].clone()
+		frames.push(Frame { open: t.text, inner: k })
+	}
+	return n
+}
+
+fn next_arm(mut frames: Vec[Frame], mut toks: Vec[Tok]) -> i64 {
+	let mut n = 0
+	if toks.len() > 0 {
+		let t = toks[0]
+		n = t.kind
+	}
+	match toks.pop() {
+		t => frames.push(Frame { open: t.text, inner: n }),
+		null => {},
+	}
+	return n
+}
+
+fn same_block(mut frames: Vec[Frame], toks: ref Vec[Tok]) -> i64 {
+	let t = toks[0]
+	let n = t.kind
+	let t = toks[1].clone()
+	frames.push(Frame { open: t.text, inner: n })
+	return n
+}
+
+fn main() throws {
+	let mut frames: Vec[Frame] = []
+	let mut toks = [Tok { text: f"a{1 + 1}", kind: 1 }, Tok { text: f"b{1 + 2}", kind: 3 }]
+	println(f"{next_loop(frames, toks)} {same_block(frames, toks)}")
+	println(f"{next_arm(frames, toks)} {toks.len()}")
+	for frame in frames {
+		println(f"{frame.open} {frame.inner}")
+	}
+}

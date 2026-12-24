@@ -5,7 +5,7 @@ pub(crate) fn emit_candidates(ledger: &Ledger, method: &str) -> Vec<FnContract> 
     let suffix = format!("::{}", method);
     let mut out: Vec<FnContract> = vec![];
     for key in ledger.functions.keys() {
-        if !key.ends_with(AsRef::<str>::as_ref(&suffix)) { continue; }
+        if !key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { continue; }
         let contract = match ledger.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if emit_takes_self(contract) { out.push(contract.clone()); }
     }
@@ -116,7 +116,7 @@ impl EmitState {
         if contract.is_some() { return emit_keeps_code(match contract { Some(__nikaia_value) => __nikaia_value, None => return false }, i); }
         let candidates = emit_candidates(&self.own_contracts, callee);
         if candidates.is_empty() { return false; }
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match candidates.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |candidate| { emit_keeps_code(candidate, i) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match candidates.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |candidate| { emit_keeps_code(candidate, i) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     pub(crate) fn runs_code_at(&self, callee: &str, i: i64) -> bool {
         let contract = self.own_contracts.functions.get(nikaia_std::index::as_text(&callee));
@@ -243,9 +243,13 @@ impl EmitState {
         }
         nikaia_std::block::Text::from(name.to_string())
     }
+    pub(crate) fn bare_map_name(&self, trusting: bool, name: &str) -> String {
+        if self.prelude_taken.contains(nikaia_std::index::as_text(&name)) { return nikaia_std::block::Text::from(name.to_string()); }
+        self.map_name(trusting, name)
+    }
     pub(crate) fn mapped_path(&self, trusting: bool, name: &str) -> String {
         let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
-        if parts.len() < 2 { return self.map_name(trusting, name); }
+        if parts.len() < 2 { return self.bare_map_name(trusting, name); }
         let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
         let mut module: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for at in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } { module.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }

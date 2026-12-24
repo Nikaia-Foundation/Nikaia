@@ -13,7 +13,7 @@ pub(crate) fn check_base(name: &str) -> String { nikaia_std::block::Text::from(n
 #[inline(always)]
 pub(crate) fn check_implements_in(ledger: &Ledger, teardown: &str, base: &str) -> bool {
     let types = match *nikaia_std::index::get(&ledger.implementations, teardown) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    for one in types.iter() { if one.ends_with(AsRef::<str>::as_ref(base)) && check_base(one) == base { return true; } }
+    for one in types.iter() { if one.ends_with(::core::convert::AsRef::<str>::as_ref(base)) && check_base(one) == base { return true; } }
     false
 }
 
@@ -22,7 +22,7 @@ pub(crate) fn check_cleanup_in(ledger: &Ledger, name: &str, base: &str, qualifie
     for one in types.iter() {
         let tail = format!("::{}", one);
         let mut hit = false;
-        if qualified { hit = one == name || name.ends_with(AsRef::<str>::as_ref(&tail)); } else { hit = one.ends_with(AsRef::<str>::as_ref(base)) && check_base(one) == base; }
+        if qualified { hit = one == name || name.ends_with(::core::convert::AsRef::<str>::as_ref(&tail)); } else { hit = one.ends_with(::core::convert::AsRef::<str>::as_ref(base)) && check_base(one) == base; }
         if hit { return Some(nikaia_std::block::Text::from(one.to_string())); }
     }
     None

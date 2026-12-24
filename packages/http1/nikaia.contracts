@@ -202,6 +202,7 @@ fields = ["bytes: Vec[u8]"]
 compares = true
 equates = true
 hashes = true
+functions = ["take", "len", "is_empty", "head_end", "head", "text_from", "text_between", "discard"]
 
 [type."Field"]
 fields = ["name: ref String", "value: ref String"]
@@ -216,6 +217,7 @@ fields = ["method: String", "target: String", "length: i64", "size: i64", "keep_
 compares = true
 equates = true
 hashes = true
+functions = ["method", "path", "target", "query", "length", "size", "keep_alive", "header", "headers"]
 
 [type."Header"]
 fields = ["name: String", "value: String"]

@@ -1,0 +1,8 @@
+warning[NK1334]: `on` is marked `keep`, but `leaf` never keeps it.
+   --> tests/match_on_a_part_of_a_lent_parameter.nika:37:9
+    |
+ 37 | fn leaf(keep on: Tree) -> i64 {
+    |         ^^^^^^^^^^^^^
+    |
+    = note: A parameter the body only reads or changes is lent (ADR-views-v5 D2).
+    = help: Remove `keep` before `on`.
