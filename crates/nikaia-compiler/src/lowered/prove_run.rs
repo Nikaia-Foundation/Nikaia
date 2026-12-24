@@ -183,6 +183,11 @@ pub(crate) fn prove_related(walk: &mut ProverWalk, related: &collections::BTreeM
                 let within = walk.arena.le(result, value);
                 terms.push_in(walk.arena.or(vec![negative, within]), nikaia_std::block::place::Block);
             }
+            for tie in found.ties.iter() {
+                let tie = *tie;
+                let (of, _, _) = tie;
+                if of == k { terms.push_in(bounding_tie(&mut walk.arena, result, value, tie), nikaia_std::block::place::Block); }
+            }
             if found.under.contains(&k) { terms.push_in(walk.arena.lt(result, length), nikaia_std::block::place::Block); } else if found.within.contains(&k) { terms.push_in(walk.arena.le(result, length), nikaia_std::block::place::Block); }
             if found.scaled.contains(&k) {
                 let scale = walk.arena.int(found.scale);

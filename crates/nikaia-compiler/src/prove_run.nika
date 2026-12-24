@@ -419,6 +419,12 @@ fn prove_related(
 				let within = walk.arena.le(result, value)
 				terms.push(walk.arena.or([negative, within]))
 			}
+			for tie in found.ties {
+				let (of, _, _) = tie
+				if of == k {
+					terms.push(bounding_tie(walk.arena, result, value, tie))
+				}
+			}
 			if found.under.contains(k) {
 				terms.push(walk.arena.lt(result, length))
 			} else if found.within.contains(k) {
