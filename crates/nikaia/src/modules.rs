@@ -1149,6 +1149,7 @@ impl EmitHost<'_> {
 
 /// The body of unit `at` as the emitter writes it, in its file, the
 /// generated `fn main` written from it where it is the `entry`.
+#[allow(clippy::too_many_arguments)]
 fn unit_body(
     program: &Program,
     beside: &[&Parsed],
