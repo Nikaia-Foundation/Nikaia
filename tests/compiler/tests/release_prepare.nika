@@ -1,0 +1,115 @@
+// release.nika `--prepare` and `--landed` (#4838): a package gets its version
+// as its last commit before its CI run, unpushed; a second call raises nothing;
+// a package given back is prepared afresh; `released.txt` is written only after
+// the landing. With the real bump.py, a badges.py that draws nothing, and a
+// bare local repository as origin.
+use std::env
+use std::fs
+use std::process
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn git(tmp: ref fs::Root, args: Vec[String]) -> String throws {
+    return process::command("git", args).dir(tmp.path().to_text()).run().stdout.trim().clone()
+}
+
+fn commit(tmp: ref fs::Root, subject: String) -> String throws {
+    git(tmp, ["add", "--all"])
+    git(tmp, ["commit", "-q", "--allow-empty", "-m", subject])
+    return git(tmp, ["rev-parse", "HEAD"])
+}
+
+fn report(tmp: ref fs::Root, name: String, result: String, sha: String, line: String) throws {
+    fs::write(f"target/d/{name}.report.md", tmp, f"Result: {result}\nPushed: local {sha}\nDeviation: none\nChangelog: {line}\n")
+}
+
+// Runs release.nika and prints its lines, commit names shown as `<sha>`, and
+// the state it leaves.
+fn release(nikaia: String, repo: String, tmp: ref fs::Root, label: String, args: Vec[String]) throws {
+    let mut all: Vec[String] = ["run", f"{repo}/scripts/release.nika", "--"]
+    for a in args { all.push(a.clone()) }
+    let head = git(tmp, ["log", "-1", "--grep=^Release-Report: ", "--format=%h", "--abbrev=8"])
+    let out = process::command(nikaia, all).dir(tmp.path().to_text()).run()
+    let now = git(tmp, ["rev-parse", "--short=8", "HEAD"])
+    println(f"{label} ({out.code}):")
+    for line in out.stdout.trim().split("\n") {
+        let mut shown = line.replace(now.clone(), "<sha>")
+        if head != "" { shown = shown.replace(head.clone(), "<sha>") }
+        println(f"  {shown}")
+    }
+    println(f"  HEAD: {git(tmp, ["log", "-1", "--format=%s"])}, develop: {git(tmp, ["log", "-1", "--format=%s", "origin/develop"])}")
+    println(f"  released.txt: {fs::read_to_string("target/d/released.txt", tmp).trim().replace("\n", " ")}")
+    println(f"  uncommitted: {git(tmp, ["status", "--short"])}")
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain(repo)
+    let tmp = fs::scratch()
+    let bare = fs::scratch()
+    let at = tmp.path().to_text()
+    process::command("mkdir", ["-p", f"{at}/docs/specification", f"{at}/scripts", f"{at}/assets/badges", f"{at}/target/d"]).run()
+    process::command("cp", [f"{repo}/scripts/bump.py", f"{at}/scripts/bump.py"]).run()
+    fs::write("scripts/badges.py", tmp, "")
+    fs::write("scripts/self_hosting.py", tmp, "")
+    fs::write(".gitignore", tmp, "target/\n__pycache__/\n")
+    fs::write("CHANGELOG.md", tmp, "# Changelog\n\n## [0.0.7] — 2026-01-01\n\n**old**\n- old\n")
+    for part in ["10-nikaia-light", "20-nikaia-advance", "30-nikaia-tooling"] {
+        fs::write(f"docs/specification/{part}.md", tmp, "# P\n\n**Version:** 0.0.7 (Draft)\n**Date:** 2026-01-01\n")
+    }
+    git(bare, ["init", "-q", "--bare"])
+    git(tmp, ["init", "-q", "-b", "package"])
+    git(tmp, ["config", "user.email", "t@t"])
+    git(tmp, ["config", "user.name", "t"])
+    git(tmp, ["remote", "add", "origin", bare.path().to_text()])
+    let base = commit(tmp, "base")
+    git(tmp, ["push", "-q", "origin", "HEAD:develop"])
+    git(tmp, ["fetch", "-q", "origin"])
+
+    let one = commit(tmp, "one (#1)")
+    if !process::is_operand(base) || !process::is_operand(one) { process::exit(2) }
+    let prepare: Vec[String] = ["--prepare", "target/d"]
+    let missing = process::command(nikaia, ["run", f"{repo}/scripts/release.nika", "--", "--prepare", "target/d"]).dir(at).run()
+    println(f"no released.txt ({missing.code}): {missing.stdout.trim()}")
+    fs::write("target/d/released.txt", tmp, "zero.report.md\n")
+    report(tmp, "zero", "done", one, "zero, released before")
+    release(nikaia, repo, tmp, "nothing due", prepare)
+    report(tmp, "one", "done", one, "one changed")
+    report(tmp, "stuck", "blocked", one, "not to be seen")
+    release(nikaia, repo, tmp, "dry run", ["--prepare", "--dry-run", "target/d"])
+    release(nikaia, repo, tmp, "prepared", prepare)
+    println(git(tmp, ["log", "-1", "--format=%b"]).replace(one, "<one>"))
+    println(git(tmp, ["show", "--name-only", "--format="]))
+    release(nikaia, repo, tmp, "again", prepare)
+    release(nikaia, repo, tmp, "not landed yet", ["--landed", "target/d"])
+
+    // The package was red: a repair on top keeps the version.
+    commit(tmp, "a repair")
+    release(nikaia, repo, tmp, "after a repair", prepare)
+
+    // Given back and built anew with a second report: one version for both.
+    git(tmp, ["reset", "-q", "--hard", one])
+    let two = commit(tmp, "two (#2)")
+    report(tmp, "two", "done", two, "two changed")
+    release(nikaia, repo, tmp, "given back, built anew", prepare)
+
+    git(tmp, ["push", "-q", "origin", "HEAD:develop"])
+    release(nikaia, repo, tmp, "landed, not noted yet", prepare)
+    release(nikaia, repo, tmp, "landed", ["--landed", "target/d"])
+    // The issue worked again: its new report has the old one's name.
+    let more = commit(tmp, "one, once more (#1)")
+    report(tmp, "one", "done", more, "one changed again")
+    fs::write("target/d/released.txt", tmp, "zero.report.md\ntwo.report.md\n")
+    release(nikaia, repo, tmp, "not landed by its old commit", ["--landed", "target/d"])
+    release(nikaia, repo, tmp, "worked again", prepare)
+    release(nikaia, repo, tmp, "not landed again", ["--landed", "target/d"])
+    println(f"versions: {git(tmp, ["log", "--format=%s", f"{base}..origin/develop"]).replace("\n", "; ")}")
+}
