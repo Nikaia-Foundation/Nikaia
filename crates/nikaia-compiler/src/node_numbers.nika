@@ -322,6 +322,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 					args: args,
 					config: config,
 					generics: rule.generics,
+					copied_for: rule.copied_for,
 				})
 			}
 			return Item::Grammar(GrammarDef { name: def.name, rules: rules, public: def.public })
