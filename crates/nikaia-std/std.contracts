@@ -4115,6 +4115,15 @@ sync = true
 touches = []
 signature = "[T](mut self: ref collections::HashSet[T])"
 
+# Keep the values the function says yes to and drop the rest, in place, as
+# `Vec::retain` does (#4739).
+[fn."collections::HashSet::retain"]
+pub = true
+panics = false
+sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+signature = "[T](mut self: ref collections::HashSet[T], f: fn(ref T) -> bool)"
+
 # How many values the set holds.
 [fn."collections::HashSet::len"]
 pub = true
@@ -4188,6 +4197,15 @@ panics = false
 sync = true
 touches = []
 signature = "[T](mut self: ref collections::BTreeSet[T])"
+
+# Keep the values the function says yes to and drop the rest, in place, as
+# `Vec::retain` does (#4739). The values are handed over in order.
+[fn."collections::BTreeSet::retain"]
+pub = true
+panics = false
+sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+signature = "[T](mut self: ref collections::BTreeSet[T], f: fn(ref T) -> bool)"
 
 # Whether the set holds this value.
 [fn."collections::BTreeSet::contains"]

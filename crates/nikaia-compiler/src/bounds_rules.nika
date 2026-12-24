@@ -369,6 +369,12 @@ fn rules_candidates(
 		every_field.insert(owner.clone(), all)
 	}
 	let mut quiet = frame_context(context.around.clone(), context.std_receivers, context.simd_loads)
+	// **What a function of this file writes of a field of what it is handed**
+	// is read in its own body, where the value has a type: at the call only
+	// what it writes of the value as a whole counts, a list handed alone.
+	for (key, frame) in context.around.frames {
+		quiet.around.frames.insert(key.clone(), rules_frame_whole(frame))
+	}
 	// **A method of such a type in a file beside** (#4466): what it writes
 	// of its receiver's fields is in that file's `changed`, and drops them
 	// above (`lost`), so a call of it here changes only what it takes `mut`
@@ -386,6 +392,22 @@ fn rules_candidates(
 		}
 	}
 	let mut dropped: collections::BTreeSet[String] = collections::BTreeSet()
+	// **A field written past an element or a call** (`h.walks[i].at = 1`):
+	// no path of a frame names it, so no walk asks for its rules there.
+	for deep in bounds_deep_changed(program, context.around, words) {
+		let part = if deep.ends_with("[]") { "[]" } else { "" }
+		let written = deep.strip_suffix("[]")?.clone() ?? deep.clone()
+		let named = rules_changed_name(written, returns, types)
+		if named.contains(".") {
+			dropped.insert(f"{named}{part}")
+			continue
+		}
+		for (owner, fields) in every_field {
+			if fields.contains(named) {
+				dropped.insert(f"{owner}.{named}{part}")
+			}
+		}
+	}
 	let mut results: Vec[(String, String)] = []
 	for item in program.items {
 		match item.node {
@@ -442,6 +464,8 @@ fn rules_candidates(
 	// Each method of such a type that writes through `mut self`, by its
 	// type: the lengths of its fields it writes.
 	let mut writers: collections::BTreeMap[String, Vec[collections::BTreeSet[String]]] = collections::BTreeMap()
+	// Which lists grow in one block (`rules_grown`).
+	let mut groups: collections::BTreeMap[String, Vec[collections::BTreeSet[String]]] = collections::BTreeMap()
 	for item in program.items {
 		match item.node {
 			Item::Fn { args, body, .. } => {
@@ -466,7 +490,16 @@ fn rules_candidates(
 					typed,
 					words,
 				)
-				rules_outside(changed, typed, every_field, dropped)
+				rules_group(rules_grown(body, 0, typed, types, groups, words), groups)
+				rules_outside(
+					changed,
+					typed,
+					types,
+					rules_handed_names(args, words),
+					every_field,
+					writers,
+					dropped,
+				)
 			},
 			Item::Impl { target, methods, .. } => {
 				let owner = words.resolve(target.name).clone()
@@ -482,20 +515,32 @@ fn rules_candidates(
 								typed,
 								words,
 							)
+							rules_group(rules_grown(body, 0, typed, types, groups, words), groups)
 							if (receiver?.is_mut ?? false) && lists.contains_key(owner) {
 								let lengths = rules_inside(
 									owner,
 									changed,
 									typed,
+									types,
+									rules_handed_names(args, words),
 									lists,
 									every_field,
+									writers,
 									dropped,
 								)
 								let mut known = writers.get(owner)?.clone() ?? []
 								known.push(lengths)
 								writers.insert(owner.clone(), known)
 							} else {
-								rules_outside(changed, typed, every_field, dropped)
+								rules_outside(
+									changed,
+									typed,
+									types,
+									rules_handed_names(args, words),
+									every_field,
+									writers,
+									dropped,
+								)
 							}
 						},
 						else => {},
@@ -590,6 +635,7 @@ fn rules_candidates(
 			continue
 		}
 		let methods = writers.get(owner)?.clone() ?? []
+		let grown = groups.get(owner)?.clone() ?? []
 		// The lists alone: a map has no length rule (ADR-prover-found-facts-v1 D5).
 		let only_lists: Vec[String] = fields.iter().filter(fn(f) {
 			!maps.contains(f"{owner}.{f}")
@@ -725,21 +771,35 @@ fn rules_candidates(
 				// as long as, so that `n` lists of one length make `n - 1`
 				// rules, not one for each pair; not of a list whose length a
 				// body outside the type's methods changes.
-				if a < b
+				// Where one method grows lists of several lengths, that first
+				// one may be of another length than both, so each list is
+				// asked beside the first that grows in the same blocks too
+				// (`rules_grown`).
+				let as_long = a < b
 					&& rules_length_may(owner, a, b, 1, only_lists, methods, built, dropped)
+				let beside_first = as_long
 					&& !fields.iter().any(fn(c) {
 						c < a
 							&& rules_length_may(owner, c, b, 1, only_lists, methods, built, dropped)
-					}) {
-						out.push(BoundsRule {
-							owner: owner.clone(),
-							kind: "length",
-							a: a.clone(),
-							b: b.clone(),
-							times: 1,
-							plus: 0,
-						})
-					}
+					})
+				let beside_grown = as_long
+					&& !beside_first
+					&& rules_together(grown, a, b)
+					&& !fields.iter().any(fn(c) {
+						c < a
+							&& rules_together(grown, c, b)
+							&& rules_length_may(owner, c, b, 1, only_lists, methods, built, dropped)
+					})
+				if beside_first || beside_grown {
+					out.push(BoundsRule {
+						owner: owner.clone(),
+						kind: "length",
+						a: a.clone(),
+						b: b.clone(),
+						times: 1,
+						plus: 0,
+					})
+				}
 				// `len(a) == 2 * len(b)`: a fixed multiple, where every
 				// literal builds `a` twice as long (ADR-prover-found-facts-v1 D6); of the
 				// first list by name of `b`'s length.
@@ -875,6 +935,11 @@ fn rules_candidates(
 			unread.insert(name.clone())
 		}
 	}
+	out.retain(fn(rule) {
+		!rules_over_elements(rule.kind)
+			|| (!dropped.contains(rules_assigned(rule.owner, rule.a))
+					&& !dropped.contains(rules_assigned(rule.owner, rule.b)))
+	})
 	return (out, unread, types, open)
 }
 
@@ -1185,6 +1250,173 @@ fn rules_has(
 		}
 	}
 	return false
+}
+
+/// **The mark of a list a method assigns as a whole** (`self.a = xs`) among
+/// what the search dropped: its rules of lengths are asked for where the
+/// method is left, any rule over its elements goes (`rules_over_elements`).
+fn rules_assigned(owner: String, field: String) -> String {
+	return f"{owner}.{field}="
+}
+
+/// Whether a rule of `kind` says something of a list's elements, which no
+/// exit asks for.
+fn rules_over_elements(kind: String) -> bool {
+	return kind != "length" && !rules_of_a_field(kind)
+}
+
+/// **The fields of each type whose length `block` changes from its statement
+/// `from` on**, as `T#method|f`, those one method changes in one group (a
+/// `push` adds one, an `extend` some other number): those a statement of it
+/// changes itself, and those every branch of an `if` or a `match` of it does.
+/// What follows an `if` that ends in `continue` is that `if`'s other branch.
+/// What an inner block changes alone is a group of its
+/// own, in `groups` by the type (`rules_length_may`'s lists of one length).
+/// A guess at which lists grow together, never a claim: each rule made of it
+/// is checked.
+fn rules_grown(
+	block: ref Block,
+	from: i64,
+	values: ref collections::BTreeMap[String, String],
+	held: ref collections::BTreeMap[String, String],
+	mut groups: collections::BTreeMap[String, Vec[collections::BTreeSet[String]]],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for (at, stmt) in block.stmts.iter().enumerate() {
+		if at < from {
+			continue
+		}
+		match stmt.node {
+			Stmt::Assign { target, .. } => {
+				let path = path_of(target, words) ?? continue
+				let (_, of, field) = rules_place_of(path, values, held) ?? continue
+				out.insert(f"{of}#=|{field}")
+			},
+			Stmt::For { body, .. } => {
+				rules_group(rules_grown(body, 0, values, held, groups, words), groups)
+			},
+			Stmt::While { body, .. } => {
+				rules_group(rules_grown(body, 0, values, held, groups, words), groups)
+			},
+			Stmt::Expr(value) => {
+				let turned = rules_turned(value)
+				if turned != null {
+					let branches: Vec[collections::BTreeSet[String]] = [
+						rules_grown(turned ?? continue, 0, values, held, groups, words),
+						rules_grown(block, at.saturating_add(1), values, held, groups, words),
+					]
+					for name in rules_every_branch(branches, groups) {
+						out.insert(name.clone())
+					}
+					return out
+				}
+				for name in rules_grown_expr(value, values, held, groups, words) {
+					out.insert(name.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// `rules_grown` of a statement that is an expression.
+fn rules_grown_expr(
+	expr: ref Expr,
+	values: ref collections::BTreeMap[String, String],
+	held: ref collections::BTreeMap[String, String],
+	mut groups: collections::BTreeMap[String, Vec[collections::BTreeSet[String]]],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut branches: Vec[collections::BTreeSet[String]] = []
+	match expr {
+		Expr::MethodCall { receiver, method, .. } => {
+			let mut one: collections::BTreeSet[String] = collections::BTreeSet()
+			let path = path_of(receiver, words) ?? return one
+			if keeps_length(words.resolve(method)) {
+				return one
+			}
+			let (_, of, field) = rules_place_of(path, values, held) ?? return one
+			one.insert(f"{of}#{words.resolve(method)}|{field}")
+			return one
+		},
+		Expr::Block(block, _) => return rules_grown(block, 0, values, held, groups, words),
+		Expr::If { then_branch, else_branch, .. } => {
+			branches.push(rules_grown(then_branch, 0, values, held, groups, words))
+			branches.push(match else_branch {
+				block => rules_grown(block, 0, values, held, groups, words),
+				null => collections::BTreeSet(),
+			})
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				branches.push(rules_grown_expr(arm.body, values, held, groups, words))
+			}
+		},
+		else => {},
+	}
+	return rules_every_branch(branches, groups)
+}
+
+/// The branch of an `if` without an `else` that ends in `continue`.
+fn rules_turned(expr: ref Expr) -> ref Block? {
+	return match expr {
+		Expr::If { then_branch, else_branch, .. } => {
+			let last = then_branch.stmts.last() ?? return null
+			let turns = match last.node {
+				Stmt::Continue => true,
+				else => false,
+			}
+			if turns && else_branch == null { then_branch } else { null }
+		},
+		else => null,
+	}
+}
+
+/// What every one of `branches` changes; what one changes beside that is a
+/// group of its own, in `groups`.
+fn rules_every_branch(
+	branches: ref Vec[collections::BTreeSet[String]],
+	mut groups: collections::BTreeMap[String, Vec[collections::BTreeSet[String]]],
+) -> collections::BTreeSet[String] {
+	let mut every: collections::BTreeSet[String] = collections::BTreeSet()
+	if branches.is_empty() {
+		return every
+	}
+	for name in branches[0] {
+		if branches.iter().all(fn(b) { b.contains(name) }) {
+			every.insert(name.clone())
+		}
+	}
+	for branch in branches {
+		let mut own = branch.clone()
+		own.retain(fn(name) { !every.contains(name) })
+		rules_group(own, groups)
+	}
+	return every
+}
+
+/// The fields `grown` names as `T#method|f`, one group for each type and
+/// method.
+fn rules_group(
+	grown: ref collections::BTreeSet[String],
+	mut groups: collections::BTreeMap[String, Vec[collections::BTreeSet[String]]],
+) {
+	let mut by: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for name in grown {
+		let at = name.find("|") ?? continue
+		let of = name.before(at.start).clone()
+		let mut fields = by.get(of)?.clone() ?? collections::BTreeSet()
+		fields.insert(name.after(at.end).clone())
+		by.insert(of, fields)
+	}
+	for (key, fields) in by {
+		let of = key.split("#").next() ?? continue
+		let mut known = groups.get(of)?.clone() ?? []
+		known.push(fields.clone())
+		groups.insert(of.clone(), known)
+	}
 }
 
 /// Whether every method writes `a`'s length exactly where it writes `b`'s.
@@ -1620,69 +1852,160 @@ fn rules_fields_of(path: String) -> Vec[String] {
 	return out
 }
 
-/// **A write outside the methods that keep a rule**: any path it changes
-/// that names a field of a candidate type's, by that name, drops the field.
+/// **The value a path's last field is of**: its path (`self.gauss` of
+/// `self.gauss.bits`), its type and the field, by the type each name of
+/// `values` has and the field types `held` (`fields_types`). Null where a
+/// step's type is not known, or an element stands before the last field.
+fn rules_place_of(
+	path: String,
+	values: ref collections::BTreeMap[String, String],
+	held: ref collections::BTreeMap[String, String],
+) -> (String, String, String)? {
+	let pieces: Vec[ref String] = path.split(".").collect()
+	if pieces.len() < 2 {
+		return null
+	}
+	let mut root = pieces[0].clone()
+	let mut ty = values.get(root)?.clone() ?? return null
+	for k in 1..<pieces.len() - 1 {
+		let piece = pieces[k]
+		if piece.contains("[") {
+			return null
+		}
+		ty = held.get(f"{ty}.{piece}")?.clone() ?? return null
+		root = f"{root}.{piece}"
+	}
+	let field = (pieces[pieces.len() - 1].split("[").next() ?? "").clone()
+	return (root, ty, field)
+}
+
+/// `frame` without the paths that name a field of what the function is
+/// handed.
+fn rules_frame_whole(frame: ref BoundsChanged) -> BoundsChanged {
+	let mut out = frame.clone()
+	out.values.retain(fn(p) { !p.contains(".") })
+	out.lengths.retain(fn(p) { !p.contains(".") })
+	out.parts.retain(fn(p) { !p.contains(".") })
+	out.elements.retain(fn(p) { !frame_list(p).contains(".") })
+	return out
+}
+
+/// Whether `root` is a field of a value a body is handed (`self.gauss`):
+/// between two statements it may break a rule of lengths, as `self` may, and
+/// is asked for it where the body is left or hands the value on
+/// (`rules_lengths_hold`).
+fn rules_open_place(root: String, handed: ref collections::BTreeSet[String]) -> bool {
+	return root.contains(".") && handed.contains(path_root(root))
+}
+
+/// The names a body is handed its values by: its parameters, and `self`.
+fn rules_handed_names(
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	out.insert("self")
+	for arg in args {
+		out.insert(words.resolve(arg.name).clone())
+	}
+	return out
+}
+
+/// **A write outside the methods that keep a rule**: a list of a value whose
+/// type is known (`rules_place_of`) is checked where it is written
+/// (`rules_at_call`, `rules_element_write`, ADR-prover-found-facts-v1 D3, D7).
+/// Of a field of a value the body is handed (`rules_open_place`) the lengths
+/// are asked for where the body is left, so what it writes joins `writers`;
+/// of any other, no exit is asked, and a `length` rule of the list goes. A
+/// path whose type is not known drops each field it names, by that name.
 fn rules_outside(
 	changed: ref BoundsChanged,
 	types: ref collections::BTreeMap[String, String],
+	held_types: ref collections::BTreeMap[String, String],
+	handed: ref collections::BTreeSet[String],
 	lists: ref collections::BTreeMap[String, Vec[String]],
+	mut writers: collections::BTreeMap[String, Vec[collections::BTreeSet[String]]],
 	mut dropped: collections::BTreeSet[String],
 ) {
 	let mut paths: Vec[String] = []
+	let mut open: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for p in changed.values {
+		let place = rules_place_of(p, types, held_types)
+		if place != null {
+			let (root, of, field) = place ?? continue
+			if !p.ends_with("]")
+				&& rules_open_place(root, handed)
+				&& (lists.get(of)?.contains(field) ?? false) {
+				let key = f"{of}|{root}"
+				let mut known = open.get(key)?.clone() ?? collections::BTreeSet()
+				known.insert(field.clone())
+				open.insert(key, known)
+				dropped.insert(rules_assigned(of, field))
+				continue
+			}
+		}
 		paths.push(p.clone())
 	}
 	for p in changed.lengths {
-		// **A length a body changes of a value whose type it knows**: a
-		// push, a pop or one into an inner list is checked where it stands
-		// (`rules_at_call`, ADR-prover-found-facts-v1 D3, D7); only a `length` rule of the
-		// list, which no exit of such a body is asked for, goes.
-		let of = types.get(path_root(p))?.clone() ?? ""
-		let fields = rules_fields_of(p)
-		if !of.is_empty()
-			&& fields.len() == 1
-			&& (lists.get(of)?.contains(fields[0]) ?? false)
-			&& !p.contains("].") {
-			dropped.insert(f"{of}.{fields[0]}#len")
-			continue
+		let place = rules_place_of(p, types, held_types)
+		if place != null {
+			let (root, of, field) = place ?? continue
+			if lists.get(of)?.contains(field) ?? false {
+				if rules_open_place(root, handed) {
+					let key = f"{of}|{root}"
+					let mut known = open.get(key)?.clone() ?? collections::BTreeSet()
+					known.insert(field)
+					open.insert(key, known)
+				} else {
+					dropped.insert(f"{of}.{field}#len")
+				}
+				continue
+			}
 		}
 		paths.push(p.clone())
+	}
+	for (key, fields) in open {
+		let of = (key.split("|").next() ?? "").clone()
+		let mut known = writers.get(of)?.clone() ?? []
+		known.push(fields.clone())
+		writers.insert(of, known)
 	}
 	for p in changed.parts {
-		// Its paths of fields, by a method on such a list: checked at the
-		// call (`rules_at_call`).
-		let of = types.get(path_root(p))?.clone() ?? ""
-		let fields = rules_fields_of(p)
-		if !of.is_empty()
-			&& fields.len() == 1
-			&& (lists.get(of)?.contains(fields[0]) ?? false)
-			&& !p.contains("].") {
-			continue
+		let place = rules_place_of(p, types, held_types)
+		if place != null {
+			let (_, of, field) = place ?? continue
+			if lists.get(of)?.contains(field) ?? false {
+				continue
+			}
 		}
 		paths.push(p.clone())
 	}
-	for place in changed.elements {
-		// One element written of such a value's list, or of one of its
-		// inner lists: checked where it stands (`rules_element_write`).
-		let list = frame_list(place)
-		let of = types.get(path_root(list))?.clone() ?? ""
-		let fields = rules_fields_of(list)
-		if !of.is_empty()
-			&& fields.len() == 1
-			&& (lists.get(of)?.contains(fields[0]) ?? false)
-			&& place.ends_with("|") {
-			continue
+	for entry in changed.elements {
+		let p = frame_list(entry)
+		let place = rules_place_of(p, types, held_types)
+		if place != null {
+			let (_, of, field) = place ?? continue
+			if (lists.get(of)?.contains(field) ?? false) && entry.ends_with("|") {
+				continue
+			}
 		}
-		paths.push(list)
+		paths.push(p)
 	}
 	for path in paths {
-		// The first field is of the root's type where that is known.
-		let typed = types.get(path_root(path))
-		for (at, field) in rules_fields_of(path).iter().enumerate() {
-			if at == 0 && typed != null {
-				let of = typed ?? continue
-				if lists.get(of)?.contains(field) ?? false {
-					dropped.insert(f"{of}.{field}")
+		// Each field is of the type the step before it has, where that is
+		// known; by its name alone past one that is not.
+		let mut ty = types.get(path_root(path))?.clone() ?? ""
+		for (at, piece) in path.split(".").enumerate() {
+			if at == 0 {
+				continue
+			}
+			let field = piece.split("[").next() ?? continue
+			if !ty.is_empty() {
+				if lists.get(ty)?.contains(field) ?? false {
+					dropped.insert(f"{ty}.{field}")
+				}
+				ty = if piece.contains("[") { "" } else {
+					held_types.get(f"{ty}.{field}")?.clone() ?? ""
 				}
 				continue
 			}
@@ -2106,8 +2429,11 @@ fn rules_inside(
 	owner: String,
 	changed: ref BoundsChanged,
 	types: ref collections::BTreeMap[String, String],
+	held_types: ref collections::BTreeMap[String, String],
+	handed: ref collections::BTreeSet[String],
 	lists: ref collections::BTreeMap[String, Vec[String]],
 	every_field: ref collections::BTreeMap[String, Vec[String]],
+	mut writers: collections::BTreeMap[String, Vec[collections::BTreeSet[String]]],
 	mut dropped: collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
 	let mut lengths: collections::BTreeSet[String] = collections::BTreeSet()
@@ -2135,7 +2461,9 @@ fn rules_inside(
 			dropped.insert(f"{owner}.")
 		} else {
 			let fields = rules_fields_of(list)
-			if fields.len() == 1 {
+			if fields.len() > 1 && !(lists.get(owner)?.contains(fields[0]) ?? false) {
+				away.elements.insert(place.clone())
+			} else if fields.len() == 1 {
 				// A write of one element is checked where it stands
 				// (`rules_element_write`, ADR-prover-found-facts-v1 D3): a direct `=` keeps
 				// a list of positions where its value is one; anything
@@ -2145,7 +2473,7 @@ fn rules_inside(
 			}
 		}
 	}
-	rules_outside(away, types, every_field, dropped)
+	rules_outside(away, types, held_types, handed, every_field, writers, dropped)
 	return lengths
 }
 
@@ -2171,17 +2499,17 @@ fn rules_from_self(
 	}
 	let own = lists.get(owner)?.contains(fields[0]) ?? false
 	if !own {
-		// Another field of `self`: a list of the same name in another type
-		// is written through it only below it.
-		if fields.len() > 1 {
-			let mut away = nothing_changed()
-			away.values.insert(path.clone())
-			rules_outside(away, collections::BTreeMap(), lists, dropped)
-		}
-		return true
+		// Another field of `self`: what is written below it is another
+		// type's (`rules_outside`).
+		return fields.len() == 1
 	}
 	if fields.len() == 1 && kind == 1 {
 		lengths.insert(fields[0].clone())
+	} else if fields.len() == 1 && kind == 0 {
+		// A whole list assigned (`rules_assigned`): its length is asked for
+		// where the method is left.
+		lengths.insert(fields[0].clone())
+		dropped.insert(rules_assigned(owner, fields[0]))
 	} else if fields.len() == 1 && kind == 2 {
 		// The parts of a list are its elements: a write of one is in
 		// `elements`, and a method that writes them all is `rules_fills`'.
@@ -2848,7 +3176,26 @@ fn rules_settle(
 		return found
 	}
 	let owner = rules_owner_of(program, body, words)
-	let roots = rules_roots(owner, args, walk.shape, context.around.rules, words)
+	let mut roots = rules_roots(owner, args, walk.shape, context.around.rules, words)
+	let mut values: collections::BTreeMap[String, String] = collections::BTreeMap()
+	if !owner.is_empty() && !walk.shape.bound.contains("self") {
+		values.insert("self", owner.clone())
+	}
+	for arg in args {
+		let name = words.resolve(arg.name)
+		if arg.ty.generics.is_empty() && !walk.shape.twice.contains(name) {
+			values.insert(name.clone(), words.resolve(arg.ty.name).clone())
+		}
+	}
+	let mut ruled: collections::BTreeSet[String] = collections::BTreeSet()
+	for rule in context.around.rules {
+		ruled.insert(rule.owner.clone())
+	}
+	for of in ruled {
+		for place in rules_places(values, of, context.around.rule_types) {
+			roots.insert(place, of.clone())
+		}
+	}
 	let locals = rules_element_locals(owner, args, body, roots, context, words)
 	if roots.is_empty() && locals.is_empty() {
 		return found
@@ -3607,10 +3954,53 @@ fn rules_locals(
 	words: ref winnow_grammar::InternerContext,
 ) -> collections::BTreeMap[String, String] {
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
-	for (name, of) in rules_typed(args, body, self_of, collections::BTreeSet(), context, words) {
+	let typed = rules_typed(args, body, self_of, collections::BTreeSet(), context, words)
+	for (name, of) in typed {
 		if of == owner && name != "self" {
 			out.insert(name.clone(), of.clone())
 		}
+	}
+	let places = rules_places(typed, owner, context.around.rule_types)
+	if places.is_empty() {
+		return out
+	}
+	let changed = bounding_changed(body, context, words)
+	for place in places {
+		if rules_writes(changed, place) {
+			out.insert(place, owner.clone())
+		}
+	}
+	return out
+}
+
+/// **The fields of `values` that hold a value of `owner`** (`self.gauss`), at
+/// most three steps down.
+fn rules_places(
+	values: ref collections::BTreeMap[String, String],
+	owner: String,
+	held: ref collections::BTreeMap[String, String],
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut now: Vec[(String, String)] = []
+	for (name, ty) in values {
+		now.push((name.clone(), ty.clone()))
+	}
+	for _ in 0..<3 {
+		let mut next: Vec[(String, String)] = []
+		for (path, ty) in now {
+			let from = f"{ty}."
+			for (key, of) in held {
+				let field = key.strip_prefix(from) ?? continue
+				if field.contains("[") || field.contains("(") {
+					continue
+				}
+				if of == owner {
+					out.push(f"{path}.{field}")
+				}
+				next.push((f"{path}.{field}", of.clone()))
+			}
+		}
+		now = next
 	}
 	return out
 }
@@ -4006,7 +4396,9 @@ fn rules_check(
 		// of a body that hands `self` on, a builder, or one that holds
 		// values of the type in locals.
 		let mut keep: Vec[i64] = []
-		let reach_all = !built.is_empty() || !locals.is_empty() || method.is_empty()
+		let whole = locals.is_empty() || locals.iter().any(fn(l) { !l.0.contains(".") })
+		let reach_all = !built.is_empty()
+			|| (whole && (!locals.is_empty() || method.is_empty()))
 			|| rules_hands_self_on(body, words)
 		let mut reached = if reach_all { collections::BTreeSet() } else {
 			bp_names_reached(program, body, words)
@@ -4036,6 +4428,12 @@ fn rules_check(
 		if !built.is_empty() {
 			walk.rule_built.insert(built.clone())
 			walk.rule_built_literal = rules_built_literal(body, built, owner, words)
+		}
+		let handed = rules_handed_names(args, words)
+		for (name, _) in locals {
+			if rules_open_place(name, handed) {
+				walk.rule_built.insert(name.clone())
+			}
 		}
 		for (at, rule) in walk.rules.iter().enumerate() {
 			if rule.kind == "result" && rule.a == method {
@@ -4147,21 +4545,25 @@ fn rules_given(
 	args: ref Vec[FnArg],
 	words: ref winnow_grammar::InternerContext,
 ) {
-	if walk.checking && walk.pinned.contains("self") {
-		for at in 0..<walk.rules.len() {
-			rules_lost(walk, at)
-		}
-		return
-	}
+	if walk.checking
+		&& (walk.pinned.contains("self")
+				|| walk.rule_roots.keys().any(fn(r) {
+					walk.pinned.contains(path_root(r)) && r.contains(".")
+				})) {
+					for at in 0..<walk.rules.len() {
+						rules_lost(walk, at)
+					}
+					return
+				}
 	for (root, owner) in walk.rule_roots.clone() {
 		// A value the body binds itself has no lengths before it is built;
 		// what holds of its elements holds from its literal on, each write
 		// checked where it stands (ADR-prover-found-facts-v1 D3).
-		if walk.shape.bound.contains(root)
-			&& !args.iter().any(fn(arg) { words.resolve(arg.name) == root }) {
+		if walk.shape.bound.contains(path_root(root))
+			&& !args.iter().any(fn(arg) { words.resolve(arg.name) == path_root(root) }) {
 			rules_give(
 				walk,
-				BoundsFacts { ints: collections::BTreeSet(), facts: [], evicted: 0 },
+				BoundsFacts { ints: collections::BTreeSet(), facts: [], evicted: 0, ran: [] },
 				root,
 				owner,
 				true,
@@ -4245,7 +4647,7 @@ fn rules_give(
 			// ADR-prover-found-facts-v1 D7): nothing where it is empty (#1483). They stand
 			// beside the facts (`rule_facts`), made once.
 			let name = bounding_element_of(rules_values_of(f"{root}.{rule.a}", rule.kind))
-			if elements && !walk.pinned.contains(root) {
+			if elements && !walk.pinned.contains(path_root(root)) {
 				let each = walk.arena.var(name)
 				let low_each = walk.arena.ge(each, zero)
 				let end = rules_end(walk, rule, b)
@@ -4263,7 +4665,7 @@ fn rules_give(
 			// Of every value of `a`: `0 <=` it beside the facts, made once,
 			// and `<= len(b)` standing while `b`'s length does
 			// (`rules_capped_stand`, ADR-prover-found-facts-v1 D2, #1785).
-			if !walk.pinned.contains(root) {
+			if !walk.pinned.contains(path_root(root)) {
 				let name = bounding_element_of(f"{root}.{rule.a}")
 				let each = walk.arena.var(name)
 				if elements {
@@ -4776,7 +5178,7 @@ fn rules_exit(
 	bounding_returned(walk, facts, returned, throwing, context, program, words, ask)
 	// What a builder hands back (`rules_builder`).
 	for built in walk.rule_built.clone() {
-		if walk.checking && rules_handed_back(returned, built, words) > 0 {
+		if walk.checking && (built.contains(".") || rules_handed_back(returned, built, words) > 0) {
 			rules_lengths_hold(walk, facts, built, ask)
 		}
 	}
@@ -4849,6 +5251,60 @@ fn rules_handed_whole(
 		&& walk.rule_roots.contains_key(name) {
 		rules_lengths_hold(walk, facts, name, ask)
 	}
+	rules_places_hold(walk, facts, name, ask)
+}
+
+/// **The rules of each field of `whole` that may be broken here**
+/// (`rules_open_place`), and of `whole` where it is one, are asked for: it is
+/// handed on.
+fn rules_places_hold(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	whole: String,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	if !walk.checking {
+		return
+	}
+	for root in walk.rule_built.clone() {
+		if root.contains(".") && path_within(root, whole) {
+			rules_lengths_hold(walk, facts, root, ask)
+		}
+	}
+}
+
+/// Whether a call handed `whole`, by its receiver or as arguments, was handed
+/// the value `root` is a field of, or `root` itself.
+fn rules_covered(root: String, whole: ref Vec[String]) -> bool {
+	return root.contains(".") && whole.iter().any(fn(p) { path_within(root, p) })
+}
+
+/// **What a call of this program was handed whole keeps its fields' rules**:
+/// the callee is checked itself, so they are given again of each field it
+/// wrote.
+fn rules_places_given(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	whole: ref Vec[String],
+	written: ref BoundsChanged,
+) {
+	for (root, owner) in walk.rule_roots.clone() {
+		if rules_covered(root, whole) {
+			rules_give(walk, facts, root, owner, false, false, written, [])
+		}
+	}
+}
+
+/// The paths a call hands on: its receiver and its arguments that are one.
+fn rules_whole_of(receiver: String?, handed: ref Vec[String?]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	if receiver != null {
+		out.push(receiver?.clone() ?? "")
+	}
+	for path in handed {
+		out.push((path ?? continue).clone())
+	}
+	return out
 }
 
 /// Every `length` rule of the type of `root` asked for of it; one not
@@ -5469,6 +5925,15 @@ fn rules_loop_roots(walk: ref BoundsWalk) -> Vec[String] {
 			roots.push(built.clone())
 		}
 	}
+	// A field of a value handed in (`rules_open_place`), which the checking
+	// walk asks for at each turn's end.
+	if !walk.checking {
+		for (root, _) in walk.rule_roots {
+			if root.contains(".") {
+				roots.push(root.clone())
+			}
+		}
+	}
 	return roots
 }
 
@@ -5556,6 +6021,7 @@ fn rules_at_call(
 	method: String,
 	args: ref Vec[Expr],
 	changed: ref BoundsChanged,
+	known: bool,
 	facts: ref BoundsFacts,
 	context: ref BoundsContext,
 	program: ref Program,
@@ -5566,6 +6032,22 @@ fn rules_at_call(
 		return
 	}
 	let on = receiver ?? ""
+	// **A function of this program handed a value whole keeps the rules of
+	// its fields**: it is checked itself, and must find them holding. Any
+	// other field's list it writes is lost below.
+	let mut whole: Vec[String] = []
+	if known {
+		whole = rules_whole_of(receiver, frame_handed(args, words))
+		for path in whole {
+			rules_places_hold(walk, facts, path, ask)
+		}
+	}
+	let mut fields: Vec[String] = []
+	for (root, _) in walk.rule_roots {
+		if root.contains(".") && !rules_covered(root, whole) {
+			fields.push(root.clone())
+		}
+	}
 	let typed = context.std_receivers.get(node_key(call))?.clone() ?? ""
 	if on == "self"
 		&& walk.rule_roots.contains_key("self")
@@ -5590,6 +6072,7 @@ fn rules_at_call(
 				rules_lost(walk, at)
 			}
 		}
+		rules_places_written(walk, fields, changed)
 		return
 	}
 	// A method of the type on another value of it keeps its rules: it is
@@ -5602,6 +6085,7 @@ fn rules_at_call(
 		if walk.rule_built.contains(on) {
 			rules_lengths_hold(walk, facts, on, ask)
 		}
+		rules_places_written(walk, fields, changed)
 		return
 	}
 	// A method on an inner list (`r.a[c].push(x)`, ADR-prover-found-facts-v1 D7).
@@ -5617,6 +6101,9 @@ fn rules_at_call(
 	// for every root.
 	let held_rules = walk.rules.clone()
 	for (root, owner) in walk.rule_roots.clone() {
+		if rules_covered(root, whole) {
+			continue
+		}
 		for (at, rule) in held_rules.iter().enumerate() {
 			if rule.owner != owner || walk.rule_failed.contains(at) {
 				continue
@@ -5815,6 +6302,27 @@ fn rules_at_call(
 			if written {
 				rules_lost(walk, at)
 			}
+		}
+	}
+}
+
+/// Each rule of a field in `roots` whose lists `changed` writes is lost.
+fn rules_places_written(
+	mut walk: BoundsWalk,
+	roots: ref Vec[String],
+	changed: ref BoundsChanged,
+) {
+	let rules = walk.rules.clone()
+	for root in roots {
+		let owner = walk.rule_roots.get(root)?.clone() ?? continue
+		for (at, rule) in rules.iter().enumerate() {
+			if rule.owner == owner
+				&& (rules_writes(
+					changed,
+					f"{root}.{rule.a}",
+				) || rules_writes(changed, f"{root}.{rule.b}")) {
+					rules_lost(walk, at)
+				}
 		}
 	}
 }
@@ -6379,11 +6887,11 @@ fn rules_pair_given(
 	words: ref winnow_grammar::InternerContext,
 ) {
 	for (root, owner) in walk.rule_roots.clone() {
-		if walk.pinned.contains(root) {
+		if walk.pinned.contains(path_root(root)) {
 			continue
 		}
-		if walk.shape.bound.contains(root)
-			&& !args.iter().any(fn(arg) { words.resolve(arg.name) == root }) {
+		if walk.shape.bound.contains(path_root(root))
+			&& !args.iter().any(fn(arg) { words.resolve(arg.name) == path_root(root) }) {
 			continue
 		}
 		for (at, rule) in walk.rules.clone().iter().enumerate() {
@@ -6413,7 +6921,7 @@ fn rules_pair_built(
 	}
 	let root = words.resolve(names[0]).clone()
 	let owner = walk.rule_roots.get(root)?.clone() ?? return
-	if owner != ty || walk.pinned.contains(root) {
+	if owner != ty || walk.pinned.contains(path_root(root)) {
 		return
 	}
 	for (at, rule) in walk.rules.clone().iter().enumerate() {

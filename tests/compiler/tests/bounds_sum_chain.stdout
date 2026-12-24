@@ -1,10 +1,10 @@
 bounds in main.nika: 0 indexes, 0 proved; 128 operations, 64 proved - proven checks: indexes remove, operations remove
 bounds trace 66:
   goal s + k >= -4611686018427387904 && s + k <= 4611686018427387904: open
-    facts (1 asked; 1 connected of 1 held, 0 evicted by the cap of 256): s - 63 * k == 0
+    facts (1 asked; 1 connected of 1 held, 0 evicted by the cap of 1024): s - 63 * k == 0
     rules: none
     open part: s + k >= -4611686018427387904, s + k <= 4611686018427387904
 bounds trace 136:
   goal s + k >= -4611686018427387904 && s + k <= 4611686018427387904: proved
-    facts (3 asked; 3 connected of 3 held, 0 evicted by the cap of 256): k >= 0, k <= 1000, s - 63 * k == 0
+    facts (3 asked; 3 connected of 3 held, 0 evicted by the cap of 1024): k >= 0, k <= 1000, s - 63 * k == 0
     rules: none
