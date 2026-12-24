@@ -875,7 +875,7 @@ impl CheckState {
         let mut labels: Vec<CheckLabel> = vec![label];
         if some { labels.push(CheckLabel { span: from, word: nikaia_std::block::Text::from(out.part.to_string()), text: format!("taken out of `{}` here", subject), main: false }); }
         let mut kept: String = format!("`{}` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `{}` was {}, and nothing has put it back.", subject, out.part, taken.to);
-        let of_self = !a_view && subject == "self";
+        let of_self = !a_view && a_root_segment(&subject) == "self";
         if of_self { kept = format!("The method takes `mut self`, so `self` is the caller's and is whole whenever the caller can see it. `{}` was {}, and nothing has put it back.", out.part, taken.to); }
         if a_view { kept = format!("`{}` is {}: a change through it reaches the place, so it is whole wherever the place can be seen again. `{}` was {}, and nothing has put it back.", subject, out.view, out.part, taken.to); }
         let mut tail: &'static str = "";
@@ -886,7 +886,10 @@ impl CheckState {
             tail = " and move the call out from between";
         }
         let mut help: String = format!("Assign `{}` (or the part) before the function is left{}, or build the value by value with `fn f({}: T) -> T`.", subject, tail, subject);
-        if of_self { help = format!("Assign {} before the method is left{}, or take `keep self` and hand the value back.", part, tail); }
+        if of_self {
+            let back = if subject == "self" { nikaia_std::block::Text::from(part.to_string()) } else { format!("`{}`", subject) };
+            help = format!("Assign {} before the method is left{}, or take `keep self` and hand the value back.", back, tail);
+        }
         if a_view { help = format!("Assign {} (or the whole `{}`) before its block is left{}.", part, subject, tail); }
         CheckFinding { severity: CheckSeverity::Error, span, code: String::from("NK2108"), message, notes: vec![kept], help: Some(help), labels, edit: None }
     }

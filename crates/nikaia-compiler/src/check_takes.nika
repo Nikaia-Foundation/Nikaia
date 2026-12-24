@@ -1862,7 +1862,8 @@ impl CheckState {
 		}
 		let mut kept: String = f"`{subject}` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `{out.part}` was {taken.to}, and nothing has put it back."
 		// **`mut self` is the caller's too** (ADR-views-v5 D3, #1208).
-		let of_self = !a_view && subject == "self"
+		// So is a place in it (#4969).
+		let of_self = !a_view && a_root_segment(subject) == "self"
 		if of_self {
 			kept = f"The method takes `mut self`, so `self` is the caller's and is whole whenever the caller can see it. `{out.part}` was {taken.to}, and nothing has put it back."
 		}
@@ -1882,7 +1883,8 @@ impl CheckState {
 		}
 		let mut help: String = f"Assign `{subject}` (or the part) before the function is left{tail}, or build the value by value with `fn f({subject}: T) -> T`."
 		if of_self {
-			help = f"Assign {part} before the method is left{tail}, or take `keep self` and hand the value back."
+			let back = if subject == "self" { part.clone() } else { f"`{subject}`" }
+			help = f"Assign {back} before the method is left{tail}, or take `keep self` and hand the value back."
 		}
 		if a_view {
 			help = f"Assign {part} (or the whole `{subject}`) before its block is left{tail}."
