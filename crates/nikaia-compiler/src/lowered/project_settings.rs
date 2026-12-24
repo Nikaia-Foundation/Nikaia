@@ -370,6 +370,7 @@ pub fn project_settings_unproved_checks(words: &ProjectWords, flag: Option<&str>
 pub fn project_settings_of_a_dependency(words: &ProjectWords) -> ProjectWords {
     let mut changed = words.clone();
     changed.unproved_checks = String::from("allow");
+    changed.tests = false;
     changed
 }
 
