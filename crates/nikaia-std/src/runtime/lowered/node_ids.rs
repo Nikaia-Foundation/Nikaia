@@ -4,10 +4,10 @@
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn node_next() -> u32 {
-    let (next, end) = node_id::handed();
-    if next < end {
-        node_id::hand(next + 1u32, end);
-        return next;
+    let left = node_id::handed();
+    if left.0 < left.1 {
+        node_id::hand(unsafe { nikaia_std::proven::add::<u32>(left.0, 1u32) }, left.1);
+        return left.0;
     }
     node_id::built()
 }

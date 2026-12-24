@@ -12,10 +12,10 @@ use std::node_id
 
 /// The number of the next node built after parsing.
 pub fn node_next() -> u32 sync {
-	let (next, end) = node_id::handed()
-	if next < end {
-		node_id::hand(next + 1, end)
-		return next
+	let left = node_id::handed()
+	if left.0 < left.1 {
+		node_id::hand(left.0 + 1, left.1)
+		return left.0
 	}
 	return node_id::built()
 }
