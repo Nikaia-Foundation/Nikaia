@@ -45,6 +45,7 @@ fn depends_on(root: &Path) -> Vec<Dependency> {
         reachable: BTreeSet::new(),
         renames: BTreeMap::new(),
         lowered: None,
+        beneath: false,
     }]
 }
 

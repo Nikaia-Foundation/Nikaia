@@ -888,17 +888,25 @@ pub fn complete_packages(
         let mut known = Vec::new();
         for (at, package) in packages.iter_mut().enumerate() {
             let mut said = read[at].clone();
-            for (from, theirs) in read.iter().enumerate().filter(|(from, _)| *from != at) {
-                if let Some(called) = &package.called[from] {
-                    types::grammar_types_beside(&mut said, theirs, called, &words, &mut |text| {
-                        words.intern_string(text)
-                    });
+            let beside = |said: &mut types::GrammarTypesPackage, unnamed: bool| {
+                for (from, theirs) in read.iter().enumerate().filter(|(from, _)| *from != at) {
+                    if package.unnamed[from] != unnamed {
+                        continue;
+                    }
+                    if let Some(called) = &package.called[from] {
+                        types::grammar_types_beside(said, theirs, called, &words, &mut |text| {
+                            words.intern_string(text)
+                        });
+                    }
                 }
-            }
+            };
+            beside(&mut said, false);
             for (file, parsed) in package.files.iter_mut().enumerate() {
                 call_copies(parsed, file, &words, &mut said)
                     .map_err(|error| ((at, file), error))?;
             }
+            // What only the copies it takes name (#5085).
+            beside(&mut said, true);
             known.push(std::sync::Arc::new(TypedRules {
                 package: said,
                 words: words.clone(),
@@ -942,10 +950,12 @@ pub fn complete_packages(
 }
 
 /// One package of a build: its files, and what it calls each package of the
-/// build, by its place, `None` for itself and for the program.
+/// build, by its place, `None` for itself and for the program; `unnamed` marks
+/// each that its own files do not name, only a copy it takes (#5085).
 pub struct PackageFiles<'a> {
     pub files: Vec<&'a mut Parsed>,
     pub called: Vec<Option<String>>,
+    pub unnamed: Vec<bool>,
 }
 
 /// **The grammars of a library's file as the package that calls them has
@@ -975,8 +985,9 @@ fn walks_taken(
         let theirs = read.to_vec();
         let mut met = false;
         for (package, said) in packages.iter_mut().zip(read.iter_mut()) {
-            for (theirs, called) in theirs.iter().zip(&package.called) {
-                if let Some(called) = called {
+            let named = package.called.iter().zip(&package.unnamed);
+            for (theirs, (called, unnamed)) in theirs.iter().zip(named) {
+                if let Some(called) = called.as_ref().filter(|_| !unnamed) {
                     types::grammar_types_copied_beside(said, theirs, called);
                 }
             }
@@ -1034,8 +1045,12 @@ pub fn complete_package(
     files: &mut [&mut Parsed],
 ) -> std::result::Result<(), (usize, anyhow::Error)> {
     let files = files.iter_mut().map(|file| &mut **file).collect();
-    let called = vec![None];
-    complete_packages(&mut [PackageFiles { files, called }])
+    let package = PackageFiles {
+        files,
+        called: vec![None],
+        unnamed: vec![false],
+    };
+    complete_packages(&mut [package])
         .map(|_| ())
         .map_err(|((_, file), error)| (file, error))
 }
@@ -1069,14 +1084,23 @@ fn taken_by(
                 continue;
             };
             let mut on = std::collections::BTreeMap::new();
+            let mut thirds = std::collections::BTreeMap::new();
             for (there, here) in packages[from].called.iter().zip(called) {
                 if let (Some(there), Some(here)) = (there, here) {
                     types::grammar_types_handed_on(&read[from], there, here, &mut on);
+                    thirds.insert(there.clone(), here.clone());
                 }
             }
             let asked = std::mem::take(&mut wanted[from]);
-            let (files, met) = taken(&packages[from].files, asked, word, &read[from], &on)
-                .map_err(|(file, error)| ((from, file), error))?;
+            let (files, met) = taken(
+                &packages[from].files,
+                asked,
+                word,
+                &read[from],
+                &on,
+                &thirds,
+            )
+            .map_err(|(file, error)| ((from, file), error))?;
             for named in met {
                 match named.split_once("::") {
                     Some((third, named)) => {
@@ -1104,13 +1128,15 @@ fn taken_by(
 /// The grammars and functions `wanted` of a library's `files` and what they
 /// need copied with them (`grammar_packages_taken`), for a package that calls
 /// the library `called`: each file that declares some of it, by its place,
-/// and every name met, one of a third package (`on`) by its path.
+/// and every name met, one of a third package (`on`) by its path. `thirds` is
+/// what the package calls each third one, by the library's word for it.
 fn taken(
     files: &[&mut Parsed],
     mut wanted: std::collections::BTreeSet<String>,
     called: &str,
     library: &nikaia_compiler::grammar_types::GrammarTypesPackage,
     on: &std::collections::BTreeMap<String, String>,
+    thirds: &std::collections::BTreeMap<String, String>,
 ) -> std::result::Result<(TakenFiles, std::collections::BTreeSet<String>), (usize, anyhow::Error)> {
     // Written out beside the library's own types, which the copy's file has not.
     let mut whole = Vec::new();
@@ -1131,6 +1157,7 @@ fn taken(
                 &library.declared,
                 &library.made,
                 on,
+                thirds,
                 &interner,
                 &mut |text| interner.intern_string(text),
                 &mut read,
@@ -1139,7 +1166,9 @@ fn taken(
                 .iter()
                 .any(|item| !matches!(item.node, ast::Item::Import { .. }))
             {
+                let aliases = nikaia_compiler::parsed_tree::aliases_of(&items, &interner);
                 let mut copy = file.with_items(items);
+                copy.aliases = aliases;
                 copy.copied_from = Some(called.to_text());
                 out.push((at, copy));
             }

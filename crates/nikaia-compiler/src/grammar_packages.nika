@@ -52,6 +52,9 @@ struct GrammarPackagesWalk {
 	/// The library's own copies of a third package's functions, each with the
 	/// path this package calls the function by (`grammar_types_handed_on`).
 	on: collections::BTreeMap[String, String],
+	/// The third packages as the library's file calls them, an alias of a
+	/// `use` too, each with what this package calls it (#5085).
+	thirds: collections::BTreeMap[String, String],
 }
 
 impl GrammarPackagesWalk {
@@ -99,6 +102,10 @@ pub fn grammar_packages_made(
 /// `package`, those in `made` by their copies' names, and the file's `use`s,
 /// which they are written under. The copied names they reach go into `read`,
 /// and the third packages' functions of `on` they call, by their paths.
+///
+/// **A third package is written by the word the calling package has for it**
+/// (#5085): `thirds` holds each under the library's word, and the file's `use`
+/// of one is left behind with its alias.
 pub fn grammar_packages_taken(
 	items: ref Vec[Spanned[Item]],
 	wanted: ref collections::BTreeSet[String],
@@ -106,6 +113,7 @@ pub fn grammar_packages_taken(
 	names: ref collections::BTreeSet[String],
 	made: ref collections::BTreeSet[String],
 	on: ref collections::BTreeMap[String, String],
+	thirds: ref collections::BTreeMap[String, String],
 	words: ref winnow_grammar::InternerContext,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 	mut read: collections::BTreeSet[String],
@@ -118,11 +126,26 @@ pub fn grammar_packages_taken(
 		bound: [],
 		read: collections::BTreeSet(),
 		on: on.clone(),
+		thirds: thirds.clone(),
+	}
+	for item in items {
+		match item.node {
+			Item::Import { path, alias } => {
+				let third = grammar_packages_third(path, thirds, words)
+				if alias != null && third != null {
+					let word = f"{words.resolve(alias ?? path[0])}"
+					walk.thirds.insert(word, third ?? "")
+				}
+			},
+			else => {},
+		}
 	}
 	for item in items {
 		walk.bound = []
 		match item.node {
-			Item::Import { .. } => out.push(item.clone()),
+			Item::Import { path, .. } => if grammar_packages_third(path, thirds, words) == null {
+				out.push(item.clone())
+			},
 			Item::Grammar(def) => {
 				let called = f"{words.resolve(def.name)}"
 				if !def.public || !wanted.contains(called) {
@@ -323,7 +346,20 @@ fn grammar_packages_symbol(
 	if head != text && walk.theirs(intern(head), words) {
 		return intern(f"{walk.package}::{text}")
 	}
-	return name
+	let (package, rest) = text.split_once("::") ?? return name
+	let third = walk.thirds.get(package) ?? return name
+	return intern(f"{third}::{rest}")
+}
+
+/// What the calling package calls the package a `use` names, null where it is
+/// none of `thirds`: a Rust crate, or a module of `std`.
+fn grammar_packages_third(
+	path: ref Vec[winnow_grammar::Symbol],
+	thirds: ref collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	return null if path.len() != 1
+	return thirds.get(words.resolve(path[0]))?.clone()
 }
 
 fn grammar_packages_path(
@@ -335,6 +371,10 @@ fn grammar_packages_path(
 	return if path.len() == 0
 	let head = path[0]
 	if !walk.theirs(head, words) {
+		if path.len() > 1 && !walk.bound.contains(head) {
+			let third = walk.thirds.get(words.resolve(head)) ?? return
+			path[0] = intern(third)
+		}
 		return
 	}
 	let called = f"{words.resolve(head)}"

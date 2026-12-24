@@ -18,6 +18,7 @@ pub(crate) struct GrammarPackagesWalk {
     pub(crate) bound: Vec<winnow_grammar::Symbol>,
     pub(crate) read: collections::BTreeSet<String>,
     pub(crate) on: collections::BTreeMap<String, String>,
+    pub(crate) thirds: collections::BTreeMap<String, String>,
 }
 
 impl GrammarPackagesWalk {
@@ -38,13 +39,26 @@ pub fn grammar_packages_made(args: &[FnArg], words: &winnow_grammar::InternerCon
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTreeSet<String>, package: &str, names: &collections::BTreeSet<String>, made: &collections::BTreeSet<String>, on: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, read: &mut collections::BTreeSet<String>) -> Vec<Spanned<Item>> {
+pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTreeSet<String>, package: &str, names: &collections::BTreeSet<String>, made: &collections::BTreeSet<String>, on: &collections::BTreeMap<String, String>, thirds: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, read: &mut collections::BTreeSet<String>) -> Vec<Spanned<Item>> {
     let mut out: Vec<Spanned<Item>> = vec![];
-    let mut walk = GrammarPackagesWalk { package: nikaia_std::block::Text::from(package.to_string()), names: names.copy_owned(), made: made.copy_owned(), bound: vec![], read: collections::BTreeSet::new(), on: on.copy_owned() };
+    let mut walk = GrammarPackagesWalk { package: nikaia_std::block::Text::from(package.to_string()), names: names.copy_owned(), made: made.copy_owned(), bound: vec![], read: collections::BTreeSet::new(), on: on.copy_owned(), thirds: thirds.copy_owned() };
+    for item in items.iter() {
+        match &item.node {
+            Item::Import { path, alias } => {
+                let alias = *alias;
+                let third = grammar_packages_third(path, thirds, words);
+                if alias.is_some() && third.is_some() {
+                    let word = format!("{}", words.resolve(nikaia_std::index::or(alias, || (&path[0]).clone().into())));
+                    walk.thirds.insert(word, nikaia_std::index::or(third, || "".into()));
+                }
+            },
+            _ => { },
+        }
+    }
     for item in items.iter() {
         walk.bound = vec![];
         match &item.node {
-            Item::Import { .. } => { out.push(item.clone()); },
+            Item::Import { path, .. } => { if grammar_packages_third(path, thirds, words).is_none() { out.push(item.clone()); } },
             Item::Grammar(def) => {
                 let called = format!("{}", words.resolve(def.name));
                 if !def.public || !wanted.contains(nikaia_std::index::as_text(&called)) { continue; }
@@ -167,13 +181,29 @@ pub(crate) fn grammar_packages_symbol(name: winnow_grammar::Symbol, words: &winn
     let text = format!("{}", words.resolve(name));
     let head = match text.split("::").next() { Some(__nikaia_value) => __nikaia_value, None => return name };
     if head != text && walk.theirs(intern(head), words) { return intern(&format!("{}::{}", walk.package, text)); }
-    name
+    let (package, rest) = match text.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return name };
+    let third = match walk.thirds.get(nikaia_std::index::as_text(&package)) { Some(__nikaia_value) => __nikaia_value, None => return name };
+    intern(&format!("{}::{}", third, rest))
+}
+
+pub(crate) fn grammar_packages_third(path: &[winnow_grammar::Symbol], thirds: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) -> Option<String> {
+    if path.len() != 1 { return None; }
+    match thirds.get(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }
 }
 
 pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     if path.is_empty() { return; }
     let head = *unsafe { nikaia_std::proven::read(&path, (0) as usize) };
-    if !walk.theirs(head, words) { return; }
+    if !walk.theirs(head, words) {
+        if path.len() > 1 && !walk.bound.contains(&head) {
+            let third = match walk.thirds.get(nikaia_std::index::as_text(&(words.resolve(head)))) { Some(__nikaia_value) => __nikaia_value, None => return };
+            { let __nikaia_stored = intern(&third); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; }
+        }
+        return;
+    }
     let called = format!("{}", words.resolve(head));
     if walk.copied(&called) { { let __nikaia_stored = intern(&grammar_packages_made_name(&walk.package, &called)); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; } } else { path.insert(0, intern(&walk.package)); }
 }

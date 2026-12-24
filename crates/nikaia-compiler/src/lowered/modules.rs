@@ -260,6 +260,21 @@ pub fn contracts_of_today(ledger: &Ledger) -> Ledger {
     today
 }
 
+pub fn contracts_without(ledger: &Ledger, beneath: &collections::BTreeSet<String>) -> Ledger {
+    let mut seen = ledger.clone();
+    seen.functions.retain(|key, _| { !modules_is_beneath(key, beneath) });
+    seen.types.retain(|key, _| { !modules_is_beneath(key, beneath) });
+    seen.traits.retain(|key, _| { !modules_is_beneath(key, beneath) });
+    seen.implementations.retain(|key, _| { !modules_is_beneath(key, beneath) });
+    seen.constants.retain(|key, _| { !modules_is_beneath(key, beneath) });
+    seen
+}
+
+pub(crate) fn modules_is_beneath(key: &str, beneath: &collections::BTreeSet<String>) -> bool {
+    let (package, _) = match key.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    beneath.contains(nikaia_std::index::as_text(&package))
+}
+
 pub fn contracts_as_promised(contracts: &Ledger, theirs: &collections::BTreeMap<String, Ledger>) -> Ledger {
     let mut promised = contracts.clone();
     as_promised(&mut promised, &mut |key| { of_a_dependency(key, theirs) });
@@ -625,7 +640,7 @@ pub fn modules_qualify(package: Option<&str>, name: &str) -> String {
 }
 
 pub async fn modules_collect_with<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
-    let mut names: collections::BTreeSet<String> = dependencies.iter().map(|d| { nikaia_std::block::Text::from(d.name.to_string()) }).collect();
+    let mut names = modules_named_by_the_program(dependencies);
     names.extend(modules_foreign_beside(entry, host));
     let mut units = modules_package_at(entry, None, &names, &collections::BTreeMap::new(), open, host).await?;
     units.extend(modules_dependency_units(dependencies, open, host).await?);
@@ -633,12 +648,14 @@ pub async fn modules_collect_with<H: ModulesHost>(entry: &std::path::Path, depen
 }
 
 pub async fn modules_collect_program_test<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
-    let mut names: collections::BTreeSet<String> = dependencies.iter().map(|d| { nikaia_std::block::Text::from(d.name.to_string()) }).collect();
+    let mut names = modules_named_by_the_program(dependencies);
     names.extend(modules_foreign_beside(entry, host));
     let mut units: Vec<ModulesUnit> = vec![modules_read_unit(entry, None, &names, &collections::BTreeMap::new(), &ModulesStanding::InProject, open, host).await?];
     units.extend(modules_dependency_units(dependencies, open, host).await?);
     Ok(units)
 }
+
+pub(crate) fn modules_named_by_the_program(dependencies: &[ProjectMembersDependency]) -> collections::BTreeSet<String> { dependencies.iter().filter(|&d| { !d.beneath }).map(|d| { nikaia_std::block::Text::from(d.name.to_string()) }).collect() }
 
 pub(crate) async fn modules_dependency_units<H: ModulesHost>(dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
     let mut units: Vec<ModulesUnit> = vec![];

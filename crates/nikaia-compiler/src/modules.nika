@@ -515,6 +515,29 @@ pub fn contracts_of_today(ledger: ref Ledger) -> Ledger {
 	return today
 }
 
+/// **`ledger` without what the packages `beneath` declare** (#5085): the
+/// program reads those packages for the copies it holds, and its own files are
+/// checked as if it did not, since its manifest does not name them (ADR-286
+/// D21).
+pub fn contracts_without(
+	ledger: ref Ledger,
+	beneath: ref collections::BTreeSet[String],
+) -> Ledger {
+	let mut seen = ledger.clone()
+	seen.functions.retain(fn(key, _) { !modules_is_beneath(key, beneath) })
+	seen.types.retain(fn(key, _) { !modules_is_beneath(key, beneath) })
+	seen.traits.retain(fn(key, _) { !modules_is_beneath(key, beneath) })
+	seen.implementations.retain(fn(key, _) { !modules_is_beneath(key, beneath) })
+	seen.constants.retain(fn(key, _) { !modules_is_beneath(key, beneath) })
+	return seen
+}
+
+/// Whether `key` is an entry of a package of `beneath`: `walks::Mark`.
+fn modules_is_beneath(key: ref String, beneath: ref collections::BTreeSet[String]) -> bool {
+	let (package, _) = key.split_once("::") ?? return false
+	return beneath.contains(package)
+}
+
 /// **The program's contracts as its own files are checked against them**
 /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D28): every
 /// dependency's entry reads only what that package's source promised about
@@ -1213,9 +1236,7 @@ pub fn modules_collect_with[H: ModulesHost](
 	open: ref collections::BTreeMap[String, String],
 	host: ref H,
 ) -> Vec[ModulesUnit] throws {
-	let mut names: collections::BTreeSet[String] = dependencies.iter().map(fn(d) {
-		d.name.clone()
-	}).collect()
+	let mut names = modules_named_by_the_program(dependencies)
 	// **A Rust crate is a package a `use` may name** (Part III 15.2's `use
 	// image`), under the name a call writes it by (ADR-rust-boundary-1 D1).
 	names.extend(modules_foreign_beside(entry, host))
@@ -1236,9 +1257,7 @@ pub fn modules_collect_program_test[H: ModulesHost](
 	open: ref collections::BTreeMap[String, String],
 	host: ref H,
 ) -> Vec[ModulesUnit] throws {
-	let mut names: collections::BTreeSet[String] = dependencies.iter().map(fn(d) {
-		d.name.clone()
-	}).collect()
+	let mut names = modules_named_by_the_program(dependencies)
 	names.extend(modules_foreign_beside(entry, host))
 	let mut units: Vec[ModulesUnit] = [modules_read_unit(
 		entry,
@@ -1251,6 +1270,14 @@ pub fn modules_collect_program_test[H: ModulesHost](
 	)]
 	units.extend(modules_dependency_units(dependencies, open, host))
 	return units
+}
+
+/// The packages the program's own files may name: those its manifest names,
+/// not one read only for a copy (#5085, ADR-286 D21).
+fn modules_named_by_the_program(
+	dependencies: ref Vec[ProjectMembersDependency],
+) -> collections::BTreeSet[String] {
+	return dependencies.iter().filter(fn(d) { !d.beneath }).map(fn(d) { d.name.clone() }).collect()
 }
 
 /// The files of the packages a program depends on, in the order given.
