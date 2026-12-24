@@ -864,10 +864,12 @@ fn check_arguments[H: CheckHost](
 		// keep one (D37). **Any field so, not text alone** (#3306):
 		// `out.push(arm.body)` on a `Vec[ref Tree]` keeps a view of the
 		// `Tree` field, as `out.push(arm)` keeps one of the element.
+		// **And an element read by its index**, `out.push(names[at])` (#577).
 		let read_field = match given_here {
 			null => false,
 			given => match given {
 				Expr::Field { .. } => !found_here.is_a_view(),
+				Expr::Index { .. } => !found_here.is_a_view(),
 				else => false,
 			},
 		}
