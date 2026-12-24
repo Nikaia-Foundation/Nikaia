@@ -19,7 +19,7 @@ pub struct EmitCheck {
 pub fn emit_out_checks_placed(checks: &mut Vec<EmitCheck>, by: i64) { for check in checks.iter_mut() { (*check).at += by; } }
 
 pub fn emit_out_locate(entries: &[EmitMapEntry], offset: i64) -> Option<EmitMapEntry> {
-    match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match entries.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&entry| { entry.start <= offset && offset < entry.end }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
+    match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match entries.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&entry| { entry.start <= offset && offset < entry.end }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     }
@@ -190,7 +190,7 @@ impl EmitOut {
         self.shift_entries(at, text.as_bytes().len() as i64);
     }
     pub(crate) fn push_around(&mut self, text: &str, marker: &str, inner: &EmitOut) {
-        if !text.contains(AsRef::<str>::as_ref(marker)) {
+        if !text.contains(::core::convert::AsRef::<str>::as_ref(marker)) {
             self.buf.push_str(text);
             return;
         }

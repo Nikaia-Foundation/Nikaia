@@ -916,31 +916,61 @@ impl EmitState {
 			&& (segments[1] == "MIN" || segments[1] == "MAX") {
 				return integer_limit_below(segments.join("::"))
 			}
-		if segments.len() == 2 && segments[1] == "new" {
-			if unpinned && (segments[0] == "HashMap" || segments[0] == "HashSet") {
-				return f"{segments[0]}::default"
-			}
-			// **A map is made with `default`, keyed or not** (#420): it is
-			// `hashbrown`'s table, which writes `new` for no hasher this
-			// compiler names. The keyed one names its two type arguments,
-			// because only a path that names some takes the alias's default
-			// for the rest: `HashMap::default()` leaves the hasher open.
-			let chosen = self.map_name(trusting, segments[0])
-			if chosen == "HashMap" {
-				return "HashMap::<_, _>::default"
-			}
-			if chosen != segments[0] {
-				return f"{chosen}::default"
+		// A program's own `HashMap` is no map of `std`'s (#1119).
+		if segments.len() == 2
+			&& segments[1] == "new"
+			&& !self.prelude_taken.contains(segments[0]) {
+			let made = self.map_constructor(trusting, unpinned, segments[0])
+			if made != null {
+				return made
 			}
 		}
 		// **A segment Rust reserves is written raw** (ADR-298 D9), as every
 		// other name is: `task::yield` is `task::r#yield` below.
 		let mut mapped: Vec[String] = []
-		for segment in segments {
-			mapped.push(escaped_name(self.map_name(trusting, segment)))
+		for (at, segment) in segments.iter().enumerate() {
+			let named = if at == 0 { self.bare_map_name(trusting, segment) } else {
+				self.map_name(trusting, segment)
+			}
+			mapped.push(escaped_name(named))
 		}
 		let joined = mapped.join("::")
 		return unaliased_in(world.aliases, joined)
+	}
+
+	/// What makes a `HashMap` or a `HashSet` of `std`'s; `null` for any other
+	/// type.
+	fn map_constructor(ref self, trusting: bool, unpinned: bool, name: String) -> String? {
+		if unpinned && (name == "HashMap" || name == "HashSet") {
+			return f"{name}::default"
+		}
+		// **A map is made with `default`, keyed or not** (#420): it is
+		// `hashbrown`'s table, which writes `new` for no hasher this
+		// compiler names. The keyed one names its two type arguments,
+		// because only a path that names some takes the alias's default
+		// for the rest: `HashMap::default()` leaves the hasher open.
+		let chosen = self.map_name(trusting, name)
+		if chosen == "HashMap" {
+			return "HashMap::<_, _>::default"
+		}
+		if chosen != name {
+			return f"{chosen}::default"
+		}
+		return null
+	}
+
+	/// **A constructor written with its module**, `collections::HashMap()`,
+	/// without the module: `std`'s map also where the program has a type of
+	/// that name (#1119).
+	pub fn module_constructor(
+		ref self,
+		world: ref EmitWorld,
+		trusting: bool,
+		unpinned: bool,
+		name: String,
+	) -> String {
+		return self.map_constructor(trusting, unpinned, name)
+			?? self.path(world, trusting, unpinned, [name.clone(), "new"])
 	}
 
 	/// A type name as the language below writes it: a shared handle by the count
@@ -1087,7 +1117,7 @@ fn emit_bounded_with(
 		if emit_is_the_hash_bound(world, written) {
 			// **`[T: Hash]` lowers to `Hash + Eq`** (ADR-010 D13): a hash
 			// implies the equality it hashes by.
-			bounds.push("::core::hash::Hash + Eq")
+			bounds.push("::core::hash::Hash + ::core::cmp::Eq")
 		} else if !emit_is_a_shape_bound(world, written) {
 			let given = if at < args.len() { args[at].clone() } else { String() }
 			bounds.push(f"{written}{given}")

@@ -1,7 +1,7 @@
 table.md:
 ### Benchmarks Game and json: Nikaia vs. the fastest Rust, C and C++ entries
 
-Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source and keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0: each program's instructions at `x86-64-v3`, divided by those of the Rust entry. Each side is built as its users build it, linked statically: Nikaia by default, which keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11), Rust by Cargo's release default, which has no overflow checks. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.
 
 <table class="bench">
 <thead><tr><th>problem</th><th>row</th><th>Nikaia program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Rust program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Nikaia vs. Rust</th><th class="num">Nikaia vs. C</th><th class="num">Nikaia vs. C++</th></tr></thead>

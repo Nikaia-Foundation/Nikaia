@@ -393,7 +393,7 @@ impl EmitState {
                     for variant in variants.iter() {
                         let of = format!("{}::{}", world.words.resolve(name), world.words.resolve(variant.name));
                         let named = match &variant.fields {
-                            VariantFields::Named(named) => of == owner && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { each.ty.either && world.words.resolve(each.name) == wanted }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+                            VariantFields::Named(named) => of == owner && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { each.ty.either && world.words.resolve(each.name) == wanted }) { __nikaia_found = true; break; } } __nikaia_found } } }),
                             _ => false,
                         };
                         if named { return true; }
@@ -515,17 +515,27 @@ impl EmitState {
     pub fn path(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, trusting: bool, unpinned: bool, segments: &[String]) -> String {
         if segments.len() == 2 && *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } == "scalar" && *unsafe { nikaia_std::proven::read(&segments, (1) as usize) } == "from" { return String::from("nikaia_std::num::scalar_from"); }
         if segments.len() == 2 && *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } == "int" && (*unsafe { nikaia_std::proven::read(&segments, (1) as usize) } == "MIN" || *unsafe { nikaia_std::proven::read(&segments, (1) as usize) } == "MAX") { return integer_limit_below(&nikaia_std::block::Text::from(segments.join("::"))); }
-        if segments.len() == 2 && *unsafe { nikaia_std::proven::read(&segments, (1) as usize) } == "new" {
-            if unpinned && (*unsafe { nikaia_std::proven::read(&segments, (0) as usize) } == "HashMap" || *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } == "HashSet") { return format!("{}::default", *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }); }
-            let chosen = self.map_name(trusting, unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
-            if chosen == "HashMap" { return String::from("HashMap::<_, _>::default"); }
-            if chosen != *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } { return format!("{}::default", chosen); }
+        if segments.len() == 2 && *unsafe { nikaia_std::proven::read(&segments, (1) as usize) } == "new" && !self.prelude_taken.contains(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }))) {
+            let made = self.map_constructor(trusting, unpinned, unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
+            if made.is_some() { return made.unwrap(); }
         }
         let mut mapped: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        mapped.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() { mapped.push_in(escaped_name(&self.map_name(trusting, segment)), nikaia_std::block::place::Block); }
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, segment) = __nikaia_item; 
+            let named = if at == 0 { self.bare_map_name(trusting, segment) } else { self.map_name(trusting, segment) };
+            mapped.push_in(escaped_name(&named), nikaia_std::block::place::Block);
+        } } } }
         let joined = nikaia_std::block::Text::from(mapped.join("::"));
         unaliased_in(world.aliases, &joined)
     }
+    pub(crate) fn map_constructor(&self, trusting: bool, unpinned: bool, name: &str) -> Option<String> {
+        if unpinned && (name == "HashMap" || name == "HashSet") { return Some(format!("{}::default", name)); }
+        let chosen = self.map_name(trusting, name);
+        if chosen == "HashMap" { return Some(String::from("HashMap::<_, _>::default")); }
+        if chosen != name { return Some(format!("{}::default", chosen)); }
+        None
+    }
+    pub fn module_constructor(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, trusting: bool, unpinned: bool, name: &str) -> String { nikaia_std::index::or(self.map_constructor(trusting, unpinned, name), || self.path(world, trusting, unpinned, &vec![nikaia_std::block::Text::from(name.to_string()), String::from("new")]).into()) }
     pub(crate) fn written_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, crossings: bool, trusting: bool, name: &str, count: &Count) -> String {
         if name == "Shared" { return rust_name(&count); }
         if name == "Locked" {
@@ -596,10 +606,10 @@ pub(crate) fn emit_is_the_hash_bound(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
 pub(crate) fn emit_bounded_with(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, param: &GenericParam, args: &[String]) -> String {
     let name = escaped_name(world.words.resolve(param.name));
     let mut bounds: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, bound) = __nikaia_item; 
         let written = escaped_name(world.words.resolve(*bound));
-        if emit_is_the_hash_bound(world, &written) { bounds.push_in(String::from("::core::hash::Hash + Eq"), nikaia_std::block::place::Block); } else if !emit_is_a_shape_bound(world, &written) {
+        if emit_is_the_hash_bound(world, &written) { bounds.push_in(String::from("::core::hash::Hash + ::core::cmp::Eq"), nikaia_std::block::place::Block); } else if !emit_is_a_shape_bound(world, &written) {
             let given = if at < args.len() as i64 { nikaia_std::block::Text::from((*(&args[nikaia_std::index::at(at)])).to_string()) } else { String::new() };
             bounds.push_in(format!("{}{}", written, given), nikaia_std::block::place::Block);
         }

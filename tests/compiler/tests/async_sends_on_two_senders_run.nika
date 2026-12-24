@@ -1,5 +1,5 @@
 // Two tasks that send on two senders, and a sender beside a receiver, meet
-// on nothing (ADR-touch-kinds-v1 D5, #3211): each channel is named by the
+// on nothing (ADR-touch-kinds-v2 D5, #3211): each channel is named by the
 // binding that holds its end.
 use std::channel
 

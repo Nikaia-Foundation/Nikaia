@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/check_defaults.nika
 //
 // **What is computed where it is declared** (ADR-294, #125, #558, C-7, U-d3):
-// an option's default (ADR-318), a field's (ADR-331 D5), an attribute's
+// an option's default (ADR-option-default-v1), a field's (ADR-331 D5), an attribute's
 // argument (`check_attributes.nika`), every item-level `comptime` (ADR-287),
 // and a grammar's folds (ADR-grammar-parallel-v1). Free functions over the state, the world and
 // a host; the walk comes back through the hub `check_core_expr`.
@@ -69,7 +69,7 @@ fn check_defaults_a_text_for_string(value: ref Expr, want: ref Ty) -> bool {
 	}
 }
 
-/// **An option's default that is computed rather than written** (ADR-318 D1,
+/// **An option's default that is computed rather than written** (ADR-option-default-v1 D1,
 /// D7): evaluated as a `comptime` is, and refused as one is where it cannot
 /// be. A number, text, a `bool`, and a struct or a variant of those, is what
 /// the ledger records; a list as a default is not built yet, and is said to be
@@ -201,7 +201,7 @@ fn check_defaults_computed_value[H: CheckHost](
 	if said {
 		return
 	}
-	// **A list a `Vec` option would own is `NK1167`** (ADR-318 D4, D7):
+	// **A list a `Vec` option would own is `NK1167`** (ADR-option-default-v1 D4, D7):
 	// refused for what it is, as a `comptime` is, with the length the build
 	// computed in the way out.
 	let declared = ty.clone()

@@ -11,6 +11,7 @@
 // manifests, the generated workspace and what reads Cargo's JSON stay Rust,
 // behind `ProjectDriveHost`; members are named by index.
 
+use json
 use std::collections
 use std::env
 use std::fs
@@ -66,7 +67,7 @@ pub trait ProjectDriveHost {
 		at: i64,
 		no_cache: bool,
 		writes: bool,
-		crate_root: ref String,
+		crate_root: String,
 	) -> ProjectDriveLowered sync throws
 	/// **The libraries the `extern` blocks of `own` name** (ADR-324 D2), each
 	/// with the first file naming it; a file that does not read or parse
@@ -84,9 +85,9 @@ pub trait ProjectDriveHost {
 	/// Whether this is `nikaia test`'s test build of a package.
 	fn tests_build(ref self) -> bool sync
 	/// Writes `text` to stderr as it is.
-	fn eprint(ref self, text: ref String) sync
+	fn eprint(ref self, text: String) sync
 	/// Writes `text` to `path` where it differs from what is there.
-	fn write_if_changed(ref self, path: ref fs::Path, text: ref String) sync throws
+	fn write_if_changed(ref self, path: ref fs::Path, text: String) sync throws
 	/// Where the generated Rust goes.
 	fn gen_dir(ref self) -> fs::Path sync
 	/// The entry package as `cargo publish` takes it:
@@ -95,7 +96,7 @@ pub trait ProjectDriveHost {
 	/// The entry package's crate with its hand-written root (ADR-rust-boundary-1 D23):
 	/// `project_drive_spliced` over its root and its manifest, into the
 	/// crate's `src` with the `lowered` package.
-	fn write_spliced(ref self, src: ref fs::Path, lowered: ref String) sync throws
+	fn write_spliced(ref self, src: ref fs::Path, lowered: String) sync throws
 	/// `project_drive_hand_modules` over its root and its manifest: the hand
 	/// root's modules, for a test build to splice in (ADR-rust-boundary-1
 	/// D24).
@@ -125,17 +126,17 @@ pub trait ProjectDriveHost {
 	/// The machine this compiler runs on, null where it is none it knows.
 	fn host_triple(ref self) -> String? sync
 	/// Whether the toolchain has a `std` for `triple`, or cannot tell.
-	fn toolchain_can_build_for(ref self, triple: ref String) -> bool sync
+	fn toolchain_can_build_for(ref self, triple: String) -> bool sync
 	/// Writes the generated workspace of the members as lowered, its root
 	/// manifest ending in `std_tree` (`cr_std_tree_profile`): its manifest.
 	fn write_workspace(
 		ref self,
 		rust: ref Vec[String],
-		std_tree: ref String,
+		std_tree: String,
 	) -> fs::Path sync throws
 	/// **Member `at`'s manifest as a library** of the generated workspace,
 	/// over its lowered `rust`: the dependency tables a build writes for it.
-	fn member_manifest(ref self, at: i64, rust: ref String) -> String sync throws
+	fn member_manifest(ref self, at: i64, rust: String) -> String sync throws
 	/// `[features]` of the manifest (ADR-393 D2), as read.
 	fn features(ref self) -> Vec[ManifestFeature] sync
 	/// `[rust-library]` of the manifest (ADR-rust-boundary-1 D23), where it has the table.
@@ -146,7 +147,7 @@ pub trait ProjectDriveHost {
 	fn runs_without_cargo(ref self, link_flags: ref Vec[String]) -> bool sync
 	/// Compiles the entry's Rust against `std` as a dynamic library; null
 	/// where that library cannot be built.
-	fn compile_fast(ref self, rust: ref String) -> ProjectDriveFast? sync throws
+	fn compile_fast(ref self, rust: String) -> ProjectDriveFast? sync throws
 	/// The build's switches as environment variables.
 	fn settings_env(ref self) -> Vec[(String, String)] sync
 	/// What sets this project's program apart in the shared directory.
@@ -181,7 +182,7 @@ pub trait ProjectDriveHost {
 	/// Holds the user cache to its limit.
 	fn settle(ref self) sync
 	/// Says what the backend said, against the `.nika` line it was about.
-	fn report(ref self, messages: ref String) sync throws
+	fn report(ref self, messages: String) sync throws
 	/// The package's `[package] name`, where it has one.
 	fn package_name(ref self) -> String? sync
 	/// The binding asked for (`--bind`), where one was.
@@ -413,7 +414,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		&& host.target_triple().ends_with("-linux-gnu")
 	let mut archive_dirs: Vec[String] = []
 	let mut static_flags: Vec[String] = []
-	let mut archives: Vec[String] = []
+	let mut archives: Vec[LibrariesArchive] = []
 	let mut warnings: Vec[String] = []
 	for at in order {
 		let member = members[at].clone()
@@ -469,7 +470,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 				}
 			}
 			for archive in found.archives {
-				if !archives.contains(archive) {
+				if !archives.iter().any(fn(a) { a.stamp == archive.stamp }) {
 					archives.push(archive.clone())
 				}
 			}
@@ -535,9 +536,13 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// **One link for the whole program** (ADR-static-link-v1 D2): static
 	// where every archive is there, else dynamic, and the build says why. Not
 	// `check`, which links nothing, nor a test program's build, which is not
-	// the program shipped.
+	// the program shipped. The dynamic link's flags go along with the static
+	// one's: the wrapper links with them where an archive needs a library
+	// its `.pc` file does not name.
+	let mut dynamic_flags: Vec[String] = []
 	if looks && warnings.is_empty() {
 		if !static_flags.is_empty() {
+			dynamic_flags = link_flags
 			link_flags = static_flags
 		}
 	} else if !link_flags.is_empty() {
@@ -584,8 +589,8 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// **And how the C runtime is linked** (ADR-static-link-v1): a changed
 	// `[build] link` relinks the program, and so does an archive replaced
 	// since, whose code is in it.
-	let stamps = archives.join("\u{1f}")
-	let switched = f"{build}\n{backend}\n{link_flags.join(" ")}\n{linked}\n{stamps}\n{host.compiler()}\n"
+	let stamps = archives.iter().map(fn(a) { a.stamp.clone() }).join("\u{1f}")
+	let switched = f"{build}\n{backend}\n{link_flags.join(" ")}\n{dynamic_flags.join(" ")}\n{linked}\n{stamps}\n{host.compiler()}\n"
 	host.write_if_changed(switches, switched)
 
 	// **Before Cargo is handed anything** (ADR-288 D27): its own answer
@@ -674,6 +679,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		host,
 		manifest,
 		link_flags,
+		dynamic_flags,
 		linked,
 		stamps,
 		no_cache,
@@ -785,7 +791,15 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// size is known: hold the cache to its limit before a `run` starts the
 	// program (#724).
 	host.settle()
-	host.report(messages)
+	host.report(project_drive_without_link_note(messages))
+	// **The program was linked again, dynamically** (ADR-static-link-v1 D2):
+	// said by every build of it, one that built nothing among them.
+	if built_code == 0 && subcommand == "build" && !host.tests_build() && !archives.is_empty() {
+		match project_drive_link_note_in(messages) {
+			null => {},
+			(symbol, file) => host.eprint(libraries_linked_again(archives, file, symbol)),
+		}
+	}
 	// **`nikaia test --kani` verifies each test program's crate** (#3671,
 	// ADR-proof-kani-v1 D7): the build just lowered it for Kani, so the
 	// build runs `cargo kani`, on the Rust it lowered (#4208).
@@ -1156,12 +1170,14 @@ pub fn project_drive_no_std_for(triple: String) -> String {
 /// marker that makes this compiler the wrapper, where the generated Rust is,
 /// the directory Cargo builds `manifest` in (ADR-raw-sinks-1 D17 item 6),
 /// the program's tag in the `shared` directory, the libraries' flags, how
-/// the program is `linked` and the `archives` in it (ADR-static-link-v1 D2),
+/// the program is `linked`, the `archives` in it and the `dynamic_flags` it is
+/// linked with where one of them needs more (ADR-static-link-v1 D2),
 /// the cache switch, the name a loose file is shown as and the allowlist.
 fn project_drive_cargo_env[H: ProjectDriveHost](
 	host: ref H,
 	manifest: ref fs::Path,
 	link_flags: ref Vec[String],
+	dynamic_flags: ref Vec[String],
 	linked: String,
 	archives: String,
 	no_cache: bool,
@@ -1177,6 +1193,7 @@ fn project_drive_cargo_env[H: ProjectDriveHost](
 	env.push(("NIKAIA_LINK", linked))
 	if !archives.is_empty() {
 		env.push(("NIKAIA_LINK_ARCHIVES", archives))
+		env.push(("NIKAIA_LINK_FLAGS_DYNAMIC", dynamic_flags.join("\u{1f}")))
 	}
 	env.push(("NIKAIA_RUSTC_WRAPPER", "1"))
 	env.push(("NIKAIA_GEN_DIR", host.gen_dir().to_text()))
@@ -1810,7 +1827,7 @@ fn project_drive_c_library[H: ProjectDriveHost](
 	java: String?,
 	js: String?,
 	dts: String?,
-	messages: ref String,
+	messages: String,
 ) sync throws {
 	let made = host.own_dir().join("c-library")
 	project_drive_make_dir(made)
@@ -2599,7 +2616,7 @@ pub trait ProjectDriveWrapperHost {
 	/// The `.nika` source the invocation compiles; null for any other.
 	fn source_path(ref self) -> fs::Path? sync
 	/// Records the invocation, if anybody asked (`project_settings_trace`).
-	fn trace(ref self, verdict: ref String) sync
+	fn trace(ref self, verdict: String) sync
 	/// Runs the invocation as it stands: `rustc`'s exit code.
 	fn run(ref self) -> i32 sync throws
 	/// The `--crate-name` Cargo passed, where it passed one.
@@ -2631,13 +2648,13 @@ pub trait ProjectDriveWrapperHost {
 		no_cache: bool,
 	) -> Vec[(String, Vec[fs::Path], String)?] sync
 	/// Writes `text` to `path` where it differs from what is there.
-	fn write_if_changed(ref self, path: ref fs::Path, text: ref String) sync throws
+	fn write_if_changed(ref self, path: ref fs::Path, text: String) sync throws
 	/// Points the invocation at `generated` in place of the `.nika` source.
 	fn replace_source(ref self, generated: ref fs::Path) sync
 	/// The invocation's arguments.
 	fn args(ref self) -> Vec[String] sync
 	/// Adds `arg` to the invocation.
-	fn push_arg(ref self, arg: ref String) sync
+	fn push_arg(ref self, arg: String) sync
 	/// Adds `inputs` to the dependency file `rustc` wrote, where it wrote one.
 	fn record_dependencies(ref self, inputs: ref Vec[fs::Path]) sync throws
 	/// The `rustc` Cargo named, which [`run`] runs.
@@ -2649,6 +2666,9 @@ pub trait ProjectDriveWrapperHost {
 	/// Runs the invocation as [`run`] does, and keeps what `rustc` wrote to
 	/// its standard error in `said` as well, where it can be written.
 	fn run_saying(ref self, said: ref fs::Path) -> i32 sync throws
+	/// Runs `rustc` with `args` in place of the invocation's: its exit code
+	/// and what it wrote to its standard error, which is passed on to nobody.
+	fn run_held(ref self, args: ref Vec[String]) -> (i32, String) sync throws
 	/// Writes `text` to the standard error, as `rustc` would have.
 	fn eprint(ref self, text: String) sync
 }
@@ -2724,6 +2744,17 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 	let generated = gen_dir.join(name).join(f"{name}.rs")
 	host.write_if_changed(generated, rust)
 	host.replace_source(generated)
+	// **The program's lints capped, and only the program's**
+	// (`NIKAIA_CAP_LINTS`, e.g. `allow`): a build that lowers a program it
+	// knows to warn (the solver's, `scripts/solver.nika`, about 140 functions
+	// it never calls) is spared the second lowering a backend warning costs
+	// (`report`, ADR-300). `RUSTFLAGS` would cap them too, but it is part of
+	// every dependency's fingerprint: Cargo built all of them again, `std`
+	// included, outside the cached tree (#1956).
+	match env::var("NIKAIA_CAP_LINTS") {
+		null => {},
+		level => host.push_arg(f"--cap-lints={level}"),
+	}
 	// **The program links the libraries its packages name** (ADR-324 D2,
 	// D3), and only the program: a library crate is linked into it, and the
 	// build-time library is built elsewhere and never sees these (ADR-321 D14).
@@ -2731,10 +2762,9 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 	// unless the outer build says `dynamic`: the loader's start, about
 	// 200,000 instructions, is gone, and the libraries link from archives.
 	let static_libc = project_drive_static_libc(a_program, args, env::var("NIKAIA_LINK"))
+	let again = if static_libc { project_drive_link_again(host.args()) } else { null }
 	if a_program {
-		let flags: Vec[String] = (env::var("NIKAIA_LINK_FLAGS") ?? "").split("\x1f").filter(fn(f) {
-			f != ""
-		}).map(fn(f) { f.clone() }).collect()
+		let flags = project_drive_flags_in("NIKAIA_LINK_FLAGS")
 		let linking = if static_libc && !flags.is_empty() {
 			as_static_rustc_args(flags)
 		} else {
@@ -2747,26 +2777,15 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 	if static_libc {
 		host.push_arg("-Ctarget-feature=+crt-static")
 	}
-	// **The program's lints capped, and only the program's**
-	// (`NIKAIA_CAP_LINTS`, e.g. `allow`): a build that lowers a program it
-	// knows to warn (the solver's, `scripts/solver.nika`, about 140 functions
-	// it never calls) is spared the second lowering a backend warning costs
-	// (`report`, ADR-300). `RUSTFLAGS` would cap them too, but it is part of
-	// every dependency's fingerprint: Cargo built all of them again, `std`
-	// included, outside the cached tree (#1956).
-	match env::var("NIKAIA_CAP_LINTS") {
-		null => {},
-		level => host.push_arg(f"--cap-lints={level}"),
-	}
 	// **`rustc` runs only on Rust it has not compiled before** (ADR-021
 	// D14): a compiler commit that left this crate's Rust as it was finds
 	// its outputs in the second store.
 	let code = match project_drive_rustc_store(host, rust, generated) {
 		null => {
 			host.trace("rustc ran")
-			host.run()
+			project_drive_rustc_unstored(host, again)
 		},
-		store => project_drive_rustc_through(host, store),
+		store => project_drive_rustc_through(host, store, again),
 	}
 	// Cargo believes the dependency file `rustc` wrote, and `rustc` saw only
 	// the generated Rust: without the sources an edit to a `.nika` file leaves
@@ -2785,6 +2804,140 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 		host.record_dependencies(inputs)
 	}
 	return code
+}
+
+/// **The dynamic link a static one falls back to** (ADR-static-link-v1 D2):
+/// the invocation's arguments for it, and the archives of the static link,
+/// each its path, length and time.
+struct ProjectDriveLinkAgain {
+	args: Vec[String],
+	archives: Vec[String],
+}
+
+/// The fallback of a static link whose invocation, without its link flags, is
+/// `args`; null where it links no archive of a library a package names, so
+/// that no other link of it would differ.
+fn project_drive_link_again(args: Vec[String]) -> ProjectDriveLinkAgain? {
+	let archives = project_drive_flags_in("NIKAIA_LINK_ARCHIVES")
+	if archives.is_empty() {
+		return null
+	}
+	let mut all = args
+	for arg in as_rustc_args(project_drive_flags_in("NIKAIA_LINK_FLAGS_DYNAMIC")) {
+		all.push(arg)
+	}
+	return ProjectDriveLinkAgain { args: all, archives: archives }
+}
+
+/// The words the outer build put in the variable `name`, `\u{1f}` between.
+fn project_drive_flags_in(name: String) -> Vec[String] {
+	return (env::var(name) ?? "").split("\x1f").filter(fn(f) {
+		f != ""
+	}).map(fn(f) { f.clone() }).collect()
+}
+
+/// **`rustc` with a static link, and once more with a dynamic one** where the
+/// first fails because an archive needs a library its `.pc` file does not name
+/// (ADR-static-link-v1 D2): the exit code and what `rustc` said. Any other
+/// failure stands, and so does the dynamic link's own. A program linked again
+/// says so in a note among `rustc`'s messages (`project_drive_link_note`):
+/// Cargo keeps those and says them again for a program it need not build.
+fn project_drive_rustc_linking[H: ProjectDriveWrapperHost](
+	host: ref H,
+	again: ref ProjectDriveLinkAgain,
+) -> (i32, String) throws {
+	let (code, told) = host.run_held(host.args())
+	let cause = if code == 0 { null } else {
+		libraries_undefined_in(project_drive_linker_said(told), again.archives)
+	}
+	match cause {
+		null => {
+			host.eprint(told)
+			return (code, told)
+		},
+		(symbol, file) => {
+			let (linked, told) = host.run_held(again.args)
+			let mut said = told
+			if linked == 0 {
+				said.push_str(project_drive_link_note(symbol, file))
+			}
+			host.eprint(said)
+			return (linked, said)
+		},
+	}
+}
+
+/// `rustc` where the second store keeps nothing of the run, with the fallback
+/// of its link where it has one.
+fn project_drive_rustc_unstored[H: ProjectDriveWrapperHost](
+	host: ref H,
+	again: ref ProjectDriveLinkAgain?,
+) -> i32 throws {
+	match again {
+		null => return host.run(),
+		link => {
+			let (code, _) = project_drive_rustc_linking(host, link)
+			return code
+		},
+	}
+}
+
+/// What the linker wrote, from the messages of a `rustc` whose link failed:
+/// `rustc` puts it in the notes under `linking with … failed`.
+fn project_drive_linker_said(messages: String) -> String {
+	let mut said: String = ""
+	for one in diagnostics_read_json(messages) {
+		if one.level != "error" || !one.message.starts_with("linking with ") {
+			continue
+		}
+		for child in one.children {
+			said.push_str(child.message ?? "")
+			said.push_str("\n")
+		}
+	}
+	return said
+}
+
+/// What the note of a program linked again says; no message of `rustc`'s does.
+comptime PROJECT_DRIVE_LINKED_AGAIN: ref String = "nikaia linked this program dynamically"
+
+/// **The note that a program was linked again** (`project_drive_rustc_linking`):
+/// one line as `rustc` writes a message, with the symbol and the archive's file
+/// name under it. Its level is one neither Cargo nor the translator counts.
+fn project_drive_link_note(symbol: String, file: String) -> String {
+	let children = [symbol, file].iter().map(fn(text) {
+		let quoted = json::to_string(json::Value::Str(text.clone()))
+		"{\"message\":"
+			+ quoted
+			+ ",\"code\":null,\"level\":\"note\",\"spans\":[],\"children\":[],\"rendered\":null}"
+	}).join(",")
+	return "{\"$message_type\":\"diagnostic\",\"message\":\""
+		+ PROJECT_DRIVE_LINKED_AGAIN
+		+ "\",\"code\":null,\"level\":\"note\",\"spans\":[],\"children\":["
+		+ children
+		+ "],\"rendered\":\"\"}\n"
+}
+
+/// The symbol and the archive's file name of the note
+/// (`project_drive_link_note`) among Cargo's `messages`; null where none is.
+fn project_drive_link_note_in(messages: String) -> (String, String)? {
+	let line = messages.lines().find(fn(l) { l.contains(PROJECT_DRIVE_LINKED_AGAIN) })
+		?? return null
+	for one in diagnostics_read_json(line) {
+		if one.message == PROJECT_DRIVE_LINKED_AGAIN && one.children.len() == 2 {
+			return (one.children[0].message?.clone() ?? "", one.children[1].message?.clone() ?? "")
+		}
+	}
+	return null
+}
+
+/// `messages` without that note, which says nothing about the source: the
+/// program is lowered again to place what is left.
+fn project_drive_without_link_note(messages: String) -> String {
+	if !messages.contains(PROJECT_DRIVE_LINKED_AGAIN) {
+		return messages.clone()
+	}
+	return messages.lines().filter(fn(l) { !l.contains(PROJECT_DRIVE_LINKED_AGAIN) }).join("\n")
 }
 
 /// **One `rustc` invocation as the second store sees it** (ADR-021 D14):
@@ -3008,8 +3161,8 @@ fn project_drive_rustc_host(toolchain: String) -> String? {
 /// **The key of D14**: SHA256 over the toolchain (`rustc -vV`), every
 /// argument but the paths `rustc` writes to (`--out-dir`, `-C
 /// incremental`), the bytes of every `--extern` file, the C archives linked
-/// in (their paths, lengths and times, ADR-static-link-v1 D2) and the emitted
-/// Rust.
+/// in (their paths, lengths and times, ADR-static-link-v1 D2), the flags of the
+/// dynamic link it falls back to, and the emitted Rust.
 /// The compiler's identity is no part of it: it reaches the key only
 /// through the Rust it wrote. Null where a part cannot be read.
 fn project_drive_rustc_key(
@@ -3047,6 +3200,10 @@ fn project_drive_rustc_key(
 		null => {},
 		archives => text.push_str(f"archives {archives}\n"),
 	}
+	match env::var("NIKAIA_LINK_FLAGS_DYNAMIC") {
+		null => {},
+		flags => text.push_str(f"dynamic {flags}\n"),
+	}
 	text.push_str(f"rust {hash::sha256_hex(rust.bytes().collect())}\n")
 	return hash::sha256_hex(text.bytes().collect())
 }
@@ -3059,6 +3216,7 @@ fn project_drive_rustc_key(
 fn project_drive_rustc_through[H: ProjectDriveWrapperHost](
 	host: ref H,
 	store: ref ProjectDriveRustcStore,
+	again: ref ProjectDriveLinkAgain?,
 ) -> i32 throws {
 	host.use_entry(store.entry)
 	if project_drive_rustc_reused(host, store) {
@@ -3070,8 +3228,18 @@ fn project_drive_rustc_through[H: ProjectDriveWrapperHost](
 	let side = hash::sha256_hex(f"{store.out_dir.display()}\n{store.generated.display()}".bytes().collect())
 	let staging: fs::Path = f"new-{side}"
 	fs::remove(staging, store.at; recursive: true) catch {}
-	fs::create_dir(staging.join("out"), store.at; recursive: true) catch { return host.run() }
-	let code = host.run_saying(store.entry.join(staging).join("said"))
+	fs::create_dir(staging.join("out"), store.at; recursive: true) catch {
+		return project_drive_rustc_unstored(host, again)
+	}
+	let code = match again {
+		null => host.run_saying(store.entry.join(staging).join("said")),
+		link => {
+			let (code, said) = project_drive_rustc_linking(host, link)
+			// Without what it said, a hit would not warn: not recorded.
+			fs::write(staging.join("said"), store.at, said) catch { return code }
+			code
+		},
+	}
 	if code == 0 {
 		project_drive_rustc_record(store, staging)
 	}

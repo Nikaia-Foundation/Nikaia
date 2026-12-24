@@ -131,7 +131,7 @@ fn same_resource(kind: String, named: String?, unnameable: bool) -> String {
 		let name = named ?? ""
 		// A lock is named by its binding (Part II 12.2, #985), which is a
 		// name of the program's and not of the kind's; so are a channel, a
-		// task handle and a child process (ADR-touch-kinds-v1 D5).
+		// task handle and a child process (ADR-touch-kinds-v2 D5).
 		if kind == "lock" {
 			return f"both reach the lock `{name}`, and one writes it"
 		}
@@ -164,7 +164,7 @@ pub fn verdict(earlier: ref Operation, later: ref Operation) -> Verdict {
 	// Two `let`s of the same name would make the order decide which value
 	// survives. The parser allows shadowing, so this is reachable.
 	if earlier.binds != null && later.binds != null && earlier.binds == later.binds {
-		return Verdict::Shadowed(bound.clone())
+		return Verdict::Shadowed(bound)
 	}
 	for a in earlier.reaches {
 		for b in later.reaches {
@@ -190,7 +190,7 @@ pub fn verdict_beside(
 		return Verdict::DataDependency(bound.clone())
 	}
 	if earlier.binds != null && later.binds != null && earlier.binds == later.binds {
-		return Verdict::Shadowed(bound.clone())
+		return Verdict::Shadowed(bound)
 	}
 	for a in earlier.reaches {
 		for b in later.reaches {
@@ -340,7 +340,7 @@ fn fits_with_the_front(run: ref Vec[Operation], at: i64) -> bool {
 	return true
 }
 
-// The kinds of resource this compiler knows (ADR-292 D3, ADR-touch-kinds-v1
+// The kinds of resource this compiler knows (ADR-292 D3, ADR-touch-kinds-v2
 // D1). A ledger that names another is not malformed - it is a file this
 // compiler is too old to read, and D4 says what to do with an effect that
 // cannot be read.
@@ -360,7 +360,7 @@ comptime KNOWN_KINDS: Array[ref String, 12] = [
 ]
 
 // The kinds a parameter names by the **binding** it holds, not by a literal
-// (ADR-288 D23, ADR-touch-kinds-v1 D5): a lock, a channel's end, a task
+// (ADR-288 D23, ADR-touch-kinds-v2 D5): a lock, a channel's end, a task
 // handle and a child process, so the callee's `channel(self)` is the caller's
 // `channel(rx)`.
 comptime BOUND_KINDS: Array[ref String, 4] = ["lock", "channel", "handle", "process"]
@@ -377,7 +377,7 @@ pub fn named_by_binding(kind: String) -> bool {
 }
 
 /// The `std` type whose ledger entries name the resource a value of type
-/// `ty` holds (ADR-touch-kinds-v1 D5): a channel's end, a task handle or a
+/// `ty` holds (ADR-touch-kinds-v2 D5): a channel's end, a task handle or a
 /// child process; `null` for any other type.
 pub fn bound_owner(ty: String) -> String? {
 	return match ty {
@@ -581,7 +581,7 @@ fn a_call_reaches(
 		// call hands it, named by its binding as a door on it is (ADR-288
 		// D23, #2953); another, or one this call cannot name, is a lock. A
 		// channel, a handle and a child process are named so too
-		// (ADR-touch-kinds-v1 D5).
+		// (ADR-touch-kinds-v2 D5).
 		let lock = named_by_binding(touch.kind)
 		let named = touch.named?.clone()
 			?? argument_named(
@@ -1342,7 +1342,7 @@ pub fn par_report(
 			out.push_str(ref f"    par_iter {site.number}, line {line}: `{written}`\n")
 			let runs = match site.pausing {
 				null => "in pieces on the cores: no lambda of it pauses (ADR-async-v7 D25)",
-				pause => f"one task per element: a lambda of it pauses at its call of `{pause?.callee ?? ""}` (ADR-async-v7 D25)",
+				pause => f"one task per element: a lambda of it pauses at its call of `{pause.callee}` (ADR-async-v7 D25)",
 			}
 			out.push_str(ref f"        runs        {runs}\n")
 		}

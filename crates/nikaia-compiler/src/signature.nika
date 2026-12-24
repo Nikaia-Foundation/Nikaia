@@ -232,7 +232,7 @@ fn unreferenced(ty: String) -> String {
 	if trimmed.starts_with("mut ") {
 		let t: Vec[scalar] = trimmed.scalars.collect()
 		let after = slice(t, 4, t.len())
-		return after.clone()
+		return after
 	}
 	return trimmed.clone()
 }

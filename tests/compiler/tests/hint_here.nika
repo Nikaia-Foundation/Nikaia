@@ -1,0 +1,56 @@
+// `hint::here(value)` takes a value one register holds and changes nothing
+// the program computes (ADR-hint-here-v1 D1, D3).
+use std::hint
+use std::simd
+
+struct Point {
+	x: i64,
+	y: f64,
+}
+
+// A parameter and a view of a vector, read in a loop.
+fn total(step: i64, of: ref simd::Fixed[u8, 16]) -> i64 sync {
+	let mut sum = 0
+	for i in 0..<4 {
+		sum = sum + step * i
+		hint::here(sum)
+		hint::here(step)
+		hint::here(of)
+	}
+	return sum
+}
+
+fn main() throws {
+	let whole: i64 = 7 * 6
+	hint::here(whole)
+	let part: f64 = 1.5 * 3.0
+	hint::here(part)
+	let holds = whole > 40
+	hint::here(holds)
+	let zero: simd::Fixed[u8, 16] = simd::splat(0)
+	let lanes = zero.wrapping_add(simd::splat(3))
+	hint::here(lanes)
+
+	let byte: u8 = 200
+	hint::here(byte)
+	let word: u32 = 4000000000
+	hint::here(word)
+	let single: f32 = 0.25
+	hint::here(single)
+	let half: simd::Fixed[u8, 8] = simd::splat(5)
+	hint::here(half)
+	let pair: simd::Fixed[f64, 2] = simd::splat(2.5)
+	hint::here(pair)
+	let two: simd::Fixed[u8, 2] = simd::splat(9)
+	hint::here(two)
+	let widest: simd::Lanes[u8] = simd::splat(1)
+	hint::here(widest)
+	hint::here(3)
+	let point = Point { x: 11, y: 0.5 }
+	hint::here(point.x)
+	hint::here(point.y)
+
+	println(f"{whole} {part} {holds} {lanes.lane(15)}")
+	println(f"{byte} {word} {single} {half.lane(7)} {pair.lane(1)} {two.lane(1)}")
+	println(f"{widest.eq(simd::splat(1)).all()} {point.x} {point.y} {total(5, lanes)}")
+}

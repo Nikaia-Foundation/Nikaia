@@ -1,0 +1,34 @@
+// A text literal put into a hull is the hull's own text (ADR-281 D2,
+// ADR-text-representation-v2 D4, #3120), in a list or a tuple too, so it is
+// handed on as one and set to text of its own.
+struct Slot {
+	t: SharedMut[String],
+	l: Locked[String],
+}
+
+fn name(t: SharedMut[String]) -> i64 {
+	t.set("ready")
+	return 1
+}
+
+fn main() throws {
+	let t: SharedMut[String] = SharedMut("waiting")
+	println(name(t))
+	let u = SharedMut("waiting")
+	println(name(u))
+
+	u.set(f"b{2}")
+	println(u.get())
+	let s = Slot { t: SharedMut("a"), l: Locked("b") }
+	s.t.set(f"x{1}")
+	println(s.t.get())
+	let list: SharedMut[Vec[String]] = SharedMut(["a", "b"])
+	println(list.get().len())
+	let pair: SharedMut[(String, i64)] = SharedMut(("a", 7))
+	println(pair.get().1)
+	let shared: Shared[String] = Shared("ab")
+	println(shared)
+	let named = "n"
+	let v: SharedMut[String] = SharedMut(named)
+	println(v.get())
+}

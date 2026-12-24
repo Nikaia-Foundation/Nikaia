@@ -1,0 +1,28 @@
+// Two lists of which a turn fills one alone, two counts whose steps agree on
+// one path only, and the copies of two values' lists are not as long as each
+// other (#4693): no claim below but the rule given at an entry is proved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Row {\n\tcols: Vec[u32],\n\tks: Vec[i64],\n\tassert(cols.len() == ks.len())\n}\n\nfn one(xs: ref Vec[i64]) -> Row {\n\tlet mut cols: Vec[u32] = []\n\tlet mut ks: Vec[i64] = []\n\tfor x in xs {\n\t\tcols.push(1)\n\t\tif x != 0 {\n\t\t\tks.push(x)\n\t\t}\n\t}\n\tassert(cols.len() == ks.len())\n\treturn Row { cols: [], ks: [] }\n}\n\nfn uneven(xs: ref Vec[i64]) {\n\tlet mut a = 0\n\tlet mut b = 0\n\tfor x in xs {\n\t\tif x > 0 {\n\t\t\ta += 1\n\t\t\tb += 2\n\t\t} else {\n\t\t\ta += 1\n\t\t\tb += 1\n\t\t}\n\t}\n\tassert(b == 2 * a)\n\tassert(a == b)\n}\n\nfn mixed(row: ref Row, other: ref Row) {\n\tlet c = row.cols.clone()\n\tlet k = other.ks.clone()\n\tassert(c.len() == k.len())\n}\n\nfn main() {\n}\n",
+	)
+	let out = process::command(toolchain(), ["check", "--asserts", "main.nika"]).dir(tmp.path().to_text()).run()
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.contains("  assert(") {
+			println(line.trim())
+		}
+	}
+}

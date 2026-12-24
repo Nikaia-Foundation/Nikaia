@@ -219,7 +219,7 @@ fn crossing_walk(
 		Ty::Count(_) => Crossing::May,
 		// A jump hands nothing across (Part I 7.1).
 		Ty::Never => Crossing::May,
-		// What the C boundary lends lives for the call (ADR-c-boundary-v1 D5); a
+		// What the C boundary lends lives for the call (ADR-c-boundary-v2 D5); a
 		// variable nothing bound, a lambda's captures and what a sequence
 		// walks are written down nowhere.
 		Ty::Pointed { .. } => Crossing::Undecided { part: ty.text() },
@@ -361,8 +361,8 @@ fn name_the_field(field: String, answer: Crossing) -> Crossing {
 
 fn field_named_at(field: String, part: String, at: String?, why: Refusal) -> Crossing {
 	let already = at
-		?? return Crossing::MayNot { part: part.clone(), at: field.clone(), why: why.clone() }
-	return Crossing::MayNot { part: part.clone(), at: already.clone(), why: why.clone() }
+		?? return Crossing::MayNot { part: part.clone(), at: field.clone(), why: why }
+	return Crossing::MayNot { part: part.clone(), at: already.clone(), why: why }
 }
 
 // What the ledgers say about a type, by the name a program writes: the

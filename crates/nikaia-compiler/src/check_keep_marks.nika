@@ -284,6 +284,7 @@ fn keep_marks_of_closure(
 								name: symbol,
 								ty: code,
 								mutable: false,
+								is_ref: false,
 								keep: false,
 								is_comptime: false,
 								maybe_comptime: false,

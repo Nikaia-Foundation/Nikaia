@@ -93,7 +93,7 @@ pub trait ComptimeBundleHost {
 	/// `rustc --version`, once.
 	fn rustc_version(ref self) -> String sync
 	/// The dependency table of the crates `named` (space-separated).
-	fn runtime_dependencies(ref self, named: ref String) -> Vec[(String, String)] sync
+	fn runtime_dependencies(ref self, named: String) -> Vec[(String, String)] sync
 	/// The user cache, where a bundle lives.
 	fn user_cache_dir(ref self) -> fs::Path sync
 	/// Marks a cache entry used.
@@ -117,9 +117,9 @@ pub trait ComptimeBundleHost {
 	fn cpu_arch(ref self) -> String sync
 	/// What `rustc` said of the program under `key`, where it did not compile
 	/// in this process.
-	fn not_built(ref self, key: ref String) -> String? sync
+	fn not_built(ref self, key: String) -> String? sync
 	/// Keeps what `rustc` said of the program under `key`.
-	fn remember_not_built(ref self, key: ref String, detail: ref String) sync
+	fn remember_not_built(ref self, key: String, detail: String) sync
 	/// A path beside `path` that no other build writes at the same time.
 	fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
 	/// Runs `binary` with the level and architecture it reads and the
@@ -127,10 +127,10 @@ pub trait ComptimeBundleHost {
 	fn run_child(
 		ref self,
 		binary: ref fs::Path,
-		level: ref String,
-		arch: ref String,
+		level: String,
+		arch: String,
 		libraries: ref Vec[fs::Path],
-		name: ref String,
+		name: String,
 	) -> ComptimeBundleRan sync throws
 }
 

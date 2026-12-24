@@ -180,14 +180,14 @@ pub(crate) fn worst_of(worst: Crossing, answer: Crossing) -> Crossing {
 
 pub(crate) fn name_the_field(field: &str, answer: Crossing) -> Crossing {
     match answer {
-        Crossing::MayNot { ref part, ref at, why } => field_named_at(field, part, (at).as_deref(), &why),
+        Crossing::MayNot { ref part, ref at, why } => field_named_at(field, part, (at).as_deref(), why),
         _ => answer,
     }
 }
 
-pub(crate) fn field_named_at(field: &str, part: &str, at: Option<&str>, why: &Refusal) -> Crossing {
-    let already = match at { Some(__nikaia_value) => __nikaia_value, None => return Crossing::MayNot { part: nikaia_std::block::Text::from(part.to_string()), at: Some(nikaia_std::block::Text::from(field.to_string())), why: why.clone() } };
-    Crossing::MayNot { part: nikaia_std::block::Text::from(part.to_string()), at: Some(nikaia_std::block::Text::from(already.to_string())), why: why.clone() }
+pub(crate) fn field_named_at(field: &str, part: &str, at: Option<&str>, why: Refusal) -> Crossing {
+    let already = match at { Some(__nikaia_value) => __nikaia_value, None => return Crossing::MayNot { part: nikaia_std::block::Text::from(part.to_string()), at: Some(nikaia_std::block::Text::from(field.to_string())), why } };
+    Crossing::MayNot { part: nikaia_std::block::Text::from(part.to_string()), at: Some(nikaia_std::block::Text::from(already.to_string())), why }
 }
 
 pub(crate) fn ledger_type(name: &str, own: &Ledger, library: &Ledger) -> Option<TypeContract> {
@@ -203,7 +203,7 @@ pub(crate) fn in_one_ledger(name: &str, suffix: &str, ledger: &Ledger) -> Option
         None => None,
     };
     if whole.is_some() { return std::convert::identity(whole); }
-    for (key, contract) in ledger.types.iter() { if key.ends_with(AsRef::<str>::as_ref(suffix)) { return Some(contract.clone()); } }
+    for (key, contract) in ledger.types.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(suffix)) { return Some(contract.clone()); } }
     None
 }
 
@@ -343,7 +343,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     let note = nikaia_std::index::or(foreign("Shared[String]").note(), || "no note".into());
     if !(note.contains("`Shared[String]`")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"`Shared[String]`\"))", None, &[]) };
     if !(note.contains("per value")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"per value\"))", None, &[]) };
-    for word in ["lock", "Rc", "Arc", "Send"] { if !(!note.contains(AsRef::<str>::as_ref(word))) { nikaia_std::abort::assertion_failed("assert(!note.contains(word))", None, &[]) }; }
+    for word in ["lock", "Rc", "Arc", "Send"] { if !(!note.contains(::core::convert::AsRef::<str>::as_ref(word))) { nikaia_std::abort::assertion_failed("assert(!note.contains(word))", None, &[]) }; }
     let way_out = nikaia_std::index::or(foreign("Shared[String]").way_out(), || "no way out".into());
     if !(way_out.contains("a view or a copy")) { nikaia_std::abort::assertion_failed("assert(way_out.contains(\"a view or a copy\"))", None, &[]) };
     Ok(())
@@ -357,7 +357,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(note.contains("`Locked[i32]`")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"`Locked[i32]`\"))", None, &[]) };
     if !(note.contains("field `hits`")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"field `hits`\"))", None, &[]) };
     if !(note.contains("can't be passed to code the compiler knows nothing about")) { nikaia_std::abort::assertion_failed("assert(note.contains(\"can't be passed to code the compiler knows nothing about\"))", None, &[]) };
-    for word in ["Rc", "Arc", "Send", "E0277", "lifetime", "borrow"] { if !(!note.contains(AsRef::<str>::as_ref(word))) { nikaia_std::abort::assertion_failed("assert(!note.contains(word))", None, &[]) }; }
+    for word in ["Rc", "Arc", "Send", "E0277", "lifetime", "borrow"] { if !(!note.contains(::core::convert::AsRef::<str>::as_ref(word))) { nikaia_std::abort::assertion_failed("assert(!note.contains(word))", None, &[]) }; }
     let way_out = nikaia_std::index::or(refused.way_out(), || "no way out".into());
     if !(way_out.contains("Open the lock")) { nikaia_std::abort::assertion_failed("assert(way_out.contains(\"Open the lock\"))", None, &[]) };
     if !(way_out.contains("inside it")) { nikaia_std::abort::assertion_failed("assert(way_out.contains(\"inside it\"))", None, &[]) };
@@ -409,7 +409,7 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
         let mut worst = Crossing::May;
         for kind in order.iter() {
             let kind = *kind;
-            let answer = match AsRef::<str>::as_ref(&kind) {
+            let answer = match ::core::convert::AsRef::<str>::as_ref(&kind) {
                 "r" => Crossing::MayNot { part: String::from("Held"), at: None, why: Refusal::Lock },
                 "u" => Crossing::Undecided { part: String::from("?") },
                 _ => Crossing::May,

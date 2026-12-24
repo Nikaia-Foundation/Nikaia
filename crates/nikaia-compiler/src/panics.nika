@@ -147,7 +147,7 @@ fn panics_of_graph(
 			if before == Panics::Yes {
 				continue
 			}
-			let mut after: Panics = before.clone()
+			let mut after: Panics = before
 			for callee in reach.calls {
 				let theirs: Panics = answers[callee]?.clone()
 					?? (own.functions[callee]?.panics?.clone() ?? Panics::Unknown)
@@ -222,7 +222,7 @@ fn panics_of_unit(
 			if before == Panics::Yes {
 				continue
 			}
-			let mut after: Panics = before.clone()
+			let mut after: Panics = before
 			for callee in reach.calls {
 				let theirs: Panics = answers[callee]?.clone()
 					?? stored[callee]?.clone()

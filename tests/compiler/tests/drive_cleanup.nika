@@ -58,6 +58,11 @@ fn test_lane(repo: String, name: String) -> String throws {
 	return lane
 }
 
+// A process id a shell printed, sent to `kill` only where it is no option.
+fn end(pid: String) throws {
+	if process::is_operand(pid) { process::command("kill", [pid]).run() }
+}
+
 fn main() throws {
 	let repo = root()
 	let nikaia = toolchain(repo)
@@ -115,7 +120,7 @@ fn main() throws {
 		nikaia,
 		["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"],
 	).dir(tmp.path().to_text()).envs(env.clone()).run()
-	process::command("kill", [pid]).run()
+	end(pid)
 	println(busy.stdout.trim())
 	let kept = fs::exists("target/debug", tmp)
 	println(f"target/debug with a cargo running: {kept}")
@@ -163,7 +168,7 @@ fn main() throws {
 			"target/ledger-target/fast",
 		],
 	).dir(tmp.path().to_text()).envs(env).run()
-	process::command("kill", [builder]).run()
+	end(builder)
 	println(held.stdout.trim())
 	println(f"incremental with a cargo building there: {fs::exists("target/ledger-target/fast/incremental", tmp)}")
 	// Before an agent (a dry run of a NEXT line): under 6 GB free the cleanup
@@ -293,7 +298,7 @@ fn main() throws {
 			"docs/briefs/lane",
 		],
 	).dir(g).envs(genv).run()
-	process::command("kill", [user]).run()
+	end(user)
 	println(lane.stdout.trim().split("\n").collect()[0])
 	for i in 0..<shas.len() {
 		println(f"bins of HEAD~{i}: {fs::exists(f"target/bins/{shas[i]}", git)}")

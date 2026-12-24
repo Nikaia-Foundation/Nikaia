@@ -121,7 +121,7 @@ pub struct TouchGraph {
     pub reaches: collections::BTreeMap<String, Reach>,
 }
 
-pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
+pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, args, body, .. } => {
@@ -178,7 +178,7 @@ pub(crate) fn touches_of_graph(graph: &TouchGraph) -> collections::BTreeMap<Stri
     touches_of(&unknown, &outside, &calls)
 }
 
-pub fn touches_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(i64, &Expr) -> Vec<Expr>) {
+pub fn touches_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
     let mut graph = TouchGraph { methods: collections::BTreeMap::new(), reaches: collections::BTreeMap::new() };
     for (key, calls) in resolved.iter() {
         let called = MethodsCalled { resolved: calls.resolved.copy_owned(), unseen: calls.unresolved || calls.unchecked_pointer, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new() };
@@ -477,7 +477,7 @@ pub(crate) fn covered_by_bound_calls(callee: &str, contract: Option<&FnContract>
     let mut seen = false;
     for call in doors.bound_calls.iter() {
         let key = format!("{}::{}", call.owner, call.method);
-        if callee.starts_with(AsRef::<str>::as_ref(&key)) {
+        if callee.starts_with(::core::convert::AsRef::<str>::as_ref(&key)) {
             seen = true;
             if doors.loose.contains(nikaia_std::index::as_text(&call.method)) { return false; }
         }
@@ -519,7 +519,7 @@ pub(crate) fn absorb(contract: Option<&FnContract>, literals: &[Option<String>],
 }
 
 #[inline(always)]
-pub(crate) fn lock_doors(args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, own: &Ledger) -> LockDoors {
+pub(crate) fn lock_doors(args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger) -> LockDoors {
     let mut doors = no_doors();
     for arg in args.iter() {
         let name = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
@@ -538,14 +538,14 @@ pub(crate) fn lock_doors(args: &[FnArg], body: &Block, names: &winnow_grammar::I
 
 pub(crate) fn no_doors() -> LockDoors { LockDoors { locks: collections::BTreeSet::new(), held: collections::BTreeMap::new(), values: collections::BTreeSet::new(), named: vec![], other: false, bound: collections::BTreeMap::new(), bound_calls: vec![], loose: collections::BTreeSet::new() } }
 
-pub(crate) fn doors_in_block(block: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, doors: &mut LockDoors) {
+pub(crate) fn doors_in_block(block: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, doors: &mut LockDoors) {
     for stmt in block.stmts.iter() {
         for expr in check_visit_stmt(&stmt.node) { door_at(expr, names, &mut &mut *holes_of, doors); }
         for inner in check_visit_stmt_blocks(&stmt.node) { doors_in_block(inner, names, &mut &mut *holes_of, doors); }
     }
 }
 
-pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, doors: &mut LockDoors) {
+pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, doors: &mut LockDoors) {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -657,7 +657,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
                 return Ok(());
             },
         };
-        if !(AsRef::<str>::as_ref(&(touch.text())) == AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(touch.text() == written)", None, &[("touch.text()", (&&nikaia_std::abort::Operand(&(touch.text()))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) };
+        if !(::core::convert::AsRef::<str>::as_ref(&(touch.text())) == ::core::convert::AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(touch.text() == written)", None, &[("touch.text()", (&&nikaia_std::abort::Operand(&(touch.text()))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) };
     }
     Ok(())
 }

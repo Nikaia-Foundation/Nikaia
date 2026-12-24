@@ -632,7 +632,7 @@ fn parameter_list(names: ref Vec[String]) -> String {
 		if k > 0 {
 			out.push_str(", ")
 		}
-		let one = names[k].clone()
+		let one = names[k]
 		out.push_str(ref f"`:{one}`")
 	}
 	return out

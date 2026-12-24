@@ -1014,6 +1014,13 @@ impl CheckState {
 			self.facts.map_keys.insert((node_key(index), writing), form)
 			return
 		}
+		// **Text in the brackets of a map keyed by an `fs::Path`** is looked up
+		// as a view of a name (ADR-319 D2, #1116).
+		let named = text_as_a_path(found, keys) >= 0
+		if named && !writing {
+			self.facts.map_keys.insert((node_key(index), false), FactKeyForm::PathView)
+			return
+		}
 		if keys.is_a_view() {
 			// **Text read out of a map keyed by views of text** - its own, a
 			// view, a name lent either - is looked up as the `str` it holds,
@@ -1042,7 +1049,7 @@ impl CheckState {
 				)
 				self.hands_over(world, index, found, "used as a map key", span)
 			}
-			form = FactKeyForm::Handed
+			form = if named { FactKeyForm::PathKept } else { FactKeyForm::Handed }
 		} else if self.a_key_read_as_it_is(world, found, index) {
 			// **A name that is a view below whatever its type says**, a
 			// parameter the function is lent (ADR-279), or a `let` over a

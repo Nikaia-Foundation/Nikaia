@@ -1,4 +1,4 @@
-// Two tasks that read the clock meet on nothing (ADR-touch-kinds-v1 D3,
+// Two tasks that read the clock meet on nothing (ADR-touch-kinds-v2 D3,
 // #3211): `clock` is a read, and two reads do not conflict.
 use std::time
 

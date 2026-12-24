@@ -1078,7 +1078,7 @@ fn a_package_is_depended_on_by_path() {
 
 /// **A package's own type is constructed through the package that declares it**
 /// (Part I 4.2, [ADR-140](../../../docs/specification/adr/adr-140.md) D2), and
-/// the whole of [ADR-289](../../../docs/specification/adr/adr-289.md)'s shape
+/// the whole of [ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md)'s shape
 /// runs on top of it.
 ///
 /// **Found by writing the shape that record prints.** `tiny::Server()` lowered
@@ -1800,7 +1800,7 @@ fn a_warning_reaches_the_user_once_and_in_nikaia_terms() {
 ///
 /// The diamond test above proves path dependencies work; it builds its packages
 /// in a scratch directory, which means the mechanism is covered and no example
-/// of it was. [ADR-289](../../../docs/specification/adr/adr-289.md) made `http` a
+/// of it was. [ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md) made `http` a
 /// package and §4 said in as many words that the package did not exist — so
 /// `use http` answered *"no dependency is called `http`"* and a reader had
 /// nothing to copy.
@@ -1815,8 +1815,8 @@ fn a_warning_reaches_the_user_once_and_in_nikaia_terms() {
 /// a `type = "rust"` one is handed to Cargo verbatim (ADR-002 D1) and is
 /// therefore relative to the *generated* manifest under `target/nikaia/build/`.
 /// `examples/foreign-runtime/serve` climbs four levels; this climbs one.
-/// **And it is a server now** ([ADR-289](../../../docs/specification/adr/adr-289.md)
-/// D5), which is what this test grew into: it used to build the pair and read
+/// **And it is a server now** ([ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md)
+/// D1), which is what this test grew into: it used to build the pair and read
 /// one rendered response off stdout, because there was nothing to hand a
 /// response to.
 ///
@@ -1864,7 +1864,7 @@ fn the_http_package_serves_its_example() {
     );
 
     // **The query string is its own question, and nothing is not an empty
-    // string** ([ADR-289](../../../docs/specification/adr/adr-289.md) D20).
+    // string** ([ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md) D19).
     let (status, body) = ask(&address, b"GET /?name=Ada HTTP/1.1\r\nhost: x\r\n\r\n");
     assert_eq!(status, "HTTP/1.1 200 OK");
     assert_eq!(body, "Hello, Ada", "the handler read the query string");
@@ -1882,7 +1882,7 @@ fn the_http_package_serves_its_example() {
     );
     assert_eq!(body, "not found");
 
-    // **A file the program never read** (ADR-289 D23, D27, D28): its size is
+    // **A file the program never read** (ADR-http-body-v1 D2, D6, D7): its size is
     // the `content-length`, its type follows its extension, a file that is not
     // there is a 500 and a name that leaves its root a 404, each settled before
     // the status line.
@@ -1921,8 +1921,8 @@ fn the_http_package_serves_its_example() {
     for (asked, expected, why) in [
         (
             b"PUT /x HTTP/1.1\r\nhost: x\r\n\r\n".to_vec(),
-            "HTTP/1.1 400 Bad Request",
-            "400 a method this does not answer",
+            "HTTP/1.1 501 Not Implemented",
+            "501 a method this does not answer",
         ),
         (
             b"GET / HTTP/9.9\r\nhost: x\r\n\r\n".to_vec(),
@@ -1956,7 +1956,7 @@ fn the_http_package_serves_its_example() {
             // Over `body_cap`'s 1 MiB, refused for **saying** so: not a byte of
             // the body is read first, which is the only point at which refusing
             // is cheap.
-            b"POST / HTTP/1.1\r\ncontent-length: 99999999\r\n\r\n".to_vec(),
+            b"POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 99999999\r\n\r\n".to_vec(),
             "HTTP/1.1 413 Content Too Large",
             "413 a body over the cap",
         ),
@@ -1997,7 +1997,7 @@ fn the_address_it_printed(server: &mut std::process::Child) -> String {
 /// One request on its own connection, answered as a status line and a body.
 ///
 /// **Read up to the end of the answer, not of the connection**: the server
-/// keeps an HTTP/1.1 connection open for the next request (ADR-326 D9), so
+/// keeps an HTTP/1.1 connection open for the next request (ADR-http-server-v1 D7), so
 /// reading to the end waited out the 20-second timeout on every request -
 /// the test took five minutes for a few seconds of work. The answer ends after
 /// its `content-length`; a refusal closes the connection, which ends it too.

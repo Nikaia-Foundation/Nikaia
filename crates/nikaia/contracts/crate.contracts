@@ -10,6 +10,11 @@ inference = "described"
 [type."parser::Parsed"]
 pub = false
 
+# The typed grammar rules of a package, read once and shared by its files
+# (`parser/mod.rs`, #3583).
+[type."parser::TypedRules"]
+pub = false
+
 # A failure of the Rust left in the crate, already rendered for the reader.
 [type."anyhow::Error"]
 pub = false

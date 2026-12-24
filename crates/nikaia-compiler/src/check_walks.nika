@@ -897,7 +897,7 @@ fn check_walks_lock_named(
 }
 
 // A method of a channel's end, a task handle or a child process called on
-// the local or parameter that holds it (ADR-touch-kinds-v1 D5): what the
+// the local or parameter that holds it (ADR-touch-kinds-v2 D5): what the
 // type's entry in `std`'s ledger says of its `self` is that binding's, so
 // `tx.send(1)` and `other.send(2)` meet on nothing and two sends on `tx`
 // meet. Where the entry says nothing, it is no door and the ledger walk

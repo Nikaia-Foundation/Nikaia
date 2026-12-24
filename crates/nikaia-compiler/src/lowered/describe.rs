@@ -239,8 +239,8 @@ pub(crate) fn method_entry(method: &RustMethod, key: &str, crate_word: &str, par
 
 pub(crate) fn holds_unknown(ty: &Ty) -> bool {
     match ty {
-        Ty::Named { name: _, args, view: _ } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { holds_unknown(one) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { holds_unknown(one) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Named { name: _, args, view: _ } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { holds_unknown(one) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { holds_unknown(one) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => ty.is_unknown(),
     }
 }
@@ -301,7 +301,7 @@ pub fn describe_adopt_refusal(declared: &str, crate_word: &str, shipped: &std::p
     if ledger.sources.is_empty() { return Some(format!("`{}`'s shipped {} has no `[sources]` in {} beside it, so nothing says which sources it was reviewed against.", declared, nikaia_std::fs::path::display(&(shipped)), nikaia_std::fs::path::display(&(derived)))); }
     let now: collections::BTreeMap<String, String> = files.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), hash::sha256_hex(entry.1.as_bytes())) }).collect();
     let all: collections::BTreeSet<String> = now.keys().chain(ledger.sources.keys()).map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect();
-    let moved: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&file| { now.get(nikaia_std::index::as_text(&file)) != ledger.sources.get(nikaia_std::index::as_text(&file)) }) { continue; } 
+    let moved: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&file| { now.get(nikaia_std::index::as_text(&file)) != ledger.sources.get(nikaia_std::index::as_text(&file)) }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let first = match moved.first() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let more = match moved.len() as i64 {
@@ -328,7 +328,7 @@ pub fn describe_rust_dependency(manifest: &ManifestFile, crate_word: &str) -> Re
 }
 
 pub fn describe_unanswered(names: &collections::BTreeSet<String>, crate_word: &str, ledger: &Ledger) -> Vec<String> {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { format!("{}::{}", crate_word, name) }); 
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { format!("{}::{}", crate_word, name) }); 
 if !__nikaia_apply(&__nikaia_item, move |name| { !ledger.functions.contains_key(nikaia_std::index::as_text(&name)) && !ledger.types.contains_key(nikaia_std::index::as_text(&name)) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 

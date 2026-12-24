@@ -78,7 +78,7 @@ pub(crate) fn function_views(item: &Item, target: Option<&str>, names: &winnow_g
     held
 }
 
-pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
+pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
     let mut solved: collections::BTreeMap<String, Vec<Held>> = collections::BTreeMap::new();
     let mut package = PackageTypes::empty();
     for view in units.iter() { declare_unit(view.words, view.items, &mut package); }
@@ -153,13 +153,13 @@ pub(crate) fn lent_text(held: Vec<Held>, item: &Item, key: &str, own: &Ledger, l
 pub(crate) fn lent_arguments(held: Vec<Held>, has_receiver: bool, args: &[FnArg], contract: &FnContract, library: &Ledger, names: &winnow_grammar::InternerContext) -> Vec<Held> {
     let copying: Vec<&Ledger> = vec![library];
     let shift: i64 = if has_receiver { 1 } else { 0 };
-    let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |arg| { nikaia_std::block::Text::from(names.resolve(arg.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    let lent: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match 0..args.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { a_plain_text_parameter((&args[nikaia_std::index::at(at)]), names) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |h| { h.position == *(&params[nikaia_std::index::at(at)]) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && lends_in_own(contract, at + shift, &copying) }) { continue; } 
+    let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |arg| { nikaia_std::block::Text::from(names.resolve(arg.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let lent: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..args.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { a_plain_text_parameter((&args[nikaia_std::index::at(at)]), names) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |h| { h.position == *(&params[nikaia_std::index::at(at)]) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && lends_in_own(contract, at + shift, &copying) }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { nikaia_std::block::Text::from((*(&params[nikaia_std::index::at(at)])).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if lent.is_empty() { return held; }
     let mut out: Vec<Held> = held.iter().filter(|&h| { h.position == "self" }).cloned().collect::<Vec<_>>();
     for name in params.iter() {
-        let found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&h| { h.position == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
+        let found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&h| { h.position == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
         if found.is_some() {
             out.push(match match found {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -191,7 +191,7 @@ pub(crate) fn declares_text(names: &winnow_grammar::InternerContext, ty: Option<
     names.resolve(written.name) == "String" && written.generics.is_empty() && !written.is_view && !written.is_nullable
 }
 
-pub fn makes_a_buffer(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dyn FnMut(&str) -> String) -> Buffer {
+pub fn makes_a_buffer(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String) -> Buffer {
     match expr {
         Expr::MethodCall { method, receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; a_method_buffer(asked.names.resolve(method), receiver) },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); a_call_buffer(func, asked, &mut &mut *unaliased) },
@@ -222,7 +222,7 @@ pub(crate) fn a_method_buffer(method: &str, receiver: &Expr) -> Buffer {
     Buffer::None
 }
 
-pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String) -> Buffer {
+pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Buffer {
     let name = match func {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
         Expr::Path(segments, _) => unaliased(&joined_segments(segments, asked.names)),
@@ -456,7 +456,7 @@ pub(crate) fn tether_test_fn(words: &winnow_grammar::InternerContext, name: &str
         let call = Expr::Call { func: nikaia_std::block::Boxed::new(called), args: vec![], config: vec![], id: node_id::NodeId::fresh() };
         stmts.push(Spanned { node: Stmt::Expr(call), span: Span::nowhere(), doc: None, attributes: vec![] });
     }
-    let args: Vec<FnArg> = vec![FnArg { name: words.intern_string(param), ty: text, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::nowhere(), attributes: vec![] }];
+    let args: Vec<FnArg> = vec![FnArg { name: words.intern_string(param), ty: text, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::nowhere(), attributes: vec![] }];
     let item = Item::Fn { name: Some(words.intern_string(name)), generics: vec![], receiver: None, args, config: vec![], spread: None, ret_type, body: Block { stmts }, is_sync: false, sync_by: vec![], is_public: false, can_throw: false, is_extern: false, ret_from: vec![] };
     Spanned { node: item, span: Span::nowhere(), doc: None, attributes: vec![] }
 }
@@ -479,7 +479,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let arms: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let pushes: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let weights: collections::BTreeMap<i64, bool> = collections::BTreeMap::new();
-    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, weights: &weights }];
+    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, weights: &weights, copied_from: None }];
     let mut whole = own.clone();
     tether_infer(&mut whole, &units, &Ledger::blank());
     let borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();

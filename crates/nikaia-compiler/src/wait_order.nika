@@ -905,7 +905,7 @@ fn wait_order_edges(walk: ref WaitOrderWalk) -> Vec[WaitOrderEdge] sync {
 		}
 		let mut id = 0
 		while id < walk.ends.len() {
-			let end = walk.ends[id].clone()
+			let end = walk.ends[id]
 			let owed = wait_order_owed(end)
 			if owed != "" && !wait_order_exempt(end, wait.node)
 				&& wait_order_held(walk, wait.task, id, here) {
@@ -961,7 +961,7 @@ fn wait_order_held(walk: ref WaitOrderWalk, task: i64, id: i64, here: i64) -> bo
 	let mut stops: Vec[i64] = []
 	let mut at = 0
 	while at < walk.events.len() {
-		let event = walk.events[at].clone()
+		let event = walk.events[at]
 		if event.task == task {
 			match event.step {
 				WaitOrderStep::Bind => {
@@ -1232,7 +1232,7 @@ fn wait_order_report_race(
 			})
 		}
 	}
-	labels.push(CheckLabel { span: at.clone(), word: "", text: "no arm has an order", main: true })
+	labels.push(CheckLabel { span: at, word: "", text: "no arm has an order", main: true })
 	state.findings.push(CheckFinding {
 		severity: CheckSeverity::Error,
 		span: at,

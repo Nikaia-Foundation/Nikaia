@@ -256,7 +256,7 @@ fn check_core_places_a_named_field(
 			state.facts.boxed_reads.insert(id_of(expr) as i64)
 		}
 	}
-	// **A handle has no fields** (ADR-c-boundary-v1 D7).
+	// **A handle has no fields** (ADR-c-boundary-v2 D7).
 	if state.opaque_handles.contains(ty) {
 		state.a_handle_has_nothing_inside(ty, f"the field `{field}`", span)
 		return Ty::Unknown
@@ -820,6 +820,8 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			} else {
 				state.hands_over(world, v, given, to, span)
 			}
+			// **A name put whole into a boxed field may keep its box** (#4763).
+			state.a_box_moved_in(world, name, -1, field, v, given, want)
 		}
 	}
 	// **A handle on a shared value stored by value is duplicated**
@@ -2052,7 +2054,7 @@ fn check_pos_source_param(signature: ref Signature, at: i64) -> i64 sync {
 	if single >= 0 {
 		return single
 	}
-	let named: ref String = signature.params[at].0
+	let named = signature.params[at].0
 	for (position, source) in signature.pos_from {
 		if position == named {
 			return check_pos_param_named(signature.params, source)
@@ -2942,7 +2944,7 @@ fn check_core_index_of(
 		}
 		return Ty::Named { name: "Array", args: [args[0].clone()], view: true }
 	}
-	// **And no indexing** (ADR-c-boundary-v1 D7).
+	// **And no indexing** (ADR-c-boundary-v2 D7).
 	if state.opaque_handles.contains(name) {
 		state.a_handle_has_nothing_inside(name, "an index", span)
 		return Ty::Unknown

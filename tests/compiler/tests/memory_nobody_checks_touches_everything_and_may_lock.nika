@@ -1,4 +1,4 @@
-// ADR-pointers-v1 D8, ADR-c-boundary-v1 D4, #3868: what the compiler cannot
+// ADR-pointers-v1 D8, ADR-c-boundary-v2 D4, #3868: what the compiler cannot
 // see is fail-closed in the ledger. A C declaration gets `locks` may; a body
 // that reads or writes through memory from `raw::alloc` (or C, or
 // `raw::from_address`) touches everything and may take a lock, and so do its
