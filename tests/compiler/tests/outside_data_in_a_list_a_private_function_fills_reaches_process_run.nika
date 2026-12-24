@@ -16,7 +16,7 @@ fn each(words: Vec[String]) throws {
 	for a in words {
 		again.push(a.clone())
 	}
-	print(process::run("echo", again).stdout)
+	print(process::command("echo", again).run().stdout)
 }
 
 fn picked(words: Vec[String]) throws {
@@ -26,7 +26,7 @@ fn picked(words: Vec[String]) throws {
 		again.push(words[i].clone())
 		i += 1
 	}
-	print(process::run("echo", again).stdout)
+	print(process::command("echo", again).run().stdout)
 }
 
 fn main() throws {
