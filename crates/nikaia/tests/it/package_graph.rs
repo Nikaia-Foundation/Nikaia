@@ -39,7 +39,7 @@ fn project(name: &str, files: &[(&str, &str)]) -> (PathBuf, PathBuf) {
 fn contracts(name: &str, files: &[(&str, &str)]) -> Ledger {
     let (dir, entry) = project(name, files);
     let program = Program::read(&entry).expect("the program reads");
-    let contracts = program.contracts.clone();
+    let contracts = (*program.contracts).clone();
     let _ = std::fs::remove_dir_all(dir);
     contracts
 }
