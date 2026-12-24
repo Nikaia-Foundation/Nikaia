@@ -1277,6 +1277,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.failing_cleanups_said();
     state.element_parts_in_tuples_said();
     state.a_part_left_out();
+    landed_reads_decided(state, world, body);
     state.concatenated_names_read_again();
     state.handles_read_again();
     state.needless_place_clones_said();
@@ -1290,6 +1291,9 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.reads_on_paths.clear();
     state.flow.read_index.clear();
     state.flow.statement_changes.clear();
+    state.flow.landings.clear();
+    state.flow.landed_reads.clear();
+    state.flow.landed_ends.clear();
     state.lent_lets.clear();
     state.got_past_a_jump.clear();
     state.a_task_took_what_is_used_again();

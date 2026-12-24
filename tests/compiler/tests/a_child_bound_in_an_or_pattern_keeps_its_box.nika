@@ -1,0 +1,35 @@
+// #4763 (ADR-246 D2, D3): a child each alternative of an or-pattern binds out
+// of a boxed part of the same type stays shut while it is only moved: the
+// branch that puts it back takes the box bare. Inserting 1 under 3 under 5
+// asks for the two boxes of the new leaf and one for each node rebuilt on
+// the spine; the weighted sum shows each child in its place.
+use std::mem
+
+enum Tree { Leaf, Red(Tree, i64, Tree), Black(Tree, i64, Tree) }
+
+fn ins(t: Tree, k: i64) -> Tree {
+	match t {
+		Tree::Leaf => Tree::Red(Tree::Leaf, k, Tree::Leaf),
+		Tree::Red(l, x, r) | Tree::Black(l, x, r) => {
+			if k < x { return Tree::Black(ins(l, k), x, r) }
+			return Tree::Black(l, x, ins(r, k))
+		},
+	}
+}
+
+fn sum(t: Tree) -> i64 {
+	return match t {
+		Tree::Red(l, x, r) => sum(l) * 3 + x + sum(r) * 7,
+		Tree::Black(l, x, r) => sum(l) * 5 + x + sum(r) * 11,
+		Tree::Leaf => 0,
+	}
+}
+
+fn main() throws {
+	let t = ins(ins(ins(Tree::Leaf, 5), 3), 8)
+	let before = mem::allocations()
+	let t2 = ins(t, 1)
+	let after = mem::allocations()
+	println(f"weighted sum {sum(t2)}")
+	println(f"allocations: {after - before}")
+}

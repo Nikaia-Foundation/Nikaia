@@ -1026,6 +1026,17 @@ mod check_name_in_text_lowered {
 pub use check_name_in_text_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_named_walk_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_named_walk.rs");
+}
+#[allow(unused_imports)]
+pub use check_named_walk_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_names_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2269,6 +2280,17 @@ mod keeps_lowered {
 pub use keeps_lowered::*;
 
 #[allow(unsafe_code)]
+mod landed_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/landed.rs");
+}
+#[allow(unused_imports)]
+pub use landed_lowered::*;
+
+#[allow(unsafe_code)]
 mod leaves_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2896,6 +2918,17 @@ mod prover_walk_lowered {
 pub use prover_walk_lowered::*;
 
 #[allow(unsafe_code)]
+mod rebuild_trees_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rebuild_trees.rs");
+}
+#[allow(unused_imports)]
+pub use rebuild_trees_lowered::*;
+
+#[allow(unsafe_code)]
 mod rebuilds_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3521,6 +3554,7 @@ pub mod check_main {}
 pub mod check_may_fail {}
 pub mod check_members {}
 pub mod check_name_in_text {}
+pub mod check_named_walk {}
 pub mod check_names {}
 pub mod check_narrow {
     #[allow(unused_imports)]
@@ -3841,6 +3875,10 @@ pub mod keeps {
     #[allow(unused_imports)]
     pub use super::{KeepsBody, uses_in, KeepsColumn, KeepsKeeper, KeepsImplRow, KeepsIndexes, KeepsFound, keeps_infer};
 }
+pub mod landed {
+    #[allow(unused_imports)]
+    pub use super::{keeps_lands, lands_places, Landing, LandedEnd};
+}
 pub mod leaves {}
 pub mod ledger {
     #[allow(unused_imports)]
@@ -4063,6 +4101,10 @@ pub mod prover_walk {
     #[allow(unused_imports)]
     pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
 }
+pub mod rebuild_trees {
+    #[allow(unused_imports)]
+    pub use super::{CheckTreeCall};
+}
 pub mod rebuilds {
     #[allow(unused_imports)]
     pub use super::{keeps_rebuilds, rebuilds_parameter, CheckRebuildCall};
@@ -4273,4 +4315,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "79997ffe631bf7af80b756f89d3cd0d3d19cd4dcc297e786086030e14d9228f1";
+pub const LOWERED_DIGEST: &str = "134576192e8942797276ec9093542746d29d8d45207a9dddb4f80fc5a6cf79e8";

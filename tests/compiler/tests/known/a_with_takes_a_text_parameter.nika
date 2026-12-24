@@ -1,0 +1,15 @@
+// Known defect: `with` refuses a text parameter that the struct literal takes (#4864)
+
+struct Named { text: String }
+
+fn g(n: Named, text: String) -> i64 {
+	let m = n with { text: text }
+	return m.text.bytes.len()
+}
+
+fn main() throws {
+	let s = f"ab{1}"
+	let n = Named { text: f"c{2}" }
+	println(g(n, s))
+	println(s)
+}

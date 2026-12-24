@@ -321,6 +321,16 @@ impl EmitState {
 		}
 	}
 
+	/// **The names built up whole by the statement that starts at `start`**
+	/// (`unwalked_after`, ADR-327 D18) are bound again as views: the end of
+	/// the turn or of the task gives their memory back, so no drop walks it.
+	fn emit_unwalked_after(ref self, mut out: EmitOut, start: i64) {
+		for name in self.facts.unwalked_after.get(start)?.clone() ?? [] {
+			let local = self.emit_stmt_local(name)
+			out.push(f" #[allow(unused_variables)] let {local} = &*::core::mem::ManuallyDrop::new({local});")
+		}
+	}
+
 	/// A block as it is written, with no settle point after it.
 	///
 	/// **A kept name is one in its own block** (#1073): a `let` inside that
@@ -629,6 +639,7 @@ impl EmitState {
 			))
 			self.emit_view_list_drops(out, block.stmts[i].span.start as i64)
 			self.emit_view_list_rebinds(out, block.stmts[i].span.start as i64)
+			self.emit_unwalked_after(out, block.stmts[i].span.start as i64)
 			// The mark taken last is gone back to first.
 			for (ends, mark) in given_back {
 				if ends == i {
@@ -739,6 +750,23 @@ impl EmitState {
 		}
 	}
 
+	/// **The place a push gave its value**, bound after it where a later read
+	/// of the value is the element's (ADR-views-v5 D37).
+	fn emit_stmt_landed(ref self, world: ref EmitWorld, mut out: EmitOut, span: ref Span) {
+		let from = span.start as i64
+		let place: Expr = self.facts.landed_pushes.get(from)?.clone() ?? return
+		match place {
+			Expr::Variable(symbol, _) => {
+				if !out.buf.trim_end().ends_with(";") {
+					out.push(";")
+				}
+				let list = self.emit_expr_read_name(world, symbol, place)
+				out.push(f" let {landed_position(from)} = {list}.len().wrapping_sub(1);")
+			},
+			else => {},
+		}
+	}
+
 	/// A statement; a `let` of a task whose body cannot fail is remembered,
 	/// since its `join` throws `task::Crashed` alone (ADR-328 D8).
 	fn emit_stmt[H: EmitHost](
@@ -771,6 +799,7 @@ impl EmitState {
 		// **A `pub` list of another package's type a method may have grown
 		// or shrunk is checked against the type's rule after the statement**
 		// (ADR-369 D2, #714).
+		self.emit_stmt_landed(world, out, span)
 		let after = emit_rule_checks_after(self.facts, span.start as i64)
 		if after != null && !tail.is_value() {
 			if !out.buf.trim_end().ends_with(";") && !out.buf.trim_end().ends_with("}") {
@@ -998,7 +1027,9 @@ impl EmitState {
 				// the parser's `each` there.
 				if self.facts.walked_stream_lets.contains(span.start as i64) {
 					walk.deferred_streams.insert(span.start as i64, value.clone())
-				} else {
+				} else if !self.facts.unbuilt_lets.contains_key(span.start as i64) {
+					// **A named list walked once is not built** (#4770): its
+					// chain stands in the walk.
 					self.emit_stmt_let(
 						world,
 						walk,
@@ -1841,7 +1872,8 @@ impl EmitState {
 		// **Built whole in the turn and only lent after** (ADR-327 D18): the
 		// name is a view of the value, which the turn's region frees at the
 		// turn's end, so no drop walks it.
-		if self.facts.unwalked_in_turn.contains(node_key(value)) {
+		if self.facts.unwalked_in_turn.contains(node_key(value))
+			|| self.facts.unwalked_in_block.contains(node_key(value)) {
 			// **Its place is given back after its last use** (ADR-327 D21):
 			// the region goes back to this mark there
 			// (`emit_stmt_given_back`).
@@ -3338,6 +3370,33 @@ impl EmitState {
 					caught,
 					at,
 					id_of(iter) as i64,
+					depth,
+					flow,
+					scope,
+				)
+				return
+			},
+		}
+		// **A `for` over a named list that is not built walks its chain**
+		// (ADR-chain-loop-v2 D1, #4770), as one over the chain itself.
+		match self.facts.unbuilt_loops.get(at) {
+			null => {},
+			given => {
+				self.emit_stmt_for_walked(
+					world,
+					walk,
+					out,
+					host,
+					bindings,
+					shape,
+					mutable,
+					mut_names,
+					given,
+					body,
+					handler,
+					caught,
+					at,
+					id_of(given) as i64,
 					depth,
 					flow,
 					scope,

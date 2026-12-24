@@ -22,7 +22,6 @@ QUEUE-MERGED stranded <issue 8>: 0 reports
 QUEUE-SKIPPED byhand <issue 10>: checked/byhand was not set by a check (checked-at/byhand names another commit or no develop)
 QUEUE-SKIPPED plain: checked/plain not fetched: fatal: couldn't find remote ref refs/heads/checked/plain
 QUEUE-SKIPPED clash <the clash work>: conflicts in notes
-RED-NEXT waits for the short check: --merge-check origin/develop --publish
 QUEUE HEAD <merge of Merge checked/old into develop>
 exit 0
 Merge checked/stranded into develop
@@ -41,7 +40,6 @@ notes
 target
 == the tip of the same lane
 QUEUE-MERGED old <issue 6>: 0 reports
-RED-NEXT waits for the short check: --merge-check origin/develop --publish
 QUEUE HEAD <merge of Merge checked/stranded into develop>
 exit 0
 briefs
