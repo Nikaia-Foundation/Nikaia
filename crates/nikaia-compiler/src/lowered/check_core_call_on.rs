@@ -2047,7 +2047,7 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
     let is_seq = matches!(inner, Ty::Seq { .. });
     let lent = candidates > 0 && all_read && !is_index && !is_seq && !inner.is_a_view();
     if lent { state.facts.lent_reaches.insert(id_of(receiver) as i64); }
-    if is_index && own_type && !all_read { check_core_safe_call_mut_entry(state, world, receiver, span); }
+    if is_index && own_type && !all_read { check_core_safe_call_mut_entry(state, world, receiver, span); } else if !is_index && !is_seq && own_type && !all_read { check_core_safe_call_in_place(state, world, &inner, receiver, &name, span); }
     if inner.is_a_view() && name == "clone" && given.is_empty() {
         state.facts.owned_copies.insert(id_of(receiver) as i64);
         if inner.owned().text() == "String" { state.facts.text_copies.insert(id_of(receiver) as i64); }
@@ -2062,6 +2062,7 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
             None => None,
         };
         check_core_method_text_searched(state, world, &inner, receiver, &given, (resolved).as_deref());
+        check_core_safe_call_views(state, world, expr, &inner, receiver, &name);
         let widened: Option<Ty> = state.wide_method(world, expr, &inner, &name, span);
         if widened.is_some() { reached = nikaia_std::index::or(widened, || Ty::Unknown); }
     }

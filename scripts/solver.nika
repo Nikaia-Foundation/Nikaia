@@ -8,13 +8,15 @@
 //   nikaia run scripts/solver.nika -- fuzz N SEED [--size S] [--rlimit R]
 //   nikaia run scripts/solver.nika -- fuzz --self-test
 //   nikaia run scripts/solver.nika -- tune [--timeout S] [DIR]
-//   nikaia run scripts/solver.nika -- search [--rounds N] [--seed S] [--jobs J] [--timeout S] [--write] [DIR]
+//   nikaia run scripts/solver.nika -- search [--rounds N] [--seed S] [--jobs J] [--timeout S] [--swap] [--write] [DIR]
+//   nikaia run scripts/solver.nika -- split [--swap] [DIR]
 //   nikaia run scripts/solver.nika -- fetch [DIR]
 //   nikaia run scripts/solver.nika -- sample DIR OUT [N]
 //   nikaia run scripts/solver.nika -- compare [--timeout S] [--instructions] [--tsv] [--runs FILE] [--record FILE] --files DIR|FILE...
 //   nikaia run scripts/solver.nika -- fetch-sat [DIR]
 //   nikaia run scripts/solver.nika -- compare --sat [--timeout S] [--jobs N] [--runs FILE] [--record FILE] [--settings S] --files DIR|FILE...
 //   nikaia run scripts/solver.nika -- judge [--timeout S] [--jobs N] DIR|FILE...
+//   nikaia run scripts/solver.nika -- milestones [--list FILE] [--jobs N] [--open] [DIR]
 //   nikaia run scripts/solver.nika -- build
 //
 // A target of `run`, `compare` or `oracle` is a whole path: one that does
@@ -38,6 +40,18 @@
 // nothing could be judged, `FAULT` (exit 1) for a rejected proof, a wrong
 // model or a broken run, then the counts per form. The program has S seconds
 // per file (default 60), a checker ten times that.
+//
+// `milestones` (#4997) runs the files of `tests/solver/milestones.txt` (or
+// FILE) in DIR (default `target/satcomp`, filled by `fetch-sat`), each within
+// its budget of conflicts, and names every file that is lost: missing,
+// changed, or not answered as the list says. One lost file is exit 1. The
+// files the list marks `open` are goals no version has reached yet: they run
+// with `--open` only and are never lost. No clock decides an answer, only a
+// run of ten minutes is taken for a hang.
+//
+// `split` prints the families of DIR (default `target/smtlib/qflia`) and the
+// side each is on for `tune` and `search` (`solver_split`): values are tuned
+// on whole families and judged on families the tuning never saw.
 //
 // `build` builds the program `run` answers with (see `solver_build`) and
 // prints the kept binary's path: CI runs it before the tests (#2023), so the
@@ -96,19 +110,18 @@
 // `search` (ADR-solver-reformulation-v1 D3 step 5, #4021) builds the rod
 // and runs `tools/strategy-search.nika` on DIR (default
 // `target/smtlib/qflia`): a Monte Carlo tree search over pipelines per
-// query class on the half of the files a hash of their names picks, scored
-// in work units, then the hand pick, the best single pipeline and the table
-// on the other half. `--write` writes the table into
+// query class on the training families of `split`, scored in work units,
+// then the hand pick, the best single pipeline and the table on the held-out
+// families. `--swap` exchanges the two sides. `--write` writes the table into
 // `packages/logic/src/sv_strategy_table.nika`.
 //
 // `tune` (ADR-270 D14, #1284 item 5) splits the `.smt2` files of DIR
-// (default `tests/solver/qflia`), sorted by name, into two fixed halves: the
-// files at even places tune, the files at odd places are held out. It walks
+// (default `tests/solver/qflia`) by family, as `split` prints it. It walks
 // the parameters of `sv_params` (`packages/logic/src/sv_strategy.nika`) one by one, tries
-// each of its candidate values on the tuning half with the engine
-// `new:name=value,...`, and keeps a value only where it lowers the half's
+// each of its candidate values on the training families with the engine
+// `new:name=value,...`, and keeps a value only where it lowers their
 // PAR-2 with no wrong answer. Then it reports the defaults and the tuned set
-// on the held-out half, which the tuning never saw.
+// on the held-out families, which the tuning never saw.
 //
 // `run` builds the rod `packages/logic/rod` (its driver copied into a
 // package that depends on `packages/logic` by its path, ADR-270 D1, D26,
@@ -1492,14 +1505,13 @@ fn solver_tune(repo: String, nikaia: String, args: Vec[String]) throws {
 		i += 1
 	}
 	let files = solver_files(dir)
+	let apart = solver_split_held(solver_split(files, dir, false))
 	let mut tuning: Vec[(String, String)] = []
 	let mut held: Vec[(String, String)] = []
-	for k in 0..<files.len() {
-		if k % 2 == 0 { tuning.push(files[k].clone()) } else { held.push(files[k].clone()) }
-	}
-	if tuning.len() == 0 || held.len() == 0 {
-		println("tune needs two .smt2 files at least")
-		process::exit(2)
+	for f in files {
+		if apart.contains(solver_set_family(dir, f.1)) { held.push(f.clone()) } else {
+			tuning.push(f.clone())
+		}
 	}
 	let bin = solver_build(repo, nikaia)
 	if bin == "" { process::exit(1) }
@@ -1543,16 +1555,98 @@ fn solver_tune(repo: String, nikaia: String, args: Vec[String]) throws {
 	))
 }
 
+// --- split: whole families on one side (#4997) ---
+
+// The family of the file `path` of the set `dir`: the first directory below
+// `dir`, or for a file directly in it the name up to its first `-`
+// (`regress0-...`). `tools/strategy-search.nika` reads it the same way.
+fn solver_set_family(dir: String, path: String) -> String {
+	let below = path.strip_prefix(f"{dir.trim_end_matches("/")}/") ?? path
+	let (first, _) = below.split_once("/") ?? below.split_once("-") ?? (below, "")
+	return f"{first}"
+}
+
+// One family of a set, how many files it has, and whether it is held out.
+struct SolverFamily {
+	name: String,
+	files: i64,
+	held: bool,
+}
+
+// The families of `files`, the largest first, each on the side that has fewer
+// files so far, the training side on a tie; `swap` exchanges the sides. Files
+// of one family are alike, so a value tuned on some of them and judged on the
+// others would be judged on what it saw. Fewer than two families stop the
+// script: nothing could be held out.
+fn solver_split(files: Vec[(String, String)], dir: String, swap: bool) -> Vec[SolverFamily] throws {
+	let mut names: Vec[String] = []
+	for f in files { names.push(solver_set_family(dir, f.1)) }
+	let mut single: Vec[String] = []
+	for n in names {
+		if !single.contains(n) { single.push(n.clone()) }
+	}
+	if single.len() < 2 {
+		println(f"{dir} holds {single.len()} families of .smt2 files; a split needs two")
+		process::exit(2)
+	}
+	single.sort()
+	let mut counted: Vec[(i64, String)] = []
+	for n in single {
+		let mut count = 0
+		for other in names {
+			if other == n { count += 1 }
+		}
+		counted.push((-count, n.clone()))
+	}
+	counted.sort()
+	let mut out: Vec[SolverFamily] = []
+	let mut trained = 0
+	let mut apart = 0
+	for (minus, name) in counted {
+		let held = apart < trained
+		if held { apart -= minus } else { trained -= minus }
+		out.push(SolverFamily { name: name.clone(), files: -minus, held: held != swap })
+	}
+	return out
+}
+
+// The names of the held-out families.
+fn solver_split_held(families: Vec[SolverFamily]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for f in families {
+		if f.held { out.push(f.name.clone()) }
+	}
+	return out
+}
+
+fn solver_split_shown(args: Vec[String]) throws {
+	let mut dir: String = "target/smtlib/qflia"
+	let mut swap = false
+	for a in args {
+		if a == "--swap" { swap = true } else { dir = a.clone() }
+	}
+	for f in solver_split(solver_files(dir), dir, swap) {
+		let side = if f.held { "held" } else { "train" }
+		println(f"{side} {f.files} {f.name}")
+	}
+}
+
 // --- search: the strategy table (#4021) ---
 
 fn solver_search(repo: String, nikaia: String, args: Vec[String]) throws {
 	let mut dir: String = "target/smtlib/qflia"
 	let mut passed: Vec[String] = []
+	let mut swap = false
 	let mut i = 0
 	while i < args.len() {
 		let a = args[i].clone()
 		if a == "--write" {
 			passed.push("--write")
+			i += 1
+			continue
+		}
+		if a == "--swap" {
+			swap = true
 			i += 1
 			continue
 		}
@@ -1581,6 +1675,11 @@ fn solver_search(repo: String, nikaia: String, args: Vec[String]) throws {
 	if !process::is_operand(dir) {
 		println(f"not a directory the search reads: {dir}")
 		process::exit(2)
+	}
+	for family in solver_split_held(solver_split(solver_files(dir), dir, swap)) {
+		if !process::is_operand(family) { process::exit(2) }
+		passed.push("--held")
+		passed.push(family)
 	}
 	let bin = solver_build(repo, nikaia)
 	if bin == "" { process::exit(1) }
@@ -2948,6 +3047,138 @@ fn solver_judge(repo: String, nikaia: String, args: Vec[String]) throws {
 	if faults > 0 { process::exit(1) }
 }
 
+// --- milestones: files the solver must not lose (#4997) ---
+
+// One line of the list: the file below the set's directory, the SHA-256 of
+// its text as `fetch-sat` writes it, its answer, the conflicts it may take,
+// and whether it is a goal not reached yet.
+struct SolverMilestone {
+	file: String,
+	sha: String,
+	answer: String,
+	budget: i64,
+	open: bool,
+}
+
+// The milestones a list names: `FILE SHA256 sat|unsat CONFLICTS [open]` a
+// line, `#` begins a comment. A line that says anything else stops the
+// script, or the file it means would go unnoticed.
+fn solver_milestone_list(text: String) -> Vec[SolverMilestone] throws {
+	let mut out: Vec[SolverMilestone] = []
+	for raw in text.lines() {
+		let line = raw.trim()
+		if line == "" || line.starts_with("#") { continue }
+		let parts: Vec[String] = line.split_whitespace().map fn(w) { f"{w}" }.collect()
+		let budget = if parts.len() >= 4 { text::parse_i64(parts[3]) ?? 0 } else { 0 }
+		let marked = parts.len() == 5 && parts[4] == "open"
+		let known = parts.len() >= 3 && (parts[2] == "sat" || parts[2] == "unsat")
+		if budget <= 0 || !known || (parts.len() != 4 && !marked) {
+			eprintln(f"not a milestone: {line}")
+			process::exit(2)
+		}
+		out.push(SolverMilestone {
+			file: parts[0].clone(),
+			sha: parts[1].clone(),
+			answer: parts[2].clone(),
+			budget: budget,
+			open: marked,
+		})
+	}
+	return out
+}
+
+// What is wrong with the milestone `m` in the directory `dir`, "" where the
+// rod `bin` answers it within its budget.
+fn solver_milestone_fault(bin: String, dir: String, m: SolverMilestone) -> String throws {
+	let path = f"{dir}/{m.file}"
+	if !path::is_below(path) || !process::is_operand(path) {
+		return "not a path below the directory"
+	}
+	if !fs::exists(path, fs::Root::Dir(".")) { return "missing (`fetch-sat` downloads it)" }
+	if solver_sha256(path.clone()) != m.sha {
+		return "not the file of the list (its SHA-256 differs)"
+	}
+	let out = process::command(bin, [f"xor:budget={m.budget}", path]).within(600.seconds()).run()
+	if out.timed_out { return "no answer in ten minutes" }
+	let said = solver_sat_answer("ours", out.stdout)
+	if said == m.answer { return "" }
+	return f"{said} within {m.budget} conflicts, {m.answer} expected"
+}
+
+fn solver_milestones(repo: String, nikaia: String, args: Vec[String]) throws {
+	let mut dir: String = "target/satcomp"
+	let mut list: String = ""
+	let mut jobs = 1
+	let mut goals = false
+	let mut i = 0
+	while i < args.len() {
+		let a = args[i].clone()
+		if a == "--open" {
+			goals = true
+			i += 1
+			continue
+		}
+		if a == "--jobs" && i + 1 < args.len() {
+			jobs = text::parse_i64(args[i + 1]) ?? 1
+			i += 2
+			continue
+		}
+		if a == "--list" && i + 1 < args.len() {
+			list = args[i + 1].clone()
+			i += 2
+			continue
+		}
+		dir = a
+		i += 1
+	}
+	if jobs < 1 { jobs = 1 }
+	solver_below(dir)
+	let text = if list == "" {
+		fs::read_to_string(f"{repo}/tests/solver/milestones.txt", fs::Root::Anywhere)
+	} else {
+		solver_below(list)
+		fs::read_to_string(list, fs::Root::Dir("."))
+	}
+	let all = solver_milestone_list(text)
+	let mut run: Vec[SolverMilestone] = []
+	for m in all {
+		if goals || !m.open { run.push(m.clone()) }
+	}
+	if run.len() == 0 {
+		eprintln("the list names no milestone to run")
+		process::exit(2)
+	}
+	let bin = solver_build(repo, nikaia)
+	if bin == "" { process::exit(1) }
+	let faults: Vec[String] = run.par_iter(limit: jobs).map fn(m) {
+		solver_milestone_fault(bin, dir, m)
+	}.collect()
+	let mut kept = 0
+	let mut lost = 0
+	let mut reached = 0
+	let mut open = 0
+	for k in 0..<run.len() {
+		// One answer per file, in the list's order (`par_iter`, Part II 12.6).
+		if k >= faults.len() { break }
+		let fault = faults[k]
+		if run[k].open {
+			open += 1
+			if fault == "" { reached += 1 }
+			let word = if fault == "" { "reached" } else { "open" }
+			let note = if fault == "" { "" } else { f": {fault}" }
+			println(f"{word} {run[k].file}{note}")
+		} else if fault == "" {
+			kept += 1
+		} else {
+			lost += 1
+			println(f"LOST {run[k].file}: {fault}")
+		}
+	}
+	println(f"{kept + lost} milestones, {kept} kept, {lost} lost")
+	if goals { println(f"{open} open goals, {reached} reached") }
+	if lost > 0 { process::exit(1) }
+}
+
 fn main() throws {
 	// The program's name, the command, and what the command reads.
 	let mut command: String = ""
@@ -2987,12 +3218,16 @@ fn main() throws {
 		solver_compare(repo, nikaia, rest)
 	} else if command == "judge" {
 		solver_judge(repo, nikaia, rest)
+	} else if command == "milestones" {
+		solver_milestones(repo, nikaia, rest)
+	} else if command == "split" {
+		solver_split_shown(rest)
 	} else if command == "build" {
 		let bin = solver_build(repo, nikaia)
 		if bin == "" { process::exit(1) }
 		println(bin)
 	} else {
-		println("usage: solver.nika run|gen|market|oracle|fuzz|tune|search|fetch|fetch-sat|sample|compare|judge|build ... (see the head of scripts/solver.nika)")
+		println("usage: solver.nika run|gen|market|oracle|fuzz|tune|search|fetch|fetch-sat|sample|compare|judge|milestones|split|build ... (see the head of scripts/solver.nika)")
 		process::exit(2)
 	}
 }

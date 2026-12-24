@@ -1191,6 +1191,10 @@ pub struct CheckFacts {
 	/// `index::get_mut`, and the text lends the map as `mut_view_reads`'
 	/// does (`&mut ` for a local or a field, nothing for a `mut` parameter).
 	pub mut_reaches: collections::BTreeMap[i64, String],
+	/// `x?.m(…)` whose method changes its receiver (#4764, Part I 2.3): the
+	/// receiver's id, and in a chain `a?.b?.m(…)` the id of every base too.
+	/// Each is reached through a mutable view, so the value changes in place.
+	pub changed_reaches: collections::BTreeSet[i64],
 	pub held_reaches: collections::BTreeSet[i64],
 	pub nullable_fields: collections::BTreeMap[(i64, String), FactWrap],
 	pub nullable_args: collections::BTreeMap[i64, FactWrap],
@@ -2011,6 +2015,7 @@ impl CheckFacts {
 			viewed_reaches: collections::BTreeMap(),
 			lent_reaches: collections::BTreeSet(),
 			mut_reaches: collections::BTreeMap(),
+			changed_reaches: collections::BTreeSet(),
 			held_reaches: collections::BTreeSet(),
 			nullable_fields: collections::BTreeMap(),
 			nullable_args: collections::BTreeMap(),

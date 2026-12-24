@@ -393,6 +393,7 @@ pub struct CheckFacts {
     pub viewed_reaches: collections::BTreeMap<i64, FactViewed>,
     pub lent_reaches: collections::BTreeSet<i64>,
     pub mut_reaches: collections::BTreeMap<i64, String>,
+    pub changed_reaches: collections::BTreeSet<i64>,
     pub held_reaches: collections::BTreeSet<i64>,
     pub nullable_fields: collections::BTreeMap<(i64, String), FactWrap>,
     pub nullable_args: collections::BTreeMap<i64, FactWrap>,

@@ -3571,6 +3571,86 @@ fn check_core_safe_call_mut_entry(
 	}
 }
 
+/// **The ids of a chain `a?.b?.c`, from the last hop to the place it starts
+/// at** (#4764), and whether it starts at a place: a name or a field.
+fn check_core_safe_call_hops(node: ref Expr, mut hops: Vec[i64]) -> bool sync {
+	hops.push(id_of(node) as i64)
+	return match node {
+		Expr::SafeField { base, .. } => check_core_safe_call_hops(base, hops),
+		Expr::Variable { .. } => true,
+		Expr::Field { .. } => true,
+		else => false,
+	}
+}
+
+/// **Whether a chain `a?.b?.c` starts at a field of an element** (#4764):
+/// `v[0].b?.push(1)` changes the element itself, so it is written as a place.
+fn check_core_safe_call_an_element(node: ref Expr) -> bool sync {
+	return match node {
+		Expr::SafeField { base, .. } => check_core_safe_call_an_element(base),
+		else => an_element_beneath(node),
+	}
+}
+
+/// **The mutable view `x?.m(…)` takes of a place** (#4764, Part I 2.3): the
+/// method changes the value `x` holds, under the rules `x.m(…)` has. A chain
+/// `a?.b?.m(…)` is one place, reached through a mutable view at every hop.
+/// A receiver that is no place is a value of its own and stays as it is.
+fn check_core_safe_call_in_place(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	inner: ref Ty,
+	receiver: ref Expr,
+	name: String,
+	span: ref Span,
+) sync {
+	let mut hops: Vec[i64] = []
+	if !check_core_safe_call_hops(receiver, hops) {
+		return
+	}
+	check_core_method_changes(state, world, inner.owned(), receiver, name, span)
+	let element = check_core_safe_call_an_element(receiver)
+	for hop in hops {
+		state.facts.changed_reaches.insert(hop)
+		if element {
+			state.facts.changed_elements.insert(hop)
+		}
+	}
+}
+
+/// **A view of the receiver, made through `?.`** (#4764, ADR-views-v5 D9):
+/// `s?.trim()` points into what `s` holds as `s.trim()` points into `s`, so a
+/// change to `s` while the view is used is NK2305.
+fn check_core_safe_call_views(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	inner: ref Ty,
+	receiver: ref Expr,
+	name: String,
+) sync {
+	let text = match inner {
+		Ty::Named { name: owner, args, .. } => args.len() == 0
+			&& (owner == "String" || owner == "str"),
+		else => false,
+	}
+	if text && views_what_it_is_called_on(name) {
+		state.facts.receiver_views.insert(id_of(expr) as i64)
+		// A view field read is a copy of the view (#3529), as through `.`.
+		let a_field = match receiver {
+			Expr::Field { .. } => true,
+			else => false,
+		}
+		if a_field && inner.is_a_view() {
+			state.facts.receiver_views.insert(id_of(receiver) as i64)
+		}
+	}
+	let callee: String = state.facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? ""
+	if check_core_method_views_self(world.own.functions[callee]) {
+		state.facts.receiver_views.insert(id_of(expr) as i64)
+	}
+}
+
 /// **Whether the receiver's own type has an entry for `name`** (#1976), so
 /// the entries of other types by that name do not decide how it is reached.
 fn check_core_safe_call_type_keys(
@@ -3687,6 +3767,8 @@ fn check_core_a_safe_call[H: CheckHost](
 	// change through it.
 	if is_index && own_type && !all_read {
 		check_core_safe_call_mut_entry(state, world, receiver, span)
+	} else if !is_index && !is_seq && own_type && !all_read {
+		check_core_safe_call_in_place(state, world, inner, receiver, name, span)
 	}
 	// **And a copy of a view is text of its own** (ADR-collections-v4 D34).
 	if inner.is_a_view() && name == "clone" && given.len() == 0 {
@@ -3727,6 +3809,7 @@ fn check_core_a_safe_call[H: CheckHost](
 		// without (#3769).
 		let resolved: String? = state.flow.last_resolved?.clone()
 		check_core_method_text_searched(state, world, inner, receiver, given, resolved)
+		check_core_safe_call_views(state, world, expr, inner, receiver, name)
 		// **A `Wide[T]`'s method** (Part I 2.2, #2936): recorded for the
 		// emitter as the plain call's is, with the types the ledger leaves
 		// open.

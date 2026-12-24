@@ -409,7 +409,7 @@ pub(crate) fn sv_euf_test_query(goal: u32, apps: bool) -> SvQuery {
 }
 
 pub(crate) fn sv_euf_test_log(query: &SvQuery, goal: u32) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes(), stream: None });
     let a = log.input(0u32);
     let b = log.input(1u32);
     let e = log.euf_clause(vec![sv_lit(0u32, true), sv_lit(goal, false)]);

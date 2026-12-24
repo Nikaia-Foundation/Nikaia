@@ -585,6 +585,67 @@ The table solves seven files more than the best single pipeline and three
 more than the hand pick, at a higher PAR-2: a solved file may cost more
 than an unsolved one, so the rank puts the unsolved count first.
 
+**Ours, judged on held-out families** (2026-12-24, on 3b7b9d7f5e, for
+"Solver changes are held to milestone sets of files, and tuned values are
+judged on families they never saw" (#4997); `nikaia run scripts/solver.nika --
+search`, 32 rounds, seed 4021, case budget 1024, proof-log budget 300000
+steps).
+The first table was judged on a random half of the files, so files of one
+family stood on both sides. Now a family is on one side only
+(`scripts/solver.nika split`). A Monte Carlo tree search per query class
+(`sv_features_class`) over pipelines (`SvPipeline`) keeps a row where it
+solves more training files than the hand pick or saves a twentieth of its
+PAR-2. `target/smtlib/qflia`, 581 files, has 371 training files, all of
+20220307-SMPT, and 210 held out, from 11 other families:
+
+| class | training files | solved, hand pick → row | PAR-2, hand pick → row | row |
+| :--- | ---: | ---: | ---: | :--- |
+| c-lin-small-sparse | 175 | 170 → 173 | 97.3 → 24.9 | `search[theory=fm]>walk@100>hermite>search[theory=simplex]` |
+| d-lin-small-sparse | 190 | 186 → 188 | 87.6 → 26.9 | `search[theory=fm]>walk@250>search` |
+
+The other six training files are of two pseudo-Boolean classes, left to the
+hand pick.
+
+With `--swap` the two sides change places, and the 210 files train:
+
+| class | training files | solved, hand pick → row | PAR-2, hand pick → row | row |
+| :--- | ---: | ---: | ---: | :--- |
+| c-lin-small-dense | 12 | 11 → 12 | 483.1 → 104.4 | `search[cut_kind=cg]` |
+| c-lin-small-sparse | 88 | 88 → 88 | 53.4 → 33.5 | `search[theory=fm]>turns>encode>search[cut_kind=cg]` |
+| d-lin-small-sparse | 21 | 6 → 8 | 1489.0 → 1326.4 | `encode>walk@100>search[theory=fm]>search[theory=fm]` |
+
+There the big classes and d-lin-small-dense (19 files, none solved) found
+nothing better than the hand pick.
+
+On the families the search did not see (PAR-2 in work units, twice the budget
+for an unsolved file):
+
+| strategy | 210 held out: solved | PAR-2 | swapped, 371 held out: solved | PAR-2 |
+| :--- | ---: | ---: | ---: | ---: |
+| hand pick (`new`) | 141 | 766.9 | 362 | 91.5 |
+| best single pipeline of the training files | 133 | 829.9 | 362 | 91.5 |
+| table | 142 | 761.7 | 367 | 39.4 |
+
+The best single pipeline is
+`search[theory=fm]>walk@100>hermite>search[theory=simplex]` in the first run
+and the hand pick itself in the swapped one. A table carries over to families
+it has not seen, but by little: one file of 210, and five of 371. Both runs
+put a Fourier-Motzkin search into every row for small sparse queries.
+
+The set is lopsided: one family holds 371 of its 581 files and another 164,
+so each run learns from few families and the numbers say little about a new
+one.
+
+The solver keeps the first table; the new one is not taken. On 57 of the
+SMT-COMP 2026 files (all 14 of 20231117-c_inference, 43 of 20220307-SMPT;
+300000 steps, at most 10 s a file) both solve the same number, 0 of 14 and 39
+of 43, and the new one takes 43.6 s on the second family against 36.0 s. On
+the regression set (`tests/compiler/tests/solver_regress.nika`) both solve 8
+of 10: the new one gains `RwMutex-PT-r0100w0010-RF-00` and loses
+`20231117-c_inference-30_30_86_7_sat.smt2`. A table acts only under a step
+budget, so neither changes a run held to a time limit, as the competition's
+are.
+
 ## 4. Quantum
 
 The survey checked the claims against Kissat, CaDiCaL and z3, not against
@@ -898,6 +959,27 @@ averages 395, 299 and 103 literals over the 60 s, and 338, 85 and 88 hints.
 At 30,000 conflicts ours' learned clauses average 236, 313 and 88 literals,
 kissat's 27, 24 and 28 (the `size` column of `kissat -v`, its moving
 average): `SvSat::analyze` learns the first-UIP clause with no minimization.
+
+**With the log checked while the search runs (#4453).** Measured
+2026-12-24, the same three files and conflicts, `VmHWM` of the whole run.
+Each time the log holds 1,048,576 numbers (4 MiB) the checker takes its steps
+and the log is emptied; `keep=0` keeps the log whole, as before. The search
+is the same with both (equal decisions, propagations and conflicts). The
+whole-log peaks are above those of the table before because the search has
+changed since.
+
+| file | conflicts | log whole | log checked on the way | the log's 4 MiB of that |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 450,000 | 2843 MiB | 109 MiB | 3.7 % |
+| hardware-verification | 880,000 | 1025 MiB | 249 MiB | 1.6 % |
+| termination-analysis | 650,000 | 325 MiB | 86 MiB | 4.7 % |
+
+What still grows with the run is the checker's own state: it keeps a slot for
+every entry ever made, also for a deleted clause. The check costs the same
+steps as at the end, only earlier, so a run that ends without a refutation
+now pays for it: termination-analysis to 60,000 conflicts takes 12.54 G
+instructions against 10.85 G with no check (+15.7 %). Emptying the log eight
+times as often (131,072 numbers) adds 0.5 %.
 
 **Instructions.** Both under `valgrind --tool=callgrind --branch-sim=yes`
 to 30,000 conflicts (ours `--stats xor:budget=30000` with
