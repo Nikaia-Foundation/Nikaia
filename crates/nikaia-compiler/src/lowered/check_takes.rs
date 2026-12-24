@@ -1553,9 +1553,9 @@ pub(crate) fn clone_type_names(ty: &Ty, names: &mut collections::BTreeSet<String
 
 pub(crate) fn clone_type_names_any(ty: &Ty, names: &collections::BTreeSet<String>) -> bool {
     match ty {
-        Ty::Named { name, args, .. } => names.contains(nikaia_std::index::as_text(&name)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { clone_type_names_any(arg, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Named { name, args, .. } => names.contains(nikaia_std::index::as_text(&name)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { clone_type_names_any(arg, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); clone_type_names_any(inner, names) },
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { clone_type_names_any(part, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { clone_type_names_any(part, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => false,
     }
 }
