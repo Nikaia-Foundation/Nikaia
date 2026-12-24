@@ -340,6 +340,7 @@ implementation.
 | [105](adr-105.md) | The ledger says `Seq[T]` for what is produced step by step and `Par[T]` where the steps run at once, and a `Seq` is walked once. | Accepted | yes |
 | [251](adr-251.md) | The ledger is the contract, what it was derived from lives beside it in `nikaia.derived`, and it is written in Nikaia's spelling. | Accepted | yes |
 | [288](adr-288.md) | `sync` means a function never pauses: it is inferred from the body, decided by a lambda where one runs, and promised across packages only where written. | Accepted | yes |
+| [check-tree-v1](adr-check-tree-v1.md) | `nikaia check --tree` prints a program's syntax tree as JSON: a flat list of nodes, each with its parent, its role there (the field's name in the compiler's tree), its kind, its name or value and its place; an expression carries the parser's node number, which other outputs share; `test` blocks are left out | Accepted | no |
 | [races-v1](adr-races-v1.md) | Tasks that meet only where the order cannot change the meaning are accepted and their order is open: whole lines from `println`/`eprintln`, `File::line` on an appending handle, commuting `SharedMut` updates (`+= k`, `-= k`, all `max` or all `min`, a set's `insert`), and `SharedMut::any_order`; a fixed order is written by the program and proven by `NK2104`; `nikaia build --races` lists every meeting with its decision and filters; the manifest's `[races]` sets `allow`/`warn` (`NK2128`)/`deny` per kind; `nikaia test` compares order-free lines as a multiset |
 | [touch-kinds-v2](adr-touch-kinds-v2.md) | A touch set names standard input (`stdin`, every read a write), the clocks (`clock read`, never `[]`), the environment (`env read`), and a channel, a task handle and a child process by the parameter that holds them (`channel(p)`, `handle(p)`, `process(p)`, `database(p)` read or write, as `lock(p)`); the list stays closed; what reaches beyond it (`process::run`, `spawn`, `exit`, `supervisor::run`, `mem::*`, `thread::id`, trait methods) keeps no `touches` line and says why | Accepted | no |
 
@@ -435,6 +436,7 @@ one), the new `-v` record's **Supersedes / Related** line names that change
 * `callable`
 * `catch`
 * `chain-loop`
+* `check-tree`
 * `cli`
 * `collections`
 * `database`
