@@ -5051,21 +5051,11 @@ impl EmitState {
 		if self.facts.unrolled_calls.contains_key(node_key(func)) {
 			let mut copy: String = self.facts.unrolled_calls.get(node_key(func))?.clone()
 				?? return false
-			// **A copy calls the copy for its own type** (ADR-type-kinds-v1 D11):
-			// the call was typed on the type parameter.
-			let pair: EmitPair? = walk.specialising?.clone()
-			match pair {
-				null => {},
-				held => {
-					let callee: String = match func {
-						Expr::Variable(name, _) => emit_text(world, name).clone(),
-						else => "",
-					}
-					if callee != "" && copy == check_specialised(callee, held.first) {
-						copy = check_specialised(callee, held.second)
-					}
-				},
+			let callee: String = match func {
+				Expr::Variable(name, _) => emit_text(world, name).clone(),
+				else => "",
 			}
+			copy = self.copy_here(walk, callee, copy)
 			if self.emit_call_walks(world, func, copy) {
 				out.push(f"{copy}(")
 				let mut at = 0
@@ -5305,6 +5295,17 @@ impl EmitState {
 					|| self.facts.lent_literals.contains(node))
 	}
 
+	/// **A copy calls the copy for its own type** (ADR-type-kinds-v1 D11): where
+	/// `copy` was typed on the type parameter, it is the one for the type this
+	/// copy is written for.
+	fn copy_here(ref self, walk: ref EmitWalk, callee: String, copy: String) -> String {
+		let held = walk.specialising ?? return copy.clone()
+		if callee != "" && copy == check_specialised(callee, held.first) {
+			return check_specialised(callee, held.second)
+		}
+		return copy.clone()
+	}
+
 	/// **A call that hands a reflected field to a function** (Part II 10.3,
 	/// ADR-grammar-typed-read-v2 D4): it goes to the copy for the field the binding stands
 	/// at in this turn, and the field is no argument of it.
@@ -5429,7 +5430,7 @@ impl EmitState {
 			)
 			return true
 		}
-		out.push(f"{written}(")
+		out.push(f"{self.copy_here(walk, callee, written)}(")
 		let mut at = 0
 		for arg in args {
 			if at > 0 {

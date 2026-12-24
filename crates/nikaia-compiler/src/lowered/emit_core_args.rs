@@ -2384,20 +2384,11 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-            let pair: Option<EmitPair> = match walk.specialising.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
+            let callee: String = match func {
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+                _ => String::from(""),
             };
-            match pair {
-                None => { },
-                Some(ref held) => {
-                    let callee: String = match func {
-                        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
-                        _ => String::from(""),
-                    };
-                    if callee != "" && copy == check_specialised(&callee, &held.first) { copy = check_specialised(&callee, &held.second); }
-                },
-            }
+            copy = self.copy_here(&walk, &callee, &copy);
             if self.emit_call_walks(world, func, &copy) {
                 out.push(&format!("{}(", copy));
                 let mut at = 0;
@@ -2497,6 +2488,11 @@ impl EmitState {
         let node = node_key(arg);
         self.facts.lent_args.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node))
     }
+    pub(crate) fn copy_here(&self, walk: &EmitWalk, callee: &str, copy: &str) -> String {
+        let held = match walk.specialising.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(copy.to_string()) };
+        if callee != "" && copy == check_specialised(callee, &held.first) { return check_specialised(callee, &held.second); }
+        nikaia_std::block::Text::from(copy.to_string())
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -2569,7 +2565,7 @@ impl EmitState {
             self.emit_core_call_inner(world, walk, out, host, base, args, config, depth, flow, scope)?;
             return Ok(true);
         }
-        out.push(&format!("{}(", written));
+        out.push(&format!("{}(", self.copy_here(&walk, &callee, &written)));
         let mut at = 0;
         for arg in args.iter() {
             if at > 0 { out.push(", "); }

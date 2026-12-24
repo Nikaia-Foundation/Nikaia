@@ -256,23 +256,12 @@ pub(crate) fn check_program_calls_between(state: &CheckState, world: &CheckWorld
                         match expr {
                             Expr::Call { func, args, .. } => {
                                 let func = nikaia_std::boxed::open(func);
-                                let callee: String = match func {
-                                    Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(file.text(symbol).to_string()) },
-                                    _ => continue,
-                                };
+                                let callee = check_function_callee(file, func);
                                 let mut handed = check_core_takes_a_field(world, &callee);
                                 let mut held = false;
                                 if !handed {
                                     if !state.walks_fields.contains_key(nikaia_std::index::as_text(&callee)) { continue; }
-                                    for arg in args.iter() {
-                                        match arg {
-                                            Expr::Variable(symbol, _) => {
-                                                let symbol = *symbol;
-                                                if typed.contains(nikaia_std::index::as_text(&(file.text(symbol)))) { handed = true; }
-                                            },
-                                            _ => { },
-                                        }
-                                    }
+                                    for given in check_function_handed(file, func, args) { if typed.contains(nikaia_std::index::as_text(&given)) { handed = true; } }
                                     held = check_program_holds(state, world, file, &callee, args);
                                 }
                                 if handed || held { out.push(CheckCopyCall { caller: nikaia_std::block::Text::from(caller.to_string()), callee, held }); }

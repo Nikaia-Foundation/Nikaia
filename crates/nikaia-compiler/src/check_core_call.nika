@@ -2508,6 +2508,18 @@ fn check_core_call_filled[H: CheckHost](
 		if parameter == walked && at < filled.len() as i64 && !filled[at].is_unknown() {
 			check_core_instantiate(state, world, name, id_of(base) as i64, filled[at], false)
 		}
+		// **The caller's own type parameter** (ADR-type-kinds-v1 D11), a copy for
+		// each type the caller is copied for.
+		if parameter == walked && at < written.len() as i64 {
+			let own: String = match written[at] {
+				Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+				else => "",
+			}
+			if state.type_parameters.contains_key(own) {
+				let given = Ty::Named { name: own, args: [], view: false }
+				check_core_instantiate(state, world, name, id_of(base) as i64, given, false)
+			}
+		}
 		at += 1
 	}
 	let got: Ty = check_core_call_named_call(

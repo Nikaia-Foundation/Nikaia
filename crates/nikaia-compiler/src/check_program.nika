@@ -384,24 +384,16 @@ fn check_program_calls_between(
 					for expr in visited_in_block(body) {
 						match expr {
 							Expr::Call { func, args, .. } => {
-								let callee: String = match func {
-									Expr::Variable(symbol, _) => file.text(symbol).clone(),
-									else => continue,
-								}
+								let callee = check_function_callee(file, func)
 								let mut handed = check_core_takes_a_field(world, callee)
 								let mut held = false
 								if !handed {
 									if !state.walks_fields.contains_key(callee) {
 										continue
 									}
-									for arg in args {
-										match arg {
-											Expr::Variable(symbol, _) => {
-												if typed.contains(file.text(symbol)) {
-													handed = true
-												}
-											},
-											else => {},
+									for given in check_function_handed(file, func, args) {
+										if typed.contains(given) {
+											handed = true
 										}
 									}
 									held = check_program_holds(state, world, file, callee, args)

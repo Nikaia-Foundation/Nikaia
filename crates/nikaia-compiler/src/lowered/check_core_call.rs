@@ -1407,6 +1407,16 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
     at = 0;
     for parameter in parameters.iter() {
         if *parameter == walked && at < filled.len() as i64 && !(*unsafe { nikaia_std::proven::read(&filled, (at) as usize) }).is_unknown() { check_core_instantiate(state, world, &name, id_of(base) as i64, unsafe { nikaia_std::proven::read(&filled, (at) as usize) }, false); }
+        if *parameter == walked && at < written.len() as i64 {
+            let own: String = match unsafe { nikaia_std::proven::read(&written, (at) as usize) } {
+                Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+                _ => String::from(""),
+            };
+            if state.type_parameters.contains_key(nikaia_std::index::as_text(&own)) {
+                let given = Ty::Named { name: own, args: vec![], view: false };
+                check_core_instantiate(state, world, &name, id_of(base) as i64, &given, false);
+            }
+        }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     let got: Ty = check_core_call_named_call(state, world, host, base, &name, args, config, span, true);

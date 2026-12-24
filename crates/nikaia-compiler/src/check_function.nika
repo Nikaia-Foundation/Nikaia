@@ -2317,6 +2317,48 @@ fn check_function_channel_items(mut state: CheckState) sync {
 	}
 }
 
+/// The function a call names, with or without brackets, `""` for any other.
+fn check_function_callee(file: ref ParsedView, func: ref Expr) -> String {
+	return match func {
+		Expr::Variable(symbol, _) => file.text(symbol).clone(),
+		Expr::Index { base, .. } => match base {
+			Expr::Variable(symbol, _) => file.text(symbol).clone(),
+			else => "",
+		},
+		else => "",
+	}
+}
+
+/// The names a call hands over: its arguments that are one name, and the
+/// types its brackets write, `inner[T]()`.
+fn check_function_handed(file: ref ParsedView, func: ref Expr, args: ref Vec[Expr]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for arg in args {
+		check_function_name_in(file, arg, out)
+	}
+	match func {
+		Expr::Index { index, .. } => {
+			match index {
+				Expr::Tuple(parts, _) => {
+					for part in parts {
+						check_function_name_in(file, part, out)
+					}
+				},
+				else => check_function_name_in(file, index, out),
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+fn check_function_name_in(file: ref ParsedView, expr: ref Expr, mut out: Vec[String]) {
+	match expr {
+		Expr::Variable(symbol, _) => out.push(file.text(symbol).clone()),
+		else => {},
+	}
+}
+
 /// **The generic functions of this file that hand their own type parameter
 /// to a shape walk** (ADR-type-kinds-v1 D11), added to `walks`: such a
 /// function needs the type's shape too, so it is copied up to the call where
@@ -2351,18 +2393,11 @@ fn check_function_walks_through(
 				for expr in visited_in_block(body) {
 					match expr {
 						Expr::Call { func, args: given, .. } => {
-							let callee: String = match func {
-								Expr::Variable(symbol, _) => file.text(symbol).clone(),
-								else => continue,
-							}
+							let callee = check_function_callee(file, func)
 							if !walks.contains_key(callee) {
 								continue
 							}
-							for arg in given {
-								let handed: String = match arg {
-									Expr::Variable(symbol, _) => file.text(symbol).clone(),
-									else => continue,
-								}
+							for handed in check_function_handed(file, func, given) {
 								let parameter: String = typed.get(handed)?.clone() ?? continue
 								through = parameter
 							}

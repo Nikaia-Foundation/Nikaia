@@ -1462,6 +1462,41 @@ pub(crate) fn check_function_channel_items(state: &mut CheckState) {
     }
 }
 
+pub(crate) fn check_function_callee(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> String {
+    match func {
+        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(file.text(symbol).to_string()) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); match base {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(file.text(symbol).to_string()) },
+            _ => String::from(""),
+        } },
+        _ => String::from(""),
+    }
+}
+
+#[inline(always)]
+pub(crate) fn check_function_handed(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, args: &[Expr]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for arg in args.iter() { check_function_name_in(file, arg, &mut out); }
+    match func {
+        Expr::Index { index, .. } => {
+            let index = nikaia_std::boxed::open(index);
+            match index {
+                Expr::Tuple(parts, _) => { for part in parts.iter() { check_function_name_in(file, part, &mut out); } },
+                _ => { check_function_name_in(file, index, &mut out); },
+            }
+        },
+        _ => { },
+    }
+    out
+}
+
+pub(crate) fn check_function_name_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, out: &mut Vec<String>) {
+    match expr {
+        Expr::Variable(symbol, _) => { let symbol = *symbol; out.push(nikaia_std::block::Text::from(file.text(symbol).to_string())); },
+        _ => { },
+    }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_function_walks_through(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>) -> bool {
@@ -1484,16 +1519,9 @@ pub(crate) fn check_function_walks_through(file: &ParsedView<'_, '_, '_, '_, '_,
                     match expr {
                         Expr::Call { func, args: given, .. } => {
                             let func = nikaia_std::boxed::open(func);
-                            let callee: String = match func {
-                                Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(file.text(symbol).to_string()) },
-                                _ => continue,
-                            };
+                            let callee = check_function_callee(file, func);
                             if !walks.contains_key(nikaia_std::index::as_text(&callee)) { continue; }
-                            for arg in given.iter() {
-                                let handed: String = match arg {
-                                    Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(file.text(symbol).to_string()) },
-                                    _ => continue,
-                                };
+                            for handed in check_function_handed(file, func, given) {
                                 let parameter: String = match match typed.get(nikaia_std::index::as_text(&handed)) {
                                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                     None => None,
