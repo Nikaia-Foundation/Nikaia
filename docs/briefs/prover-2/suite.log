@@ -1,0 +1,72 @@
+Gate: red short-checks
+2 steps red: nikaia run scripts/perfgate.nika -- --digests; cargo test --test it
+
+nikaia run scripts/perfgate.nika -- --digests
+DIGEST check.drive output a9a958a3239f00a9, recorded 9ffbfff8c4c02037
+DIGEST check.gate afba2507d1540049
+DIGEST check.chain 2054319fd1bdb88a
+Perf: red check.drive
+
+cargo test --test it
+help: consider removing the workspace dependency `thiserror`
+
+running 2829 tests
+i...................................................................................... 87/2829
+........................................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2829
+....................................................................................... 261/2829
+....................................................................................... 348/2829
+....................................................................................... 435/2829
+....................................................................................... 522/2829
+....................................................................................... 609/2829
+....................................................................................... 696/2829
+.................................................................................iii... 783/2829
+..................................................................ii................... 870/2829
+....................................................................................... 957/2829
+....................................................................................... 1044/2829
+....................................................................................... 1131/2829
+....................................................................................... 1218/2829
+...test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+.................................................................................... 1305/2829
+........test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+............................................................................... 1392/2829
+.................iiiii................................................................. 1479/2829
+....................................................................................... 1566/2829
+....................................................................................... 1653/2829
+....i.................................................................................. 1740/2829
+.................................................................................. 1822/2829
+project::a_second_project_links_the_std_the_first_one_built --- FAILED
+....................................................................................... 1910/2829
+....................................................................................... 1997/2829
+....................................................................................... 2084/2829
+....................................................................................... 2171/2829
+....................................................................................... 2258/2829
+....................................................................................... 2345/2829
+....................................................................................... 2432/2829
+....................................................................................... 2519/2829
+....................................................................................... 2606/2829
+....................................................................................... 2693/2829
+....................................................................................... 2780/2829
+.................................................
+failures:
+
+---- project::a_second_project_links_the_std_the_first_one_built stdout ----
+
+thread 'project::a_second_project_links_the_std_the_first_one_built' (23883) panicked at crates/nikaia/tests/it/project.rs:815:9:
+assertion `left == right` failed: the second project linked the compiled std the first one left and did not write over /home/user/Nikaia/crates/nikaia/../../target/nikaia-project-tests/rlib/e0a2677149d065df5ecab6c48515789da828a3f59e7e273b152fda9c1bff01f6/x86_64-unknown-linux-gnu/debug/build/nikaia-std/7819ec8a29fb20f6/out/libnikaia_std-7819ec8a29fb20f6.rlib
+  left: None
+ right: Some(Some(SystemTime { tv_sec: 1798111809, tv_nsec: 471050982 }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    project::a_second_project_links_the_std_the_first_one_built
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 425.21s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+2 steps red: nikaia run scripts/perfgate.nika -- --digests; cargo test --test it
