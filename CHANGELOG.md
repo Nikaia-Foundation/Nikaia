@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1811] — 2026-12-24
+
+**The emitter's package tables are made once per program (#727)**
+- **Checking a program of many files does less work.** Every file of a program drew the same tables from the package's ledger (reach graphs, map seeds, own methods, result types); now the first file that needs them makes them and the others read them. The output is unchanged (Part of #727).
+- **An index an inner loop counts on is proved again.** The relation between a counter and a length said nothing about the length being a length, so the prover did not know it is at least zero, and an inner loop's counter lost its outer bounds (Part of #4790).
+
 ## [0.0.1810] — 2026-12-24
 
 **The official package `toml`, five wrong bounds proofs gone, more indexes proved, and `retain` for the sets (#4775, #4776, #4737, #4742, #4755, #4739, #4619)**
