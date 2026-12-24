@@ -3867,10 +3867,9 @@ fn bounding_apart_read(walk: ref BoundsWalk, asked: i64, all: ref Vec[i64]) -> V
 		while !pending.is_empty() {
 			let fact = pending.pop() ?? break
 			for v in walk.arena.variable_ids(fact) {
-				if read[v] {
+				if !bounding_read_now(read, v) {
 					continue
 				}
-				read[v] = true
 				let name = walk.apart.get(v) ?? continue
 				let axiom = walk.axioms.get(name) ?? continue
 				pending.extend(axiom.clone())
@@ -3881,18 +3880,35 @@ fn bounding_apart_read(walk: ref BoundsWalk, asked: i64, all: ref Vec[i64]) -> V
 				continue
 			}
 			let axiom = walk.axioms.get(name) ?? continue
-			let near = read[id]
+			let near = bounding_was_read(read, id)
 				|| axiom.iter().any(fn(fact) {
-					walk.arena.variable_ids(fact).iter().any(fn(v) { read[v] })
+					walk.arena.variable_ids(fact).iter().any(fn(v) { bounding_was_read(read, v) })
 				})
 			if near {
 				taken.insert(id)
-				read[id] = true
+				bounding_read_now(read, id)
 				pending.extend(axiom.clone())
 			}
 		}
 	}
 	return read
+}
+
+/// Marks the variable `v` as read: whether it was not marked yet.
+fn bounding_read_now(mut read: Vec[bool], v: i64) -> bool {
+	if v < 0 || v >= read.len() {
+		return false
+	}
+	if read[v] {
+		return false
+	}
+	read[v] = true
+	return true
+}
+
+/// Whether the variable `v` is marked as read.
+fn bounding_was_read(read: ref Vec[bool], v: i64) -> bool {
+	return read.get(v) ?? false
 }
 
 /// Whether the axiom `name` is one (`apart`, `ensuring`) that a question
@@ -3902,7 +3918,7 @@ fn bounding_apart_unread(walk: ref BoundsWalk, name: String, read: ref Vec[bool]
 		return false
 	}
 	let id = walk.arena.variable_id(name) ?? return false
-	return !read[id] && (walk.apart.contains_key(id) || walk.ensuring.contains_key(id))
+	return !bounding_was_read(read, id) && (walk.apart.contains_key(id) || walk.ensuring.contains_key(id))
 }
 
 /// The axiom `held` of the number of its own `name`, which says only what

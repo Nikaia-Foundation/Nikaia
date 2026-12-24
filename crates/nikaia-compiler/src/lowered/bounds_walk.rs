@@ -2085,8 +2085,7 @@ pub(crate) fn bounding_apart_read<__S0: nikaia_std::hash::Seed>(walk: &BoundsWal
             let fact = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
             for v in walk.arena.variable_ids(fact) {
                 let v = *v;
-                if *(&read[nikaia_std::index::at(v)]) { continue; }
-                { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut read, (v) as usize, __nikaia_stored) }; }
+                if !bounding_read_now(&mut read, v) { continue; }
                 let name = match walk.apart.get(&v) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let axiom = match walk.axioms.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 pending.extend(axiom.iter().cloned());
@@ -2096,10 +2095,10 @@ pub(crate) fn bounding_apart_read<__S0: nikaia_std::hash::Seed>(walk: &BoundsWal
             let id = *id;
             if taken.contains(&id) { continue; }
             let axiom = match walk.axioms.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let near = *(&read[nikaia_std::index::at(id)]) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match axiom.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |fact| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.arena.variable_ids(fact).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |v| { *(&read[nikaia_std::index::at(v)]) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+            let near = bounding_was_read(&read, id) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match axiom.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |fact| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.arena.variable_ids(fact).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |v| { bounding_was_read(&read, v) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } });
             if near {
                 taken.insert(id);
-                { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut read, (id) as usize, __nikaia_stored) }; }
+                bounding_read_now(&mut read, id);
                 pending.extend(axiom.iter().cloned());
             }
         }
@@ -2107,10 +2106,19 @@ pub(crate) fn bounding_apart_read<__S0: nikaia_std::hash::Seed>(walk: &BoundsWal
     read
 }
 
+pub(crate) fn bounding_read_now(read: &mut Vec<bool>, v: i64) -> bool {
+    if v < 0 || v >= read.len() as i64 { return false; }
+    if *unsafe { nikaia_std::proven::read(&read, (v) as usize) } { return false; }
+    { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut *read, (v) as usize, __nikaia_stored) }; }
+    true
+}
+
+pub(crate) fn bounding_was_read(read: &[bool], v: i64) -> bool { nikaia_std::index::or(read.get(nikaia_std::count::of(v)).copied(), || false) }
+
 pub(crate) fn bounding_apart_unread<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, name: &str, read: &[bool]) -> bool {
     if read.is_empty() { return false; }
     let id = match walk.arena.variable_id(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    !*(&read[nikaia_std::index::at(id)]) && (walk.apart.contains_key(&id) || walk.ensuring.contains_key(&id))
+    !bounding_was_read(read, id) && (walk.apart.contains_key(&id) || walk.ensuring.contains_key(&id))
 }
 
 pub(crate) fn bounding_apart_axiom<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, name: String, held: Vec<i64>) {
